@@ -57,6 +57,12 @@ final class KeptCopiesModel: ObservableObject {
         copies = found
     }
 
+    /// Where VoiceOver goes once the copies, which were `before`, have changed: to the row of the copy `id`, or the one that
+    /// takes its place (`PhoneKeptCopy.returnRow`); nil if none is left.
+    func returnRow(for id: URL, before: [Copy]) -> URL? {
+        Copy.returnRow(for: id, before: before, after: copies)
+    }
+
     /// Whether `copy` can be the book's text again.
     func canPutBack(_ copy: Copy) -> Bool {
         hasCache && copy.canPutBack(in: book, hasTranscript: hasTranscript)

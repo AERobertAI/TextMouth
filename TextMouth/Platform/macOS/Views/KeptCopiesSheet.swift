@@ -86,8 +86,7 @@ struct KeptCopiesSheet: View {
         { [before = model.copies] said in
             VoiceOverAnnouncer.afterSheetCloses {
                 guard stillOpen() else { return VoiceOverAnnouncer.announceAfterSheetCloses(said, from: nil) }
-                let next = PhoneKeptCopy.returnRow(for: id, before: before, after: model.copies)
-                landing = Landing(copy: next, number: (landing?.number ?? 0) + 1, said: said)
+                landing = Landing(copy: model.returnRow(for: id, before: before), number: (landing?.number ?? 0) + 1, said: said)
             }
         }
     }
