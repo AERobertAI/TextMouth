@@ -476,6 +476,46 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: aside.appendingPathComponent("book.txt")), Data("Earlier".utf8))
     }
 
+    /// A folder move freed the old name for another import. Both files exist,
+    /// so following the path from the backup would open the wrong book.
+    @MainActor
+    func testOlderIndexFollowsAMovedBookWhenItsOldNameIsInUse() async throws {
+        let files = try joinedLibrary()
+        let engine = try SyncEngine(local: files, identity: identity())
+        var moved = try packagedBook("First book")
+        let first = Library(books: [moved])
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(first))
+        try await engine.record(library: first)
+        let index = TextMouthPaths.libraryIndexFile
+        let backup = try Data(contentsOf: index)
+
+        let source = moved.tmbDirectory
+        let folder = BookFolder(name: "Plays")
+        moved.folderPath = folder.fullPath
+        let destination = moved.tmbDirectory
+        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: source, to: destination)
+        moved.nameFile(in: destination)
+        try moved.saveBookInfoThrowing()
+        let added = try packagedBook("Second book", packageName: moved.tmbDirectoryName)
+        let latest = Library(books: [moved, added], folders: [folder])
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(latest))
+        try await engine.record(library: latest)
+        try backup.write(to: index, options: .atomic)
+
+        let model = LibraryViewModel(initializeServices: false)
+        model.loadLibraryIndex()
+        let original = try XCTUnwrap(model.library.books.first { $0.id == moved.id })
+        let second = try XCTUnwrap(model.library.books.first { $0.id == added.id })
+        XCTAssertEqual(original.fileLocation, moved.fileLocation)
+        XCTAssertEqual(second.fileLocation, added.fileLocation)
+        XCTAssertEqual(try Data(contentsOf: original.bookFileURL), Data("First book".utf8))
+        XCTAssertEqual(try Data(contentsOf: second.bookFileURL), Data("Second book".utf8))
+        let reopened = try SyncEngine(local: files, identity: identity())
+        let changes = try await reopened.record(library: model.library, removalIDs: [])
+        XCTAssertEqual(changes.recorded, 0)
+    }
+
     /// The directory vanished before the repair could write. Even an otherwise
     /// empty recording after it comes back must not backdate the local record.
     @MainActor

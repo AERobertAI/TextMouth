@@ -5369,11 +5369,19 @@ enum FileImportService {
                 // last parts are library folders, so the disk is asked only
                 // about a package found elsewhere.
                 var missing: Book?
+                var needsRecordedID = false
                 if let rows = rowsByPackage[url.lastPathComponent] {
                     let folder = url.pathComponents.dropLast().suffix(enumerator.level - 1).joined(separator: "/")
-                    guard !rows.contains(where: { library.books[$0].folderPath == folder }),
-                          let astray = rows.first(where: { isAstray(library.books[$0]) }) else { continue }
-                    missing = library.books[astray]
+                    guard !rows.contains(where: { library.books[$0].folderPath == folder }) else { continue }
+                    if let astray = rows.first(where: { isAstray(library.books[$0]) }) {
+                        missing = library.books[astray]
+                    } else {
+                        // An older index can lack a second book that took the first
+                        // one's old name after a move. Require both IDs in the record
+                        // and never set a package aside on this extra look (B120).
+                        guard rows.contains(where: { recordedPresence(library.books[$0].id) == true }) else { continue }
+                        needsRecordedID = true
+                    }
                 }
 
                 // Skip if a kept row owns it: adopting it would show the
@@ -5387,7 +5395,9 @@ enum FileImportService {
                 // never answered: adopting it would keep a copy the listener
                 // never chose to keep. The launch's repair sets it aside once
                 // no question waits for it. One in the cloud decides nothing.
-                if passesOverUnansweredDuplicate(at: url, of: missing, access: access, skips: skips, unanswered: unanswered) {
+                if passesOverUnansweredDuplicate(
+                    at: url, of: missing, access: access, skips: skips, unanswered: needsRecordedID ? nil : unanswered
+                ) {
                     continue
                 }
 
@@ -5404,6 +5414,11 @@ enum FileImportService {
                     skips?.record(package: url, of: missing)
                     continue
                 }
+
+                // Check a reused name before considering even another copy
+                // of an ID already found earlier in this walk.
+                lazy var recorded = recordedPresence(orphan.book.id)
+                if needsRecordedID && recorded != true { continue }
 
                 // Look only among this name's rows. A move of the whole
                 // library should not scan the whole index for each package.
@@ -5451,7 +5466,6 @@ enum FileImportService {
 
                 // An older index can lack a copy a person already chose to keep.
                 // A removal, too, is about that precise ID, never a checksum (B120).
-                let recorded = recordedPresence(orphan.book.id)
                 guard recorded != false else { continue }
 
                 // A copy of a book that the library listed before the walk

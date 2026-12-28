@@ -111,7 +111,9 @@ extension LibraryViewModel {
         // its own book ID before any repair treats it as the removed book.
         if let record, !record.requested.isEmpty {
             for book in library.books where record.requested.contains(book.id) {
-                if Self.packageHasAnotherOwner(book, access: access) { library.removeBook(id: book.id) }
+                if let owner = Self.packageOwner(of: book, access: access), owner != book.id {
+                    library.removeBook(id: book.id)
+                }
             }
         }
 
@@ -129,7 +131,7 @@ extension LibraryViewModel {
         // repairs below reason about where each book's package lives.
         if repairEquivalentFolderDuplicates() { needsSave = true }
 
-        if repairStaleFilePaths(access: access, skips: skips) { needsSave = true }
+        if repairStaleFilePaths(access: access, skips: skips, restoringIndex: record != nil) { needsSave = true }
 
         // Move books that have no .tmb package yet into packages. Each copy
         // is verified before its original is removed; a book that cannot
@@ -196,13 +198,11 @@ extension LibraryViewModel {
     /// Only a readable record in the row's own managed package can prove a
     /// reuse. The same containment check as for deletion refuses links and
     /// paths that disagree. This check never changes anything in the package.
-    private static func packageHasAnotherOwner(_ book: Book, access: MaintenanceFileAccess) -> Bool {
-        guard let package = try? FileImportService.managedPackageURLForDeletion(book) else { return false }
+    private static func packageOwner(of book: Book, access: MaintenanceFileAccess) -> UUID? {
+        guard let package = try? FileImportService.managedPackageURLForDeletion(book) else { return nil }
         let file = TextMouthPaths.bookInfoPath(in: package)
-        guard !access.isInCloud(package), !access.isInCloud(file), !FileImportService.isSymbolicLink(file),
-              let owner = try? access.read(file, { try StoredBookRecord.read(from: package).info.metadata.bookID })
-        else { return false }
-        return owner != book.id
+        guard !access.isInCloud(package), !access.isInCloud(file), !FileImportService.isSymbolicLink(file) else { return nil }
+        return try? access.read(file) { try StoredBookRecord.read(from: package).info.metadata.bookID }
     }
 
     /// A package may have survived a confirmed removal. Never delete it, write
@@ -386,7 +386,7 @@ extension LibraryViewModel {
     /// names, such as an audiobook's tracks or a Kindle book's page file. They
     /// can be thousands, so those are looked at in the background
     /// (`unlockPackages(of:)`).
-    private func repairStaleFilePaths(access: MaintenanceFileAccess, skips: CloudSkips) -> Bool {
+    private func repairStaleFilePaths(access: MaintenanceFileAccess, skips: CloudSkips, restoringIndex: Bool) -> Bool {
         var books = library.books
         var changed = false
         var booksOfManyFiles: [Book] = []
@@ -407,10 +407,14 @@ extension LibraryViewModel {
                 Self.unlockFile(of: book)
                 if [.audio, .braille, .daisy, .mobi, .rtfd].contains(book.format) { booksOfManyFiles.append(book) }
             }
-            guard found == .absent else { continue }
+            guard found == .absent || (restoringIndex && found == .present) else { continue }
             var row = book
             row.nameFile(in: book.tmbDirectory)
             guard row.filePath != book.filePath else { continue }
+            // After a move the copy's old path can hold a later import (B120).
+            // Prefer the recorded folder over a file still there only when
+            // the package in that folder names this very book.
+            guard found == .absent || Self.packageOwner(of: row, access: access) == book.id else { continue }
             // A book another device has, not fetched yet, has no file to
             // find (FR43). Its row names the file where the fetch will put
             // it all the same: a book whose path leads out of its package
