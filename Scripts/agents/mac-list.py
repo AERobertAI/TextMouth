@@ -12,6 +12,12 @@ Usage:
       Macs have ended and a new run would finish sooner, the parts are kept for the next run unless --now is given (TL108). Without
       --wait it takes one file and exits 3 if nobody is at work to send them. With --wait it takes one or more files, adds them in
       order as places free up (checking every 60 seconds), and exits 1 if no sender is at work or another refusal comes up.
+  python3 -I -B Scripts/agents/mac-list.py relist PLAN.json FOLDER [--do]
+      Gives the run at work of FOLDER a new plan: other order, parts left out, more than 20 waiting. PLAN.json is {"list": [...]} with
+      the parts that the run shall still do, in this order; an entry is a part, or the name of one that the list has. Parts that are
+      done or at work stay by themselves, and a part that has to move gets a new name, such as NAME-r2. Without --do it says what every
+      Mac would do next and changes nothing. After it the sender mails nothing more to that run, and goes on collecting. A new
+      voiceover part has to come from a checkout of its own version (TL115).
   python3 -I -B Scripts/agents/mac-list.py status FOLDER
       Says what each Mac does, which parts are done, and what is left, a sentence a line.
   python3 -I -B Scripts/agents/mac-list.py logs FOLDER PART
@@ -165,12 +171,63 @@ def add(given, sleep=None):
     if not mailed and not github_run.has_sender(given.folder):
         print("No sender is at work: send the list again with the same folder.")
         return 3
-    if mailed:
+    if mailed and run_is_closed(given.folder):
+        print("This run takes no more letters, so they wait for the next run.")
+    elif mailed:
         print("The sender mails them to its run now." if given.now
               else "The sender mails them to its run, or keeps them for the next one if that is sooner; its log says which.")
     else:
         print("The sender has no run yet, and takes them along in its next one.")
     return 0
+
+
+def next_takes(macs, waiting):
+    """A sentence for each Mac of `macs` (ActiveMacs), the first to be free first: what it takes of `waiting`, the parts in order."""
+    left, told = list(waiting), []
+    for mac in sorted(macs, key=lambda mac: (mac.busy, mac.number)):
+        chosen = next((part for part in left if part.minutes <= mac.left - mac.busy), None)
+        at = f" is at {mac.part}, and then" if mac.part else ""
+        if chosen is None:
+            told.append(f"Mac {mac.number}{at} takes nothing more: no part is left that fits its time.")
+        else:
+            left.remove(chosen)
+            told.append(f"Mac {mac.number}{at} takes {chosen.name}.")
+    return told
+
+
+def relist_lines(outcome, done_it):
+    """What a new plan does, by the Relisted `outcome`, a sentence each; `done_it` says whether it was sent."""
+    said = []
+    if outcome.skipped:
+        said.append(f"Left as they are, since they are done or at work: {', '.join(outcome.skipped)}.")
+    if outcome.renamed:
+        said.append(f"New names: {', '.join(f'{old} is now {new}' for old, new in outcome.renamed)}.")
+    said.append(f"Left out: {', '.join(outcome.left_out) or 'nothing'}.")
+    waiting = shared_list.parts({shared_list.LIST_KEY: outcome.plan}, most=None)
+    said.append(f"Every Mac goes on with these {len(waiting)}, the next one first: {', '.join(part.name for part in waiting)}.")
+    said += next_takes(outcome.macs, waiting)
+    if done_it:
+        said.append("Sent. The sender mails nothing more to this run, and goes on collecting. Parts added from now on wait for the next run.")
+    else:
+        said.append("Nothing was changed. With --do it is sent, and the sender then mails nothing more to this run, but goes on collecting.")
+    return said
+
+
+def relist(given):
+    """Gives a run at work a new plan; returns the exit status."""
+    plan = json.loads(Path(given.plan).read_text(encoding="utf-8"))
+    if not isinstance(plan, dict) or not isinstance(plan.get(shared_list.LIST_KEY), list):
+        raise ValueError(f'{given.plan} has no list: it must hold {{"list": [...]}}')
+    outcome = github_run.relist(ROOT, given.folder, plan[shared_list.LIST_KEY], do=given.do)
+    print("\n".join(relist_lines(outcome, given.do)))
+    return 0
+
+
+def run_is_closed(folder):
+    """Whether the run at work of the list in `folder` takes no more letters, since its last one ended it."""
+    ended = github_run.read_list(folder).get(github_run.ENDED_KEY)
+    pending = github_run.read_record(Path(folder) / github_run.PENDING_FILE)
+    return bool(ended and pending and ended["run"] == pending["run_id"])
 
 
 def of_macs(jobs, lost, marks, now):
@@ -263,6 +320,14 @@ def lines(folder, now=None):
                     said.append("Use mac-list.py recording with this folder to get the Xcode recording.")
     if left:
         said.append(f"Left, the next one first: {', '.join(left)}.")
+    left_out = github_run.read_list(folder).get(github_run.LEFT_OUT_KEY, [])
+    # A part that only got a new name is still on the list.
+    stems = {github_run.stem_of(part.name) for part in listed}
+    gone = [name for name in left_out if github_run.stem_of(name) not in stems]
+    if gone:
+        said.append(f"Left out by a new plan: {', '.join(gone)}.")
+    # One that a Mac had taken a moment before the plan reached it was done all the same.
+    said += [shared_list.result_line(results[name]) + "." for name in left_out if name in results]
     # An address is long to listen to, so it comes last.
     return said + ([f"The run: {run['url']}"] if run else [])
 
@@ -272,6 +337,10 @@ def main(argv):
     parser = argparse.ArgumentParser(prog="mac-list.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     sending, adding, asking = (commands.add_parser(name) for name in ("send", "add", "status"))
+    replanning = commands.add_parser("relist", description="Give a run at work a new plan (TL115).")
+    replanning.add_argument("plan", metavar="PLAN.json")
+    replanning.add_argument("folder", metavar="FOLDER", help="the list's results folder")
+    replanning.add_argument("--do", action="store_true", help="send it; without it, only say what would happen")
     logs = commands.add_parser("logs", description="Bring one part's logs into the pending run's folder for an older sender.")
     logs.add_argument("folder", metavar="FOLDER", help="the list's results folder")
     logs.add_argument("part", metavar="PART", help="the name of the part the sender cannot download")
@@ -305,6 +374,8 @@ def main(argv):
         if given.command == "status":
             print("\n".join(lines(given.folder)))
             return 0
+        if given.command == "relist":
+            return relist(given)
         return send(given) if given.command == "send" else add(given)
     except (github_run.RemoteFailure, ValueError, OSError) as refusal:
         print(f"mac-list: {refusal}", file=sys.stderr)

@@ -75,6 +75,8 @@ The GitHub Mac (M1, 3 cores, 7 GB) took:
 - about the same time for the disk.
 
 A part of the kind `speed` measures the Mac it gets.
+One VoiceOver window takes 19 to 31 seconds (49 with an earlier bench).
+Lists have run 386 parts in about 175 hours of GitHub's Macs.
 
 ## The request with a list
 <!-- id: shared-list-request; keys: list_jobs, kind, minutes, slice, speed, voiceover, mac-tests, practice; src: Scripts/agents/shared_list.py, Scripts/agents/plan_shards.py, Scripts/agents/dealt_classes.py, Scripts/agents/probes/machine-speed.swift -->
@@ -152,8 +154,8 @@ A Mac takes an added part when it has ended the one it is at, so put it in front
   `[skip ci]` in its message keeps GitHub from starting a run for it, which would cancel the one that goes on.
 - Each job fetches `TestBuild` before it chooses a part, which needs no permission, since the repository is public.
   A letter that it can't fetch or use changes nothing; the next part's result says why, and the sender's log and `status` name the refused parts.
-- A letter only adds: a part keeps its name, its content and its version for the whole run, so jobs that read it at different times agree.
-  The one exception is the sender's [letter that ends a run](#sending-a-list), which lists the parts at work alone.
+- An ordinary letter only adds: a part keeps its name, its content and its version for the whole run, so jobs that read it at different times agree.
+  Only a letter that ends a run may leave parts out: the sender's [own](#sending-a-list) and [`relist`'s](#a-new-plan-for-a-run-at-work).
 - A run keeps the number and the kind of machines it began with, so a short list that is to grow needs `list_jobs`.
   A part that needs a Mac waits for the next run if this one has only practice parts, and so is on Linux.
 - A part can have a `version`, a commit of its own.
@@ -164,7 +166,7 @@ A Mac takes an added part when it has ended the one it is at, so put it in front
   When most Macs have ended and a new run with all its Macs would finish sooner, the sender keeps them for the next run and logs both times; `--now` mails them anyway (TL108).
   If `origin/main`'s workflow files change while a run goes on, letters matching `TestBuild`'s tip still go through, while a new run stops and asks for the rest as a new list from a version with main's workflow files (TL109).
   If no sender is at work, `add` says so: send the same list again with the same folder.
-- A list may hold at most 20 unfinished parts at once: finished parts free their places for added ones, though each job still has 28 rounds in one run.
+- An ordinary letter may hold at most 20 unfinished parts: finished parts free their places for added ones, though each job still has 28 rounds in one run.
   A full list can't take an urgent part, so don't fill it: mail what is needed next, and keep the rest beside it.
 - With `--wait`, `mac-list.py add` takes one or more files and adds them in order as places free up, checking every minute.
   It puts them before `--before`'s part while that waits, or at the front of the waiting parts after its own if that part has started or ended, and says so.
@@ -176,6 +178,25 @@ It is pushed without `--force`, so it can't replace another push.
 In the first trial, on Linux, a letter started no run and the list's run went on.
 Only the message of a push's last commit counts, though GitHub's announcement says "any": that run itself had started with such a commit behind its own.
 
+## A new plan for a run at work
+<!-- id: shared-list-relist; keys: relist, new order, leave parts out, take back, more than 20, TL115, -r2; src: Scripts/agents/github_run.py, Scripts/agents/mac-list.py, Scripts/agents/tests/test_relist.py -->
+
+`relist` gives the run at work a whole new plan: another order, parts left out, and any number waiting.
+
+    python3 -I -B Scripts/agents/mac-list.py relist PLAN.json build/lists/NAME
+    python3 -I -B Scripts/agents/mac-list.py relist PLAN.json build/lists/NAME --do
+
+`PLAN.json` is `{"list": [...]}`: what the run shall still do, in this order; an entry is the name of a part that the list has, or a new part.
+Without `--do` it says what every Mac takes next, and changes nothing.
+
+- Parts that are done or at work stay by themselves, also one that a Mac took a moment ago.
+- A Mac keeps the order it knows, so a part that has to move gets a new name (`NAME-r2`, then `-r3`); the command says which.
+- A plan that would leave a Mac without a part is refused, since that Mac would end for good.
+- New parts are checked as `send` checks them; run it from a checkout of a `voiceover` part's own version.
+- After it the sender mails nothing more to that run, and goes on collecting; parts added then wait for the next run.
+  The list's folder says so before the letter is pushed, so a sender that is started again agrees, and `status` names what was left out.
+- A new run takes the first 20 parts that are missing, and the rest follow by mail or in the run after it.
+
 ## What to put on a list, and in which order
 <!-- id: shared-list-order; keys: merged tree, branch's part, whole suite, pairs, full compile, twin part; src: Scripts/agents/github_run.py, Scripts/ios/typecheck.py -->
 
@@ -184,8 +205,9 @@ Only the message of a push's last commit counts, though GitHub's announcement sa
   Look at the merged tree before an agent hunts such a failure.
 - Compile the merged tree whole before its suite is sent, with `typecheck.py --tests` for both platforms.
   A quick check sees only files that a branch changed, and a test that no branch touched can call something that one of them renamed.
-  Let the quick check of a version end before you add its part: a part keeps its version, and can't be taken back.
+  Let the quick check of a version end before you add its part: a part keeps its version, and only [a new plan](#a-new-plan-for-a-run-at-work) takes it back.
   One that can't be built ends after 5 minutes, so put its corrected twin in front of it.
+- Never put the candidate's Mac part (240 minutes at most) first: it once kept the only Mac of five for four hours.
 - A whole suite holds each branch's tests too, so a branch's part that still waits when the suite is sent is only worth its time for what the suite leaves out: VoiceOver, repeats, measurements.
 - To prove a fix, give the same test two adjacent parts with different `version` commits, one with the fix and one without it.
   Sending the faulty version separately used to hold the queue for 10 to 40 minutes (TL82).
@@ -295,9 +317,8 @@ Each with what it costs, and when it can go.
   GitHub's terms forbid a burden out of proportion to the use, so a part that comes after the last one ended waits for a new run and its Macs.
   Long work at the list's end is the way around it.
   When most Macs have ended and a new run would finish sooner, the sender keeps added parts for the next run unless `add --now` is given (TL108).
-- **A part that a Mac may have read can't be taken back or changed.**
-  The jobs read the mail at different times, and would disagree.
-  Add the right part under another name, and ignore the wrong one's result.
+- **A part that a Mac may have read can't be changed**, since the jobs read the mail at different times and would disagree.
+  An ordinary letter can't take it back either: add the right part under another name, or give the run [a new plan](#a-new-plan-for-a-run-at-work).
 - **A version's `.github` must equal the one on GitHub's main**, and so must that of an app version that a VoiceOver part measures.
   Only a commit that GitHub's main has, such as a published version, may have an older one.
   For any other, make a scratch commit of that version with main's `.github`, and name that.
@@ -310,6 +331,9 @@ Each with what it costs, and when it can go.
 - **Permissions aren't all put back** after a VoiceOver part (`not all permissions were put back` in the next part's `ready`).
   An iPhone part after six VoiceOver parts, and a VoiceOver part after that, went well all the same.
 - **A Mac whose simulator cannot boot** ends its iPhone part as `NO SIMULATOR` and takes no more `iphone-tests` parts in that run.
+  So does one whose simulator doesn't answer before the build: each step of `download-ios-platform.sh` has a time limit (TL118).
+  That takes about 5 minutes (twice 120 seconds of `simctl list`), and `part.log` says that the fault is the Mac's.
+  A part whose own `version` is older than the limits runs that version's script, which has none.
   The sender puts a `NO SIMULATOR` part into the next run once, and keeps the verdict if it meets `NO SIMULATOR` a second time.
   Two copies of one job's report count as one attempt.
 - **A Mac boots no simulator after about ten parts** if the list's `Scripts` restart `coreaudiod` before every part (TL103).
