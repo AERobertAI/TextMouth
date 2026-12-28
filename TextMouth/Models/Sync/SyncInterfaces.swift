@@ -617,7 +617,9 @@ struct StoreManifest: Codable, Equatable, Sendable {
         var sha256: String
         var versions: [String]
     }
-    /// By path, the earlier versions of just these files. Older apps pass over the key and drop it on writing.
+    /// By path, the earlier versions of just these files. TextMouth 0.6.17 and earlier pass over the key and drop it on
+    /// writing. Every version made since has it, empty where there is nothing to say, so one without it is an older
+    /// TextMouth's, which can have put words of its own over another device's (`StoreUpdatePlan.WordsGivingWay`, B369).
     var carriedFrom: [String: CarriedFile]?
     /// The file that opens the book on the device that made this version, by its name at the top of the package. Only where
     /// the version holds several that could (`rowNames(in:)`), so that the others open the same one (B237). TextMouth

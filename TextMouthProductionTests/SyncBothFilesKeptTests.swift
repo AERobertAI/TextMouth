@@ -1589,6 +1589,72 @@ final class SyncBothFilesKeptTests: XCTestCase {
         XCTAssertEqual(StoreFetch.pointer(in: devices[1].package)?.versionsSoFar, [second, first, StoreManifest.beginning])
     }
 
+    /// TextMouth 0.6.17 has words here that it hasn't sent as another device's come. It keeps its own and drops the others,
+    /// without a copy and without a trace in the version it sends next. The device that made those keeps them then, silently,
+    /// since they may as well have been corrected there with everything seen. So it does where a third device, on this
+    /// TextMouth, corrected the old one's words before. It does so once, and not for words that only the computer wrote.
+    func testWordsThatAnOlderTextMouthPassedOverStayWhereTheyWereMade() async throws {
+        for path in corrected {
+            for (isByHand, isCorrectedAgain) in [(true, false), (true, true), (false, false)] {
+                let devices = try await makeDevices(3, texts: [minutes: "The first minutes.", path: "Two doors."])
+                let a = devices[0], old = devices[1], third = devices[2]
+                let words = isByHand ? "Two open doors." : try computersWords(at: path, time: 1)
+                try write(words, as: path, on: a)
+                let first = try send(from: a)
+                XCTAssertEqual(try stored(first, a).carriedFrom, [:], "it says that it carries nothing")
+                try write("Two doors and a ramp.", as: path, on: old)
+                try await take(first, on: old)
+                var next = try asOlderTextMouthWrites(try send(from: old), on: old, knowsBookHistory: true)
+                if isCorrectedAgain {
+                    try await take(next, on: third)
+                    try write("Two doors and a long ramp.", as: path, on: third)
+                    next = try send(from: third)
+                }
+
+                let outcome = try await take(next, on: a)
+                XCTAssertFalse(outcome.keptBothFiles, path)
+                XCTAssertEqual(text(of: path, on: a), isCorrectedAgain ? "Two doors and a long ramp." : "Two doors and a ramp.")
+                XCTAssertEqual(try keptFiles(in: a.package), isByHand ? [words] : [])
+
+                if isCorrectedAgain { try await take(next, on: old) }
+                try write("Two doors, a ramp and a bell.", as: path, on: old)
+                try await take(try asOlderTextMouthWrites(try send(from: old), on: old, knowsBookHistory: true), on: a)
+                XCTAssertEqual(text(of: path, on: a), "Two doors, a ramp and a bell.")
+                XCTAssertEqual(try keptFiles(in: a.package), isByHand ? [words] : [])
+            }
+        }
+    }
+
+    /// Words that somebody saw and corrected are no such words, and the device that sent them last keeps no copy: where every
+    /// device has this TextMouth, however many versions came between, and where the older one corrects its own, though this
+    /// device has sent them again with a change to the book.
+    func testWordsCorrectedElsewhereAreNotKept() async throws {
+        for path in corrected {
+            for isOlder in [false, true] {
+                let devices = try await makeDevices(3)
+                let a = devices[0], b = devices[1], c = devices[2]
+                /// Sends what `device` holds, as 0.6.17 does where it is that one.
+                func sent(_ device: Device) throws -> String {
+                    let version = try send(from: device)
+                    return isOlder && device.package == b.package ? try asOlderTextMouthWrites(version, on: device, knowsBookHistory: true) : version
+                }
+                try write("Two open doors.", as: path, on: isOlder ? b : a)
+                if isOlder {
+                    try await take(try sent(b), on: a)
+                    try write("The first minutes, corrected.", as: minutes, on: a)
+                }
+                try await take(try sent(a), on: b)
+                try write("Two open doors and a ramp.", as: path, on: b)
+                try await take(try sent(b), on: c)
+                try write("Two open doors, a ramp and a bell.", as: path, on: c)
+                let outcome = try await take(try sent(c), on: a)
+                XCTAssertFalse(outcome.keptBothFiles, path)
+                XCTAssertEqual(text(of: path, on: a), "Two open doors, a ramp and a bell.")
+                XCTAssertEqual(try keptFiles(in: a.package), [], "\(path), older: \(isOlder)")
+            }
+        }
+    }
+
     // MARK: - With TextMouth 0.6.10 and earlier
 
     /// A library synced before versions said what they were made from: the first two changes made at the same time already

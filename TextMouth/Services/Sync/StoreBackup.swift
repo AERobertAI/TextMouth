@@ -457,8 +457,9 @@ struct StoreBackup: Sendable {
         )
         // A carried correction may have been corrected again. Keep its history while the file stays,
         // and drop it if the copy in the package went back to the book's own version instead (B366).
+        // A version with none says so too, which tells it from an older TextMouth's (B369).
+        var carried: [String: StoreManifest.CarriedFile] = [:]
         if let pointer, let earlier = pointer.carriedFrom {
-            var carried: [String: StoreManifest.CarriedFile] = [:]
             for entry in entries {
                 guard let old = earlier[entry.path] else { continue }
                 let known = pointer.files.first { $0.path == entry.path }
@@ -466,8 +467,8 @@ struct StoreBackup: Sendable {
                     carried[entry.path] = pointer.textChanged(at: entry.path, to: entry.sha256)
                 }
             }
-            if !carried.isEmpty { manifest.carriedFrom = carried }
         }
+        manifest.carriedFrom = carried
         // Of several files that could open the book, the others are told which one does here (B237).
         let names = manifest.rowNames(in: package)
         if names.count > 1 { manifest.opens = names.first { $0 == source } }

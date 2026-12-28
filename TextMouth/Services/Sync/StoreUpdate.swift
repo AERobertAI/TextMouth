@@ -114,6 +114,9 @@ struct StoreUpdatePlan: Equatable, Sendable {
         case incoming
         /// Those here, which went up before the other's.
         case local
+        /// Those here, which this device had sent, where an older TextMouth can have passed them over
+        /// (`StoreFetch.wordsPassedOver`). Perhaps nobody wrote any apart, so they are kept without a word.
+        case unclear
     }
 
     /// Keeps the words that give way, and tells of them, only where `isByHand` says that a person had a hand in them. Describe
@@ -122,7 +125,7 @@ struct StoreUpdatePlan: Equatable, Sendable {
     mutating func keepWords(where isByHand: (_ path: String, _ words: WordsGivingWay) -> Bool) {
         for (path, words) in wordsApart {
             if isByHand(path, words) {
-                keepsBothFiles = true
+                if words != .unclear { keepsBothFiles = true }
                 if words == .local { setsOwnFileAside = true }
             } else {
                 keepLocal[path] = nil
@@ -161,6 +164,7 @@ struct StoreUpdatePlan: Equatable, Sendable {
     ///     that was kept and told of then (FU104).
     ///   - apart: those of the `correctableFiles` whose words here the maker of a version made at the same time never saw
     ///     (`StoreFetch.countCorrectionsAsUnsent`, B369).
+    ///   - unclear: those whose words here an older TextMouth can have passed over (`StoreFetch.wordsPassedOver`).
     ///   - added: the book's own files here that `pointer` doesn't list, as Replace Existing leaves the new one. Asked only
     ///     where one it lists is gone.
     ///   - local: what the file at a path is on this device.
@@ -172,6 +176,7 @@ struct StoreUpdatePlan: Equatable, Sendable {
         shared: Set<String>? = nil,
         told: Set<String> = [],
         apart: Set<String> = [],
+        unclear: Set<String> = [],
         added: () throws -> [String],
         local: (String) throws -> StoreLocalFile
     ) rethrows -> StoreUpdatePlan {
@@ -331,7 +336,8 @@ struct StoreUpdatePlan: Equatable, Sendable {
             shared.union(manifest.files.lazy.filter(\.isBookFile).map(\.sha256))
                 .union(staying.lazy.filter { $0.path != plan.replacedSource }.map(\.sha256))
         }
-        for known in pointer.files where apart.contains(known.path) || known.role == "content" && safe?.contains(known.sha256) == false {
+        let goingWords = apart.union(unclear)
+        for known in pointer.files where goingWords.contains(known.path) || known.role == "content" && safe?.contains(known.sha256) == false {
             if known.onThisDevice {
                 guard try local(known.path) == .holding(sha256: known.sha256) else { continue }
                 plan.keepLocal[known.path] = known.sha256
@@ -343,7 +349,7 @@ struct StoreUpdatePlan: Equatable, Sendable {
                 plan.keepsBothFiles = true
                 plan.setsOwnFileAside = true
             } else {
-                plan.wordsApart[known.path] = .local
+                plan.wordsApart[known.path] = apart.contains(known.path) ? .local : .unclear
             }
         }
 
@@ -723,6 +729,35 @@ extension StoreFetch {
             if waiting == nil { apart.insert(path) }
         }
         return apart
+    }
+
+    /// Of the picture descriptions and the transcript in the version `pointer` names, which this device made, those that
+    /// TextMouth 0.6.17 or earlier can have passed over on the way to `manifest` (B369). It keeps words of its own that it
+    /// hadn't sent yet, drops the ones that come without a copy, and says neither. Only the version right after this
+    /// device's can have done so to its words, since whoever went on from that one had it before them. Words that an older
+    /// TextMouth's version had already aren't among them: it knew those, and changed them on purpose. What can't be read
+    /// tells nothing, and a copy too many is better than one too few.
+    private func wordsPassedOver(from pointer: StorePointer, to manifest: StoreManifest) async throws -> Set<String> {
+        guard pointer.madeHere == true else { return [] }
+        /// The paths of those of `words` that `version` hasn't got.
+        func missing(_ words: [StorePointer.File], in version: StoreManifest) -> Set<String> {
+            Set(words.filter { word in !version.files.contains { $0.path == word.path && $0.sha256 == word.sha256 } }.map(\.path))
+        }
+        let going = missing(pointer.files.filter { StorePointer.correctableFiles.contains($0.path) }, in: manifest)
+        guard !going.isEmpty else { return [] }
+        var next: StoreManifest? = manifest
+        if let line = manifest.madeFrom, let index = line.firstIndex(of: pointer.manifest), index > 0 {
+            next = try await readableManifests(named: [line[index - 1]], of: pointer.bookID).first
+        }
+        guard next?.carriedFrom == nil else { return [] }
+        // Back to the version that brought each of them.
+        var passedOver: Set<String> = [], words = pointer.files.filter { going.contains($0.path) }
+        for name in pointer.madeFrom ?? [] where !words.isEmpty {
+            guard let version = try await readableManifests(named: [name], of: pointer.bookID).first else { break }
+            passedOver.formUnion(missing(words, in: version))
+            words.removeAll { version.carriedFrom == nil || passedOver.contains($0.path) }
+        }
+        return passedOver.union(words.map(\.path))
     }
 
     /// Those of the versions `names` of the book `bookID` that can be read. One that is damaged, that a later TextMouth
@@ -1279,6 +1314,7 @@ extension StoreFetch {
         // told of with the first.
         let isSetAside = pointer.madeWithout?.contains(pointer.manifest) == true
         let told = isSetAside ? try await bookFiles(ofVersions: [pointer.manifest], of: pointer.bookID) : []
+        let unclear = try await wordsPassedOver(from: pointer, to: manifest)
         // What a power cut left of a file is no change made here (B174).
         try await restoreRemnants(in: package, mayFetch: mayFetch, mayReplace: mayReplace)
         pointer = Self.pointer(in: package) ?? pointer
@@ -1307,7 +1343,7 @@ extension StoreFetch {
                     try mayBeOlderDownload(package.appendingPathComponent(path), digest: digest, in: bookFolder)
                 },
                 fileNumber: { Self.fileNumber($0, in: package) },
-                shared: shared, told: told, apart: apart, added: { try Self.contentPaths(of: package, source: original) }
+                shared: shared, told: told, apart: apart, unclear: unclear, added: { try Self.contentPaths(of: package, source: original) }
             ) { path in
                 if let found = looked[path] { return found }
                 let url = package.appendingPathComponent(path)
