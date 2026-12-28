@@ -543,12 +543,13 @@ final class TranscriptTextTests: XCTestCase {
         let markdown = try Data(contentsOf: cache)
         XCTAssertFalse(TranscriptTextLoader.load(for: book, audioIndex: installed.index).indexChanged)
 
-        var earlier = installed.index
-        earlier.transcript?.chapters = (earlier.transcript?.chapters ?? []).map { chapter in
-            var unmarked = chapter
-            for entry in unmarked.sentences.indices { unmarked.sentences[entry].unrecorded = nil }
-            return unmarked
+        let unmarked = (installed.index.transcript?.chapters ?? []).map { chapter in
+            var chapter = chapter
+            for entry in chapter.sentences.indices { chapter.sentences[entry].unrecorded = nil }
+            return chapter
         }
+        var earlier = installed.index
+        earlier.transcript?.chapters = unmarked
         let marked = TranscriptTextLoader.load(for: book, audioIndex: earlier)
         XCTAssertTrue(marked.indexChanged)
         XCTAssertEqual(marked.index.transcript?.chapters, installed.index.transcript?.chapters)
