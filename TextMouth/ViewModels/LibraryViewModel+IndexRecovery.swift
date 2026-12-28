@@ -18,6 +18,9 @@ struct LibraryIndexRecovery {
     var arrangementNotKept: LibraryIndexArrangement = []
     /// A complete list distinguishes a real empty folder from a directory left by a deletion.
     var hasEveryFolder = false
+    /// When sync can date a copy brought back by Try Again, distinguish a change made
+    /// during recovery from a value an older package supplied at its start (B120).
+    var initialBooks: [Book]? = nil
 }
 
 /// The parts of a library's arrangement that only its index, library.json,
@@ -496,7 +499,10 @@ extension LibraryViewModel {
         ) else { return false }
         // A lost or unreadable file has no age to compare. Keep B98's narrower
         // repair and make sure its first save won't be mistaken for a backup.
-        if let number = recorded.indexNumber { LibraryPersistenceService.continueIndexNumbers(after: number) }
+        if let number = recorded.indexNumber {
+            LibraryPersistenceService.continueIndexNumbers(after: number)
+            if indexRecovery?.initialBooks == nil { indexRecovery?.initialBooks = library.books }
+        }
         library = recorded.restoringArrangement(of: library, readingList: readingList)
         let list = CountWording.phrase(library.readingList.bookIDs.count, singular: "book", plural: "books") // l10n: no (debug log text)
         DiagnosticLog.event(
@@ -527,7 +533,10 @@ extension LibraryViewModel {
             return outcome
         case .loaded(let loaded):
             let record = newerIndexRecord()
-            var merged = Self.carryingRecoverySessionState(from: library, into: record?.restoring(loaded) ?? loaded)
+            var merged = Self.carryingRecoverySessionState(
+                from: library, into: record?.restoring(loaded) ?? loaded,
+                since: record == nil ? nil : recovery.initialBooks
+            )
             // The provisional shelf can be incomplete even for a feed it
             // knew. Never save it over a newer or still unavailable index
             // that Try Again found, even if no new packages joined.
@@ -645,6 +654,10 @@ extension LibraryViewModel {
     ///   changed since without moving, such as a bookmark; and
     /// - the last-opened date, when it is later.
     ///
+    /// With an older index, `initial` lets Try Again carry just the reading
+    /// edits made since the provisional library was shown. Other values from
+    /// the packages may be older than what the sync record just put back.
+    ///
     /// The feed items' rows are the session's (FR11), on the shelf for the
     /// startup repair to join again: no feed's index was written while the
     /// library index could not be, or while the data directory was away, so
@@ -653,8 +666,10 @@ extension LibraryViewModel {
     nonisolated static func carryingRecoverySessionState(
         from provisional: Library,
         into loaded: Library,
+        since initial: [Book]? = nil,
         fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) -> Library {
+        let starting = Dictionary((initial ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let sessionBooks = Dictionary(
             provisional.libraryBooks.map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }
@@ -670,7 +685,11 @@ extension LibraryViewModel {
                 book.tmbDirectoryName = session.tmbDirectoryName
             }
             let opened = [book.lastOpened, session.lastOpened].compactMap { $0 }.max()
-            book.readingState = session.readingState(standingAgainst: book.readingState)
+            if let before = starting[book.id] {
+                book.readingState = SyncProjection.readingEdits(from: before, to: session, over: book)
+            } else {
+                book.readingState = session.readingState(standingAgainst: book.readingState)
+            }
             book.lastOpened = opened
             merged.books[index] = book
         }

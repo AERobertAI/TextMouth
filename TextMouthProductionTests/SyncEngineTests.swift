@@ -244,6 +244,58 @@ final class SyncEngineTests: XCTestCase {
 
     // MARK: - Which copies can be dated (B120)
 
+    /// A package supplying a temporary row can itself be older than the recorded
+    /// speed and marks. Moving in that book must not make the package win wholesale.
+    @MainActor
+    func testTryAgainCarriesOnlyActualReadingChangesFromAnOlderPackage() async throws {
+        let files = try joinedLibrary()
+        let engine = try SyncEngine(local: files, identity: identity())
+        let book = try packagedBook("Reading while waiting")
+        var library = Library(books: [book])
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
+        try await engine.record(library: library)
+        let file = TextMouthPaths.libraryIndexFile
+        let copy = try Data(contentsOf: file)
+        let recorded = Bookmark(number: 1, chapterIndex: 0, characterOffset: 24)
+        library.edit(book.id) {
+            $0.localWPM = 253
+            $0.bookmarks = [recorded]
+        }
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
+        try await engine.record(library: library)
+
+        try Data("{".utf8).write(to: file, options: .atomic)
+        defer { LibraryPersistenceService.resumeIndexWrites() }
+        let model = LibraryViewModel(initializeServices: false)
+        model.loadLibraryIndex()
+        XCTAssertNotNil(model.indexRecovery)
+        let added = Bookmark(number: 1, chapterIndex: 0, characterOffset: 97)
+        model.library.edit(book.id) {
+            $0.readingPosition = ReadingPosition(characterOffset: 103)
+            $0.bookmarks = [added]
+        }
+        try copy.write(to: file, options: .atomic)
+        XCTAssertEqual(model.retryLibraryIndex(), .restored(bookCount: 1))
+        let merged = try XCTUnwrap(model.library.books.first)
+        XCTAssertEqual(merged.localWPM, 253)
+        XCTAssertEqual(merged.readingPosition?.characterOffset, 103)
+        XCTAssertEqual(Set(merged.bookmarks.map(\.id)), [recorded.id, added.id])
+    }
+
+    /// A dated place from another device can still be later than a move during recovery.
+    func testEarlierProvisionalMoveCannotReplaceALaterRecordedPlace() {
+        let original = SyncTestFixtures.book()
+        var session = original, restored = original
+        session.readingPosition = ReadingPosition(characterOffset: 50)
+        session.readingPosition?.lastUpdated = Date(timeIntervalSince1970: 10)
+        session.lastPlaybackStarted = Date(timeIntervalSince1970: 11)
+        restored.readingPosition = ReadingPosition(characterOffset: 20)
+        restored.readingPosition?.lastUpdated = Date(timeIntervalSince1970: 12)
+        let state = SyncProjection.readingEdits(from: original, to: session, over: restored)
+        XCTAssertEqual(state.readingPosition, restored.readingPosition)
+        XCTAssertEqual(state.lastPlaybackStarted, session.lastPlaybackStarted)
+    }
+
     /// An actual local removal needs to reach the recorder. Another receipt
     /// written just before an interrupted move must never cost a book.
     @MainActor

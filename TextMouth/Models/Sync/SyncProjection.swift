@@ -803,6 +803,31 @@ extension SyncProjection {
         }
     }
 
+    /// Try Again found an old index. Carry edits made while it couldn't be read
+    /// without carrying every older setting from bookInfo along with a new place.
+    /// Compare only the reading states, using the recorder's own keys and rules.
+    static func readingEdits(from initial: Book, to session: Book, over restored: Book) -> Book.ReadingState {
+        guard initial.readingState != session.readingState else { return restored.readingState }
+        var before = restored, after = restored
+        before.readingState = initial.readingState
+        after.readingState = session.readingState
+        // A dated place can be weighed on its own. Don't carry a move over a
+        // later one, even if the user also made a bookmark during recovery.
+        if restored.readingPosition?.isSavedLater(than: session.readingPosition) == true {
+            after.readingPosition = before.readingPosition
+        }
+        let start = of(Library(books: [before]), contents: [:])
+        let now = of(Library(books: [after]), contents: [:])
+        let changes = SyncMerge.changes(from: start, to: now, atLaunch: true)
+        let edits = SyncProjection(values: changes, byHand: now.byHand).entries { _ in true }
+        let merged = SyncMerge.restoreIndex(Library(books: [restored]), from: edits)
+        var state = merged.books.first?.readingState ?? restored.readingState
+        // Playback times are never sync keys. Keep this session's own starts and stops.
+        if initial.lastPlaybackStarted != session.lastPlaybackStarted { state.lastPlaybackStarted = session.lastPlaybackStarted }
+        if initial.lastPlaybackStopped != session.lastPlaybackStopped { state.lastPlaybackStopped = session.lastPlaybackStopped }
+        return state
+    }
+
     /// The values whose keys `isIncluded` picks, in the form the merge reads: entries older than any other.
     private func entries(where isIncluded: (SyncKey) -> Bool) -> [SyncKey: SyncEntry] {
         var picked: [SyncKey: SyncEntry] = [:]
