@@ -250,6 +250,12 @@ final class SpeechExportOptionsState: ObservableObject {
         return outcome(for: chapters).map { SentenceWording.joined([count, $0]) } ?? count
     }
 
+    /// Whether the chapters kept can be discarded here: the book's own can.
+    /// Another book's go as this one is exported, which is what their line says.
+    var canDiscardChapters: Bool {
+        keptChapters?.areAnotherBooks == false
+    }
+
     /// What Export does with the book's own `chapters` as the options stand;
     /// nil while that isn't known. The speed and the pitch are only compared
     /// with those of the chapters, so that a slider moves as fast as ever.

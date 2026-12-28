@@ -491,7 +491,8 @@ struct PhoneExportSheet: View {
                     open: { choice in
                         choiceOpener = .speech(choice)
                         choiceRequest = .speech(PhoneSpeechExportRequest(choice: choice))
-                    }
+                    },
+                    discard: discardSpokenChapters
                 )
             }
         } else if kind == .audio {
@@ -512,6 +513,14 @@ struct PhoneExportSheet: View {
                 }
             )
         }
+    }
+
+    /// Discards the chapters an earlier export left (FR29). Their line and the button go, so VoiceOver goes to the row after
+    /// them, the format, and what has come of it is said there.
+    private func discardSpokenChapters() {
+        let words = model.discardKeptChapters()
+        if model.speechOptions?.canDiscardChapters == false { PhoneListFocus.focus(Focus.speech(.format), state: $focus) }
+        PhoneTextRulesModel.sayOnceFocusIsBack([words])
     }
 
     /// The sheet of the choice `request` asks for.

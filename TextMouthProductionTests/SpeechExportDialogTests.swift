@@ -579,6 +579,7 @@ final class SpeechExportDialogTests: XCTestCase {
         XCTAssertEqual(model.speechOptions?.keptWords, "Exporting this book deletes the chapters already spoken of "
             + "“\(dialog.book.title)”: 2 of 3, \(kept.byteCount.interfaceFileSize()).")
         XCTAssertEqual(model.speechOptions?.choices.wordsPerMinute, 175, "the options are the other book's")
+        XCTAssertEqual(model.speechOptions?.canDiscardChapters, false)
         var voiceless = dialog
         voiceless.environment.voiceInfo = { _ in nil }
         let refused = try await reopen(voiceless, book: other)
@@ -611,6 +612,40 @@ final class SpeechExportDialogTests: XCTestCase {
         model.lookAtKeptChapters()
         let isCleared = await eventually { options.keptWords == nil }
         XCTAssertTrue(isCleared, "the line told of chapters that are gone")
+    }
+
+    /// Discard Spoken Chapters deletes them at once. The line goes, also one that a look had just found the chapters for, and
+    /// the dialog says so in place of how the export ended, which told that they are kept. The next export begins with the
+    /// first. While they are in use they stay, and the reason is said (FR29).
+    func testDiscardDeletesTheChaptersAndTheNextExportStartsOver() async throws {
+        let dialog = try await makeDialogCutShort("Speech Dialog Discard")
+        let options = try XCTUnwrap(dialog.model.speechOptions)
+        let isTold = await eventually { options.canDiscardChapters }
+        XCTAssertTrue(isTold, "the chapters kept were not told of")
+        XCTAssertEqual(dialog.model.summary?.contains("Chapters kept for a week: 2 of 3."), true)
+
+        XCTAssertTrue(SpeechExportStore.claim(), "the store was already claimed")
+        let refusal = dialog.model.discardKeptChapters()
+        SpeechExportStore.release()
+        XCTAssertEqual(refusal, SpeechExportError.busy.errorDescription)
+        XCTAssertEqual(dialog.model.summary, refusal)
+        XCTAssertEqual(SpeechExportStore.kept(in: dialog.storeRoot)?.spoken, 2)
+        XCTAssertTrue(options.canDiscardChapters, "the button went without the chapters")
+
+        // The look that the refusal began has the main actor once, to begin with.
+        await Task.yield()
+        XCTAssertEqual(dialog.model.discardKeptChapters(), "Spoken chapters discarded.")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dialog.storeRoot.path), "the chapters are still there")
+        XCTAssertNil(options.keptWords)
+        XCTAssertEqual(dialog.model.summary, "Spoken chapters discarded.")
+        XCTAssertNil(dialog.model.finishedWords)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertNil(options.keptWords, "a look that had found the chapters told of them")
+
+        let spokenBefore = dialog.synthesizer.written.count
+        _ = try await end(of: ExportRun(of: dialog.model))
+        let spokenAgain = dialog.synthesizer.written.dropFirst(spokenBefore).map(\.text)
+        XCTAssertEqual(spokenAgain.first?.contains("One two three."), true, "the next export began with \(spokenAgain)")
     }
 
     /// A slider's step says at once what it means for the chapters, and reads nothing of the book. A new range does, off the

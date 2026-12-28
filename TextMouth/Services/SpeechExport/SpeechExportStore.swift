@@ -250,6 +250,16 @@ struct SpeechExportStore: Sendable {
         try? FileManager.default.removeItem(at: root)
     }
 
+    /// Removes the chapters kept under `root`, as the listener asks in the
+    /// Export dialog (FR29). None, where macOS has cleared them away, is as good.
+    /// - Throws: `SpeechExportError.busy` while an export uses them, or the file
+    ///   system's error.
+    static func discard(in root: URL) throws {
+        guard claim() else { throw SpeechExportError.busy }
+        defer { release() }
+        do { try FileManager.default.removeItem(at: root) } catch CocoaError.fileNoSuchFile {}
+    }
+
     // MARK: - The Note Beside the Chapters
 
     /// The file that holds this export's note, among its chapters.

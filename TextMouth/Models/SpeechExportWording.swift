@@ -57,6 +57,24 @@ enum SpeechExportWording {
         InterfaceText.line("speechExport.alreadySpoken.anotherBook", "Exporting this book deletes the chapters already spoken of “\(kept.note.bookTitle)”: \(String(kept.spoken)) of \(String(kept.note.chapterCount)), \(kept.byteCount.interfaceFileSize()).")
     }
 
+    /// The title of the button after the line, which deletes the chapters.
+    static var discard: String {
+        // Translators: The title of a button in the Export dialog, after "Chapters already spoken: 5 of 12, 310 MB." It deletes those chapters.
+        InterfaceText.line("speechExport.discard", "Discard Spoken Chapters")
+    }
+
+    /// What that button does.
+    static var discardHint: String {
+        // Translators: The hint of the button "Discard Spoken Chapters" in the Export dialog; "them" are the chapters.
+        InterfaceText.line("speechExport.discardHint", "Deletes them at once. The next export starts over.")
+    }
+
+    /// Said once the chapters are deleted, and shown until the next export.
+    static var discarded: String {
+        // Translators: Announced, and shown in the Export dialog, once the button "Discard Spoken Chapters" has deleted the chapters.
+        InterfaceText.line("speechExport.discarded", "Spoken chapters discarded.")
+    }
+
     // MARK: The Format
 
     /// The label of the pop-up that chooses the kind of audio file. Its items

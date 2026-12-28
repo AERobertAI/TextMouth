@@ -678,6 +678,28 @@ final class BookExportModel: ObservableObject, Identifiable {
         options.keptChapters = told
     }
 
+    /// Deletes the chapters an earlier speech export left, without a question,
+    /// since they can be spoken again (FR29), and before anything else, so that
+    /// an export asked for next can't meet them half gone.
+    /// - Returns: What has come of it, to be said. The dialog shows it too, in
+    ///   place of how the last export ended, which can tell of the chapters.
+    func discardKeptChapters() -> String {
+        let words: () -> String
+        do {
+            try SpeechExportStore.discard(in: speechEnvironment.storeRoot)
+            // A look under way can have found them before.
+            keptChaptersLook = UUID()
+            speechOptions?.keptChapters = nil
+            words = { SpeechExportWording.discarded }
+        } catch {
+            lookAtKeptChapters()
+            words = { error.localizedDescription }
+        }
+        summaryWording = words
+        finishedWording = nil
+        return words()
+    }
+
     /// Whether an export is under way.
     var isExporting: Bool {
         if case .exporting = phase { return true }
@@ -1050,7 +1072,7 @@ final class BookExportModel: ObservableObject, Identifiable {
             case .making:
                 return AnyView(ProgressView(SpeechExportWording.readingHeadings).progressViewStyle(.linear))
             case .made(let options):
-                return AnyView(SpeechExportOptionsView(state: options))
+                return AnyView(SpeechExportOptionsView(state: options, discard: discardKeptChapters))
             case .unreadable:
                 return AnyView(Text(SpeechExportWording.unreadableText).fixedSize(horizontal: false, vertical: true))
             }

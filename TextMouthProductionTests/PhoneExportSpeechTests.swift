@@ -216,7 +216,7 @@ final class PhoneExportSpeechTests: XCTestCase {
     }
 
     /// While chapters are kept, their line is the first row, as on the Mac, and stays the same row as its words change with the
-    /// options, so that VoiceOver stays on it (FR29).
+    /// options, so that VoiceOver stays on it. The button that discards them is the second (FR29).
     func testTheLineAboutKeptChaptersIsTheFirstRow() {
         let state = makeState()
         let note = SpeechExportNote(
@@ -228,8 +228,11 @@ final class PhoneExportSpeechTests: XCTestCase {
 
         let rows = PhoneExportOffer.speechRows(state)
         XCTAssertEqual(rows.map(\.control), [
-            .keptChapters, .choice(.format), .choice(.from), .choice(.through), .speed, .pitch, .note, .note
+            .keptChapters, .discard, .choice(.format), .choice(.from), .choice(.through), .speed, .pitch, .note, .note
         ])
+        XCTAssertEqual(row(.discard, in: rows)?.label, "Discard Spoken Chapters")
+        XCTAssertNil(row(.discard, in: rows)?.value)
+        XCTAssertEqual(row(.discard, in: rows)?.hint, "Deletes them at once. The next export starts over.")
         let first = rows.first
         XCTAssertEqual(first?.label, "Chapters already spoken: 5 of 12, 310 MB. With these options, the export goes on from chapter 6.")
         XCTAssertNil(first?.value)

@@ -434,12 +434,16 @@ final class SpeechExportOptionsTests: XCTestCase {
     }
 
     /// Of another book's chapters the line says that this book's export deletes them, whatever the range; and nothing where
-    /// the export would refuse before it did (FR29).
+    /// the export would refuse before it did. Only the book's own can be discarded here (FR29).
     func testTheLineSaysThatTheExportDeletesAnotherBooksChapters() {
         let state = makeState()
+        XCTAssertFalse(state.canDiscardChapters)
+        keep(fit: nil, in: state)
+        XCTAssertTrue(state.canDiscardChapters)
         let deletes = "Exporting this book deletes the chapters already spoken of “The Quayside Almanac”: 5 of 12, 310 MB."
         keep(fit: false, areAnotherBooks: true, in: state)
         XCTAssertEqual(state.keptWords, deletes)
+        XCTAssertFalse(state.canDiscardChapters)
         state.setFrom(notes.id)
         XCTAssertEqual(state.keptWords, deletes)
         keep(fit: nil, areAnotherBooks: true, in: state)
@@ -691,12 +695,14 @@ final class SpeechExportOptionsTests: XCTestCase {
 
     /// A heading of 300 characters, chosen as the From, leaves the options
     /// no wider than the dialog holds them: the From and To pop-ups shorten
-    /// it, and the voice and licence lines wrap.
+    /// it, and the voice and licence lines wrap, as does the line about
+    /// chapters kept.
     func testALongHeadingLeavesTheOptionsNarrow() {
         let long = Heading(level: 1, text: String(repeating: "W", count: 300), chapterIndex: 0, characterOffset: 0)
         let state = makeState([long, chapterTwo])
         state.setFrom(long.id)
-        let size = NSHostingView(rootView: SpeechExportOptionsView(state: state)).fittingSize
+        keep(fit: false, in: state)
+        let size = NSHostingView(rootView: SpeechExportOptionsView(state: state, discard: { "" })).fittingSize
         XCTAssertLessThanOrEqual(size.width, 440)
         XCTAssertGreaterThan(size.width, 0)
         XCTAssertGreaterThan(size.height, 0)
@@ -757,6 +763,61 @@ final class SpeechExportOptionsTests: XCTestCase {
         }
     }
 
+    /// The line about chapters kept comes first, then the button that discards them, then Format. Both go as the button is
+    /// pressed, so in the middle of the press VoiceOver is brought from it to Format, and hears there what has come of it.
+    /// Chapters that couldn't be deleted keep the line, the button, and VoiceOver, which hears why at once (FR29).
+    func testDiscardBringsVoiceOverToTheFormat() throws {
+        let saved = (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover, VoiceOverAnnouncer.poster)
+        defer { (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover, VoiceOverAnnouncer.poster) = saved }
+        var said: [VoiceOverAnnouncement] = []
+        VoiceOverAnnouncer.poster = { announcement, _ in said.append(announcement) }
+        VoiceOverLanding.voiceOverRuns = { true }
+        VoiceOverLanding.isFront = { _ in true }
+        var asked: [AnyObject] = []
+        VoiceOverLanding.mover = { target, _ in asked.append(target as AnyObject) }
+        // Without headings, Format is the only pop-up.
+        let state = makeState([])
+        keep(fit: true, in: state)
+        let line = try XCTUnwrap(state.keptWords)
+        let discard = "Discard Spoken Chapters"
+        var isRefused = true
+        let view = SpeechExportOptionsView(state: state) {
+            guard !isRefused else { return "They are in use." }
+            state.keptChapters = nil
+            return "They are gone."
+        }
+        try withHostedView(
+            view.frame(width: hostSize.width, height: hostSize.height), size: hostSize,
+            until: { accessibleControls(in: $0).contains { $0.label == discard } }
+        ) { hosting in
+            let controls = accessibleControls(in: hosting)
+            let start = try XCTUnwrap(controls.firstIndex { $0.label == line }, "no line: \(controls.map(\.label))")
+            XCTAssertEqual(controls.dropFirst(start).prefix(3).map(\.label), [line, discard, SpeechExportWording.formatLabel])
+            XCTAssertEqual(try control(labelled: discard, in: controls).hint, "Deletes them at once. The next export starts over.")
+            let button = appElement(under: hosting) { $0.accessibilityIdentifier?() == SpeechExportOptionsView.discardID }
+            VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(button, "VoiceOver can't be known to be on the button"))
+
+            try pressButton(named: discard, in: hosting)
+            XCTAssertEqual(said, [VoiceOverAnnouncement(message: "They are in use.", priority: .high)])
+            XCTAssertTrue(asked.isEmpty, "VoiceOver was taken from a button that stays")
+
+            isRefused = false
+            said = []
+            try pressButton(named: discard, in: hosting, saysYes: false)
+            // On a slow Mac it is asked twice.
+            XCTAssertEqual(Set(asked.map { VoiceOverLanding.roles(of: $0) }), [NSAccessibility.Role.popUpButton.rawValue])
+            XCTAssertEqual(said, [], "said before VoiceOver has landed")
+            VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(asked.last as? NSObject))
+            XCTAssertTrue(waitUntil(timeout: 5) { !said.isEmpty }, "never said")
+            XCTAssertEqual(said, [VoiceOverAnnouncement(message: "They are gone.", priority: .medium)])
+            let isGone = waitUntil(timeout: 5) {
+                hosting.layoutSubtreeIfNeeded()
+                return !accessibleControls(in: hosting).contains { $0.label == discard || $0.label == line }
+            }
+            XCTAssertTrue(isGone, "the line or the button stayed")
+        }
+    }
+
     // MARK: - Hosting
 
     /// Hosts the options of `state` in a window of `hostSize`, inside a frame
@@ -764,7 +825,7 @@ final class SpeechExportOptionsTests: XCTestCase {
     /// (`withHostedView`), until they have drawn `popUps` pop-ups and their
     /// two sliders; then passes the hosting view to `body`.
     private func withOptionsView(_ state: SpeechExportOptionsState, popUps: Int, _ body: (NSView) throws -> Void) throws {
-        let view = SpeechExportOptionsView(state: state).frame(width: hostSize.width, height: hostSize.height)
+        let view = SpeechExportOptionsView(state: state, discard: { "" }).frame(width: hostSize.width, height: hostSize.height)
         try withHostedView(view, size: hostSize, until: {
             self.clientPopUps(in: $0).count == popUps
                 && self.clientSliders(in: $0).count == 2

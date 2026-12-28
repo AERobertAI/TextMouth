@@ -688,6 +688,28 @@ final class SpeechExportSupportTests: XCTestCase {
         XCTAssertEqual(try store.open(), 1, "a damaged note cost the chapters")
     }
 
+    /// Discarding deletes what is kept under the root, and finds nothing wrong where macOS has cleared it away. An export that
+    /// holds the store keeps its chapters, and its claim (FR29).
+    func testDiscardingDeletesTheChaptersUnlessAnExportHoldsTheStore() throws {
+        let store = try makeStore()
+        XCTAssertEqual(try store.open(), 0)
+        try writeChapter(at: store.chapterURL(0))
+
+        guard SpeechExportStore.claim() else { return XCTFail("The store was already claimed") }
+        XCTAssertThrowsError(try SpeechExportStore.discard(in: store.root)) { XCTAssertEqual($0 as? SpeechExportError, .busy) }
+        let stillClaimed = !SpeechExportStore.claim()
+        SpeechExportStore.release()
+        XCTAssertTrue(exists(store.chapterURL(0)), "the chapters of an export under way were deleted")
+        XCTAssertTrue(stillClaimed, "discarding let go of a claim it did not make")
+
+        for _ in 0..<2 {
+            try SpeechExportStore.discard(in: store.root)
+            XCTAssertFalse(exists(store.root))
+        }
+        XCTAssertTrue(SpeechExportStore.claim(), "discarding kept the store claimed")
+        SpeechExportStore.release()
+    }
+
     /// The note of an export of three chapters, at a speed and a pitch that take every digit to write.
     private static func makeNote(chapterCount: Int = 3) -> SpeechExportNote {
         SpeechExportNote(
