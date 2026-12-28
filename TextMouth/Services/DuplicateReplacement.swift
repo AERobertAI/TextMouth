@@ -123,7 +123,11 @@ enum DuplicateReplacement {
 
         /// The refusal as the question's sheet shows it and VoiceOver
         /// speaks it.
-        var sentence: String {
+        var sentence: String { sentence(toRepeat: DuplicateReplacement.replaceExistingName) }
+
+        /// The refusal, whose advice ends with `command`, the button to choose again: the one the listener pressed. A
+        /// reload from the web replaces a book too, and named Replace Existing, which wasn't on the screen (B361).
+        func sentence(toRepeat command: String) -> String {
             switch self {
             case .readingAgain(let sentence), .copyNotReadAgain(let sentence):
                 return sentence
@@ -133,23 +137,23 @@ enum DuplicateReplacement {
                 return use.refusal(
                     of: RemovalText.quoted(title),
                     doing: FeedBookUse.replacingIt,
-                    retry: FeedBookUse.chooseAgain(DuplicateReplacement.replaceExistingName)
+                    retry: FeedBookUse.chooseAgain(command)
                 )
             case .audioBeingEdited(let title):
-                // Translators: Why Replace Existing waits: the library's copy has its audio open in the audio editor. %1$@ is the book's title. %2$@ is the name of the Replace Existing button, which the sentence asks the user to choose again.
-                return InterfaceText.line("refusal.sentence.audioBeingEdited", "The audio of “\(title)” is being edited. Close the audio editor or wait for it to save, then choose \(DuplicateReplacement.replaceExistingName) again.")
+                // Translators: Why Replace Existing or Reload from Web waits: the library's copy has its audio open in the audio editor. %1$@ is the book's title. %2$@ is the name of that button, which the sentence asks the user to choose again.
+                return InterfaceText.line("refusal.sentence.audioBeingEdited", "The audio of “\(title)” is being edited. Close the audio editor or wait for it to save, then choose \(command) again.")
             case .filesInCloud(let title):
-                // Translators: Why Replace Existing waits: some files of the library's copy are only in the cloud. %1$@ is the book's title. %2$@ is the name of the Replace Existing button, which the sentence asks the user to choose again.
-                return InterfaceText.line("refusal.sentence.filesInCloud", "Some files of “\(title)” are only in the cloud, and replacing it now would leave them behind. Download the book, then choose \(DuplicateReplacement.replaceExistingName) again.")
+                // Translators: Why Replace Existing or Reload from Web waits: some files of the library's copy are only in the cloud. %1$@ is the book's title. %2$@ is the name of that button, which the sentence asks the user to choose again.
+                return InterfaceText.line("refusal.sentence.filesInCloud", "Some files of “\(title)” are only in the cloud, and replacing it now would leave them behind. Download the book, then choose \(command) again.")
             case .fileListDamaged(let title):
                 // Translators: Why Replace Existing or Reload from Web waits: the list of a book's files that TextMouth keeps for syncing is damaged, and a sync repairs it. %1$@ is the book's title. %2$@ is the name of the Sync Now button.
                 return InterfaceText.line("refusal.sentence.fileListDamaged", "TextMouth can't tell whether all files of “\(title)” are on this device, since its list of them for syncing is damaged. Choose \(SyncWording.syncNowTitle) to repair the list, then try again.")
             case .storageBusy(.movingBooksBetweenFolders):
-                // Translators: Why Replace Existing waits: TextMouth is moving books between folders. %@ is the name of the Replace Existing button, which the sentence asks the user to choose again.
-                return InterfaceText.line("refusal.sentence.storageBusy.between", "TextMouth is moving books between folders. Wait until that finishes, then choose \(DuplicateReplacement.replaceExistingName) again.")
+                // Translators: Why Replace Existing or Reload from Web waits: TextMouth is moving books between folders. %@ is the name of that button, which the sentence asks the user to choose again.
+                return InterfaceText.line("refusal.sentence.storageBusy.between", "TextMouth is moving books between folders. Wait until that finishes, then choose \(command) again.")
             case .storageBusy(.rebuildingDirectory):
-                // Translators: Why Replace Existing waits: TextMouth is rebuilding its data directory, the folder that holds the library. %@ is the name of the Replace Existing button, which the sentence asks the user to choose again.
-                return InterfaceText.line("refusal.sentence.storageBusy.rebuilding", "TextMouth is rebuilding its data directory. Wait until that finishes, then choose \(DuplicateReplacement.replaceExistingName) again.")
+                // Translators: Why Replace Existing or Reload from Web waits: TextMouth is rebuilding its data directory, the folder that holds the library. %@ is the name of that button, which the sentence asks the user to choose again.
+                return InterfaceText.line("refusal.sentence.storageBusy.rebuilding", "TextMouth is rebuilding its data directory. Wait until that finishes, then choose \(command) again.")
             case .storageBusy(.movingDataDirectory):
                 return DataDirectoryMoveWording.importAnswerRefusal
             case .storageBusy(let reason):

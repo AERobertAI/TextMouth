@@ -717,6 +717,24 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         )
     }
 
+    /// A book whose audio is being edited waits, and the reason names the button that was pressed: it named Replace
+    /// Existing, which belongs to an import's question (B361).
+    func testAReloadRefusedWhileTheAudioIsEditedNamesItsOwnButton() {
+        let audio = Book(
+            title: "Harbour Sounds", format: .audio, filePath: "/Users/reader/Harbour Sounds.mp3", md5Hash: "audio-fixture",
+            tmbDirectoryName: "Harbour Sounds.tmb", webSource: WebSource(address: WebTestPages.address)
+        )
+        let model = makeModel(with: [audio])
+        XCTAssertNil(model.webReloadRefusal(of: audio))
+        model.audioEditActivity.beginUse(of: audio.id)
+        defer { model.audioEditActivity.endUse(of: audio.id) }
+        XCTAssertEqual(
+            model.webReloadRefusal(of: audio),
+            "The audio of “Harbour Sounds” is being edited. Close the audio editor or wait for it to save, "
+                + "then choose Reload from Web again."
+        )
+    }
+
     // MARK: - A Book Another Device Schedules
 
     /// A book another device reloads on a schedule, which this device holds

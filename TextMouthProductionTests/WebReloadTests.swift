@@ -976,7 +976,9 @@ final class WebReloadAfterRemovalTests: CloudMaintenanceTestCase {
         partial.files.append(edit)
         try StoreFetch.write(partial, in: book.tmbDirectory)
         let refused = await model.reloadFromWeb(bookID: book.id, network: network)
-        let reason = DuplicateReplacement.Refusal.filesInCloud(title: book.title).sentence
+        // The reason names the button that was pressed, not Replace Existing (B361).
+        let reason = DuplicateReplacement.Refusal.filesInCloud(title: book.title).sentence(toRepeat: WebSourceWording.reloadButton)
+        XCTAssertFalse(reason.contains(DuplicateReplacement.replaceExistingName), reason)
         XCTAssertEqual(refused, .kept(WebSourceWording.notReloaded(bookTitle: book.title, reason: reason)))
         XCTAssertEqual(model.bookByID(book.id)?.tmbDirectory, book.tmbDirectory)
         XCTAssertEqual(try Data(contentsOf: cache), text)

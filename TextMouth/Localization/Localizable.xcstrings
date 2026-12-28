@@ -705914,7 +705914,7 @@
       }
     },
     "refusal.sentence.audioBeingEdited" : {
-      "comment" : "Why Replace Existing waits: the library's copy has its audio open in the audio editor. %1$@ is the book's title. %2$@ is the name of the Replace Existing button, which the sentence asks the user to choose again.",
+      "comment" : "Why Replace Existing or Reload from Web waits: the library's copy has its audio open in the audio editor. %1$@ is the book's title. %2$@ is the name of that button, which the sentence asks the user to choose again.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -706226,7 +706226,7 @@
       }
     },
     "refusal.sentence.filesInCloud" : {
-      "comment" : "Why Replace Existing waits: some files of the library's copy are only in the cloud. %1$@ is the book's title. %2$@ is the name of the Replace Existing button, which the sentence asks the user to choose again.",
+      "comment" : "Why Replace Existing or Reload from Web waits: some files of the library's copy are only in the cloud. %1$@ is the book's title. %2$@ is the name of that button, which the sentence asks the user to choose again.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -706382,7 +706382,7 @@
       }
     },
     "refusal.sentence.storageBusy.between" : {
-      "comment" : "Why Replace Existing waits: TextMouth is moving books between folders. %@ is the name of the Replace Existing button, which the sentence asks the user to choose again.",
+      "comment" : "Why Replace Existing or Reload from Web waits: TextMouth is moving books between folders. %@ is the name of that button, which the sentence asks the user to choose again.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -706538,7 +706538,7 @@
       }
     },
     "refusal.sentence.storageBusy.rebuilding" : {
-      "comment" : "Why Replace Existing waits: TextMouth is rebuilding its data directory, the folder that holds the library. %@ is the name of the Replace Existing button, which the sentence asks the user to choose again.",
+      "comment" : "Why Replace Existing or Reload from Web waits: TextMouth is rebuilding its data directory, the folder that holds the library. %@ is the name of that button, which the sentence asks the user to choose again.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
