@@ -128,8 +128,8 @@ A Personal Voice, or no voice, is refused before anything is spoken, in sentence
   When the export ends, you hear it, and focus stays where you are, unless it was on the card's Stop, which has gone; then it goes to the card's title.
   Once you close the card, focus goes to the Library's first row.
 - Stop keeps the chapters already spoken for a week, through closing the app.
-  Exporting the same range again at the same speed and pitch goes on from them.
-  The sentences at the end say "for a week", where the Mac's say "until TextMouth quits".
+  When you turn the switch on for that book again, its rows are set as that export's were.
+  The first says how many chapters are spoken and what Export does with them, and the second is Discard Spoken Chapters, as on the Mac (see [Going on with an export](exporting-spoken-audio.md#going-on-with-an-export)).
 - When iOS stops the export, by its expiry or by Cancel in the Live Activity, the end begins "iOS stopped this export.", which your own Stop never says.
   The kept chapters are told as for any Stop.
 - Locking the screen is fine.
