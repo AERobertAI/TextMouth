@@ -309,6 +309,13 @@ enum PictureEvidenceCheck {
             .map(String.init)
     }
 
+    /// Keep each reading intact for the caption check. Classification
+    /// labels and confidence scores never count as print.
+    static func printedFindings(of evidence: PictureEvidence) -> [String] {
+        let cells = evidence.tables.flatMap { $0.rows.flatMap { $0 } }
+        return evidence.textLines + cells + evidence.codes.map(\.payload)
+    }
+
     /// Every word the facts hold: the kind's words, the labels', and those
     /// of the text, the tables, and the codes; and, for a picture in which
     /// a table was read, the words of a table's parts (`tableWords`).
@@ -319,9 +326,7 @@ enum PictureEvidenceCheck {
     static func knownWords(of evidence: PictureEvidence) -> Set<String> {
         var text = [PicturePrompt.kindWords(evidence.kind)]
         text += evidence.labels.map(\.words)
-        text += evidence.textLines
-        text += evidence.tables.flatMap { $0.rows.flatMap { $0 } }
-        text += evidence.codes.map(\.payload)
+        text += printedFindings(of: evidence)
         text += evidence.codes.map { $0.isQRCode ? "QR code" : "barcode" } // l10n: no (words the check knows, not interface text)
         let known = Set(text.flatMap(words(of:)))
         return evidence.tables.isEmpty ? known : known.union(tableWords)

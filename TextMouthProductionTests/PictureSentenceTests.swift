@@ -299,6 +299,10 @@ final class PictureSentenceTests: XCTestCase {
             tables: [PictureTable(rows: [["Cost", "-12.50"]])],
             codes: [PictureCode(symbology: "Code128", payload: "T-51")]
         )
+        XCTAssertEqual(
+            PictureEvidenceCheck.printedFindings(of: evidence),
+            ["Closed today", "Ada Lovelace", "Lane 10", "Gate 2", "Cost", "-12.50", "T-51"]
+        )
         let accepted = [
             "A metal sign reads “Closed today”.", "A plaque reads 'Ada Lovelace'.",
             "A chart titled Lane 10.", "A cell reads \"-12.50\".", "A label reads «T-51».",

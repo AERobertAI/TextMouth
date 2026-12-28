@@ -18,10 +18,7 @@ enum PictureCaptionCheck {
         let words = PictureEvidenceCheck.words(of: line)
         guard !words.isEmpty, words.count <= PictureEvidenceCheck.maximumWords else { return nil }
 
-        // Classification labels, confidence scores and reader instructions
-        // are never evidence of print. Do not splice separate cells or lines.
-        let cells = evidence.tables.flatMap { $0.rows.flatMap { $0 } }
-        let printed = Set(evidence.textLines + cells + evidence.codes.map(\.payload))
+        let printed = Set(PictureEvidenceCheck.printedFindings(of: evidence))
         guard let scene = scene(in: line, printed: printed), scene.contains(where: \.isLetter),
               isOneSentence(scene), !hasUnverifiedDetail(in: scene, language: language) else { return nil }
         return line
