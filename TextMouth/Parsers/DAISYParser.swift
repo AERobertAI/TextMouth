@@ -1056,6 +1056,14 @@ package enum DAISYParser {
         var fragments: [String] = []
         var ledger = DAISY202ReadingLedger()
 
+        /// Only look past a number that the text reader will leave
+        /// out. A caption the NCC points at is a real neighbour.
+        func holdsNumber(_ element: SwiftSoup.Element, for markers: [DAISY202PageMarker]?) -> Bool {
+            guard let markers else { return false }
+            let words = (try? element.text()) ?? ""
+            return markers.contains { $0.isNumber(in: words) }
+        }
+
         for reference in references {
             let split = ParserUtilities.splitFragment(reference)
             guard !split.path.isEmpty else { continue }
@@ -1069,14 +1077,22 @@ package enum DAISYParser {
                 guard let data = try provider.readFileIfPresent(at: split.path), !data.isEmpty else { continue }
                 html = TextFileDecoder.markupText(data)
                 doc = try MarkupGuard.parse(html)
-                // The lines of Chinese and Japanese are joined in the page
-                // itself, since a sentence read as plain words has none left.
-                // Its other parts are written out as the file has them, or
-                // each tag in a `div` would begin a line, whose end is none
-                // of the file's. Without pages the text is what it was.
-                if includesPages, let body = doc.body(), try body.text().unicodeScalars.contains(where: WordScript.joinsAcrossLines) {
-                    HTMLReadingText.joinLines(in: body, flow: PublicationSemantics.ReadingFlow(source: html))
+                // SwiftSoup indents each tag in a div. Its line endings
+                // would split words such as T<b>he</b> in any language
+                // (B365). Keep the old printer only for pre-page comparisons.
+                if includesPages, let body = doc.body() {
                     doc.outputSettings().prettyPrint(pretty: false)
+                    // Look past an NCC number before taking sentences
+                    // apart. A mark may begin the next sentence alone
+                    // on a line of the file, beside that number.
+                    let flow = PublicationSemantics.ReadingFlow(source: html)
+                    if flow.mayJoinLines {
+                        HTMLReadingText.joinLines(in: body, flow: flow, daisy: .daisy202) { element, _ in
+                            guard !pageMarkers.isEmpty else { return false }
+                            let id = element.id()
+                            return !id.isEmpty && holdsNumber(element, for: pageMarkers["\(split.path)#\(id)"])
+                        }
+                    }
                 }
                 documents[split.path] = doc
                 htmlByPath[split.path] = html
@@ -1089,8 +1105,7 @@ package enum DAISYParser {
             // marker goes before it and the text is read as ever, never lost.
             if let markers = pageMarkers[reference] {
                 fragments.append(contentsOf: markers.map(\.markdown))
-                if let element = try doc.getElementById(split.fragment),
-                   markers.contains(where: { $0.isNumber(in: (try? element.text()) ?? "") }) {
+                if let element = try doc.getElementById(split.fragment), holdsNumber(element, for: markers) {
                     ledger.markRead(element)
                     continue
                 }
@@ -1113,6 +1128,7 @@ package enum DAISYParser {
             if split.fragment.isEmpty {
                 fragmentMarkdown = convertDAISY202WholeFile(
                     html,
+                    document: doc,
                     body: target,
                     ledger: ledger,
                     includesPages: includesPages
@@ -1158,36 +1174,48 @@ package enum DAISYParser {
         // paragraphs, lists. A block enclosing earlier fragments is
         // converted from a copy without them.
         let source = try ledger.containsRead(element) ? ledger.unreadCopy(of: element) : element
-        let isWrittenAsIs = source.document?.outputSettings().prettyPrint() == false
-        return try HTMLToMarkdownConverter.convert(isWrittenAsIs ? rowsApart(in: source) : source.outerHtml(), includesPages: includesPages)
+        let row = includesPages && rowElements.contains(element.tagName().lowercased())
+        let html = try row ? rowHTML(of: source) : source.outerHtml()
+        // The first pass joined the lines inside each cell. Without the
+        // surrounding table, a second pass would take the end of one
+        // cell's line for a wrap into the next cell (舟 櫂 became 舟櫂).
+        return try HTMLToMarkdownConverter.convert(
+            document: MarkupGuard.parse(html), readingFlow: PublicationSemantics.ReadingFlow(source: html),
+            includesPages: includesPages, linesJoined: row
+        )
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// The HTML of `node`, with a space between its cells if it is a row of a
-    /// table or a group of rows, or a copy of one (`unreadCopy(of:)`).
-    ///
-    /// Apart from its table, a row loses the tags of its cells as it is
-    /// parsed again. The line that SwiftSoup's printer begins for each cell
-    /// kept them apart. A page of Chinese or Japanese is written without that
-    /// printer, and a line of its file that ends between them is no space.
-    private static func rowsApart(in node: Node) throws -> String {
+    /// A reference to one of these elements can include several cells.
+    private static let rowElements: Set<String> = ["thead", "tbody", "tfoot", "tr"]
+
+    /// A row or row group referenced apart from its table loses its
+    /// table tags when parsed as HTML. The printer used to put its own
+    /// lines between the cells (B365). Supply just those spaces, keeping
+    /// the old reading of a row on its own. A whole table still goes to
+    /// the table reader. The ledger wraps its copies in a document.
+    private static func rowHTML(of node: Node) throws -> String {
         guard let element = node as? SwiftSoup.Element,
-              element is SwiftSoup.Document || ["thead", "tbody", "tfoot", "tr"].contains(element.tagName().lowercased())
+              element is SwiftSoup.Document || rowElements.contains(element.tagName().lowercased())
         else { return try node.outerHtml() }
-        return try element.getChildNodes().filter { ($0 as? TextNode)?.isBlank() != true }.map(rowsApart).joined(separator: " ")
+        return try element.getChildNodes().filter { ($0 as? TextNode)?.isBlank() != true }.map(rowHTML).joined(separator: " ")
     }
 
-    /// Markdown for a whole content file. Until some fragment of it has been
-    /// read, the file's source converts exactly as it always has; after that,
-    /// only the part of its body not yet read.
+    /// Use the same joined lines for a whole file and for its fragments.
+    /// After some fragment has been read, take just the part of the body
+    /// still unread. For pre-page comparisons the document is untouched.
     private static func convertDAISY202WholeFile(
         _ html: String,
+        document: SwiftSoup.Document,
         body: SwiftSoup.Element,
         ledger: DAISY202ReadingLedger,
         includesPages: Bool
     ) -> String {
         guard ledger.containsRead(body) else {
-            return (try? HTMLToMarkdownConverter.convert(html, includesPages: includesPages)) ?? ""
+            return (try? HTMLToMarkdownConverter.convert(
+                document: document, readingFlow: PublicationSemantics.ReadingFlow(source: html),
+                includesPages: includesPages, linesJoined: includesPages
+            )) ?? ""
         }
         return (try? HTMLToMarkdownConverter.convert(
             ledger.unreadCopy(of: body).outerHtml(),

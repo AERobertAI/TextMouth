@@ -47,6 +47,10 @@ package struct NCCPage {
 /// first, and with it the closing `</body>` and `</html>` tags, so a file
 /// missing both is reported instead of being read as a shorter book.
 package struct DAISY202NCCParser {
+    /// The unaltered labels of the NCC entries that point to each
+    /// fragment of one content file. Several may point at the same one.
+    typealias PageLabels = [String: [String]]
+
     /// The file's text.
     package let html: String
     /// The file's path inside the package, named in errors.
@@ -131,9 +135,9 @@ package struct DAISY202NCCParser {
         node.getChildNodes().reversed().compactMap { $0 as? Element }
     }
 
-    /// Whether `element`'s `class` attribute lists a page class. The
-    /// attribute is a space-separated list, matched without regard to case.
-    private static func isPageEntry(_ element: Element) -> Bool {
+    /// Whether a span in the NCC or the recorded text lists a page
+    /// class. Match whole class names without regard to case.
+    static func isPageEntry(_ element: Element) -> Bool {
         let classes = ((try? element.attr("class")) ?? "")
             .lowercased()
             .split(whereSeparator: { $0.isWhitespace })

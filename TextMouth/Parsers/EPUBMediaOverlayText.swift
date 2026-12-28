@@ -1,5 +1,6 @@
 import Foundation
 import SwiftSoup
+import TextMouthBase
 import ZIPFoundation
 
 // MARK: - A Narrated Document
@@ -95,15 +96,43 @@ struct EPUBNarratedDocument {
         }
     }
 
+    /// Which book supplies the words. Only DAISY 2.02 has NCC labels
+    /// by fragment ID, empty when only a span can identify a page.
+    enum Source {
+        case epub, dtbook, daisy202(DAISY202NCCParser.PageLabels)
+
+        /// Select the same white space rules as the book's text reader.
+        var daisyVersion: DAISYVersion? {
+            switch self {
+            case .epub: nil
+            case .dtbook: .daisy3
+            case .daisy202: .daisy202
+            }
+        }
+    }
+
     /// Reads the document written as `html`, as
     /// `init(at:in:encryptedMembers:narrated:alsoPlacing:firstParagraph:)`
-    /// says.
+    /// says. DAISY pages with clips of their own keep their place.
     /// - Throws: the parser's error, when the markup can't be read.
-    init(html: String, narrated: Set<String>, alsoPlacing: Set<String> = [], firstParagraph: Int = 0) throws {
+    init(
+        html: String, narrated: Set<String>, alsoPlacing: Set<String> = [], firstParagraph: Int = 0,
+        source: Source = .epub
+    ) throws {
         nextParagraph = firstParagraph
         let readingFlow = PublicationSemantics.ReadingFlow(source: html)
         let document = try MarkupGuard.parse(html)
-        HTMLReadingText.joinLines(in: document.body() ?? document, flow: readingFlow)
+        // A page may divide a sentence even on a single line of the
+        // file. As with a line ending, only some scripts can join there.
+        let checkPages = source.daisyVersion != nil
+            && (readingFlow.mayJoinLines || html.unicodeScalars.contains(where: WordScript.joinsAcrossLines))
+        /// Both walks skip a page's children, including any styled number.
+        func pageNumber(_ element: Element, _ tag: String) -> Bool {
+            tag == "pagenum" || Self.isPageNumber(element, tag: tag, source: source)
+        }
+        let joinedPages = HTMLReadingText.joinLines(
+            in: document.body() ?? document, flow: readingFlow, daisy: source.daisyVersion, pageNumber: checkPages ? pageNumber : nil
+        )
         let placed = narrated.union(alsoPlacing)
         var elementCount = 0
 
@@ -132,11 +161,11 @@ struct EPUBNarratedDocument {
 
                 let boundary = HTMLReadingBoundary.of(element, tag: tag)
                 separate(at: boundary)
-                // A page's number is no words of the text. All that a DTBook
-                // writes in its element for one names the page, and its text
-                // keeps the words on either side apart.
-                if tag == "pagenum" {
-                    separate(at: .word)
+                // The recording still plays a DAISY page number. Its
+                // label adds no timed words, even inside another clip's
+                // sentence. An EPUB can use those classes for ordinary text.
+                if pageNumber(element, tag) {
+                    if !joinedPages.contains(ObjectIdentifier(element)) { separate(at: .word) }
                     continue
                 }
                 if readingFlow.mayHoldPageBreaks, readingFlow.isPageBreak(element),
@@ -164,6 +193,18 @@ struct EPUBNarratedDocument {
             }
         }
         endParagraph()
+    }
+
+    /// A faulty NCC link to a heading or caption cannot take its words
+    /// away. Compare the element with the page's label as the text reader
+    /// does. Without that link a page span identifies itself.
+    private static func isPageNumber(_ element: Element, tag: String, source: Source) -> Bool {
+        guard case .daisy202(let labels) = source else { return false }
+        guard let names = labels[element.id()] else {
+            return tag == "span" && DAISY202NCCParser.isPageEntry(element)
+        }
+        let words = (try? element.text()) ?? ""
+        return names.contains { MarkdownPageMarker.isNoMoreThanLabel(words, label: $0) }
     }
 
     /// A step of the walk through a document.

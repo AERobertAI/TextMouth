@@ -9,6 +9,9 @@ import XCTest
 /// read the same words twice.
 final class DAISYInlineFragmentTests: XCTestCase {
 
+    /// The inline tags used to divide words in these DAISY 2.02 books.
+    private let wordTags = ["b", "i", "em", "strong", "span", "a", "sup"]
+
     // MARK: - Inline Containers
 
     /// The case the TODO names: text beside emphasized children.
@@ -97,6 +100,88 @@ final class DAISYInlineFragmentTests: XCTestCase {
         XCTAssertEqual(try spokenText(of: markdown), "Tidal Streams\n\nEbb and flood.")
     }
 
+    /// A div gets no extra line before a tag that begins inside a word
+    /// (B365). Cover either side of a tag, two tags touching, a real
+    /// space, and the old reading used only to compare pre-page caches.
+    func testTagsInsideAWordAddNoSpace() throws {
+        for tag in wordTags {
+            let opening = tag == "a" ? #"<a href="trip.smil#t">"# : "<\(tag)>"
+            let html = """
+            <div id="d">\(opening)T</\(tag)>he f\(opening)er</\(tag)>ry \
+            <span>w</span>\(opening)as</\(tag)> \(opening)late</\(tag)>.</div>
+            """
+            XCTAssertEqual(try spokenText(of: extract(["d"], from: html)), "The ferry was late.", tag)
+            XCTAssertEqual(try spokenText(of: extract(["d"], from: html, includesPages: false)), "The f erry w as late.", tag)
+        }
+    }
+
+    /// Compare 336 small talking books byte for byte with their unprinted
+    /// source. With no page, picture or forced break, the legacy block path
+    /// also gives the previous reader's bytes. Only the 56 divs with no
+    /// space before the tag should change.
+    func testBlockReferencesReadExactlyAsTheSourceDoes() throws {
+        for tag in wordTags {
+            for block in ["div", "p"] {
+                for prefix in ["T", "<span>T</span>", "Here ", "Here\n", "Here\t", "Here&#32;"] {
+                    for suffix in ["", "!", "re", " ferry"] {
+                        let html = "<\(block) id=\"d\">\(prefix)<\(tag)>he</\(tag)>\(suffix)</\(block)>"
+                        let book = InMemoryDAISYPackage([
+                            "ncc.html": #"<html><body><h1><a href="p.smil#r">Trip</a></h1></body></html>"#,
+                            "p.smil": #"<smil><body><par id="r"><text src="text.html#d"/></par></body></smil>"#,
+                            "text.html": html,
+                        ])
+                        let old = try DAISYParser.extractDAISY202Markdown(from: book, includesPages: false)
+                        let now = try DAISYParser.extractDAISY202Markdown(from: book)
+                        let source = try HTMLToMarkdownConverter.convert(html)
+                        XCTAssertEqual(Data(now.utf8), Data(source.utf8), html)
+                        let split = block == "div" && (prefix == "T" || prefix == "<span>T</span>")
+                        XCTAssertEqual(!old.utf8.elementsEqual(now.utf8), split, html)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Both a block and a whole file read after one of their children go
+    /// through a copy. The copy must keep the same spacing as the original.
+    func testRemovingAReadSentenceDoesNotSplitTheNextWord() throws {
+        let html = #"<div id="d"><span id="s">At noon.</span><b>T</b><i>he</i> fer<span>ry</span> left.</div>"#
+        for rest in ["d", ""] {
+            XCTAssertEqual(try spokenText(of: extract(["s", rest], from: html)), "At noon.\n\nThe ferry left.", rest)
+        }
+    }
+
+    /// A row read apart from its table used to rely on the printer's
+    /// line between cells. Preserve its single spaces, even for a row
+    /// group or a copy, without inserting any inside a cell's words.
+    func testAFragmentOfATableKeepsItsCellBoundaries() throws {
+        let html = """
+        <table><thead id="head"><tr><th>Boat</th><th>Pier</th></tr></thead>\
+        <tbody id="body"><tr id="r"><td>Tern</td><td>4</td></tr>\
+        <tr id="next"><td><div>Fer<b>ry</b></div></td><td>8</td></tr></tbody>\
+        <tfoot id="foot"><tr><td>Ships</td><td>2</td></tr></tfoot></table>
+        """
+        let japanese = [
+            "<td>舟</td><td>櫂</td>", "<td>舟</td>\n <td>櫂</td>",
+            "<td>舟\n</td>\n <td>\n 櫂</td>", "<td><em>舟\n</em></td><td><b>\n 櫂</b></td>",
+        ]
+        XCTAssertEqual(try spokenText(of: extract(["r"], from: html, includesPages: false)), "Tern 4")
+        for tables in [nil, TableExtraction()] {
+            try TableExtraction.$current.withValue(tables) {
+                XCTAssertEqual(try spokenText(of: extract(["r"], from: html)), "Tern 4")
+                XCTAssertEqual(try spokenText(of: extract(["head"], from: html)), "Boat Pier")
+                XCTAssertEqual(try spokenText(of: extract(["foot"], from: html)), "Ships 2")
+                for cells in japanese {
+                    let table = "<table><tbody id=\"body\"><tr id=\"r\">\n\(cells)\n</tr></tbody></table>"
+                    for id in ["r", "body"] {
+                        XCTAssertEqual(try spokenText(of: extract([id], from: table)), "舟 櫂", table)
+                    }
+                }
+                XCTAssertEqual(try spokenText(of: extract(["next", "body"], from: html)), "Ferry\n\n8\n\nTern 4")
+            }
+        }
+    }
+
     /// A number, a minus sign, a word in angle brackets, and asterisks are
     /// words of their sentence, which Markdown would take for marks of its
     /// own (B201). Without pages, as a book from before pages is compared
@@ -142,6 +227,21 @@ final class DAISYInlineFragmentTests: XCTestCase {
         XCTAssertEqual(try spokenText(of: extract(["h", "d"], from: html)), "枕草子\n\n春は曙。雲細く たなびき")
         XCTAssertEqual(try spokenText(of: extract(["h", "s", "d"], from: html)), "枕草子\n\n春は曙。\n\n雲細く たなびき")
         XCTAssertEqual(try spokenText(of: extract(["s", ""], from: html)), "春は曙。\n\n枕草子\n\n雲細く たなびき")
+    }
+
+    /// In a sentence, a block and the file itself a mark can stand
+    /// between a tag and either end of a line of the source.
+    func testNeutralMarksAtLineEndsStayWithTheirWords() throws {
+        for (words, expected) in [
+            ("海<span>—</span>\n岸", "海—岸"), ("海\n<span>“</span>岸", "海“岸"),
+            ("<b>海</b>”\n岸", "海”岸"), ("海\n“<i>岸</i>", "海“岸"),
+            ("海\n<span>“</span>Bay", "海 “Bay"), ("海<span>—</span> 岸", "海— 岸"),
+        ] {
+            let html = "<div id=\"d\"><span id=\"s\">\(words)</span></div>"
+            for id in ["d", "s", ""] {
+                XCTAssertEqual(try spokenText(of: extract([id], from: html)), expected, "\(id) in \(html)")
+            }
+        }
     }
 
     /// The recording can point at a row of a table as a whole, or at a group of rows, and a cell of it can have been read before. Its cells stay
@@ -239,6 +339,6 @@ final class DAISYInlineFragmentTests: XCTestCase {
 
     /// The words a reader hears for `markdown`.
     private func spokenText(of markdown: String) throws -> String {
-        try MarkdownDocParser.parse(markdown: markdown).chapters[0].text
+        try XCTUnwrap(MarkdownDocParser.parse(markdown: markdown).chapters.first).text
     }
 }

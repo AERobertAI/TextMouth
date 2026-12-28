@@ -439,6 +439,63 @@ final class TableCellPictureRereadTests: XCTestCase {
         }
     }
 
+    /// The two old texts have exactly the same space. Only one was put
+    /// there by the printer (B365). Check a direct update and one that
+    /// skipped earlier versions, then find the places after the split.
+    @MainActor
+    func testOnlyAPrintedSpaceMakesADAISYBookReadAgain() async throws {
+        for space in ["", " "] {
+            let file = try makeTemporaryZip(prefix: "DAISYSplitWord", entries: [
+                "ncc.htm": #"<html><body><h1><a href="p.smil#r">Trip</a></h1></body></html>"#,
+                "p.smil": #"<smil><body><par id="r"><text src="text.html#d"/></par></body></smil>"#,
+                "text.html": """
+                <html><body><div id="d"><h1>Arrival</h1>T\(space)<span>he</span> ferry was late.
+                Please take a ticket at the desk before boarding.</div></body></html>
+                """,
+            ].mapValues { Data($0.utf8) })
+            defer { try? FileManager.default.removeItem(at: file) }
+            let empty = try makeEmptyBook(format: .daisy, file: "trip.zip", tables: nil)
+            try FileManager.default.copyItem(at: file, to: empty.bookFileURL)
+            let old = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: empty, includesPages: false))
+            XCTAssertTrue(old.contains("T he ferry"))
+            var book = try reading(empty, as: old, byReader: "1.0.4", position: "ticket", bookmark: "desk", skipping: "Arrival")
+            for version in ["1.0.2", "1.0.3", "1.0.4"] {
+                book.pageReaderVersion = version
+                XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: book, access: .live), space.isEmpty ? .readAgain : .writtenWithPages, version)
+            }
+            let row = try await launched(book)
+            let expected = old.replacingOccurrences(of: "T he", with: "T\(space)he")
+            XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), Data(expected.utf8))
+            try assertPlaces(of: row, position: "ticket", bookmark: "desk", skipped: "Arrival")
+            XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .daisy))
+            XCTAssertFalse(PageReaderVersions.isDueForPages(row))
+        }
+    }
+
+    /// The same old space before a page can be the writer's own. Only
+    /// the other book gets new text. Its bookmark moves with the words.
+    @MainActor
+    func testOnlyASpaceSuppliedByThePageNeedsNewText() async throws {
+        for space in ["", " "] {
+            let body = """
+            <dtbook><book><bodymatter><level1><h1>Arrival</h1>
+            <p>停\(space)<pagenum>12</pagenum>车场。</p>
+            <p>One ticket at the desk before boarding.</p></level1></bodymatter></book></dtbook>
+            """
+            let empty = try makeEmptyBook(format: .daisy, file: "trip.xml", tables: nil)
+            try Data(body.utf8).write(to: empty.bookFileURL)
+            let current = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: empty, includesPages: true))
+            XCTAssertTrue(current.contains("停\(space)<!-- page: 12 -->车场。"), current)
+            let old = current.replacingOccurrences(of: "停<!--", with: "停 <!--")
+            let saved = try reading(empty, as: old, byReader: "1.0.4", position: "ticket", bookmark: "desk", skipping: "Arrival")
+            XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: saved, access: .live), space.isEmpty ? .readAgain : .writtenWithPages)
+            let row = try await launched(saved)
+            XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), Data(current.utf8))
+            try assertPlaces(of: row, position: "ticket", bookmark: "desk", skipped: "Arrival")
+            XCTAssertFalse(PageReaderVersions.isDueForPages(row))
+        }
+    }
+
     /// The first article finder always read this page whole. Its 1,200
     /// paragraphs alone cost more than the old million sibling steps.
     /// Nothing in the words stored for it tells where the article ends.

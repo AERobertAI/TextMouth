@@ -148,54 +148,58 @@ package struct HTMLReadingText {
 
     /// Undo wrapping in flowing text before the direct and Markdown walks
     /// take it apart. The white space between two words is decided once,
-    /// whatever inline tags divide it (`WhiteSpaceRun`). The walk costs one
-    /// visit per node, and a second to those whose white space goes.
-    static func joinLines(in root: Element, flow: PublicationSemantics.ReadingFlow) {
-        guard flow.mayJoinLines else { return }
-        var run = WhiteSpaceRun()
-        /// The nodes that hold the run so far: one with the words before it,
-        /// and those of white space alone.
-        var holders: [TextNode] = []
+    /// whatever inline tags divide it. In DAISY a tag can set even a single
+    /// quotation mark apart. For a recording, return the page numbers
+    /// that stand in such a run and take no space of their own.
+    @discardableResult
+    static func joinLines(
+        in root: Element, flow: PublicationSemantics.ReadingFlow, daisy: DAISYVersion? = nil,
+        pageNumber: ((Element, String) -> Bool)? = nil
+    ) -> Set<ObjectIdentifier> {
+        guard flow.mayJoinLines || pageNumber != nil else { return [] }
+        var run = WhiteSpaceRun<Node>(throughMarks: daisy != nil)
+        var joinedPages: Set<ObjectIdentifier> = []
 
-        /// Go on with a text node. One with words ends the run, and when
-        /// nothing is read for it, every node gives up its part.
-        func receive(_ node: TextNode) {
-            let text = node.getWholeText()
-            if let read = run.read(text) {
-                if read.joins {
-                    for holder in holders {
-                        let held = holder.getWholeText()[...]
-                        _ = holder.text(String(held[..<WhiteSpaceRun.endOfWords(in: held)]))
-                    }
-                }
-                if read.text != text { _ = node.text(read.text) }
-                holders = []
+        /// Once the next word has decided the space, update each node
+        /// where it stands. A number keeps its ID for the clip that reads it.
+        func write(_ node: Node, _ words: String, _ joined: Bool) {
+            if let text = node as? TextNode {
+                if words != text.getWholeText() { _ = text.text(words) }
+            } else if joined {
+                joinedPages.insert(ObjectIdentifier(node))
             }
-            holders.append(node)
         }
-
-        /// A boundary supplies no neighbouring word, so the run stays.
-        func endRun() { (run, holders) = (WhiteSpaceRun(), []) }
 
         // Walk on an explicit stack, as for the narration of an EPUB.
         // A nil entry is the closing boundary of a block or forced break.
         var stack: [Node?] = [root]
         while let next = stack.popLast() {
-            guard let node = next else { endRun(); continue }
-            if let text = node as? TextNode { receive(text); continue }
+            guard let node = next else { run.finish(write); continue }
+            if let text = node as? TextNode { run.read(node, text: text.getWholeText(), write: write); continue }
             guard let element = node as? Element else { continue }
             let tag = element.tagName().lowercased()
             guard tag != "script", tag != "style", !flow.excludes(element) else { continue }
-            if tag == "img" || element.tag().preserveWhitespace() {
-                endRun()
+            // DTBook's own rules also apply to the recording. An
+            // absent xml:space leaves the element's default in force.
+            let preservesSpace = daisy == .daisy3 && DTBookToMarkdownConverter.preservesSpace(
+                tag, xmlSpace: element.hasAttr("xml:space") ? try? element.attr("xml:space") : nil
+            )
+            if tag == "img" || element.tag().preserveWhitespace() || preservesSpace {
+                run.finish(write)
                 continue
             }
             if HTMLReadingBoundary.of(element, tag: tag) != .none {
-                endRun()
+                run.finish(write)
                 stack.append(nil)
+            }
+            if pageNumber?(element, tag) == true {
+                run.read(element, page: true, write: write)
+                continue
             }
             for child in element.getChildNodes().reversed() { stack.append(child) }
         }
+        run.finish(write)
+        return joinedPages
     }
 
     /// Drop a run of source whitespace between two words of `text` only
@@ -208,7 +212,8 @@ package struct HTMLReadingText {
         var start = bytes.startIndex, cursor = start
         var result = ""
         while let line = bytes[cursor...].firstIndex(where: { $0 == 10 || $0 == 13 }) {
-            let left = WhiteSpaceRun.endOfWords(in: text[cursor..<line])
+            let edge = bytes[cursor..<line].lastIndex { !XMLEscaping.isWhitespace($0) }
+            let left = edge.map { bytes.index(after: $0) } ?? cursor
             let right = bytes[line...].firstIndex(where: { !XMLEscaping.isWhitespace($0) }) ?? bytes.endIndex
             // Both ends of a run of ASCII bytes are scalar boundaries.
             if !text[..<left].takesSpace(before: text[right...]) {
@@ -500,29 +505,121 @@ package struct HTMLReadingText {
 /// words. So a line's end on both sides of a tag counts as one, and by the
 /// rule of `HTMLReadingText.joiningLines(_:)` a space or nothing is read for
 /// all of the run. The HTML readers and DTBook's share it.
-struct WhiteSpaceRun {
-    /// The words before the run.
-    private var words: Substring = ""
-    /// Whether a line ends in the run, as far as it has been read.
-    private var endsLine = false
+struct WhiteSpaceRun<Part> {
+    /// In DAISY a mark can have its own tag. Other readers keep the rule
+    /// that a text node ends the search for a letter, even a node of marks.
+    let throughMarks: Bool
 
-    /// Go on with `text`, all that stands between two tags. Nil for white
-    /// space alone, which is part of the run. Words end it: `joins` says that
-    /// nothing is read for it, and `text` is then without its own part of it,
-    /// and has its own lines joined. The next run begins after its last word.
-    mutating func read(_ text: String) -> (joins: Bool, text: String)? {
-        func holdsLineEnd(_ space: Substring) -> Bool { space.utf8.contains { $0 == 10 || $0 == 13 } }
-        let start = text.utf8.firstIndex { !XMLEscaping.isWhitespace($0) } ?? text.endIndex
-        endsLine = endsLine || holdsLineEnd(text[..<start])
-        guard start < text.endIndex else { return nil }
-        let end = Self.endOfWords(in: text[...])
-        let joins = endsLine && !words.takesSpace(before: text[start..<end])
-        (words, endsLine) = (text[start..<end], holdsLineEnd(text[end...]))
-        return (joins, HTMLReadingText.joiningLines(joins ? String(text[start...]) : text))
+    /// Words and the tags among them, kept only from a possible first
+    /// neighbour to the next word. The first part has words of its own.
+    /// In it only what follows the last of those words can be white space.
+    private var waiting: [(part: Part, text: String)] = []
+    private var afterWord: String.Index?
+    private var gap = Gap()
+
+    /// Start a run for one reader.
+    init(throughMarks: Bool) {
+        self.throughMarks = throughMarks
     }
 
-    /// Where the white space that ends `text` begins.
-    static func endOfWords(in text: Substring) -> Substring.Index {
-        text.utf8.lastIndex { !XMLEscaping.isWhitespace($0) }.map { text.utf8.index(after: $0) } ?? text.startIndex
+    /// The white space and any neutral marks between two letters. Only
+    /// one stretch of white space can go. A typed space beside a mark
+    /// mustn't go just because a line ends on the other side of the mark.
+    private struct Gap {
+        private var marks = 0
+        private var hasSpace = false
+        private var hasPage = false
+        private var endsLine = false
+
+        /// The source may indent a wrapped line. A page on its own
+        /// supplies a boundary too, but cannot take away a typed space.
+        var canJoin: Bool { endsLine || (hasPage && !hasSpace) }
+
+        /// Take in a tag, a page, or the edge of a text node. Stop looking
+        /// as far from a line's end as WordScript does inside one node.
+        mutating func include(_ edge: Substring, page: Bool = false) -> Bool {
+            // A marker contributes no white space of its own. A wrap
+            // can be on the other side of a quotation mark from it.
+            if page { hasPage = true }
+            for scalar in edge.unicodeScalars {
+                if XMLEscaping.isWhitespace(scalar) {
+                    // A second stretch beyond a mark puts the letter
+                    // out of reach. Count marks on each side separately.
+                    if hasSpace && marks > 0 { return false }
+                    marks = 0
+                    hasSpace = true
+                    if scalar == "\n" || scalar == "\r" { endsLine = true }
+                } else {
+                    marks += 1
+                    if marks >= WordScript.wrappedLineLength { return false }
+                }
+            }
+            return true
+        }
+    }
+
+    /// A scalar that ends the run. A dash or a quotation mark on its
+    /// own says as little about the script as one next to a letter.
+    private func tells(_ scalar: Unicode.Scalar) -> Bool {
+        !XMLEscaping.isWhitespace(scalar) && !(throughMarks && WordScript.standsInAnyScript(scalar))
+    }
+
+    /// Receive one piece of text, page number or inline tag in reading
+    /// order. Never look for the script in a number, link address or
+    /// Markdown delimiter. A line wholly inside the text decides itself.
+    mutating func read(
+        _ part: Part, text source: String = "", page: Bool = false,
+        write: (Part, String, Bool) -> Void
+    ) {
+        var text = source
+        if !waiting.isEmpty {
+            let start = text.unicodeScalars.firstIndex(where: tells) ?? text.endIndex
+            let inReach = gap.include(text[..<start], page: page)
+            if inReach && start == text.endIndex {
+                waiting.append((part, text))
+                return
+            }
+            let joins = inReach && gap.canJoin && WordScript.isUnspaced(goingIn: text[start...].unicodeScalars)
+            finish(write, joining: joins)
+            if joins { text = Self.marks(in: text[..<start]) + text[start...] }
+        }
+
+        if let last = text.unicodeScalars.lastIndex(where: tells) {
+            let after = text.unicodeScalars.index(after: last)
+            if WordScript.isUnspaced(goingIn: text[..<after].unicodeScalars.lazy.reversed()),
+               gap.include(text[after...]) {
+                waiting.append((part, text))
+                afterWord = after
+                return
+            }
+            gap = Gap()
+        }
+        write(part, HTMLReadingText.joiningLines(text), false)
+    }
+
+    /// Emit the pieces in order, leaving every mark with its tag. At
+    /// a block boundary the following letter is unknown and nothing goes.
+    mutating func finish(_ write: (Part, String, Bool) -> Void, joining: Bool = false) {
+        for (part, words) in waiting {
+            var text = words
+            if joining {
+                let start = afterWord ?? text.startIndex
+                text = text[..<start] + Self.marks(in: text[start...])
+            }
+            afterWord = nil
+            write(part, HTMLReadingText.joiningLines(text), joining)
+        }
+        waiting.removeAll(keepingCapacity: true)
+        gap = Gap()
+    }
+
+    /// Keep only the non-space scalars of an edge, including accents
+    /// and variation selectors that can belong to another node's letter.
+    private static func marks(in edge: Substring) -> String {
+        var result = ""
+        for scalar in edge.unicodeScalars where !XMLEscaping.isWhitespace(scalar) {
+            result.unicodeScalars.append(scalar)
+        }
+        return result
     }
 }

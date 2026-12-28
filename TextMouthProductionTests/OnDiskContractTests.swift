@@ -836,8 +836,9 @@ final class OnDiskContractTests: XCTestCase {
                     // 1.1.1 recognizes numbered Chinese, Japanese and Korean chapter lines (FU96).
                     "txt": "1.1.1",
                     // DAISY was at 1.0.1: a page with no words is labelled by its place in the
-                    // whole book, not in its DTBook file.
-                    "daisy": "1.0.4",
+                    // whole book, not in its DTBook file. At 1.0.5 a DAISY
+                    // 2.02 block keeps its words whole across tags (B365).
+                    "daisy": "1.0.5",
                     // Braille reached 1.1.2 on November 23, 2026: a running head that
                     // repeats on three or more pages is left out of the text (one
                     // that differs only by a part number counts as the same), a
