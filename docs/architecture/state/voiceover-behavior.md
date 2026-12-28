@@ -182,6 +182,7 @@ The Mac:
 - At a page's load notice VoiceOver "moves focus to the web content", and may read the whole page, "sometimes even when the window is minimized" or another window is in front (read in public code: Chrome, browser_accessibility_manager_mac.mm).
   TextMouth's pages don't do that: as a playing book went into its next chapter and Formatted Text loaded the page, VoiceOver said nothing and stayed on its element in 108 of 108.
   A third of those were with the book in front, a third with another app and a third with TextMouth's Library (measured, `vo-chapters`, macOS 27.0.1); Plain Text, where nothing loads, was as quiet, 90 of 90.
+  The iPhone is as quiet: 70 of 70 in Formatted Text, though its view tells of a changed layout at each page, and 75 of 75 in Plain Text (measured, `vo-chapters-iphone`, iOS 27.2).
 - In a page a moved selection is posted on the page's top element and on the one that holds it (read in public code: WebKit, AXObjectCacheMac.mm).
 - Rotor lists and "next heading" are answered by one search call with a count of results, -1 for all (read in public code: Chrome, WebKit).
 - A group with nothing in it carries a subrole by which VoiceOver passes over it (read in public code: Chrome).
