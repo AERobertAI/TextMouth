@@ -160,7 +160,7 @@ extension CloudMaintenanceTestCase {
     /// Has the library of `model` follow the switch in `store`, first turned
     /// to `names` unless that is nil, and returns what VoiceOver was told by
     /// the time it had.
-    func follow(
+    func followColumnNames(
         _ store: UserDefaults, turnedTo names: Bool? = nil, in model: LibraryViewModel, atLaunch: Bool = false,
         access: MaintenanceFileAccess = .live
     ) async -> [String] {

@@ -47,14 +47,14 @@ final class BookTableNamesSwitchTests: CloudMaintenanceTestCase {
         ]
         let model = makeModel(with: [sheet] + untouched + books.map(\.1))
 
-        let turnedOn = await follow(store, turnedTo: true, in: model)
+        let turnedOn = await followColumnNames(store, turnedTo: true, in: model)
         XCTAssertEqual(turnedOn, ["1 spreadsheet now says its column names. \(books.count) books now say their tables' column names."])
         for (kind, book) in books + [(.workbook, sheet)] { try assertReads(book, of: kind, in: model, .columnNames) }
 
-        let again = await follow(store, in: model)
+        let again = await followColumnNames(store, in: model)
         XCTAssertEqual(again, [], "a switch that didn't change was followed again")
 
-        let turnedOff = await follow(store, turnedTo: false, in: model)
+        let turnedOff = await followColumnNames(store, turnedTo: false, in: model)
         XCTAssertEqual(turnedOff, ["1 spreadsheet no longer says its column names. \(books.count) books no longer say their tables' column names."])
         for (kind, book) in books + [(.workbook, sheet)] { try assertReads(book, of: kind, in: model, .commas) }
         for book in untouched {
@@ -74,7 +74,7 @@ final class BookTableNamesSwitchTests: CloudMaintenanceTestCase {
         let before = contents(of: text)
         let model = makeModel(with: [book])
 
-        let said = await follow(store, turnedTo: true, in: model)
+        let said = await followColumnNames(store, turnedTo: true, in: model)
 
         XCTAssertEqual(said, [])
         XCTAssertEqual(contents(of: text), before)
@@ -97,7 +97,7 @@ final class BookTableNamesSwitchTests: CloudMaintenanceTestCase {
         for book in [away, unknown] { cloud.markDataless(book.bookFileURL) }
         let model = makeModel(with: [here, edited, locked, away, unknown])
 
-        let said = await follow(store, turnedTo: true, in: model, access: cloud.access)
+        let said = await followColumnNames(store, turnedTo: true, in: model, access: cloud.access)
 
         XCTAssertEqual(said, [
             "1 book now says its tables' column names. "
@@ -110,7 +110,7 @@ final class BookTableNamesSwitchTests: CloudMaintenanceTestCase {
         try assertReads(unknown, of: .epub, in: model, .commas)
         XCTAssertEqual(waiting(in: store), [away.id, unknown.id])
 
-        let atLaunch = await follow(store, in: model, atLaunch: true)
+        let atLaunch = await followColumnNames(store, in: model, atLaunch: true)
 
         XCTAssertEqual(atLaunch, [], "a launch says nothing of what nobody just asked for")
         try assertReads(away, of: .kindle, in: model, .columnNames)
@@ -126,7 +126,7 @@ final class BookTableNamesSwitchTests: CloudMaintenanceTestCase {
         let model = makeModel(with: [editing])
         holdInAnEditSession(editing)
 
-        _ = await follow(store, turnedTo: true, in: model)
+        _ = await followColumnNames(store, turnedTo: true, in: model)
 
         XCTAssertTrue(model.textEditSessions.isEditing(editing.id), "the edit was ended")
         try assertReads(editing, of: .epub, in: model, .commas)
@@ -171,7 +171,7 @@ final class BookTableNamesSwitchTests: CloudMaintenanceTestCase {
         for book in [arrived, plain] { try book.saveBookInfoThrowing() }
         let model = makeModel(with: [arrived, plain])
 
-        _ = await follow(store, turnedTo: true, in: model)
+        _ = await followColumnNames(store, turnedTo: true, in: model)
 
         XCTAssertNil(contents(of: MarkdownCacheService.cacheURL(for: arrived)), "the book was read now")
         let row = try XCTUnwrap(model.bookByID(arrived.id))
@@ -193,7 +193,7 @@ final class BookTableNamesSwitchTests: CloudMaintenanceTestCase {
         SpreadsheetPreferences.progress.write(ColumnNamesProgress(names: true), to: store)
 
         for _ in 1...2 {
-            let heard = await follow(store, in: model, atLaunch: true)
+            let heard = await followColumnNames(store, in: model, atLaunch: true)
             XCTAssertEqual(heard, [])
             try assertReads(book, of: .epub, in: model, .columnNames)
             XCTAssertEqual(timesReadAgain(book), 1)
@@ -256,13 +256,13 @@ final class BookTableNamesSwitchTests: CloudMaintenanceTestCase {
             try assertReads(book, of: kind, in: model, .columnNames)
             XCTAssertEqual(try recordedBook(like: book).tableReading, .columnNames, "\(kind)")
 
-            let atLaunch = await follow(store, in: model, atLaunch: true)
+            let atLaunch = await followColumnNames(store, in: model, atLaunch: true)
             XCTAssertEqual(atLaunch, [], "\(kind)")
             try assertReads(book, of: kind, in: model, .columnNames)
 
-            let turnedOn = await follow(store, turnedTo: true, in: model)
+            let turnedOn = await followColumnNames(store, turnedTo: true, in: model)
             XCTAssertEqual(turnedOn, [], "\(kind)")
-            let turnedOff = await follow(store, turnedTo: false, in: model)
+            let turnedOff = await followColumnNames(store, turnedTo: false, in: model)
             XCTAssertEqual(turnedOff, ["1 book no longer says its tables' column names."], "\(kind)")
             try assertReads(book, of: kind, in: model, .commas)
         }

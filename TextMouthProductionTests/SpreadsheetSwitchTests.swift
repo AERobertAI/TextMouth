@@ -135,14 +135,14 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
         let notes = try commitCache(of: makePackagedBook())
         let model = makeModel(with: sheets + [notes])
 
-        let turnedOn = await follow(store, turnedTo: true, in: model)
+        let turnedOn = await followColumnNames(store, turnedTo: true, in: model)
         XCTAssertEqual(turnedOn, ["2 spreadsheets now say their column names."])
         for sheet in sheets { try assertReads(sheet, in: model, .columnNames) }
 
-        let again = await follow(store, in: model)
+        let again = await followColumnNames(store, in: model)
         XCTAssertEqual(again, [], "a switch that didn't change was followed again")
 
-        let turnedOff = await follow(store, turnedTo: false, in: model)
+        let turnedOff = await followColumnNames(store, turnedTo: false, in: model)
         XCTAssertEqual(turnedOff, ["2 spreadsheets no longer say their column names."])
         for sheet in sheets { try assertReads(sheet, in: model, .commas) }
         XCTAssertEqual(try XCTUnwrap(model.bookByID(notes.id)), notes)
@@ -162,7 +162,7 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
         cloud.markDataless(away.bookFileURL)
         let model = makeModel(with: [here, edited, away, locked])
 
-        let said = await follow(store, turnedTo: true, in: model, access: cloud.access)
+        let said = await followColumnNames(store, turnedTo: true, in: model, access: cloud.access)
 
         XCTAssertEqual(said, [
             "1 spreadsheet now says its column names. "
@@ -175,7 +175,7 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
         XCTAssertNil(model.bookByID(locked.id)?.tableReading)
         XCTAssertEqual(SpreadsheetPreferences.progress.read(from: store), ColumnNamesProgress(names: true, waiting: [away.id]))
 
-        let atLaunch = await follow(store, in: model, atLaunch: true)
+        let atLaunch = await followColumnNames(store, in: model, atLaunch: true)
         XCTAssertEqual(atLaunch, [], "a launch says nothing of what nobody just asked for")
         try assertReads(away, in: model, .columnNames)
         XCTAssertEqual(contents(of: editedText), own, "the listener's own text was changed at the launch")
@@ -194,12 +194,12 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
         cloud.markDataless(away.bookFileURL)
         let model = makeModel(with: [damaged, gone, away])
 
-        let said = await follow(store, turnedTo: true, in: model, access: cloud.access)
+        let said = await followColumnNames(store, turnedTo: true, in: model, access: cloud.access)
 
         XCTAssertEqual(said, ["3 spreadsheets couldn't be read now. The next time TextMouth opens, it will try again."])
         XCTAssertEqual(Set(SpreadsheetPreferences.progress.read(from: store).waiting), [damaged.id, gone.id, away.id])
 
-        _ = await follow(store, in: model, atLaunch: true, access: cloud.access)
+        _ = await followColumnNames(store, in: model, atLaunch: true, access: cloud.access)
 
         XCTAssertEqual(SpreadsheetPreferences.progress.read(from: store).waiting, [away.id], "a launch would read a refused file again")
         for book in [damaged, gone, away] { try assertReads(book, in: model, .commas) }
@@ -227,7 +227,7 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
         })
         addTeardownBlock { BookTextEditSessions.shared.end(begunID) }
 
-        _ = await follow(store, turnedTo: true, in: model, access: access)
+        _ = await followColumnNames(store, turnedTo: true, in: model, access: access)
 
         for book in [editing, begun] {
             XCTAssertTrue(model.textEditSessions.isEditing(book.id), "the edit of \(book.title) was ended")
@@ -297,7 +297,7 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
         try begun.saveBookInfoThrowing()
         let model = makeModel(with: [arrived, begun])
 
-        _ = await follow(store, turnedTo: true, in: model)
+        _ = await followColumnNames(store, turnedTo: true, in: model)
 
         XCTAssertNil(contents(of: MarkdownCacheService.cacheURL(for: arrived)), "the spreadsheet was read now")
         LibraryPersistenceService.writePendingBookInfoNow(bookID: arrived.id)
@@ -323,15 +323,15 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
         XCTAssertEqual(outcome, .landed)
         try assertReads(book, in: model, .columnNames)
 
-        let atLaunch = await follow(store, in: model, atLaunch: true)
+        let atLaunch = await followColumnNames(store, in: model, atLaunch: true)
         XCTAssertEqual(atLaunch, [])
         try assertReads(book, in: model, .columnNames)
 
         // The switch, turned on here, finds it so already, and turned off
         // takes the names away.
-        let turnedOn = await follow(store, turnedTo: true, in: model)
+        let turnedOn = await followColumnNames(store, turnedTo: true, in: model)
         XCTAssertEqual(turnedOn, [])
-        let turnedOff = await follow(store, turnedTo: false, in: model)
+        let turnedOff = await followColumnNames(store, turnedTo: false, in: model)
         XCTAssertEqual(turnedOff, ["1 spreadsheet no longer says its column names."])
         try assertReads(book, in: model, .commas)
     }
@@ -391,7 +391,7 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
         let book = try makeSheet("Fabric")
         let model = makeModel(with: [book])
 
-        let heard = await follow(store, turnedTo: true, in: model, atLaunch: true)
+        let heard = await followColumnNames(store, turnedTo: true, in: model, atLaunch: true)
 
         XCTAssertEqual(heard, [])
         try assertReads(book, in: model, .columnNames)
