@@ -1783,7 +1783,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     func selectedTextForExport(_ receive: @escaping @MainActor (String?) -> Void) {
         guard isReady else { receive(nil); return }
         let page = generation
-        call("return window.getSelection()?.toString() || ''", [:]) { [weak self] answer in // l10n: no (script)
+        call("return textmouth.selectedWords()", [:]) { [weak self] answer in // l10n: no (script)
             guard let self, isReady, generation == page,
                   let text = (try? answer.get()) as? String, !text.isEmpty else {
                 receive(nil)

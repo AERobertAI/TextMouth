@@ -500,8 +500,7 @@ final class FormattedTextAlignmentTests: XCTestCase {
         // layouts. Only the two system layouts set table and body styles.
         for (sheet, systemStyle) in [(FormattedTextScript.styleSheet, true), (plain, true), (styled, false)] {
             for rule in ["touch-action:manipulation", "overflow-wrap:break-word", "-webkit-touch-callout:none",
-                         "[tabindex]:focus{outline:2px solid Highlight;outline-offset:2px}",
-                         "button#tm-previous-part,button#tm-next-part{-webkit-user-select:none!important}"] {
+                         "[tabindex]:focus{outline:2px solid Highlight;outline-offset:2px}"] {
                 XCTAssertEqual(sheet.components(separatedBy: rule).count, 2, rule)
             }
             for rule in ["border-collapse:collapse", "th,td{border:", "body{margin:0;padding:16px;"] {

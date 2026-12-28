@@ -15,13 +15,10 @@ enum FormattedTextScript {
 
     /// Keep the same gestures, wrapping, link menu and focus outline on
     /// every page, even one using the publisher's colors and type.
-    /// Select All leaves out TextMouth's navigation buttons on either
-    /// kind of page. Their names and keyboard behaviour stay the same.
     private static let commonRules = """
     html{-webkit-text-size-adjust:100%;touch-action:manipulation}\
     body{overflow-wrap:break-word}\
     a{-webkit-touch-callout:none}\
-    button#\(previousPartID),button#\(nextPartID){-webkit-user-select:none!important}\
     [tabindex]:focus{outline:2px solid Highlight;outline-offset:2px}
     """ // l10n: no (a style sheet)
 
@@ -49,7 +46,6 @@ enum FormattedTextScript {
     ///   system's body text, which on the iPhone follows Dynamic Type.
     /// - Previous part and Next part, the buttons at the ends of a long
     ///   chapter's window, are the system's own buttons, in the body's font.
-    /// - Page labels added between the book's words stay out of a selection.
     /// - The book's structure (phase 3): code and a table's cells keep their
     ///   white space as every block does; a quotation is set in from a
     ///   rule, a table's cells are ruled, and code is in the system's
@@ -75,7 +71,7 @@ enum FormattedTextScript {
     table{margin:0 0 1em}\
     th,td{text-align:start}\
     [role=doc-pagebreak]{display:inline-block;margin:0 .4em;padding:0 .4em;border:1px solid GrayText;\
-    border-radius:4px;font:-apple-system-footnote;color:GrayText;white-space:nowrap;-webkit-user-select:none}\
+    border-radius:4px;font:-apple-system-footnote;color:GrayText;white-space:nowrap}\
     body>[role=doc-pagebreak]{display:block;width:max-content;margin:0 auto 1em}\
     button{display:block;margin:0 auto 1em;padding:.4em 1em;font:inherit}
     """ + highlightRules // l10n: no (a style sheet)
@@ -1064,6 +1060,18 @@ enum FormattedTextScript {
         return node instanceof Element ? node.closest('a[href]') : null;
       }
 
+      // The words selected in the page, without the page labels and the
+      // buttons among them, TextMouth's or the publisher's. They stay out
+      // only while this runs: kept out of every selection by a style sheet,
+      // they would be another page to VoiceOver and to Copy.
+      function selectedWords() {
+        const marks = document.querySelectorAll('[role~="doc-pagebreak"],[*|type~="pagebreak"],button');
+        marks.forEach((mark) => mark.style?.setProperty('-webkit-user-select', 'none', 'important'));
+        const words = getSelection()?.toString() || '';
+        marks.forEach((mark) => mark.style?.removeProperty('-webkit-user-select'));
+        return words;
+      }
+
       document.addEventListener('focusin', (event) => {
         const block = blockOf(event.target);
         post('focus', block);
@@ -1094,7 +1102,8 @@ enum FormattedTextScript {
 
       window.textmouth = {
         setup: setup, show: show, focusBlock: focusBlock, tellOfSwipes: tellOfSwipes, namePages: namePages, state: state,
-        prepare: prepare, setupAligned: setupAligned, goToAnchor: goToAnchor, focusLink: focusLink
+        prepare: prepare, setupAligned: setupAligned, goToAnchor: goToAnchor, focusLink: focusLink,
+        selectedWords: selectedWords
       };
     })();
     """# // l10n: no (a script)

@@ -381,13 +381,20 @@ final class FormattedTextFollowingTests: XCTestCase {
     }
 
     /// Select All in the middle of a book exports the paragraph without
-    /// the inserted page number or either page button. The page still
-    /// offers both buttons and announces the same page number.
+    /// the inserted page number, a publisher's own page number, or either
+    /// page button. The page still offers both buttons and announces the
+    /// same page number, and nothing of it is styled another way afterwards.
     func testExportingAWholePageLeavesOutItsNavigation() async throws {
         let host = pagedHost()
         defer { host.takeDown() }
         guard await host.load(place(60)) else { return }
-        await host.script("window.getSelection().selectAllChildren(document.body)")
+        await host.script("""
+        const mark = document.createElement('i');
+        mark.setAttributeNS('http://www.idpf.org/2007/ops', 'epub:type', 'pagebreak');
+        mark.textContent = '7';
+        document.body.append(mark);
+        window.getSelection().selectAllChildren(document.body);
+        """)
         var replies: [String?] = []
         host.coordinator.selectedTextForExport { replies.append($0) }
         let received = await host.wait { replies.count == 1 }
@@ -398,6 +405,10 @@ final class FormattedTextFollowingTests: XCTestCase {
         let words = await shownWords(in: host)
         XCTAssertEqual(buttons, [true, true])
         XCTAssertEqual(words, ["Page 2", "The others stood at the rail."])
+        let styles = await host.script(
+            "return Array.from(document.querySelectorAll('[style]'), (element) => element.getAttribute('style')).join('')"
+        ) as? String
+        XCTAssertEqual(styles, "", "the page keeps a style of the export's")
     }
 
     /// The page turns as speech crosses into it, and holds still while
