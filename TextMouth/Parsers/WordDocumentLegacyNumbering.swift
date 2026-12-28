@@ -3,13 +3,13 @@ import Foundation
 // MARK: - Numbering in Word 6 and Word 95
 
 /// The numbering of a Word 6 or Word 95 document. These versions have no
-/// list tables: a numbered paragraph carries its own description of its
-/// number, an `ANLD` of 52 bytes (`sprmPAnld`), and the level it is at
+/// list tables: a numbered paragraph has a description of its number, an
+/// `ANLD` of 52 bytes (`sprmPAnld`), and the level it is at
 /// (`sprmPNLvlAnm`: 1 to 9 for an outline, 10 for a simple list, 11 for a
-/// bullet), taken from the paragraph or else from its style. A paragraph with
-/// an `ANLD` and no level, directly or by style, is not numbered: its `ANLD`
-/// is left over from an earlier numbering, and 1,589 paragraphs in 22 real
-/// files are so (many begin with a number typed by hand).
+/// bullet), each taken from the paragraph or else from its style. A paragraph
+/// with an `ANLD` and no level, directly or by style, is not numbered: its
+/// `ANLD` is left over from an earlier numbering, and 1,589 paragraphs in 22
+/// real files are so (many begin with a number typed by hand).
 ///
 /// The reader turns this into the list tables Word 97 has, and lets the
 /// numbering that Word 97 has (`WordListNumbering`) count it, so a paragraph's
@@ -23,9 +23,6 @@ import Foundation
 /// - each different `ANLD` of a simple list or a bullet is a list of its own,
 ///   which begins again at the number it starts at after a paragraph of
 ///   ordinary text.
-///
-/// What it does not follow: the numbering a style carries (`ANLD`s in a
-/// style's properties). A numbered heading by style reads without its number.
 ///
 /// The `ANLD` ([MS-DOC] 2.9.23 describes Word 97's, which has the same
 /// fields in 84 bytes; the older one is 52 bytes, read from real files): the
@@ -54,11 +51,10 @@ package enum WordLegacyNumbering {
     }
 
     /// `paragraphs`, with each numbered paragraph's list instance and level
-    /// set, and the tables of the instances. A paragraph with an `ANLD` of
-    /// the wrong size, or at a level of none (or past 11), is not in a list.
+    /// set, and the tables of the instances.
     /// - Parameters:
     ///   - characters: how the `ANLD`'s text is read.
-    ///   - styles: where a paragraph that names no level of its own finds its style's.
+    ///   - styles: where a paragraph finds the `ANLD` and the level that it doesn't name itself.
     package static func apply(
         to paragraphs: WordFormatRuns<WordParagraphFormat>, characters: WordLegacyCharacters, styles: WordStyleSheet
     ) -> (paragraphs: WordFormatRuns<WordParagraphFormat>, lists: WordListTables) {
@@ -70,12 +66,10 @@ package enum WordLegacyNumbering {
         // outline has no paragraph at the level above its shallowest one.
         let parents = parentLevels(in: paragraphs, styles: styles)
         let runs = paragraphs.runs.enumerated().map { index, run -> WordFormatRuns<WordParagraphFormat>.Run in
-            guard let anld = run.format.legacyNumbering else { return run }
             var format = run.format
             format.legacyNumbering = nil
             format.legacyNumberingLevel = nil
-            let numbered = numberingLevel(of: run.format, styles: styles)
-            guard anld.count == anldSize, numberedLevels.contains(numbered) else { return .init(range: run.range, format: format) }
+            guard let (anld, numbered) = numbering(of: run.format, styles: styles) else { return .init(range: run.range, format: format) }
             let parent = parents[index]
             let kind: Kind = outlineLevels.contains(numbered) || parent != nil ? .outline : .simple(anld)
             let level = parent ?? (outlineLevels.contains(numbered) ? numbered - 1 : 0)
@@ -114,10 +108,14 @@ package enum WordLegacyNumbering {
         return (WordFormatRuns(runs: runs), WordListTables(legacyInstances: levels, endedByPlainText: simple))
     }
 
-    /// The level in the document's numbering that a paragraph with `format` is at: its own, else its
-    /// style's, else 0 (none).
-    private static func numberingLevel(of format: WordParagraphFormat, styles: WordStyleSheet) -> Int {
-        format.legacyNumberingLevel ?? styles.numberingLevel(styleIndex: format.style) ?? 0
+    /// The `ANLD` and the level (1 to 11) that number a paragraph with `format`: each is its own, else its style's, through
+    /// the styles that one is based on. Nil for a paragraph that isn't numbered: one without either, with an `ANLD` of the
+    /// wrong size, or at a level of none (0) or past 11.
+    private static func numbering(of format: WordParagraphFormat, styles: WordStyleSheet) -> (anld: [UInt8], level: Int)? {
+        let style = styles.resolved(styleIndex: format.style)
+        guard let anld = format.legacyNumbering ?? style.numbering, anld.count == anldSize,
+              let level = format.legacyNumberingLevel ?? style.numberingLevel, numberedLevels.contains(level) else { return nil }
+        return (anld, level)
     }
 
     /// For each run of paragraphs that is a simple list standing in for the level above an outline's, the
@@ -146,8 +144,7 @@ package enum WordLegacyNumbering {
             shallowestIncludingPrevious = nil
         }
         for (index, run) in paragraphs.runs.enumerated() {
-            let numbered = numberingLevel(of: run.format, styles: styles)
-            guard let anld = run.format.legacyNumbering, anld.count == anldSize, numberedLevels.contains(numbered) else {
+            guard let (anld, numbered) = numbering(of: run.format, styles: styles) else {
                 endGroup()
                 continue
             }

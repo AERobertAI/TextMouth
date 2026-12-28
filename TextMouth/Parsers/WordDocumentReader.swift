@@ -33,7 +33,8 @@ import TextMouthBase
 /// A document is untrusted input: every offset, count, and index it holds is
 /// checked, and one that does not fit ends the read with
 /// `DocumentReadFailure.unreadable`, the sentence for a document that
-/// cannot be read.
+/// cannot be read. A document of Word from before Word 6, which is no compound
+/// file, is refused with `DocumentReadFailure.olderWord` instead (FMT65).
 ///
 /// Written from [MS-DOC], [MS-CFB], and [MS-OLEPS], which Microsoft's Open
 /// Specification Promise lets anyone implement. Apache POI's HWPF (Apache 2.0)
@@ -56,13 +57,23 @@ package enum WordDocumentReader {
     /// was cancelled (`ImportCancellation`).
     private static let charactersBetweenCancellationChecks = 4096
 
+    /// How the plain files begin that Word wrote before Word 6 (FMT65).
+    private static let olderSignatures: [[UInt8]] = [
+        [0x31, 0xBE, 0x00, 0x00, 0x00, 0xAB],  // Word for DOS
+        [0x9B, 0xA5, 0x21, 0x00],              // Word 1 for Windows
+        [0xDB, 0xA5, 0x2D, 0x00],              // Word 2 for Windows
+        [0xFE, 0x37, 0x00, 0x1C],              // Word 4 for the Mac
+        [0xFE, 0x37, 0x00, 0x23],              // Word 5 for the Mac
+    ]
+
     // MARK: Reading
 
     /// The HTML document of the Word 6 to Word 2003 document at `url`. The
     /// file is held to `DocumentByteLimit`.
     /// - Throws: `PasswordProtectedDocument`, `DocumentTooLargeError`,
-    ///   `FileImportError.noTextToRead` for an empty file, and
-    ///   `DocumentReadFailure.unreadable` for a file that is not a
+    ///   `FileImportError.noTextToRead` for an empty file,
+    ///   `DocumentReadFailure.olderWord` for a document from before Word 6, and
+    ///   `DocumentReadFailure.unreadable` for any other file that is not a
     ///   readable Word 6 to Word 2003 document.
     package static func html(of url: URL, includesPages: Bool) throws -> String {
         try html(from: DocumentByteLimit.contents(of: url), includesPages: includesPages)
@@ -95,7 +106,7 @@ package enum WordDocumentReader {
                 )
             }
         } catch is OLEDamage {
-            throw DocumentReadFailure.unreadable(.doc)
+            throw olderSignatures.contains(where: data.starts) ? DocumentReadFailure.olderWord : .unreadable(.doc)
         }
     }
 

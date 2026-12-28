@@ -87,9 +87,9 @@ enum { PCM_RECORD_TARGET = 256 * 1024 };
 /* The cap every open gives FFmpeg (tmff_set_allocation_cap), MAX_ALLOCATION_BYTES unless lowered. */
 static size_t allocation_cap = MAX_ALLOCATION_BYTES;
 
-/* The loudspeakers a WAVE channel mask names (its bits 0 to 17), which FFmpeg's native order
-   names with the same bits; a layout with any other bit is sent as unknown. */
-#define WAVE_CHANNEL_BITS 0x3FFFFull
+/* The loudspeakers a WAVE channel mask can name, by its bits 0 to 17: FFmpeg's channels 0 to 17
+   are the same ones. */
+#define WAVE_SPEAKERS 18
 
 /* The most errors in a row the decoder may give without a frame between: past them the file is
    damaged, rather than a decoder that answers every call with an error being asked for ever. It
@@ -177,6 +177,8 @@ struct tmff_session {
     AVPacket *packet;
     AVFrame *frame;
     int stream_index;
+    int *stated_channels;           /* the channels each stream's header states (note_stated_channels), */
+    unsigned int stated_streams;    /*   and for how many streams that is known */
 
     stage stage;
     const AVDictionaryEntry *tag;   /* the last tag given, of the dictionary being walked */
@@ -186,7 +188,8 @@ struct tmff_session {
     /* The samples' form, from the first frame (a decode) or the decoder (a probe). */
     int sample_rate;
     int channels;
-    uint64_t channel_mask;
+    uint64_t channel_mask;          /* the loudspeakers they are (settle_channels); 0 when none is named */
+    int channel_order[TMFF_MAX_CHANNELS]; /* the decoder's channel written in each place of a frame */
     out_format out;
     int bits;
     int frame_format;               /* the decoder's AVSampleFormat the first frame had */
@@ -461,20 +464,40 @@ static int is_usable_sound(const AVStream *stream) {
         && is_real_form(parameters->sample_rate, parameters->ch_layout.nb_channels);
 }
 
+/* How many of the file's streams are sound, usable or not. */
+static unsigned int count_sound_streams(const AVFormatContext *format) {
+    unsigned int count = 0;
+    for (unsigned int index = 0; index < format->nb_streams; index++) {
+        if (format->streams[index]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) {
+            count++;
+        }
+    }
+    return count;
+}
+
 /* The sound stream the book is made of: the first usable one this build decodes that the file
    marks as its default, else the first usable one it decodes (the rule the import followed with
-   the installed ffmpeg before FMT50, less the sound no decoder here reads). Returns
-   its index, or a negative TMFF_EXIT_ number: NO_DECODER when there is usable sound but none
-   decodes here, NO_SOUND when there is none at all. */
-static int choose_stream(const AVFormatContext *format) {
+   the installed ffmpeg before FMT50, less the sound no decoder here reads). A stream whose track
+   `encrypted` marks (tmff_session_open; NULL for none) is never it: FFmpeg would decode what the
+   encryption made of the sound, which is noise (FU05). FFmpeg says no stream's track, so the marks
+   are matched by their order alone, and count only when there is one for each stream of sound:
+   FFmpeg makes no stream of a track that names no codec. Returns the stream's index, or a negative
+   TMFF_EXIT_ number: NO_DECODER when there is usable sound but none decodes here, NO_SOUND when
+   there is none at all. */
+static int choose_stream(const AVFormatContext *format, const char *encrypted) {
     int first = -1, first_default = -1, usable = 0;
+    const int is_marked = encrypted && strlen(encrypted) == count_sound_streams(format);
+    size_t sound = 0;
     for (unsigned int index = 0; index < format->nb_streams; index++) {
         const AVStream *stream = format->streams[index];
+        /* Every stream of sound takes its mark, one that no book could be made of too. */
+        const int is_sound = stream->codecpar->codec_type == AVMEDIA_TYPE_AUDIO;
+        const int is_encrypted = is_marked && is_sound && encrypted[sound++] == '1';
         if (!is_usable_sound(stream)) {
             continue;
         }
         usable = 1;
-        if (!avcodec_find_decoder(stream->codecpar->codec_id)) {
+        if (is_encrypted || !avcodec_find_decoder(stream->codecpar->codec_id)) {
             continue;
         }
         if (first < 0) {
@@ -491,6 +514,27 @@ static int choose_stream(const AVFormatContext *format) {
         return first;
     }
     return usable ? -TMFF_EXIT_NO_DECODER : -TMFF_EXIT_NO_SOUND;
+}
+
+/* Keeps how many channels the header of each stream found so far states. It is asked between
+   avformat_open_input, which reads the header, and avformat_find_stream_info, which may decode
+   some of the sound and then puts the decoder's channels in the same field: FFmpeg's AAC decoder
+   gives two for an HE-AAC stream of one, since the stream may hold parametric stereo (FU58).
+   Returns 0, or TMFF_EXIT_MEMORY. */
+static int note_stated_channels(tmff_session *session) {
+    const AVFormatContext *format = session->format;
+    if (format->nb_streams == 0) {
+        return 0;
+    }
+    session->stated_channels = calloc(format->nb_streams, sizeof *session->stated_channels);
+    if (!session->stated_channels) {
+        return TMFF_EXIT_MEMORY;
+    }
+    session->stated_streams = format->nb_streams;
+    for (unsigned int index = 0; index < format->nb_streams; index++) {
+        session->stated_channels[index] = format->streams[index]->codecpar->ch_layout.nb_channels;
+    }
+    return 0;
 }
 
 /* The TMFF_EXIT_ number for an FFmpeg error from opening or reading: memory, a stop, or a file
@@ -584,8 +628,9 @@ int tmff_open_regular_file(const char *path) {
     return descriptor;
 }
 
-tmff_session *tmff_session_open(int descriptor, const char *demuxer_name, tmff_session_mode mode, int *status) {
-    return tmff_session_open_checked(descriptor, demuxer_name, mode, NULL, NULL, status);
+tmff_session *tmff_session_open(int descriptor, const char *demuxer_name, tmff_session_mode mode,
+                                const char *encrypted, int *status) {
+    return tmff_session_open_checked(descriptor, demuxer_name, mode, encrypted, NULL, NULL, status);
 }
 
 void tmff_session_set_stop_check(tmff_session *session, tmff_stop_check check, void *context) {
@@ -596,7 +641,7 @@ void tmff_session_set_stop_check(tmff_session *session, tmff_stop_check check, v
 }
 
 tmff_session *tmff_session_open_checked(int descriptor, const char *demuxer_name, tmff_session_mode mode,
-                                        tmff_stop_check check, void *context, int *status) {
+                                        const char *encrypted, tmff_stop_check check, void *context, int *status) {
     int failure = TMFF_EXIT_MEMORY;
     unsigned char *buffer = NULL;
     av_log_set_level(AV_LOG_QUIET);
@@ -654,6 +699,10 @@ tmff_session *tmff_session_open_checked(int descriptor, const char *demuxer_name
         failure = open_failure(session, error);
         goto failed;
     }
+    failure = note_stated_channels(session);
+    if (failure != 0) {
+        goto failed;
+    }
     error = avformat_find_stream_info(session->format, NULL);
     if (error < 0) {
         failure = open_failure(session, error);
@@ -667,7 +716,7 @@ tmff_session *tmff_session_open_checked(int descriptor, const char *demuxer_name
         failure = TMFF_EXIT_STOPPED;
         goto failed;
     }
-    const int chosen = choose_stream(session->format);
+    const int chosen = choose_stream(session->format, encrypted);
     if (chosen < 0) {
         failure = -chosen;
         goto failed;
@@ -727,6 +776,7 @@ void tmff_session_close(tmff_session *session) {
         av_freep(&session->io->buffer);
         avio_context_free(&session->io);
     }
+    free(session->stated_channels);
     free(session->record);
     free(session);
 }
@@ -735,26 +785,28 @@ void tmff_session_close(tmff_session *session) {
  * The samples' form
  * ------------------------------------------------------------------------------------------- */
 
-/* The WAVE channel mask of `layout` with `channels` channels: its own in FFmpeg's native order,
-   FFmpeg's default for that many channels when it says none, and 0 (unknown) when it names a
-   loudspeaker past a WAVE mask's or does not hold as many channels. */
-static uint64_t wave_mask(const AVChannelLayout *layout, int channels) {
-    uint64_t mask = 0;
-    if (layout->order == AV_CHANNEL_ORDER_NATIVE) {
-        mask = layout->u.mask;
-    } else {
-        AVChannelLayout fallback;
-        memset(&fallback, 0, sizeof fallback);
-        av_channel_layout_default(&fallback, channels);
-        if (fallback.order == AV_CHANNEL_ORDER_NATIVE) {
-            mask = fallback.u.mask;
+/* Settles the loudspeakers the channels are, from the decoder's `layout`, and the order they are
+   written in. Where each channel is another loudspeaker of a WAVE mask's, they are written in the
+   mask's order, whatever the file's is: a CAF of 5.1 may keep the centre first, or fifth. Where
+   the file names no loudspeakers, or one that no mask has, the channels are written as they come
+   with the mask 0, and what they are taken for is the app's to say (OwnAudioSamples). */
+static void settle_channels(tmff_session *session, const AVChannelLayout *layout) {
+    int named = 0;
+    session->channel_mask = 0;
+    for (int speaker = 0; speaker < WAVE_SPEAKERS; speaker++) {
+        /* Negative for a loudspeaker the layout does not have, and for each when it names none. */
+        const int channel = av_channel_layout_index_from_channel(layout, (enum AVChannel)speaker);
+        if (channel >= 0 && channel < session->channels) {
+            session->channel_order[named++] = channel;
+            session->channel_mask |= 1ull << speaker;
         }
-        av_channel_layout_uninit(&fallback);
     }
-    if ((mask & ~WAVE_CHANNEL_BITS) != 0 || __builtin_popcountll(mask) != channels) {
-        return 0;
+    if (named != session->channels) {
+        session->channel_mask = 0;
+        for (int channel = 0; channel < TMFF_MAX_CHANNELS; channel++) {
+            session->channel_order[channel] = channel;
+        }
     }
-    return mask;
 }
 
 /* Settles the PCM records' form from a decoder's sample format `format` and depth `raw_bits`
@@ -1346,8 +1398,9 @@ static int take_next_source(tmff_session *session) {
     }
 }
 
-/* Appends `count` frames of `frame`, from frame position `from`, interleaved, to the PCM record
-   being made. Returns 0, or TMFF_EXIT_MEMORY when the record cannot grow. */
+/* Appends `count` frames of `frame`, from frame position `from`, interleaved in the order
+   settle_channels gave, to the PCM record being made. Returns 0, or TMFF_EXIT_MEMORY when the
+   record cannot grow. */
 static int append_frames(tmff_session *session, const AVFrame *frame, int from, int count) {
     const size_t width = session->out == OUT_S16 ? 2 : 4;
     if (reserve(session, (size_t)count * (size_t)session->channels * width) != 0) {
@@ -1355,7 +1408,7 @@ static int append_frames(tmff_session *session, const AVFrame *frame, int from, 
     }
     for (int position = from; position < from + count; position++) {
         for (int channel = 0; channel < session->channels; channel++) {
-            if (append_sample(session, frame, channel, position) != 0) {
+            if (append_sample(session, frame, session->channel_order[channel], position) != 0) {
                 return TMFF_EXIT_MEMORY;
             }
         }
@@ -1373,7 +1426,7 @@ static int adopt_first_form(tmff_session *session, AVFrame *frame, int raw_bits)
     }
     session->sample_rate = frame->sample_rate;
     session->channels = frame->ch_layout.nb_channels;
-    session->channel_mask = wave_mask(&frame->ch_layout, session->channels);
+    settle_channels(session, &frame->ch_layout);
     av_channel_layout_uninit(&session->first_layout);
     if (av_channel_layout_copy(&session->first_layout, &frame->ch_layout) != 0
         || make_layout(&session->layout, &frame->ch_layout) != 0) {
@@ -1403,8 +1456,7 @@ static void read_form_from_decoder(tmff_session *session) {
     const AVCodecParameters *parameters = session->format->streams[session->stream_index]->codecpar;
     session->sample_rate = decoder->sample_rate > 0 ? decoder->sample_rate : parameters->sample_rate;
     session->channels = decoder->ch_layout.nb_channels > 0 ? decoder->ch_layout.nb_channels : parameters->ch_layout.nb_channels;
-    session->channel_mask = wave_mask(decoder->ch_layout.nb_channels > 0 ? &decoder->ch_layout : &parameters->ch_layout,
-                                      session->channels);
+    settle_channels(session, decoder->ch_layout.nb_channels > 0 ? &decoder->ch_layout : &parameters->ch_layout);
     const int raw = decoder->bits_per_raw_sample > 0 ? decoder->bits_per_raw_sample : parameters->bits_per_raw_sample;
     settle_form(session, decoder->sample_fmt != AV_SAMPLE_FMT_NONE ? decoder->sample_fmt : parameters->format, raw);
 }
@@ -1427,14 +1479,14 @@ static int make_info(tmff_session *session) {
     const AVFormatContext *format = session->format;
     const AVStream *stream = format->streams[session->stream_index];
     const AVCodecParameters *parameters = stream->codecpar;
-    unsigned int audio = 0;
+    /* A stream the demuxer found only while reading on, as FLV's are, has no header to state them. */
+    const int stated = (unsigned int)session->stream_index < session->stated_streams
+        ? session->stated_channels[session->stream_index] : 0;
     int more_than_sound = 0;
     double picture_duration = 0;
     for (unsigned int index = 0; index < format->nb_streams; index++) {
         const AVStream *other = format->streams[index];
-        if (other->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) {
-            audio++;
-        } else if (!(other->disposition & AV_DISPOSITION_ATTACHED_PIC)) {
+        if (other->codecpar->codec_type != AVMEDIA_TYPE_AUDIO && !(other->disposition & AV_DISPOSITION_ATTACHED_PIC)) {
             more_than_sound = 1;
             /* ASF may assign the same duration to both tracks, yet include
                preroll in the file duration. Keep the declared value separate
@@ -1450,11 +1502,12 @@ static int make_info(tmff_session *session) {
     failed |= append_line(session, "codec", "%s", avcodec_get_name(parameters->codec_id));
     failed |= append_line(session, "stream", "%d", session->stream_index);
     failed |= append_line(session, "streams", "%u", format->nb_streams);
-    failed |= append_line(session, "audio_streams", "%u", audio);
+    failed |= append_line(session, "audio_streams", "%u", count_sound_streams(format));
     failed |= append_line(session, "more_than_sound", "%d", more_than_sound);
     failed |= append_line(session, "default", "%d", (stream->disposition & AV_DISPOSITION_DEFAULT) ? 1 : 0);
     failed |= append_line(session, "sample_rate", "%d", session->sample_rate);
     failed |= append_line(session, "channels", "%d", session->channels);
+    failed |= append_line(session, "stated_channels", "%d", stated);
     failed |= append_line(session, "channel_mask", "%llu", (unsigned long long)session->channel_mask);
     failed |= append_line(session, "sample_format", "%s", sample_formats[session->out]);
     failed |= append_line(session, "bits", "%d", session->bits);
@@ -1467,6 +1520,8 @@ static int make_info(tmff_session *session) {
     if (format->duration != AV_NOPTS_VALUE && format->duration > 0) {
         failed |= append_line(session, "format_duration", "%.6f", (double)format->duration / AV_TIME_BASE);
     }
+    /* A file that states no length has one that FFmpeg works out from its size and its bit rates. */
+    failed |= append_line(session, "length_guessed", "%d", format->duration_estimation_method == AVFMT_DURATION_FROM_BITRATE);
     if (picture_duration > 0) {
         failed |= append_line(session, "picture_duration", "%.6f", picture_duration);
     }

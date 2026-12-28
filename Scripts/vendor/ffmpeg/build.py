@@ -211,9 +211,9 @@ IPHONE_DEMUXERS = ["ac3", "eac3", "mp3", "amr", "mov", "au", "aiff", "caf", "w64
 
 # The decoders those containers need beyond the list above: MPEG layer I; AMR narrowband and
 # wideband (.amr, .awb, 3GPP, CAF); QuickTime's IMA ADPCM ("ima4" in AIFF-C and CAF); and iLBC
-# (CAF; FFmpeg's AIFF demuxer refuses an iLBC AIFF-C file, measured December 12, 2026, and the
-# CAF demuxer reads afconvert's iLBC and IMA4 files only through a copy that states their packet
-# count, FFmpegAudioConverter.readableCopy). afconvert's own list (afconvert -hf, macOS 27.2)
+# (AIFF-C and CAF). FFmpeg's AIFF demuxer refuses an iLBC AIFF-C file, and its CAF demuxer
+# afconvert's iLBC and IMA4 files: it reads each through a CAF copy that states its packets
+# (FFmpegAudioConverter.readableCopy). afconvert's own list (afconvert -hf, macOS 27.2)
 # names two more that FFmpeg has no decoder for or TextMouth does not build, "apac" and "dvi8":
 # such a file is refused on the iPhone, saying so (PhoneImportRefusal.undecodedSound).
 IPHONE_DECODERS = ["mp1float", "amrnb", "amrwb", "adpcm_ima_qt", "ilbc"]

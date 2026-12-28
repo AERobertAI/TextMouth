@@ -1,9 +1,10 @@
 import Foundation
 
 /// Measuring a tone from its samples: its pitch, by counting how often the
-/// signal crosses zero, and its peak. It names no audio framework, so the
-/// iPhone's unit tests share this file with the Mac's (AudioTestFixtures
-/// imports AVFoundation, which no iPhone unit test may name).
+/// signal crosses zero, its peak, and how loud it is among others. It names
+/// no audio framework, so the iPhone's unit tests share this file with the
+/// Mac's (AudioTestFixtures imports AVFoundation, which no iPhone unit test
+/// may name).
 enum ToneMeasurement {
     /// The times a signal crosses zero in `samples`: the sign changes, which a
     /// pure tone has twice for each cycle, so they tell its pitch.
@@ -23,6 +24,21 @@ enum ToneMeasurement {
     static func toneFrequency<Samples: Collection>(_ samples: Samples, sampleRate: Double) -> Double where Samples.Element == Float {
         guard !samples.isEmpty else { return 0 }
         return Double(zeroCrossings(samples)) / 2 / (Double(samples.count) / sampleRate)
+    }
+
+    /// How loud the tone of `hertz` is in `samples`, as its amplitude,
+    /// whatever else sounds there: one term of their Fourier transform. A
+    /// tone that turns a whole number of times in them adds nothing to
+    /// another's.
+    static func amplitude<Samples: Collection>(of hertz: Double, in samples: Samples, sampleRate: Double) -> Double where Samples.Element == Float {
+        guard !samples.isEmpty else { return 0 }
+        let turn = 2 * Double.pi * hertz / sampleRate
+        var real = 0.0, imaginary = 0.0
+        for (index, sample) in samples.enumerated() {
+            real += Double(sample) * cos(turn * Double(index))
+            imaginary += Double(sample) * sin(turn * Double(index))
+        }
+        return 2 * hypot(real, imaginary) / Double(samples.count)
     }
 
     /// The largest magnitude among `samples`.

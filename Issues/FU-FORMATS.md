@@ -34,3 +34,11 @@ Item 3 done on phone/own-lossless (0b224037b): the iPhone imports TTA, WavPack, 
 ### 2026-12-26, neon-triage, at efb3a92ad (main), 1 line
 
 Compared with the code on December 26, 2026 (0.6.14 and what has joined for 0.6.15), and not checked by anyone else. Done: item 3 — iPhone imports True Audio (`.tta`), WavPack (`.wv`), and Monkey's Audio (`.ape`) through the shared own-reader path (commit `6a43a9503`). Left: item 1 (pictures over 24 MP, WebP, and GIF pages in `pageimages`) and item 2 (`mp3render` edits preview still decoding through the composition).
+
+### 2026-12-27, orchestrator, at 5c296cd56 (main), 5 lines
+
+Looked through again on December 27, 2026, with the leftovers of the document formats (joined for 0.6.17).
+
+- Item 1: pictures of up to 100 megapixels are read, at a scale that the device can hold, and WebP and GIF pages inside a comic or a ZIP of pictures are read too. Only a WebP or GIF file opened by itself is still refused.
+- Item 2 is as it was: the preview of changes in the audio editor decodes through the composition (`AVMutableComposition`), not through the readers that the export uses.
+- Item 3 is done.

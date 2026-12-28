@@ -33,18 +33,22 @@ final class AIFFMarkerReaderTests: XCTestCase {
             return big(UInt16(16_383 + 63 - shift)) + big(value << UInt64(shift))
         }
 
-        /// A `COMM` chunk of 16-bit mono sound at `rate`, with the
-        /// compression type AIFF-C adds when `compressed`.
-        static func common(rate: UInt64 = 8_000, frames: UInt32 = 16_000, compressed: Bool = false) -> [UInt8] {
+        /// A `COMM` chunk of sound of `bits` bits (16 unless given) at `rate`,
+        /// in one channel unless `channels` says more, with the compression
+        /// type AIFF-C adds, `codec`, when `compressed`.
+        static func common(
+            rate: UInt64 = 8_000, frames: UInt32 = 16_000, compressed: Bool = false, codec: String = "NONE", channels: UInt16 = 1,
+            bits: UInt16 = 16
+        ) -> [UInt8] {
             // The channels, the sample frames, the sample size, and the rate; then AIFF-C's type and its name.
-            let body = joinedBytes(big(UInt16(1)), big(frames), big(UInt16(16)), extended(rate))
-            return chunk("COMM", body + (compressed ? Array("NONE".utf8) + [0, 0] : []))
+            let body = joinedBytes(big(channels), big(frames), big(bits), extended(rate))
+            return chunk("COMM", body + (compressed ? Array(codec.utf8) + [0, 0] : []))
         }
 
         /// A `SSND` chunk of `bytes` bytes of silence after its offset and
-        /// block size.
-        static func sound(bytes: Int) -> [UInt8] {
-            chunk("SSND", big(UInt32(0)) + big(UInt32(0)) + [UInt8](repeating: 0, count: bytes))
+        /// block size; the offset passes over `passingOver` further bytes.
+        static func sound(bytes: Int, passingOver: UInt32 = 0) -> [UInt8] {
+            chunk("SSND", joinedBytes(big(passingOver), big(UInt32(0)), [UInt8](repeating: 0, count: Int(passingOver) + bytes)))
         }
 
         /// One marker's bytes: its ID, its place, and its name as a Pascal
@@ -130,7 +134,8 @@ final class AIFFMarkerReaderTests: XCTestCase {
     /// an empty MARK chunk is no markers either.
     func testAFileWithoutMarkersHasNone() throws {
         let plain = try XCTUnwrap(AIFFMarkerReader.read(at: try write(AIFF.file(AIFF.common(rate: 22_050), AIFF.sound(bytes: 100)))))
-        XCTAssertEqual(plain, AIFFMarkerReader.Contents(sampleRate: 22_050, markers: []))
+        let form = AudioSampleForm(bits: 16, isFloat: false)
+        XCTAssertEqual(plain, AIFFMarkerReader.Contents(sampleRate: 22_050, markers: [], sampleForm: form))
         let empty = try XCTUnwrap(AIFFMarkerReader.read(at: try write(AIFF.file(AIFF.common(), AIFF.marks([])))))
         XCTAssertEqual(empty.markers, [])
     }
@@ -174,6 +179,70 @@ final class AIFFMarkerReaderTests: XCTestCase {
         }
         // The same chunk with a good rate is read, so each refusal above is the rate's.
         XCTAssertNotNil(AIFFMarkerReader.read(at: try write(file(rate: AIFF.extended(8_000)))))
+    }
+
+    // MARK: - iLBC
+
+    /// The packets of an iLBC AIFF-C file are found where its sound starts,
+    /// of 20 milliseconds or of 30 by the size that takes up the sound's
+    /// bytes, beside the markers (FU58). Nothing is found in sound of two
+    /// channels, of another codec, or in plain AIFF, nor where the count and
+    /// the bytes don't agree, so FFmpeg is then given the file as it is.
+    func testILBCPacketsAreFoundByTheirSize() throws {
+        /// The packets read of an AIFF-C file whose `COMM` chunk is `common`, followed by `chunks`.
+        func packets(_ common: [UInt8], _ chunks: [UInt8]..., type: String = "AIFC") throws -> AIFFMarkerReader.ILBCSound? {
+            try XCTUnwrap(AIFFMarkerReader.read(at: try write(AIFF.file(type: type, common, Array(chunks.joined()))))).ilbcSound
+        }
+        /// The `COMM` chunk of `count` packets of iLBC.
+        func ilbc(_ count: UInt32, codec: String = "ilbc", channels: UInt16 = 1) -> [UInt8] {
+            AIFF.common(frames: count, compressed: true, codec: codec, channels: channels)
+        }
+        // The file's header, the COMM chunk, and the SSND chunk's letters, size, offset, and block size.
+        let start = UInt64(12 + ilbc(3).count + 16)
+        XCTAssertEqual(try packets(ilbc(3), AIFF.sound(bytes: 114)),
+                       AIFFMarkerReader.ILBCSound(offset: start, length: 114, bytesPerPacket: 38, framesPerPacket: 160))
+        XCTAssertEqual(try packets(ilbc(2), AIFF.sound(bytes: 100), AIFF.marks(three)),
+                       AIFFMarkerReader.ILBCSound(offset: start, length: 100, bytesPerPacket: 50, framesPerPacket: 240))
+        XCTAssertEqual(try packets(ilbc(2), AIFF.sound(bytes: 100, passingOver: 6)),
+                       AIFFMarkerReader.ILBCSound(offset: start + 6, length: 100, bytesPerPacket: 50, framesPerPacket: 240))
+
+        XCTAssertNil(try packets(ilbc(3, channels: 2), AIFF.sound(bytes: 114)), "two channels")
+        XCTAssertNil(try packets(ilbc(3, codec: "ima4"), AIFF.sound(bytes: 114)), "another codec")
+        XCTAssertNil(try packets(ilbc(3), AIFF.sound(bytes: 114), type: "AIFF"), "plain AIFF")
+        XCTAssertNil(try packets(ilbc(3), AIFF.sound(bytes: 113)), "a last packet cut short")
+        XCTAssertNil(try packets(ilbc(0), AIFF.sound(bytes: 0)), "no packets")
+        XCTAssertNil(try packets(ilbc(.max), AIFF.sound(bytes: 114)), "more packets than the sound holds")
+        XCTAssertNil(try packets(ilbc(3)), "no sound")
+        XCTAssertNil(try packets(ilbc(3), AIFF.chunk("SSND", [0, 0, 0, 0])), "no whole SSND header")
+        XCTAssertNil(try packets(ilbc(3), AIFF.chunk("SSND", [255, 255, 255, 255, 0, 0, 0, 0])), "an offset past the chunk")
+        XCTAssertNil(try packets(AIFF.common(frames: 3), AIFF.sound(bytes: 114)), "a COMM chunk that names no codec")
+    }
+
+    // MARK: - The Form of the Samples
+
+    /// The `COMM` chunk's depth names the form of plain AIFF's whole numbers
+    /// and of those of AIFF-C's types "NONE" and "twos", also where no decoder
+    /// reads it (FU58). None is named for a type that says its own form, nor
+    /// from a depth that no file has.
+    func testTheDepthNamesTheFormOfWholeNumbers() throws {
+        /// The form read of a file whose `COMM` chunk states `bits` bits: an AIFF-C file when a type, `codec`, is given.
+        func form(_ bits: UInt16, codec: String? = nil) throws -> AudioSampleForm? {
+            let common = AIFF.common(compressed: codec != nil, codec: codec ?? "", bits: bits)
+            let file = AIFF.file(type: codec == nil ? "AIFF" : "AIFC", common, AIFF.sound(bytes: 96))
+            return try XCTUnwrap(AIFFMarkerReader.read(at: try write(file))).sampleForm
+        }
+        for bits: UInt16 in [12, 16, 40, 64, 128] {
+            let wanted = AudioSampleForm(bits: Int(bits), isFloat: false)
+            XCTAssertEqual(try form(bits), wanted)
+            XCTAssertEqual(try form(bits, codec: "NONE"), wanted)
+            XCTAssertEqual(try form(bits, codec: "twos"), wanted)
+        }
+        for codec in ["sowt", "in32", "fl64", "ulaw", "ilbc"] {
+            XCTAssertNil(try form(64, codec: codec), codec)
+        }
+        for bits: UInt16 in [0, 129, .max] {
+            XCTAssertNil(try form(bits), "\(bits) bits")
+        }
     }
 
     // MARK: - Damage

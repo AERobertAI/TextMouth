@@ -152,6 +152,10 @@ A failure that begins with SETTINGS_STORE_LOST_WRITE is the store's and not the 
   Keyboard navigation is off there until `Scripts/agents/runner_settings.py` turns it on, so most tests that need it run.
   So the kinds of test above that read accessibility skip rather than fail, as do the opt-in tests and benchmarks.
   The performance baselines tests skip too, since their baselines belong to the development Mac's model (so a request for strict baselines checks no baseline on a runner).
+- **Read the gate's result after each push to main**: `gh run list --branch main` names the run, and its artifact `test-build-results` holds `run-summary.txt`, the joined result.
+  A job that GitHub had no Mac for ends as cancelled after 15 minutes and fails the whole run, though no test failed.
+  Once no list of parts is at work, `gh run rerun RUN --failed` asks for those jobs again.
+  Every test that `run-summary.txt` names as FAILED is a fault to file.
 
 ### A test that may crash the host
 <!-- id: test-may-crash-host; keys: skipUnlessGitHubRunner, isGitHubRunner, TEXTMOUTH_TEST_TIME_SCALE, Objective-C exception, stack overflow, crash report, no-crash rule; src: TextMouthProductionTests/HostedTestIsolationSupport.swift, TextMouthProductionTests/ObjCExceptionTests.swift, TextMouthProductionTests/AudioEditRenderingTests+WideSamples.swift, TextMouthModuleTests/MarkdownDepthLimitTests.swift, TextMouthProductionTests/ExportDocumentWalkerNestingTests.swift, Scripts/agents/run-on-runner.py, TextMouthProductionTests/StackProbe.swift, TextMouthProductionTests/FFmpegHelperHostileFileTests.swift, TextMouthiOSTests/BrailleBatchLimitsTests.swift, TextMouth/Services/BrailleTranslator.swift -->

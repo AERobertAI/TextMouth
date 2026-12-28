@@ -100,10 +100,11 @@ enum ImportAudioConverter {
     /// orphaned-converter sweep find it as they find the .m4a.
     static let downmixSuffix = ".audio-downmix.caf"
 
-    /// What ends the hidden name of the copy of a CAF file the iPhone's
+    /// What ends the hidden name of the copy of a file that the iPhone's
     /// FFmpeg reads in its place (`readableCopyURL(beside:)`,
     /// `FFmpegAudioConverter.readableCopy(of:as:)`), a suffix of its own so
-    /// that `isTemporaryName(_:)` knows it.
+    /// that `isTemporaryName(_:)` knows it. It is a CAF file's, and also that
+    /// of a Wave64 file's copy: FFmpeg is told the container.
     static let readableCopySuffix = ".audio-readable.caf"
 
     /// The free space a downmix leaves on the volume beyond its stereo PCM
@@ -173,9 +174,10 @@ enum ImportAudioConverter {
         /// a downmix and the room to spare (`downmixBytesNeeded`); nothing
         /// was run. `bytesNeeded` is the free space it needs.
         case notEnoughSpace(fileName: String, bytesNeeded: Int64)
-        /// The file has `channels` channels (more than two) and does not say
-        /// which is which, so a mix to stereo would keep two arbitrary
-        /// channels, often not the speech. Nothing was run.
+        /// The file has `channels` channels, more than any layout TextMouth
+        /// takes for granted (`OwnAudioSamples.assumedLayouts`), and does not
+        /// say which is which, so afconvert would keep the first two, often
+        /// not the speech. Nothing was run.
         case unlabelledChannels(fileName: String, channels: Int)
         /// One of TextMouth's own readers (`OwnAudioFormat`) gave the file
         /// up, for `problem`: it is damaged, cut short, or of a form the
@@ -185,7 +187,7 @@ enum ImportAudioConverter {
         /// written as an .m4a, for `reason` (an error's domain and code).
         case notWritten(fileName: String, reason: String)
         /// The file is valid, but its samples are of a form no decoder reads (`AudioSampleForm`, B15), and the
-        /// converter failed on it: it is not damaged.
+        /// converter failed on it, or nothing opened it: it is not damaged.
         case unsupportedSamples(fileName: String, form: AudioSampleForm)
 
         var errorDescription: String? {
@@ -466,8 +468,9 @@ enum ImportAudioConverter {
         /// Whether the file says which channel is which. Always true for an
         /// Ogg file, whose channel order its specification fixes, and for
         /// mono and stereo; false only for a file of more than two channels
-        /// that gives no layout (`AudioFileInfo.hasChannelLayout`), which
-        /// cannot be mixed to stereo (`Failure.unlabelledChannels`).
+        /// that gives no layout (`AudioFileInfo.hasChannelLayout`), which is
+        /// mixed to stereo as the usual one for that many channels
+        /// (`OwnAudioSamples.assumedLayouts`).
         var hasChannelLayout = true
         /// The source's chapters, which no conversion carries (FMT17): an Ogg
         /// file's CHAPTERnnn comments (`OggHeaderReader.Tags.chapters`), the
@@ -795,16 +798,19 @@ enum ImportAudioConverter {
     /// the centre channel came out silent in both channels (-93 dBFS
     /// against the centre's -21 dBFS); with it both channels carry the
     /// centre, 10.7 dB down (the normalized ITU downmix). AC-3 and E-AC-3
-    /// are mixed by their own decoder either way. A PCM source with no
-    /// channel layout cannot be mixed: afconvert keeps its first two
-    /// channels, so `convert` refuses it first (`Failure.unlabelledChannels`).
+    /// are mixed by their own decoder either way. Of a source that does not
+    /// say which channel is which, afconvert keeps the first two, so it is
+    /// told what `info`'s channels are taken for
+    /// (`OwnAudioSamples.assumedLayouts`): with two layouts, the first is the
+    /// source's and the second the output's.
     /// These arguments are in this one function so that the mix
     /// can be changed in one place.
-    static func downmixArguments(from input: URL, to output: URL, target: Target) -> [String] {
-        [
+    static func downmixArguments(from input: URL, to output: URL, info: SourceInfo, target: Target) -> [String] {
+        let assumed = info.hasChannelLayout ? nil : OwnAudioSamples.assumedLayouts[info.channels]
+        return [
             "-f", "caff", "-d", "LEI\(downmixBitDepth(for: target))@\(Int(target.sampleRate))", // l10n: no (afconvert's arguments)
-            "-c", String(maximumChannels), "--mix", input.path, output.path,
-        ]
+            "-c", String(maximumChannels), "--mix",
+        ] + (assumed.map { ["-l", $0.coreAudioName, "-l", "Stereo"] } ?? []) + [input.path, output.path] // l10n: no (afconvert's arguments)
     }
 
     // MARK: - The Converting Process
@@ -820,9 +826,9 @@ enum ImportAudioConverter {
         /// PCM, from `input`, a source of more than two channels: step 1 of
         /// a downmix. Afconvert's by default; a test's stand-in replaces it
         /// together with `command`, so it drives each step.
-        var downmixCommand: @Sendable (_ input: URL, _ output: URL, _ target: Target)
-            -> (executable: URL, arguments: [String]) = { input, output, target in
-                (URL(fileURLWithPath: "/usr/bin/afconvert"), downmixArguments(from: input, to: output, target: target))
+        var downmixCommand: @Sendable (_ input: URL, _ output: URL, _ info: SourceInfo, _ target: Target)
+            -> (executable: URL, arguments: [String]) = { input, output, info, target in
+                (URL(fileURLWithPath: "/usr/bin/afconvert"), downmixArguments(from: input, to: output, info: info, target: target))
             }
         /// The bytes free on the volume that holds the given folder, or nil
         /// when unknown (the conversion then goes on). The real reading by
@@ -981,7 +987,7 @@ enum ImportAudioConverter {
         } else {
             described = try await inspect(source, using: tool.info)
         }
-        guard let info = described else { throw Failure.unreadable(fileName: name) }
+        guard let info = described else { throw unsupportedSamples(of: source) ?? Failure.unreadable(fileName: name) }
         #endif
         // A header can state any sample rate. One that is no number, or past
         // the most a cap counts, is a damaged header, refused as an
@@ -991,8 +997,10 @@ enum ImportAudioConverter {
         guard info.sampleRate.isFinite, info.sampleRate <= maximumCappedSampleRate else {
             throw Failure.unreadable(fileName: name)
         }
-        // Without a layout afconvert keeps the first two channels, and the speech is often the third.
-        if needsDownmix(info), !info.hasChannelLayout {
+        // Told of no layout, afconvert keeps the first two channels, and the speech is often the third. The mix for
+        // TextMouth's own readers keeps every one.
+        if needsDownmix(info), !info.hasChannelLayout, info.ownReader == nil,
+           OwnAudioSamples.assumedLayouts[info.channels] == nil {
             throw Failure.unlabelledChannels(fileName: name, channels: info.channels)
         }
         let bytesBefore = fileSize(of: source)
@@ -1058,6 +1066,23 @@ enum ImportAudioConverter {
         return Failure.unsupportedSamples(fileName: fileName, form: form)
     }
 
+    /// `Failure.unsupportedSamples` for `source`, a file that nothing opened or no decoder reads, when its own bytes
+    /// name a form the decoders do not read (`AudioSampleForm.isDecodable`); nil for any other file. Core Audio opens
+    /// some such files not at all (a CAF file of 8-bit floating-point numbers, a Wave64 file of 128-bit ones), so
+    /// afinfo describes none, and the iPhone has no afinfo (FU58).
+    static func unsupportedSamples(of source: URL) -> Failure? {
+        let form: AudioSampleForm?
+        // The look at the file's first bytes also passes over one that is only in the cloud, or is no regular file.
+        switch FFmpegContainer.ofAppleConverted(fileAt: source) {
+        case .caf: form = CAFMarkerReader.read(at: source)?.sampleForm
+        case .aiff: form = AIFFMarkerReader.read(at: source)?.sampleForm
+        case .wave, .wave64: form = WaveHeader.read(at: source)?.sampleForm
+        default: form = nil
+        }
+        guard let form, !form.isDecodable else { return nil }
+        return .unsupportedSamples(fileName: source.lastPathComponent, form: form)
+    }
+
     /// Writes `staged` from `source`, described by `info`, as `target`. A
     /// source of mono or stereo is written in one step. A source of more
     /// channels is mixed down first, to a hidden stereo PCM file
@@ -1097,7 +1122,7 @@ enum ImportAudioConverter {
         }
         defer { try? FileManager.default.removeItem(at: stereo) }
         try await run(
-            tool.downmixCommand(source, stereo, target), named: name, duration: info.duration, tool: tool,
+            tool.downmixCommand(source, stereo, info, target), named: name, duration: info.duration, tool: tool,
             watching: stereo, cap: outputCap(of: .downmix, duration: info.duration, target: target)
         )
         // What step 1 wrote: linear PCM in stereo, at the rate and depth step 2 keeps.

@@ -181,7 +181,7 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
   The number can stand alone or have a title after a space, colon or dash.
 - In Chinese and Japanese, a wrapped line goes on without a space, in Markdown too.
   A line shorter than ten characters keeps its space, since a verse or an address has such lines.
-  In a web page, EPUB or FictionBook, lines can wrap inside a word even when short.
+  In a web page, EPUB, FictionBook or DAISY book, lines can wrap inside a word even when short.
   TextMouth joins these too, keeping spaces the author typed and breaks the author marked.
   For a FictionBook or web archive already in your library, use Redo Text Extraction to join them.
 

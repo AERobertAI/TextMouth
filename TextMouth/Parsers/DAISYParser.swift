@@ -1069,6 +1069,15 @@ package enum DAISYParser {
                 guard let data = try provider.readFileIfPresent(at: split.path), !data.isEmpty else { continue }
                 html = TextFileDecoder.markupText(data)
                 doc = try MarkupGuard.parse(html)
+                // The lines of Chinese and Japanese are joined in the page
+                // itself, since a sentence read as plain words has none left.
+                // Its other parts are written out as the file has them, or
+                // each tag in a `div` would begin a line, whose end is none
+                // of the file's. Without pages the text is what it was.
+                if includesPages, let body = doc.body(), try body.text().unicodeScalars.contains(where: WordScript.joinsAcrossLines) {
+                    HTMLReadingText.joinLines(in: body, flow: PublicationSemantics.ReadingFlow(source: html))
+                    doc.outputSettings().prettyPrint(pretty: false)
+                }
                 documents[split.path] = doc
                 htmlByPath[split.path] = html
             }
@@ -1341,7 +1350,8 @@ private struct DAISY202ReadingLedger {
         }
     }
 
-    /// A detached deep copy of `element` without the elements already read.
+    /// A deep copy of `element` without the elements already read, in a
+    /// document of its own that is written out as the element's is.
     /// Only the copy changes: the cached document keeps serving later lookups.
     func unreadCopy(of element: SwiftSoup.Element) throws -> SwiftSoup.Element {
         // `copy()` is SwiftSoup's deep copy. `copy(parent:)` would share the
@@ -1350,7 +1360,12 @@ private struct DAISY202ReadingLedger {
         // compiler, since `copy()` is typed `Any`.
         guard let copy = element.copy() as? SwiftSoup.Element else { return element }
         try removeReadElements(correspondingTo: element, from: copy)
-        return copy
+        let page = SwiftSoup.Document("")
+        if let document = sequence(first: element, next: { $0.parent() }).first(where: { $0 is SwiftSoup.Document }) as? SwiftSoup.Document {
+            page.outputSettings(document.outputSettings())
+        }
+        try page.prependChild(copy)
+        return page
     }
 
     /// Remove from `copy` the counterparts of the read elements inside

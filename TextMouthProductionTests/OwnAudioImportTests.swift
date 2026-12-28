@@ -86,7 +86,7 @@ final class OwnAudioImportTests: XCTestCase {
         }
         if stream.channels > 2 {
             samples = OwnAudioSamples.stereo(
-                samples, gains: OwnAudioSamples.stereoGains(channels: stream.channels, mask: stream.channelMask ?? 0))
+                samples, gains: OwnAudioSamples.stereoGains(channels: stream.channels, mask: stream.channelMask))
         }
         return samples.map { $0 << Int32(32 - bits) }
     }
@@ -284,7 +284,7 @@ final class OwnAudioImportTests: XCTestCase {
         XCTAssertEqual(target.appleLosslessBitDepth, 24)
         XCTAssertEqual(target.channels, 2)
 
-        // Six channels with no layout cannot be mixed to stereo; WavPack's 5.1 names its layout.
+        // True Audio's six channels name no layout; WavPack's 5.1 names its own.
         let six = try copySample("tta/six16.tta")
         let sixRead = try await ImportAudioConverter.inspect(six)
         XCTAssertEqual(sixRead?.hasChannelLayout, false)
@@ -368,12 +368,11 @@ final class OwnAudioImportTests: XCTestCase {
     /// Every lossless sample of every reader converts to an .m4a of Apple
     /// Lossless at its own depth and rate that plays, and the samples in it
     /// are the source's, every one: floats as 24-bit whole numbers, and 5.1
-    /// as the stereo mix made here.
+    /// as the stereo mix made here. True Audio and Monkey's Audio do not say
+    /// which channel is which: six are taken for a WAVE file's 5.1 (FU58).
     func testEverySampleConvertsToAppleLosslessThatHoldsItsSamplesExactly() async throws {
         for sampleFolder in Self.sampleFolders {
             for sample in try ownAudioSamples(in: sampleFolder) where sample.isLossless {
-                // Six channels that name no layout are refused (see below).
-                guard sample.channels <= 2 || sampleFolder == "wv" else { continue }
                 let source = try copySample(sample.path)
                 let conversion = try await ImportAudioConverter.convert(source)
 
@@ -586,18 +585,6 @@ final class OwnAudioImportTests: XCTestCase {
         XCTAssertTrue(OwnAudioConverter.metadataItems(for: OwnAudioTags()).isEmpty)
         let items = OwnAudioConverter.metadataItems(for: OwnAudioTags(title: "A", genre: "Speech", date: "2026"))
         XCTAssertEqual(items.compactMap(\.identifier), [.commonIdentifierTitle, .commonIdentifierType, .commonIdentifierCreationDate])
-    }
-
-    /// Six channels that name no layout are refused as every such source
-    /// is, and nothing is left beside the source: neither True Audio nor
-    /// Monkey's Audio says which channel is which.
-    func testChannelsWithoutALayoutAreRefused() async throws {
-        for (path, name) in [("tta/six16.tta", "six16.tta"), ("ape/six16-normal.ape", "six16-normal.ape")] {
-            let source = try copySample(path)
-            let failure = await conversionFailure(of: source)
-            XCTAssertEqual(failure, .unlabelledChannels(fileName: name, channels: 6), path)
-            XCTAssertEqual(namesOfFiles(in: source.deletingLastPathComponent()), [name], path)
-        }
     }
 
     /// A Monkey's Audio file older than version 3.99 fails the conversion

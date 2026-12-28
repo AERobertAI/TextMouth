@@ -318,7 +318,7 @@ final class PhoneRecordingSourceTests: XCTestCase {
             ),
             catalog: catalog,
             store: makeSandboxedPreferences("recording-phone-list"),
-            saver: FakeRecordingSaver().saver,
+            saver: FakeRecordingSaver.savesNothing,
             folderPaths: { [] },
             announce: { announcements.sentences.append($0) },
             openBook: { _ in },

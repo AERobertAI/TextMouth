@@ -29,3 +29,9 @@ Two steps, the first useful by itself:
 Files of this kind are more than 30 years old and rare. Nobody has asked for them yet.
 
 ## Comments
+
+### 2026-12-27, readers-rest, at 4803725aa (fix/0617-readers-rest), 3 lines
+
+Step 1 is done on `fix/0617-readers-rest` (f6a5a2731, both apps, all languages): a file that can't be read and begins with one of the signatures above is refused with "This document was saved by a version of Word from the early 1990s or before, which TextMouth can't read. Open it in a program that can, such as LibreOffice, save a copy as a .docx file, then import that copy." (`DocumentReadFailure.olderWord`). The years stand for the versions, since Word 6 for DOS and Windows Write begin with the same bytes as Word for DOS.
+
+A file damaged inside its first bytes is still called damaged, such as the sample `doc6/libreoffice-ww5-ooo37322-1-WW2.doc`. Step 2, reading such files, is open.

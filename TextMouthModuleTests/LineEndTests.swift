@@ -126,6 +126,14 @@ final class LineEndTests: XCTestCase {
             ("<span>書\n</span>店", "書店"), ("本<span>\n屋</span>", "本屋"),
             ("日本 語", "日本 語"), ("도서관\n앞에서", "도서관 앞에서"),
             ("New\nYork", "New York"), ("第\n3章", "第 3章"),
+            // The white space on both sides of a tag is one run, through
+            // nodes of white space alone and what is not read.
+            ("<em>雲\n</em>\n細く", "雲細く"), ("雲\n<em>\n\t細く</em>", "雲細く"),
+            ("<b>雲\n</b>\n<i>\n </i>\n<em>\n細</em>く", "雲細く"), ("雲\n<span hidden>12</span>\n細く", "雲細く"),
+            ("雲\n<span role=\"doc-pagebreak\" id=\"p2\" title=\"2\"></span>\n細く", "雲細く"),
+            // Spaces beside a line's end go with it, and those alone stay.
+            ("<em>雲 </em>\n細く", "雲細く"), ("雲\n<em> 細く</em>", "雲細く"), ("<em>雲 </em> 細く", "雲 細く"),
+            ("<em>도서관\n</em>\n앞에서", "도서관 앞에서"), ("New\n<em>\nYork</em>", "New York"), ("雲\n<em>\n3</em>", "雲 3"),
         ] {
             let html = "<p>\(body)</p>"
             XCTAssertEqual(try HTMLParser.parse(html: html).chapters.map(\.text), [expected], body)
@@ -133,7 +141,10 @@ final class LineEndTests: XCTestCase {
         }
         let heading = "<h1>出\n発</h1>"
         XCTAssertEqual(try HTMLParser.parse(html: heading).chapters.flatMap(\.headings).map(\.text), ["出発"])
-        for html in ["<pre>前\n後</pre>", "<p>前<br>後</p>", "<p>前</p>\n<p>後</p>"] {
+        for html in [
+            "<pre>前\n後</pre>", "<p>前<br>後</p>", "<p>前</p>\n<p>後</p>", "<p>前\n<br>\n後</p>",
+            "<p>前\n<img src=\"dot.png\" alt=\"\">\n後</p>", "<p>前\n<textarea>\n</textarea>\n後</p>",
+        ] {
             let direct = try XCTUnwrap(HTMLParser.parse(html: html).chapters.first)
             for words in [direct.text, try reading(HTMLToMarkdownConverter.convert(html))] {
                 XCTAssertEqual(words.split(whereSeparator: \.isWhitespace), ["前", "後"], html)

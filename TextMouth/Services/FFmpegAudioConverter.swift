@@ -142,6 +142,8 @@ enum FFmpegAudioConverter {
         /// - its container is `FFmpegContainer.ofAppleConverted(fileAt:)`'s;
         /// - AAC is written at the rate afconvert is given: the file's bytes
         ///   over its length (`ImportAudioConverter.target(for:bytes:)`);
+        /// - a mono HE-AAC recording stays mono, though FFmpeg decodes it to
+        ///   two channels (`decode`, FU58);
         /// - both apps add the source tags to the checked file and keep the
         ///   chapters read by `ImportAudioConverter.convertedMetadata(of:as:)`.
         case afconvert
@@ -364,8 +366,10 @@ enum FFmpegAudioConverter {
         let file = file.resolvingSymlinksInPath()
         switch located {
         case let .found(helper):
+            // The encrypted sound tracks to pass over, for a file that has plain ones too.
+            let arguments = [mode.argument, container.demuxer, file.path, FFmpegContainer.encryptedSound(fileAt: file)]
             return try await WatchedProcess.runStreaming(
-                helper, arguments: [mode.argument, container.demuxer, file.path], watching: output, limits: limits,
+                helper, arguments: arguments.compactMap { $0 }, watching: output, limits: limits,
                 residentMemory: tool.residentMemory
             ) { pipe in
                 try await read { try await pipe.read(upTo: FFmpegHelperStream.pieceBytes) }
@@ -386,14 +390,14 @@ enum FFmpegAudioConverter {
 
     /// What the session says the file at `file`, read as `container`, holds
     /// (its `probe` mode): its sound stream, length, tags, and chapters.
-    /// `kind` names the format in a refusal; `copy`, when given, is the file
-    /// the session reads in `file`'s place (`readableCopy(of:as:)`).
+    /// `kind` names the format in a refusal; `copy`, when given, is what the
+    /// session reads in `file`'s place (`readableCopy(of:as:)`).
     /// - Throws: `Failure` or `ImportAudioConverter.Failure` saying why it
     ///   cannot (`failure(of:read:fileName:kind:limits:)`), or
     ///   `CancellationError`.
     static func probe(
         _ file: URL,
-        readingCopy copy: URL? = nil,
+        readingCopy copy: ReadableCopy? = nil,
         as container: FFmpegContainer,
         kind: String,
         using tool: Tool
@@ -403,7 +407,8 @@ enum FFmpegAudioConverter {
         let name = file.lastPathComponent
         let limits = tool.probeLimits(ImportAudioConverter.fileSize(of: file))
         let (ending, read) = try await runSession(
-            .probe, of: copy ?? file, as: container, kind: kind, at: located, watching: nil, limits: limits, using: tool
+            .probe, of: copy?.file ?? file, as: copy?.container ?? container, kind: kind, at: located, watching: nil,
+            limits: limits, using: tool
         ) { nextPiece in
             var stream = FFmpegHelperStream(reading: nextPiece)
             let report = try await stream.readReport()
@@ -578,12 +583,16 @@ enum FFmpegAudioConverter {
     /// editor writes. More than two channels are mixed to stereo. An AAC
     /// source is encoded again, at its own rate or higher, as every lossy
     /// source is: the helper hands over samples, not packets.
-    /// - Parameter sizeAverage: The bit rate the file's size gives a lossy
-    ///   source, which afconvert's recipe plans AAC from
-    ///   (`Recipe.sizeAverage(bytes:duration:)`); nil plans it from the
-    ///   sound stream's own rate.
+    /// - Parameters:
+    ///   - sizeAverage: The bit rate the file's size gives a lossy
+    ///     source, which afconvert's recipe plans AAC from
+    ///     (`Recipe.sizeAverage(bytes:duration:)`); nil plans it from the
+    ///     sound stream's own rate.
+    ///   - bits: The depth of the file's own whole numbers, where `report` is
+    ///     of a copy that may state a greater one (`ReadableCopy`); nil goes
+    ///     by the report.
     /// - Throws: `Failure.noSound` when the report says no usable sound.
-    static func plan(for report: FFmpegReport, fileName: String, sizeAverage: Double? = nil) throws
+    static func plan(for report: FFmpegReport, fileName: String, sizeAverage: Double? = nil, bits: Int? = nil) throws
         -> (info: ImportAudioConverter.SourceInfo, target: ImportAudioConverter.Target)
     {
         guard report.isUsableSound, let channels = report.channels, let rate = report.sampleRate else {
@@ -592,7 +601,7 @@ enum FFmpegAudioConverter {
         let lossless = isLossless(codec: report.codecName)
         let info = ImportAudioConverter.SourceInfo(
             sampleRate: rate, channels: channels, duration: report.duration ?? 0, formatID: report.codecName,
-            bitsPerSample: report.bitsPerSample, isLossless: lossless
+            bitsPerSample: bits ?? report.bitsPerSample, isLossless: lossless
         )
         if lossless {
             return (info, ImportAudioConverter.target(for: info, averageBitRate: 0))
@@ -738,9 +747,9 @@ enum FFmpegAudioConverter {
     /// one whose bytes are of no container only FFmpeg reads is not
     /// recognized; a copy-protected file (Windows Media, Matroska, WebM or RealMedia,
     /// `isCopyProtected(_:container:)`) is refused; an app
-    /// whose helper is missing refuses; a CAF file whose packet table FFmpeg
-    /// refuses is copied for it to read (`readableCopy(of:as:)`), the copy
-    /// removed at the end; then the session (the Mac's helper,
+    /// whose helper is missing refuses; a file whose sound FFmpeg decodes,
+    /// but only by another header, is copied for it to read
+    /// (`readableCopy(of:as:)`), the copy removed at the end; then the session (the Mac's helper,
     /// or the iPhone's in the app) says what the file holds, a source of no
     /// stated length is refused when the volume lacks room for what it may
     /// write, and the session decodes it while the app writes the .m4a.
@@ -749,13 +758,15 @@ enum FFmpegAudioConverter {
     /// or, on the iPhone, afconvert's, for a file the Mac hands to afconvert
     /// (FMT55). A container that states no length of its own
     /// (`FFmpegContainer.statesItsLength`: a raw AC-3, MPEG audio, AAC, or
-    /// AMR stream) has FFmpeg's estimate for its limits and its plan, and the
-    /// converted file is measured, not held to the estimate; a CAF file is
-    /// held to the length its own chunks state, as on the Mac
-    /// (`Recipe.statedLength(of:as:reported:)`). A file of such
+    /// AMR stream), and a file that lacks the length its container has room
+    /// for (`FFmpegReport.guessesItsLength`), has FFmpeg's estimate for its
+    /// limits and its plan, and the converted file is measured, not held to
+    /// the estimate; a CAF file is held to the length its own chunks state, as
+    /// on the Mac (`Recipe.statedLength(of:as:reported:)`). A file of such
     /// a format whose sound is in a codec FFmpeg does not decode, and Apple's
     /// converter does, is refused on the iPhone with the next step
-    /// (`PhoneImportRefusal.undecodedSound`).
+    /// (`PhoneImportRefusal.undecodedSound`), and a file of samples neither
+    /// decodes by their form, as on the Mac.
     /// - Throws: `Failure`, `ImportAudioConverter.Failure` (a kill, a failed
     ///   run, a failed check, a name, a writer's failure), on the iPhone
     ///   `PhoneImportRefusal`, or `CancellationError`.
@@ -780,12 +791,12 @@ enum FFmpegAudioConverter {
         let located = tool.locate()
         guard located.converts else { throw Failure.helperMissing(kind: kind) }
         let copy = try readableCopy(of: source, as: container)
-        defer { if let copy { try? FileManager.default.removeItem(at: copy) } }
+        defer { if let copy { try? FileManager.default.removeItem(at: copy.file) } }
         let report: FFmpegReport
         do {
             report = try await probe(source, readingCopy: copy, as: container, kind: kind, using: tool)
         } catch {
-            throw onlyAMacDecodes(error, of: container, fileName: name)
+            throw onlyAMacDecodes(error, of: container, source: source)
         }
         let bytesBefore = ImportAudioConverter.fileSize(of: source)
         // A length the file's size cannot hold is no length (as afinfo's is
@@ -793,7 +804,10 @@ enum FFmpegAudioConverter {
         let stated = believedDuration(
             recipe.statedLength(of: source, as: container, reported: report.duration), ofFileNamed: name, bytes: bytesBefore)
         let sizeAverage = recipe.sizeAverage(bytes: bytesBefore, duration: stated)
-        let planned = try plan(for: report, fileName: name, sizeAverage: sizeAverage)
+        let planned = try plan(for: report, fileName: name, sizeAverage: sizeAverage, bits: copy?.bits)
+        // FFmpeg's estimate of a length that neither the container nor this file states is no length to hold the .m4a to.
+        let isEstimate = !container.statesItsLength
+            || report.guessesItsLength && recipe.statedLength(of: source, as: container, reported: nil) == nil
         let duration = stated ?? assumedDuration(ofBytes: bytesBefore)
         var limits = tool.limits(duration)
         limits.maximumOutputBytes = limits.maximumOutputBytes
@@ -820,8 +834,7 @@ enum FFmpegAudioConverter {
         do {
             (written, lasts, losses, isShort) = try await decode(
                 source, readingCopy: copy, as: container, kind: kind, at: located, into: staged, limits: limits, tool: tool,
-                // FFmpeg's estimate of a raw stream's length is no length to hold the .m4a to.
-                stated: container.statesItsLength ? stated : nil,
+                stated: isEstimate ? nil : stated,
                 following: recipe, sizeAverage: sizeAverage
             )
             let chapters: [NeroChapterReader.Chapter]
@@ -837,7 +850,7 @@ enum FFmpegAudioConverter {
             }
         } catch {
             try? FileManager.default.removeItem(at: staged)
-            throw onlyAMacDecodes(error, of: container, fileName: name)
+            throw onlyAMacDecodes(error, of: container, source: source)
         }
         // Windows Media can have time with no packet to decode. Keep the
         // source and tell the listener even if every packet was readable.
@@ -864,47 +877,132 @@ enum FFmpegAudioConverter {
         return conversion
     }
 
+    /// A file the session reads in another's place, as which container, and
+    /// the depth afinfo gives the other's whole numbers, which the .m4a gets
+    /// though the copy may state a greater one; nil for any other sound.
+    typealias ReadableCopy = (file: URL, container: FFmpegContainer, bits: Int?)
+
     /// The copy of `source`, read as `container`, that the session reads in
-    /// its place, or nil when it reads `source` itself. FFmpeg 9.0.2's CAF
-    /// demuxer refuses as damaged the `pakt` chunk afconvert writes for audio
-    /// whose packets are all of one size, IMA4 and iLBC: it states no packets
-    /// (`CAFMarkerReader.Contents.unstatedPacketCount`) and counts the frames
-    /// the last packet leaves over. Such a file is copied beside itself
-    /// (`ImportAudioConverter.readableCopyURL(beside:)`), a clone on APFS
-    /// that shares its blocks but one, and the copy's chunk states the
-    /// packets its `data` chunk holds, as afinfo counts them. Measured on
-    /// December 12, 2026, with the iPhone's FFmpeg built for the Mac: an
-    /// afconvert IMA4 CAF of 3 seconds and an iLBC one were refused, and
-    /// each copy read as 3.000000 seconds, afinfo's length to the frame. The
-    /// source is never changed, and the caller removes the copy.
+    /// its place, or nil when it reads `source` itself. Three kinds of file
+    /// hold sound that FFmpeg 9.0.2 decodes, but not from the file as it is:
+    /// - A CAF file of packets of one size, IMA4 or iLBC, as afconvert writes
+    ///   it. Its `pakt` chunk states no packets and counts the frames the last
+    ///   packet leaves over, which the CAF demuxer refuses. The copy states
+    ///   the packets its `data` chunk holds, as afinfo counts them. Measured
+    ///   on December 12, 2026, with the iPhone's FFmpeg built for the Mac:
+    ///   each copy read as 3.000000 seconds, afinfo's length to the frame.
+    /// - A CAF, Wave64, or WAVE file of whole numbers that don't fill the
+    ///   bytes each takes up, such as 24 bits in 4 bytes, which FFmpeg reads
+    ///   as noise. The copy gives the depth of all those bytes
+    ///   (`AudioSampleForm.depthForFFmpeg(bits:bytes:)`, FU58).
+    /// - An AIFF-C file of iLBC, which the AIFF demuxer doesn't take (FU58).
+    ///   Its packets are copied into a new CAF file (`writeCAF`). Measured on
+    ///   December 27, 2026, the same way: packets of 20 and of 30
+    ///   milliseconds read as 3.020 and 3.030 seconds, again afinfo's length.
+    ///
+    /// The first two differ from the source in a few bytes of its header
+    /// (`AudioHeaderChange`), so on APFS each is a clone that takes up next to
+    /// no room.
+    ///
+    /// The copy is beside `source` (`ImportAudioConverter.readableCopyURL(beside:)`)
+    /// and the caller removes it. The source is never changed.
     /// - Throws: `ImportAudioConverter.Failure.unreadable` when the copy
     ///   cannot be made, the reason logged.
-    static func readableCopy(of source: URL, as container: FFmpegContainer) throws -> URL? {
-        guard container == .caf, let count = CAFMarkerReader.read(at: source)?.unstatedPacketCount else { return nil }
+    static func readableCopy(of source: URL, as container: FFmpegContainer) throws -> ReadableCopy? {
+        let changes: [AudioHeaderChange]?, form: AudioSampleForm?
+        switch container {
+        case .caf:
+            let file = CAFMarkerReader.read(at: source)
+            (changes, form) = (file?.headerChanges, file?.sampleForm)
+        case .wave, .wave64:
+            let file = WaveHeader.read(at: source)
+            (changes, form) = (file?.headerChanges, file?.sampleForm)
+        default:
+            (changes, form) = (nil, nil)
+        }
+        let make: (_ copy: URL) throws -> Void
+        if let changes, !changes.isEmpty {
+            make = { copy in
+                // A link would be copied as a link, and the writes below would follow it into the file it names.
+                try FileManager.default.copyItem(at: source.resolvingSymlinksInPath(), to: copy)
+                SavedFile.unlock(copy)
+                let handle = try FileHandle(forWritingTo: copy)
+                defer { try? handle.close() }
+                for change in changes {
+                    try handle.seek(toOffset: change.offset)
+                    try handle.write(contentsOf: change.bytes)
+                }
+            }
+        } else if container == .aiff, let file = AIFFMarkerReader.read(at: source), let sound = file.ilbcSound {
+            make = { copy in try writeCAF(of: sound, sampleRate: file.sampleRate, in: source, to: copy) }
+        } else {
+            return nil
+        }
         let copy = ImportAudioConverter.readableCopyURL(beside: source)
         do {
-            // A link would be copied as a link, and the write below would follow it into the file it names.
-            try FileManager.default.copyItem(at: source.resolvingSymlinksInPath(), to: copy)
-            SavedFile.unlock(copy)
-            let handle = try FileHandle(forWritingTo: copy)
-            defer { try? handle.close() }
-            try handle.seek(toOffset: count.offset)
-            try handle.write(contentsOf: withUnsafeBytes(of: count.packets.bigEndian) { Data($0) })
+            try make(copy)
         } catch {
             try? FileManager.default.removeItem(at: copy)
             DiagnosticLog.event(.storage, "\(readableCopyLogTag): \(source.lastPathComponent): \(error.logSummary)")
             throw ImportAudioConverter.Failure.unreadable(fileName: source.lastPathComponent)
         }
-        return copy
+        return (copy, container == .aiff ? .caf : container, form.flatMap { $0.isFloat ? nil : $0.bits })
+    }
+
+    /// `value`'s bytes, the most significant first, as a CAF file holds numbers.
+    private static func bigEndian<Number: FixedWidthInteger>(_ value: Number) -> Data {
+        withUnsafeBytes(of: value.bigEndian) { Data($0) }
+    }
+
+    /// Writes a new CAF file at `url` that holds `sound`, the iLBC packets of
+    /// the AIFF-C file `source` at `sampleRate`, as they are: the file's
+    /// header, a `desc` chunk that describes the packets, and a `data` chunk
+    /// of them (Apple's CAF specification).
+    private static func writeCAF(
+        of sound: AIFFMarkerReader.ILBCSound, sampleRate: Double, in source: URL, to url: URL
+    ) throws {
+        let header: [Data] = [
+            // Version 1, without flags.
+            Data("caff".utf8), bigEndian(UInt16(1)), bigEndian(UInt16(0)),
+            // The rate, the codec without flags of its own, a packet's bytes and frames, one channel, and no bits a
+            // sample, since a compressed codec has none.
+            Data("desc".utf8), bigEndian(UInt64(32)), bigEndian(sampleRate.bitPattern), Data("ilbc".utf8), bigEndian(UInt32(0)),
+            bigEndian(sound.bytesPerPacket), bigEndian(sound.framesPerPacket), bigEndian(UInt32(1)), bigEndian(UInt32(0)),
+            // A count of edits, which the chunk's size takes in, and then the sound.
+            Data("data".utf8), bigEndian(sound.length + 4), bigEndian(UInt32(0)),
+        ]
+        try Data(header.joined()).write(to: url)
+        let reader = try FileHandle(forReadingFrom: source)
+        defer { try? reader.close() }
+        let writer = try FileHandle(forWritingTo: url)
+        defer { try? writer.close() }
+        try reader.seek(toOffset: sound.offset)
+        try writer.seekToEnd()
+        var left = sound.length
+        while left > 0 {
+            // Each piece in an autorelease pool of its own, so a long recording never fills memory.
+            let copied = try autoreleasepool {
+                guard let piece = try reader.read(upToCount: Int(min(left, UInt64(FileDigest.chunkSize)))), !piece.isEmpty else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                try writer.write(contentsOf: piece)
+                return UInt64(piece.count)
+            }
+            left -= copied
+        }
     }
 
     /// The tag of the debug-log line saying why the copy FFmpeg reads in a
-    /// CAF file's place could not be made (`readableCopy(of:as:)`).
+    /// file's place could not be made (`readableCopy(of:as:)`).
     static let readableCopyLogTag = "AUDIO_READABLE_COPY_FAILED"
 
     /// END counts refused packets, failed frames and intervals that had
     /// no packets at all. The import keeps the original in all three cases.
     private typealias Losses = (packets: UInt32, frames: UInt32, gaps: UInt32)
+
+    /// Thrown by the reader of a decode that takes two channels for one, at
+    /// the first block in which they differ (`decode`).
+    private struct ChannelsDiffer: Error {}
 
     /// Runs the session's decode of `source`, read as `container`, where
     /// `located` says, under `limits`, writing its samples into `staged` as
@@ -918,11 +1016,20 @@ enum FFmpegAudioConverter {
     /// reads `copy`, when there is one, in `source`'s place
     /// (`readableCopy(of:as:)`), and afconvert's recipe plans AAC from the
     /// size's average and adds tags only after the check (`Recipe.afconvert`).
+    ///
+    /// Afconvert's recipe writes the two channels of a file that states one
+    /// (`FFmpegReport.mayGiveOneChannelTwice`) as that one, as afconvert
+    /// writes a mono HE-AAC recording, for as long as every sample of the two
+    /// is the same. Where one differs the recording is stereo (HE-AAC's
+    /// version 2 states one channel too), and it is decoded once more, from
+    /// its start, as the two channels it has: no sound is ever lost by the
+    /// first try. The FFmpeg import's recipe writes what the decoder gives,
+    /// on the Mac and the iPhone alike.
     /// - Throws: as `convert` does; a writer's failure as
     ///   `ImportAudioConverter.Failure.notWritten`.
     private static func decode(
         _ source: URL,
-        readingCopy copy: URL?,
+        readingCopy copy: ReadableCopy?,
         as container: FFmpegContainer,
         kind: String,
         at located: Located,
@@ -934,34 +1041,50 @@ enum FFmpegAudioConverter {
         sizeAverage: Double?
     ) async throws -> (target: ImportAudioConverter.Target, lasts: TimeInterval, losses: Losses, isShort: Bool) {
         let name = source.lastPathComponent
-        let (ending, read) = try await runSession(
-            .decode, of: copy ?? source, as: container, kind: kind, at: located, watching: staged, limits: limits, using: tool
-        ) { nextPiece -> (target: ImportAudioConverter.Target, losses: Losses, length: TimeInterval?) in
-            var stream = FFmpegHelperStream(reading: nextPiece)
-            let report = try await stream.readReport()
-            let target = try plan(for: report, fileName: name, sizeAverage: sizeAverage).target
-            // This recipe adds tags to a clone after the audio check. A tag error cannot fail the writer.
-            let tags = recipe == .afconvert ? OwnAudioTags() : report.bookTags(in: container)
-            do {
-                try await OwnAudioConverter.writeBlocks(
-                    of: samplesStream(of: report), tags: tags, to: staged, target: target
-                ) {
-                    // Before each block, so a decode that writes fast is stopped at the cap, not a second later.
+        typealias Written = (target: ImportAudioConverter.Target, losses: Losses, length: TimeInterval?)
+        /// One run of the session's decode, written into `staged`; `foldingChannels` writes two channels that may be one as one.
+        func run(foldingChannels: Bool) async throws -> (ending: WatchedProcess.Ending, read: Result<Written, any Error>) {
+            try await runSession(
+                .decode, of: copy?.file ?? source, as: copy?.container ?? container, kind: kind, at: located, watching: staged,
+                limits: limits, using: tool
+            ) { nextPiece -> Written in
+                var stream = FFmpegHelperStream(reading: nextPiece)
+                let decoded = try await stream.readReport()
+                let folds = foldingChannels && decoded.mayGiveOneChannelTwice
+                let report = folds ? decoded.takenAsMono : decoded
+                let target = try plan(for: report, fileName: name, sizeAverage: sizeAverage, bits: copy?.bits).target
+                // This recipe adds tags to a clone after the audio check. A tag error cannot fail the writer.
+                let tags = recipe == .afconvert ? OwnAudioTags() : report.bookTags(in: container)
+                do {
+                    try await OwnAudioConverter.writeBlocks(
+                        of: samplesStream(of: report), tags: tags, to: staged, target: target
+                    ) {
+                        // Before each block, so a decode that writes fast is stopped at the cap, not a second later.
+                        try checkOutputCap(of: staged, against: limits)
+                        guard let block = try await stream.nextBlock() else { return nil }
+                        guard folds else { return block }
+                        guard let channel = OwnAudioSamples.sharedChannel(of: block) else { throw ChannelsDiffer() }
+                        return channel
+                    }
+                    // And once more for what the last blocks and the closing of the file added.
                     try checkOutputCap(of: staged, against: limits)
-                    return try await stream.nextBlock()
+                } catch let AudioEditError.renderFailed(reason) {
+                    // The reason is an error's domain and code, which never quote a path.
+                    throw ImportAudioConverter.Failure.notWritten(fileName: name, reason: reason)
                 }
-                // And once more for what the last blocks and the closing of the file added.
-                try checkOutputCap(of: staged, against: limits)
-            } catch let AudioEditError.renderFailed(reason) {
-                // The reason is an error's domain and code, which never quote a path.
-                throw ImportAudioConverter.Failure.notWritten(fileName: name, reason: reason)
+                if stream.refusedPackets > 0 || stream.refusedFrames > 0 {
+                    DiagnosticLog.event(
+                        .storage, "\(refusedLogTag): \(name): \(stream.refusedPackets) packets, \(stream.refusedFrames) frames")
+                }
+                // Only END can tell whether the picture continued beyond the sound.
+                let length = report.lengthToCheck(stated, in: container, soundEnd: stream.soundEnd, pictureEnd: stream.pictureEnd)
+                return (target, (stream.refusedPackets, stream.refusedFrames, stream.filledGaps), length)
             }
-            if stream.refusedPackets > 0 || stream.refusedFrames > 0 {
-                DiagnosticLog.event(.storage, "\(refusedLogTag): \(name): \(stream.refusedPackets) packets, \(stream.refusedFrames) frames")
-            }
-            // Only END can tell whether the picture continued beyond the sound.
-            let length = report.lengthToCheck(stated, in: container, soundEnd: stream.soundEnd, pictureEnd: stream.pictureEnd)
-            return (target, (stream.refusedPackets, stream.refusedFrames, stream.filledGaps), length)
+        }
+        var (ending, read) = try await run(foldingChannels: recipe == .afconvert)
+        if case let .failure(error) = read, error is ChannelsDiffer {
+            try? FileManager.default.removeItem(at: staged)
+            (ending, read) = try await run(foldingChannels: false)
         }
         if let failure = failure(of: ending, read: read, fileName: name, kind: kind, limits: limits, logTag: "AUDIO_CONVERSION_KILLED") {
             throw failure
@@ -971,20 +1094,28 @@ enum FFmpegAudioConverter {
         return (target, lasts, losses, isShort)
     }
 
-    /// `error`, a failure of the conversion of the file named `fileName`,
-    /// read as `container`; or, on the iPhone, in place of "its sound is in a
+    /// `error`, a failure of the conversion of the file `source`, read as
+    /// `container`; or, on the iPhone, in place of "its sound is in a
     /// kind of audio TextMouth does not read" (`Failure.soundNotDecoded`) for
     /// a file of one of the containers the Mac hands to afconvert
     /// (`FFmpegContainer.isAppleConverted`), the refusal that adds the next
     /// step (`PhoneImportRefusal.undecodedSound`, FMT55): Apple's converter
     /// decodes codecs FFmpeg does not (CAF's "apac" and "dvi8" among them),
-    /// so a Mac can make the book. Ogg is not one of those containers: the
-    /// Mac decodes no Ogg codec the iPhone does not. The Mac never refuses
-    /// so: its helper is given no such container.
-    private static func onlyAMacDecodes(_ error: any Error, of container: FFmpegContainer, fileName: String) -> any Error {
+    /// so a Mac can make the book. It can't of a file whose samples no
+    /// decoder reads, which is told in the Mac's own words
+    /// (`ImportAudioConverter.unsupportedSamples(of:)`, FU58). Ogg is not one
+    /// of those containers: the Mac decodes no Ogg codec the iPhone does not.
+    /// The Mac never refuses so: its helper is given no such container.
+    private static func onlyAMacDecodes(_ error: any Error, of container: FFmpegContainer, source: URL) -> any Error {
         #if os(iOS)
+        // FFmpeg refuses an AIFF-C file of such samples as a whole, not only its sound.
+        if case .notRecognized? = error as? Failure, container == .aiff,
+           let refusal = ImportAudioConverter.unsupportedSamples(of: source) {
+            return refusal
+        }
         if case .soundNotDecoded? = error as? Failure, container.isAppleConverted {
-            return PhoneImportRefusal.undecodedSound(fileName: fileName)
+            if let refusal = ImportAudioConverter.unsupportedSamples(of: source) { return refusal }
+            return PhoneImportRefusal.undecodedSound(fileName: source.lastPathComponent)
         }
         #endif
         return error

@@ -28,11 +28,15 @@ final class CAFMarkerReaderTests: XCTestCase {
             Array("caff".utf8) + big(version) + big(UInt16(0))
         }
 
-        /// A `desc` chunk of 16-bit mono PCM unless told otherwise.
-        static func description(rate: Double = 8_000, bytesPerPacket: UInt32 = 2, framesPerPacket: UInt32 = 1) -> [UInt8] {
+        /// A `desc` chunk of 16-bit mono PCM unless told otherwise. Of the
+        /// codec's `flags`, 1 says floating-point and 2 little-endian.
+        static func description(
+            rate: Double = 8_000, bytesPerPacket: UInt32 = 2, framesPerPacket: UInt32 = 1,
+            codec: String = "lpcm", flags: UInt32 = 2, channels: UInt32 = 1, bits: UInt32 = 16
+        ) -> [UInt8] {
             chunk("desc", joinedBytes(
-                big(rate.bitPattern), Array("lpcm".utf8), big(UInt32(2)),
-                big(bytesPerPacket), big(framesPerPacket), big(UInt32(1)), big(UInt32(16))
+                big(rate.bitPattern), Array(codec.utf8), big(flags),
+                big(bytesPerPacket), big(framesPerPacket), big(channels), big(bits)
             ))
         }
 
@@ -89,6 +93,61 @@ final class CAFMarkerReaderTests: XCTestCase {
 
     /// Two seconds of 16-bit mono audio at 8,000 frames a second.
     private let twoSeconds = 32_000
+
+    // MARK: - The Form of the Samples
+
+    /// The `desc` chunk names the form of linear PCM's samples, whichever
+    /// byte comes first, those that no decoder reads too; none is named for
+    /// coded audio, and none from a depth that its frame can't hold or that
+    /// no file has.
+    func testTheDescriptionNamesTheFormOfTheSamples() throws {
+        func form(_ bits: UInt32, bytes: UInt32, flags: UInt32, channels: UInt32 = 1, codec: String = "lpcm") throws -> AudioSampleForm? {
+            let description = CAF.description(bytesPerPacket: bytes, codec: codec, flags: flags, channels: channels, bits: bits)
+            return try XCTUnwrap(CAFMarkerReader.read(at: write(CAF.file(description, CAF.data(bytes: twoSeconds))))).sampleForm
+        }
+        XCTAssertEqual(try form(16, bytes: 2, flags: 2), AudioSampleForm(bits: 16, isFloat: false))
+        XCTAssertEqual(try form(64, bytes: 16, flags: 0, channels: 2), AudioSampleForm(bits: 64, isFloat: false))
+        XCTAssertEqual(try form(8, bytes: 1, flags: 1), AudioSampleForm(bits: 8, isFloat: true))
+        XCTAssertEqual(try form(128, bytes: 16, flags: 3), AudioSampleForm(bits: 128, isFloat: true))
+        XCTAssertNil(try form(16, bytes: 2, flags: 0, codec: "alac"), "coded audio")
+        XCTAssertNil(try form(128, bytes: 16, flags: 1, channels: 2), "two channels of 128 bits need 32 bytes")
+        XCTAssertNil(try form(0, bytes: 2, flags: 1))
+        XCTAssertNil(try form(.max, bytes: .max, flags: 1, channels: .max))
+    }
+
+    /// Whole numbers that don't fill the bytes each takes up are read as if
+    /// they did from a copy that states the depth of all those bytes: the
+    /// reader says which it is, and where it goes, whichever byte comes first
+    /// (FU58). Nothing changes where they fill them, for floating-point
+    /// numbers and coded audio, nor for a packet that isn't made of samples of
+    /// a size that a file can have.
+    func testNumbersThatDontFillTheirBytesNeedAnotherDepth() throws {
+        func changes(
+            _ bits: UInt32, bytes: UInt32, flags: UInt32 = 0, channels: UInt32 = 1, frames: UInt32 = 1, codec: String = "lpcm"
+        ) throws -> [AudioHeaderChange] {
+            let description = CAF.description(
+                bytesPerPacket: bytes, framesPerPacket: frames, codec: codec, flags: flags, channels: channels, bits: bits)
+            return try XCTUnwrap(CAFMarkerReader.read(at: write(CAF.file(description, CAF.data(bytes: twoSeconds))))).headerChanges
+        }
+        /// The change to a depth of `bits` bits: after the file's header (8 bytes), the chunk's own (12), and all that
+        /// comes first in it (28).
+        func depth(_ bits: UInt32) -> [AudioHeaderChange] { [AudioHeaderChange(offset: 48, bytes: CAF.big(bits))] }
+        XCTAssertEqual(try changes(24, bytes: 4), depth(32))
+        XCTAssertEqual(try changes(24, bytes: 8, flags: 2, channels: 2), depth(32))
+        XCTAssertEqual(try changes(16, bytes: 3), depth(24))
+        XCTAssertEqual(try changes(8, bytes: 2), depth(16))
+        XCTAssertEqual(try changes(1, bytes: 16), depth(128))
+
+        XCTAssertEqual(try changes(20, bytes: 3), [], "20 bits fill 3 bytes")
+        XCTAssertEqual(try changes(32, bytes: 8, channels: 2), [])
+        XCTAssertEqual(try changes(32, bytes: 8, flags: 1), [], "floating-point numbers")
+        XCTAssertEqual(try changes(16, bytes: 34, frames: 64, codec: "ima4"), [], "coded audio")
+        XCTAssertEqual(try changes(16, bytes: 34, frames: 64), [], "a packet of many frames")
+        XCTAssertEqual(try changes(16, bytes: 9, channels: 2), [], "bytes left over")
+        XCTAssertEqual(try changes(16, bytes: 17), [], "more bytes than a sample has")
+        XCTAssertEqual(try changes(16, bytes: .max), [])
+        XCTAssertEqual(try changes(16, bytes: 4, channels: 0), [])
+    }
 
     // MARK: - Reading Markers
 
@@ -276,7 +335,7 @@ final class CAFMarkerReaderTests: XCTestCase {
     /// A packet table that states no packets of audio of one packet size, as
     /// afconvert writes IMA4 and iLBC, leaves out the count its data chunk's
     /// whole packets give, which a reader that trusts the table needs (FMT55):
-    /// the reader says where the count's 8 bytes are and what they should be.
+    /// the reader says where the count's 8 bytes go and what they are.
     /// A table that states a count, audio whose packets vary in size, a file
     /// with no table, and less audio than one packet leave nothing out.
     func testAPacketCountTheTableLeavesOutIsTheDataChunks() throws {
@@ -286,7 +345,7 @@ final class CAFMarkerReaderTests: XCTestCase {
             oneSize, CAF.packets(validFrames: 640), CAF.data(bytes: 357)
         ))))
         // The header (8 bytes) and the desc chunk (12 and 32) come first, then the pakt chunk's own header (12).
-        XCTAssertEqual(unstated.unstatedPacketCount, CAFMarkerReader.PacketCount(offset: 64, packets: 10))
+        XCTAssertEqual(unstated.headerChanges, [AudioHeaderChange(offset: 64, bytes: CAF.big(Int64(10)))])
         XCTAssertEqual(unstated.frames, 640, "the table's valid frames are still the length")
 
         let cases: [String: [UInt8]] = [
@@ -300,8 +359,13 @@ final class CAFMarkerReaderTests: XCTestCase {
         ]
         for (name, bytes) in cases {
             let read = try XCTUnwrap(CAFMarkerReader.read(at: write(bytes)), name)
-            XCTAssertNil(read.unstatedPacketCount, name)
+            XCTAssertEqual(read.headerChanges, [], name)
         }
+        // A file can need both: whole numbers of 16 bits in 4 bytes, and a table that states none of its 5 packets.
+        let both = CAF.file(CAF.description(bytesPerPacket: 4), CAF.packets(validFrames: 5), CAF.data(bytes: 20))
+        XCTAssertEqual(try XCTUnwrap(CAFMarkerReader.read(at: write(both))).headerChanges, [
+            AudioHeaderChange(offset: 48, bytes: CAF.big(UInt32(32))), AudioHeaderChange(offset: 64, bytes: CAF.big(Int64(5))),
+        ])
     }
 
     // MARK: - Damage

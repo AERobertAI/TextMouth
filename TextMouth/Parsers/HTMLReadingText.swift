@@ -158,65 +158,71 @@ package struct HTMLReadingText {
     }
 
     /// Undo wrapping in flowing text before the direct and Markdown walks
-    /// take it apart (CSS Text 3, section 4.1.2). Keep a node ending in a
-    /// break until its neighbour is known, even across an inline tag. The
-    /// walk costs one visit per node, also for long runs of styled words.
+    /// take it apart. The white space between two words is decided once,
+    /// whatever inline tags divide it (`WhiteSpaceRun`). The walk costs one
+    /// visit per node, and a second to those whose white space goes.
     static func joinLines(in root: Element, flow: PublicationSemantics.ReadingFlow) {
         guard flow.mayJoinLines else { return }
-        var previous = ""
-        var waiting: (node: TextNode, text: String, before: String)?
+        var run = WhiteSpaceRun()
+        /// The nodes that hold the run so far: one with the words before it,
+        /// and those of white space alone.
+        var holders: [TextNode] = []
 
-        /// A boundary supplies no neighbouring word. A text node supplies
-        /// the right neighbour and may itself need the next one's first word.
-        func receive(_ node: TextNode?) {
-            let text = node?.getWholeText() ?? ""
-            if let line = waiting {
-                let joined = joiningLines(line.text, before: line.before, after: text)
-                if joined != line.text { _ = line.node.text(joined) }
-                waiting = nil
+        /// Go on with a text node. One with words ends the run, and when
+        /// nothing is read for it, every node gives up its part.
+        func receive(_ node: TextNode) {
+            let text = node.getWholeText()
+            if let read = run.read(text) {
+                if read.joins {
+                    for holder in holders {
+                        let held = holder.getWholeText()[...]
+                        _ = holder.text(String(held[..<WhiteSpaceRun.endOfWords(in: held)]))
+                    }
+                }
+                if read.text != text { _ = node.text(read.text) }
+                holders = []
             }
-            if let node, text.containsUTF8Byte(10) || text.containsUTF8Byte(13) {
-                waiting = (node, text, previous)
-            }
-            previous = text
+            holders.append(node)
         }
+
+        /// A boundary supplies no neighbouring word, so the run stays.
+        func endRun() { (run, holders) = (WhiteSpaceRun(), []) }
 
         // Walk on an explicit stack, as for the narration of an EPUB.
         // A nil entry is the closing boundary of a block or forced break.
         var stack: [Node?] = [root]
         while let next = stack.popLast() {
-            guard let node = next else { receive(nil); continue }
+            guard let node = next else { endRun(); continue }
             if let text = node as? TextNode { receive(text); continue }
             guard let element = node as? Element else { continue }
             let tag = element.tagName().lowercased()
             guard tag != "script", tag != "style", !flow.excludes(element) else { continue }
             if tag == "img" || element.tag().preserveWhitespace() {
-                receive(nil)
+                endRun()
                 continue
             }
             if HTMLReadingBoundary.of(element, tag: tag) != .none {
-                receive(nil)
+                endRun()
                 stack.append(nil)
             }
             for child in element.getChildNodes().reversed() { stack.append(child) }
         }
-        receive(nil)
     }
 
-    /// Drop a run of source whitespace only when it contains a line
-    /// ending and both sides join without a space. Unlike a plain text
-    /// line, an HTML text node can be short just because a tag divides it.
-    static func joiningLines(_ text: String, before: String = "", after: String = "") -> String {
+    /// Drop a run of source whitespace between two words of `text` only
+    /// when it contains a line ending and both sides join without a space
+    /// (CSS Text 3, section 4.1.3). Unlike a plain text line, an HTML text
+    /// node can be short just because a tag divides it. Whitespace at either
+    /// end stays, since only the text beyond it tells (`WhiteSpaceRun`).
+    static func joiningLines(_ text: String) -> String {
         let bytes = text.utf8
         var start = bytes.startIndex, cursor = start
         var result = ""
         while let line = bytes[cursor...].firstIndex(where: { $0 == 10 || $0 == 13 }) {
-            let left = bytes[cursor..<line].lastIndex(where: { !XMLEscaping.isWhitespace($0) }).map { bytes.index(after: $0) } ?? cursor
+            let left = WhiteSpaceRun.endOfWords(in: text[cursor..<line])
             let right = bytes[line...].firstIndex(where: { !XMLEscaping.isWhitespace($0) }) ?? bytes.endIndex
             // Both ends of a run of ASCII bytes are scalar boundaries.
-            let preceding = left == bytes.startIndex ? before[...] : text[..<left]
-            let following = right == bytes.endIndex ? after[...] : text[right...]
-            if !preceding.takesSpace(before: following) {
+            if !text[..<left].takesSpace(before: text[right...]) {
                 result += text[start..<left]
                 start = right
             }
@@ -503,5 +509,38 @@ package struct HTMLReadingText {
     private mutating func write(_ value: String) {
         text += value
         utf16Length += value.utf16.count
+    }
+}
+
+/// The white space between two words of a text that tags divide, which CSS
+/// takes as one run (CSS Text 3, sections 4.1.1 and 4.1.3): what ends one
+/// stretch of text, any of white space alone, and what begins the next with
+/// words. So a line's end on both sides of a tag counts as one, and by the
+/// rule of `HTMLReadingText.joiningLines(_:)` a space or nothing is read for
+/// all of the run. The HTML readers and DTBook's share it.
+struct WhiteSpaceRun {
+    /// The words before the run.
+    private var words: Substring = ""
+    /// Whether a line ends in the run, as far as it has been read.
+    private var endsLine = false
+
+    /// Go on with `text`, all that stands between two tags. Nil for white
+    /// space alone, which is part of the run. Words end it: `joins` says that
+    /// nothing is read for it, and `text` is then without its own part of it,
+    /// and has its own lines joined. The next run begins after its last word.
+    mutating func read(_ text: String) -> (joins: Bool, text: String)? {
+        func holdsLineEnd(_ space: Substring) -> Bool { space.utf8.contains { $0 == 10 || $0 == 13 } }
+        let start = text.utf8.firstIndex { !XMLEscaping.isWhitespace($0) } ?? text.endIndex
+        endsLine = endsLine || holdsLineEnd(text[..<start])
+        guard start < text.endIndex else { return nil }
+        let end = Self.endOfWords(in: text[...])
+        let joins = endsLine && !words.takesSpace(before: text[start..<end])
+        (words, endsLine) = (text[start..<end], holdsLineEnd(text[end...]))
+        return (joins, HTMLReadingText.joiningLines(joins ? String(text[start...]) : text))
+    }
+
+    /// Where the white space that ends `text` begins.
+    static func endOfWords(in text: Substring) -> Substring.Index {
+        text.utf8.lastIndex { !XMLEscaping.isWhitespace($0) }.map { text.utf8.index(after: $0) } ?? text.startIndex
     }
 }

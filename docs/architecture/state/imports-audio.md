@@ -35,6 +35,7 @@ A CAF book is, and `finishingImport(afterNaming:)` lets its conversion finish af
 <!-- id: reading-source-audio-facts; keys: afinfo, afconvert, AAC, Apple Lossless, bit rate, bit depth, SourceInfo; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift -->
 
 ImportAudioConverter reads a source's facts from OggHeaderReader for Ogg (Vorbis, Opus, or FLAC), and from AudioFileInfo for the rest: afinfo -x -r, run by WatchedProcess.runCapturingOutput, gives the container, codec, channels, sample rate, bit depth, length, and whether it names a channel layout.
+The channels are the track's own count, but for parametric stereo (HE-AAC's version 2), whose track counts the one channel that is stored: there it is the count of the richest format afinfo lists, the two that afconvert writes.
 No Apple audio API opens the source in TextMouth's process.
 AudioFileInfo.parse(xml:) first replaces every byte sequence that is not UTF-8 with U+FFFD.
 afinfo prints a path with a letter outside ASCII as bytes that are not UTF-8 in the alert of a property it could not read, and XMLParser would refuse the whole answer for a book in a folder named "Café".
@@ -73,25 +74,27 @@ The probe waits for it 60 seconds at most (decodeDeadline), then marks the job a
 The deadline calls none of the check's readers (cancelReading() must not run beside copyNextSampleBuffer(), B55): the check sees the mark between its calls, cancels its own reader, and answers nil.
 The deadline holds the job weakly, so a check that answers frees the asset and track at once.
 A decode that fails at the opening is told as damage, unless the track's own description names a form of samples the decoders do not read (AudioSampleForm.isDecodable, B15): then the problem is .unsupportedSamples.
-The form is looked at only after the decode has failed, and only for linear PCM, so a Mac that decodes a form never refuses it, and a description that is not believed (a depth past 64 bits, or a frame too small for its channels) leaves the file to the damage checks.
-The table was decided by test on macOS 26: integers of 8, 12, 16, 20, 24, and 32 bits and floats of 32 and 64 bits read; integers of 33, 40, 48, and 64 bits and floats of 16 and 24 bits are refused.
+The form is looked at only after the decode has failed, and only for linear PCM, so a Mac that decodes a form never refuses it, and a description that is not believed (a depth past 128 bits, or a frame too small for its channels) leaves the file to the damage checks.
+The table was decided by test on macOS 26: integers of 8, 12, 16, 20, 24, and 32 bits and floats of 32 and 64 bits read; integers of 33, 40, 48, and 64 bits and floats of 16 and 24 bits are refused, and no CAF of 8-bit or 128-bit floats opens.
 AudioMediaProblem.sentence(file:container:) says it with AudioSampleFormWording.refusal, where the other problems complete the damage sentence.
 The sentence is "“Talk.wav” uses 64-bit integer samples, which TextMouth can't play.
   Convert it to 16-bit or 24-bit integer samples, then import it again.", and a float says "16-bit floating-point".
 FileImportService.describedAudioFailure passes the refusal through for a single file (AudioParseError.refusesAValidFile), and AudioBookParser for a track.
 
 ## Audio of more than two channels
-<!-- id: audio-more-than-two-channels; keys: surround, 5.1, downmix, stereo, channel layout, centre channel, afconvert --mix, disk space; src: TextMouth/Services/ImportAudioConverter.swift -->
+<!-- id: audio-more-than-two-channels; keys: surround, 5.1, downmix, channel layout, centre channel, assumedLayouts, afconvert --mix, disk space; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Parsers/OwnAudio/OwnAudioSamples.swift -->
 
 Audio of more than two channels (maximumChannels is 2) takes two steps (write(_:to:info:target:using:)):
 - downmixArguments writes a hidden stereo CAF ("`.<UUID>.audio-downmix.caf`", linear PCM, 16 bits for AAC and the lossless depth (24 for 17 to 20 bits), with -c 2 --mix, because without --mix afconvert drops channels by position and a PCM source's centre came out silent), and
 - afconvertArguments encodes that file, which is removed as soon as the second step ends.
 
-Before the first step the volume's free space must hold the PCM file and a 512 MB reserve (downmixBytesNeeded(duration:target:), Failure.notEnoughSpace), and a source of more than two channels that names no layout is refused (Failure.unlabelledChannels).
+Before the first step the volume's free space must hold the PCM file and a 512 MB reserve (downmixBytesNeeded(duration:target:), Failure.notEnoughSpace).
+Of a source that names no layout (AudioFileInfo.hasChannelLayout), afconvert would keep the first two channels, often not the speech.
+So for three to eight channels downmixArguments names the usual layout, `-l MPEG_5_1_A -l Stereo` for six (OwnAudioSamples.assumedLayouts, which both apps mix by), and with more the source is refused (Failure.unlabelledChannels).
 Apple's normalized mix puts the centre in both channels about 10.7 dB down for PCM and 13.7 dB down for AC-3, measured on macOS 26.3.1.
 
 ## What watches a conversion
-<!-- id: what-watches-conversion; keys: watchdog, time limit, output cap, stall, afconvert limits, afinfo limits, lying header, converted file check; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Parsers/AudioSampleForm.swift -->
+<!-- id: what-watches-conversion; keys: watchdog, time limit, output cap, stall, afconvert limits, afinfo limits, lying header, converted file check; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Parsers/AudioSampleForm.swift, TextMouth/Parsers/CAFMarkerReader.swift -->
 
 What watches a conversion: afconvert gets
 
@@ -107,6 +110,7 @@ It believes a length only up to a year and only as far as the file's bits at the
 A file it cannot read is Failure.unreadable.
 AudioFileInfo.sampleForm names the form of linear PCM from afinfo's bit_depth and data_type (only "integer" or "float"), with max_packet_size and interleaved to check the frame holds the channels.
 When afconvert itself ends with a status above zero on a source whose form no decoder reads, ImportAudioConverter.convert throws Failure.unsupportedSamples (the same sentence) in place of "the converter ended with code N"; a kill or a failure to start keeps its own failure.
+It throws the same for a CAF, Wave64, WAVE, or AIFF-C file that afinfo doesn't open whose own header names such a form (unsupportedSamples(of:), by CAFMarkerReader, WaveHeader, and AIFFMarkerReader): 128-bit samples, and a CAF's 8-bit floats.
 AUDIO_CONVERSION_KILLED and AUDIO_INFO_KILLED are storage events.
 The converted file is written under "`.<UUID>.audio-conversion.m4a`", checked by AudioMediaProbe, and only then named.
 Past 0.2 seconds short (`soundLengthError`) it counts as decoded in part and logs AUDIO_CONVERTED_SHORT; past a second and half a percent (`allowedLengthError(for:)`) it is refused (B266).

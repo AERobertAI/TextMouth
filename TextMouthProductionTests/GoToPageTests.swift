@@ -1034,6 +1034,73 @@ final class GoToPageTests: XCTestCase {
         }
     }
 
+    /// Control-Tab in the field of an open panel leads into the plain text. VoiceOver
+    /// stayed on the field as long as it could see that, so it can't while it is asked,
+    /// and the keyboard leaves the panel. That is open all along: it is there again once
+    /// VoiceOver has landed, or at once when the listener asks for it meanwhile (B355).
+    func testControlTabHidesTheOpenPanelOnTheWayIntoThePlainText() throws {
+        let saved = (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover)
+        defer { (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover) = saved }
+        VoiceOverLanding.voiceOverRuns = { true }
+        VoiceOverLanding.isFront = { _ in true }
+        var asked: [AnyObject] = []
+        VoiceOverLanding.mover = { target, _ in asked.append(target as AnyObject) }
+        let settings = try makeIsolatedSettings("tab-out-of-panel")
+        settings.bookContentMode = .plain
+        let panel = JumpFieldPanel.accessibilityID, size = NSSize(width: 640, height: 400)
+        for isAskedForAgain in [false, true] {
+            let what = "asked for again: \(isAskedForAgain)"
+            let reader = makePagedReader(
+                pages: [0, 100].map { PageBreak(label: "\($0)", chapterIndex: 0, characterOffset: $0) }, settings: settings
+            )
+            defer { reader.close() }
+            reader.currentCharacterOffset = 120
+            reader.refreshPlaybackUI(chapterIndex: 0, offset: 120)
+            try withHostedView(
+                VStack { BookInfoBar(viewModel: reader); ReaderBookContent(viewModel: reader) }.frame(width: size.width, height: size.height),
+                size: size, until: { !accessibleControls(in: $0).isEmpty }
+            ) { view in
+                let window = try XCTUnwrap(view.window)
+                reader.hostWindow = window
+                reader.requestGoToPage()
+                let isTypedIn = waitUntil(timeout: 5) {
+                    view.layoutSubtreeIfNeeded()
+                    return VoiceOverLanding.keyboardIsInside(panel, in: window)
+                }
+                XCTAssertTrue(isTypedIn, "the panel's field never got the keyboard: \(what)")
+                let field = try XCTUnwrap(editableTextFields(in: view).first?.cell, "no field: \(what)")
+                /// What VoiceOver finds of the panel in the window: its field, and its button that jumps.
+                @MainActor func found() -> [Bool] {
+                    view.layoutSubtreeIfNeeded()
+                    return [appElement(under: view) { $0 === field } != nil, !accessibilityElements(labelled: JumpInputValidator.jumpTitle, in: view).isEmpty]
+                }
+                XCTAssertEqual(found(), [true, true], what)
+                VoiceOverLanding.shared.voiceOverLanded(on: field)
+
+                asked = []
+                NotificationCenter.default.post(name: .moveBetweenContentAndControls, object: nil, userInfo: ["sourceWindow": window])
+                XCTAssertEqual(asked.map { $0.accessibilityIdentifier?() ?? "no identifier" }, [ReaderTextArea.accessibilityID], what)
+                XCTAssertFalse(VoiceOverLanding.keyboardIsInside(panel, in: window), "the keyboard is still in the panel: \(what)")
+                XCTAssertTrue(waitUntil(timeout: 5) { found() == [false, false] }, "VoiceOver still finds the panel, \(found()): \(what)")
+
+                if isAskedForAgain {
+                    reader.requestGoToPage()
+                } else {
+                    let area = appElement(under: view) { $0.accessibilityIdentifier?() == ReaderTextArea.accessibilityID }
+                    let words = area.flatMap { appElement(under: $0) { $0.accessibilityRole?() == .staticText } }
+                    VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(words, "no text: \(what)"))
+                }
+                XCTAssertTrue(waitUntil(timeout: 5) { found() == [true, true] }, "the panel stayed hidden, \(found()): \(what)")
+                guard !isAskedForAgain else { return }
+                // Closed now, the panel leaves VoiceOver in the text.
+                asked = []
+                try pressButton(named: CommonWording.cancel, in: view, saysYes: false)
+                XCTAssertTrue(waitUntil(timeout: 5) { found() == [false, false] }, "Cancel left the panel open")
+                XCTAssertTrue(asked.isEmpty, "VoiceOver was fetched out of the text")
+            }
+        }
+    }
+
     /// The words of the app's own `element` as VoiceOver has them, nil without any: SwiftUI gives those of a text as its
     /// value, plain or attributed, and those of other elements as their label.
     @MainActor

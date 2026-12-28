@@ -75,6 +75,7 @@ What TextMouth reads in each audio format is in [Audiobooks](reads-audiobooks.md
   - "There is not enough free disk space to convert X: it needs N GB free."
     This is said before anything is converted, for audio of more than two channels, which is mixed to stereo through a hidden file of uncompressed sound that must fit on the disk.
   - "The audio file X has N channels but does not say which is which, so TextMouth cannot mix it to stereo."
+    This is said of a file of more than eight channels.
 
 ## Importing audio that only ffmpeg reads
 <!-- id: importing-audio-only-ffmpeg-reads; keys: ffmpeg, FFmpeg, WMA, left out, Trailer.avi, converter, Converting its audio; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Models/FFmpegImportWording.swift; -->

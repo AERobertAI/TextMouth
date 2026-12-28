@@ -93,7 +93,7 @@ class SizeSettingsTests(unittest.TestCase):
                                          check=True).stdout
                 status, testable, error = run(["--testable"])
                 self.assertEqual((status, error), (0, ""))
-                expected = size_settings.settings(without=size_settings.LEFT_OUT_FOR_TESTS)
+                expected = size_settings.settings(without=(*size_settings.LEFT_OUT_FOR_TESTS, "SWIFT_LTO", "LLVM_LTO"))
                 whole = size_settings.settings()
             command = shlex.split(printed)
             self.assertIn("test", command, github)
@@ -109,6 +109,18 @@ class SizeSettingsTests(unittest.TestCase):
                          "DEAD_CODE_STRIPPING=NO", "DEPLOYMENT_POSTPROCESSING=NO", "STRIP_INSTALLED_PRODUCT=NO",
                          "CLANG_COVERAGE_MAPPING=NO"]:
                 self.assertIn(flag, flags)
+
+    def test_only_the_app_under_test_is_optimized_at_link_time(self):
+        # A test bundle's own link took over 27 GB and two hours on GitHub (TL22). A light build has no such link at all.
+        full = size_settings.testable(FULL)
+        for name in ("SWIFT_LTO", "LLVM_LTO"):
+            self.assertIn(f"{name}={size_settings.LTO_BUT_IN_TESTS}", full)
+            self.assertNotIn(f"{name}=YES", full)
+        self.assertEqual(full.count(size_settings.NO_LTO_IN_TESTS), 1)
+        # The setting that a test bundle's target asks for, and the app's doesn't.
+        asked = size_settings.LTO_BUT_IN_TESTS.replace("$(WRAPPER_EXTENSION)", "xctest")
+        self.assertIn(size_settings.NO_LTO_IN_TESTS.partition("=")[0] + ":default=YES", asked)
+        self.assertNotIn("LTO", " ".join(size_settings.testable(size_settings.LIGHT)))
 
     def test_the_packaging_commands_build_the_app_without_a_test_bundle(self):
         # The iPhone's two builds and the Makefile's rule pass every setting of the profile, -internalize-at-link too.

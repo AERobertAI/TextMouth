@@ -51,10 +51,13 @@ struct FFmpegReport: Equatable, Sendable {
     /// Its sample rate in hertz; nil when implausible.
     let sampleRate: Double?
     /// Its channels; nil when implausible.
-    let channels: Int?
+    private(set) var channels: Int?
+    /// The channels the file's header states for it, before any of it is
+    /// decoded; nil when it states none.
+    let statedChannels: Int?
     /// Which loudspeaker each channel is, as a WAVE channel mask; nil when
     /// unknown.
-    let channelMask: UInt32?
+    private(set) var channelMask: UInt32?
     /// How the PCM records hold its samples; nil when the session named a
     /// form this reader does not know.
     let sampleFormat: SampleFormat?
@@ -68,6 +71,11 @@ struct FFmpegReport: Equatable, Sendable {
     let streamDuration: TimeInterval?
     /// How long the file lasts, in seconds; nil when unknown or implausible.
     let formatDuration: TimeInterval?
+    /// Whether the file states no length, so that `duration` is only what
+    /// FFmpeg makes of the file's size and its bit rates: a raw stream's, a
+    /// recording's cut off before its end was written, a live stream's. It
+    /// sets a conversion's limits, and nothing is held to it.
+    let guessesItsLength: Bool
     /// The longest moving picture track's declared length, excluding covers.
     private let pictureDuration: TimeInterval?
     /// The stream's bit rate in bits a second: its own, else the `BPS` tag
@@ -125,6 +133,7 @@ struct FFmpegReport: Equatable, Sendable {
         isDefault = info["default"] == "1"
         sampleRate = Self.number(info["sample_rate"]).flatMap { $0 > 0 && $0 <= Self.maximumSampleRate ? $0 : nil }
         channels = Self.whole(info["channels"]).flatMap { $0 >= 1 && $0 <= Self.maximumChannels ? $0 : nil }
+        statedChannels = Self.whole(info["stated_channels"]).flatMap { $0 >= 1 && $0 <= Self.maximumChannels ? $0 : nil }
         channelMask = Self.whole(info["channel_mask"]).flatMap { $0 > 0 && $0 <= Int(UInt32.max) ? UInt32($0) : nil }
         sampleFormat = info["sample_format"].flatMap(SampleFormat.init(rawValue:))
         bits = Self.whole(info["bits"]).flatMap { $0 >= 1 && $0 <= 32 ? $0 : nil } ?? 32
@@ -133,7 +142,12 @@ struct FFmpegReport: Equatable, Sendable {
         // older versions, with "-eng" after them.
         let taggedDuration = Self.matroskaDuration(lowercasedStreamTags["duration"] ?? lowercasedStreamTags["duration-eng"])
         let taggedBitRate = Self.number(lowercasedStreamTags["bps"] ?? lowercasedStreamTags["bps-eng"])
-        streamDuration = Self.plausibleDuration(Self.number(info["duration"])) ?? Self.plausibleDuration(taggedDuration)
+        // A length that a tag states goes before one that FFmpeg guesses.
+        let ownDuration = Self.plausibleDuration(Self.number(info["duration"]))
+        let statedDuration = Self.plausibleDuration(taggedDuration)
+        let isGuess = info["length_guessed"] == "1"
+        guessesItsLength = isGuess && statedDuration == nil
+        streamDuration = isGuess ? statedDuration ?? ownDuration : ownDuration ?? statedDuration
         formatDuration = Self.plausibleDuration(Self.number(info["format_duration"]))
         pictureDuration = Self.plausibleDuration(Self.number(info["picture_duration"]))
         streamBitRate = Self.plausibleBitRate(Self.number(info["bit_rate"])) ?? Self.plausibleBitRate(taggedBitRate)
@@ -207,6 +221,22 @@ struct FFmpegReport: Equatable, Sendable {
     /// sample rate and number of channels, and samples in a form it reads.
     var isUsableSound: Bool {
         sampleRate != nil && channels != nil && sampleFormat != nil
+    }
+
+    /// Whether the two channels decoded may be one, given twice: the file's
+    /// header states one. FFmpeg decodes every HE-AAC stream of one channel to
+    /// two, since the stream may hold parametric stereo, HE-AAC's version 2,
+    /// and no header says for certain whether it does (FU58). Only the samples
+    /// tell: a mono recording's are the same in both
+    /// (`OwnAudioSamples.sharedChannel(of:)`).
+    var mayGiveOneChannelTwice: Bool { statedChannels == 1 && channels == 2 }
+
+    /// This report for the one channel its two are, when they hold the same.
+    var takenAsMono: FFmpegReport {
+        var mono = self
+        mono.channels = 1
+        mono.channelMask = nil
+        return mono
     }
 
     /// The Matroska segment clock can start before the first sound packet.
