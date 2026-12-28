@@ -38,6 +38,20 @@ extension String {
         return found ?? utf8.contains(byte)
     }
 
+    /// Whether two adjacent bytes occur in this order, even inside a
+    /// Character. Resume at the second byte so "!![" still contains "![".
+    func containsUTF8Byte(_ byte: UInt8, followedBy next: UInt8) -> Bool {
+        var text = self
+        return text.withUTF8 { bytes in
+            var start = 0
+            while let index = ByteSearch.firstIndex(of: byte, in: bytes, from: start) {
+                start = index + 1
+                if start < bytes.count, bytes[start] == next { return true }
+            }
+            return false
+        }
+    }
+
     /// The lines of this string, split at each line feed Character and keeping
     /// the empty ones: exactly `split(separator: "\n", omittingEmptySubsequences: false)`.
     ///

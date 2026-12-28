@@ -58,6 +58,9 @@ package enum PictureMarkdown {
     /// names no picture: a fenced code block from its opening fence to its
     /// closing one, and a code span between its backticks.
     package static func images(in markdown: String) -> [Image] {
+        // Skip copying the chapter when no image can start in it. The
+        // full walk still decides whether an opener is escaped or in code.
+        guard markdown.containsUTF8Byte(Ascii.exclamation, followedBy: Ascii.openBracket) else { return [] }
         let bytes = Array(markdown.utf8)
         var found: [Image] = []
         var index = 0
