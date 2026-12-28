@@ -26,6 +26,63 @@ final class SyncEngineTests: XCTestCase {
         return (drive, SyncFolder(root: drive.root, access: drive))
     }
 
+    // MARK: - A readable index put back from a backup (B120)
+
+    /// Make this test's private library the one that joined the store. No drive, network or running sync is needed.
+    @MainActor
+    private func joinedLibrary() throws -> SyncLocalFiles {
+        let root = try makeCurrentDataDirectory("Restored Index")
+        let preferences = TextMouthRuntime.current.preferences
+        preservePreferences(SyncPreferences.keys)
+        let store = UUID()
+        SyncPreferences.bookmark.write(Data([1]), to: preferences)
+        SyncPreferences.storeID.write(store, to: preferences)
+        SyncPreferences.installID.write(identity().installID, to: preferences)
+        return SyncLocalFiles(dataDirectory: root, storeID: store)
+    }
+
+    /// Before B120 the first recording sent the old title, speed, folder and list as fresh edits.
+    /// They must be right before that recording, even when there is no connection to the other device.
+    @MainActor
+    func testPuttingBackOnlyAnOlderIndexTakesTheLastRecordOffline() async throws {
+        let files = try joinedLibrary()
+        let engine = try SyncEngine(local: files, identity: identity())
+        let shelf = BookFolder(name: "Before")
+        var first = SyncTestFixtures.book(title: "First")
+        first.manualSortOrder = 3
+        let second = SyncTestFixtures.book(title: "Second")
+        var library = Library(books: [first, second], folders: [shelf])
+        library.readingList = ReadingList(bookIDs: [first.id, second.id])
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
+        let index = TextMouthPaths.libraryIndexFile
+        let backup = try Data(contentsOf: index)
+        try await engine.record(library: library)
+
+        library.edit(first.id) {
+            $0.title = "Revised"
+            $0.markEditedByHand([.title])
+            $0.localWPM = 241
+            $0.manualSortOrder = 8
+        }
+        try library.renameFolderThrowing(id: shelf.id, to: "After")
+        library.readingList = ReadingList(bookIDs: [second.id, first.id], continuation: .stop, removesFinished: true)
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
+        try await engine.record(library: library)
+
+        try backup.write(to: index, options: .atomic)
+        let model = LibraryViewModel(initializeServices: false)
+        model.loadLibraryIndex()
+        let row = try XCTUnwrap(model.library.books.first { $0.id == first.id })
+        XCTAssertEqual(row.title, "Revised")
+        XCTAssertEqual(row.localWPM, 241)
+        XCTAssertEqual(row.manualSortOrder, 3, "Manual order belongs to the copy")
+        XCTAssertEqual(model.library.folders.first?.name, "After")
+        XCTAssertEqual(model.library.readingList, library.readingList)
+        let reopened = try SyncEngine(local: files, identity: identity())
+        let result = try await reopened.record(library: model.library, removalIDs: [])
+        XCTAssertEqual(result.recorded, 0, "Nothing from the backup may travel")
+    }
+
     /// The upload waits across a removal, both before and after its mark arrives.
     func testLateBackupCannotOutrankRemoval() async throws {
         let files = local(try makeSandboxDirectory("late-backup"), "a")
