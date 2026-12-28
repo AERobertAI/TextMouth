@@ -198,7 +198,9 @@ extension LibraryViewModel {
         // Never rewrite the record or the text for a cancellation before
         // the first result, even if some pictures have since gone away.
         guard !(outcome.wasCancelled && outcome.describedCount == 0), changed || !record.pictures.isEmpty else {
-            return PictureWording.finished(described: 0, left: outcome.leftCount, stop: outcome.recognitionStop)
+            return PictureWording.finished(
+                described: 0, left: outcome.leftCount, stop: outcome.recognitionStop, cancelled: outcome.wasCancelled
+            )
         }
 
         if changed {
@@ -244,7 +246,8 @@ extension LibraryViewModel {
         // A run that ended early says how many pictures it left, or the
         // user would take a long book for described.
         return PictureWording.finished(
-            described: outcome.describedCount, left: outcome.leftCount, stop: outcome.recognitionStop
+            described: outcome.describedCount, left: outcome.leftCount, stop: outcome.recognitionStop,
+            cancelled: outcome.wasCancelled, keptPrevious: outcome.replacedEarlierDescription
         )
     }
 

@@ -419,6 +419,21 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(PictureWording.finished(described: 0, left: 0), "This book has no pictures without a description.")
     }
 
+    /// Both menus name the action in progress. The listener hears why
+    /// it ended, what remains and where to find the previous words.
+    func testTheReportNamesAnInterruptionAndThePreviousCopyOnlyWhenTheyApply() {
+        XCTAssertEqual(PictureWording.cancelCommand, "Cancel Describing Pictures")
+        XCTAssertEqual(
+            PictureWording.finished(described: 2, left: 1, cancelled: true, keptPrevious: true),
+            "Stopped describing pictures. Pictures described: 2. Pictures left for another run: 1. "
+                + "A copy of the previous descriptions is in the book’s folder."
+        )
+        XCTAssertEqual(
+            PictureWording.finished(described: 0, left: 1, cancelled: true),
+            "Stopped describing pictures. Pictures described: 0. Pictures left for another run: 1."
+        )
+    }
+
     /// A run ends once the system's text recognition has stopped working
     /// (B252): the pictures it failed on and those after them are left for
     /// another run, not passed over as read, what was described is kept,

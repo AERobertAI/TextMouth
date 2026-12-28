@@ -135,6 +135,10 @@ final class PhoneAppModel: ObservableObject {
         // Redo Text Extraction, which goes on a moment longer, and pauses
         // until TextMouth is back.
         library.textExtraction.beginHold = hold
+        // Keep completed descriptions if the listener leaves the app.
+        #if os(iOS)
+        PictureDescriptionJobs.shared.follow(lifeCycle)
+        #endif
         #if os(iOS) && DEBUG
         // A UI test's scan, read by no text recognition (FU98).
         if let words = PhoneLaunchRequest.scanText(ProcessInfo.processInfo.environment) {
