@@ -409,9 +409,9 @@ package final class TranscriptText: Sendable {
     /// an index was saved. A pause belongs to the following sentence.
     ///
     /// Passages that no audio reads share their moment with the words after
-    /// them, and the moment alone means those words. Only at a chapter's
-    /// start, and past the last words recorded in it, the passages there are
-    /// still to be read, so it means the first of them.
+    /// them, and the moment alone means those words. At a chapter's
+    /// start, or when no recorded words share the moment, it means the
+    /// first passage there.
     package static func sentence(
         atMilliseconds milliseconds: Int, among sentences: [BookContentSentenceIndex]
     ) -> BookContentSentenceIndex? {
@@ -426,11 +426,16 @@ package final class TranscriptText: Sendable {
         guard let last = lastIndex(in: sentences, where: { $0.startMilliseconds <= milliseconds }) else {
             return nil
         }
-        if milliseconds >= sentences[last].endMilliseconds, last + 1 < sentences.count {
+        let sentence = sentences[last]
+        if milliseconds >= sentence.endMilliseconds, last + 1 < sentences.count,
+           sentence.unrecorded == nil || milliseconds > sentence.startMilliseconds {
             return last + 1
         }
-        let unread = sentences[...last].lastIndex { $0.unrecorded == nil }.map { $0 + 1 } ?? 0
-        return min(unread, last)
+        guard sentence.unrecorded != nil else { return last }
+        // Uncaptioned clips can separate two groups of passages. Stop at
+        // this time, even if no recorded sentence separates the groups.
+        let before = lastIndex(in: sentences) { $0.startMilliseconds < sentence.startMilliseconds }
+        return before.map { $0 + 1 } ?? 0
     }
 
     /// Where in chapter `chapterIndex`'s text the narration is `seconds`

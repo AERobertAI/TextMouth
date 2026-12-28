@@ -494,6 +494,32 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(TranscriptText.sentence(atMilliseconds: 900, among: [first, second]), first, "a chapter of nothing else")
     }
 
+    /// A bell without a caption separates two groups of printed paragraphs.
+    /// Time alone must reach the first paragraph at that particular stop.
+    func testATimeAloneDistinguishesNotesBesideAnUncaptionedClip() throws {
+        let world = try makeIntegrationWorld("Notes beside a bell")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world, sentences: [:], passages: [
+            TranscriptFixtures.passage("Before the bell.", at: 1_000),
+            TranscriptFixtures.passage("All aboard.", at: 1_000),
+            TranscriptFixtures.passage("After the bell.", at: 2_400),
+            TranscriptFixtures.passage("No tickets.", at: 2_400),
+        ])
+        let text = try TranscriptStore.install(transcript, for: book).text
+        XCTAssertEqual(text.sentenceText(atAudioOffset: 10, inChapter: 0), "Before the bell.")
+        XCTAssertEqual(text.sentenceText(atAudioOffset: 24, inChapter: 0), "After the bell.")
+        XCTAssertEqual(text.sentenceText(atAudioOffset: 25, inChapter: 0), "After the bell.")
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.stop() }
+        reader.navigateTo(chapterIndex: 0, characterOffset: 10)
+        reader.play()
+        XCTAssertEqual(turn(of: reader), "Before the bell.\n\nAll aboard.")
+        try endTurn(of: reader)
+        XCTAssertEqual(turn(of: reader), "1.0 to 2.4")
+        try endTurn(of: reader)
+        XCTAssertEqual(turn(of: reader), "After the bell.\n\nNo tickets.")
+    }
+
     /// Every place in the text goes to a time, and names a passage where the
     /// time alone would mean other words. From there it comes back: to the
     /// same character of a passage, and to the start of a sentence, each of
