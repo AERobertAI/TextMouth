@@ -238,13 +238,53 @@ struct SyncLocalFiles: Sendable {
         items.isEmpty ? nil : "SYNC_RUN: \(file.lastPathComponent) holds keys of a later TextMouth, passed by and kept: \(SyncKey.kinds(of: items))" // l10n: no (debug log text)
     }
 
-    /// The library of `dataDirectory` as the sync last recorded it on this device: the baseline of the store this
-    /// device joined. Nil while sync is off, when nothing is read (R1), and before the first record.
-    static func lastRecordedLibrary(in dataDirectory: URL, preferences: UserDefaults) -> SyncProjection? {
+    /// The selected store in this particular library. With sync off, read no sync files (R1).
+    private static func selected(in dataDirectory: URL, preferences: UserDefaults) -> SyncLocalFiles? {
         guard SyncPreferences.bookmark.read(from: preferences) != nil,
               let storeID = SyncPreferences.storeID.read(from: preferences) else { return nil }
-        let files = SyncLocalFiles(dataDirectory: dataDirectory, storeID: storeID)
-        return files.recordedArrangement()
+        return SyncLocalFiles(dataDirectory: dataDirectory, storeID: storeID)
+    }
+
+    /// The arrangement used for a rebuild (B98), including stores predating the index number.
+    static func lastRecordedLibrary(in dataDirectory: URL, preferences: UserDefaults) -> SyncProjection? {
+        selected(in: dataDirectory, preferences: preferences)?.recordedArrangement()
+    }
+
+    /// Only this installation's own complete local record can supersede a readable index.
+    /// Its registers supply removal marks the baseline has forgotten, never unapplied values.
+    struct IndexRecord {
+        let baseline: SyncProjection
+        let removals: [SyncKey: SyncEntry]
+
+        /// Put this device's recorded values over the old rows, without touching their packages.
+        func restoring(_ library: Library) -> Library {
+            baseline.restoringOlderIndex(library, removals: removals)
+        }
+
+        /// A row missing from this library's record could be a local import. It stays
+        /// unless the record also holds a removal of this exact ID that still stands.
+        func removed(_ id: UUID) -> Bool {
+            baseline.values[.book(id, .presence)] == nil && removals[.book(id, .presence)] != nil
+        }
+    }
+
+    /// Read the local record only if it can settle the question about this index.
+    /// The ordinary launch reads just the number, never the entries or the shared folder.
+    /// Equal numbers also cover a library saved by 0.6.11–0.6.17, which passes the number through.
+    static func indexRecord(
+        in dataDirectory: URL, preferences: UserDefaults, newerThan indexNumber: Int64
+    ) -> IndexRecord? {
+        guard let files = selected(in: dataDirectory, preferences: preferences),
+              let installation = SyncPreferences.installID.read(from: preferences) else { return nil }
+        return DatalessFiles.withoutDownloading {
+            guard let data = try? Data(contentsOf: files.baselineURL, options: .mappedIfSafe),
+                  let number = Library.IndexNumber.read(from: data), number > indexNumber,
+                  files.loadDevice()?.installID == installation,
+                  SyncCenterEnvironment.liveLocate(dataDirectory) == .local,
+                  let baseline = try? SyncValueCoding.makeDecoder().decode(SyncProjection.self, from: data),
+                  baseline.hasLibraryRecord else { return nil }
+            return IndexRecord(baseline: baseline, removals: files.loadRegisters().indexRemovals)
+        }
     }
 
     /// The recovery source for an already selected store. A missing

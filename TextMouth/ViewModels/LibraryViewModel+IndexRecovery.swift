@@ -292,21 +292,35 @@ extension LibraryViewModel {
     /// rebuilt from disk and the recovery options are presented.
     func loadLibraryIndex() {
         let result = LibraryPersistenceService.load()
+        var record: SyncLocalFiles.IndexRecord?
         switch result {
         case .loaded(let loaded):
-            library = loaded
+            record = newerIndexRecord()
+            library = record?.restoring(loaded) ?? loaded
         case .missing:
             // No library.json, but each feed's index may be there (FR11).
             library = Library(feedShelf: LibraryPersistenceService.loadFeedShelf())
         case .unreadable(let failure):
             beginIndexRecovery(failure)
         }
-        migrateOldBooksIfNeeded()
+        migrateOldBooksIfNeeded(restoring: record)
         // The repair just made a library without an index again from the
         // books on disk, as the provisional one is made.
         if case .missing = result, takeArrangementFromSync(readingList: true) {
             save()
         }
+    }
+
+    /// A smaller positive number proves an older copy (B120). An unnumbered
+    /// library keeps its choices, but its next save must not look older either.
+    private func newerIndexRecord() -> SyncLocalFiles.IndexRecord? {
+        let root = TextMouthPaths.root
+        let number = LibraryPersistenceService.savedIndexNumber(in: root)
+        guard let record = SyncLocalFiles.indexRecord(
+            in: root, preferences: TextMouthRuntime.current.preferences, newerThan: number ?? 0
+        ), let recorded = record.baseline.indexNumber else { return nil }
+        LibraryPersistenceService.continueIndexNumbers(after: recorded)
+        return number == nil ? nil : record
     }
 
     /// Reads library.json again once the data directory is back after it was
@@ -325,8 +339,9 @@ extension LibraryViewModel {
         }
         switch LibraryPersistenceService.load() {
         case .loaded(let loaded):
-            library = Self.carryingRecoverySessionState(from: library, into: loaded)
-            resumeStartupWork()
+            let record = newerIndexRecord()
+            library = Self.carryingRecoverySessionState(from: library, into: record?.restoring(loaded) ?? loaded)
+            resumeStartupWork(restoring: record)
         case .missing:
             resumeStartupWork()
         case .unreadable(let failure):
@@ -479,6 +494,9 @@ extension LibraryViewModel {
             in: TextMouthPaths.root,
             preferences: TextMouthRuntime.current.preferences
         ) else { return false }
+        // A lost or unreadable file has no age to compare. Keep B98's narrower
+        // repair and make sure its first save won't be mistaken for a backup.
+        if let number = recorded.indexNumber { LibraryPersistenceService.continueIndexNumbers(after: number) }
         library = recorded.restoringArrangement(of: library, readingList: readingList)
         let list = CountWording.phrase(library.readingList.bookIDs.count, singular: "book", plural: "books") // l10n: no (debug log text)
         DiagnosticLog.event(
@@ -508,7 +526,8 @@ extension LibraryViewModel {
             indexRecovery = recovery
             return outcome
         case .loaded(let loaded):
-            var merged = Self.carryingRecoverySessionState(from: library, into: loaded)
+            let record = newerIndexRecord()
+            var merged = Self.carryingRecoverySessionState(from: library, into: record?.restoring(loaded) ?? loaded)
             // The provisional shelf can be incomplete even for a feed it
             // knew. Never save it over a newer or still unavailable index
             // that Try Again found, even if no new packages joined.
@@ -522,7 +541,7 @@ extension LibraryViewModel {
             }
             finishRecovery()
             library = merged
-            resumeStartupWork()
+            resumeStartupWork(restoring: record)
             return .restored(bookCount: library.libraryBookCount)
         case .missing:
             // The damaged file was moved or deleted outside TextMouth, so
@@ -602,9 +621,9 @@ extension LibraryViewModel {
     /// migration was deferred, and the sync, which waited too (FR43). The
     /// app's model also refreshes text caches and statistics; the inert model
     /// used by tests starts no background work.
-    private func resumeStartupWork() {
-        migrateOldBooksIfNeeded()
-        save()
+    private func resumeStartupWork(restoring record: SyncLocalFiles.IndexRecord? = nil) {
+        migrateOldBooksIfNeeded(restoring: record)
+        if record == nil { save() }
         syncAfterReadingAgain()
         if runsBackgroundWork {
             updateContentCachesAndStatistics()

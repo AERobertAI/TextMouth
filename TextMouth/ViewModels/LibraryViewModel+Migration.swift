@@ -31,7 +31,8 @@ extension LibraryViewModel {
     /// counts such books.
     /// - Parameter access: How the repair reaches the books' files: `live`
     ///   in the app; tests pass one that pretends files are in the cloud.
-    func migrateOldBooksIfNeeded(access: MaintenanceFileAccess = .live) {
+    /// - Parameter record: A local sync record newer than the copy just loaded (B120).
+    func migrateOldBooksIfNeeded(access: MaintenanceFileAccess = .live, restoring record: SyncLocalFiles.IndexRecord? = nil) {
         // Take interrupted phone moves into account before any adoption,
         // but don't save until repair has taken every newer checkpoint.
         // An earlier save would clear the journal for unrelated readers.
@@ -41,10 +42,12 @@ extension LibraryViewModel {
             catch { presentAlert(RecentlyDeletedWording.problem(error)) }
         }
         DatalessFiles.withoutDownloading {
-            repairLibrary(access: access)
+            repairLibrary(access: access, restoring: record)
         }
-        if let finish, indexRecovery == nil, LibraryPersistenceService.saveAndWait(library) {
-            do { try finish() }
+        // Complete the repair, including journaled places, before advancing the number.
+        // Another launch before the next sync must accept any edits made from now on.
+        if (finish != nil || record != nil), indexRecovery == nil, LibraryPersistenceService.saveAndWait(library) {
+            do { try finish?() }
             catch { presentAlert(RecentlyDeletedWording.problem(error)) }
         }
         recentlyDeleted?.refresh(sweep: indexRecovery == nil)
@@ -52,7 +55,7 @@ extension LibraryViewModel {
 
     /// The work of `migrateOldBooksIfNeeded(access:)`, run with dataless
     /// files left in the cloud.
-    private func repairLibrary(access: MaintenanceFileAccess) {
+    private func repairLibrary(access: MaintenanceFileAccess, restoring record: SyncLocalFiles.IndexRecord?) {
         // Before any repair looks for a book: those of a folder that a
         // stopped rename left hidden would be missing (FU87).
         TextMouthPaths.undoStoppedRespellings(in: Set(library.folders.map(\.parentPath)).union([""]))
@@ -126,7 +129,11 @@ extension LibraryViewModel {
         // Adopt any .tmb packages on disk that aren't tracked in library.json.
         // This recovers books left behind by interrupted imports or crashes,
         // and puts aside the duplicates whose questions went unanswered.
+        let beforeAdoption = library.books.count
         let adopted = adoptOrphanedPackages(access: access, skips: skips)
+        if library.books.count > beforeAdoption {
+            reconcileAdoptedBooks(startingAt: beforeAdoption, restoring: record)
+        }
         if adopted > 0 || relocated > 0 {
             // A journaled package missing at the first pass can now be
             // read at its new path. The save below clears the journal.
@@ -142,12 +149,34 @@ extension LibraryViewModel {
         // can edit the reading list or open a reader (FR11).
         if joinFeedItems(journaled: journaled, access: access, skips: skips) { needsSave = true }
 
-        if needsSave {
+        if needsSave && record == nil {
             save()
         }
 
         // Once, after the whole repair, so one alert covers every book.
         showLegacyMigrationIssues(migration)
+    }
+
+    /// Orphan adoption appends rows. A package added since the backup brings its own
+    /// local choices and takes the recorded ones too. Leave existing rows alone here:
+    /// they may already have taken newer places from the journal or a recovery session.
+    private func reconcileAdoptedBooks(startingAt start: Int, restoring record: SyncLocalFiles.IndexRecord?) {
+        let added = Set(library.books.dropFirst(start).map(\.id))
+        if let record {
+            let restored = record.restoring(library)
+            library.books = Array(library.books.prefix(start)) + restored.books.filter { added.contains($0.id) }
+            library.readingList = restored.readingList
+            return
+        }
+        // A package may have survived a confirmed removal. Don't let the next
+        // launch add it back as an orphan. Never delete it, write a marker in it,
+        // or apply this rule to a rebuild or a book already listed in the index.
+        let root = TextMouthPaths.root
+        guard LibraryPersistenceService.savedIndexNumber(in: root) != nil,
+              let recorded = SyncLocalFiles.indexRecord(
+                  in: root, preferences: TextMouthRuntime.current.preferences, newerThan: 0
+              ) else { return }
+        for id in added where recorded.removed(id) { library.removeBook(id: id) }
     }
 
     /// Takes the books Remove from Library Only retired out of the library,
