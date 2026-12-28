@@ -292,6 +292,26 @@ final class PictureSentenceTests: XCTestCase {
         }
     }
 
+    /// In a page caption a separate mention of what follows a checked
+    /// title is useful. It must not introduce more alleged print.
+    func testAPageCanHaveARecognizedTitleAndInstructions() {
+        let page = PictureEvidence(kind: .printedPage, textLines: ["Parcel collection"])
+        for text in [
+            "A printed page with text titled \"Parcel collection\" and instructions.",
+            "A page titled “Parcel collection” and illustrations.",
+        ] {
+            XCTAssertEqual(PictureCaptionCheck.checked(text, against: page, language: "en"), text)
+        }
+        for text in [
+            "A page titled “Parcel collection” and delivery.",
+            "A page titled “Parcel collection” and three diagrams.",
+            "A page titled “Parcel delivery” and instructions.",
+            "A sign reads “Parcel collection” and instructions.",
+        ] {
+            XCTAssertNil(PictureCaptionCheck.checked(text, against: page, language: "en"), text)
+        }
+    }
+
     /// Each literal is one whole finding. A confidence, the classifier's
     /// guess, a piece of a number, and words spliced together are not print.
     func testPrintInACaptionMustBeExactlyWhatVisionRead() {

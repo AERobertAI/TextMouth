@@ -56,9 +56,8 @@ enum PictureCaptionCheck {
             }
         }
 
-        // Whether or not the writer supplied quotes, require one exact
-        // reading to the end. Otherwise “Open”ing or “Open” and closed
-        // could pass on the strength of the word Open alone.
+        // An inscription must match to the end. Otherwise “Open”ing or
+        // “Open” and closed could pass on the strength of Open alone.
         let quotes = scene.count(where: { $0 == quotation })
         var describesPrint = false
         var previous = ""
@@ -83,7 +82,16 @@ enum PictureCaptionCheck {
             if quotes == 0 {
                 guard !body.isEmpty, printed.contains(String(body)) || printed.contains(String(tail)) else { return nil }
             } else {
-                guard quotes == 1, body.count == 1, body.first == quotation else { return nil }
+                guard quotes == 1, body.first == quotation else { return nil }
+                // A page may have a quoted title and a separate feature,
+                // such as instructions or illustrations. Accept only
+                // those familiar nouns, never an open-ended continuation.
+                let rest = body.dropFirst()
+                if !rest.isEmpty {
+                    let words = rest.split(whereSeparator: \.isWhitespace)
+                    guard token == "titled", rest.first?.isWhitespace == true, words.count == 2,
+                          words.first == "and", let feature = words.last, pageFeatures.contains(String(feature)) else { return nil }
+                }
             }
             return String(scene[..<word.endIndex])
         }
@@ -101,6 +109,10 @@ enum PictureCaptionCheck {
     ]
     /// In these constructions the inscription precedes its introduction.
     private static let inscriptionPositions: Set<String> = ["on", "across", "above", "below", "under", "along", "over"]
+    /// Parts of a page that can be described alongside a checked title.
+    private static let pageFeatures: Set<String> = [
+        "instructions", "illustrations", "photographs", "diagrams", "tables", "headings", "paragraphs", "columns",
+    ]
     private static let printSurfaces: Set<String> = [
         "sign", "banner", "poster", "plaque", "placard", "notice", "label", "billboard", "sticker", "inscription",
         "letrero", "cartel", "panneau", "pancarte", "schild", "plakat", "cartello", "placa",
