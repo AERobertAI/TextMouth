@@ -56,6 +56,8 @@ Measured on the Mac in a small test app of its own (three runs, 520 tries, macOS
 - The keyboard, moved to a button of the same window, takes VoiceOver along within 0.04 seconds, 30 of 30.
 - A request into a second window that opened 0.1 seconds before is followed, 30 of 30.
 - As a sheet closed, VoiceOver went to the window's first text field and not to the button a request named, 30 of 30.
+- A little later it does follow: 0.7 seconds after the question over Kept Copies had closed, a request took VoiceOver to the next row's button in 20 of 20, 13 of them from the list's heading, within 0.35 seconds (measured in TextMouth, `vo-kept`).
+  By itself it had come back to that heading in 20 of 24, since the row it came from was deleted, to nothing in 3, and to the next row in 1.
 
 ## The keyboard and VoiceOver's cursor
 <!-- id: voiceover-behavior-keyboard; keys: keyboard focus, first responder, cursor tracking, web view, press, modal, menu closed, AXPress; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Platform/macOS/Views/LongList.swift -->
@@ -89,11 +91,13 @@ The Mac:
 - High priority stops what VoiceOver is saying (read in public code: Firefox, mozAccessible.mm).
   Posted up to 0.8 seconds after VoiceOver had landed on Play, a sentence was whole in 71 of 72, and the button's name was cut off in 71 of 72 (measured, `vo-said`).
   A report says that such a sentence is lost while VoiceOver names an element (291748, since macOS 15); none was here.
+  A long name takes longer: "Deleted …", 0.6 seconds after the landing on a copy's row, cut the row's name off in 18 of 18 (measured, `vo-kept`).
 - Medium and low priority wait for the name: posted 0.1 to 0.8 seconds after the landing, the name and then the sentence were whole in 108 of 108, and in 180 of 180 at VoiceOver's fastest rate (measured, `vo-said`, `vo-said-fast`).
   Posted in the moment of the landing, they came in place of the name, which was never said in 35 of 36.
   So `VoiceOverLanding.whenArrived(in:_:)` has words wait until 0.15 seconds after the landing.
 - VoiceOver's own move cuts an announcement off: "Jumped to page 6." was broken off in 73 of 84 jumps to another chapter, as the panel closed and VoiceOver went elsewhere (measured, macOS 27.0.1, B343).
-  So do its words about a selection: the reason why a page number was refused was broken off by "200 selected" (measured, 3 of 3, B368).
+- VoiceOver's words about a selection do the same: Return selects a field's text again, and "200 selected" broke off the reason why a page number was refused, said in that moment, in 15 of 15 (measured, `refused`, B368).
+  With medium priority and 0.15 seconds after Return it was whole in 10 of 10, after "200 selected" (`VoiceOverAnnouncer.afterFieldSelectsItsText`).
 - A sentence said 0.6 seconds after a sheet closed was heard whole (measured; `VoiceOverAnnouncer.afterSheetDelay`).
 - The Mac sends no notice of an announcement's end.
 - `VoiceOverAnnouncer.audioIsBusy` is always false on the Mac, so what `announceProgress` holds back on the iPhone while a book plays is said on the Mac.
