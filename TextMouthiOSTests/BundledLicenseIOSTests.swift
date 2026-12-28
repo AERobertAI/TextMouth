@@ -35,7 +35,7 @@ final class BundledLicenseIOSTests: XCTestCase {
 
     /// FFmpeg's notices are in the app, as in the Mac's, since the iPhone links FFmpeg to convert in the app itself
     /// (FMT54): the release's own LICENSE.md and COPYING.LGPLv2.1, the GNU Lesser General Public License 2.1, and the
-    /// README of Scripts/vendor/ffmpeg/build.py, which names the release, its SHA-256, the patches it applies, and the
+    /// README of Scripts/vendor/ffmpeg/build.py, which names the release, its SHA-256, says it is unchanged, and gives the
     /// configure lines (the iPhone's and the simulator's among them), as FFmpeg's legal checklist asks of a changed
     /// library. No configure line enables a part under the GPL.
     func testFFmpegLicenseShipsWithTheApp() throws {
@@ -45,7 +45,7 @@ final class BundledLicenseIOSTests: XCTestCase {
         XCTAssertTrue(try licenseText("FFmpeg", "LICENSE.md").hasPrefix("# License"))
         let readme = try licenseText("FFmpeg", "README")
         for words in ["This software uses libraries from the FFmpeg project under the LGPLv2.1.",
-                      "https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz", "FFmpeg 9.0.2 with 5 upstream patches",
+                      "https://ffmpeg.org/releases/ffmpeg-9.0.3.tar.xz", "TextMouth does not change the release",
                       "The iPhone (iOS 26.0, arm64)", "The iPhone simulator (iOS 26.0, arm64)"] {
             XCTAssertTrue(readme.contains(words), words)
         }
