@@ -78,11 +78,12 @@ package struct RTFBlockBuilder {
         mutating func endRow(edges: [Int] = [], isHeader: Bool = false) {
             guard !row.isEmpty else { return }
             let index = table.rows.count
+            if isHeader, table.headerRows == index { table.headerRows += 1 }
             if edges.count == row.count {
                 starts[index] = [Int(Int32.min)] + edges.dropLast()
-                ends[index] = edges.last
+                // Only under a header does it matter how wide the last cell is
+                if table.headerRows > 0 { ends[index] = edges.last }
             }
-            if isHeader, table.headerRows == index { table.headerRows += 1 }
             for (cell, width) in widths where table.headerRows > 0 {
                 // A covered cell with words stands in a column of its own
                 table.widths[index, default: [:]][cell] = 1 + row[(cell + 1)...].prefix(width - 1).prefix(while: \.isEmpty).count
@@ -113,6 +114,9 @@ package struct RTFBlockBuilder {
 
     /// The tables being read, outermost first, each in a cell of the one before.
     private var tables: [OpenTable] = []
+    /// Whether the tables' columns are to be named (FR25). In any other reading
+    /// no table is told to have a header, or how wide its cells are.
+    private let namesColumns = TableExtraction.current?.namesColumns == true
 
     /// How deep tables nest in what is read. HTML may nest 128 levels
     /// (`MarkupGuard`): a table takes four of them, and lists some more. The
@@ -584,7 +588,7 @@ package struct RTFBlockBuilder {
         if currentParagraphHasWords || (tables.count == depth && !tables[depth - 1].cell.isEmpty) {
             try endCell(lastParagraph: kind, depth: depth)
         }
-        if tables.count == depth { tables[depth - 1].endRow(edges: edges, isHeader: isHeader) }
+        if tables.count == depth { tables[depth - 1].endRow(edges: edges, isHeader: isHeader && namesColumns) }
     }
 
     /// Ends the document: an unfinished paragraph and the open tables are

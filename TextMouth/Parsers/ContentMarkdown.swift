@@ -234,24 +234,29 @@ struct DocumentTable {
         let columns = starts[widest] ?? Array(rows[widest].indices)
         var widths: [Int: [Int: Int]] = [:]
         let aligned = rows.enumerated().map { index, row -> [[Part]] in
-            guard starts[index] != nil || ends[index] != nil else { return row }
+            let begins = starts[index], end = ends[index]
+            guard begins != nil || end != nil else { return row }
             var aligned: [[Part]] = []
-            var places: [Int] = []
+            // Where the cell written last stands
+            var place = 0
+            /// Notes that this cell reaches to the column `next`.
+            func reaches(_ next: Int) {
+                if next > place + 1 { widths[index, default: [:]][place] = next - place }
+            }
             for (number, cell) in row.enumerated() {
-                if let begins = starts[index] {
+                if let begins {
                     // Each cell from this one on needs a column
                     while aligned.count < width - (row.count - number), columns[aligned.count + 1] <= begins[number] + slack { aligned.append([]) }
                 }
-                places.append(aligned.count)
+                if number > 0 { reaches(aligned.count) }
+                place = aligned.count
                 aligned.append(cell)
             }
-            // A cell reaches to the next one, and the last to the row's end
-            var end = aligned.count
-            if let last = ends[index] {
-                while end < width, columns[end] < last - slack { end += 1 }
-            }
-            for (place, next) in zip(places, places.dropFirst() + [end]) where next > place + 1 {
-                widths[index, default: [:]][place] = next - place
+            // The last one reaches to the row's end
+            if let end, !row.isEmpty {
+                var next = aligned.count
+                while next < width, columns[next] < end - slack { next += 1 }
+                reaches(next)
             }
             return aligned
         }

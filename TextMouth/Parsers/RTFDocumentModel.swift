@@ -180,7 +180,8 @@ extension RTFParagraph {
 /// list items, and the tables nested in it. No block in a cell is a heading.
 package struct RTFTable: Equatable {
     package var rows: [[[RTFBlock]]] = []
-    /// How many of its first rows are its header, which names the columns (FR25).
+    /// How many of its first rows are its header, which names the columns
+    /// (FR25); 0 where no names are asked for.
     package var headerRows = 0
     /// How many columns its wide cells cover, if it has a header
     /// (`DocumentTable.widths`).
