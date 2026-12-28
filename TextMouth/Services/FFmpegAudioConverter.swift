@@ -790,8 +790,12 @@ enum FFmpegAudioConverter {
         if isCopyProtected(source, container: container) { throw Failure.copyProtected }
         let located = tool.locate()
         guard located.converts else { throw Failure.helperMissing(kind: kind) }
+        // A film can take time to copy on a disk without clones. Stop
+        // before starting the copy, or remove it before starting the probe.
+        try Task.checkCancellation()
         let copy = try readableCopy(of: source, as: container)
         defer { if let copy { try? FileManager.default.removeItem(at: copy.file) } }
+        try Task.checkCancellation()
         let report: FFmpegReport
         do {
             report = try await probe(source, readingCopy: copy, as: container, kind: kind, using: tool)
@@ -909,8 +913,9 @@ enum FFmpegAudioConverter {
     ///
     /// The copy is beside `source` (`ImportAudioConverter.readableCopyURL(beside:)`)
     /// and the caller removes it. The source is never changed.
-    /// - Throws: `ImportAudioConverter.Failure.unreadable` when the copy
-    ///   cannot be made, the reason logged. On the iPhone, the usual
+    /// - Throws: `ImportAudioConverter.Failure.notEnoughSpace` when a film
+    ///   would take the disk's reserve, or `unreadable` when the copy
+    ///   fails, the reason logged. On the iPhone, the usual
     ///   `undecodedSound` refusal for unsupported low-delay AAC.
     static func readableCopy(of source: URL, as container: FFmpegContainer) throws -> ReadableCopy? {
         let changes: [AudioHeaderChange]?, form: AudioSampleForm?
@@ -939,9 +944,24 @@ enum FFmpegAudioConverter {
         }
         let make: (_ copy: URL) throws -> Void
         if let changes, !changes.isEmpty {
+            // A link would be copied as a link, and the writes below would
+            // follow it into the file it names.
+            let original = source.resolvingSymlinksInPath()
+            if container == .avi || container == .matroska {
+                // Allow for the entire film on a disk that cannot clone it.
+                // As for importing a folder, keep the reserve and let the
+                // copy try when the system cannot tell the free space.
+                let limits = ArchiveLimits.current
+                let folder = source.deletingLastPathComponent()
+                if !limits.copyIsClone(original, folder), let free = limits.freeSpace(folder) {
+                    let needed = ImportAudioConverter.fileSize(of: original).clampedPlus(limits.freeSpaceReserve)
+                    guard free >= needed else {
+                        throw ImportAudioConverter.Failure.notEnoughSpace(fileName: source.lastPathComponent, bytesNeeded: needed)
+                    }
+                }
+            }
             make = { copy in
-                // A link would be copied as a link, and the writes below would follow it into the file it names.
-                try FileManager.default.copyItem(at: source.resolvingSymlinksInPath(), to: copy)
+                try FileManager.default.copyItem(at: original, to: copy)
                 SavedFile.unlock(copy)
                 let handle = try FileHandle(forWritingTo: copy)
                 defer { try? handle.close() }

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// The FFmpeg import's conversions and imports (FMT31, FMT32, FMT50), through
@@ -54,6 +55,57 @@ final class FFmpegImportConversionTests: XCTestCase {
         XCTAssertEqual(entry?.channels, 1)
         let tags = await AudioPlaybackService.extractFullMetadata(from: conversion.converted)
         XCTAssertEqual([tags.title, tags.artist], ["Three Tones", "TextMouth Test"])
+    }
+
+    /// A film costs its whole size on a disk without clones. One byte
+    /// short of that and the reserve, only a clone fits (B362).
+    func testRoomForAReadableFilmCopy() throws {
+        let folder = try makeSandboxDirectory("FFmpegFilmSpace")
+        let film = try AppleConvertedSamples.avi(in: folder)
+        let before = try Data(contentsOf: film)
+        var limits = ArchiveLimits.standard
+        let needed = Int64(before.count) + limits.freeSpaceReserve
+        limits.freeSpace = { _ in needed - 1 }
+        limits.copyIsClone = { _, _ in false }
+        XCTAssertThrowsError(try ArchiveLimits.$current.withValue(limits) {
+            try FFmpegAudioConverter.readableCopy(of: film, as: .avi)
+        }) { error in
+            XCTAssertEqual(error as? ImportAudioConverter.Failure, .notEnoughSpace(fileName: "Clip.avi", bytesNeeded: needed))
+        }
+        XCTAssertEqual(try names(in: folder), ["Clip.avi"])
+
+        // The clone fits as it is. The full copy fits with one more byte.
+        for clone in [true, false] {
+            limits.copyIsClone = { _, _ in clone }
+            limits.freeSpace = { _ in clone ? needed - 1 : needed }
+            let copy = try ArchiveLimits.$current.withValue(limits) {
+                try XCTUnwrap(FFmpegAudioConverter.readableCopy(of: film, as: .avi))
+            }
+            XCTAssertNotEqual(copy.file, film)
+            XCTAssertNotEqual(try Data(contentsOf: copy.file), before)
+            // Even an interrupted import's copy must be found on a retry.
+            ImportAudioConverter.removeLeftovers(in: folder, now: .distantFuture)
+            XCTAssertEqual(try names(in: folder), ["Clip.avi"])
+        }
+        XCTAssertEqual(try Data(contentsOf: film), before)
+    }
+
+    /// Even the first failed probe must remove the copy and leave the
+    /// listener's film untouched (B362).
+    func testARefusedFilmLeavesOnlyTheOriginal() async throws {
+        let folder = try makeSandboxDirectory("FFmpegFilmRefused")
+        let film = try AppleConvertedSamples.avi(in: folder)
+        let before = try Data(contentsOf: film)
+        let (helper, log) = try ffmpegHelperStandIn(probe: .write([], status: 4))
+        do {
+            _ = try await FFmpegAudioConverter.convert(film, using: ffmpegTool(helper: helper))
+            XCTFail("the probe reported no sound")
+        } catch {
+            XCTAssertEqual(error as? FFmpegAudioConverter.Failure, .noSound(fileName: "Clip.avi"))
+        }
+        XCTAssertEqual(try standInCalls(log), ["probe avi"])
+        XCTAssertEqual(try names(in: folder), ["Clip.avi"])
+        XCTAssertEqual(try Data(contentsOf: film), before)
     }
 
     /// A name that is taken gets the next free one, as every conversion's does.
