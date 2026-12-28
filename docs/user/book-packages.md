@@ -34,7 +34,7 @@ Nothing in TextMouth opens these files; Export copies them out (see [Exporting b
 bookInfo.json: the book's record, with its metadata (for an EPUB, its publisher, publication date, ISBN, language, identifier, and EPUB version, read at import or, for a book imported before TextMouth kept them, the first time a reader opens it;
 
 - for a braille book, the braille table it is read with, such as en-ueb-g2.ctb, or "mac:" and the file name of one of this Mac's tables, such as mac:fr-bfu-g2.ctb, with the liblouis version of this Mac's tables, such as 3.34.0, when it is one of them, all of which its row in library.json holds too),
-- how to read tables, `tableReading` set to "commas" for the new reading, or for a spreadsheet to "columnNames", also kept in the library row and removedFromLibrary.json, and kept by an older TextMouth that doesn't know it,
+- how to read tables, `tableReading` set to "commas" for the new reading, or to "columnNames" with column names before cells, also kept in the library row and removedFromLibrary.json, and kept by an older TextMouth that doesn't know it,
 - which [Documents settings](settings.md#documents) the book uses, in `marginReading`.
   With no choice recorded, TextMouth skips headers, footers, and comments and includes slide numbers when it rebuilds the text.
 - which of its metadata fields you edited by hand, reading position, bookmarks, and per-book settings, written within half a second of each change, and every 30 seconds while the book plays.
@@ -99,7 +99,7 @@ Earlier versions of TextMouth kept the index inside bookInfo.json: TextMouth mov
 <!-- id: library-content-md-text-cache; keys: text cache, Markdown, rebuild, Redo Text Extraction; src: TextMouth/Services/MarkdownCacheService.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
 
 content.md: the text cache, the book's text as Markdown, so a text book opens without parsing its source again.
-For the new table reading it begins with `<!-- TextMouth: table commas -->` and a blank line.
+For the new table reading it begins with `<!-- TextMouth: table commas -->` and a blank line, and a second such line says that its tables have column names.
 TextMouth rebuilds it when the source file changes or when a newer version of TextMouth reads that format better, but these automatic rebuilds keep text you changed with Edit Text.
 Redo Text Extraction, a button in Storage settings on the Mac and the iPhone, rebuilds it on request for every text book (see [Editing a book's text](editing-book-text.md) for what it does to that text).
 If TextMouth needs to move your places and content.md is only in the cloud, it skips that book until the file is on this Mac and you run the command again.

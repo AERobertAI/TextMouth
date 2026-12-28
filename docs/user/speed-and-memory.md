@@ -110,7 +110,7 @@ Quitting while work is under way (0.4.4):
 
 - TextMouth waits for four kinds of work before it quits, and no longer cuts it off or hangs:
   - feed episodes downloading or waiting to download keep their place, for up to 3 seconds;
-  - a book's text being read again, as in another encoding or with a spreadsheet's column names, finishes, for up to 10 seconds;
+  - a book's text being read again, as in another encoding or with column names before table cells, finishes, for up to 10 seconds;
   - a speech export stops with the chapters it finished kept, for up to 5 seconds;
   - changes to your feed subscriptions still waiting to be written finish, for up to 10 seconds, and one it gives up on is named in the unsaved-changes question.
 - When you press Command-Q, choose Quit from the TextMouth menu, or choose Quit in the Dock while any of that runs, a small window titled "Quitting TextMouth" appears.

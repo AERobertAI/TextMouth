@@ -75,7 +75,7 @@ The words are the same as in Plain Text, and so are the speech and the highlight
 
 - Lists keep their nesting and numbers, including skips, reverse order and starts partway through a chapter.
   Web pages, EPUBs and PowerPoint slides keep letters and Roman numerals too.
-- A table shows its cells without the commas that [new books](reads-pages-and-limits.md#tables) speak between them.
+- A table shows its cells without the commas that [new books](reads-pages-and-limits.md#tables) speak between them, and without [column names before cells](reads-pages-and-limits.md#column-names-before-cells).
   Its first row is the headers of its columns, which each cell below belongs to.
   A part of a long chapter that begins inside a table shows them again.
   A cell that takes more than one column or row covers them, and a cell with no words is empty.

@@ -298,11 +298,11 @@ Three settings belong to the Playback tab's Documents group.
 
 A change here reads the books it applies to again, as the switches do (see [Settings](settings.md#documents)).
 
-### Spreadsheet settings
+### Table and spreadsheet settings
 <!-- id: config-spreadsheet-settings; keys: namesSpreadsheetColumns, column names, Say column names before cells, FR58; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/SpreadsheetReading.swift -->
 
-Spreadsheets, the Playback tab's Spreadsheets group: namesSpreadsheetColumns, whether each cell of a spreadsheet is read after its column's name (false by default).
-A change here reads the library's spreadsheets again, as the switch does (see [Settings](settings.md#spreadsheets)).
+The Playback tab's Tables and Spreadsheets group: namesSpreadsheetColumns, whether each cell of a spreadsheet, and of any other book's table with a header row, is read after its column's name (false by default).
+A change here reads the books it applies to again, as the switch does (see [Settings](settings.md#tables-and-spreadsheets)).
 
 ### Picture settings
 <!-- id: config-picture-settings; keys: pictureReading, pictureDescriptionInstructions, Pictures read, Description instructions; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/PictureReading.swift -->
