@@ -2226,6 +2226,27 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(reader.cursorSeekTime, 5.9, accuracy: 0.001)
     }
 
+    /// Extreme skips used to overflow when the first passage was added
+    /// to a saturated time or its recording offset was subtracted.
+    func testAnExtremeSkipThroughPassagesStopsAtTheBookEnds() throws {
+        try TestMachine.skipUnlessGitHubRunner("A regression in skip arithmetic can overflow.")
+        let world = try makeIntegrationWorld("Extreme skips")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world, passages: [
+            TranscriptFixtures.passage("Read twice.", at: 2_400),
+        ])
+        try TranscriptStore.install(transcript, for: book)
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        let content = try XCTUnwrap(reader.content)
+        let first = TextPlace(chapter: 0, offset: 0)
+        let here = TextPlace(chapter: 0, offset: 24, passage: .init(entry: 1, offset: 5))
+        let last = TextPlace(chapter: 1, offset: 59)
+        XCTAssertEqual(ReaderViewModel.place(skipping: .max, from: here, in: content, ticksPerCharacter: 1), last)
+        XCTAssertEqual(ReaderViewModel.place(skipping: .min, from: first, in: content, ticksPerCharacter: 1), first)
+        XCTAssertEqual(ReaderViewModel.place(skipping: 0, from: here, in: content, ticksPerCharacter: 1), here)
+        XCTAssertEqual(ReaderViewModel.place(skipping: 1, from: first, in: content, ticksPerCharacter: .nan).offset, 1)
+    }
+
     /// Ten seconds on in a long passage, the voice reads on from there, and
     /// back past its beginning the recording plays.
     func testASkipByTimeStaysInALongPassage() throws {

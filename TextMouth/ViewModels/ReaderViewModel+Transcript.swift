@@ -272,8 +272,19 @@ extension ReaderViewModel {
     nonisolated static func place(
         skipping count: Int, from place: TextPlace, in content: DocumentContent, ticksPerCharacter: Double
     ) -> TextPlace {
-        func ticks(_ characters: Int) -> Int { Int(Double(characters) * ticksPerCharacter) }
+        guard count != 0 else { return place }
         let recorded = content.chapterStartOffset(place.chapter).clampedPlus(place.offset)
+        var end = recorded.clampedPlus(count)
+        guard ticksPerCharacter.isFinite, ticksPerCharacter > 0, content.chapters.indices.contains(place.chapter) else {
+            return normalizedPlace(chapterIndex: 0, offset: end, in: content)
+        }
+
+        /// Saturate estimates like the recording's clock. A saturated
+        /// skip still has the passages before it to account for.
+        func ticks(_ characters: Int) -> Int {
+            let estimate = Double(max(0, characters)) * ticksPerCharacter
+            return estimate < Double(Int.max) ? Int(estimate) : Int.max
+        }
         // The first passage of the chapter still to be read. A finished
         // book, whose cursor is past its last tick, has read them all.
         let isFinished = recorded >= content.chapterStartOffset(place.chapter + 1)
@@ -283,8 +294,7 @@ extension ReaderViewModel {
 
         // Where the skip ends, counted from the start of the book through
         // all the passages on the way as well.
-        var end = recorded.clampedPlus(count)
-        if let named = place.passage, named.entry == next { end += ticks(named.offset) }
+        if let named = place.passage, named.entry == next { end = end.clampedPlus(ticks(named.offset)) }
         var passages: [(start: TextPlace, words: BookContentSentenceIndex)] = []
         for (chapter, (audio, text)) in zip(content.chapters, content.transcript?.index.chapters ?? []).enumerated() {
             for (entry, words) in text.sentences.enumerated() where words.stopsRecording {
@@ -294,7 +304,7 @@ extension ReaderViewModel {
                 passages.append((
                     TextPlace(chapter: chapter, offset: tick, passage: TranscriptPassagePlace(entry: entry, offset: 0)), words
                 ))
-                if (chapter, entry) < (place.chapter, next ?? .max) { end += ticks(words.characterCount) }
+                if (chapter, entry) < (place.chapter, next ?? .max) { end = end.clampedPlus(ticks(words.characterCount)) }
             }
         }
 
@@ -302,7 +312,7 @@ extension ReaderViewModel {
         var passed: TextPlace?
         for (start, words) in passages {
             var found = start
-            let into = end - content.globalOffset(chapterIndex: start.chapter, localOffset: start.offset)
+            let into = end.clampedMinus(content.globalOffset(chapterIndex: start.chapter, localOffset: start.offset))
             guard into >= 0 else { break }
             guard into >= ticks(words.characterCount) else {
                 let text = content.transcript?.text(of: words, inChapter: start.chapter) ?? ""
