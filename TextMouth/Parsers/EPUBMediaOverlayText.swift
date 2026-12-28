@@ -203,8 +203,7 @@ struct EPUBNarratedDocument {
         guard let names = labels[element.id()] else {
             return tag == "span" && DAISY202NCCParser.isPageEntry(element)
         }
-        let words = (try? element.text()) ?? ""
-        return names.contains { MarkdownPageMarker.isNoMoreThanLabel(words, label: $0) }
+        return DAISY202NCCParser.isPageNumber(element, labels: names)
     }
 
     /// A step of the walk through a document.

@@ -1060,9 +1060,7 @@ package enum DAISYParser {
         /// Only look past a number that the text reader will leave
         /// out. A caption the NCC points at is a real neighbour.
         func holdsNumber(_ element: SwiftSoup.Element, for markers: [DAISY202PageMarker]?) -> Bool {
-            guard let markers else { return false }
-            let words = (try? element.text()) ?? ""
-            return markers.contains { $0.isNumber(in: words) }
+            DAISY202NCCParser.isPageNumber(element, labels: markers?.map(\.label) ?? [])
         }
 
         for reference in references {
@@ -1289,25 +1287,12 @@ package enum DAISYParser {
 
 /// A page marker of a DAISY 2.02 book (PG08), with the label its NCC entry
 /// gave, which tells whether the content fragment it points at holds a page
-/// number or real text.
+/// number or real text (`DAISY202NCCParser.isPageNumber(_:labels:)`).
 package struct DAISY202PageMarker: Equatable {
     /// The NCC entry's words, whitespace collapsed; empty when it had none.
     package let label: String
     /// The marker as written in content.md.
     package let markdown: String
-
-    /// Whether `fragmentText` is no more than this page's number: empty, or
-    /// the page's own label, the NCC entry's words, once case, spaces, and a
-    /// trailing period are ignored ("12" or "12." for the entry "12"), or
-    /// that label's twin in the other numbering ("V" for "5", "5" for "V");
-    /// for an entry without words, any text short enough to be a label. Any
-    /// other fragment is words a listener must hear: a heading such as "IV"
-    /// or "1984" that a page entry points at, a caption such as "Page 12", or
-    /// a paragraph a faulty link names. The rule is shared with EPUB's
-    /// page-break elements: `MarkdownPageMarker.isNoMoreThanLabel`.
-    package func isNumber(in fragmentText: String) -> Bool {
-        MarkdownPageMarker.isNoMoreThanLabel(fragmentText, label: label)
-    }
 }
 
 // MARK: - DAISY 2.02 SMIL Cache

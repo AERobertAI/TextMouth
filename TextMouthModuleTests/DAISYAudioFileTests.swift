@@ -370,6 +370,21 @@ final class DAISYAudioFileTests: XCTestCase {
         XCTAssertEqual(book.seconds, 14)
     }
 
+    /// A page entry can point at a picture. Its description is heard and
+    /// timed, unless it is just the number of the page.
+    func testAPageEntryNeverTakesAPicturesDescription() throws {
+        let entry = "<span class=\"page-normal\"><a href=\"livre.smil#p3\">2</a></span>"
+        let map = "<img src=\"map.png\" alt=\"Map\"/>"
+        for (picture, words) in [
+            ("<sent id=\"n\">\(map)</sent>", ["Map"]), ("<sent id=\"n\">2 \(map)</sent>", ["2 Map"]),
+            ("<img id=\"n\" src=\"map.png\" alt=\"Map\"/>", ["Map"]), ("<sent id=\"n\"><img src=\"two.png\" alt=\"2\"/></sent>", []),
+        ] {
+            let book = try timedBook(.daisy202, "<sent id=\"s\">At noon.</sent> \(picture)", reading: ["s", "n"], pageEntries: entry)
+            XCTAssertEqual(book.text, (["枕草子", "At noon."] + words).joined(separator: "\n\n"), picture)
+            XCTAssertEqual(book.phrases, ["枕草子", "At noon."] + words.map { " " + $0 }, picture)
+        }
+    }
+
     /// The class alone identifies a number inside a narrated sentence,
     /// even in a book whose NCC has no page list. A similar class, a
     /// non-span, and an EPUB's use of the same class keep their words.

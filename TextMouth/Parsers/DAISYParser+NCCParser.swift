@@ -145,6 +145,18 @@ package struct DAISY202NCCParser {
         return classes.contains(where: pageClasses.contains)
     }
 
+    /// Whether `element` of the recorded text, at which page entries with the
+    /// words `labels` point, says no more than the page's number, so that it
+    /// isn't read (`MarkdownPageMarker.isNoMoreThanLabel`). A link can be
+    /// faulty, so any other words are heard: a caption such as "Page 12" or
+    /// the description of a picture.
+    static func isPageNumber(_ element: Element, labels: [String]) -> Bool {
+        guard !labels.isEmpty else { return false }
+        let words = element.tagName().lowercased() == "img"
+            ? HTMLReadingText.alternativeText(of: element) ?? "" : HTMLReadingText.inlineText(of: element)
+        return labels.contains { MarkdownPageMarker.isNoMoreThanLabel(words, label: $0) }
+    }
+
     /// The navigation entry for a page: its words and the destination of its
     /// first link. Unlike a heading, an entry without words is kept, since
     /// its place in the NCC gives it its ordinal label.
