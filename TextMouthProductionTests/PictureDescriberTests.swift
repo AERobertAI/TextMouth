@@ -880,6 +880,27 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(try PictureDescriptionStore.decoded(Data(contentsOf: backup)), new)
     }
 
+    /// A sync edit wins the race for the only picture being upgraded.
+    /// A save with no remaining change must leave the older backup alone.
+    func testARunSupersededByAnEditDoesNotReplaceTheBackup() throws {
+        let book = try makeBook(holding: makeEPUB().url)
+        let initial = PictureDescriptionRecord(pictures: [PictureFixtures.machine("a1", "A chart.")])
+        var caption = PictureFixtures.machine("a1", "Bars rise.")
+        caption.tier = .caption
+        var edit = caption
+        edit.source = .edited
+        edit.mark = ""
+        edit.text = "My chart."
+        let package = book.tmbDirectory
+        let previous = try PictureDescriptionStore.write(initial, into: package)
+        let current = try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: [edit]), into: package, keepingPrevious: true)
+        let run = PictureDescriptionRecord(pictures: [caption])
+
+        XCTAssertFalse(try PictureDescriptionStore.writeDescribed(run, since: initial, for: book))
+        XCTAssertEqual(try Data(contentsOf: TextMouthPaths.pictureDescriptionsPath(in: package)), current)
+        XCTAssertEqual(try Data(contentsOf: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package)), previous)
+    }
+
     // MARK: - Edits
 
     /// A description changed in Edit Text becomes the user's own in the

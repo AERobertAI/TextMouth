@@ -434,7 +434,12 @@ extension PictureDescriptionStore {
             }
             var merged = record
             switch read(from: package, using: { _ in earlier.bytes }) {
-            case .found(let current): merged = record.takingChanges(in: current, since: existing)
+            case .found(let current):
+                merged = record.takingChanges(in: current, since: existing)
+                // If an edit or a caption arrived for every picture we
+                // worked on, a redundant exchange would replace the only
+                // previous copy with a duplicate of the current file.
+                if merged.pictures == current.pictures { return false }
             case .unsupportedVersion: throw LibraryEditFailure(message: PictureWording.newerVersion)
             // An unusable one is preserved beside itself by now.
             case .missing, .inCloud, .unusable: break
