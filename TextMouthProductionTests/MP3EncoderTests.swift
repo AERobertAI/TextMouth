@@ -264,6 +264,29 @@ final class MP3EncoderTests: XCTestCase {
         XCTAssertNotNil(Self.range(of: Array("LAME3.100".utf8), in: firstFrame), "LAME's tag does not name LAME 3.100")
     }
 
+    /// A speech export knows its titles before its chapter times. Filling in
+    /// those times at the end must change no byte of a normal encode, including
+    /// the gapless numbers and LAME's own frame after the ID3 tag.
+    func testFillingInChapterTimesAtTheEndWritesTheSameMP3() throws {
+        let folder = try makeFolder()
+        let reference = folder.appendingPathComponent("measured.mp3")
+        let streamed = folder.appendingPathComponent("spoken.mp3")
+        let chapters = [
+            AudioRenderChapter(start: 0, duration: 0.375, title: "First departure"),
+            AudioRenderChapter(start: 0.375, duration: 0.625, title: "Terminus 🚋"),
+        ]
+        let samples = Self.tone(frames: 22_050, sampleRate: 22_050, channels: 1)
+        let settings = MP3EncoderSettings.speech(sampleRate: 22_050, channels: 1)
+        var tag = MP3Tag(title: "Route 14", artist: "The depot", chapters: chapters)
+        try Self.writeMP3(samples, to: reference, settings: settings, tag: tag)
+
+        tag.chapters = chapters.map { AudioRenderChapter(start: 0, duration: 0, title: $0.title) }
+        let encoder = try MP3Encoder(writingTo: streamed, settings: settings, tag: tag)
+        try samples.withUnsafeBufferPointer { try encoder.encode(interleaved: $0) }
+        try encoder.finish(chapters: chapters)
+        XCTAssertEqual(try Data(contentsOf: streamed), try Data(contentsOf: reference))
+    }
+
     // MARK: - Through the App's Parser
 
     /// An MP3 the encoder writes reads back through TextMouth's own parser

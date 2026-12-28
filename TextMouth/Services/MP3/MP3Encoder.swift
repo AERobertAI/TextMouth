@@ -251,12 +251,14 @@ final class MP3Encoder {
     }
 
     /// Encodes what LAME still holds, puts LAME's own tag in its place, and
-    /// writes the ID3 tag again with the gapless numbers, then closes the
-    /// file, which is complete. Returns the numbers.
+    /// writes the ID3 tag again with the gapless numbers and, for a speech
+    /// export, the measured chapter times. CHAP times take four bytes each,
+    /// so keeping the titles keeps the audio at exactly the same offset.
+    /// Closes the complete file and returns the numbers.
     /// - Throws: `MP3EncoderError.encodingFailed` or `.writeFailed`; the
     ///   file is removed when the encoder goes.
     @discardableResult
-    func finish() throws -> MP3GaplessInfo {
+    func finish(chapters: [AudioRenderChapter]? = nil) throws -> MP3GaplessInfo {
         guard !isFinished else { throw MP3EncoderError.unsupportedSettings("the MP3 is already finished") } // l10n: no (a technical reason for the debug log; the listener hears AudioEditError's fixed sentences)
         let flushed = output.withUnsafeMutableBufferPointer { buffer -> Int32 in
             guard let bytes = buffer.baseAddress else { return -1 }
@@ -276,6 +278,7 @@ final class MP3Encoder {
             return lame_get_lametag_frame(flags, bytes, buffer.count)
         }
         var finalTag = tag
+        if let chapters { finalTag.chapters = chapters }
         finalTag.gapless = writesGaplessInfo ? gapless : nil
         let tagBytes = finalTag.encoded()
         // The numbers are written in fixed widths, so the tag keeps its size

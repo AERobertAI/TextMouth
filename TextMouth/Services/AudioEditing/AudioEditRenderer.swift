@@ -544,6 +544,11 @@ enum AudioChapterTrack {
 /// AIFF, or CAF file gets them as its marker list once its audio is
 /// written (FMT11).
 enum AudioEditRenderer {
+    /// Sends decoded samples to one writer in order. A fixed timeline already
+    /// supplied its markers and returns nil. A growing book returns the times
+    /// it measured as its chapters arrived.
+    typealias SampleFeed = (_ consume: (CMSampleBuffer) async throws -> Void) async throws -> [AudioRenderChapter]?
+
     /// What a render wrote.
     struct Outcome: Equatable, Sendable {
         /// How many frames the file lasts, at the timeline's rate.

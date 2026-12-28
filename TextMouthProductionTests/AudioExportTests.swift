@@ -217,7 +217,7 @@ final class AudioExportTests: XCTestCase {
         XCTAssertEqual(outcome, AudioEditRenderer.Outcome(frames: 24_000, copiedSamples: false))
         XCTAssertEqual(progress.last, 1)
         XCTAssertEqual(
-            AudioEditRenderer.mp3EncoderSettings(for: sources.base),
+            AudioEditRenderer.mp3EncoderSettings(for: .make(.mp3, for: sources.base)),
             MP3EncoderSettings(sampleRate: 8_000, channels: 1, kilobitsPerSecond: 64)
         )
         XCTAssertEqual(try AVAudioFile(forReading: output).length, 24_000, "the MP3 does not last as long as the edits")
