@@ -1835,11 +1835,14 @@ makefile_cases() {
   refute_report "-internalize-at-link"
   refute_report "SWIFT_LTO"
   refute_report "SWIFT_REFLECTION_METADATA_LEVEL"
-  # On GitHub Actions, every one, less that flag.
+  # On GitHub Actions, every one, less that flag, and the test bundles
+  # themselves without link-time optimization (LTO_BUT_IN_TESTS).
   output=$(env GITHUB_ACTIONS=true "$ROOT/Scripts/test/release-goldens.sh" --dry-run --no-slot 2>&1)
   status=$?
   expect_status 0
-  expect_report "SWIFT_LTO=YES"
+  # shellcheck disable=SC2016  # a build setting, expanded by Xcode
+  expect_report 'SWIFT_LTO=$(TEXTMOUTH_LTO_$(WRAPPER_EXTENSION):default=YES)'
+  expect_report "TEXTMOUTH_LTO_xctest=NO"
   expect_report "-Xfrontend -conditional-runtime-records"
   refute_report "-internalize-at-link"
   expect_report "-only-testing:TextMouthProductionTests/TextPipelineGoldenTests"
