@@ -13,9 +13,9 @@ import TextMouthBase
 ///   the top down. Under a "Population" that spans "2010" and "2020", a cell
 ///   reads "Population 2010: 64", and one across both reads "Population: 80".
 /// - A header cell across the whole header names no column: it is the table's
-///   title, or its only column, which needs no telling apart. Nor does a row
-///   with words in its first cell alone, where another row names that column
-///   and more: a title typed there, or a heading over the rows below.
+///   title, or its only column, which needs no telling apart. Nor do the first
+///   rows with words in their first cell alone, above one that names that
+///   column and more: a title typed there.
 /// - A header cell without words names nothing. Nor is a name said that is
 ///   longer than `maximumLength`, or any of a header deeper than `maximumRows`.
 ///
@@ -54,8 +54,7 @@ package struct TableColumnNames: Sendable {
     package init(header rows: [[HeaderCell]]) {
         let width = rows.joined().lazy.map(\.columns.upperBound).max() ?? 0
         var headers = Array(repeating: [HeaderCell](), count: rows.count > Self.maximumRows ? 0 : width)
-        let naming = headers.isEmpty ? [] : rows.filter { !Self.isTitle($0, of: rows) }
-        for cell in naming.joined() where cell.columns.count < width {
+        for cell in (headers.isEmpty ? [] : Self.withoutTitles(rows)).joined() where cell.columns.count < width {
             // Cut where it is too long to be said, or every wide cell of the
             // table would pay for a long text over its columns.
             let scalars = cell.words.whitespaceCollapsed.unicodeScalars.prefix(Self.maximumLength + 1)
@@ -69,13 +68,16 @@ package struct TableColumnNames: Sendable {
         names = headers.map(Self.name(of:))
     }
 
-    /// Whether `row`, one of a header's `rows`, says something in its first cell
-    /// alone, and another names the column of that cell and more.
-    private static func isTitle(_ row: [HeaderCell], of rows: [[HeaderCell]]) -> Bool {
+    /// The `rows` of a header without the titles typed into the first cell of
+    /// its first ones. Such a row further down is part of the names: the cells
+    /// beside its words may be those above, reaching down, which the readers of
+    /// Word, rich text and OpenDocument take for empty ones.
+    private static func withoutTitles(_ rows: [[HeaderCell]]) -> ArraySlice<[HeaderCell]> {
         /// The cells of `row` that say something.
         func saying(_ row: [HeaderCell]) -> [HeaderCell] { row.filter { !$0.words.whitespaceCollapsed.isEmpty } }
-        guard row.count > 1, saying(row).map(\.columns) == [0..<1] else { return false }
-        return rows.contains { let said = saying($0); return said.count > 1 && said[0].columns.lowerBound == 0 }
+        let below = rows.drop(while: { saying($0).allSatisfy { $0.columns == 0..<1 } })
+        let isBelowTitles = below.contains { let said = saying($0); return said.count > 1 && said[0].columns.lowerBound == 0 }
+        return isBelowTitles ? below : rows[...]
     }
 
     /// How many columns have a name.

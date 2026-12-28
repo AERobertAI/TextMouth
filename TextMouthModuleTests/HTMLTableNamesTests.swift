@@ -94,6 +94,28 @@ final class HTMLTableNamesTests: XCTestCase {
             """),
             ["Boat, Oars", "North", "Boat: Tern, Oars: 4", "South", "Boat: Gull, Oars: 6"]
         )
+        // It names no column that the header leaves without a name either
+        XCTAssertEqual(
+            try rows("""
+            <table><tr><td></td><th>2019</th><th>2020</th></tr><tr><th>Assets</th><th></th><th></th></tr><tr><td>Cash</td><td>1</td><td>2</td></tr>
+            <tr><th>Loans</th><th></th><th></th></tr><tr><td>Bank</td><td>3</td><td>4</td></tr></table>
+            """),
+            ["2019, 2020", "Assets", "Cash, 2019: 1, 2020: 2", "Loans", "Bank, 2019: 3, 2020: 4"]
+        )
+        // One that a `thead` declares, or a cell of the header reaches into, is the header's
+        XCTAssertEqual(
+            try rows("""
+            <table><thead><tr><th>Depth</th><th>Salt</th></tr><tr><th>(m)</th><th></th></tr></thead><tr><td>20</td><td>35</td></tr></table>
+            """),
+            ["Depth, Salt", "(m)", "Depth (m): 20, Salt: 35"]
+        )
+        XCTAssertEqual(
+            try rows("""
+            <table><tr><th>Route</th><th rowspan="2">Miles</th><th>Fare</th></tr><tr><th>by sea</th><th></th></tr>
+            <tr><td>Ely</td><td>9</td><td>2</td></tr></table>
+            """),
+            ["Route, Miles, Fare", "by sea", "Route by sea: Ely, Miles: 9, Fare: 2"]
+        )
     }
 
     /// The number of a note is no part of a name, by whatever a book tells it.

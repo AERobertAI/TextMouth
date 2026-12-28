@@ -69,13 +69,14 @@ final class TableColumnNamesTests: XCTestCase {
         XCTAssertEqual(TableColumnNames(header: []).label(over: 0..<1), "")
     }
 
-    /// A title typed into the first cell of a row, or a heading over the rows
-    /// below, is no part of the name of that column. A word there is, where the
-    /// column has no other name, and so is a unit in another column.
-    func testARowWithWordsInItsFirstCellAloneIsATitle() {
+    /// A title typed into the first cell of a row above the header is no part of
+    /// the name of that column. A word there is, where the column has no other
+    /// name, and so is a unit below the names, in any column.
+    func testWordsInTheFirstCellAloneAboveTheHeaderAreATitle() {
         let title = [("Ferries of 1910", 1), ("", 1), (" ", 1)], header = [("Boat", 1), ("Length", 1), ("Town", 1)]
         XCTAssertEqual(labels(names(title, header), 3), ["Boat: ", "Length: ", "Town: "])
-        XCTAssertEqual(labels(names(header, title), 3), ["Boat: ", "Length: ", "Town: "])
+        XCTAssertEqual(labels(names(title, [("", 3)], title, header), 3), ["Boat: ", "Length: ", "Town: "])
+        XCTAssertEqual(labels(names(header, [("(name)", 1), ("", 1), ("", 1)]), 3), ["Boat (name): ", "Length: ", "Town: "])
         XCTAssertEqual(labels(names([("Boat", 1), ("", 2)], [("", 1), ("Length", 1), ("Town", 1)]), 3), ["Boat: ", "Length: ", "Town: "])
         XCTAssertEqual(labels(names(header, [("", 1), ("(m)", 1), ("", 1)]), 3), ["Boat: ", "Length (m): ", "Town: "])
         XCTAssertEqual(labels(names(title), 1), ["Ferries of 1910: "])

@@ -16,7 +16,9 @@ import TextMouthBase
 /// (`TableGrid`). Not every row of `th` cells further down is another header:
 /// - One that says something in only one cell is a heading over the rows below
 ///   it, and one that repeats the header says it again. Both read as they
-///   are, and the names go on after them.
+///   are, and the names go on after them. Right below the header, a heading is
+///   one that says something in its first cell alone, and that no cell of the
+///   header reaches into.
 /// - One in which two cells or more hold letters is a header of its own, unless
 ///   a `thead` gave the names.
 /// - Any other is a row like the rest, as the totals are.
@@ -67,6 +69,12 @@ struct MarkupTableNames {
             // A title, or a heading over the rows below it.
             if cells.count == 1, isWhole { return [] }
             let said = cells.indices.map(words)
+            if !inHead, isWhole, !said[0].isEmpty, said.dropFirst().allSatisfy(\.isEmpty),
+               header.joined().contains(where: { $0.columns.lowerBound > 0 && !$0.words.isEmpty }) {
+                // A heading right below the header, whose names are in force from here on
+                endHeader(inHead: false)
+                return []
+            }
             if inHead || !header.isEmpty || (names == nil && !hasReadRow) || beginsHeader(said) {
                 header.append(zip(said, columns).map { TableColumnNames.HeaderCell($0, over: $1) })
                 return []

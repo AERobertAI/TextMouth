@@ -132,6 +132,21 @@ final class DocumentTableNamesTests: XCTestCase {
         }
     }
 
+    /// Where the header's other cells reach down beside it, the one cell of its
+    /// second row goes on with the first column's name, also in the documents
+    /// whose readers take a cell reached from above for an empty one. A title
+    /// typed above the header is no part of the name.
+    func testOneCellInARowOfTheHeader() throws {
+        let tall = Table(rows: [
+            ["Boat", Cell("Oars", reachesDown: true), Cell("Sails", reachesDown: true)], ["(home port)", .covered, .covered], ["Tern", "4", "1"],
+        ], headerRows: 2)
+        let titled = Table(rows: [["Boats of 1910", "", ""], ["Boat", "Oars", "Sails"], ["Tern", "4", "1"]], headerRows: 2)
+        for kind in TableDocument.withSpans where kind != .powerPoint {
+            XCTAssertEqual(try rows(tall, in: kind), ["Boat, Oars, Sails", "(home port)", "Boat (home port): Tern, Oars: 4, Sails: 1"], "\(kind)")
+            XCTAssertEqual(try rows(titled, in: kind), ["Boats of 1910", "Boat, Oars, Sails", "Boat: Tern, Oars: 4, Sails: 1"], "\(kind)")
+        }
+    }
+
     /// A border moved in one row makes a column more in the grid of a Word
     /// table, and the row's cells still follow the headings they stand under.
     func testABorderMovedInOneRow() throws {
