@@ -166,6 +166,25 @@ final class BookTextEditTests: XCTestCase {
         XCTAssertEqual(announcements.messages, [BookTextEditWording.stoppedBookReplaced(bookTitle: book.title)])
     }
 
+    /// Opening can fail before a watcher is installed. A queued message
+    /// still needs an activation observer, even with no files to check.
+    func testARefusalBeforeTheFirstWatchWaitsForActivation() {
+        let editor = makeEditor()
+        defer { editor.endAll() }
+        let announcements = AnnouncementCapture()
+        defer { announcements.stop() }
+        let message = BookTextEditWording.noText(bookTitle: "Ferry times")
+
+        editor.recorder.isAppActive = false
+        editor.editor.files.announce(message)
+        editor.editor.files.announce(message)
+        XCTAssertTrue(announcements.messages.isEmpty)
+        editor.recorder.isAppActive = true
+        editor.recorder.notifications.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        editor.recorder.notifications.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        XCTAssertEqual(announcements.messages, [message])
+    }
+
     // MARK: - Shorter punctuation on opening (V06)
 
     /// The same words and places in a book that still has the long spelling.

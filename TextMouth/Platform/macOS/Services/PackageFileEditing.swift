@@ -149,9 +149,10 @@ final class PackageFileEditing {
 
     /// Ending the last session can itself leave a message to be heard.
     private func stopObservingIfIdle() {
-        guard watchers.isEmpty, pendingAnnouncements.isEmpty, let observer = activationObserver else { return }
-        notificationCenter.removeObserver(observer)
-        activationObserver = nil
+        if watchers.isEmpty, pendingAnnouncements.isEmpty, let observer = activationObserver {
+            notificationCenter.removeObserver(observer)
+            activationObserver = nil
+        }
     }
 
     /// Checks every edited book when TextMouth becomes active, after saying
