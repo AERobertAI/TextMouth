@@ -1,6 +1,37 @@
 import Foundation
 import TextMouthBase
 
+/// The slide and OpenDocument readers pass ordinary strings through lists,
+/// tables and headings before the rich text writer escapes them. Keep the
+/// whole formula there, so copies count in full against their byte budgets.
+package struct OfficeEquations: Equatable, Sendable {
+    /// XML 1.0 never supplies a unit separator in the source text.
+    private static let separator: Character = "\u{1F}"
+    private var formulas = Set<String>()
+
+    /// Other rich text documents have no generated mathematics.
+    package init() {}
+
+    /// Register only markup built from a tree by this import.
+    mutating func mark(_ equation: Equation) -> String {
+        let xml = equation.mathML
+        formulas.insert(xml)
+        return "\(Self.separator)\(xml)\(Self.separator)"
+    }
+
+    /// Escape everything except a complete, registered formula, even if
+    /// a damaged document managed to supply the same separator.
+    func html(_ text: String) -> String {
+        guard !formulas.isEmpty, text.contains(Self.separator) else { return XMLEscaping.text(text) }
+        var result = ""
+        for (index, piece) in text.split(separator: Self.separator, omittingEmptySubsequences: false).enumerated() {
+            let words = String(piece)
+            result += index % 2 == 1 && formulas.contains(words) ? words : XMLEscaping.text(words)
+        }
+        return result
+    }
+}
+
 /// One presentation tree, folded from the leaves up. Each finished subtree
 /// has both its linear reading and its safe Presentation MathML. Only the
 /// constructors here choose tag names. Neither a book nor an edited marker

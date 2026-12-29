@@ -16,6 +16,8 @@ package struct SlideDeck: Equatable {
     package var author = ""
     /// Every slide in the order they are shown, the hidden ones among them.
     package var slides: [Slide] = []
+    /// Only the equations the reader made for these slides.
+    var equations = OfficeEquations()
 }
 
 /// One slide of a deck.
@@ -160,6 +162,9 @@ package enum SlideDeckLimits {
 /// zipped, would spend almost nothing and still fill the memory of an
 /// iPhone with the model, and then with the book written from it.
 package final class SlideReadingBudget {
+    /// The deck's parts share one budget and one set of marked equations.
+    var equations = OfficeEquations()
+
     /// What one thing the model keeps (a paragraph, a table's row or cell, a
     /// description, a diagram or chart to open) is counted as, besides its
     /// words: about what it takes in memory as a block of the model and

@@ -95,6 +95,7 @@ package enum PPTXDeckReader {
             deck.title = names.title
             deck.author = names.author
         }
+        deck.equations = budget.equations
         return deck
     }
 
@@ -478,6 +479,8 @@ package final class PPTXSlideReader: PPTXXMLReader {
 
     private let mode: Mode
     private let budget: SlideReadingBudget
+    /// Fold the mathematical runs inside a14:m as one part of the paragraph.
+    private let equation = EquationReader()
     /// What the shapes inherit from the layout and master.
     private let inheritance: PPTXTextInheritance
     /// The open shape's list style being read.
@@ -590,6 +593,10 @@ package final class PPTXSlideReader: PPTXXMLReader {
 
     /// An element starts.
     package override func startElement(_ name: String, attributes: [String: String]) {
+        if equation.isOpen || name == "m:oMath" {
+            _ = equation.start(ParserUtilities.stripNamespacePrefix(name), attributes)
+            return
+        }
         if listStyle != nil {
             listStyle?.start(name, attributes: attributes)
             return
@@ -684,6 +691,12 @@ package final class PPTXSlideReader: PPTXXMLReader {
 
     /// An element ends.
     package override func endElement(_ name: String) {
+        if equation.isOpen {
+            if let result = equation.end(), paragraph != nil {
+                addText(inMargin ? result.reading : budget.equations.mark(result))
+            }
+            return
+        }
         if let collected = listStyle {
             guard name == "a:lstStyle" else {
                 listStyle?.end(name)
@@ -723,6 +736,7 @@ package final class PPTXSlideReader: PPTXXMLReader {
 
     /// Text inside the element open now: read only inside a run's text.
     package override func characters(_ text: String) {
+        if equation.isOpen { equation.characters(text); return }
         guard inText else { return }
         addText(inMargin ? MarginText.cleaned(text) : text)
     }

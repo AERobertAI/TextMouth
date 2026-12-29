@@ -454,6 +454,34 @@ final class PPTXDeckReaderTests: XCTestCase {
         }
     }
 
+    /// MS-ODRAWXML §3.5 puts an a14:m in an ordinary paragraph in a
+    /// choice. The picture in its fallback is another copy of the power.
+    func testOfficeMathKeepsItsPositionAndSkipsItsPreview() throws {
+        let power = """
+            <a14:m xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main"
+                xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+            <m:oMathPara><m:oMath><m:sSup>
+            <m:e><m:r><m:t>y</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup>
+            </m:sSup></m:oMath></m:oMathPara></a14:m>
+            """
+        let para = "<a:p><a:r><a:t>Here </a:t></a:r>\(power)<a:r><a:t> (3)</a:t></a:r></a:p>"
+        let shapes = """
+            <mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main">
+            <mc:Choice Requires="a14">\(pptxShape(para + "<a:p>\(power)</a:p>"))</mc:Choice>
+            <mc:Fallback><p:pic><p:nvPicPr><p:cNvPr id="8" name="copy" descr="Preview"/></p:nvPicPr></p:pic></mc:Fallback>
+            </mc:AlternateContent>
+            """
+        let deck = try XCTUnwrap(deck(slides: [pptxSlideXML(shapes)]))
+        let html = SlideBookWriter.html(of: deck, includesPages: true)
+        XCTAssertTrue(html.contains("<msup>"), html)
+        let markdown = try HTMLToMarkdownConverter.convert(html)
+        let text = try MarkdownDocParser.parseChapter(markdown: markdown).text
+        XCTAssertTrue(text.hasSuffix("Here y² (3)\n\ny²"), text)
+        XCTAssertFalse(text.contains("Preview"))
+        XCTAssertEqual(markdown.components(separatedBy: Equation.markerPrefix).count, 3)
+    }
+
     /// Runs join without a space of their own, a line break is a space, a
     /// date field reads the text it last showed, a slide-number field is
     /// not read, and a level past the format's deepest is held to it.

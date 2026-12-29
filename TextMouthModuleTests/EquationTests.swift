@@ -5,6 +5,17 @@ import XCTest
 /// element mapping and MathML 3 chapter 3. Check the text and the rewritten
 /// MathML independently so an accidental flattening cannot pass unnoticed.
 final class EquationTests: XCTestCase {
+    /// A string from a document can neither introduce a new element nor
+    /// make a generated equation of another document's marked words.
+    func testOnlyThisDocumentsGeneratedFormulaBecomesMarkup() throws {
+        let formula = try read("<mi>z</mi>")
+        var own = OfficeEquations()
+        let marked = own.mark(formula)
+        XCTAssertEqual(own.html("<i>" + marked), "&lt;i&gt;" + formula.mathML)
+        XCTAssertFalse(own.html("\u{1F}<script/>\u{1F}").contains("<script"))
+        XCTAssertFalse(OfficeEquations().html(marked).contains("<math"))
+    }
+
     /// Word's inline and display forms use the same oMath. The number is
     /// ordinary Word text beside the display, outside the mathematical runs.
     func testWordKeepsBothFormsAndEquationNumber() throws {
