@@ -484,7 +484,7 @@ package enum AudioBookParser {
             guard availableFiles.contains(clip.file),
                   clip.startTime.isFinite, clip.startTime >= 0,
                   clip.endTime.isFinite, clip.endTime >= 0,
-                  clip.endTime == 0 || clip.endTime > clip.startTime else {
+                  clip.empty == true ? clip.endTime == clip.startTime : (clip.endTime == 0 || clip.endTime > clip.startTime) else {
                 throw AudioParseError.invalidSegment
             }
         }
@@ -508,16 +508,15 @@ package enum AudioBookParser {
             // A section starts in its first clip's file.
             let filePath = audioDir.appendingPathComponent(segment.file).path
 
-            // A section lasts as long as its clips together, and each clip
-            // a positive time: it starts before its file ends, and any end
-            // other than 0 ("play to the end of the file") lies after its
-            // start and within the file.
+            // A section lasts as long as its remaining clips together.
+            // Empty clips still carry the heading and passage addresses.
             let duration = segment.clips.reduce(0) { total, clip in
+                if clip.empty == true { return total }
                 let end = clip.endTime == 0 ? fileDurations[clip.file, default: 0] : clip.endTime
                 return total + (end - clip.startTime)
             }
 
-            let placeholderLength = placeholderLength(for: max(1, duration))
+            let placeholderLength = duration == 0 ? 1 : placeholderLength(for: max(1, duration))
             let placeholderText = String(repeating: " ", count: max(1, placeholderLength))
             let pages = segment.pageBreaks(characterCount: placeholderLength, duration: duration, limit: remainingPages)
             remainingPages -= pages.count
@@ -633,6 +632,8 @@ package enum AudioBookParser {
                 // Every file a clip names was measured before any section
                 // is bounded, so the default never applies.
                 let fileDuration = fileDurations[clip.file, default: 0]
+                // A cut up to the end can leave a join exactly there.
+                if clip.empty == true, clip.startTime <= fileDuration { return clip }
                 guard clip.startTime < fileDuration else {
                     throw AudioParseError.sectionStartsPastEnd(
                         section: name, file: clip.file, start: clip.startTime, fileDuration: fileDuration

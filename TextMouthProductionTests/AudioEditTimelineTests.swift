@@ -10,6 +10,37 @@ import XCTest
 /// audio is read or written.
 final class AudioEditTimelineTests: XCTestCase {
 
+    /// An empty first clip must not become "play the whole file" on
+    /// either route back into the reader, even at the very start.
+    func testAnEmptySectionKeepsItsHeadingAndPlaysNothing() throws {
+        let folder = URL(fileURLWithPath: "/book/audio", isDirectory: true)
+        let empty = AudioClip(file: "a.wav", startTime: 0, endTime: 0, empty: true)
+        let tail = AudioClip(file: "b.wav", startTime: 1, endTime: 3)
+        let sections = try [
+            XCTUnwrap(AudioSegment(title: "Part", clips: [empty])),
+            XCTUnwrap(AudioSegment(title: "Chapter", clips: [empty, tail]))
+        ]
+        let encoded = try JSONEncoder().encode(sections)
+        let decoded = try JSONDecoder().decode([AudioSegment].self, from: encoded)
+        XCTAssertEqual(decoded, sections)
+        let index = BookContentIndex.build(
+            fromChapters: sections.map { Chapter(title: $0.title, text: " ") },
+            format: .audio, audioSegments: decoded
+        )
+        XCTAssertNil(index.validationFailure(for: .audio, audioBaseURL: nil))
+        XCTAssertEqual(index.totalAudioDuration, 2)
+        let restored = try XCTUnwrap(index.restoredAudioSegments())
+        XCTAssertEqual(restored, sections)
+        let first = try XCTUnwrap(restored.first)
+        let last = try XCTUnwrap(restored.last)
+        XCTAssertNil(AudioClipChain(segment: first, folder: folder).playable)
+        let chain = try XCTUnwrap(AudioClipChain(segment: last, folder: folder).playable)
+        XCTAssertEqual(chain.clips.map(\.url.lastPathComponent), ["b.wav"])
+        XCTAssertEqual(chain.startTimes, [0])
+        let open = AudioSegment(title: "Whole", file: "a.wav", startTime: 0, endTime: 0)
+        XCTAssertNotNil(AudioClipChain(segment: open, folder: folder).playable)
+    }
+
     // MARK: - Stretches of Sound
 
     /// A cut closes up the audio: what followed it plays right after what

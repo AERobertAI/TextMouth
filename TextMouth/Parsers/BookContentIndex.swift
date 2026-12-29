@@ -217,8 +217,9 @@ package struct BookContentIndex: Codable, Hashable {
             var audio: BookContentAudioChapterIndex? = {
                 guard isAudio else { return nil }
                 let segment = audioSegments.flatMap { chapterIndex < $0.count ? $0[chapterIndex] : nil }
-                // A section of several clips records every clip.
-                if let segment, segment.clips.count > 1 {
+                // Preserve empty clips, even alone. Their chapter's
+                // placeholder is a place to land, never inferred audio.
+                if let segment, segment.clips.count > 1 || segment.clips.first?.empty == true {
                     return BookContentAudioChapterIndex(severalClipsOf: segment)
                 }
                 let path = audioFilePaths.flatMap { chapterIndex < $0.count ? $0[chapterIndex] : nil }
@@ -366,7 +367,7 @@ package struct BookContentIndex: Codable, Hashable {
             }
             let restoredClips = clips.compactMap { clip in
                 clip.audioFilePath.map {
-                    AudioClip(file: $0, startTime: clip.startTime, endTime: clip.startTime + clip.duration)
+                    AudioClip(file: $0, startTime: clip.startTime, endTime: clip.startTime + clip.duration, empty: clip.empty)
                 }
             }
             // A clip without its file loses the whole chapter, not just
@@ -753,7 +754,10 @@ extension BookContentIndex {
                 ?? Self.timeFailure(clip.duration, field: "\(clipField).duration") {
                 return failure
             }
-            if clip.duration == 0 {
+            if clip.empty == true && clip.duration != 0 {
+                return "\(clipField).empty conflicts with its duration" // l10n: no (index damage log)
+            }
+            if clip.duration == 0 && clip.empty != true {
                 return "\(clipField).duration is 0.0, but every clip a chapter plays lasts some time" // l10n: no (damage reason: the debug log records it, and it stays English, question 3)
             }
             if let failure = files?.failure(for: clip.audioFilePath, field: "\(clipField).relativeFilePath") {
@@ -980,7 +984,8 @@ extension BookContentAudioChapterIndex {
             BookContentAudioClipIndex(
                 relativeFilePath: clip.file,
                 startTime: clip.startTime,
-                duration: max(0, clip.endTime - clip.startTime)
+                duration: max(0, clip.endTime - clip.startTime),
+                empty: clip.empty
             )
         }
         self.init(
@@ -1000,6 +1005,8 @@ package struct BookContentAudioClipIndex: Codable, Hashable {
     package var startTime: TimeInterval
     /// How long the clip plays, in seconds.
     package var duration: TimeInterval
+    /// True only for the silent join left by cutting all of a clip.
+    package var empty: Bool? = nil
 
     /// The clip's file, or nil when it names none. An empty path names no
     /// file either, as for a chapter's own path.

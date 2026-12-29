@@ -12,6 +12,9 @@ package struct AudioClip: Codable, Hashable, Sendable {
     /// Where the clip ends in its file, in seconds; 0 plays to the end of
     /// the file.
     package var endTime: Double
+    /// The editor cut the entire clip. Equal times alone cannot say
+    /// this since zero at the start of a file means play the whole file.
+    package var empty: Bool? = nil
 }
 
 /// A section of a segmented audiobook, such as a DAISY book's heading: its
@@ -94,7 +97,7 @@ package struct AudioSegment: Hashable, Sendable {
     }
 
     /// A section that plays `clips` in order, or nil when there are none:
-    /// a section always plays something. `level` (brought within
+    /// even an emptied section keeps its clips. `level` (brought within
     /// `headingLevels`) and `nameClip` are the heading's level and the
     /// clip that speaks its name, and `headingsBefore` the headings that
     /// begin with it, where the book gives them.
@@ -146,9 +149,10 @@ package struct AudioSegment: Hashable, Sendable {
         for page in pages {
             guard clips.indices.contains(page.clipIndex), PageBreak.isAudioPageLabel(page.label) else { continue }
             let clip = clips[page.clipIndex]
-            guard page.startTime >= clip.startTime, clip.endTime == 0 || page.startTime < clip.endTime else { continue }
+            let collapsed = clip.empty == true && page.startTime == clip.startTime
+            guard page.startTime >= clip.startTime, collapsed || clip.endTime == 0 || page.startTime < clip.endTime else { continue }
             let time = starts[page.clipIndex] + (page.startTime - clip.startTime)
-            guard time >= 0, time < duration, time < AudioBookParser.time(forCharacterOffset: BookContentIndex.maximumCharacterCount)
+            guard time >= 0, collapsed || time < duration, time < AudioBookParser.time(forCharacterOffset: BookContentIndex.maximumCharacterCount)
             else { continue }
             // Compensate for floating-point subtraction at an exact tenth.
             // A final partial tenth belongs to the last reachable position.
@@ -226,8 +230,8 @@ extension AudioSegment: Codable {
 
     /// Write a section for manifest.json: its first clip as `file`,
     /// `startTime`, and `endTime`, where every manifest has kept a
-    /// section's clip, and, only for a section of several clips, every clip
-    /// under `clips`. A one-clip section is therefore written exactly as it
+    /// section's clip, and, for several clips or a cut-away clip, every clip
+    /// under `clips`. A playable one-clip section is written exactly as it
     /// always was, and a reader that knows one clip per section still finds
     /// the first clip of every section. Likewise `level` is written only
     /// for a section deeper than level 1, and `nameClip`, `headingsBefore`,
@@ -239,7 +243,7 @@ extension AudioSegment: Codable {
         try container.encode(file, forKey: .file)
         try container.encode(startTime, forKey: .startTime)
         try container.encode(endTime, forKey: .endTime)
-        if clips.count > 1 {
+        if clips.count > 1 || clips.first?.empty == true {
             try container.encode(clips, forKey: .clips)
         }
         try container.encodeHeadingLevel(level, forKey: .level)

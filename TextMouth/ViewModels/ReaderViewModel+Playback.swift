@@ -2561,7 +2561,19 @@ extension ReaderViewModel {
         if let narrationFade { audioPlaybackService.setVolume(narrationFade.volume) }
         let audioURL: URL
         switch chapterAudioSource(forChapterAt: currentChapterIndex) {
-        case .clips(let chain):
+        case .clips(let section):
+            // An empty section still has a heading and may have words
+            // to speak. Finish asynchronously so a run of empty sections
+            // cannot recurse, and a stop can invalidate this play.
+            guard let chain = section.playable else {
+                let play = cursorChapterPlay
+                Task { @MainActor [weak self] in
+                    guard let self, self.isCurrentlyPlaying, !self.isCurrentlyPaused,
+                          self.currentChapterIndex == play.chapterIndex else { return }
+                    self.audioDidFinish(play)
+                }
+                return true
+            }
             // A segmented chapter plays its clips, in one file or several,
             // as one chain timed from the chapter's start, so the cursor's
             // offset is the time to play from, whichever clip holds it.
