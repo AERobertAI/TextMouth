@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 final class LegacyLibraryModelTests: XCTestCase {
     private func book(_ title: String, hash: String, folder: String = "") -> Book {
@@ -12,6 +13,40 @@ final class LegacyLibraryModelTests: XCTestCase {
         XCTAssertEqual(BookFolder(name: "Hard", parentPath: "Fiction/SciFi").depth, 3)
         XCTAssertEqual(BookFolder(name: "Space", parentPath: "Fiction/SciFi/Hard").depth, 4)
         XCTAssertEqual(BookFolder.maxDepth, 4)
+    }
+
+    /// A record may need a different fallback for a damaged field and must
+    /// keep its original for sync. Missing, null and repaired values stay distinct.
+    func testOnlyUnreadableFieldsKeepTheirOriginalForSync() throws {
+        struct Row: Decodable {
+            enum Key: String, CodingKey { case missing, empty, bad, title, offset, count }
+            let missing, empty, bad, offset: Int
+            let title: String?
+            let count: Int?
+            let kept: [Key: JSONValue]
+
+            /// Exercise both forms of repair with the same container and keep callback.
+            init(from decoder: Decoder) throws {
+                var saved: [Key: JSONValue] = [:]
+                let fields = LenientFields(try decoder.container(keyedBy: Key.self), source: "row") { saved[$0] = $1 }
+                missing = fields.value(.missing, default: 1, ifUnreadable: 2)
+                empty = fields.value(.empty, default: 3, ifUnreadable: 4)
+                bad = fields.value(.bad, default: 5, ifUnreadable: 6)
+                title = fields.optionalValue(.title) { $0 }
+                offset = fields.position(.offset)
+                count = fields.count(.count)
+                kept = saved
+            }
+        }
+        let json = #"{"empty":null,"bad":"many","title":42,"offset":-1,"count":7}"#
+        let row = try JSONDecoder().decode(Row.self, from: Data(json.utf8))
+        XCTAssertEqual(row.missing, 1)
+        XCTAssertEqual(row.empty, 3)
+        XCTAssertEqual(row.bad, 6)
+        XCTAssertNil(row.title)
+        XCTAssertEqual(row.offset, 0)
+        XCTAssertEqual(row.count, 7)
+        XCTAssertEqual(row.kept, [.bad: .string("many"), .title: .integer(42)])
     }
 
     /// A saved bookmark at a place no bookmark can have (a negative chapter

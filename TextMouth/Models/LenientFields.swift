@@ -8,6 +8,10 @@ import TextMouthBase
 /// type, a number too large to represent, or a value its rule rejects is
 /// replaced and logged once, instead of failing the whole object: one bad
 /// field must never discard the fields around it.
+///
+/// Keep the reading and repair routines generic, as StableSort does for
+/// ordering. Every record has a different key type and each field can have
+/// a different validator, but they all follow the same recovery rules.
 struct LenientFields<Key: CodingKey> {
     /// The object being decoded.
     private let container: KeyedDecodingContainer<Key>
@@ -35,6 +39,8 @@ struct LenientFields<Key: CodingKey> {
     ///     file never asked for.
     ///   - supported: Describes the accepted values in log lines.
     ///   - validate: Maps a decoded value to a supported one.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     func value<T: Decodable & Equatable>(
         _ key: Key,
         default fallback: T,
@@ -57,6 +63,8 @@ struct LenientFields<Key: CodingKey> {
 
     /// Decodes an optional `key`. `validate` returns nil to drop a value the
     /// field can never hold; a missing, null, or unreadable field is nil too.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     func optionalValue<T: Decodable & Equatable>(
         _ key: Key,
         validate: (T) -> T?
@@ -190,6 +198,8 @@ extension LenientFields {
     /// value; a usable value is kept as TextMouth writes it. A missing or
     /// null field holds no entries, and so does one that is not an object,
     /// which is logged.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     func entries<Case, FileValue: Decodable & Equatable, Value>(
         _ key: Key,
         rule: KeyedSettingRule<Case, FileValue, Value>
@@ -319,6 +329,8 @@ extension KeyedEncodingContainer {
 /// value that was on disk.
 enum StoredValueRepair {
     /// Returns `validate(value)`, logging one line when validation changed it.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     static func validated<T: Equatable>(
         _ value: T,
         source: String,
