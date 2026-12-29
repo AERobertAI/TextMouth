@@ -35,4 +35,38 @@ final class PDFReadingOrderTests: XCTestCase {
             "A brass instrument can be re-covered in short- and long-term storage. We recovered it and re-covered the case."
         )
     }
+
+    /// Only the font size changes in the middle of "printer". Genuine spaces
+    /// before and after the bold word are separate parts of the same string.
+    func testATypeChangeDoesNotSplitAWordOrJoinItsNeighbours() throws {
+        var pdf = RawPDF()
+        let roman = pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+        let bold = pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>")
+        pdf.addPage(
+            "BT /F 12 Tf 80 710 Td (The prin) Tj /F 11.8 Tf (ter ) Tj /B 12 Tf (needs) Tj /F 12 Tf ( ink.) Tj ET",
+            entries: "/Resources << /Font << /F \(roman) 0 R /B \(bold) 0 R >> >>"
+        )
+        let url = try PDFFixtures.write(pdf, for: self)
+        let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+        XCTAssertEqual(text, "The printer **needs** ink.")
+    }
+
+    /// Keep separate labels and superscripts when PDFKit gives their letters
+    /// as adjacent runs. An actual space can also be a run of its own.
+    func testSeparateLabelsAndSmallSymbolsStaySeparate() throws {
+        var pdf = RawPDF()
+        let font = pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+        let code = pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>")
+        pdf.addPage(
+            """
+            BT /F 12 Tf 80 710 Td (Basic) Tj /F 11.8 Tf (Seating) Tj /F 12 Tf ( ) Tj
+            /F 11.8 Tf (Row) Tj /F 8 Tf (B) Tj /F 12 Tf (left) Tj
+            /C 12 Tf ( id) Tj /F 12 Tf (is required. 1/k) Tj 0.5 g (log) Tj ET
+            """,
+            entries: "/Resources << /Font << /F \(font) 0 R /C \(code) 0 R >> >>"
+        )
+        let url = try PDFFixtures.write(pdf, for: self)
+        let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+        XCTAssertEqual(text, "Basic Seating Row B left id is required. 1/k log")
+    }
 }

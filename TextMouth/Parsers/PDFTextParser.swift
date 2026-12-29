@@ -370,7 +370,7 @@ package enum PDFTextParser {
             // should it not, the text is still kept, as body text.
             return unformattedLines(in: text)
         }
-        return detectsHeadings ? formattedLines(in: attributed) : plainLines(in: attributed)
+        return formattedLines(in: attributed, detectsHeadings: detectsHeadings)
     }
 
     /// The part of `page` that is shown: its crop box within its media box.
@@ -508,71 +508,9 @@ package enum PDFTextParser {
         }
     }
 
-    // MARK: - Plain Text Extraction (for PDFs with outline)
+    // MARK: - Embedded Text and its Formatting
 
-    /// The lines of a PDF page's text (`attrString`) with bold/italic inline
-    /// formatting but no heading detection. Used when the PDF has an outline
-    /// that provides reliable chapter structure, avoiding false heading
-    /// positives from font size variations. `joinLinesIntoParagraphs` turns
-    /// the lines into the page's Markdown.
-    private static func plainLines(in attrString: NSAttributedString) -> [TextLine] {
-        var lines: [TextLine] = []
-        var currentLineText = ""
-        let bodyFontSize = detectBodyFontSize(in: attrString)
-        let fullRange = NSRange(location: 0, length: attrString.length)
-
-        attrString.enumerateAttributes(in: fullRange, options: []) { attrs, range, _ in
-            let text = attrString.attributedSubstring(from: range).string
-            guard !text.trimmingCharacters(in: .whitespaces).isEmpty || text.contains("\n") else {
-                return
-            }
-
-            let font = attrs[.font] as? PlatformFont
-            let fontSize = font?.pointSize ?? bodyFontSize
-            let isBold = font?.fontDescriptor.symbolicTraits.contains(.bold) ?? false
-            let isItalic = font?.fontDescriptor.symbolicTraits.contains(.italic) ?? false
-
-            let segments = text.components(separatedBy: "\n")
-            for (segIndex, segment) in segments.enumerated() {
-                if segIndex > 0 {
-                    let trimmed = currentLineText.trimmingCharacters(in: .whitespaces)
-                    if !trimmed.isEmpty {
-                        lines.append(TextLine(text: trimmed, isHeading: false,
-                                              headingLevel: 0, fontSize: fontSize))
-                    }
-                    currentLineText = ""
-                }
-
-                let trimmed = segment.trimmingCharacters(in: .whitespaces)
-                guard !trimmed.isEmpty else { continue }
-
-                var formatted = trimmed
-                if isBold && isItalic {
-                    formatted = "***\(formatted)***"
-                } else if isBold {
-                    formatted = "**\(formatted)**"
-                } else if isItalic {
-                    formatted = "*\(formatted)*"
-                }
-
-                if !currentLineText.isEmpty { currentLineText += " " }
-                currentLineText += formatted
-            }
-        }
-
-        let finalTrimmed = currentLineText.trimmingCharacters(in: .whitespaces)
-        if !finalTrimmed.isEmpty {
-            lines.append(TextLine(text: finalTrimmed, isHeading: false,
-                                  headingLevel: 0,
-                                  fontSize: detectBodyFontSize(in: attrString)))
-        }
-
-        return lines
-    }
-
-    // MARK: - Text Page Extraction (with heading detection)
-
-    /// A single line of text extracted from the PDF with its formatting metadata
+    /// A printed line, with the type size used when joining it to its neighbours.
     package struct TextLine {
         package var text: String
         package var isHeading: Bool
@@ -580,108 +518,104 @@ package enum PDFTextParser {
         package var fontSize: CGFloat
     }
 
-    /// The lines of a text-based PDF page's text (`attrString`), using font
-    /// attribute analysis to detect headings, bold, and italic formatting.
-    /// `joinLinesIntoParagraphs` turns the lines into the page's Markdown,
-    /// joining consecutive body-text lines into paragraphs (PDFs have hard
-    /// line breaks at each visual line, which we need to unwrap).
-    private static func formattedLines(in attrString: NSAttributedString) -> [TextLine] {
-        // First pass: determine the body font size (most common size)
-        let bodyFontSize = detectBodyFontSize(in: attrString)
-
-        // Second pass: build an array of text lines with formatting metadata
+    /// A change of typeface can fall inside a word. PDFKit already reports the
+    /// spaces between words, sometimes as a run of their own. Take spaces from
+    /// that string and use the attributes only for emphasis and heading level.
+    private static func formattedLines(in attributed: NSAttributedString, detectsHeadings: Bool) -> [TextLine] {
+        let body = detectBodyFontSize(in: attributed)
+        let text = attributed.string as NSString
+        let empty = TextLine(text: "", isHeading: false, headingLevel: 0, fontSize: body)
         var lines: [TextLine] = []
-        var currentLineText = ""
-        var currentLineIsHeading = false
-        var currentHeadingLevel = 0
-        var currentFontSize: CGFloat = bodyFontSize
+        var line = empty
+        var emphasis = ""
+        var space = false
+        var lastGlyph: Character?
+        var lastFont: PlatformFont?
+        var previousRunHasSpace = false
 
-        let fullRange = NSRange(location: 0, length: attrString.length)
-
-        attrString.enumerateAttributes(in: fullRange, options: []) { attrs, range, _ in
-            let text = attrString.attributedSubstring(from: range).string
-            guard !text.trimmingCharacters(in: .whitespaces).isEmpty || text.contains("\n") else {
-                return
+        /// End the line even when the newline has a run of its own. Outlined
+        /// pages have always used the size at the break to decide paragraphs.
+        func finishLine(at size: CGFloat) {
+            if !line.text.isEmpty {
+                line.text += emphasis
+                if !detectsHeadings { line.fontSize = size }
+                // A slightly larger typeface for a long line is usually body text.
+                if line.isHeading && line.text.count > 80 {
+                    line.isHeading = false
+                    line.headingLevel = 0
+                }
+                lines.append(line)
             }
+            line = empty
+            emphasis = ""
+            space = false
+            lastGlyph = nil
+            lastFont = nil
+        }
 
-            let font = attrs[.font] as? PlatformFont
-            let fontSize = font?.pointSize ?? bodyFontSize
-            let isBold = font?.fontDescriptor.symbolicTraits.contains(.bold) ?? false
-            let isItalic = font?.fontDescriptor.symbolicTraits.contains(.italic) ?? false
-
-            let isHeading = fontSize > bodyFontSize * 1.15 && bodyFontSize > 0
-            let headingLevel = headingLevelFromFontSize(fontSize, bodySize: bodyFontSize)
-
-            let segments = text.components(separatedBy: "\n")
-            for (segIndex, segment) in segments.enumerated() {
-                if segIndex > 0 {
-                    // Newline boundary — flush current line
-                    let trimmed = currentLineText.trimmingCharacters(in: .whitespaces)
-                    if !trimmed.isEmpty {
-                        lines.append(TextLine(
-                            text: trimmed,
-                            isHeading: currentLineIsHeading,
-                            headingLevel: currentHeadingLevel,
-                            fontSize: currentFontSize
-                        ))
+        let range = NSRange(location: 0, length: attributed.length)
+        attributed.enumerateAttributes(in: range, options: []) { attributes, range, _ in
+            let font = attributes[.font] as? PlatformFont
+            let size = font?.pointSize ?? body
+            let large = detectsHeadings && body > 0 && size > body * 1.15
+            // Headings have their own emphasis.
+            let traits = font?.fontDescriptor.symbolicTraits
+            let bold = !large && traits?.contains(.bold) == true
+            let italic = !large && traits?.contains(.italic) == true
+            let mark = (bold ? "**" : "") + (italic ? "*" : "")
+            for (index, part) in text.substring(with: range).components(separatedBy: "\n").enumerated() {
+                if index > 0 { finishLine(at: size) }
+                guard !part.isEmpty else { continue }
+                let words = part.trimmingCharacters(in: .whitespaces)
+                guard !words.isEmpty else {
+                    space = true
+                    continue
+                }
+                // Labels can abut even without a printed space. A new capital
+                // or a change of family (e.g. code followed by its meaning)
+                // is a reason to keep the boundary. Small capitals follow a
+                // full-size initial. A lone smaller symbol can be a subscript.
+                let together = lastGlyph.map { previous in
+                    guard previous.isLetter, let first = words.first, first.isLetter,
+                          !previous.isLowercase || !first.isUppercase,
+                          lastFont?.familyName == font?.familyName else { return false }
+                    let before = line.text.dropLast().last
+                    if size == line.fontSize {
+                        // A lone lower-case letter can be a variable, as in
+                        // "1/k log". In "in-class" the hyphen belongs to it.
+                        return !previous.isLowercase || before?.isLetter == true || before == "-"
                     }
-                    currentLineText = ""
-                    currentLineIsHeading = false
-                    currentHeadingLevel = 0
-                    currentFontSize = bodyFontSize
-                }
-
-                let trimmed = segment.trimmingCharacters(in: .whitespaces)
-                guard !trimmed.isEmpty else { continue }
-
-                // Apply inline formatting — but skip bold/italic on headings
-                // since the # prefix already conveys emphasis
-                var formatted = trimmed
-                if !isHeading {
-                    if isBold && isItalic {
-                        formatted = "***\(formatted)***"
-                    } else if isBold {
-                        formatted = "**\(formatted)**"
-                    } else if isItalic {
-                        formatted = "*\(formatted)*"
+                    if abs(size - line.fontSize) <= 1 {
+                        // A formula can be set in its own font, fractionally
+                        // different from the prose. Require a break within a
+                        // word between two runs that both include spacing.
+                        return previous.isLowercase && before?.isLetter == true
+                            && previousRunHasSpace && part.contains(" ")
                     }
+                    return previous.isUppercase && before?.isLetter != true
+                        && size < line.fontSize && size >= line.fontSize * 0.7
+                        && words.dropFirst().first?.isLetter == true
+                } ?? false
+                let separated = !line.text.isEmpty && (space || part.first?.isWhitespace == true || !together)
+                lastGlyph = words.last
+                lastFont = font
+                previousRunHasSpace = part.contains(" ")
+                if separated || emphasis != mark {
+                    line.text += emphasis
+                    if separated { line.text += " " }
+                    line.text += mark
+                    emphasis = mark
                 }
-
-                if isHeading {
-                    currentLineIsHeading = true
-                    currentHeadingLevel = max(currentHeadingLevel, headingLevel)
+                line.text += words
+                space = part.last?.isWhitespace == true
+                line.fontSize = size
+                if large {
+                    line.isHeading = true
+                    line.headingLevel = max(line.headingLevel, headingLevelFromFontSize(size, bodySize: body))
                 }
-                currentFontSize = fontSize
-
-                if !currentLineText.isEmpty { currentLineText += " " }
-                currentLineText += formatted
             }
         }
-
-        // Flush final line
-        let finalTrimmed = currentLineText.trimmingCharacters(in: .whitespaces)
-        if !finalTrimmed.isEmpty {
-            lines.append(TextLine(
-                text: finalTrimmed,
-                isHeading: currentLineIsHeading,
-                headingLevel: currentHeadingLevel,
-                fontSize: currentFontSize
-            ))
-        }
-
-        // Third pass: demote "headings" that are too long to be real headings.
-        // Real chapter/section headings are typically short — a line with 80+
-        // characters in a slightly larger font is more likely body text than a
-        // heading (common in LaTeX PDFs where first paragraphs use a different size).
-        for idx in lines.indices where lines[idx].isHeading {
-            if lines[idx].text.count > 80 {
-                lines[idx].isHeading = false
-                lines[idx].headingLevel = 0
-            }
-        }
-
-        // The fourth pass, joining consecutive body-text lines into
-        // paragraphs, is `joinLinesIntoParagraphs`.
+        finishLine(at: body)
         return lines
     }
 
