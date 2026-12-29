@@ -690,10 +690,10 @@ final class AudioEditSetAsideTests: XCTestCase {
         XCTAssertEqual(StoreFetch.pointer(in: fixture.package)?.deleted?.keys.sorted(), rows.map(\.path).sorted())
     }
 
-    /// Another device can have edits that it never sent, and that still use a sound that was put aside and deleted here. It keeps
-    /// the sound at its own place, and sends it back with them (FU108).
-    func testAnotherDevicesUnsentEditsKeepASoundThatIsDeletedHere() async throws {
-        let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self), mac = fixture.package
+    /// Two real packages and a private, in-process sync folder. Changes
+    /// on either device can be uploaded as the next version.
+    private func secondDevice(for fixture: AudioEditorTestBook) async throws -> (URL, StoreFetch, (URL) throws -> String) {
+        let mac = fixture.package
         let bookID = fixture.book.id, file = fixture.book.fileInPackage, storeID = UUID()
         let sandbox = try makeSandboxDirectory("Set Aside Elsewhere"), phone = sandbox.appendingPathComponent("Phone.tmb", isDirectory: true)
         let drive = SyncTestDrive(root: sandbox.appendingPathComponent("cloud", isDirectory: true))
@@ -711,11 +711,18 @@ final class AudioEditSetAsideTests: XCTestCase {
             try Data("{}".utf8).write(to: package.appendingPathComponent(TextMouthPaths.bookInfoFileName))
         }
 
-        // The edit and its sound reach the phone, where another edit follows that isn't sent.
-        let sound = Data("one spoken correction".utf8), take = try fixture.recordTake("one spoken correction")
         let pointer = StorePointer(formatVersion: 1, storeID: storeID, bookID: bookID, manifest: try send(mac), files: [])
         try StoreFetch.write(pointer, in: phone)
         try await fetch.fetch(package: phone)
+        return (phone, fetch, send)
+    }
+
+    /// Another device can have edits that it never sent, and that still use a sound that was put aside and deleted here. It keeps
+    /// the sound at its own place, and sends it back with them (FU108).
+    func testAnotherDevicesUnsentEditsKeepASoundThatIsDeletedHere() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self), mac = fixture.package, file = fixture.book.fileInPackage
+        let sound = Data("one spoken correction".utf8), take = try fixture.recordTake("one spoken correction")
+        let (phone, fetch, send) = try await secondDevice(for: fixture)
         try AudioEditHistoryStore.update(package: phone, bookFile: file) { history in
             var list = try XCTUnwrap(history.list(for: file))
             list.record(.trimEnd(at: 3), at: Date())
@@ -741,6 +748,86 @@ final class AudioEditSetAsideTests: XCTestCase {
             return XCTFail("The phone's edits didn't come")
         }
         XCTAssertEqual(history.list(for: file)?.entries.count, 2)
+    }
+
+    /// Check the actual files independently of the rows and the code
+    /// that decides whether deletion is offered. Include every redo.
+    private func checkSounds(in package: URL, recorded: [String: Data], step: String) throws {
+        let history = AudioEditPackage.historyURL(in: package)
+        let saved = try AudioEditPackage.historyCopies(inPackage: package)
+        for file in [history] + saved.map(\.file) {
+            let edits = try XCTUnwrap(AudioEditHistoryStore.history(in: Data(contentsOf: file)), step)
+            for list in edits.files {
+                if let original = list.original {
+                    XCTAssertTrue(FileManager.default.fileExists(atPath: package.appendingPathComponent(original.file).path), step)
+                }
+                for entry in list.entries.dropFirst(list.baseCursor) {
+                    guard let take = entry.edit.take?.file else { continue }
+                    let bytes = try XCTUnwrap(recorded[take], step)
+                    let live = package.appendingPathComponent(take)
+                    let kept = package.appendingPathComponent(AudioEditPackage.setAsideCopy(ofTake: take))
+                    let source = file != history && FileManager.default.fileExists(atPath: kept.path) ? kept : live
+                    XCTAssertEqual(try Data(contentsOf: source), bytes, step)
+                }
+            }
+        }
+    }
+
+    /// Mix actual saves, history changes and two-way sync. The seed
+    /// fixes command order. Reopening every time catches state that
+    /// only worked while an in-memory list or a cached asset survived.
+    func testSeededOrdersKeepEveryReachableRecordingOnBothDevices() async throws {
+        try TestMachine.skipUnlessGitHubRunner("Repeated edits and renders of a silent test book")
+        enum Action: CaseIterable { case record, edit, undo, redo, save, startOver, putBack, deleteList, deleteSound, sync }
+        var random = SeededGenerator(state: 127)
+        let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self), mac = fixture.package, file = fixture.book.fileInPackage
+        try AudioEditHistoryStore.update(package: mac, bookFile: file) { $0.policyOverride = .keep }
+        try await insertSound(lasting: 0.1, at: 0, in: fixture)
+        let first = try XCTUnwrap(AudioEditPackage.allTakes(inPackage: mac).first)
+        var recorded = [first: try Data(contentsOf: mac.appendingPathComponent(first))]
+        let (phone, fetch, send) = try await secondDevice(for: fixture)
+        for round in 1...6 {
+            for action in Action.allCases.shuffled(using: &random) {
+                let step = "Seed 127, round \(round), \(action)"
+                switch action {
+                case .record:
+                    try await insertSound(lasting: 0.1 + Double(round) / 100, at: 0, in: fixture)
+                    let added = try AudioEditPackage.allTakes(inPackage: mac).filter { recorded[$0] == nil }
+                    XCTAssertEqual(added.count, 1, step)
+                    let take = try XCTUnwrap(added.first, step)
+                    recorded[take] = try Data(contentsOf: mac.appendingPathComponent(take))
+                case .edit, .undo, .redo, .save:
+                    let editor = try await AudioEditSession.open(bookID: fixture.book.id, in: fixture.library)
+                    defer { editor.close() }
+                    if action == .edit { try await editor.perform(.insertSilence(at: 0, duration: 0.1)) }
+                    if action == .undo { try await editor.undo() }
+                    if action == .redo { try await editor.redo() }
+                    if action == .save, editor.hasUnsavedEdits { _ = try await editor.save() }
+                case .startOver:
+                    let history = try Data(contentsOf: AudioEditPackage.historyURL(in: mac))
+                    if AudioEditHistoryStore.history(in: history)?.list(for: file)?.hasEdits == true { try fixture.startOver() }
+                case .putBack, .deleteList, .deleteSound:
+                    let list = await OpenList(of: fixture)
+                    let candidates = action == .deleteSound ? list.sounds : list.edits
+                    if let row = candidates.randomElement(using: &random) {
+                        let said = await list.answer(row, isDeleting: action != .putBack)
+                        if row.audio?.hold != nil { XCTAssertNil(said, step) }
+                    }
+                case .sync:
+                    // A second editor adds a small edit and sends it back.
+                    _ = try await fetch.update(package: phone, to: send(mac), takesDerivedText: true, source: file)
+                    let checksum = try XCTUnwrap(AudioEditPackage.checksum(of: file, in: phone), step)
+                    try AudioEditHistoryStore.update(package: phone, bookFile: file) { history in
+                        var list = history.listOrNew(for: file)
+                        list.record(.insertSilence(at: 0, duration: 0.1), at: Date(), madeOn: checksum)
+                        history.setList(list)
+                    }
+                    _ = try await fetch.update(package: mac, to: send(phone), takesDerivedText: true, source: file)
+                }
+                try checkSounds(in: mac, recorded: recorded, step: step)
+                try checkSounds(in: phone, recorded: recorded, step: step)
+            }
+        }
     }
 
     /// The question was answered while the book was free. Another
