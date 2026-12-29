@@ -246,8 +246,6 @@ enum AudioEditPlaces {
                     // section. A cut leaves the note at its own join.
                     for (steps, reverse) in [(undo, true), (make, false)] {
                         for step in steps {
-                            let span = reverse ? step.new : step.old
-                            if step.old.start != step.new.start, span.plays(sample) { carried = true }
                             let point = (destination.chapter, destination.use.ordinal, sample)
                             if let restored = trace.cross(step, reverse: reverse, sample: point) {
                                 sample = restored.time
@@ -256,6 +254,8 @@ enum AudioEditPlaces {
                                     destination = (restored.chapter, prior)
                                 }
                             } else {
+                                let span = reverse ? step.new : step.old
+                                if step.old.start != step.new.start, span.plays(sample) { carried = true }
                                 sample = step.map(sample, .sound, undo: reverse)
                             }
                         }
