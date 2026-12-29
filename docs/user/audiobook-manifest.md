@@ -108,17 +108,22 @@ An entry is one of:
 <!-- id: manifest-pause-between-tracks; keys: gap between tracks, silence, quarter second, 60000, Where Am I?; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/ChapterPauses.swift, TextMouth/Services/FileImportService.swift -->
 The silence between one track's end and the next track's start, in milliseconds, while the book plays on.
 - The default is 250, a quarter of a second, for every book whose ZIP has a manifest, whether it uses tracks or the older order and chapters, and for books imported earlier with a manifest too.
-  A ZIP without a manifest plays straight from one track into the next, since many audiobooks split a sentence across two tracks.
+  A ZIP without a manifest adds no pause of its own, since many audiobooks split a sentence across two tracks.
   A [playlist](adding-audio.md#m3u-m3u8-pls-and-xspf-playlists) imported from version 0.6.14 on gets 0.
   An earlier import keeps the pause it had.
 - Any number from 0 (no pause) to 60000 (one minute).
+- TextMouth compares the pause for this track with [Pause between headings](book-information.md#pause-between-headings) and waits once, for the longer time.
+  With a track pause of 250 milliseconds and a setting of 1 second, TextMouth waits a second before starting the next track.
 - A pause lasts the same real time at every playback speed.
-- There is no pause after the last track, and none when you jump: a pause comes only as one track plays on into the next.
-  A jump made during a pause plays the place you chose once the pause is over.
-- While a pause passes, the book is still playing: Pause pauses it at the start of the next track.
+- A pause comes only as one track plays on into the next.
+  There is none after the last track or when you jump.
+  With Pause between headings at None, a jump during the manifest's pause plays the place you chose once the pause is over.
+  With a pause set in TextMouth, the jump takes effect at once.
+- During the silence the book still counts as playing.
+  Pause leaves you at the start of the next track.
   A pause that ends while Where Am I? is speaking waits for the announcement to end.
 - With a pause, the gap you hear is that pause plus about a quarter of a second while the next track starts.
-  With 0, the next track usually starts without a gap.
+  With both pauses off, the next track usually starts without a gap.
 
 ### The older keys
 <!-- id: manifest-older-keys; keys: order, chapters, segments, DAISY audio, level, nameClip, headingsBefore, bookTitle; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioSegment.swift -->
@@ -216,7 +221,9 @@ TextMouth keeps the archive, so you can still open the whole spreadsheet.
   To change its order, titles, groups, or pauses, choose Edit Manifest in Default Editor or Edit Manifest With… from its reader's Book menu, or from its row's context menu in the Library window.
 - The first time, TextMouth explains what will happen.
   The manifest opens in your default app for JSON, or in the app you choose.
-- A book imported without a manifest is given one first: its tracks in the order they play, each with its heading's title, its title, author, series, number in series, and narrator (when it has them), and "pauseBetweenTracksMs": 0, so it still plays straight on from track to track.
+- For a book imported without a manifest, TextMouth makes one first.
+  It lists the tracks in play order with their heading titles, and the book's title, author, series, number in series and narrator when it has them.
+  It sets `pauseBetweenTracksMs` to 0 so the manifest adds no pause.
 - TextMouth checks each save as it checks an import, even when two track orders have the same size and date.
   A mistake changes nothing: VoiceOver says "Manifest not updated" and the mistake, in the import's words, and the book keeps its headings until you save again.
   A good manifest rearranges the book, and VoiceOver says "Manifest updated", or says it when you come back to TextMouth.

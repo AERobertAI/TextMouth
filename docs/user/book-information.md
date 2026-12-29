@@ -32,15 +32,40 @@ There are up to four headings, in this order, and one with nothing under it isn'
 A feed's episode or article has the same headings, with nothing to edit, read again, or keep on all devices ([more](feed-commands.md#book-settings-of-an-episode)).
 
 ## Voice and Speed, or Audio
-<!-- id: book-settings-voice-and-speed; keys: per-book voice, preview, end of book, Save to Global Settings, Reset, closed book; src: TextMouth/ViewModels/BookSettingsModel.swift, TextMouth/ViewModels/BookPlayback.swift -->
+<!-- id: book-settings-voice-and-speed; keys: per-book voice, preview, end of book, Save to Global Settings, Reset, closed book; src: TextMouth/ViewModels/BookSettingsModel.swift, TextMouth/ViewModels/BookPlayback.swift, TextMouth/Models/BookSettingsLayout.swift -->
 
 A book read aloud has Voice language filter, Voice, Preview Voice, Speed, and Pitch; an audiobook has Audio speed and Audio pitch.
-Both then have When this book ends, Save to Global Settings, and a Reset button, dimmed while there is nothing to reset.
+For both, [Pause between headings](#pause-between-headings) follows the pitch.
+Then come When this book ends, Save to Global Settings, and a Reset button, dimmed while there is nothing to reset.
 [A book's own settings](reader-windows.md#a-books-own-settings) says what each does.
 If the book's feed, a folder around it, or the Reading List has a voice and speed of its own, [a switch comes first](own-voice-and-speed.md#settings-for-one-book-there) and takes Reset's place.
 
 An open book changes as you listen.
 A closed one keeps your choice, and plays that way when you open it.
+
+## Pause between headings
+<!-- id: settings-heading-pause; keys: silence, chapters, tracks, quarter seconds, FR16, book time; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/ViewModels/BookSettingsModel.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Parsers/ChapterPauses.swift, TextMouth/Models/Sync/BookSharedValues.swift -->
+
+In Book Settings, the slider's first stop, Same as in Settings, says the pause you chose in [Settings, Playback](settings.md#skipping-rewinding-and-pauses).
+Move up one step to None to turn off the extra pause for this book.
+Each step after None adds a quarter of a second, up to 5 seconds.
+Your choice syncs with the book and stays the same when you save or reset the speed and pitch.
+
+- As the voice reads on, it waits before a heading and goes straight from the heading to its text.
+  For a part, chapter and section title in a row, you hear one pause before the part.
+  If you turn pauses on while the voice reads, it may repeat the current word once you stop moving the slider.
+- An audiobook waits between chapters or tracks.
+  If its [manifest](audiobook-manifest.md#pausebetweentracksms) asks for a longer pause, you hear the longer one.
+- There is no wait at the start of the book, on Play, or after a jump.
+  During a pause you set, Play starts the next heading at once.
+  A skip or a jump plays from the place you choose.
+  Pause leaves you at the next heading, ready to play without another wait.
+- The text and VoiceOver follow when the next heading starts.
+  The book still counts as playing for media keys and AirPods, and the silence counts as listening time.
+  An End of heading timer stops before the wait.
+  Set it during the wait and it stops the book at once.
+- The pause lasts the same number of seconds at any speed.
+  Time remaining counts only the words or recording left, so a skip by time covers the same part of the book.
 
 ## The rows that read a book again, on the iPhone
 <!-- id: book-information-iphone-reread-rows; keys: iPhone, Text Encoding, Braille Code, Braille File Characters, list of choices, Read Again, a Mac's own braille table; src: TextMouth/Platform/iOS/Views/Library/PhoneBookRereadRows.swift, TextMouth/Phone/PhoneBookRereadChoices.swift, TextMouth/ViewModels/BookInfoRereadModel.swift, TextMouth/ViewModels/BookRereadChoosing.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Models/LibraryInfoWording.swift -->
