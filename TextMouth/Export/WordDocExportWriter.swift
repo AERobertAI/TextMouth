@@ -14,8 +14,10 @@ import TextMouthParsers
 /// (`sprmPOutLvl`), so screen readers and Word's navigation pane list them.
 /// Bold, italic, code font, right-to-left text, block quotes, thematic breaks,
 /// native Word lists (`PlfLst`/`PlfLfo`), native Word tables (`sprmTDefTable`),
-/// and SummaryInformation title and author ([MS-OLEPS]) are all written from
-/// the specifications.
+/// the book's language in `Normal`, and SummaryInformation title and author
+/// ([MS-OLEPS]) are all written from the specifications. Hyperlinks keep their
+/// text without field addresses, since a simple reader would show or speak a
+/// field's instructions.
 package struct WordDocExportWriter: TextExportFileWriter {
     package let id = "doc"
     package let name = "Word 97-2003 (.doc)" // l10n: no (a file format's name)
@@ -82,6 +84,9 @@ private extension WordDocExportWriter {
         static let boldBi: UInt16 = 0x085C
         static let italicBi: UInt16 = 0x085D
         static let fontSizeBi: UInt16 = 0x4A61
+        static let lidDefault: UInt16 = 0x486D
+        static let lidEastAsia: UInt16 = 0x486E
+        static let lidBi: UInt16 = 0x485F
         static let pageWidth: UInt16 = 0xB01F
         static let pageHeight: UInt16 = 0xB020
         static let marginLeft: UInt16 = 0xB021
@@ -261,6 +266,7 @@ private extension WordDocExportWriter {
             var sprms: [UInt8] = []
             appendSprm1(&sprms, UInt16(WordSprm.inTable), 1)
             appendSprm1(&sprms, UInt16(WordSprm.rowEnd), 1)
+            appendSprm4(&sprms, UInt16(WordSprm.tableDepth), 1)
             if row.isHeader { appendSprm1(&sprms, UInt16(WordSprm.headerRow), 1) }
             // sprmTDefTable ([MS-DOC] 2.9.307): cb = operandBytes - 1 = 4 + 22 * columns.
             sprms.appendLittleEndian(Sprm.defineTable)
@@ -373,7 +379,10 @@ private extension WordDocExportWriter {
                 appendSprm1(&sprms, UInt16(WordSprm.listLevel), UInt8(list.level))
                 appendSprm2(&sprms, UInt16(WordSprm.listIndex), UInt16(list.instance))
             }
-            if inTable { appendSprm1(&sprms, UInt16(WordSprm.inTable), 1) }
+            if inTable {
+                appendSprm1(&sprms, UInt16(WordSprm.inTable), 1)
+                appendSprm4(&sprms, UInt16(WordSprm.tableDepth), 1)
+            }
             if isRTL { appendSprm1(&sprms, Sprm.bidiParagraph, 1) }
             if indent > 0 {
                 appendSprm2(&sprms, Sprm.leftIndent, UInt16(bitPattern: Int16(clamping: indent)))
@@ -487,6 +496,11 @@ private extension WordDocExportWriter {
             table += dop
             pad(&table, toMultipleOf: 4)
 
+            let assoc: [UInt8] = [0xFF, 0xFF, 18, 0, 0, 0] + [UInt8](repeating: 0, count: 36)
+            pairs.append((.associatedStrings, table.count, assoc.count))
+            table += assoc
+            pad(&table, toMultipleOf: 4)
+
             let clx = pieceTableBytes(ccpText: ccpText)
             pairs.append((.complexInformation, table.count, clx.count))
             table += clx
@@ -506,7 +520,7 @@ private extension WordDocExportWriter {
             }
 
             // Write the Word 97 FIB ([MS-DOC] 2.5.1) into `word[0..<900]`.
-            writeFIB(ccpText: ccpText, pairs: pairs)
+            writeFIB(ccpText: ccpText, textEndFC: textEndFC, pairs: pairs)
 
             var streams = [
                 CompoundFileWriter.Stream(name: "WordDocument", bytes: word),
@@ -523,13 +537,15 @@ private extension WordDocExportWriter {
         }
 
         /// Writes the Word 97 FIB (`FibBase`, `FibRgW97`, `FibRgLw97`, `FibRgFcLcb97`, `cswNew`).
-        private mutating func writeFIB(ccpText: Int, pairs: [(WordFileInformationBlock.Structure, Int, Int)]) {
-            // FibBase (32 bytes, [MS-DOC] 2.5.2): wIdent, nFib, lid, flags (fWhichTblStm | fExtChar), nFibBack.
+        private mutating func writeFIB(ccpText: Int, textEndFC: Int, pairs: [(WordFileInformationBlock.Structure, Int, Int)]) {
+            // FibBase (32 bytes, [MS-DOC] 2.5.2): wIdent, nFib, lid, flags (fWhichTblStm | fExtChar), nFibBack, fcMin, fcMac.
             word.setLittleEndian(UInt16(WordFileInformationBlock.identifier), at: 0)
             word.setLittleEndian(UInt16(WordFileInformationBlock.firstWord97Version), at: 2)
             word.setLittleEndian(UInt16(0x0409), at: 6)
             word.setLittleEndian(UInt16(0x1200), at: 10)
             word.setLittleEndian(UInt16(0x00BF), at: 12)
+            word.setLittleEndian(UInt32(Self.textStart), at: 24)
+            word.setLittleEndian(UInt32(textEndFC), at: 28)
             // csw = 14 (`FibRgW97`, 28 bytes), lidFE at 0x3C.
             word.setLittleEndian(UInt16(14), at: 32)
             word.setLittleEndian(UInt16(0x0409), at: 60)
@@ -615,9 +631,9 @@ private extension WordDocExportWriter {
         /// Builds `STSH` ([MS-DOC] 2.9.271): `Normal` (0), `Heading 1`..`Heading 9` (1..9),
         /// `Default Paragraph Font` (10), and empty fixed slots 11..14.
         private func styleSheetBytes() -> [UInt8] {
-            // Stshi: cbStshi (18) + Stshif (cstd=15, cbSTDBaseInFile=10, flags=1, stiMax=105, istdMaxFixed=15, ver=2, fonts=[0,0,0]).
+            // Stshi: cbStshi (18) + Stshif (cstd=15, cbSTDBaseInFile=10, flags=1, stiMax=105, istdMaxFixed=15, ver=0, fonts=[0,0,0]).
             var bytes: [UInt8] = []
-            for value: UInt16 in [18, 15, 10, 1, 105, 15, 2, 0, 0, 0] { bytes.appendLittleEndian(value) }
+            for value: UInt16 in [18, 15, 10, 1, 105, 15, 0, 0, 0, 0] { bytes.appendLittleEndian(value) }
 
             // Slot 0: Normal.
             var normalPapx: [UInt8] = []
@@ -629,6 +645,11 @@ private extension WordDocExportWriter {
             appendSprm2(&normalChpx, Sprm.fontFE, 0)
             appendSprm2(&normalChpx, Sprm.fontOther, 0)
             appendSprm2(&normalChpx, Sprm.fontBi, 0)
+            if let tag = book.knownLanguage, let lid = Self.windowsLanguageID(for: tag) {
+                appendSprm2(&normalChpx, Sprm.lidDefault, lid)
+                if ExportTextDirection.isEastAsian(language: tag) { appendSprm2(&normalChpx, Sprm.lidEastAsia, lid) }
+                if ExportTextDirection.isRightToLeft(language: tag) { appendSprm2(&normalChpx, Sprm.lidBi, lid) }
+            }
             bytes += styleBytes(sti: 0, kind: 1, basedOn: 0x0FFF, next: 0, istd: 0, name: "Normal", papx: normalPapx, chpx: normalChpx) // l10n: no (Word style name)
 
             // Slots 1..9: Heading 1 to Heading 9 with outline levels 0..8.
@@ -681,6 +702,7 @@ private extension WordDocExportWriter {
                 appendUPX(paragraphGroup)
             }
             appendUPX(chpx)
+            std.setLittleEndian(UInt16(std.count), at: 6) // StdfBase.bchUpe == cbStd ([MS-DOC] 2.9.260)
             var lpStd: [UInt8] = []
             lpStd.appendLittleEndian(UInt16(std.count))
             lpStd += std
@@ -718,11 +740,13 @@ private extension WordDocExportWriter {
             return bytes
         }
 
-        /// Builds `Dop97` (500 bytes, [MS-DOC] 2.7.5) with default tab stop and hyphenation zone.
+        /// Builds `Dop97` (500 bytes, [MS-DOC] 2.7.5) with default tab stop, hyphenation zone,
+        /// and `lvlDop = 9` ("All levels" shown in outline view).
         private func documentPropertiesBytes() -> [UInt8] {
             var dop = [UInt8](repeating: 0, count: 500)
             dop.setLittleEndian(UInt16(720), at: 10)
             dop.setLittleEndian(UInt16(360), at: 14)
+            dop[410] = 9 << 1
             return dop
         }
 
@@ -864,12 +888,30 @@ private extension WordDocExportWriter {
 
         // MARK: Small Byte Helpers
 
+        /// Maps a BCP-47 tag to a Windows LCID (`>= 0x0400`), or nil when none applies.
+        private static func windowsLanguageID(for tag: String) -> UInt16? {
+            let maximal = Locale.Language(identifier: tag).maximalIdentifier
+            let parts = Locale.Language.Components(identifier: maximal)
+            let langRegion = [parts.languageCode?.identifier, parts.region?.identifier].compactMap { $0 }.joined(separator: "_")
+            for candidate in [maximal.replacingOccurrences(of: "-", with: "_"), langRegion] {
+                if let code = Locale.windowsLocaleCode(fromIdentifier: candidate), code >= 0x0400, code <= Int(UInt16.max) {
+                    return UInt16(code)
+                }
+            }
+            return nil
+        }
+
         private func appendSprm1(_ buffer: inout [UInt8], _ opcode: UInt16, _ value: UInt8) {
             buffer.appendLittleEndian(opcode)
             buffer.append(value)
         }
 
         private func appendSprm2(_ buffer: inout [UInt8], _ opcode: UInt16, _ value: UInt16) {
+            buffer.appendLittleEndian(opcode)
+            buffer.appendLittleEndian(value)
+        }
+
+        private func appendSprm4(_ buffer: inout [UInt8], _ opcode: UInt16, _ value: UInt32) {
             buffer.appendLittleEndian(opcode)
             buffer.appendLittleEndian(value)
         }

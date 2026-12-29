@@ -56,6 +56,8 @@ package struct WordFileInformationBlock {
         case fontTable = 15
         /// The document's own properties (Dop).
         case documentProperties = 31
+        /// The associated strings table (SttbfAssoc).
+        case associatedStrings = 32
         /// The complex file information (CLX), which holds the piece table.
         case complexInformation = 33
         /// The names of those who wrote the comments (GrpXstAtnOwners).
