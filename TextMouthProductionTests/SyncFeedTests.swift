@@ -975,9 +975,18 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
             library.books.append(row)
         }
         let feeds = records.values.map(\.feed)
+        /// Inspect the newest outbox file before the next exchange can
+        /// retire it. The first exchange itself adds a snapshot.
+        func bytes(_ kind: SyncChangeFile.Kind) throws -> Int {
+            let sequence = try XCTUnwrap(world.mac.files.loadDevice()).lastSeq
+            let file = world.mac.files.outboxFolder.appendingPathComponent(SyncNames.changeFile(seq: sequence, kind: kind))
+            return try XCTUnwrap(file.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+        }
         let started = Date()
         let first = try await world.mac.engine.record(library: library, feeds: feeds, feedRecords: records)
+        let initial = try bytes(.changes)
         _ = try await world.mac.engine.exchange(in: world.folder)
+        let snapshot = try bytes(.snapshot)
         _ = try await world.phone.engine.exchange(in: world.folder)
         let merged = await world.phone.engine.application(for: Library(), feeds: [], voices: nil)
         try await world.phone.engine.didApply(merged, keys: merged.appliedKeys)
@@ -997,14 +1006,9 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         library.books[index].readingPosition = ReadingPosition(characterOffset: 840)
         let changed = try await world.mac.engine.record(library: library, feeds: feeds, feedRecords: records)
         XCTAssertEqual(changed.recorded, 1)
-        /// Count actual saved bytes, including the version, IDs and stamps.
-        func bytes(_ sequence: Int) throws -> Int {
-            let file = world.mac.files.outboxFolder.appendingPathComponent(SyncNames.changeFile(seq: sequence, kind: .changes))
-            return try XCTUnwrap(file.resourceValues(forKeys: [.fileSizeKey]).fileSize)
-        }
-        let initial = try bytes(1), checkpoint = try bytes(2)
+        let checkpoint = try bytes(.changes)
         XCTAssertLessThan(checkpoint, 1_024)
-        print("SYNC_TIMING FR56 100 × 500, \(first.recorded) keys, \(initial) bytes in \(elapsed)s, checkpoint \(checkpoint) bytes")
+        print("SYNC_TIMING FR56 100 × 500, \(first.recorded) keys in \(elapsed)s, \(initial) bytes plus \(snapshot) snapshot, checkpoint \(checkpoint) bytes")
     }
 
     /// Both listeners subscribed before joining. A Mac checkpoint predates
