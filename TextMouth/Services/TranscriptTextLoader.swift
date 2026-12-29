@@ -608,7 +608,7 @@ enum TranscriptTextLoader {
     /// Records `<tag>: <title>: <detail>` as a storage event. A detail names
     /// files by their places in the book, never quotes the transcript.
     private static func logLine(_ tag: String, about book: Book, _ detail: String) {
-        DiagnosticLog.event(.storage, "\(tag): \(book.title): \(detail)")
+        DiagnosticLog.event(.storage, "\(tag): \(book.diagnosticTitle): \(detail)")
     }
 }
 

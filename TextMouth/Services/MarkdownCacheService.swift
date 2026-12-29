@@ -160,7 +160,7 @@ enum MarkdownCacheService {
                 // the original error themselves through TEXT_CACHE_FAILED.
                 let failure = error as NSError
                 DiagnosticLog.event(
-                    .storage, "\(RereadJournal.logTag): \(book.title): not begun, error \(failure.code) in \(failure.domain)"
+                    .storage, "\(RereadJournal.logTag): \(book.diagnosticTitle): not begun, error \(failure.code) in \(failure.domain)"
                 )
                 throw RereadJournal.NotBegun()
             }
@@ -258,7 +258,7 @@ enum MarkdownCacheService {
                   access.hasher.digestOfData(file.bytes) == old.cache.digest,
                   let text = ContentMarkdown.exactText(of: file.bytes) else { return nil }
             let shorter = MarkdownLiteral.forEditing(text, tables: record.metadata.tableReading) { difference in
-                DiagnosticLog.event(.storage, "TEXT_EDIT_KEPT: \(book.title): different \(difference)")
+                DiagnosticLog.event(.storage, "TEXT_EDIT_KEPT: \(book.diagnosticTitle): different \(difference)")
             }
             guard shorter.utf8.count < file.bytes.count else { return nil }
 
@@ -269,7 +269,7 @@ enum MarkdownCacheService {
             try batch.begin(book, cache: url, digest: digest)
             try batch.checkForLateSave(of: book)
             guard !sessions.isEditing(book.id), let stamp = try TranscriptStore.installText(bytes, replacing: file, for: book) else {
-                DiagnosticLog.event(.storage, "TEXT_EDIT_KEPT: \(book.title): text changed while opening")
+                DiagnosticLog.event(.storage, "TEXT_EDIT_KEPT: \(book.diagnosticTitle): text changed while opening")
                 return nil
             }
             batch.didWrite(stamp, of: book, dropsEdit: false)
@@ -277,13 +277,13 @@ enum MarkdownCacheService {
             guard !stopped else { return nil }
             let cache = FileFingerprint(stamp: stamp, digest: digest)
             guard let committed = try LibraryPersistenceService.saveCacheSpelling(cache, of: book, replacing: old) else {
-                DiagnosticLog.event(.storage, "TEXT_EDIT_KEPT: \(book.title): record did not accept the new fingerprint")
+                DiagnosticLog.event(.storage, "TEXT_EDIT_KEPT: \(book.diagnosticTitle): record did not accept the new fingerprint")
                 return nil
             }
             saved = true
             return ContentAnalysisSummary(committed: committed)
         } catch {
-            DiagnosticLog.event(.storage, "TEXT_EDIT_KEPT: \(book.title): \(failureReason(error))")
+            DiagnosticLog.event(.storage, "TEXT_EDIT_KEPT: \(book.diagnosticTitle): \(failureReason(error))")
             return nil
         }
     }
@@ -593,7 +593,7 @@ enum MarkdownCacheService {
         )
         if pageRunFailed || PageReaderVersions.notesFailure(pageReaderVersion) {
             DiagnosticLog.event(.storage, PageReaderVersions.failedRunLogLine(
-                title: book.title, problem: extracted.report.pdf?.logProblem, stamp: pageReaderVersion
+                title: book.diagnosticTitle, problem: extracted.report.pdf?.logProblem, stamp: pageReaderVersion
             ))
         }
         return GeneratedCache(
@@ -900,7 +900,7 @@ enum MarkdownCacheService {
             )
             return try PlaceSnapshot.keep(textAt: cacheURL, record: record)
         } catch {
-            DiagnosticLog.event(.storage, "PLACES_NOT_KEPT: \(book.title): \(error.localizedDescription)")
+            DiagnosticLog.event(.storage, "PLACES_NOT_KEPT: \(book.diagnosticTitle): \(book.isFeedItem ? error.logSummary : error.localizedDescription)")
             return nil
         }
     }
@@ -1110,7 +1110,7 @@ enum MarkdownCacheService {
     /// the library's books again gives one.
     static func logGenerationFailure(_ reason: String, for book: Book) {
         // DiagnosticLog.policed flattens newlines in both the title and the reason.
-        DiagnosticLog.event(.storage, "TEXT_CACHE_FAILED: \(book.title): \(reason)")
+        DiagnosticLog.event(.storage, "TEXT_CACHE_FAILED: \(book.diagnosticTitle): \(reason)")
     }
 
     /// Record a report that is not complete as one line in the console and
@@ -1120,7 +1120,7 @@ enum MarkdownCacheService {
     private static func logIncompleteContent(_ report: ExtractionReport, of book: Book) {
         guard !report.isComplete else { return }
         PackageDamage.log(
-            IncompleteContent(title: book.title, report: report),
+            IncompleteContent(title: book.diagnosticTitle, report: report),
             tag: "\(book.format.rawValue.uppercased())_INCOMPLETE_CONTENT"
         )
     }

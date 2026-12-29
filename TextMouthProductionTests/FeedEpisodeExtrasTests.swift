@@ -188,6 +188,8 @@ final class FeedEpisodeExtrasTests: XCTestCase {
 
         // One line for each step, all using the same opaque identifier.
         let episode = feed.episodeTag("guid:ep-1")
+        MarkdownCacheService.logGenerationFailure(CocoaError(.fileReadNoSuchFile), for: book)
+        XCTAssertEqual(debugLogLines(containing: "TEXT_CACHE_FAILED: \(episode): its file could not be found").count, 1)
         XCTAssertEqual(debugLogLines(containing: "FEED_CHAPTERS_FETCHED: \(episode): 4 chapters").count, 1)
         XCTAssertEqual(debugLogLines(containing: "FEED_TRANSCRIPT_FETCHED: \(episode): WebVTT, 4 passages").count, 1)
         XCTAssertEqual(debugLogLines(containing: "FEED_TRANSCRIPT_ATTACHED: \(episode): WebVTT, ").count, 1)
