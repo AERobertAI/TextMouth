@@ -478,6 +478,28 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertEqual(try scene.shelf.entries(), [existing.tmbDirectoryName])
     }
 
+    /// The first row after Replace Existing and after an undo can only
+    /// consult the cached answer. No one has inspected the new path yet.
+    func testAProtectedReplacementMovesItsLockedNoteAndTakesItBackOnUndo() throws {
+        let scene = try makeScene()
+        let existing = try scene.importText(Self.oldWords, named: "Notes", into: scene.shelf)
+        for name in ["poi-rc4.doc", "libreoffice-blowfish.ods"] {
+            let source = try copyOfFormatSample("protected/\(name)")
+            let copy = try FileImportService.importFileWithReport(from: source, toFolder: scene.imports.path).book
+            XCTAssertTrue(copy.isLockedForDisplay, name)
+
+            let preparation = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+            XCTAssertTrue(preparation.book.isLockedForDisplay, name)
+            XCTAssertFalse(copy.isLockedForDisplay, name)
+            XCTAssertEqual(preparation.book.md5Hash, copy.md5Hash, "The password follows the new file.")
+            XCTAssertEqual(preparation.book.id, existing.id)
+
+            preparation.undo()
+            XCTAssertTrue(copy.isLockedForDisplay, name)
+            XCTAssertFalse(preparation.book.isLockedForDisplay, name)
+        }
+    }
+
     /// An edit that traveled to the listener's other devices (FU26) goes with
     /// the old copy: the new package notes its drop, dated by the replacement,
     /// so no device takes the old edit back over the new copy's text, and an
