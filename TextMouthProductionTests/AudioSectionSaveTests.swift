@@ -252,6 +252,48 @@ final class AudioSectionSaveTests: XCTestCase {
         XCTAssertTrue(session.hasUnsavedEdits)
     }
 
+    /// Simulate a stop immediately after the actual swap, before either
+    /// side is checked or the library row is written. Reopening should
+    /// finish the saved cut once and still allow a byte-exact undo.
+    func testStopJustAfterTheSwapKeepsTheOriginalForUndo() async throws {
+        let (model, book, package) = try sectionBook()
+        let file = "audio/a.wav"
+        let live = package.appendingPathComponent(file)
+        let original = try Data(contentsOf: live)
+        let held = trackDisplacedPackage()
+        try await withSession(of: book, audioFile: file, in: model) { session in
+            try await session.setPolicyOverride(.keep)
+            try await session.perform(.cut(.init(start: 1, end: 2)))
+            do {
+                _ = try await model.saveAudioEdits(
+                    ofBook: book.id, audioFile: file, timeRoute: session.savedFileRoute,
+                    sectionClock: session.timeline.sectionClock, exchange: { staged, destination in
+                        if let error = SavedFile.swapItems(staged, destination) { return error }
+                        held.withLock { $0 = staged }
+                        return EIO
+                    }
+                )
+                XCTFail("The stopped save updated the library.")
+            } catch { XCTAssertEqual((error as NSError).code, Int(EIO)) }
+        }
+        let kept = try XCTUnwrap(held.withLock { $0 })
+        XCTAssertEqual(try Data(contentsOf: kept.appendingPathComponent(file)), original)
+        XCTAssertEqual(model.bookByID(book.id)?.md5Hash, book.md5Hash)
+        let edited = try Data(contentsOf: live)
+        XCTAssertNotEqual(edited, original)
+        try await withSession(of: book, audioFile: file, in: model) { session in
+            XCTAssertNil(session.list.unfinishedSave)
+            XCTAssertEqual(model.bookByID(book.id)?.audioDuration, 2)
+            XCTAssertEqual(try Data(contentsOf: live), edited)
+            XCTAssertEqual(session.sectionMarks.map(\.time), [0, 1, 1])
+            try await session.undo()
+            let restored = try await session.save()
+            XCTAssertEqual(restored.book.md5Hash, book.md5Hash)
+            XCTAssertEqual(try Data(contentsOf: live), original)
+            XCTAssertEqual(session.sectionMarks.map(\.time), [0, 1, 2])
+        }
+    }
+
     /// A writer can replace the newly installed recording too. With
     /// Delete Originals the displaced copy may hold the only original.
     func testChangedRecordingJustAfterTheExchangeKeepsBothPackages() async throws {
@@ -263,10 +305,7 @@ final class AudioSectionSaveTests: XCTestCase {
         try await session.perform(.cut(.init(start: 1, end: 2)))
         let original = try Data(contentsOf: package.appendingPathComponent(file))
         let history = try Data(contentsOf: AudioEditPackage.historyURL(in: package))
-        let held = OSAllocatedUnfairLock<URL?>(initialState: nil)
-        defer {
-            if let url = held.withLock({ $0 }) { _ = ImportStaging.removeStagedPackage(at: url) }
-        }
+        let held = trackDisplacedPackage()
         let newFile = package.deletingLastPathComponent().appendingPathComponent("take.wav")
         try ToneWriting.writeWAVE([.init(seconds: 2, frequency: 880, amplitude: 0.5)], to: newFile, sampleRate: Self.rate)
         let take = try Data(contentsOf: newFile)
@@ -683,6 +722,16 @@ final class AudioSectionSaveTests: XCTestCase {
         let reader = try XCTUnwrap(AudioPitchTap(pitch: 1))
         let buffers = try await reader.samples(readingFileAt: url, sampleRate: Self.rate, shifting: false)
         return try XCTUnwrap(buffers.first)
+    }
+
+    /// The displaced copy may live in the import scratch folder outside
+    /// the test book's folder. Remove exactly the copy this test displaced.
+    private func trackDisplacedPackage() -> OSAllocatedUnfairLock<URL?> {
+        let held = OSAllocatedUnfairLock<URL?>(initialState: nil)
+        addTeardownBlock {
+            if let url = held.withLock({ $0 }) { _ = ImportStaging.removeStagedPackage(at: url) }
+        }
+        return held
     }
 
     /// Three distinct tones make a section's identity testable without playback.
