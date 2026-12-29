@@ -289,7 +289,7 @@ package enum PDFTextParser {
         detectsHeadings: Bool,
         ocr: inout OCRSession
     ) -> PageReading {
-        let lines = embeddedLines(of: page, detectsHeadings: detectsHeadings)
+        var lines = embeddedLines(of: page, detectsHeadings: detectsHeadings)
         guard !lines.isEmpty else {
             return readScannedPage(page, number: number, ocr: &ocr)
         }
@@ -304,6 +304,11 @@ package enum PDFTextParser {
             embeddedLines: lineBounds.compactMap { $0 },
             rotation: page.rotation
         )
+        if detectsHeadings {
+            var layout = Layout(page: page, count: lines.count, known: lineBounds)
+            joinTitles(in: &lines, layout: &layout)
+        }
+
         let recognition = regions.isEmpty ? nil : ocr.recognize(regions, on: page)
         guard let recognition, !recognition.lines.isEmpty else {
             let diagnosis = PDFPageDiagnosis(pageNumber: number, source: .embedded, recognition: recognition?.outcome ?? .notNeeded)
@@ -508,6 +513,73 @@ package enum PDFTextParser {
         }
     }
 
+    /// Bounds for the few printed lines whose positions can settle a break.
+    /// Reuse the image planner's rectangles if it asked for them. Otherwise
+    /// make no selection at all until a possible break calls for one.
+    private struct Layout {
+        let page: PDFPage
+        let count: Int
+        let known: [CGRect?]
+        private lazy var ranges = nonBlankLineRanges(in: (page.string ?? "") as NSString)
+
+        /// The image planner has either every printed line or no bounds.
+        init(page: PDFPage, count: Int, known: [CGRect?]) {
+            self.page = page
+            self.count = count
+            self.known = known
+        }
+
+        /// The same displayed coordinate system as the page's pictures.
+        var visible: CGRect {
+            PDFPageGeometry.upright(visibleBounds(of: page), rotation: page.rotation)
+        }
+
+        /// Return nil if the attributed and plain strings disagree on the
+        /// line count, or PDFKit cannot place this line on the page.
+        mutating func box(_ index: Int) -> CGRect? {
+            guard index >= 0 && index < count else { return nil }
+            let rect: CGRect?
+            if known.count == count {
+                rect = known[index]
+            } else {
+                guard ranges.count == count else { return nil }
+                rect = page.selection(for: ranges[index])?.bounds(for: page)
+            }
+            guard let rect, !rect.isEmpty, !rect.isInfinite else { return nil }
+            return PDFPageGeometry.upright(rect, rotation: page.rotation)
+        }
+    }
+
+    /// A title centred or aligned across several lines is one destination.
+    /// Keep nearby headings apart when the size, alignment or column changes
+    /// or a date or numbered item follows. The lines keep their indices
+    /// for picture placement.
+    private static func joinTitles(in lines: inout [TextLine], layout: inout Layout) {
+        var index = 0
+        while index + 1 < lines.count {
+            let first = index
+            index += 1
+            guard lines[first].isHeading, lines[index].isHeading else { continue }
+            let size = lines[first].fontSize
+            while index < lines.count && index - first < 3 {
+                let next = lines[index]
+                guard next.isHeading, next.headingLevel == lines[first].headingLevel,
+                      abs(size - next.fontSize) < 0.5, size > 0,
+                      lines[first].text.count + next.text.count < 120,
+                      let start = next.text.first, start.isLetter || start == "&",
+                      !next.text.contains(where: \.isNumber),
+                      let end = lines[first].text.last, end.isLetter || end == ",",
+                      let a = layout.box(index - 1), let b = layout.box(index),
+                      (0.7...1.45).contains((a.midY - b.midY) / size),
+                      min(abs(a.midX - b.midX), abs(a.minX - b.minX), abs(a.maxX - b.maxX)) < size * 0.5,
+                      a.width > min(9 * size, layout.visible.width * 0.33) || start.isLowercase else { break }
+                lines[first].text += " " + next.text
+                lines[first].followingLines += 1
+                index += 1
+            }
+        }
+    }
+
     // MARK: - Embedded Text and its Formatting
 
     /// A printed line, with the type size used when joining it to its neighbours.
@@ -516,6 +588,9 @@ package enum PDFTextParser {
         package var isHeading: Bool
         package var headingLevel: Int
         package var fontSize: CGFloat
+        /// Further printed lines covered by this heading. Keep the original
+        /// line numbers for inserting picture text between paragraphs.
+        var followingLines = 0
     }
 
     /// A change of typeface can fall inside a word. PDFKit already reports the
@@ -746,7 +821,7 @@ package enum PDFTextParser {
                 // Headings always stand alone
                 let prefix = String(repeating: "#", count: max(1, min(line.headingLevel, 6)))
                 blocks.append(ParagraphBlock(markdown: "\n\(prefix) \(line.text)\n\n", firstLine: firstLine))
-                i += 1
+                i += 1 + line.followingLines
                 continue
             }
 

@@ -87,4 +87,42 @@ final class PDFReadingOrderTests: XCTestCase {
         XCTAssertEqual(headings, ["## Open the case", "## 2"])
         XCTAssertTrue(text.contains("..."))
     }
+
+    /// A wrapped heading is one stop, but the separate numbered heading
+    /// below it, a title across a large gap and a date stay separate.
+    func testCloseAlignedHeadingLinesAreOneStop() throws {
+        let url = try PDFFixtures.makePDF(for: self) { context, _ in
+            for (text, y) in [
+                ("1. Joining a reading group", 720), ("for the first time", 698),
+                ("2. Requesting a book", 676), ("After the committee meeting", 620), ("March 2, 2021", 598)
+            ] {
+                PDFFixtures.drawText(text, size: 20, at: CGPoint(x: 72, y: y), in: context)
+            }
+            for y in [580, 560, 540] {
+                PDFFixtures.drawText("The group meets again in the library on Tuesday.", size: 12,
+                                     at: CGPoint(x: 72, y: y), in: context)
+            }
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil).markdown
+        let headings = text.split(separator: "\n").filter { $0.hasPrefix("#") }
+        XCTAssertEqual(headings, [
+            "## 1. Joining a reading group for the first time", "## 2. Requesting a book",
+            "## After the committee meeting", "## March 2, 2021"
+        ])
+    }
+
+    /// Setting a page's rotation must not reverse the
+    /// printed lines or make plain text into a sequence of headings.
+    func testQuarterTurnKeepsTheOrderOfThePrintedInstructions() throws {
+        var pdf = RawPDF()
+        let font = pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+        let instructions = ["First take a clean sheet.", "Second, draw a rectangle.", "Third, write the date in it."]
+        let lines = instructions.enumerated().map { index, text in
+            "BT /F 12 Tf 80 \(710 - index * 16) Td (\(text)) Tj ET"
+        }
+        pdf.addPage(lines.joined(separator: "\n"), entries: "/Rotate 90 /Resources << /Font << /F \(font) 0 R >> >>")
+        let url = try PDFFixtures.write(pdf, for: self)
+        let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+        XCTAssertEqual(text.split(separator: "\n").map(String.init), instructions)
+    }
 }
