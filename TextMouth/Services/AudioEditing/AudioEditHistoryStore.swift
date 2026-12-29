@@ -405,7 +405,10 @@ enum AudioEditHistoryStore {
     }
 
     /// `update`'s work, which also `replaceAudio` does, under the lock that
-    /// the caller holds.
+    /// the caller holds. Keep one copy of the checks and the write for
+    /// all return types, from an edit list to the result of a sweep.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     private static func updateLocked<Result>(
         package: URL,
         bookFile: String,
