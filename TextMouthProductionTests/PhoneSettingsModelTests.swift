@@ -143,7 +143,7 @@ final class PhoneSettingsModelTests: XCTestCase {
     func testTheHeadingPauseSaysWhatTheBookWillDo() {
         let global = SettingsAdjustment.headingPause()
         XCTAssertEqual(global.label, "Pause between headings")
-        XCTAssertEqual(global.hint, "Pauses before headings and between audio tracks.")
+        XCTAssertEqual(global.hint, "Pauses before headings and between audio tracks. Time left counts only the book’s text or audio.")
         XCTAssertEqual(global.range, 0...5)
         XCTAssertEqual(global.value(after: 0, going: .up), 0.25)
         XCTAssertEqual(global.words(0), "None")

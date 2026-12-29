@@ -1024,7 +1024,7 @@ enum SettingsWording {
     /// What the slider changes in a recording and in spoken text.
     static var headingPauseHint: String {
         // Translators: Hint for the pause between headings slider.
-        InterfaceText.line("settings.headingPauseHint", "Pauses before headings and between audio tracks.")
+        InterfaceText.line("settings.headingPauseHint", "Pauses before headings and between audio tracks. Time left counts only the book’s text or audio.")
     }
 
     /// A book names the duration it inherits, even when Settings says None.
