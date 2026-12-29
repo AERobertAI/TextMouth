@@ -186,6 +186,19 @@ final class BookExportPictureTests: XCTestCase {
         XCTAssertEqual(names(in: edited.missing), ["figure.png"])
     }
 
+    /// A missing file is relative to its own document too. Two spellings
+    /// can name one missing file, and two folders can each lack a plan.
+    func testMissingPicturesAreCountedByTheirPathsInTheBook() throws {
+        let source = try makeSource(documents: [("a/one.xhtml", ""), ("b/two.xhtml", "")], files: [])
+        let pictures = try finder(of: source)
+        XCTAssertNil(pictures.picture(at: place("plan.png", chapter: 0, of: 2)))
+        XCTAssertNil(pictures.picture(at: place("plan.png", chapter: 1, of: 2)))
+        XCTAssertEqual(names(in: pictures.missing), ["plan.png", "plan.png"])
+        XCTAssertNil(pictures.picture(at: place("../images/stop%201.png", chapter: 0, of: 2)))
+        XCTAssertNil(pictures.picture(at: place("../images/./stop 1.png#key", chapter: 1, of: 2)))
+        XCTAssertEqual(pictures.loss(in: source.file)?.count, 3)
+    }
+
     /// A book with a folder for each of its many chapters is read by its chapters' documents.
     func testABookOfManyFoldersIsReadByItsChapters() throws {
         let count = BookExportPictures.maximumFolderCount + 1

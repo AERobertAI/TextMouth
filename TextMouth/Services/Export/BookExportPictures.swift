@@ -260,7 +260,7 @@ final class BookExportPictures {
         }
         return autoreleasepool {
             guard let key = address(of: place, in: book) else {
-                if place.source.isEmpty || unresolved.insert(place.source).inserted {
+                if place.source.isEmpty || unresolved.insert(missingKey(at: place, in: book)).inserted {
                     leaveOut(place.source, because: "the book's file holds no such picture file, or several") // l10n: no (debug log)
                 }
                 return nil
@@ -325,6 +325,23 @@ final class BookExportPictures {
         }
     }
 
+    /// Count even an absent EPUB member relative to the chapter that
+    /// named it. Preserve the spelling when an edit lost the chapter map.
+    private func missingKey(at place: ExportPicturePlace, in book: OpenBook) -> String {
+        guard source.book.format == .epub, !EPUBPictures.hasScheme(place.source),
+              let document = document(at: place, among: book.documents) else { return place.source }
+        return EPUBPictures.path(ofPictureAt: place.source, inDocument: document) ?? place.source
+    }
+
+    /// One folder supplies a base even for edited text. Several folders
+    /// require the map and the original number of chapters.
+    private func document(at place: ExportPicturePlace, among documents: [String]) -> String? {
+        if documents.count == 1 { return documents.first }
+        guard let chapterDocuments, chapterDocuments.count == place.chapterCount,
+              chapterDocuments.indices.contains(place.chapter) else { return nil }
+        return chapterDocuments[place.chapter]
+    }
+
     /// Where all folders agree, no chapter map is needed. A missing
     /// picture in one folder and a match in another disagree too. Only
     /// an edit whose chapters no longer line up needs the unique match.
@@ -336,8 +353,8 @@ final class BookExportPictures {
             matches = Set(files)
             if matches.count == 1, files.count == documents.count { return matches.first }
         }
-        if let chapterDocuments, chapterDocuments.count == place.chapterCount, chapterDocuments.indices.contains(place.chapter) {
-            return epub.file(ofPictureAt: name, inDocument: chapterDocuments[place.chapter])
+        if let document = document(at: place, among: documents) {
+            return epub.file(ofPictureAt: name, inDocument: document)
         }
         return matches.count == 1 ? matches.first : nil
     }
