@@ -453,6 +453,14 @@ package enum HTMLToMarkdownConverter {
                 wrap(from: start, in: &result, opener: "[", closer: "](" + destination + ")")
             }
 
+        // An equation is one run. Neither its source annotations nor its
+        // alternative repeat a readable expression.
+        case _ where Equation.isMath(tag):
+            if let equation = EquationReader.read(element) {
+                context.tally?.count(text: equation.reading)
+                result += equation.markdown
+            }
+
         // Images — emit alt text for accessibility, read like any other text.
         // Whitespace at the ends of the alt text is read around the image, as
         // the direct reader reads it, rather than inside the brackets.
@@ -542,7 +550,7 @@ package enum HTMLToMarkdownConverter {
     /// reads their labels, and Formatted Text has the destinations too.
     private static func headingLine(_ heading: Element, leavingOut pages: [Element], context: Context) -> String {
         guard context.fromRichDocument, heading.children().array().contains(where: { $0.tagName() == "a" }) else {
-            return MarkdownLiteral.escaped(HTMLReadingText.label(of: heading, leavingOut: pages))
+            return HTMLReadingText.label(of: heading, leavingOut: pages, markdown: true)
         }
         var label = ""
         let local = context.forPart()

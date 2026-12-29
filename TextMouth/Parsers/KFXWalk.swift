@@ -265,7 +265,12 @@ package struct KFXWalk {
         var inserts: [String] = []
         var flatWords: Bool?
         var consumedChildren = false
-        if text == nil, let flat = try flatten(node, depth: context.depth + 1, active: &active) {
+        // A formula can be a block in its own right, without a mixed run.
+        let formula = try annotationHTML(of: node, mathOnly: true)
+        if formula != nil {
+            text = nil
+            consumedChildren = true
+        } else if text == nil, let flat = try flatten(node, depth: context.depth + 1, active: &active) {
             text = flat.text
             inserts = flat.inserts
             flatWords = flat.hasWords
@@ -306,6 +311,13 @@ package struct KFXWalk {
 
         let bareInCell = context.parent == .soleCellChild
         let isInline = context.isInline || node[KFXSymbol.renderMode]?.symbolID == KFXSymbol.inlineRender
+        if let formula {
+            let inline = isInline || bareInCell
+            output.html += (inline ? "" : "<p>") + output.takeAnchors() + formula + (inline ? "" : "</p>")
+            output.noteBlock(inline ? nil : "p")
+            output.holdsText = true
+            return
+        }
         // The children were read into the text when it was flattened.
         let children = consumedChildren ? [] : (node[KFXSymbol.children]?.listValue ?? [])
         // A node that names another storyline holds its nodes in place.
@@ -537,8 +549,8 @@ package struct KFXWalk {
 
         let type = node[KFXSymbol.nodeType]?.symbolID
         if type == KFXSymbol.hiddenContent || type == KFXSymbol.vectorGraphic || type == KFXSymbol.plugin { return ("", false) }
-        if let name = try accessibleName(of: node) {
-            return hasWords(name) ? (" " + KFXInlineText.escaped(name) + " ", true) : ("", false)
+        if let html = try annotationHTML(of: node, mathOnly: false) {
+            return hasWords(html) ? (" " + html + " ", true) : ("", false)
         }
         if type == KFXSymbol.image {
             guard let alt = node[KFXSymbol.altText]?.stringValue, hasWords(alt) else { return ("", false) }
@@ -571,31 +583,27 @@ package struct KFXWalk {
         return words ? (" " + html + " ", true) : (html, false)
     }
 
-    /// A node's accessible name when the book gives one: math carries its
-    /// spoken form as an annotation of the kind "accessible name", and failing
-    /// that the words of its MathML.
-    private func accessibleName(of node: IonStruct) throws -> String? {
+    /// The same MathML as in an EPUB. Take the accessible name when the
+    /// formula cannot be read. Names without math apply only to inline
+    /// objects, as before. Never put the book's raw markup into our HTML.
+    private mutating func annotationHTML(of node: IonStruct, mathOnly: Bool) throws -> String? {
         guard let annotations = node[KFXSymbol.annotations]?.listValue else { return nil }
         var mathML: String?
+        var name: IonStruct?
         for annotation in annotations {
-            guard let members = annotation.structValue, let kind = members[KFXSymbol.annotationKind]?.symbolID,
-                  let text = try string(of: members) else { continue }
-            if kind == KFXSymbol.accessibleName { return text }
-            if kind == KFXSymbol.mathML, mathML == nil { mathML = text }
+            guard let members = annotation.structValue, let kind = members[KFXSymbol.annotationKind]?.symbolID else { continue }
+            if kind == KFXSymbol.accessibleName, name == nil { name = members }
+            if kind == KFXSymbol.mathML, mathML == nil { mathML = try string(of: members) }
         }
-        guard let mathML else { return nil }
-        // The words of the markup: its text between the tags.
-        var words: [String] = []
-        var current = ""
-        var insideTag = false
-        for character in mathML {
-            if character == "<" { insideTag = true; if !current.isEmpty { words.append(current); current = "" } }
-            else if character == ">" { insideTag = false }
-            else if !insideTag { current.append(character) }
+        if let mathML {
+            try spend(mathML.utf8.count)
+            if mathML.utf8.count <= EquationReader.maximumBytes,
+               let equation = EquationXML.equation(in: Data(mathML.utf8)) { return equation.mathML }
+        } else if mathOnly {
+            return nil
         }
-        if !current.isEmpty { words.append(current) }
-        let joined = words.joined(separator: " ")
-        return hasWords(joined) ? joined : nil
+        guard let name, let text = try string(of: name) else { return nil }
+        return KFXInlineText.escaped(text)
     }
 
     // MARK: Headings and inline HTML

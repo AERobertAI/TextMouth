@@ -102,4 +102,50 @@ final class EquationTests: XCTestCase {
         XCTAssertNil(reader.end())
         XCTAssertEqual(reader.end()?.reading, "z")
     }
+
+    /// Both the direct HTML reader and the cache keep the same offsets,
+    /// including a heading, an inline formula, and a display equation.
+    func testHTMLDirectAndStoredReadings() throws {
+        let formula = "<math alttext=\"alternate\"><msup><mi>x</mi><mn>2</mn></msup></math>"
+        let html = "<h2>About <em>\(formula)</em></h2><p>Area \(formula) (3).</p>"
+            + "<math display=\"block\"><mfrac><mn>1</mn><mn>2</mn></mfrac></math><p>After.</p>"
+        let markdown = try HTMLToMarkdownConverter.convert(html)
+        let stored = try MarkdownDocParser.parseChapter(markdown: markdown, includeNavigationHeadings: true)
+        let direct = try XCTUnwrap(HTMLParser.parse(html: html).chapters.first)
+        XCTAssertEqual(stored.text, direct.text, markdown)
+        XCTAssertEqual(stored.headings.map(\.text), ["About x²"])
+        XCTAssertEqual(direct.headings.map(\.characterOffset), stored.headings.map(\.characterOffset))
+        XCTAssertEqual(stored.text.split(whereSeparator: \.isNewline), ["About x²", "Area x² (3).", "1/2", "After."])
+        XCTAssertEqual(markdown.components(separatedBy: Equation.markerPrefix).count, 4)
+    }
+
+    /// A class name and a literal tag in the text have no effect.
+    func testNoMathMLIsByteForByteLiteral() throws {
+        let text = "<h1>A &amp; B</h1><p class=\"math\">x2 + y2 = r2. &lt;math&gt;</p>"
+        let markdown = try HTMLToMarkdownConverter.convert(text)
+        XCTAssertEqual(markdown, "# A \\& B\n\nx2 \\+ y2 \\= r2\\. \\<math\\>")
+    }
+
+    /// A DAISY 3 foreign vocabulary may use its own prefix. This also
+    /// exercises an invalid tree whose author's alternative is the only text.
+    func testDTBookEquationsAndAlternative() throws {
+        let xml = """
+        <dtbook xmlns="http://www.daisy.org/z3986/2005/dtbook/" xmlns:m="http://www.w3.org/1998/Math/MathML">
+        <book><bodymatter><level1><p>Now <m:math><m:msup><m:mi>x</m:mi><m:mn>2</m:mn></m:msup></m:math> (4).</p>
+        <p><m:math alttext="a ratio"><m:mfrac><m:mn>1</m:mn></m:mfrac></m:math></p></level1></bodymatter></book></dtbook>
+        """
+        let stored = try DTBookToMarkdownConverter(data: Data(xml.utf8), file: "chapter.xml").convert()
+        XCTAssertNil(stored.diagnostic)
+        let chapter = try MarkdownDocParser.parseChapter(markdown: stored.markdown, includeNavigationHeadings: true)
+        XCTAssertEqual(chapter.text.split(whereSeparator: \.isNewline), ["Now x² (4).", "a ratio"])
+        XCTAssertEqual(stored.markdown.components(separatedBy: Equation.markerPrefix).count, 3)
+    }
+
+    /// An edited line can start with a marker left behind by a deletion.
+    /// It cannot turn the words after it into a silent HTML block.
+    func testOrphanNeverHidesTheWordsAfterIt() throws {
+        let line = try read("<mi>x</mi>").marker + "After."
+        let chapter = try MarkdownDocParser.parseChapter(markdown: line, includeNavigationHeadings: true)
+        XCTAssertEqual(chapter.text, "After.")
+    }
 }

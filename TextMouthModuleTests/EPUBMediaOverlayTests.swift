@@ -109,6 +109,15 @@ final class EPUBMediaOverlayTests: XCTestCase {
         XCTAssertEqual(narration.unnarratedLetters, 0)
     }
 
+    /// MathML's source annotation is not a second reading of a timed word.
+    func testANarratedFormulaKeepsItsPower() throws {
+        let book = try narration("""
+            <p id="a">Area <math><semantics><msup><mi>x</mi><mn>2</mn></msup>
+            <annotation encoding="application/x-tex">x^2</annotation></semantics></math>.</p>
+            """, [Par("one.xhtml#a", 0, 1)])
+        XCTAssertEqual(book.phrases.flatMap(\.passages).map(\.text), ["Area x²."])
+    }
+
     /// A break in the file between two narrated pieces of the same word
     /// adds no space to the text timed to the recording, and nor do breaks on
     /// both sides of a tag.

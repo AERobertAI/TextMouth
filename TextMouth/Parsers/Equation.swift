@@ -14,6 +14,15 @@ package struct Equation: Equatable, Sendable {
         "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" alttext=\"\(XMLEscaping.attribute(reading))\">\(content)</math>"
     }
 
+    /// The comment follows its words, so it cannot start an HTML block.
+    /// Base64 has neither a comment end, a table bar nor a line break.
+    static let markerPrefix = "<!-- math: "
+    var marker: String { Self.markerPrefix + Data(mathML.utf8).base64EncodedString() + MarkdownPageMarker.suffix }
+    var markdown: String { MarkdownLiteral.escaped(reading) + marker }
+
+    /// XHTML and DTBook can bind a prefix to the MathML namespace.
+    static func isMath(_ tag: String) -> Bool { tag == "math" || tag.hasSuffix(":math") }
+
     /// A token. The tag is a constant of this reader, never the source's name.
     static func token(_ text: String, _ tag: String = "mo") -> Self {
         Self(reading: text, content: "<\(tag)>\(XMLEscaping.text(text))</\(tag)>")
