@@ -434,8 +434,7 @@ struct AudioEditList: Hashable, Sendable {
     /// Where that is the very file the list was saved in, it goes on as it was. Any other holds edits that this list doesn't
     /// know, so its own wait to be saved, over their original. The file still counts as edited if `today` says so, since the
     /// checksum of a book of tracks is made of the edited ones (`BookFileReading.editedTracks`). A list of an earlier
-    /// TextMouth names no checksum. Without an original, the file that is there is taken for its own, as in the editor
-    /// (`continues(from:)`): the edits must still fit it.
+    /// TextMouth names no checksum. Only its original can still be identified in that case.
     ///
     /// Each edit and each marker gets an identity of its own. The copy stays, and by them it is told which of its lists was
     /// set aside (`AudioEditSetAside`).
@@ -443,7 +442,7 @@ struct AudioEditList: Hashable, Sendable {
         var list = describing(path) ?? self
         list.settle(on: checksum)
         list.unfinishedSave = nil
-        if list.continues(from: checksum), original == nil || list.file.checksum != nil {
+        if list.file.checksum != nil, list.continues(from: checksum) {
             list.file.path = path
         } else if let today, today.renderedCursor == 0, original != nil, today.original?.file == original?.file {
             // Both start from one original, and the file is that.

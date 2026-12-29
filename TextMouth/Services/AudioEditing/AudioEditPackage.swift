@@ -161,20 +161,19 @@ enum AudioEditPackage {
 
     /// The checksums `knownChecksum(of:in:)` has read since TextMouth started,
     /// by the files' paths, each with the stamp of the file it is of.
-    private static let known = OSAllocatedUnfairLock<[String: (stamp: FileStamp, checksum: String)]>(initialState: [:])
+    private static let known = OSAllocatedUnfairLock<[String: (stamp: OriginalFileStamp, checksum: String)]>(initialState: [:])
 
-    /// `checksum(of:in:)` without reading a file again whose size and date
-    /// are as they were: ten hours of uncompressed audio take seconds to
-    /// read, and the editor asks each time it opens. A file changed under the
-    /// same size and date would pass for the one before, so whatever replaces
-    /// or deletes audio asks for the checksum itself, as a save does.
+    /// Ten hours of uncompressed audio take seconds to read. Reuse a
+    /// checksum only for the same file with no change even to its status.
+    /// A replacement can have the very same size and modification time.
     static func knownChecksum(of path: String, in package: URL) -> String? {
         guard let file = url(of: path, in: package) else { return nil }
-        let stamp = FileStamp(of: file)
-        if let stamp, let last = known.withLock({ $0[file.path] }), last.stamp == stamp { return last.checksum }
+        guard let stamp = OriginalFileStamp(of: file) else { return nil }
+        if let last = known.withLock({ $0[file.path] }), last.stamp.stillHoldsArchive(stamp) { return last.checksum }
         guard let checksum = checksum(of: path, in: package) else { return nil }
         // Kept only when the file stayed the same while it was read.
-        if let stamp, FileStamp(of: file) == stamp { known.withLock { $0[file.path] = (stamp, checksum) } }
+        guard let now = OriginalFileStamp(of: file), stamp.stillHoldsArchive(now) else { return nil }
+        known.withLock { $0[file.path] = (stamp, checksum) }
         return checksum
     }
 

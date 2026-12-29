@@ -288,10 +288,9 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertNil(history.list(for: "audio/2.flac"))
     }
 
-    /// The editor's checksum of a file is read once for as long as the file
-    /// keeps its size and date, however often it opens; what replaces or
-    /// deletes audio reads the file itself.
-    func testTheEditorReadsAFileForItsChecksumOnce() throws {
+    /// The editor may reuse a checksum only while the file stays the
+    /// same. An in-place change can preserve the size and date.
+    func testTheEditorRechecksAFileWithTheSameSizeAndDate() throws {
         let package = try makePackage()
         let file = package.appendingPathComponent("Ferry.wav")
         /// Writes `text` as the file, last changed at `date`.
@@ -305,7 +304,7 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertEqual(first, AudioEditPackage.checksum(of: "Ferry.wav", in: package))
 
         try write("two take", at: moment(0))
-        XCTAssertEqual(AudioEditPackage.knownChecksum(of: "Ferry.wav", in: package), first, "read again")
+        XCTAssertEqual(AudioEditPackage.knownChecksum(of: "Ferry.wav", in: package), AudioEditPackage.checksum(of: "Ferry.wav", in: package))
         XCTAssertNotEqual(AudioEditPackage.checksum(of: "Ferry.wav", in: package), first)
 
         try write("two take", at: moment(1))

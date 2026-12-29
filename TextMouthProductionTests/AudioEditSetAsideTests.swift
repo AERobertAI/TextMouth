@@ -278,11 +278,11 @@ final class AudioEditSetAsideTests: XCTestCase {
         XCTAssertEqual(try files(in: started.package), before)
     }
 
-    /// A copy of an earlier TextMouth doesn't say by a checksum which audio it means, and the library may have converted the
-    /// file since, under another name. Its edits go on in the book's file as it is called now, if they fit it.
-    func testAnOldCopyGoesOnInTheFileAsItIsCalledNow() async throws {
+    /// A rename alone is harmless when the bytes are those of the copy.
+    func testARenamedFileStillAcceptsItsOwnEdits() async throws {
         let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self), old = "Harbour Survey.aac"
-        try fixture.changeEdits(of: old) { $0.record(.trimEnd(at: 0.5), at: Date()) }
+        let checksum = try XCTUnwrap(AudioEditPackage.checksum(of: fixture.book.fileInPackage, in: fixture.package))
+        try fixture.changeEdits(of: old) { $0.record(.trimEnd(at: 0.5), at: Date(), madeOn: checksum) }
         try fixture.startOver(old)
         let list = await OpenList(of: fixture), edits = try XCTUnwrap(list.edits.first)
         XCTAssertEqual(KeptCopyWording.name(edits.kind), "Audio edits")
@@ -292,6 +292,60 @@ final class AudioEditSetAsideTests: XCTestCase {
         let session = try await AudioEditSession.open(bookID: fixture.book.id, in: fixture.library)
         XCTAssertEqual(session.duration, 0.5, accuracy: 0.001)
         session.close()
+    }
+
+    /// Replacing a track can leave its previous file elsewhere in the
+    /// package. That path is no longer a choice in Edit Audio.
+    func testAPreviousTrackStillOnDiskIsNotAChoiceInTheBook() async throws {
+        let fixture = try trackBook(), old = "retired/b.wav", package = fixture.package
+        let elsewhere = package.appendingPathComponent(old)
+        try FileManager.default.createDirectory(at: elsewhere.deletingLastPathComponent(), withIntermediateDirectories: false)
+        try FileManager.default.copyItem(at: package.appendingPathComponent("audio/b.wav"), to: elsewhere)
+        let checksum = try XCTUnwrap(AudioEditPackage.checksum(of: old, in: package))
+        try fixture.changeEdits(of: old) { $0.record(.trimEnd(at: 0.5), at: Date(), madeOn: checksum) }
+        try fixture.startOver(old)
+        let list = await OpenList(of: fixture), row = try XCTUnwrap(list.edits.first), before = try files(in: package)
+        let said = await list.answer(row, isDeleting: false)
+        XCTAssertNil(said)
+        XCTAssertEqual(list.model.problem, KeptCopyWording.editsDoNotFit)
+        XCTAssertEqual(try files(in: package), before)
+    }
+
+    /// Duration alone can't identify the recording of an older copy
+    /// that has no checksum and no original of its own.
+    func testAMatchingLengthCannotIdentifyUnconfirmedAudio() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self)
+        try fixture.changeEdits { $0.record(.trimEnd(at: 0.5), at: Date()) }
+        try fixture.startOver()
+        let list = await OpenList(of: fixture), row = try XCTUnwrap(list.edits.first)
+        let before = try files(in: fixture.package)
+        await list.model.playOrStop(row)
+        XCTAssertNil(list.model.playing)
+        let said = await list.answer(row, isDeleting: false)
+        XCTAssertNil(said)
+        XCTAssertEqual(try files(in: fixture.package), before)
+    }
+
+    /// A replacement can have both the size and date the editor cached.
+    /// Change one sample in a valid recording and restore its date.
+    func testTheSameSizeAndDateDoNotMakeAnotherRecordingTheEditors() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self), audio = fixture.book.bookFileURL
+        let date = Date(timeIntervalSince1970: 1_790_000_000)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: audio.path)
+        let checksum = try XCTUnwrap(AudioEditPackage.knownChecksum(of: fixture.book.fileInPackage, in: fixture.package))
+        try fixture.changeEdits { $0.record(.trimEnd(at: 0.5), at: date, madeOn: checksum) }
+        try fixture.startOver()
+        var bytes = try Data(contentsOf: audio)
+        let sample = try XCTUnwrap(bytes.popLast())
+        bytes.append(sample ^ 1)
+        try bytes.write(to: audio, options: .atomic)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: audio.path)
+        let list = await OpenList(of: fixture), row = try XCTUnwrap(list.edits.first), before = try files(in: fixture.package)
+        await list.model.playOrStop(row)
+        XCTAssertNil(list.model.playing)
+        let said = await list.answer(row, isDeleting: false)
+        XCTAssertNil(said)
+        XCTAssertEqual(try files(in: fixture.package), before)
     }
 
     // MARK: - Delete
@@ -732,13 +786,13 @@ final class AudioEditSetAsideTests: XCTestCase {
         XCTAssertEqual(list.goingOn(in: "old.wav", holding: "another", over: today).renderedCursor, 0)
     }
 
-    /// A list of an earlier TextMouth names no checksum. The file that is there is taken for its own, as in the editor. But where
-    /// it has an original, its edits wait to be saved over that.
-    func testEditsWithoutAChecksumGoOnInTheFileThatIsThere() {
+    /// A list without a checksum has no evidence of a prior render in
+    /// this file. Only its original, where it still has one, can be used.
+    func testEditsWithoutAChecksumCannotAssumeAFileIsTheirOwn() {
         var list = AudioEditList(audioFile: "old.wav")
         list.record(.trimEnd(at: 5), at: Date())
         let own = list.goingOn(in: "new.wav", holding: "any")
-        XCTAssertTrue(own.continues(from: "any"))
+        XCTAssertFalse(own.continues(from: "any"))
         XCTAssertTrue(own.isSameState(as: list.goingOn(in: "new.wav", holding: "any")))
         list.keepOriginal(AudioOriginal(file: "audioEdits/originals/old.wav", lastEditedAt: Date()))
         XCTAssertNil(list.goingOn(in: "old.wav", holding: "any").renderedCursor)

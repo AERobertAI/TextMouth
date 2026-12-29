@@ -209,8 +209,10 @@ extension AudioEditorTestBook {
         let take = "\(AudioEditPackage.takesFolder)/\(UUID().uuidString).caf", url = package.appendingPathComponent(take)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(sound.utf8).write(to: url)
+        let checksum = AudioEditPackage.checksum(of: file ?? book.fileInPackage, in: package)
         try changeEdits(of: file) { list in
-            list.record(.insert(at: 0, with: AudioEditTake(file: take, range: AudioTimeRange(start: 0, end: 1))), at: date)
+            let sound = AudioEditTake(file: take, range: AudioTimeRange(start: 0, end: 1))
+            list.record(.insert(at: 0, with: sound), at: date, madeOn: checksum)
         }
         return take
     }

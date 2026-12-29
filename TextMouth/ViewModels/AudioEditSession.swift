@@ -906,13 +906,21 @@ extension AudioEditSession {
     /// - Throws: `AudioEditError.audioInCloud` while a track is still to be downloaded, `.missingAudio` where this one is gone,
     ///   or `.unreadableAudio`.
     private static func audioNow(for list: AudioEditList, in book: Book) async throws -> (path: String, checksum: String) {
-        // The file of a book of one can have another name by now, as after a conversion.
-        let path = list.audioFile.contains("/") ? list.audioFile : book.fileInPackage
         return try await OffMainWork.runThrowing {
             try LibraryViewModel.requireWholeAudio(of: book)
-            guard let file = AudioEditPackage.url(of: path, in: book.tmbDirectory) else { throw AudioEditError.fileOutsidePackage }
+            // A path in an old history can point to a discarded track
+            // still on disk. Only the tracks the book plays count.
+            let path: String
+            switch try AudioEditorTracks.of(book) {
+            case .oneFile where BookOrigin.isPlainFileName(list.audioFile): path = book.fileInPackage
+            case .tracks(let tracks) where tracks.contains(where: { $0.path == list.audioFile }): path = list.audioFile
+            default: throw AudioEditError.anotherFile
+            }
+            let package = book.tmbDirectory
+            guard let file = AudioEditPackage.url(of: path, in: package), AudioEditPackage.path(of: file, in: package) == path,
+                  !AudioEditPackage.holdsLink(in: package) else { throw AudioEditError.fileOutsidePackage }
             try AudioEditBase.requireOpenable(file, name: path)
-            guard let checksum = AudioEditPackage.knownChecksum(of: path, in: book.tmbDirectory) else { throw AudioEditError.unreadableAudio }
+            guard let checksum = AudioEditPackage.knownChecksum(of: path, in: package) else { throw AudioEditError.unreadableAudio }
             return (path, checksum)
         }
     }

@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 
 /// Kept Copies on the iPhone (B126): the text an edit left behind when its book was read again, listed from Book
@@ -107,8 +108,10 @@ final class KeptCopiesUITests: TextMouthUITestCase {
         let silence = try writeSilentWAV(named: "Silence.wav", seconds: seconds)
         let (used, unused) = (sounds.appendingPathComponent("\(UUID().uuidString).wav"), sounds.appendingPathComponent("\(UUID().uuidString).wav"))
         for sound in [used, unused] { try FileManager.default.copyItem(atPath: silence, toPath: sound.path) }
+        let bytes = try Data(contentsOf: XCTUnwrap(imported.first))
+        let checksum = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
         let edits = #"""
-            {"version": 1, "files": [{"audioFile": "\#(name)", "cursor": 1, "renderedCursor": 0, "entries": [{
+            {"version": 1, "files": [{"audioFile": "\#(name)", "audioChecksum": "\#(checksum)", "cursor": 1, "renderedCursor": 0, "entries": [{
                 "id": "\#(UUID().uuidString)", "madeAt": "2026-12-01T12:00:00Z",
                 "edit": {"kind": "insert", "at": 1, "take": {"file": "audioEdits/takes/\#(used.lastPathComponent)", "range": {"start": 0, "end": 1}}}
             }]}]}
