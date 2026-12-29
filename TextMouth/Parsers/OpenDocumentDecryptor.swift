@@ -257,14 +257,6 @@ package enum OpenDocumentDecryptor {
         guard sawMimetype, sawManifest, let stored = encryptedBytes else { throw Failure.damaged }
 
         let storedBytes = [UInt8](stored)
-        // Verify GCM framing before running an expensive key derivation.
-        if settings.cipher == .aesGCM {
-            guard storedBytes.count > gcmNonceSize + gcmTagSize,
-                  storedBytes.prefix(gcmNonceSize).elementsEqual(settings.initialisationVector) else {
-                throw Failure.damaged
-            }
-        }
-
         var deflated: Data?
         for candidate in PasswordEncoding.candidates(for: password, scheme: .utf8) {
             if let plain = try open(storedBytes, settings: settings, password: candidate) {
@@ -366,7 +358,7 @@ package enum OpenDocumentDecryptor {
     private static func validateInnerPackage(_ inner: Data, expectedMediaType: String) throws {
         var sawMimetype = false
         var manifestEntry: (record: ZipDirectoryRecord, stored: Data)?
-        try ZipDecryptor.validatePlainArchive(inner, limit: DocumentByteLimit.current) { record, stored in
+        try ZipDecryptor.inspectPlainEntries(in: inner, limit: DocumentByteLimit.current) { record, stored in
             if record.name.lowercased() == encryptedPackagePath {
                 throw Failure.unsupported
             }
@@ -411,15 +403,11 @@ package enum OpenDocumentDecryptor {
         case .pbkdf2(let rounds):
             key = try ZipDecryptor.derivedKey(startKey, salt: settings.salt, rounds: rounds, length: settings.keyLength)
         case .argon2id(let iterations, let memoryKiB, let lanes):
-            do {
-                key = try Argon2id.derive(
-                    password: startKey, salt: settings.salt,
-                    iterations: iterations, memoryKiB: memoryKiB, lanes: lanes,
-                    outputLength: settings.keyLength
-                )
-            } catch Argon2id.Failure.unsupported {
-                throw Failure.unsupported
-            }
+            key = try Argon2id.derive(
+                password: startKey, salt: settings.salt,
+                iterations: iterations, memoryKiB: memoryKiB, lanes: lanes,
+                outputLength: settings.keyLength
+            )
         }
 
         switch settings.cipher {

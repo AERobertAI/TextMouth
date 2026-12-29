@@ -384,11 +384,6 @@ final class CaseDescriptionTests: XCTestCase {
         assertText(OfficeCryptoDecryptor.Failure.damaged, "damaged", qualified)
     }
 
-    /// Every case of `Argon2id.Failure`, which prints its name.
-    func testCasesOfArgon2idFailure() {
-        assertText(Argon2id.Failure.unsupported, "unsupported", "TextMouthParsers.Argon2id.Failure")
-    }
-
     /// Every case of `BrailleTableUnpacker.Failure`, with its file name or its sentence quoted.
     func testCasesOfBrailleTableUnpackerFailure() {
         let qualified = "TextMouthParsers.BrailleTableUnpacker.Failure"
