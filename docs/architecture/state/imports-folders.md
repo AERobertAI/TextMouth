@@ -40,7 +40,7 @@ A DAISY book and an NLS BARD braille book are none of these and keep their route
   An alias is packed as a small file, and a folder name over 250 bytes fails in the system's words.
 
 ## A folder of several books
-<!-- id: folder-of-several-books; keys: folderBooks, importFolderBooks, FolderChoice, talking book folder, loose book, F3, F4; src: TextMouth/Services/FileImportService+FolderBooks.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift; issues: FR79 -->
+<!-- id: folder-of-several-books; keys: folderBooks, importFolderBooks, FolderChoice, talking book folder, loose book, F3, F4; src: TextMouth/Services/FileImportService+FolderBooks.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift; status: incomplete; issues: FR79 -->
 
 `FileImportService.folderBooks(in:)` looks through a folder chosen to import, and returns nil when it is imported as one item: one book, a folder of tracks, or a folder with no book beneath.
 `LibraryViewModel.importsFolderOfBooks` runs it on the import queue.
