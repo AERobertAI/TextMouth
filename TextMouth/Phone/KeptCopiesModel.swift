@@ -74,6 +74,7 @@ final class KeptCopiesModel: ObservableObject {
         let hasTranscript = await BookTextEditSessions.hasText(book)
         let hasCache = await OffMainWork.run { Copy.hasEditableCache(in: package) }
         guard !Task.isCancelled else { return }
+        if let playing, !found.contains(where: { $0.id == playing }) { stop() }
         self.hasTranscript = hasTranscript
         self.hasCache = hasCache
         copies = found
@@ -83,6 +84,14 @@ final class KeptCopiesModel: ObservableObject {
     /// takes its place (`PhoneKeptCopy.returnRow`); nil if none is left.
     func returnRow(for id: URL, before: [Copy]) -> URL? {
         Copy.returnRow(for: id, before: before, after: copies)
+    }
+
+    /// Consult the in-memory library after a wait or on a playback
+    /// tick. A replacement can keep the book's ID.
+    private func stillHere(_ opened: Book) -> Bool {
+        guard let now = library.bookByID(opened.id) else { return false }
+        return now.folderPath == opened.folderPath && now.tmbDirectoryName == opened.tmbDirectoryName
+            && now.filePath == opened.filePath && now.format == opened.format && now.md5Hash == opened.md5Hash
     }
 
     /// Whether `copy` can be the book's text again, or the edits of its track.
@@ -114,8 +123,7 @@ final class KeptCopiesModel: ObservableObject {
             let isAwaitingVersion = copy.audio == nil ? false : await awaitsVersion(book.id)
             // While waiting, the row can have moved, the book can have
             // changed, or sync can have begun sending deletions.
-            guard let now = library.bookByID(book.id), now.tmbDirectory == current.tmbDirectory,
-                  now.filePath == current.filePath, now.format == current.format else { throw CocoaError(.fileNoSuchFile) }
+            guard stillHere(current) else { throw CocoaError(.fileNoSuchFile) }
             var said: String?
             if request.isDeleting {
                 if copy.audio != nil, !request.isSynced, copy.travels, SyncCenter.shared.maySendRemovals(from: library) {
@@ -239,6 +247,7 @@ final class KeptCopiesModel: ObservableObject {
             stop()
             return problem = Self.reason(for: error)
         }
+        guard stillHere(current) else { return stop() }
         // A reader started during a long preview is the newer request.
         if let now = readers.playingOwnerID, now != reader { return stop() }
         readers.pauseEveryPlayingReader()
@@ -246,7 +255,8 @@ final class KeptCopiesModel: ObservableObject {
             if let player, self?.hearing?.player === player { self?.stop() }
         }
         player.onTime = { [weak self, weak player] _ in
-            if let player, self?.hearing?.player === player, self?.readers.playingOwnerID != nil { self?.stop() }
+            guard let self, let player, self.hearing?.player === player else { return }
+            if self.readers.playingOwnerID != nil || !self.stillHere(current) { self.stop() }
         }
         player.play(from: 0, until: nil)
         // During a call the phone's player starts nothing, and has said so.

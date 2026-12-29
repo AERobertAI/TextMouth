@@ -1039,6 +1039,27 @@ final class AudioEditSetAsideTests: XCTestCase {
         XCTAssertNil(list.model.problem)
     }
 
+    /// The sheet can outlive its book or the row a listener chose.
+    /// Neither preview may keep playing or keep a lease on the book.
+    func testAPlayingCopyStopsWhenItsBookOrRowGoesAway() async throws {
+        for removeBook in [false, true] {
+            let started = try await startedOver(), fixture = started.fixture, list = await OpenList(of: fixture)
+            let sound = try XCTUnwrap(list.sounds.first)
+            await list.model.playOrStop(sound)
+            XCTAssertEqual(list.model.playing, sound.id)
+            if removeBook {
+                fixture.library.library.books.removeAll { $0.id == fixture.book.id }
+                list.players.last?.tick(to: 0.1)
+            } else {
+                try FileManager.default.removeItem(at: sound.id)
+                await list.model.reload()
+            }
+            XCTAssertNil(list.model.playing)
+            XCTAssertEqual(list.players.last?.isClosed, true)
+            XCTAssertFalse(fixture.library.audioEditActivity.isBeingEdited(fixture.book.id))
+        }
+    }
+
     /// AVFoundation reports a failed item separately from a normal end.
     /// Stop it once, before the initial seek can start any playback.
     func testAnItemFailureStopsThePreviewOnce() async throws {
