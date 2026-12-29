@@ -882878,7 +882878,7 @@
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "محتوای بایگانی را فهرست کنید یا آن را در پوشه‌ای جدید استخراج کنید."
+            "value" : "محتوای آرشیو را فهرست کنید یا آن را در پوشه‌ای جدید استخراج کنید."
           }
         },
         "fr" : {
@@ -882896,7 +882896,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "संग्रह की सामग्री की सूची देखें या उसे नए फ़ोल्डर में निकालें।"
+            "value" : "आर्काइव की सामग्री की सूची देखें या उसे नए फ़ोल्डर में निकालें।"
           }
         },
         "id" : {
@@ -883142,7 +883142,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "请选择本书中的章节编号，从 1 开始。"
+            "value" : "请选择这本图书的章节编号，从 1 开始。"
           }
         },
         "zh-Hant" : {
@@ -883736,7 +883736,7 @@
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "เลือกชื่อใหม่นอกคลังและแพ็กเกจหนังสือ"
+            "value" : "เลือกชื่อใหม่นอกไลบรารีและแพ็กเกจหนังสือ"
           }
         },
         "tr" : {
@@ -883766,7 +883766,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "请在书库和图书包之外选择一个新名称。"
+            "value" : "请在资料库和图书包之外选择一个新名称。"
           }
         },
         "zh-Hant" : {
@@ -883970,7 +883970,7 @@
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "موارد خوراک ذخیره‌شده یا اشتراک‌های فایل OPML را فهرست کنید."
+            "value" : "موارد فید ذخیره‌شده یا اشتراک‌های فایل OPML را فهرست کنید."
           }
         },
         "fr" : {
@@ -883982,7 +883982,7 @@
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "הצגת פריטים בהזנה שמורה או מינויים בקובץ OPML."
+            "value" : "הצגת פריטים בערוץ שמור או רשימת ההרשמות בקובץ OPML."
           }
         },
         "hi" : {
@@ -883994,7 +883994,7 @@
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tampilkan item di umpan tersimpan atau langganan di file OPML."
+            "value" : "Tampilkan item dalam feed yang disimpan atau langganan dalam file OPML."
           }
         },
         "it" : {
@@ -884024,7 +884024,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Wyświetl elementy zapisanego kanału lub subskrypcje z pliku OPML."
+            "value" : "Wyświetl pozycje zapisanego kanału lub subskrypcje z pliku OPML."
           }
         },
         "pt-BR" : {
@@ -884054,7 +884054,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Kayıtlı bir akıştaki öğeleri veya OPML dosyasındaki abonelikleri listeleyin."
+            "value" : "Kayıtlı bir beslemedeki öğeleri veya bir OPML dosyasındaki abonelikleri listeleyin."
           }
         },
         "uk" : {
@@ -884066,7 +884066,7 @@
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "محفوظ فیڈ کی اشیا یا OPML فائل کی سبسکرپشنز کی فہرست دکھائیں۔"
+            "value" : "محفوظ فیڈ کے آئٹمز یا OPML فائل کی سبسکرپشنز کی فہرست دکھائیں۔"
           }
         },
         "vi" : {
@@ -884378,7 +884378,7 @@
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "کتاب کی تفصیلات دیکھیں۔"
+            "value" : "کتاب کی تفصیلات دکھائیں۔"
           }
         },
         "vi" : {
@@ -884672,7 +884672,7 @@
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "แสดงรายการหนังสือและ ID ในคลังที่บันทึกไว้"
+            "value" : "แสดงรายการหนังสือและ ID ในไลบรารีที่บันทึกไว้"
           }
         },
         "tr" : {
@@ -884702,7 +884702,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "列出已保存的书库中的图书及其 ID。"
+            "value" : "列出已保存的资料库中的图书及其 ID。"
           }
         },
         "zh-Hant" : {
@@ -884864,7 +884864,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "請使用 --data-dir 選擇已下載的 TextMouth 資料夾。"
+            "value" : "請使用 --data-dir 選擇已下載的 TextMouth 資料檔案夾。"
           }
         }
       }
@@ -885032,13 +885032,13 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "اقرأ ملفًا أو اعرض قائمة بعناوينه."
+            "value" : "اقرأ ملفًا أو اعرض قائمة بعناوينه الرئيسية."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ফাইল পড়ুন বা এর শিরোনামগুলোর তালিকা দেখুন।"
+            "value" : "ফাইল পড়ুন বা এর হেডিংগুলোর তালিকা দেখুন।"
           }
         },
         "de" : {
@@ -885062,13 +885062,13 @@
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "فایل را بخوانید یا فهرست سرتیترهای آن را ببینید."
+            "value" : "فایل را بخوانید یا فهرست سرفصل‌های آن را ببینید."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Lisez un fichier ou affichez la liste de ses titres."
+            "value" : "Lisez un fichier ou affichez la liste de ses en-têtes."
           }
         },
         "he" : {
@@ -885080,19 +885080,19 @@
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "फ़ाइल पढ़ें या उसके शीर्षकों की सूची देखें।"
+            "value" : "फ़ाइल पढ़ें या उसकी हेडिंग की सूची देखें।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Baca file atau tampilkan daftar judul bagiannya."
+            "value" : "Baca file atau tampilkan daftar tajuknya."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Leggi un file o elencane i titoli."
+            "value" : "Leggi un file o elencane le intestazioni."
           }
         },
         "ja" : {
@@ -885104,7 +885104,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "파일을 읽거나 제목 목록을 표시합니다."
+            "value" : "파일을 읽거나 표제 목록을 표시합니다."
           }
         },
         "nl" : {
@@ -885140,7 +885140,7 @@
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "อ่านไฟล์หรือแสดงรายการหัวเรื่องในไฟล์"
+            "value" : "อ่านไฟล์หรือแสดงรายการหัวข้อในไฟล์"
           }
         },
         "tr" : {
@@ -885170,7 +885170,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "读取文件或列出其中的标题。"
+            "value" : "读取文件或列出其中的章节标题。"
           }
         },
         "zh-Hant" : {
@@ -885188,7 +885188,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ابحث في العناوين والمؤلفين ونص القراءة المحفوظ."
+            "value" : "ابحث في عنوان الكتاب واسم المؤلف ونص القراءة المحفوظ."
           }
         },
         "bn" : {
@@ -885218,7 +885218,7 @@
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "در عنوان‌ها، نویسندگان و متن ذخیره‌شده برای خواندن جستجو کنید."
+            "value" : "در عنوان کتاب، نام نویسنده و متن ذخیره‌شده برای خواندن جست‌وجو کنید."
           }
         },
         "fr" : {
@@ -885230,7 +885230,7 @@
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "חיפוש בכותרות, בשמות מחברים ובטקסט הקריאה השמור."
+            "value" : "חיפוש בשם היצירה, בשם המחבר ובטקסט הקריאה השמור."
           }
         },
         "hi" : {
@@ -885296,7 +885296,7 @@
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ค้นหาชื่อเรื่อง ผู้เขียน และข้อความสำหรับอ่านที่บันทึกไว้"
+            "value" : "ค้นหาชื่อเรื่อง ผู้แต่ง และข้อความสำหรับอ่านที่บันทึกไว้"
           }
         },
         "tr" : {
@@ -885698,7 +885698,7 @@
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "יש לבחור כותרת ייחודית או מזהה ספר מתוך tmouth list."
+            "value" : "יש לבחור את שם היצירה אם הוא ייחודי, או מזהה ספר מתוך tmouth list."
           }
         },
         "hi" : {
