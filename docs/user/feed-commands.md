@@ -232,7 +232,7 @@ Keyboard focus, and VoiceOver with it, starts in the text.
 VoiceOver reads the web address as one line, name then value.
 
 ### Feed Settings and Show Description as formatted text
-<!-- id: feeds-description-formatted-text; keys: description, show notes, web link, Ask before opening web links, Close, Return, Escape, Description of; src: TextMouth/Views/Feeds/FeedInfoSheet.swift, TextMouth/Views/Reader/FormattedNotesArea.swift, TextMouth/Services/FormattedText/FormattedNotes.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift; status: incomplete; issues: FU46 -->
+<!-- id: feeds-description-formatted-text; keys: description, show notes, web link, Ask before opening web links, Close, Return, Escape, Description of; src: TextMouth/Views/Feeds/FeedInfoSheet.swift, TextMouth/Views/Reader/FormattedNotesArea.swift, TextMouth/Services/FormattedText/FormattedNotes.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift -->
 
 The description in Feed Settings and the text in Show Description… are formatted text, the same page the reader's Formatted Text is, in a web area VoiceOver calls "Description of" and the title.
 They keep what the feed's description has of lists, emphasis, headings, and links, and nothing else of the feed's own page: it is shown as the words, and the feed's HTML never reaches the page.
@@ -251,8 +251,8 @@ A description with no such structure shows as plain paragraphs.
   Return asks about a link that has the keyboard, and anywhere else presses Close.
   Neither has been pressed in the text by hand.
 
-Limits today (FU46):
-- After Cancel, VoiceOver is back in the text but not on the link; it was heard so in the reader on the iPhone, and not on a Mac.
+Limits today:
+- Where VoiceOver lands after Cancel has not been heard on a Mac.
 - A right click on a link showing no menu is not tried by hand.
 
 ### Book Settings of an episode
