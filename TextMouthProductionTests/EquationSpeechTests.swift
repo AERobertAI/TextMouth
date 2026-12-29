@@ -217,6 +217,25 @@ final class EquationSpeechTests: XCTestCase {
         try check("<mn>2</mn><mo>\u{2062}</mo><mi>x</mi><mi>y</mi>", "2 x y")
     }
 
+    /// A brace groups terms for a label. A bare brace has no words,
+    /// including when the writer used one of the presentation forms.
+    func testBraceLabelsDoNotTurnIntoPowersOrUnspokenSymbols() throws {
+        let terms = "<mrow><mi>a</mi><mo>⋅</mo><mi>a</mi></mrow>"
+        let under = "<munder>\(terms)<mo>⏟</mo></munder>"
+        let over = "<mover>\(terms)<mo>⏞</mo></mover>"
+        try check(under, "a times a")
+        try check("<munder>\(under)<mtext>n times</mtext></munder>", "a times a, labelled n times")
+        try check(
+            "<mover>\(over)<mi>n</mi></mover>", "a times a, labelled n",
+            de: "a mal a, beschriftet mit n", fr: "a fois a, avec la mention n",
+            ja: "a かける a、注記はn", ar: "a في a، وعليه العبارة n"
+        )
+        try check("<mover><mi>x</mi><mo>⎴</mo></mover>", "x")
+        try check("<munder><mi>y</mi><mo>⎵</mo></munder>", "y")
+        try check("<mover><mi>x</mi><mo>︷</mo></mover>", "x")
+        try check("<munder><mi>y</mi><mo>︸</mo></munder>", "y")
+    }
+
     /// Fences around stacked entries distinguish a binomial, cases and a matrix.
     func testTablesAndAccents() throws {
         try check(

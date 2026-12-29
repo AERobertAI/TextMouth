@@ -399,6 +399,9 @@ package struct Equation: Equatable, Sendable {
         return Self(reading: line, content: "<mmultiscripts>\(children)</mmultiscripts>", form: .script)
     }
 
+    /// Grouping accents whose only words are their optional label.
+    static let braces: Set<String> = ["⏞", "⏟", "⎴", "⎵", "︷", "︸"]
+
     /// A hat, vector arrow, bar, tilde, or dot stays on its base, without
     /// turning an ordinary upper limit into an accent.
     func accent(_ mark: Self, below: Bool) -> Self? {
@@ -417,7 +420,7 @@ package struct Equation: Equatable, Sendable {
         case "˘": sign = "\u{306}"
         case "˚": sign = "\u{30A}"
         // A brace gathers what the words beside it name (`scripts`).
-        case "⏞", "⏟", "⎴", "⎵", "︷", "︸": sign = ""
+        case let brace where Self.braces.contains(brace): sign = ""
         default:
             guard mark.reading.unicodeScalars.count == 1, let scalar = mark.reading.unicodeScalars.first,
                   scalar.properties.generalCategory == .nonspacingMark else { return nil }

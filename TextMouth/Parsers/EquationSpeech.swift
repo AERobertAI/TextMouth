@@ -19,6 +19,7 @@ private extension EquationReader.Frame {
     static let invalid = CocoaError(.fileReadCorruptFile)
     var compound: Bool { name == "mrow" && children.count > 1 }
     var stacked: Bool { name == "mtable" || options["type"] == "noBar" }
+    var braced: Bool { (name == "munder" || name == "mover") && Equation.braces.contains(children.last?.text ?? "") }
     var firstToken: String { children.first?.firstToken ?? text }
     /// A row supplies neighbours, even when a writer groups the fences separately.
     var terms: [Self] { name == "mrow" ? children.flatMap(\.terms) : [self] }
@@ -67,6 +68,9 @@ private extension EquationReader.Frame {
             return (base.compound ? W.endRoot(root.words(language)) : root).words(language)
         case "msub", "msup", "msubsup", "munder", "mover", "munderover":
             if a.isEmpty { return both ? c + " " + b : b }
+            // The inner accent gathers the terms. Only the outer node labels them.
+            if braced { return a }
+            if base.braced, name == "munder" || name == "mover" { return W.labelled(a, b).words(language) }
             // A grouped base may have no printed fence in the MathML.
             if base.compound, !["(", "[", "{", "|"].contains(base.firstToken) {
                 a = W.sign("(").words(language) + " " + a + " " + W.sign(")").words(language)
@@ -181,7 +185,7 @@ private extension EquationReader.Frame {
 /// Keep whole mathematical phrases together so each language can order its operands.
 private enum EquationSpeechWording {
     case sign(String)
-    case approach(String, String)
+    case approach(String, String), labelled(String, String)
     case squared(String), cubed(String), endPower(String), endSub(String), squareRoot(String), cubeRoot(String)
     case endRoot(String), limitAs(String), absolute(String), hat(String), bar(String), tilde(String), dot(String)
     case vector(String)
@@ -333,6 +337,8 @@ private enum EquationSpeechWording {
         case .dot(let a): InterfaceText.line("equationSpeech.dot", "\(a) dot", language: language)
         // Translators: Spoken math. Arrow over a vector. %@ base.
         case .vector(let a): InterfaceText.line("equationSpeech.vector", "vector \(a)", language: language)
+        // Translators: Spoken math. %1$@ terms, %2$@ label on the brace.
+        case .labelled(let a, let b): InterfaceText.line("equationSpeech.labelled", "\(a), labelled \(b)", language: language)
         case .sign(let other): other
         }
     }
