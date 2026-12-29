@@ -23,9 +23,12 @@ struct TMouthMenu: Commands {
     /// command for that path. Never force a link or link into a directory.
     static func installationLine(for executable: URL) -> String? {
         let path = executable.path
+        // Foundation counts script and emoji joiners as control characters.
+        let hidden = CharacterSet.controlCharacters.subtracting(CharacterSet(charactersIn: "\u{200c}\u{200d}"))
         guard executable.isFileURL, path.hasPrefix("/"), TMouth.field(path) == path,
-              path.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
-        let quoted = "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
+              path.rangeOfCharacter(from: hidden) == nil else { return nil }
+        // Even an apostrophe with a combining mark ends a shell quote.
+        let quoted = "'" + path.replacingOccurrences(of: "'", with: "'\\''", options: .literal) + "'"
         let bin = "/usr/local/bin"
         return "test ! -d \(bin)/tmouth && /usr/bin/sudo /bin/mkdir -p \(bin) && /usr/bin/sudo /bin/ln -s \(quoted) \(bin)/tmouth" // l10n: no (shell syntax)
     }

@@ -60,6 +60,11 @@ final class TMouthTests: XCTestCase {
         let command = try XCTUnwrap(TMouthMenu.installationLine(for: URL(fileURLWithPath: path)))
         XCTAssertEqual(command, "test ! -d /usr/local/bin/tmouth && /usr/bin/sudo /bin/mkdir -p /usr/local/bin"
             + " && /usr/bin/sudo /bin/ln -s '/Applications/Reader'\\''s $Book.app/Contents/MacOS/TextMouth' /usr/local/bin/tmouth")
+        // The shell sees an apostrophe even when a mark joins it. Keep
+        // word and emoji joiners in the name of the app's parent folder.
+        let joined = "/Applications/🧑‍💻/Lettres'\u{301}.app/Contents/MacOS/TextMouth"
+        let line = try XCTUnwrap(TMouthMenu.installationLine(for: URL(fileURLWithPath: joined)))
+        XCTAssertTrue(line.contains("🧑‍💻/Lettres'\\''\u{301}.app"))
         XCTAssertNil(TMouthMenu.installationLine(for: URL(fileURLWithPath: path + "\n")))
         XCTAssertNil(TMouthMenu.installationLine(for: URL(fileURLWithPath: path + "\u{202e}")))
         let board = NSPasteboard(name: NSPasteboard.Name("TextMouth.TMouthTests.\(UUID().uuidString)"))
