@@ -85,7 +85,10 @@ final class EquationReader {
                     stack[parent].parts.append(part)
                     return nil
                 }
-                if !part.reading.isEmpty, part.mathML.utf8.count <= Self.maximumBytes { return part }
+                // The whole expression, including a sole mtext, must
+                // match its trimmed alttext when read back from a marker.
+                let root = Equation(reading: part.reading.whitespaceCollapsed, content: part.content, form: part.form)
+                if !root.reading.isEmpty, root.mathML.utf8.count <= Self.maximumBytes { return root }
             }
             exceeded = true
         }
@@ -141,6 +144,12 @@ final class EquationReader {
             return value != "0" && value != "off" && value != "false"
         }
 
+        /// Missing operands can change the value even when their wrapper
+        /// is present. Only Office's explicitly optional slots may be empty.
+        func hasOperands(_ count: Int) -> Bool {
+            parts.count == count && parts.allSatisfy { !$0.reading.allSatisfy(\.isWhitespace) }
+        }
+
         /// Map both vocabularies to the same constructors. The argument
         /// wrappers of OMML, including an empty degree, each give one row.
         func finish(office: Bool) -> Equation? {
@@ -148,25 +157,30 @@ final class EquationReader {
             let empty = Equation.row([])
             switch name {
             case "t" where office: return .run(word)
-            case "mi", "mn", "mo", "mtext", "ms": return .token(word, name == "ms" ? "mtext" : name)
+            case "mi", "mn", "mo", "ms": return .token(word, name == "ms" ? "mtext" : name)
+            // In a text run the spaces on either side of a word (or a
+            // space alone) separate it from adjacent mathematical tokens.
+            case "mtext": return .token(HTMLReadingText.collapsingWhitespace(text), "mtext")
             case "mspace": return .token(" ", "mtext")
             case "r" where flag("vanish") || flag("webHidden"): return empty
             case "f", "mfrac":
-                guard parts.count == 2, parts.allSatisfy({ !$0.reading.isEmpty }) else { return nil }
+                guard hasOperands(2) else { return nil }
                 return parts[0].over(parts[1])
             case "rad":
-                guard let base = parts.last else { return nil }
+                guard let base = parts.last, !base.reading.isEmpty else { return nil }
                 return base.root(degree: parts.count > 1 && !flag("degHide") ? parts.first : nil)
-            case "msqrt": return parts.isEmpty ? nil : Equation.row(parts).root(degree: nil)
-            case "mroot": return parts.count == 2 ? parts[0].root(degree: parts[1]) : nil
+            case "msqrt":
+                let base = Equation.row(parts)
+                return base.reading.allSatisfy(\.isWhitespace) ? nil : base.root(degree: nil)
+            case "mroot": return hasOperands(2) ? parts[0].root(degree: parts[1]) : nil
             case "sSup", "msup", "sSub", "msub", "limLow", "limUpp", "munder", "mover":
-                guard parts.count == 2 else { return nil }
+                guard hasOperands(2) else { return nil }
                 let below = name == "sSub" || name == "msub" || name == "limLow" || name == "munder"
                 let limit = name == "mover" || name == "munder" || name.hasPrefix("lim")
                 if limit, let accented = parts[0].accent(parts[1], below: below) { return accented }
                 return parts[0].scripts(lower: below ? parts[1] : nil, upper: below ? nil : parts[1], limits: limit)
             case "msubsup", "sSubSup", "munderover":
-                guard parts.count == 3 else { return nil }
+                guard hasOperands(3) else { return nil }
                 return parts[0].scripts(lower: parts[1], upper: parts[2], limits: name == "munderover")
             case "nary":
                 guard parts.count == 3 else { return nil }
@@ -216,7 +230,8 @@ final class EquationXML: OfficeXMLReader {
         // Rebuild every element, retaining only the original plain reading.
         guard keepingReading, let result = part.result else { return part.result }
         guard !part.reader.alternative.isEmpty else { return nil }
-        return Equation(reading: part.reader.alternative, content: result.content)
+        let restored = Equation(reading: part.reader.alternative, content: result.content, form: result.form)
+        return restored.mathML.utf8.count <= EquationReader.maximumBytes ? restored : nil
     }
 
     /// No surrounding package markup belongs to this part.

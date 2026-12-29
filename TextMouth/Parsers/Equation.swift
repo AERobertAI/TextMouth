@@ -39,6 +39,10 @@ package struct OfficeEquations: Equatable, Sendable {
 package struct Equation: Equatable, Sendable {
     package let reading: String
     let content: String
+    /// What the parent needs to know before adjoining another term.
+    /// Do not guess this from the parentheses or the serialized markup.
+    enum Form { case atom, expression, script, limits }
+    var form: Form = .atom
 
     /// The root of the equation, including the fallback for a text reader.
     package var mathML: String {
@@ -56,7 +60,8 @@ package struct Equation: Equatable, Sendable {
 
     /// A token. The tag is a constant of this reader, never the source's name.
     static func token(_ text: String, _ tag: String = "mo") -> Self {
-        Self(reading: text, content: "<\(tag)>\(XMLEscaping.text(text))</\(tag)>")
+        Self(reading: text, content: "<\(tag)>\(XMLEscaping.text(text))</\(tag)>",
+             form: text.contains(where: \.isWhitespace) ? .expression : .atom)
     }
 
     /// A Word run can be a single identifier, several terms, or half a
@@ -87,32 +92,43 @@ package struct Equation: Equatable, Sendable {
 
     /// Leave adjacent factors together, put spaces around binary signs and
     /// keep a unary sign with its operand. Never read XML indentation.
-    static func row(_ parts: [Self]) -> Self {
+    static func row(_ children: [Self]) -> Self {
+        let parts = children.filter { !$0.reading.isEmpty }
         if parts.count == 1, let only = parts.first { return only }
         var words = ""
         var afterSign = true
+        // A pair of fences already groups the whole row unless it closes
+        // early, as in (a)(b). Adjacent digits can be split across runs.
+        var level = 0
+        var enclosed = true
         for part in parts {
             let text = part.reading
+            if level == 0 && !words.isEmpty { enclosed = false }
+            if ["(", "[", "{"].contains(text) { level += 1 }
+            if [")", "]", "}"].contains(text) { level -= 1 }
             let sign = text.count == 1 && text.first.map(operators.contains) == true
             let unary = afterSign && (text == "-" || text == "−" || text == "+")
             if sign && !unary { words += " " }
             words += text
-            if (sign && !unary) || text == "," || text == ";" || part.hasLimits { words += " " }
+            if (sign && !unary) || text == "," || text == ";" || part.form == .limits { words += " " }
             afterSign = sign || text == "(" || text == "[" || text == "{"
         }
-        return Self(reading: words.whitespaceCollapsed, content: "<mrow>" + parts.map(\.content).joined() + "</mrow>")
+        let atomic = (enclosed && level == 0) || words.allSatisfy(\.isNumber)
+        return Self(reading: words.whitespaceCollapsed, content: "<mrow>" + parts.map(\.content).joined() + "</mrow>",
+                    form: atomic ? .atom : .expression)
     }
 
     /// A base or one side of a fraction needs grouping when it contains
     /// several terms, including a nested division.
-    private var operand: String {
-        if reading.first == "(", reading.last == ")" { return reading }
-        return reading.contains(where: { $0.isWhitespace || $0 == "/" }) ? "(" + reading + ")" : reading
+    private func operand(asBase: Bool = false) -> String {
+        let grouped = form == .expression || form == .limits || (asBase && form == .script)
+        return grouped ? "(" + reading + ")" : reading
     }
 
     /// Two terms separated by a fraction bar.
     func over(_ denominator: Self) -> Self {
-        Self(reading: operand + "/" + denominator.operand, content: "<mfrac>\(content)\(denominator.content)</mfrac>")
+        Self(reading: operand() + "/" + denominator.operand(),
+             content: "<mfrac>\(content)\(denominator.content)</mfrac>", form: .expression)
     }
 
     /// An ordinary square root, or a radical with a degree.
@@ -147,11 +163,6 @@ package struct Equation: Equatable, Sendable {
         return result
     }
 
-    /// A limit with a following integrand or summand needs a space.
-    private var hasLimits: Bool {
-        content.hasPrefix("<munderover>") || content.hasPrefix("<munder><mo>") || content.hasPrefix("<mover><mo>")
-    }
-
     /// Both Office and MathML can put a sum's limits either above and below
     /// the operator or beside it. Preserve the indices even when only one
     /// exists. Ordinary powers and indices never need interface words.
@@ -164,7 +175,7 @@ package struct Equation: Equatable, Sendable {
         } else {
             tag = lower == nil ? "msup" : upper == nil ? "msub" : "msubsup"
         }
-        var line = operand
+        var line = operand(asBase: true)
         if large, let lower, let upper {
             line += " " + EquationWording.limits(lower.reading, upper.reading)
         } else {
@@ -172,7 +183,7 @@ package struct Equation: Equatable, Sendable {
             if let upper { line += Self.script(upper.reading, raised: true) }
         }
         let children = content + (lower?.content ?? "") + (upper?.content ?? "")
-        return Self(reading: line, content: "<\(tag)>\(children)</\(tag)>")
+        return Self(reading: line, content: "<\(tag)>\(children)</\(tag)>", form: large ? .limits : .script)
     }
 
     /// A hat, vector arrow, bar, tilde, or dot stays on its base, without
@@ -190,7 +201,7 @@ package struct Equation: Equatable, Sendable {
         }
         let tag = below ? "munder" : "mover"
         let attribute = below ? "accentunder" : "accent"
-        return Self(reading: operand + sign, content: "<\(tag) \(attribute)=\"true\">\(content)\(mark.content)</\(tag)>")
+        return Self(reading: operand(asBase: true) + sign, content: "<\(tag) \(attribute)=\"true\">\(content)\(mark.content)</\(tag)>")
     }
 
     /// Expand the old mfenced shorthand into MathML Core's row and signs.

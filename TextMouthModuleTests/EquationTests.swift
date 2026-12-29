@@ -251,11 +251,36 @@ final class EquationTests: XCTestCase {
         }
     }
 
+    /// Parentheses belong to the operand. Two nested powers must never
+    /// look like an exponent of 22. A fraction with grouped terms still
+    /// needs its own grouping if it is another fraction's numerator.
+    func testGroupingAndTokenSpacingSurviveTheMarker() throws {
+        let squared = "<msup><mi>x</mi><mn>2</mn></msup>"
+        let sum = "<mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow>"
+        let samples = [
+            ("<msup>\(squared)<mn>2</mn></msup>", "(x²)²"),
+            ("<msup><mrow><mo>−</mo><mn>3</mn></mrow><mn>2</mn></msup>", "(−3)²"),
+            ("<mfrac><mfrac>\(sum)\(sum)</mfrac><mi>x</mi></mfrac>", "((a + b)/(a + b))/x"),
+            ("<mfrac>\(squared)<mi>x</mi></mfrac>", "x²/x"),
+            ("<mi>f</mi><mspace/><mi>x</mi><mtext> if </mtext><mi>y</mi>", "f x if y"),
+            ("<munderover><mo>∑</mo><mi>i</mi><mi>n</mi></munderover><mi>y</mi>", "∑ from i to n y")
+        ]
+        for (source, line) in samples {
+            let result = try read(source)
+            XCTAssertEqual(result.reading, line, source)
+            XCTAssertEqual(EquationXML.equation(in: Data(result.mathML.utf8))?.reading, line, source)
+        }
+    }
+
     /// A malformed fraction is no excuse to say only its numerator. Never
     /// copy a link, script, annotation or a token's unescaped tags into HTML.
     func testAlternativeAndUntrustedXML() throws {
         let bad = #"<math alttext="one half"><mfrac><mn>1</mn></mfrac></math>"#
         XCTAssertEqual(EquationXML.equation(in: Data(bad.utf8))?.reading, "one half")
+        for body in ["<msup><mi>x</mi><mrow/></msup>", "<msqrt><mi/></msqrt>", "<mroot><mi>x</mi><mn/></mroot>"] {
+            let xml = "<math alttext=\"author\">\(body)</math>"
+            XCTAssertEqual(EquationXML.equation(in: Data(xml.utf8))?.reading, "author")
+        }
         let raw = #"<mi href="https://example.org" onclick="x">&lt;img&gt;</mi><script>run</script>"#
         let equation = try read(raw)
         XCTAssertEqual(equation.reading, "<img>")
