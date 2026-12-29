@@ -152,4 +152,67 @@ final class RightToLeftLayoutTests: XCTestCase {
             XCTAssertNotNil(NSImage(systemSymbolName: symbol, accessibilityDescription: nil), "Missing SF Symbol: \(symbol)")
         }
     }
+
+    // MARK: - Formatted Text Document Direction
+
+    /// An Arabic or Hebrew book (declared by language or untagged RTL text)
+    /// sets `dir="rtl"` on `<html>` so lists, blockquotes, tables, and figures
+    /// inherit RTL, while English UI chrome (part buttons, page breaks) keeps
+    /// `dir="ltr"`. An English book in an Arabic UI keeps `<html>` LTR and
+    /// gives Arabic chrome `dir="rtl"`.
+    func testFormattedChapterWriterSetsDocumentAndChromeDirection() {
+        let englishLabels = FormattedChapterWriter.Labels(
+            contentName: "Book content",
+            pageBreak: "page break",
+            pageName: { "Page \($0)" },
+            previousPart: "Previous part",
+            nextPart: "Next part",
+            language: "en",
+            goesOnBefore: true,
+            goesOnAfter: true
+        )
+        let arabicLabels = FormattedChapterWriter.Labels(
+            contentName: "محتوى الكتاب",
+            pageBreak: "فاصل صفحة",
+            pageName: { "صفحة \($0)" },
+            previousPart: "الجزء السابق",
+            nextPart: "الجزء التالي",
+            language: "ar",
+            goesOnBefore: true,
+            goesOnAfter: true
+        )
+
+        // Tagged Hebrew book in English UI.
+        let hebrewChapter = Chapter(
+            title: "פרק א",
+            text: "שלום עולם.",
+            pages: [PageBreak(label: "1", characterOffset: 0)]
+        )
+        let hebrewInEnglish = FormattedChapterWriter.write(hebrewChapter, language: "he", labels: englishLabels, styleSheet: "").html
+        XCTAssertTrue(hebrewInEnglish.hasPrefix("<!DOCTYPE html><html dir=\"rtl\" aria-label=\"Book content\">"), hebrewInEnglish)
+        XCTAssertTrue(hebrewInEnglish.contains("<button id=\"tm-previous-part\" type=\"button\" lang=\"en\" dir=\"ltr\">"), hebrewInEnglish)
+        XCTAssertTrue(hebrewInEnglish.contains("<span id=\"pg0\" lang=\"en\" dir=\"ltr\" role=\"doc-pagebreak\""), hebrewInEnglish)
+
+        // Untagged Arabic book in English UI still gets dir="rtl" on <html>.
+        let untaggedArabic = Chapter(title: "الفصل ١", text: "مرحبا بالعالم.")
+        let untaggedHTML = FormattedChapterWriter.write(untaggedArabic, language: nil, labels: englishLabels, styleSheet: "").html
+        XCTAssertTrue(untaggedHTML.hasPrefix("<!DOCTYPE html><html dir=\"rtl\" aria-label=\"Book content\">"), untaggedHTML)
+
+        // English book in Arabic UI stays LTR on <html>, with dir="rtl" on Arabic chrome.
+        let englishChapter = Chapter(
+            title: "Chapter 1",
+            text: "Hello world.",
+            pages: [PageBreak(label: "1", characterOffset: 0)]
+        )
+        let englishInArabic = FormattedChapterWriter.write(englishChapter, language: "en", labels: arabicLabels, styleSheet: "").html
+        XCTAssertTrue(englishInArabic.hasPrefix("<!DOCTYPE html><html aria-label=\"محتوى الكتاب\">"), englishInArabic)
+        XCTAssertTrue(englishInArabic.contains("<button id=\"tm-previous-part\" type=\"button\" lang=\"ar\" dir=\"rtl\">"), englishInArabic)
+        XCTAssertTrue(englishInArabic.contains("<span id=\"pg0\" lang=\"ar\" dir=\"rtl\" role=\"doc-pagebreak\""), englishInArabic)
+
+        // English book in English UI keeps its original markup without extra dir attributes.
+        let englishInEnglish = FormattedChapterWriter.write(englishChapter, language: nil, labels: englishLabels, styleSheet: "").html
+        XCTAssertTrue(englishInEnglish.hasPrefix("<!DOCTYPE html><html aria-label=\"Book content\">"), englishInEnglish)
+        XCTAssertTrue(englishInEnglish.contains("<button id=\"tm-previous-part\" type=\"button\">"), englishInEnglish)
+        XCTAssertTrue(englishInEnglish.contains("<span id=\"pg0\" role=\"doc-pagebreak\""), englishInEnglish)
+    }
 }
