@@ -595,7 +595,8 @@ extension Equation {
             guard !afterBreak, columns < 4 else { return nil }
             if let width = MarkdownNesting.markerWidth(in: bytes, at: first) {
                 continuation = columns + width + 1
-            } else if isFootnoteDefinition(at: first) {
+            } else if let (_, end) = MarkdownFootnotes.label(in: bytes, at: first),
+                      end < bytes.count, bytes[end] == UInt8(ascii: ":") {
                 continuation = 4
             } else if wasAfterBreak ? columns < continuation : columns == 0 {
                 continuation = 0
@@ -605,22 +606,6 @@ extension Equation {
             let line = code[first..<PictureMarkdown.endOfLine(from: first, in: code)]
             if bytes[first] == Ascii.backtick, line.drop(while: { $0 == Ascii.backtick }).contains(Ascii.backtick) { return nil }
             return PictureMarkdown.endOfFencedBlock(startingAtLine: checked, in: code)
-        }
-
-        /// A Markdown footnote definition (`[^label]:`) indents its own
-        /// continuation paragraphs by four columns, like a list item.
-        private func isFootnoteDefinition(at start: Int) -> Bool {
-            guard start + 4 < bytes.count,
-                  bytes[start] == UInt8(ascii: "["),
-                  bytes[start + 1] == UInt8(ascii: "^") else { return false }
-            var end = start + 2
-            while end < bytes.count, bytes[end] > 32,
-                  !(UInt8(ascii: "[")...UInt8(ascii: "]")).contains(bytes[end]) { end += 1 }
-            guard end > start + 2, end + 1 < bytes.count,
-                  bytes[end] == UInt8(ascii: "]"),
-                  bytes[end + 1] == UInt8(ascii: ":") else { return false }
-            let label = String(decoding: bytes[(start + 2)..<end], as: UTF8.self)
-            return !label.contains(where: \.isWhitespace)
         }
     }
 

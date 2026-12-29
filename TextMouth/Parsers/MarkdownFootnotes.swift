@@ -219,6 +219,22 @@ package struct MarkdownFootnotes {
         return String(decoding: result, as: UTF8.self)
     }
 
+    /// Read a `[^label]` mark starting at `start`, returning its label and the
+    /// index right after `]`, or nil if none begins there.
+    static func label<Bytes: RandomAccessCollection>(
+        in bytes: Bytes, at start: Int
+    ) -> (label: String, end: Int)? where Bytes.Element == UInt8, Bytes.Index == Int {
+        guard start + 3 < bytes.count,
+              bytes[start] == UInt8(ascii: "["), bytes[start + 1] == UInt8(ascii: "^") else { return nil }
+        var end = start + 2
+        // In ASCII the backslash is between the two brackets.
+        while end < bytes.count, bytes[end] > 32, !(UInt8(ascii: "[")...UInt8(ascii: "]")).contains(bytes[end]) { end += 1 }
+        guard end > start + 2, end < bytes.count, bytes[end] == UInt8(ascii: "]") else { return nil }
+        let label = String(decoding: bytes[(start + 2)..<end], as: UTF8.self)
+        guard !label.contains(where: \.isWhitespace) else { return nil }
+        return (label, end + 1)
+    }
+
     /// Scan each line once. An escaped bracket, an empty label or one
     /// running into another bracket or a line end is no mark.
     private static func candidates(in bytes: [UInt8]) -> [Candidate] {
@@ -226,15 +242,9 @@ package struct MarkdownFootnotes {
         var i = 0
         while i + 1 < bytes.count {
             if bytes[i] == UInt8(ascii: "\\") { i += 2; continue }
-            guard bytes[i] == UInt8(ascii: "["), bytes[i + 1] == UInt8(ascii: "^") else { i += 1; continue }
+            guard let (label, afterBracket) = label(in: bytes, at: i) else { i += 1; continue }
             let start = i
-            i += 2
-            // In ASCII the backslash is between the two brackets.
-            while i < bytes.count, bytes[i] > 32, !(UInt8(ascii: "[")...UInt8(ascii: "]")).contains(bytes[i]) { i += 1 }
-            guard i < bytes.count, i > start + 2, bytes[i] == UInt8(ascii: "]") else { continue }
-            let label = String(decoding: bytes[(start + 2)..<i], as: UTF8.self)
-            i += 1
-            guard !label.contains(where: \.isWhitespace) else { continue }
+            i = afterBracket
             // Up to three spaces can begin a paragraph. Four begin code.
             var line = start
             while line > 0, start - line < 3, bytes[line - 1] == 32 { line -= 1 }
