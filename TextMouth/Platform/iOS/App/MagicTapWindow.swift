@@ -19,6 +19,19 @@ final class MagicTapWindow: UIWindow {
 
     let shortcutHosts = NSHashTable<PhoneShortcutHost>.weakObjects()
 
+    /// The same key window receives a hardware press and any later
+    /// answer from the pasteboard.
+    static var current: MagicTapWindow? {
+        UIApplication.shared.connectedScenes.firstResult { ($0 as? UIWindowScene)?.keyWindow as? MagicTapWindow }
+    }
+
+    /// A root sheet can cover the navigation stack without changing its
+    /// path, including while a provider is still reading a dropped URL.
+    var rootIsInFront: Bool {
+        guard isKeyWindow, windowScene?.activationState == .foregroundActive, let rootViewController else { return false }
+        return rootViewController === frontController
+    }
+
     /// The three keys that need a command in the app's menu
     /// (`TextMouthAppDelegate.buildMenu(with:)`): Command-Comma (FR123);
     /// Command-Period, whose press iOS names as Escape without Command, so
@@ -154,9 +167,8 @@ final class MagicTapWindow: UIWindow {
     /// Search is pushed on the app's one stack. A sheet or menu covers it
     /// without changing the path, and a book pushed over it changes the path.
     private var frontSearch: LibrarySearchModel? {
-        guard session != nil, isKeyWindow, windowScene?.activationState == .foregroundActive,
-              TextMouthAppDelegate.model.path.last == .librarySearch,
-              let root = rootViewController, root === frontController, !menuInFront else { return nil }
+        guard session != nil, rootIsInFront, !menuInFront,
+              TextMouthAppDelegate.model.path.last == .librarySearch else { return nil }
         return TextMouthAppDelegate.model.librarySearch
     }
 

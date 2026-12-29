@@ -658,7 +658,8 @@ struct PhoneLibraryView: View {
     private var addressOffer: @MainActor (URL?) -> Void {
         let destination = rows.addressDestination(in: confirmations)
         return { address in
-            guard let location = destination(), libraryInFront else { return }
+            guard let location = destination(), libraryInFront,
+                  MagicTapWindow.current?.rootIsInFront == true else { return }
             guard let address else {
                 PhoneAnnouncer.say(AddFromURLWording.noAddressPasted)
                 return

@@ -373,6 +373,8 @@ final class PhoneShortcutKeysTests: XCTestCase {
         commands.pasteAddress = { requests += 1 }
         let window = try windowTakingKeys(of: commands)
         let paste = #selector(MagicTapWindow.paste(_:))
+        XCTAssertTrue(MagicTapWindow.current === window)
+        XCTAssertTrue(window.rootIsInFront)
         XCTAssertTrue(window.canPerformAction(paste, withSender: nil))
         XCTAssertEqual(requests, 0)
         window.paste(nil)
@@ -381,9 +383,28 @@ final class PhoneShortcutKeysTests: XCTestCase {
         let host = try XCTUnwrap(window.shortcutHosts.anyObject)
         XCTAssertTrue(host.press(PhoneShortcuts.help, at: 1))
         XCTAssertTrue(waitUntil(within: 20) { !host.belongsToFrontScreen })
+        XCTAssertFalse(window.rootIsInFront, "An outstanding address could still cover the shortcut list")
         XCTAssertFalse(window.canPerformAction(paste, withSender: nil))
         window.paste(nil)
         XCTAssertEqual(requests, 1)
+    }
+
+    /// A field keeps Paste even when the host still names a Library
+    /// action. Ask the window alone so the test never reads the clipboard.
+    func testAnEditingFieldKeepsPasteFromTheLibrary() throws {
+        var commands = screen(.library, [])
+        var requests = 0
+        commands.pasteAddress = { requests += 1 }
+        let window = try windowTakingKeys(of: commands)
+        let owner = try XCTUnwrap(window.rootViewController)
+        let field = UITextField(frame: CGRect(x: 10, y: 10, width: 200, height: 40))
+        field.inputView = UIView()
+        owner.view.addSubview(field)
+        defer { field.removeFromSuperview() }
+        XCTAssertTrue(field.becomeFirstResponder())
+        XCTAssertFalse(window.canPerformAction(#selector(MagicTapWindow.paste(_:)), withSender: nil))
+        window.paste(nil)
+        XCTAssertEqual(requests, 0)
     }
 
     /// Progress can begin or end without rebuilding the Library's shortcut host. Only a live card on the front
