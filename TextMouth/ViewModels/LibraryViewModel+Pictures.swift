@@ -383,7 +383,7 @@ extension LibraryViewModel {
             let list = try access.read(book.bookFileURL) {
                 if let pages {
                     let named = try pages.namingPictures(in: markdown)
-                    return try pages.pictures(in: [(named, "")])
+                    return pages.pictures(in: [(named, "")])
                 }
                 let source = try open(book.bookFileURL)
                 if edit != nil { return try source.pictures(inEditedText: markdown) }
