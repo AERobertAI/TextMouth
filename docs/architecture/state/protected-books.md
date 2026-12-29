@@ -5,7 +5,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 A book whose own file has a password opens through the person's password, from memory, and leaves no plain copy of its text on disk.
 
 ## What opens, and what does not
-<!-- id: protected-books-formats; keys: ZipCrypto, WinZip AES, PDF, Word, 7z, RAR, Argon2id, AES-GCM; status: incomplete; issues: FR41, FU138; src: TextMouth/Archives/ZipDecryptor.swift, TextMouth/Parsers/OfficeCryptoDecryptor.swift, TextMouth/Parsers/OpenDocumentDecryptor.swift, TextMouth/Parsers/Argon2id.swift, TextMouth/Parsers/UnlockedSources.swift -->
+<!-- id: protected-books-formats; keys: ZipCrypto, WinZip AES, PDF, Word, 7z, RAR, Argon2id, AES-GCM; status: incomplete; issues: FR41; src: TextMouth/Archives/ZipDecryptor.swift, TextMouth/Parsers/OfficeCryptoDecryptor.swift, TextMouth/Parsers/OpenDocumentDecryptor.swift, TextMouth/Parsers/Argon2id.swift, TextMouth/Parsers/UnlockedSources.swift -->
 
 - Opens:
   - a ZIP-based book (EPUB, DAISY, comic archive, KFX, DOCX, ODT) with ZipCrypto or WinZip AES encryption on its entries;
