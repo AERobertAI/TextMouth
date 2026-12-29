@@ -948,7 +948,7 @@ final class LibraryCloudCommands {
             }
             .map { ($0, SyncSpacePolicy.lastInUse(opened: $0.lastOpened, played: $0.lastPlaybackStopped, arrived: nil, removalsBeganAt: began)) }
             .filter { SyncSpacePolicy.isDue(lastInUse: $0.1, days: days, now: time) }
-            .sortedStably { $0.1 < $1.1 }
+            .sorted { $0.1 < $1.1 }
             .map(\.0)
         // Search downloads leave the whole book In Cloud. Only their
         // disposable search text is here, so no proof or provider read

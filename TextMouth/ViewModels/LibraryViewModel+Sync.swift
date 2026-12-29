@@ -68,7 +68,7 @@ struct SyncRowMerge: Equatable {
     ) -> SyncRowMerge {
         var result = SyncRowMerge(library: current)
         let folderPaths = Set(current.folders.map(\.fullPath))
-        let startRows = [start.books, start.feedShelf.rows].joined().dictionaryKeepingFirst { ($0.id, $0) }
+        let startRows = Dictionary([start.books, start.feedShelf.rows].joined().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var changes: [UUID: Book] = [:]
         for row in [application.library.books, application.library.feedShelf.rows].joined() where row != startRows[row.id] {
             if startRows[row.id] != nil { changes[row.id] = row }
@@ -257,8 +257,8 @@ struct SyncRowMerge: Equatable {
             held.formUnion(needed.map(\.fullPath))
             return true
         }
-        let startPaths = start.books.dictionaryKeepingFirst { ($0.id, $0.folderPath) }
-        let mergedPaths = application.library.books.dictionaryKeepingFirst { ($0.id, $0.folderPath) }
+        let startPaths = Dictionary(start.books.map { ($0.id, $0.folderPath) }, uniquingKeysWith: { first, _ in first })
+        let mergedPaths = Dictionary(application.library.books.map { ($0.id, $0.folderPath) }, uniquingKeysWith: { first, _ in first })
         for (index, book) in current.books.enumerated() {
             // A book added here meanwhile, or moved by the person, goes where its folder goes; any other where the merge has it.
             let path = startPaths[book.id] == book.folderPath ? mergedPaths[book.id] : moves.sortPaths?.path(of: book.folderPath)

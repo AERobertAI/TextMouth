@@ -2,10 +2,16 @@ import Foundation
 import TextMouthBase
 import TextMouthParsers
 
+// MARK: - Loops Kept in One Copy (TL125)
+//
+// Each generic function here is one copy of a standard library loop for the
+// whole app, as in StableSort. A row costs several times as much as in a
+// copy made for its kind, which a small list never shows. What goes through
+// a whole library as its rows are shown or moved keeps the plain call.
+
 extension Sequence {
-    /// Apply one change to each pair, in order, stopping with the shorter
-    /// sequence. Share the zip and map across the different kinds of saved
-    /// places and their findings, chapters and their sentences, and tracks.
+    /// What `transform` makes of each pair, in order, up to the end of the
+    /// shorter sequence.
     @inline(never)
     @_semantics("optimize.sil.specialize.generic.never")
     func mapPairs<Other: Sequence, Value>(
@@ -14,20 +20,15 @@ extension Sequence {
         try zip(self, other).map(transform)
     }
 
-    /// Index the rows in their given order. A repeated ID or path in a
-    /// saved library or a sync file must resolve to its first occurrence,
-    /// just as a search from the start of the rows would.
-    ///
-    /// As in StableSort, share the map and dictionary merge across the
-    /// different kinds of rows. Callers supply just the key and value.
+    /// The rows by key. Where a damaged library or sync file holds an ID or
+    /// a path twice, the first counts, as in a search from the start.
     @inline(never)
     @_semantics("optimize.sil.specialize.generic.never")
     func dictionaryKeepingFirst<Key: Hashable, Value>(_ pair: (Element) -> (Key, Value)) -> [Key: Value] {
         Dictionary(map(pair), uniquingKeysWith: { first, _ in first })
     }
 
-    /// Index every occurrence of a key, in source order within each
-    /// group. Share the grouping loop for tracks, file names and rows.
+    /// The rows of each key, in their own order.
     @inline(never)
     @_semantics("optimize.sil.specialize.generic.never")
     func grouped<Key: Hashable>(by key: (Element) -> Key) -> [Key: [Element]] {
@@ -36,17 +37,22 @@ extension Sequence {
 }
 
 extension Array where Element: Identifiable {
-    /// Look up books, folders and bookmarks by ID. When recovering a
-    /// damaged list the first occurrence speaks for that ID everywhere.
+    /// Folders or bookmarks by ID, the first of two that share one.
     var firstByID: [Element.ID: Element] {
         dictionaryKeepingFirst { ($0.id, $0) }
     }
 }
 
+extension Array where Element == Book {
+    /// The books by ID, the first of two that share one, in a copy of its
+    /// own: the lists index a whole library with it on the main thread.
+    var firstByID: [UUID: Book] {
+        Dictionary(map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+}
+
 extension Dictionary {
-    /// Keep just the matching entries of a library index or sync record.
-    /// Share Dictionary's filter loop across the different keys, values
-    /// and predicates, as we share the merge in dictionaryKeepingFirst.
+    /// The entries for which `matches` is true.
     @inline(never)
     @_semantics("optimize.sil.specialize.generic.never")
     func keepingEntries(where matches: (Element) -> Bool) -> Self {

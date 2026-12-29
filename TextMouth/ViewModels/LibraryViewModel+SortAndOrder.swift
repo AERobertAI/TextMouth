@@ -172,7 +172,10 @@ enum ManualBookOrder {
     /// Numbers the books of one folder 0, 1, 2… in the order of `ordered`,
     /// which becomes the folder's manual order.
     private static func renumber(_ ordered: [Book], in library: inout Library) {
-        let positions = ordered.enumerated().dictionaryKeepingFirst { ($0.element.id, $0.offset) }
+        let positions = Dictionary(
+            ordered.enumerated().map { ($0.element.id, $0.offset) },
+            uniquingKeysWith: { first, _ in first }
+        )
         for index in library.books.indices {
             if let position = positions[library.books[index].id] {
                 library.books[index].manualSortOrder = position
@@ -457,7 +460,10 @@ extension LibraryViewModel {
     /// Each book's manual position in `folderPath`, by ID, to tell after a
     /// rearrangement which books it moved.
     private func manualPositions(in folderPath: String) -> [UUID: Int?] {
-        library.booksInFolder(folderPath).dictionaryKeepingFirst { ($0.id, $0.manualSortOrder) }
+        Dictionary(
+            library.booksInFolder(folderPath).map { ($0.id, $0.manualSortOrder) },
+            uniquingKeysWith: { first, _ in first }
+        )
     }
 
     /// Saves a rearranged folder at once, the same way whether the user
