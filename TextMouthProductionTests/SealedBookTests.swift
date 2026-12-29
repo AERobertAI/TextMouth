@@ -1,0 +1,100 @@
+import XCTest
+@testable import TextMouth
+@testable import TextMouthArchives
+@testable import TextMouthBase
+@testable import TextMouthParsers
+
+/// Whole packages exercise the same code on both platforms, including
+/// the folder format and the hidden files that a normal import leaves.
+final class SealedBookTests: XCTestCase {
+    private let password = Secret("utility drawer 21")
+    private let words = Data("Put the small washers inside the envelope.".utf8)
+
+    /// A unique library package in the hosted test sandbox.
+    private func makeBook(_ format: BookFormat = .txt, name: String = "Desk.txt") throws -> Book {
+        var book = Book(title: "Writing desk", author: "Rolland Proulx", format: format, filePath: "", md5Hash: "",
+                        tmbDirectoryName: "Sealing-\(UUID().uuidString).tmb")
+        let package = book.tmbDirectory
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: package) }
+        let file = package.appendingPathComponent(name)
+        book.filePath = file.path
+        if format == .rtfd {
+            try FileManager.default.createDirectory(at: file.appendingPathComponent("Empty"), withIntermediateDirectories: true)
+            try SavedFile.write(words, to: file.appendingPathComponent("TXT.rtf"))
+            let attachment = Data(repeating: 88, count: 3 * SealedFile.chunkSize + 3)
+            try SavedFile.write(attachment, to: file.appendingPathComponent("Attachment.bin"))
+        } else {
+            try SavedFile.write(words, to: file)
+        }
+        book.md5Hash = try ContentChecksum.contentChecksum(of: file, format: format)
+        try book.makeBookInfo().save(to: package)
+        addTeardownBlock { ProtectionDetector.forget(file) }
+        return book
+    }
+
+    /// Return every byte under the same name, without dropping empty
+    /// files, folders or the original record. A pointer stays device-local.
+    func testWholeFolderAndEditsRoundTrip() throws {
+        let book = try makeBook(.rtfd, name: "Desk.rtfd")
+        let package = book.tmbDirectory
+        try SavedFile.write(Data(), to: package.appendingPathComponent("Empty page"))
+        try SavedFile.write(words, to: package.appendingPathComponent(EditedTextTravel.fileName))
+        try SavedFile.write(words, to: package.appendingPathComponent("content.md.edited-14"))
+        try SavedFile.write(Data([1, 2]), to: package.appendingPathComponent(StorePointer.fileName))
+        let before = try SealedBook.inventory(in: package)
+        let plan = try SealedBook(book, inventory: before)
+        let file = try makeSandboxDirectory("Wrapped").appendingPathComponent("Example")
+        let open = try plan.seal(package, to: file, password: password)
+        let encrypted = try Data(contentsOf: file)
+        XCTAssertNil(encrypted.range(of: words))
+        XCTAssertNil(encrypted.range(of: Data("Attachment.bin".utf8)))
+        XCTAssertEqual(try SealedBook.inventory(in: package), before)
+
+        let restored = try makeSandboxDirectory("Restored")
+        let decoded = try SealedBook.unpack(open, at: file, into: restored)
+        XCTAssertEqual(decoded.format, .rtfd)
+        XCTAssertEqual(decoded.source, "Desk.rtfd")
+        XCTAssertEqual(try SealedBook.inventory(in: restored), before.filter { $0.path != StorePointer.fileName })
+    }
+
+    /// Never publish a book assembled from parts of two different saves.
+    func testLateEditStopsSealing() throws {
+        let book = try makeBook()
+        let plan = try SealedBook(book, inventory: SealedBook.inventory(in: book.tmbDirectory))
+        let sealed = try makeSandboxDirectory("Interrupted").appendingPathComponent("Desk")
+        let edit = Data("A change made after the inventory.".utf8)
+        try SavedFile.write(edit, to: book.bookFileURL)
+        XCTAssertThrowsError(try plan.seal(book.tmbDirectory, to: sealed, password: password))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sealed.path))
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), edit)
+    }
+
+    /// A link could copy an unrelated file into the book. Neither seal
+    /// its target nor remove it when the package is exchanged.
+    func testLinksCannotBringAnOutsideFileIntoThePackage() throws {
+        let book = try makeBook()
+        let outside = try makeSandboxDirectory("Outside").appendingPathComponent("Original")
+        try SavedFile.write(words, to: outside)
+        let link = book.tmbDirectory.appendingPathComponent("Link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outside)
+        XCTAssertThrowsError(try SealedBook.inventory(in: book.tmbDirectory))
+        XCTAssertEqual(try Data(contentsOf: outside), words)
+    }
+
+    /// Directory entries supplied by another device are untrusted, even
+    /// after their envelope has been authenticated.
+    func testAnUnsafeNameCannotEscapeTheStagingDirectory() throws {
+        let scratch = try makeSandboxDirectory("SelfContained")
+        let path = scratch.appendingPathComponent("Book")
+        let into = scratch.appendingPathComponent("Unpacking")
+        try FileManager.default.createDirectory(at: into, withIntermediateDirectories: false)
+        let body = Data(#"{"format":"txt","source":"Desk.txt","entries":[{"path":"../Outside","size":0},{"path":"Desk.txt","size":0}]}"#.utf8)
+        let file = try SealedFile.create(at: path, password: password) { append in
+            try withUnsafeBytes(of: UInt32(body.count).littleEndian) { try append(Data($0)) }
+            try append(body)
+        }
+        XCTAssertThrowsError(try SealedBook.unpack(file, at: path, into: into))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: scratch.appendingPathComponent("Outside").path))
+    }
+}

@@ -1733,6 +1733,7 @@ targets:
       - TextMouthModuleTests/OldOfficePasswordTests.swift
       - TextMouthModuleTests/SealedFileTests.swift
       - TextMouthProductionTests/SealedTextTests.swift
+      - TextMouthProductionTests/SealedBookTests.swift
       - TextMouthProductionTests/FolderDuplicateRepairTests.swift
       - TextMouthProductionTests/FolderPathEquivalenceTests.swift
       - TextMouthProductionTests/FolderSafetyTests.swift
