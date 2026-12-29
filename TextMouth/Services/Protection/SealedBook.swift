@@ -106,12 +106,17 @@ struct SealedBook: Codable {
             try append(table)
             for entry in entries where entry.digest != nil {
                 let file = package.appendingPathComponent(entry.path)
+                var remaining = entry.size
                 let digest = try FileDigest.hex(of: file, using: SHA256.self) { handle in
                     let bytes = try handle.read(upToCount: SealedFile.chunkSize)
-                    if let bytes { try append(bytes) }
+                    if let bytes {
+                        remaining -= Int64(bytes.count)
+                        guard remaining >= 0 else { throw UnlockFailure.damaged }
+                        try append(bytes)
+                    }
                     return bytes
                 }
-                guard digest == entry.digest else { throw UnlockFailure.damaged }
+                guard remaining == 0, digest == entry.digest else { throw UnlockFailure.damaged }
             }
         }
     }

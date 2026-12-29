@@ -202,6 +202,42 @@ final class SealedBookTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.appendingPathComponent(SealedText.name).path))
     }
 
+    /// A directory becomes one regular file, then a directory again.
+    /// A second device can leave a kept copy while the book is locked.
+    func testFolderAndNewKeptCopySurviveChangingAndRemovingThePassword() throws {
+        let book = try makeBook(.rtfd, name: "Desk.rtfd")
+        let wrapped = try BookProtection.apply(.protect(password), to: book)
+        XCTAssertFalse(FolderContents.isFolder(book.bookFileURL))
+        let extra = book.tmbDirectory.appendingPathComponent(PackageFileNames.keptDownloadPrefix + String(repeating: "a", count: 64))
+        try SavedFile.write(words, to: extra)
+        let new = Secret("hinges 932")
+        let changed = try BookProtection.apply(.change(XCTUnwrap(wrapped.file), new), to: wrapped.book)
+        XCTAssertEqual(try Data(contentsOf: extra), words)
+        let held = try SealedFile.unlock(changed.book.bookFileURL, password: new)
+        let restored = try BookProtection.apply(.remove(held), to: changed.book).book
+        XCTAssertEqual(restored.format, .rtfd)
+        XCTAssertEqual(restored.md5Hash, book.md5Hash)
+        XCTAssertTrue(FolderContents.isFolder(restored.bookFileURL))
+        XCTAssertEqual(try Data(contentsOf: restored.bookFileURL.appendingPathComponent("TXT.rtf")), words)
+        XCTAssertEqual(try Data(contentsOf: extra), words)
+    }
+
+    /// Two different files with one name cannot be merged safely.
+    func testRemovalLeavesBothVersionsOfAConflictingCompanion() throws {
+        let book = try makeBook()
+        let note = book.tmbDirectory.appendingPathComponent("spare notes")
+        try SavedFile.write(words, to: note)
+        let wrapped = try BookProtection.apply(.protect(password), to: book)
+        let newer = Data("Put the two large washers aside.".utf8)
+        try SavedFile.write(newer, to: note)
+        let held = try XCTUnwrap(wrapped.file)
+        XCTAssertThrowsError(try BookProtection.apply(.remove(held), to: wrapped.book))
+        XCTAssertEqual(try Data(contentsOf: note), newer)
+        let folder = try makeSandboxDirectory("ConflictingNotes")
+        _ = try SealedBook.unpack(held, at: book.bookFileURL, into: folder)
+        XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent(note.lastPathComponent)), words)
+    }
+
     /// Failure at the exchange leaves a usable package either way.
     func testFailedExchangeNeverRemovesTheCurrentBook() throws {
         let book = try makeBook()
@@ -250,9 +286,15 @@ final class SealedBookTests: XCTestCase {
         library.textEditSessions = sessions
         let baseline = BookTextBaseline(source: nil, cache: FileFingerprint(stamp: FileStamp(byteCount: 0, modificationTimeNanoseconds: 0), digest: ""))
         sessions.begin(book.id, .init(baseline: baseline, report: { _, _ in }))
-        defer { sessions.end(book.id) }
         let editReason = await library.protectionRefusal(for: book, changing: false)
         XCTAssertEqual(editReason, ProtectionWording.editingRefusal)
+        sessions.end(book.id)
+        var other = try makeBook()
+        other.tmbDirectoryName = book.tmbDirectoryName
+        other.filePath = book.filePath
+        library.library = Library(books: [book, other])
+        let sharedReason = await library.protectionRefusal(for: book, changing: false)
+        XCTAssertEqual(sharedReason, ProtectionWording.unavailable)
         XCTAssertEqual(try Data(contentsOf: book.bookFileURL), words)
     }
 

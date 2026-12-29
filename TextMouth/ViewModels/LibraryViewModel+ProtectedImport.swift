@@ -439,7 +439,7 @@ extension LibraryViewModel {
     func removePassword(of bookID: UUID, then finished: @escaping @MainActor (OperationOutcome) -> Void) {
         // A book without a package, of an old library that could not be
         // moved yet, is read from the listener's own file: never rewritten.
-        guard let book = bookByID(bookID), !book.tmbDirectoryName.isEmpty else {
+        guard let book = bookByID(bookID), !book.tmbDirectoryName.isEmpty, library.booksInPackage(of: bookID).count == 1 else {
             return finished(.failure(ProtectionWording.removeFailed))
         }
         if let refusal = textRewriteRefusal(of: bookID) { return finished(.failure(refusal)) }
@@ -509,6 +509,7 @@ extension LibraryViewModel {
     func protectionRefusal(for book: Book, changing: Bool, access: MaintenanceFileAccess = .live) async -> String? {
         if book.format.isAudio { return ProtectionWording.audioRefusal }
         if textEditSessions.isEditing(book.id) { return ProtectionWording.editingRefusal }
+        if library.booksInPackage(of: book.id).count > 1 { return ProtectionWording.unavailable }
         if let refusal = textEncodingChangeRefusal(of: book) { return refusal }
         return await OffMainWork.run {
             DatalessFiles.withoutDownloading {
@@ -534,7 +535,8 @@ extension LibraryViewModel {
     ) async -> OperationOutcome {
         guard let book = bookByID(id), !password.isEmpty else { return .failure(ProtectionWording.unavailable) }
         if let refusal = await protectionRefusal(for: book, changing: changing) { return .failure(refusal) }
-        guard bookByID(id)?.filePath == book.filePath, textEncodingChangeRefusal(of: book) == nil else {
+        guard bookByID(id)?.filePath == book.filePath, library.booksInPackage(of: id).count == 1,
+              !textEditSessions.isEditing(id), textEncodingChangeRefusal(of: book) == nil else {
             return .failure(ProtectionWording.unavailable)
         }
         textRereads.begin(id, for: .passwordChange)

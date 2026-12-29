@@ -71,15 +71,12 @@ enum BookProtection {
                 next = try book.protectedRow(using: wrapped)
             case .change(let held, let password):
                 file = try held.changingPassword(of: book.bookFileURL, to: password, into: destination)
-                // The reading and notes have their own key under the
-                // unchanged file key. Do not regenerate either one.
-                for item in before where !item.path.contains("/") && item.path != name && item.path != StorePointer.fileName {
-                    try FileManager.default.copyItem(at: package.appendingPathComponent(item.path),
-                                                     to: folder.appendingPathComponent(item.path))
-                }
+                // The reading and notes keep their key when the password changes.
+                try carryCompanions(before, of: book, to: folder, keepingReading: true)
             case .remove(let held):
                 let plan = try SealedBook.unpack(held, at: book.bookFileURL, into: folder)
                 guard plan.source == name else { throw ProtectionRemoval.Failure.wouldChangeDocument }
+                try carryCompanions(before, of: book, to: folder, keepingReading: false)
                 file = nil
                 next = try book.restoredRow(from: folder, format: plan.format, using: held)
             }
@@ -88,11 +85,15 @@ enum BookProtection {
                 try FileManager.default.copyItem(at: package.appendingPathComponent(pointer), to: folder.appendingPathComponent(pointer))
             }
 
-            next.md5Hash = try ContentChecksum.contentChecksum(of: destination, format: next.format)
+            // Some publications, including a folder of braille files,
+            // use a fingerprint of their members rather than one file.
+            next.md5Hash = try FolderContents.isFolder(destination)
+                ? ContentChecksum.folderHash(of: FolderContents.allRegularFilePaths(in: destination), in: destination)
+                : ContentChecksum.md5Hash(of: destination)
             if file == nil {
                 try next.saveBookInfoThrowing(inPackageAt: folder)
             } else {
-                try next.makeBookInfo().save(to: folder)
+                try next.makeBookInfo().saveRecord(to: folder)
             }
             try SavedFile.flushAllToDisk(at: folder)
 
@@ -110,6 +111,28 @@ enum BookProtection {
             if file != nil { discardPlainCopies(of: [book.id]) }
             StoreFetch.noteDeleted(before.filter { $0.digest != nil }.map(\.path), in: package)
             return Replacement(book: next, file: file)
+        }
+    }
+
+    /// New files may have arrived since the wrapper was made. Carry
+    /// each one across, or leave both packages alone on a disagreement.
+    /// Parents come before their children in the sorted inventory.
+    private static func carryCompanions(
+        _ entries: [SealedBook.Entry], of book: Book, to folder: URL, keepingReading: Bool
+    ) throws {
+        let excluded = [book.bookFileURL.lastPathComponent, TextMouthPaths.bookInfoFileName, StorePointer.fileName]
+        let files = FileManager.default
+        for entry in entries where !excluded.contains(entry.path) {
+            if !keepingReading, [SealedText.name, SealedText.optOut].contains(entry.path) { continue }
+            let target = folder.appendingPathComponent(entry.path)
+            if let digest = entry.digest {
+                if !files.fileExists(atPath: target.path) {
+                    try files.copyItem(at: book.tmbDirectory.appendingPathComponent(entry.path), to: target)
+                }
+                guard try FileDigest.sha256(of: target) == digest else { throw ProtectionRemoval.Failure.wouldChangeDocument }
+            } else if !FolderContents.isFolder(target) {
+                try files.createDirectory(at: target, withIntermediateDirectories: false)
+            }
         }
     }
 
