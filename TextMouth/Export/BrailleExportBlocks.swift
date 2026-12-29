@@ -192,7 +192,9 @@ private struct PrintBlockMaker {
         var plain: [ExportRun] = cellRuns.map { run in
             if let page = run.pageBreak { return ExportRun("", pageBreak: page) }
             let spaced = run.text.replacingOccurrences(of: "\n", with: " ")
-            return ExportRun(spaced, equation: run.equation)
+            var copy = ExportRun(spaced)
+            copy.equation = run.equation
+            return copy
         }
         if let first = plain.firstIndex(where: { $0.pageBreak == nil && !$0.text.isEmpty }), plain[first].equation == nil {
             plain[first].text = String(plain[first].text.drop(while: \.isWhitespace))

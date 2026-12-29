@@ -114,9 +114,11 @@ final class BrailleExportUEBMathTests: XCTestCase {
     /// Non-UEB tables keep the plain reading even when equations are present.
     func testNonUEBTableKeepsPlainReading() throws {
         let frac = try equation("<mfrac><mi>a</mi><mi>b</mi></mfrac>")
+        var eqRun = ExportRun(frac.reading)
+        eqRun.equation = frac
         let doc = ExportDocument(
             book: ExportBookDetails(title: "T"),
-            blocks: [.paragraph([ExportRun("Value "), ExportRun(frac.reading, equation: frac), ExportRun(".")])]
+            blocks: [.paragraph([ExportRun("Value "), eqRun, ExportRun(".")])]
         )
         let folder = try makeSandboxDirectory("NonUEBMath")
         let options = BrailleExportOptions(table: "en_US.tbl")
