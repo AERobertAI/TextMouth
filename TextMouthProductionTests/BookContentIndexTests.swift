@@ -47,6 +47,37 @@ final class BookContentIndexTests: XCTestCase {
         XCTAssertEqual(content.totalCharacterCount, 456)
     }
 
+    /// A partial download can turn off saving and name the missing tracks
+    /// without changing the original reading or confusing its two indexes.
+    func testPartialDownloadChangesOnlyItsOwnCopyOfTheReading() {
+        var index = Self.indexWithATranscript()
+        let content = DocumentContent(
+            title: "Tracks", author: "", chapters: [Chapter(title: "One", text: "one two", headings: [])],
+            contentIndex: index
+        )
+        index.totalWordCount = 7
+        let original = ReaderViewModel.LoadedContent(
+            content: content, index: index, audioFiles: ["one.wav"], audioSegments: nil,
+            audioTags: AudioMetadata(title: "Tracks"), shouldPersistContentIndex: true,
+            cacheFormatVersion: nil, transcriptWithheld: .textInCloud
+        )
+        var partial = original
+        partial.shouldPersistContentIndex = false
+        partial.missingFiles = .chapters("2")
+        index.transcript?.audioFiles.removeAll()
+
+        XCTAssertTrue(original.shouldPersistContentIndex)
+        XCTAssertNil(original.missingFiles)
+        XCTAssertFalse(partial.shouldPersistContentIndex)
+        XCTAssertEqual(partial.missingFiles, .chapters("2"))
+        XCTAssertEqual(partial.content.contentIndex, Self.indexWithATranscript())
+        XCTAssertEqual(partial.index.totalWordCount, 7)
+        XCTAssertEqual(original.index, partial.index)
+        XCTAssertNotEqual(partial.index, index)
+        XCTAssertEqual(partial.audioTags?.title, "Tracks")
+        XCTAssertEqual(partial.transcriptWithheld, .textInCloud)
+    }
+
     /// An index keeps its fingerprints and its transcript boxed (R08).
     /// Changing a copy's, one field deep inside, by a call that is handed
     /// them, or whole, leaves the original's as they were.
