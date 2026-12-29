@@ -245,6 +245,25 @@ final class FeedRecordTests: XCTestCase {
         XCTAssertNil(store.record(of: record.feed.id))
     }
 
+    /// A queued write owns the record as it was when submitted, even if
+    /// the caller edits a copy before the write queue drains.
+    func testQueuedWriteKeepsTheSubmittedFeedAndItems() async throws {
+        let folder = try makeSandboxDirectory("QueuedFeed")
+        let store = Self.countingStore(in: folder, writes: LockedValue(0))
+        var submitted = Self.record(itemCount: 2)
+        let original = submitted
+        store.add(submitted)
+        submitted.feed.title = "Changed locally"
+        submitted.items.removeAll()
+        await store.flush()
+
+        let file = FeedPaths.recordFile(of: original.feed.id, in: folder)
+        let saved = try FeedRecordCoding.decoder().decode(FeedRecord.self, from: Data(contentsOf: file))
+        XCTAssertEqual(saved, original)
+        XCTAssertEqual(store.record(of: original.feed.id), original)
+        XCTAssertNotEqual(saved, submitted)
+    }
+
     /// Changes that come in a row, as ten presses of a speed key make in an
     /// episode whose feed has a speed of its own (FR23), write the record
     /// once, with the last of them. A quit counts that write among those it
