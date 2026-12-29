@@ -1,3 +1,4 @@
+import AVFAudio
 import SwiftUI
 import TextMouthBase
 
@@ -29,12 +30,12 @@ struct PhoneKeptCopies: View {
         NavigationStack {
             ScrollViewReader { proxy in
                 List {
-                    if model.isWorking { ProgressView().accessibilityLabel(Words.working) }
+                    if model.isWorking || model.isLoading { ProgressView().accessibilityLabel(Words.working) }
                     ForEach(model.copies) { copy in
                         Menu { actions(copy) } label: {
-                            PhoneMenuRowLabel(title: copy.label)
+                            PhoneMenuRowLabel(title: Words.row(copy))
                         }
-                        .accessibilityLabel(copy.label)
+                        .accessibilityLabel(Words.row(copy))
                         .accessibilityActions { actions(copy) }
                         .accessibilityFocused($focus, equals: .copy(copy.id))
                         .id(Target.copy(copy.id))
@@ -73,18 +74,28 @@ struct PhoneKeptCopies: View {
                 PhoneShareSheet(files: shareFiles) { sharing = false }
             }
         }
+        // As the audio editor does, a copy that is heard stops with the list, for a call, and when the app is left.
+        .onDisappear(perform: model.stop)
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in model.stop() }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in model.stop() }
         .interactiveDismissDisabled(model.isWorking)
         .phoneSheetEscape { if !model.isWorking { dismiss() } }
     }
 
     /// One set of actions for activation, keyboard and the VoiceOver rotor.
     @ViewBuilder private func actions(_ copy: PhoneKeptCopy) -> some View {
+        if copy.audio?.canBeHeard == true {
+            Button(Words.playOrStop(isPlaying: model.playing == copy.id)) {
+                pressed = copy.id
+                Task { await model.playOrStop(copy) }
+            }
+        }
         Button(PhoneExportWording.share) { share(copy) }
         if model.canPutBack(copy) {
-            Button(RemovalText.withEllipsis(Words.putBack)) { model.question = .init(copy: copy, isDeleting: false) }
+            Button(RemovalText.withEllipsis(Words.putBack)) { model.ask(about: copy, isDeleting: false) }
         }
-        Button(LibraryViewsSettingsWording.deleteAction, role: .destructive) {
-            model.question = .init(copy: copy, isDeleting: true)
+        if copy.audio?.hold == nil {
+            Button(LibraryViewsSettingsWording.deleteAction, role: .destructive) { model.ask(about: copy, isDeleting: true) }
         }
     }
 

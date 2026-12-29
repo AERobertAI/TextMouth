@@ -509,7 +509,8 @@ final class MagicTapWindow: UIWindow {
     /// Pause, or Resume instead (FR53): no book plays into a recording. While
     /// the audio editor shows, the tap is the editor's Play/Pause: no book
     /// plays over the editor, and the book being edited is never opened in a
-    /// reader under it (`PhoneAudioEditorHub.performMagicTap()`).
+    /// reader under it (`PhoneAudioEditorHub.performMagicTap()`). A copy that
+    /// is heard from Kept Copies stops.
     ///
     /// - Returns: Apple's documentation has it mean "the magic tap action
     ///   succeeds"; false when no book has ever been opened, so that the
@@ -517,6 +518,7 @@ final class MagicTapWindow: UIWindow {
     override func accessibilityPerformMagicTap() -> Bool {
         if RecordingWindowController.shared.performMagicTap() { return true }
         if PhoneAudioEditorHub.shared.performMagicTap() { return true }
+        if KeptCopiesModel.stopWhatIsHeard() { return true }
         return session?.performMagicTap() ?? false
     }
 

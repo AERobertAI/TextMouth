@@ -33,14 +33,14 @@ struct KeptCopiesSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(model.copies) { copy in
-                        Self.row(copy.label, commands: commands(for: copy), isWorking: model.isWorking)
+                        Self.row(Words.row(copy), commands: commands(for: copy), isWorking: model.isWorking)
                             .modifier(landingMark(on: copy.id))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             OperationFailureNotice(message: model.problem)
-            if model.isWorking { SheetWorkIndicator(label: Words.working) }
+            if model.isWorking || model.isLoading { SheetWorkIndicator(label: Words.working) }
             HStack {
                 Spacer()
                 Button(CommonWording.done) { dismiss() }
@@ -56,6 +56,7 @@ struct KeptCopiesSheet: View {
         .background { VoiceOverFocus(returnsVoiceOverOnClose: true) }
         .background(confirmations.windowObserver)
         .onDisappear(perform: confirmations.close)
+        .onDisappear(perform: model.stop)
         .task {
             await model.reload()
             // The last copy went since the row was drawn. After a deletion here, the list stays open.
@@ -115,16 +116,28 @@ struct KeptCopiesSheet: View {
 
     /// What can be done with `copy`, in the iPhone's order.
     private func commands(for copy: KeptCopiesModel.Copy) -> [VoiceOverAction] {
-        var commands = [VoiceOverAction(BookExportWording.commandTitle) { export(copy) }]
-        if model.canPutBack(copy) {
-            commands.append(VoiceOverAction(RemovalText.withEllipsis(Words.putBack)) { model.question = .init(copy: copy, isDeleting: false) })
+        var commands: [VoiceOverAction] = []
+        if copy.audio?.canBeHeard == true {
+            commands.append(VoiceOverAction(Words.playOrStop(isPlaying: model.playing == copy.id)) {
+                Self.say(in: model) {
+                    await model.playOrStop(copy)
+                    return nil
+                }
+            })
         }
-        commands.append(VoiceOverAction(LibraryViewsSettingsWording.deleteAction) { model.question = .init(copy: copy, isDeleting: true) })
+        commands.append(VoiceOverAction(BookExportWording.commandTitle) { export(copy) })
+        if model.canPutBack(copy) {
+            commands.append(VoiceOverAction(RemovalText.withEllipsis(Words.putBack)) { model.ask(about: copy, isDeleting: false) })
+        }
+        if copy.audio?.hold == nil {
+            commands.append(VoiceOverAction(LibraryViewsSettingsWording.deleteAction) { model.ask(about: copy, isDeleting: true) })
+        }
         return commands
     }
 
     /// Asks for a folder, and copies the files of `copy` there.
     private func export(_ copy: KeptCopiesModel.Copy) {
+        model.stop()
         let panel = BookExportModel.makeDestinationPanel(startingIn: BookExportModel.defaultDestination).makePanel()
         // The panel's answer can arrive after this list has closed.
         panel.present(on: NSApp.keyWindow) { [model, confirm = confirmations.say] response in
