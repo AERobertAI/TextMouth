@@ -60,9 +60,10 @@ package enum PictureMarkdown {
 
     /// The images in `markdown`, in order.
     ///
-    /// Only the form the converter writes is found: `![`, text with every
-    /// bracket inside it escaped, `](<`, a source with no line break, and
-    /// `>)`. Code is passed over, so a line of code that spells an image
+    /// Find the form the converter writes, with an escaped alternative
+    /// text and an address in angle brackets. An inline data URL can
+    /// also stand without the brackets in a Markdown book.
+    /// Code is passed over, so a line of code that spells an image
     /// names no picture: a fenced code block from its opening fence to its
     /// closing one, and a code span between its backticks.
     package static func images(in markdown: String) -> [Image] {
@@ -172,13 +173,31 @@ package enum PictureMarkdown {
             if bytes[index] == Ascii.openBracket || bytes[index] == Ascii.lineFeed { return nil }
             index += bytes[index] == Ascii.backslash ? 2 : 1
         }
-        guard let source = destination(closingAt: index, in: bytes) else { return nil }
+        guard let source = destination(closingAt: index, in: bytes) ?? inlineData(closingAt: index, in: bytes) else { return nil }
         return Image(
             range: start..<source.end,
             alternativeText: String(decoding: bytes[textStart..<index], as: UTF8.self),
             destination: unescaped(bytes[source.address]),
             isDecoration: source.isMarked
         )
+    }
+
+    /// A Markdown author can write ![](data:...) directly. Accept a
+    /// single URL only. Spaces, nested parentheses and a title need the
+    /// converter's unambiguous form or percent escapes.
+    private static func inlineData(
+        closingAt index: Int, in bytes: [UInt8]
+    ) -> (address: Range<Int>, end: Int, isMarked: Bool)? {
+        let start = index + 2
+        guard start + 5 < bytes.count, bytes[index] == Ascii.closeBracket, bytes[index + 1] == Ascii.openParenthesis,
+              InlinePictures.isInline(String(decoding: bytes[start..<(start + 5)], as: UTF8.self)) else { return nil }
+        var end = start + 5
+        while end < bytes.count, bytes[end] != Ascii.closeParenthesis {
+            guard bytes[end] > Ascii.space, bytes[end] != Ascii.openParenthesis else { return nil }
+            end += 1
+        }
+        guard end < bytes.count else { return nil }
+        return (start..<end, end + 1, false)
     }
 
     /// Where the image or link whose closing bracket would be at `index`

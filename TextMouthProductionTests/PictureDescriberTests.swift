@@ -1432,13 +1432,13 @@ final class PictureDescriberTests: XCTestCase {
     func testDescribePicturesNeedsASupportedBookInItsOwnPackage() throws {
         let epub = try makeEPUB()
         let book = try makeBook(holding: epub.url)
-        var markdown = book
-        markdown.format = .markdown
+        var plain = book
+        plain.format = .txt
         var loose = book
         loose.tmbDirectoryName = ""
 
         XCTAssertTrue(LibraryViewModel.canDescribePictures(of: book))
-        XCTAssertFalse(LibraryViewModel.canDescribePictures(of: markdown))
+        XCTAssertFalse(LibraryViewModel.canDescribePictures(of: plain))
         XCTAssertFalse(LibraryViewModel.canDescribePictures(of: loose))
         XCTAssertEqual(PictureWording.unsupportedFormat, "TextMouth can’t describe pictures in this kind of book.")
     }

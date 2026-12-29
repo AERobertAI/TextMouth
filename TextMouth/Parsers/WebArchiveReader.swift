@@ -138,15 +138,21 @@ package struct InlinePictures: BookPictureSource {
     /// No state belongs to a stand-alone page.
     package init() {}
 
-    /// External images on an HTML page are outside the book.
+    /// The only address that carries a picture, even inside a chapter
+    /// with its own relative file names. Compare the scheme alone.
+    static func isInline(_ address: String) -> Bool {
+        address.prefix(5).lowercased() == "data:"
+    }
+
+    /// Other addresses on a standalone page are outside the book.
     package static func path(ofPictureAt source: String, inDocument documentPath: String) -> String? {
-        source.prefix(5).lowercased() == "data:" ? source : nil
+        isInline(source) ? source : nil
     }
 
     /// Decode one data URL. Percent escapes denote bytes, which need
     /// not form UTF-8. A wrapped base64 value can contain whitespace.
     package func bytes(atPath path: String) -> Data? {
-        guard path.utf8.count <= EPUBPictures.maximumPictureBytes,
+        guard Self.isInline(path), path.utf8.count <= EPUBPictures.maximumPictureBytes,
               let comma = path.firstIndex(of: ","), path[..<comma].utf8.count <= 1_024 else { return nil }
         let body = path[path.index(after: comma)...].prefix { $0 != "#" }
         let data = EmailPart.unescape(Data(body.utf8), marker: 37)
@@ -168,9 +174,8 @@ package struct WebArchivePictures: BookPictureSource {
     /// A relative URL refers to the main page, wherever it was saved.
     package static func path(ofPictureAt source: String, inDocument documentPath: String) -> String? { source }
 
-    /// The archive may also hold data URLs directly in the page.
+    /// The shared source has already handled any inline data URL.
     package func bytes(atPath path: String) -> Data? {
-        if InlinePictures.path(ofPictureAt: path, inDocument: "") != nil { return InlinePictures().bytes(atPath: path) }
         guard !path.isEmpty, let key = Self.addressKey else { return nil }
         let decoder = PropertyListDecoder()
         decoder.userInfo[key] = path

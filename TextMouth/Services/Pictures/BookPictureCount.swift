@@ -30,7 +30,7 @@ extension BookFormat {
                 case nil: return InlinePictures()
                 }
             }
-        case .html: return { _ in InlinePictures() }
+        case .html, .markdown: return { _ in InlinePictures() }
         case .webarchive: return { WebArchivePictures(at: $0) }
         case .slides: return { try SlideDeckReader.pictures(at: $0) }
         case .docx: return { try OfficePictures(at: $0, format: self) }

@@ -40,6 +40,7 @@ final class PictureFormatTests: XCTestCase {
         defer { sandbox.restore() }
         var book = original
         XCTAssertTrue(LibraryViewModel.canDescribePictures(of: book))
+        XCTAssertTrue(PhoneBookActionCommand.commands(for: book).contains(.describePictures))
         XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
         let cache = MarkdownCacheService.cacheURL(for: book)
         var before = try String(contentsOf: cache, encoding: .utf8)
@@ -228,7 +229,38 @@ final class PictureFormatTests: XCTestCase {
         XCTAssertEqual(InlinePictures().bytes(atPath: "data:image/png,%89PNG%0D"), Data([137, 80, 78, 71, 13]))
         for address in ["file:///plan.png", "plan.png", "https://example.org/plan.png"] {
             XCTAssertNil(InlinePictures.path(ofPictureAt: address, inDocument: ""))
+            XCTAssertNil(InlinePictures().bytes(atPath: address + ",outside"))
         }
+    }
+
+    /// Address resolution must never give a data URL to the book's
+    /// archive. In a Markdown book the destination may lack angle brackets.
+    @MainActor
+    func testAnEmbeddedPageAndMarkdownUseInlinePictures() async throws {
+        let image = try chart()
+        let data = "data:image/png;base64," + image.base64EncodedString()
+        let file = try writePictureEPUB(chapters: [
+            """
+            <p>Departure times</p><p><img src="../plan.png" alt="Platform plan"/></p>
+            <p><img src="\(data)"/></p><p><img src="data:image/png;base64,?"/></p>
+            """
+        ], pictures: [:])
+        try await checkPictures(in: makePictureBook(holding: file, format: .epub, suffix: "epub"), image: image)
+
+        let markdown = """
+            Departure times. ![Platform plan](<plan.png>)
+
+            ![](\(data))
+
+            ![](<DATA:image/png;base64,?>)
+
+            `![](data:image/png;base64,?)`
+            """
+        let url = try makeSandboxDirectory("Page").appendingPathComponent("Times.md")
+        try Data(markdown.utf8).write(to: url)
+        let book = try makePictureBook(holding: url, format: .markdown, suffix: "md")
+        try await checkPictures(in: book, image: image)
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), Data(markdown.utf8))
     }
 
     /// The archive stores an absolute URL. Its HTML uses a relative

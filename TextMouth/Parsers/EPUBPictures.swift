@@ -79,8 +79,8 @@ package protocol BookPictureSource {
 /// A chapter's Markdown names each picture by the source its document
 /// gave, relative to that document (`PictureMarkdown`), so a picture is
 /// found by the chapter's path in the archive and that source. Only a
-/// picture inside the book is read: a source with a scheme (a web address,
-/// or a `data:` URL) names nothing here.
+/// picture inside the book is read. The shared reader handles a data
+/// URL before asking the archive for any named part.
 package struct EPUBPictures: BookPictureSource {
     /// The most bytes one picture's file may hold. A book's largest
     /// pictures are a few megabytes; `PageImageDecoding` bounds the pixels.
@@ -176,6 +176,16 @@ extension BookPictureSource {
         renderingSourceDigest.map { BookPicture.digest(of: Data(($0 + path).utf8)) }
     }
 
+    /// An inline address holds its own bytes and needs no chapter base.
+    /// Keep page renderings confined to their numbered regions.
+    private func reference(
+        _ name: String, in document: String, resolvingEdit: ((String) -> String?)? = nil
+    ) -> String? {
+        if renderingSourceDigest == nil, InlinePictures.isInline(name) { return name }
+        if let resolvingEdit { return resolvingEdit(name) }
+        return Self.path(ofPictureAt: name, inDocument: document)
+    }
+
     /// The digest of a picture, read once however often the book shows it.
     /// Cache a failed read too, so a repeated bad picture costs one lookup.
     private func digest(atPath path: String, known: inout [String: String?]) -> String? {
@@ -206,10 +216,7 @@ extension BookPictureSource {
         for (chapter, text) in texts.enumerated() {
             for (order, name) in PictureMarkdown.candidates(in: text.markdown) {
                 if Task.isCancelled || ImportCancellation.current?.isCancelled == true { return result }
-                let path: String?
-                if let resolvingEdit { path = resolvingEdit(name) }
-                else { path = Self.path(ofPictureAt: name, inDocument: text.path) }
-                guard let path else {
+                guard let path = reference(name, in: text.path, resolvingEdit: resolvingEdit) else {
                     if resolvingEdit != nil, Self.path(ofPictureAt: name, inDocument: "") != nil { unresolved.insert(name) }
                     continue
                 }
@@ -226,7 +233,8 @@ extension BookPictureSource {
     /// Individual readers also enforce this limit before allocating.
     /// Keep the same ceiling on every route into ImageIO.
     private func boundedBytes(at path: String) -> Data? {
-        guard let data = bytes(atPath: path), !data.isEmpty, data.count <= EPUBPictures.maximumPictureBytes else { return nil }
+        let loaded = InlinePictures.isInline(path) ? InlinePictures().bytes(atPath: path) : bytes(atPath: path)
+        guard let data = loaded, !data.isEmpty, data.count <= EPUBPictures.maximumPictureBytes else { return nil }
         return data
     }
 
@@ -266,7 +274,7 @@ extension BookPictureSource {
         let woven = try texts.map { chapter -> String in
             try budget.add(chapter.markdown)
             let markdown = try PictureMarkdown.weaving(chapter.markdown) { source in
-                guard let path = Self.path(ofPictureAt: source, inDocument: chapter.path),
+                guard let path = reference(source, in: chapter.path),
                       let digest = digest(atPath: path, known: &digests), let caption = descriptions[digest] else { return nil }
                 try budget.add(caption)
                 return caption
