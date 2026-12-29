@@ -43,6 +43,9 @@ struct AudioSectionEdit {
     let previous: AudioSectionHistory?
     var next: AudioSectionHistory
     private(set) var marks: [AudioEditMarker] = []
+    /// The reader's old order, with addresses into the new transcript.
+    /// Kept just through Save to verify every sentence and move passages.
+    private(set) var reading: [[TranscriptTextBuilder.PlacedSentence]] = []
 
     /// A new render of the file, or an empty clock for the editor's marks.
     init(previous: AudioSectionHistory?, clock: AudioSectionClock) {
@@ -184,16 +187,14 @@ extension AudioSectionEdit {
         clock.steps.removeFirst(start)
         prior?.clock.steps.removeFirst(start)
         next.textStart = start
-        var chapters: [Int: Int] = [:]
-        if prior == nil {
-            let placed = TranscriptTextBuilder.placedSentences(of: input, over: audio, bookFileName: file)
-            for (chapter, sentences) in placed.enumerated() {
-                for item in sentences {
-                    if case let .recorded(number, i) = item.address, number == f { chapters[i] = chapter }
-                }
+        reading = TranscriptTextBuilder.placedSentences(of: input, over: audio, bookFileName: file)
+        var locations: [Int: (chapter: Int, entry: Int)] = [:]
+        for (chapter, sentences) in reading.enumerated() {
+            for (entry, item) in sentences.enumerated() {
+                if case let .recorded(number, i) = item.address, number == f { locations[i] = (chapter, entry) }
             }
         }
-        var pairs: [(TranscriptSentence, AudioSectionHistory.Sentence)] = []
+        var projected: [(sentence: TranscriptSentence, source: AudioSectionHistory.Sentence, oldIndex: Int)] = []
         for (i, sentence) in track.sentences.enumerated() {
             let source: AudioSectionHistory.Sentence
             if let prior {
@@ -204,13 +205,21 @@ extension AudioSectionEdit {
             } else {
                 let times = [sentence.startMilliseconds, sentence.endMilliseconds]
                     + sentence.words.flatMap { [$0.startMilliseconds, $0.endMilliseconds] }
-                source = .init(ordinal: i, chapter: chapters[i], times: times)
+                source = .init(ordinal: i, chapter: locations[i]?.chapter, times: times)
             }
-            pairs.append((try Self.project(sentence, from: source, by: clock), source))
+            projected.append((try Self.project(sentence, from: source, by: clock), source, i))
         }
-        pairs.sort { ($0.0.startMilliseconds, $0.1.ordinal) < ($1.0.startMilliseconds, $1.1.ordinal) }
-        next.sentences = pairs.map { $0.1 }
-        track.sentences = pairs.map { $0.0 }
+        projected.sort {
+            ($0.sentence.startMilliseconds, $0.source.ordinal) < ($1.sentence.startMilliseconds, $1.source.ordinal)
+        }
+        // A move can change the sentence number, even among repeated words.
+        for (number, item) in projected.enumerated() where number != item.oldIndex {
+            if let place = locations[item.oldIndex] {
+                reading[place.chapter][place.entry].address = .recorded(file: f, sentence: number)
+            }
+        }
+        next.sentences = projected.map { $0.source }
+        track.sentences = projected.map { $0.sentence }
         track.path = renamed
         track.fingerprint = fingerprint
         track.durationMilliseconds = Transcript.milliseconds(duration)
@@ -234,7 +243,7 @@ extension AudioSectionEdit {
             transcript.passages?[i].atMilliseconds = Transcript.milliseconds(clock.time(Transcript.seconds(source)))
         }
         guard transcript.validationFailure() == nil,
-              prior == nil || (prior?.sentences.count == pairs.count && prior?.passages.count == next.passages.count)
+              prior == nil || (prior?.sentences.count == projected.count && prior?.passages.count == next.passages.count)
         else { throw AudioEditError.sectionTiming }
         return transcript
     }

@@ -468,6 +468,49 @@ final class AudioSectionSaveTests: XCTestCase {
         XCTAssertEqual(restored.segments, try AudioManifest.decoded(from: Data(original.utf8)).segments)
     }
 
+    /// The manifest omits one second in the middle. A move there would
+    /// remove the first sentence from the reading text, although the
+    /// transcript file would still contain it. A move into a clip is safe.
+    func testMoveIntoAnUnplayedGapCannotHideTranscriptWords() async throws {
+        let (model, book, package) = try sectionBook()
+        let track = book.bookFileURL.appendingPathComponent("a.wav")
+        let manifest = book.bookFileURL.appendingPathComponent(AudioManifest.fileName)
+        let clips = [
+            AudioSegment(title: "One", file: "a.wav", startTime: 0, endTime: 1),
+            AudioSegment(title: "Two", file: "a.wav", startTime: 2, endTime: 3)
+        ]
+        let original = try BookManifestFile.encoded(AudioManifest(segments: clips))
+        try original.write(to: manifest)
+        let sound = try Data(contentsOf: track)
+        var words = TranscriptFixtures.transcript([("a.wav", 3000, [
+            TranscriptFixtures.sentence("Tickets.", from: 250, to: 500),
+            TranscriptFixtures.sentence("Receipts.", from: 600, to: 900)
+        ])])
+        words.source = .daisyNarration
+        var file = try XCTUnwrap(words.files.first)
+        file.fingerprint = try XCTUnwrap(FileFingerprint(of: track, hasher: .md5, forTranscript: true))
+        words.files = [file]
+        try TranscriptStore.write(words, into: package)
+        try await withSession(of: book, audioFile: "audio/a.wav", in: model) { session in
+            let phrase = AudioTimeRange(start: 0.25, end: 0.5)
+            try await session.perform(.move(phrase, to: 1.5))
+            do {
+                try await session.save()
+                XCTFail("The sentence would disappear from the reader.")
+            } catch { XCTAssertEqual(error as? AudioEditError, .sectionTiming) }
+            XCTAssertEqual(try Data(contentsOf: track), sound)
+            XCTAssertEqual(try Data(contentsOf: manifest), original)
+            XCTAssertEqual(TranscriptStore.read(from: package), .found(words))
+            try await session.undo()
+            try await session.perform(.move(phrase, to: 2.5))
+            try await session.save()
+        }
+        guard case .found(let saved) = TranscriptStore.read(from: package) else { return XCTFail("Missing words") }
+        let index = try XCTUnwrap(book.storedBookInfo()?.contentIndex)
+        let text = TranscriptTextBuilder.chapters(of: saved, over: index, bookFileName: "")
+        XCTAssertEqual(text.map { $0.sentences.map(\.text) }, [["Receipts."], ["Tickets."]])
+    }
+
     /// A moved phrase can cross a section boundary. The bookmark goes
     /// to the same note in the recording, including after reopening.
     func testMovingSoundIntoAnotherSectionMovesItsBookmarkAndPosition() async throws {
