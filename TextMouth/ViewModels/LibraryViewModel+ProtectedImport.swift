@@ -523,14 +523,18 @@ extension LibraryViewModel {
         }
     }
 
-    /// Protect a book or replace its password slot. An open book has
+    /// Protect a book or change its password. An open book has
     /// already proved its password. A closed one needs the current one.
     func setPassword(
-        of id: UUID, changing: Bool, current: Secret?, password: Secret, remember: Bool
+        of id: UUID, changing: Bool, current: Secret?, password: Secret, remember: Bool,
+        access: MaintenanceFileAccess = .live
     ) async -> OperationOutcome {
-        guard let book = bookByID(id), !password.isEmpty else { return .failure(ProtectionWording.unavailable) }
-        if let refusal = await protectionRefusal(for: book, changing: changing) { return .failure(refusal) }
-        guard bookByID(id)?.filePath == book.filePath, library.booksInPackage(of: id).count == 1,
+        guard let offered = bookByID(id), !password.isEmpty else { return .failure(ProtectionWording.unavailable) }
+        if let refusal = await protectionRefusal(for: offered, changing: changing, access: access) { return .failure(refusal) }
+        // A second window can add a note during the file check. Take
+        // its latest row just before reserving this particular edition.
+        guard let book = bookByID(id), book.filePath == offered.filePath, book.md5Hash == offered.md5Hash,
+              book.format == offered.format, library.booksInPackage(of: id).count == 1,
               !textEditSessions.isEditing(id), !reloadingWebBooks.contains(id),
               textEncodingChangeRefusal(of: book) == nil else {
             return .failure(ProtectionWording.unavailable)

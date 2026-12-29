@@ -634,6 +634,46 @@ final class SealedBookTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: book.bookFileURL), words)
     }
 
+    #if os(macOS)
+    /// The preflight waits for files off the main actor. Another reader
+    /// can save a note without moving the reading position during that wait.
+    @MainActor
+    func testASecondReadersNoteDuringPreflightIsProtectedToo() async throws {
+        let restore = CredentialStores.use(InMemoryCredentialStore())
+        defer { restore() }
+        let book = try makeBook()
+        let library = LibraryViewModel()
+        library.textRereads = TextRereads()
+        library.library = Library(books: [book])
+        let gate = WorkGate()
+        gate.arm()
+        let access = MaintenanceFileAccess(isDataless: { _ in
+            gate.pass()
+            return false
+        })
+        let secret = password
+        let operation = Task { @MainActor in
+            await library.setPassword(of: book.id, changing: false, current: nil, password: secret,
+                                      remember: false, access: access)
+        }
+        let checking = await eventually(timeout: 10) { gate.wasReached }
+        let note = "Fit hinge by hand."
+        library.addBookmark(bookID: book.id, chapterIndex: 0, characterOffset: 7, label: note)
+        gate.release()
+        let outcome = await operation.value
+        XCTAssertTrue(checking)
+        XCTAssertTrue(outcome.succeeded, outcome.message ?? "")
+        let row = try XCTUnwrap(library.bookByID(book.id))
+        let file = try SealedFile.unlock(row.bookFileURL, password: secret)
+        let record = try StoredBookRecord.read(from: row.tmbDirectory)
+        for marks in [row.bookmarks, record.info.bookmarks] {
+            let saved = try XCTUnwrap(marks.first)
+            XCTAssertTrue(saved.hasSealedWords)
+            XCTAssertEqual(try saved.opened(using: file.readingKey).label, note)
+        }
+    }
+    #endif
+
     /// A closed book requires the old password. Both choices of Remember
     /// and a removal use the sandbox store and the new checksum.
     @MainActor
