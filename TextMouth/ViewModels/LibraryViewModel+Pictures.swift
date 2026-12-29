@@ -355,17 +355,8 @@ extension LibraryViewModel {
             if mayRefresh, access.isGone(cache) {
                 return pages != nil || edit != nil ? .failed(PictureWording.tryAgain) : .refresh
             }
-            // Never read pictures through an editor's link and later
-            // replace the link itself with a detached copy.
-            guard PackageFileBeforeInstall.regularFileStamp(cache) != nil else { return .failed(PictureWording.tryAgain) }
             let expected = book.pictureTextDigest(edit: edit, access: access)
-            var markdown = try access.read(cache) {
-                let bytes = try DocumentByteLimit.contents(of: cache)
-                guard let text = ContentMarkdown.exactText(of: bytes) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
-                if let expected, access.hasher.digestOfData(bytes) != expected { throw EditedTextKept(bookTitle: book.title) }
-                try PictureMarkdown.checkForDescriptions(text)
-                return text
-            }
+            var markdown = try book.pictureText(at: cache, expectedDigest: expected, access: access)
             if edit != nil {
                 // The saved references are authoritative. Even a missing
                 // picture cannot be inferred from a new import.

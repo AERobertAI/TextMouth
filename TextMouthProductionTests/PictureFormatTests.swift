@@ -248,6 +248,21 @@ final class PictureFormatTests: XCTestCase {
         XCTAssertNil(source.bytes(atPath: "%2e%2e/outside.png"))
     }
 
+    /// Opening Book Settings should not allocate a list that Describe
+    /// Pictures itself would reject. Test the bound with small openers.
+    func testBookSettingsHonoursThePictureLimit() async throws {
+        let file = try makeSandboxDirectory("Limits").appendingPathComponent("page.html")
+        try Data("<p>Words.</p>".utf8).write(to: file)
+        var book = try makePictureBook(holding: file, format: .html, suffix: "html")
+        let image = "![Plan](<plan.png>)"
+        try setText(image, of: &book)
+        let ordinary = await BookPictureCount.line(for: book)
+        XCTAssertEqual(ordinary, PictureWording.count(all: 1, undescribed: 0))
+        try setText(image + String(repeating: "![", count: PictureDescriptionRecord.maximumPictures), of: &book)
+        let excessive = await BookPictureCount.line(for: book)
+        XCTAssertNil(excessive)
+    }
+
     /// A standalone page supplies only its data URLs. The bytes can be
     /// percent-escaped even when the encoding after that step is base64.
     @MainActor

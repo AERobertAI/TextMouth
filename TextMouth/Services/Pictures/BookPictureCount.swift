@@ -55,6 +55,20 @@ extension Book {
         return written?.cache.digest
     }
 
+    /// Apply the same size and reference limits before listing pictures
+    /// in Book Settings or in the command. Neither downloads a cloud file
+    /// or follows an editor's link that a rewrite could detach.
+    func pictureText(at cache: URL, expectedDigest: String? = nil, access: MaintenanceFileAccess = .live) throws -> String {
+        guard PackageFileBeforeInstall.regularFileStamp(cache) != nil else { throw LibraryEditFailure(message: PictureWording.tryAgain) }
+        return try access.read(cache) {
+            let bytes = try DocumentByteLimit.contents(of: cache)
+            guard let text = ContentMarkdown.exactText(of: bytes) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
+            if let expectedDigest, access.hasher.digestOfData(bytes) != expectedDigest { throw EditedTextKept(bookTitle: title) }
+            try PictureMarkdown.checkForDescriptions(text)
+            return text
+        }
+    }
+
     /// A document whose text came from page recognition must reuse it.
     /// For iWork, only the package can tell an object file from a preview.
     func picturePages() throws -> (any PagePictureSource)? {
@@ -92,8 +106,7 @@ enum BookPictureCount {
         let package = book.tmbDirectory
         let hasReaderVersion = PageReaderVersions.current(for: book.format) != nil
         return await OffMainWork.run {
-            guard let bytes = try? SavedFile.readWithoutDownloading(TextMouthPaths.contentMarkdownPath(in: package)) else { return nil }
-            let markdown = String(decoding: bytes, as: UTF8.self)
+            guard let markdown = try? book.pictureText(at: TextMouthPaths.contentMarkdownPath(in: package)) else { return nil }
             // Before a requested reading, KFX names only the pictures
             // with author text. A note or a caption identifies a later text.
             if !markdown.contains(MarkdownPictureMarker.prefix) {
