@@ -6410,7 +6410,7 @@
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "এই সম্পাদনার ফলে বইয়ের অংশগুলোর সময় রেকর্ডিংয়ের সঙ্গে না-ও মিলতে পারে।"
+            "value" : "এই সম্পাদনার ফলে বইয়ের বিভাগগুলোর সময় রেকর্ডিংয়ের সঙ্গে না-ও মিলতে পারে।"
           }
         },
         "de" : {
@@ -6446,7 +6446,7 @@
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "העריכה עלולה לשבש את הסנכרון בין חלקי הספר להקלטה."
+            "value" : "העריכה עלולה לשבש את הסנכרון בין מקטעי הספר להקלטה."
           }
         },
         "hi" : {
@@ -6470,7 +6470,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "この編集により、本の各セクションと録音のタイミングがずれるおそれがあります。"
+            "value" : "この編集により、ブックの各セクションと録音のタイミングがずれるおそれがあります。"
           }
         },
         "ko" : {
@@ -6488,7 +6488,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ta zmiana może zaburzyć synchronizację części książki z nagraniem."
+            "value" : "Ta zmiana może zaburzyć synchronizację sekcji książki z nagraniem."
           }
         },
         "pt-BR" : {
@@ -6506,19 +6506,19 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Den här ändringen kan göra att bokens avsnitt hamnar ur synk med inspelningen."
+            "value" : "Den här ändringen kan göra att bokens sektioner hamnar ur synk med inspelningen."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "การแก้ไขนี้อาจทำให้เวลาของส่วนต่าง ๆ ในหนังสือไม่ตรงกับเสียงที่บันทึกไว้"
+            "value" : "การแก้ไขนี้อาจทำให้เวลาของส่วนต่าง ๆ ในหนังสือไม่ตรงกับการบันทึกเสียง"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bu düzenleme kitabın bölümleriyle kayıt arasındaki eşzamanlamayı bozabilir."
+            "value" : "Bu düzenleme kitabın kısımları ile kayıt arasındaki eşzamanlamayı bozabilir."
           }
         },
         "uk" : {
@@ -6530,7 +6530,7 @@
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "اس ترمیم سے کتاب کے حصوں اور ریکارڈنگ کے اوقات میں فرق آ سکتا ہے۔"
+            "value" : "ممکن ہے اس ترمیم کے بعد کتاب کے حصے ریکارڈنگ کے ساتھ ہم وقت نہ رہیں۔"
           }
         },
         "vi" : {
@@ -6542,13 +6542,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "这项编辑可能会使书中各节与录音不同步。"
+            "value" : "这项编辑可能会使图书中的各节与录音不同步。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "這項編輯可能會讓書中各節與錄音不同步。"
+            "value" : "這項編輯可能會讓書中各區段與錄音不同步。"
           }
         }
       }
