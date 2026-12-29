@@ -434,6 +434,38 @@ final class AudioSectionSaveTests: XCTestCase {
         XCTAssertEqual(index.transcript?.audioFiles, updated.audioFiles)
         // Three headings, three spoken words and the two-word footnote.
         XCTAssertEqual(index.transcript?.totalWordCount, 8)
+
+        // The second file in this very section has an independent
+        // original. Restoring the first must leave the second edit in
+        // place, including its words. Restore both in save order.
+        let path = "audio/Disc/b.wav"
+        try await withSession(of: book, audioFile: path, in: model) { session in
+            try await session.perform(.insertSilence(at: 0, duration: 0.25))
+            try await session.save()
+        }
+        let extended = try Data(contentsOf: other)
+        XCTAssertNotEqual(extended, otherBytes)
+        try await withSession(of: book, audioFile: "audio/Disc/a.wav", in: model) { session in
+            try await session.undo()
+            try await session.save()
+        }
+        XCTAssertEqual(try Data(contentsOf: other), extended)
+        let partial = try XCTUnwrap(AudioManifest.read(inAudioFolder: folder)?.manifest.segments?.last)
+        XCTAssertEqual(partial.clips.map(\.endTime), [0, 1.25, 3.2])
+        XCTAssertEqual(partial.pages.first?.startTime, 1.9)
+        guard case .found(let both) = TranscriptStore.read(from: package) else { return XCTFail("Missing text") }
+        XCTAssertEqual(both.files.first?.sentences, transcript.files.first?.sentences)
+        XCTAssertEqual(both.files.last?.sentences.first?.startMilliseconds, 250)
+        XCTAssertEqual(both.passages, transcript.passages)
+        try await withSession(of: book, audioFile: path, in: model) { session in
+            try await session.undo()
+            try await session.save()
+        }
+        XCTAssertEqual(try Data(contentsOf: other), otherBytes)
+        XCTAssertEqual(model.bookByID(book.id)?.bookmarks.first?.passage, note.passage)
+        XCTAssertEqual(model.bookByID(book.id)?.md5Hash, book.md5Hash)
+        let restored = try XCTUnwrap(AudioManifest.read(inAudioFolder: folder)?.manifest)
+        XCTAssertEqual(restored.segments, try AudioManifest.decoded(from: Data(original.utf8)).segments)
     }
 
     /// A moved phrase can cross a section boundary. The bookmark goes
