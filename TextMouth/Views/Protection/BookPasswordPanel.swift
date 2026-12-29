@@ -42,6 +42,7 @@ struct BookPasswordPanel: View {
     @State private var remembers = true
     @State private var saving = false
     @State private var failure: String?
+    @FocusState private var keyboardField: String?
 
     /// No swipe or keyboard dismissal during a save. Its outcome belongs
     /// to this sheet, including a possible failure of Remember alone.
@@ -56,9 +57,9 @@ struct BookPasswordPanel: View {
                 } else {
                     needsCurrent = request.changing && !UnlockedSources.isUnlocked(request.book.bookFileURL)
                     ready = true
-                // The availability check can finish after the sheet opens.
-                // Speak the warning even if focus is already on a control.
-                VoiceOverAnnouncer.announce(ProtectionWording.cannotRecover, from: window)
+                    // The availability check can finish after the sheet opens.
+                    // Speak the warning even if focus is already on a control.
+                    VoiceOverAnnouncer.announce(ProtectionWording.cannotRecover, from: window)
                 }
             }
             #if os(iOS)
@@ -112,6 +113,7 @@ struct BookPasswordPanel: View {
             }
         }
         .disabled(saving)
+        .defaultFocus($keyboardField, needsCurrent ? "protect.current" : "protect.new")
         .fixedSize(horizontal: false, vertical: true)
         .padding(20)
         .frame(maxWidth: 480, alignment: .leading)
@@ -131,6 +133,7 @@ struct BookPasswordPanel: View {
                 else { SecureField(title, text: text) }
             }
             .privacySensitive()
+            .focused($keyboardField, equals: identifier)
             .textFieldStyle(.roundedBorder)
             .autocorrectionDisabled()
             .accessibilityLabel(title)
@@ -172,6 +175,14 @@ struct BookPasswordPanel: View {
             switch result {
             case .failure(let message):
                 failure = message
+                if request.changing && message == ProtectionWording.wrongPassword {
+                    // The last reader can close between preflight and
+                    // Save. Offer the missing field without losing either
+                    // copy of the proposed new password.
+                    needsCurrent = true
+                    keyboardField = "protect.current"
+                    PasswordSelection.selectAttempt { keyboardField == "protect.current" }
+                }
                 VoiceOverAnnouncer.announce(message, from: window)
             case .success(let message):
                 current = ""

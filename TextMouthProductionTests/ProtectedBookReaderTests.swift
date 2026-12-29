@@ -239,6 +239,33 @@ final class ProtectedBookReaderTests: XCTestCase {
         XCTAssertTrue(spoken.contains(ProtectionWording.wrongPassword), "\(spoken)")
     }
 
+    /// Ask the field editor, so clearing the field cannot pass for
+    /// selecting the previous attempt for replacement.
+    func testWrongPasswordSelectsWhatWasTyped() throws {
+        try TestMachine.skipUnlessGitHubRunner("The password field needs a key window")
+        struct Retry: View {
+            @State private var prompt = UnlockPromptState()
+
+            /// Deliver the same change the reader sends on refusal.
+            var body: some View {
+                UnlockBookPanel(title: "Sluice Notes", state: prompt, onUnlock: { _ in
+                    prompt.failure = ProtectionWording.wrongPassword
+                    prompt.wrongAttempts += 1
+                }, onCancel: {})
+            }
+        }
+        try withHostedView(Retry(), until: { !self.editableTextFields(in: $0).isEmpty }) { hosting in
+            let window = try XCTUnwrap(hosting.window)
+            window.makeKeyAndOrderFront(nil)
+            let field = try XCTUnwrap(editableTextFields(in: hosting).first)
+            let attempt = "rigolé"
+            try typeReplacingText(attempt, in: field, of: hosting)
+            XCTAssertTrue(pressKeyEquivalent(.return, in: hosting))
+            let whole = NSRange(location: 0, length: attempt.utf16.count)
+            XCTAssertTrue(waitUntil(timeout: 5) { field.currentEditor()?.selectedRange == whole })
+        }
+    }
+
     /// Route the actual Book command into the reader's sheet. Escape
     /// before typing must close it without changing the file or its key.
     func testProtectCommandShowsTheWarningAndEscapeLeavesTheBookAlone() throws {

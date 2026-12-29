@@ -25,6 +25,7 @@ extension BookSettingsUITests {
         press(switch: remember, expecting: false, in: app)
         let first = app.secureTextFields["protect.new"]
         try swipeThroughTheList(of: app, towardTheEnd: false) { first.exists && first.isHittable }
+        first.tap()
         try type(password, into: first, named: "new password", in: app)
         let second = app.secureTextFields["protect.repeat"]
         second.tap()
@@ -54,6 +55,14 @@ extension BookSettingsUITests {
         row.press(forDuration: 1.5)
         let check = app.secureTextFields["protect.current"]
         tap(app.buttons["Change Password…"], until: check, in: app, what: "Change Password in the Library")
+        let wrong = "pocket"
+        try type(wrong, into: check, named: "current password", in: app)
+        try enter(password: "other", repeated: "other", in: app)
+        XCTAssertTrue(app.staticTexts["protect.failure"].appears(within: Self.patience))
+        XCTAssertEqual((check.value as? String)?.count, wrong.count)
+        // No tap or deletion. Just typing replaces the refused password.
+        try type(password, into: check, named: "current password", in: app)
+        XCTAssertEqual((check.value as? String)?.count, password.count)
         let close = app.buttons["protect.cancel"]
         try swipeThroughTheList(of: app, towardTheEnd: true) { close.exists && close.isHittable }
         close.tap()
@@ -64,6 +73,11 @@ extension BookSettingsUITests {
         try swipeThroughTheList(of: app, towardTheEnd: true) { remember.exists && remember.isHittable }
         press(switch: remember, expecting: false, in: app)
         try swipeThroughTheList(of: app, towardTheEnd: false) { prompt.exists && prompt.isHittable }
+        // The refusal must leave the attempt selected. The next keys
+        // replace it without tapping the field or deleting any dots.
+        try type(wrong + "\n", into: prompt, named: "book password", in: app)
+        XCTAssertTrue(app.staticTexts["unlock.failure"].appears(within: Self.patience))
+        XCTAssertEqual((prompt.value as? String)?.count, wrong.count)
         try type(password + "\n", into: prompt, named: "book password", in: app)
         XCTAssertTrue(prompt.disappears(within: Self.patience))
         waitForTheReader(in: app)

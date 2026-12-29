@@ -160,11 +160,11 @@ struct UnlockBookPanel: View {
                 fieldFocused = true
             }
         }
-        // A wrong password keeps the person in the field.
-        // and what was typed is cleared, so typing again replaces it.
+        // Let the listener inspect an attempt with Show password or
+        // replace it simply by typing, even if Unlock had the keyboard.
         .onChange(of: state.wrongAttempts) { _, _ in
-            typed = ""
             fieldFocused = true
+            PasswordSelection.selectAttempt { fieldFocused }
         }
         // The field is replaced when the password is shown or hidden: keep focus in it.
         .onChange(of: showsPassword) { _, _ in fieldFocused = true }
@@ -203,6 +203,24 @@ struct UnlockBookPanel: View {
 }
 
 // MARK: - Shared by Unlock, Protect and Change Password
+
+/// SecureField has no selection binding. Let SwiftUI finish returning
+/// the keyboard first, then select only while that field still has it.
+@MainActor
+enum PasswordSelection {
+    /// Use the normal Select All command so a secure entry stays masked.
+    static func selectAttempt(while focused: @escaping @MainActor () -> Bool) {
+        DispatchQueue.main.async {
+            guard focused() else { return }
+            #if os(macOS)
+            guard let editor = PlatformApplication.keyWindow?.firstResponder as? NSTextView, editor.isFieldEditor else { return }
+            editor.selectAll(nil)
+            #else
+            UIApplication.shared.sendAction(#selector(UIResponderStandardEditActions.selectAll(_:)), to: nil, from: nil, for: nil)
+            #endif
+        }
+    }
+}
 
 extension View {
     /// Let long translations and the keyboard fit together (B145). Conceal
