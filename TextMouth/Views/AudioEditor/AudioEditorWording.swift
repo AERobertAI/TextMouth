@@ -82,13 +82,6 @@ enum AudioEditorWording {
         InterfaceText.line("audioEditor.trackLabel", "Track")
     }
 
-    /// Said for a book whose sections are stretches of its tracks, as a
-    /// DAISY-style manifest makes them: editing a track would move them.
-    static func sectionsNotEditable(book: String) -> String {
-        // Translators: Edit Audio… error: sections are slices of tracks. %@: book title.
-        InterfaceText.line("audioEditor.sectionsNotEditable", "\(book) plays sections that are stretches of its tracks, so its tracks can't be edited yet.")
-    }
-
     /// Said for a book of several tracks with none found.
     static func noTracks(book: String) -> String {
         // Translators: Error when a multi-track book has no audio file to edit. %@: book title.

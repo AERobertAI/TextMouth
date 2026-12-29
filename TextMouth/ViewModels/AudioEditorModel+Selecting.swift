@@ -112,9 +112,18 @@ extension AudioEditorModel {
 
     // MARK: Markers
 
-    /// The markers in time order, as the list shows and numbers them.
+    /// The sheet, waveform and phone rotor include read-only section
+    /// starts. Only markers the listener dropped go into the edit list.
+    var hasMarkers: Bool { !markers.isEmpty || session.timeline.sectionClock != nil }
+
+    /// Draw all markers without sorting on each playback tick.
+    var markerTimes: [Double] { markers.map(\.time) + session.sectionMarks.map(\.time) }
+
+    /// Preserve manifest order when several headings land at one join.
     var orderedMarkers: [AudioEditMarker] {
-        markers.sortedStably { ($0.time, $0.id.uuidString) < ($1.time, $1.id.uuidString) }
+        let dropped = markers.sortedStably { ($0.time, $0.id.uuidString) < ($1.time, $1.id.uuidString) }
+        guard session.timeline.sectionClock != nil else { return dropped }
+        return (session.sectionMarks + dropped).sortedStably { $0.time < $1.time }
     }
 
     /// The number the list gives `marker`, counting from 1 in time order.
@@ -132,7 +141,7 @@ extension AudioEditorModel {
 
     /// Moves the cursor to the marker `id`.
     func goToMarker(_ id: UUID) {
-        guard let marker = markers.first(where: { $0.id == id }) else { return }
+        guard let marker = orderedMarkers.first(where: { $0.id == id }) else { return }
         sheet = nil
         move(to: marker.time, saying: AudioEditorWording.marker(number(of: marker), named: marker.name, at: marker.time))
     }

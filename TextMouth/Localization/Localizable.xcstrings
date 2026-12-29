@@ -6397,6 +6397,162 @@
         }
       }
     },
+    "audioEdit.sectionTiming" : {
+      "comment" : "Audio edit refused to keep sections in sync.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "قد يؤدي هذا التعديل إلى اختلال التزامن بين أقسام الكتاب والتسجيل."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই সম্পাদনার ফলে বইয়ের অংশগুলোর সময় রেকর্ডিংয়ের সঙ্গে না-ও মিলতে পারে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Durch diese Bearbeitung könnten die Abschnitte des Buchs nicht mehr mit der Aufnahme übereinstimmen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This edit could put the book’s sections out of sync with the recording."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este cambio podría desincronizar las secciones del libro y la grabación."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این ویرایش ممکن است هماهنگی بخش‌های کتاب با صدای ضبط‌شده را به هم بزند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cette modification risque de désynchroniser les sections du livre et l’enregistrement."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "העריכה עלולה לשבש את הסנכרון בין חלקי הספר להקלטה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस बदलाव से किताब के खंडों का समय रिकॉर्डिंग से मेल खाना बंद कर सकता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Perubahan ini bisa membuat bagian-bagian buku tidak sinkron dengan rekaman."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Questa modifica potrebbe far perdere la sincronizzazione tra le sezioni del libro e la registrazione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "この編集により、本の各セクションと録音のタイミングがずれるおそれがあります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이렇게 편집하면 책의 각 섹션과 녹음의 타이밍이 어긋날 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Door deze bewerking lopen de secties van het boek mogelijk niet meer synchroon met de opname."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ta zmiana może zaburzyć synchronizację części książki z nagraniem."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Esta edição pode fazer com que as seções do livro percam a sincronia com a gravação."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "После этой правки разделы книги могут перестать совпадать по времени с записью."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Den här ändringen kan göra att bokens avsnitt hamnar ur synk med inspelningen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การแก้ไขนี้อาจทำให้เวลาของส่วนต่าง ๆ ในหนังสือไม่ตรงกับเสียงที่บันทึกไว้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu düzenleme kitabın bölümleriyle kayıt arasındaki eşzamanlamayı bozabilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Після цього редагування розділи книги можуть не збігатися в часі із записом."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس ترمیم سے کتاب کے حصوں اور ریکارڈنگ کے اوقات میں فرق آ سکتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Thay đổi này có thể khiến các phần của sách không còn đồng bộ với bản ghi âm."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "这项编辑可能会使书中各节与录音不同步。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "這項編輯可能會讓書中各節與錄音不同步。"
+          }
+        }
+      }
+    },
     "audioEdit.signedDecibels" : {
       "comment" : "Signed decibel change (\"+3 dB\"). %1$@: \"+\", \"-\", or empty. %2$@: formatted number.",
       "extractionState" : "manual",
@@ -48567,7 +48723,7 @@
     },
     "audioEditor.sectionsNotEditable" : {
       "comment" : "Edit Audio… error: sections are slices of tracks. %@: book title.",
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {

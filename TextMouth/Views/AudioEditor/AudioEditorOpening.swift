@@ -145,8 +145,6 @@ enum AudioEditorLauncher {
         switch tracks {
         case .oneFile:
             track = nil
-        case .sections:
-            return refuse(AudioEditorWording.sectionsNotEditable(book: book.title), from: window, services: services, alert: true)
         case .tracks(let list):
             guard let first = list.first else {
                 return refuse(AudioEditorWording.noTracks(book: book.title), from: window, services: services, alert: true)

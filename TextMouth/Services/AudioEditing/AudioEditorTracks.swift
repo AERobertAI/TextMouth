@@ -19,9 +19,6 @@ enum AudioEditorTracks: Equatable, Sendable {
     case oneFile
     /// A folder of tracks, in the order the book plays them.
     case tracks([AudioEditorTrack])
-    /// A folder whose manifest plays sections that are stretches of its
-    /// tracks, which an edit to a track would move: not editable yet.
-    case sections
 
     /// The tracks of `book`, read from its package; for a book kept in one
     /// file, `.oneFile`. A folder's tracks are arranged as the reader's parse
@@ -34,9 +31,6 @@ enum AudioEditorTracks: Equatable, Sendable {
         let folder = book.bookFileURL
         guard folder.isFolder else { return .oneFile }
         let found = AudioManifest.read(inAudioFolder: folder)
-        if let segments = found?.manifest.segments, !segments.isEmpty {
-            return .sections
-        }
         // Each track by its path from the folder, as the parse names it,
         // and by its path inside the package, as the edit history does.
         let package = book.tmbDirectory
@@ -46,6 +40,19 @@ enum AudioEditorTracks: Equatable, Sendable {
             guard let path = AudioEditPackage.path(of: file, in: package),
                   let name = AudioEditPackage.path(of: file, in: folder) else { continue }
             packagePaths[name] = path
+        }
+        // Sections can return to the same file. Offer it once at its
+        // first appearance, distinguishing identical names on two discs.
+        if let found, let sections = found.manifest.segments, !sections.isEmpty {
+            var seen = Set<String>()
+            let files = sections.flatMap(\.clips).map(\.file).filter { seen.insert($0).inserted }
+            let titles = Dictionary(grouping: files, by: AudioTrackPlan.fileTitle(of:))
+            return .tracks(try files.map { name in
+                let relative = found.location.path(ofTrackNamed: name)
+                guard let path = packagePaths[relative] else { throw AudioEditError.sectionTiming }
+                let title = AudioTrackPlan.fileTitle(of: name)
+                return AudioEditorTrack(path: path, title: titles[title]?.count == 1 ? title : name)
+            })
         }
         // The manifest names each track from the folder holding it.
         let names = packagePaths.keys.map { found?.location.name(ofTrackAt: $0) ?? $0 }

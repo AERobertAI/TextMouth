@@ -208,7 +208,7 @@ enum PhoneAudioEditorRotor: CaseIterable, Sendable {
         return allCases.filter { rotor in
             switch rotor {
             case .chapters: return !model.chapters.isEmpty
-            case .markers: return !model.markers.isEmpty
+            case .markers: return model.hasMarkers
             case .pauses: return !model.pauses.isEmpty
             }
         }

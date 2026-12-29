@@ -65,13 +65,50 @@ final class AudioEditorOpeningTests: XCTestCase {
         ]))
     }
 
-    /// A folder whose manifest plays sections that are stretches of its
-    /// tracks can't be edited yet: an edit would move them.
-    func testAFolderOfSectionsCannotBeEdited() throws {
-        let segment = AudioSegment(title: "Opening", file: "a.wav", startTime: 0, endTime: 0.25)
-        let fixture = try trackBook(manifest: AudioManifest(title: "Ferry Log", segments: [segment]))
+    /// List each file once in order of first use, including the second
+    /// clip in a section. The launcher opens exactly the chosen file.
+    func testSectionFilesOpenInOrderOfFirstUse() async throws {
+        let part = try XCTUnwrap(AudioSegment(title: "Opening", clips: [
+            AudioClip(file: "b.wav", startTime: 0, endTime: 0.1),
+            AudioClip(file: "a.wav", startTime: 0, endTime: 0.2)
+        ]))
+        let tail = AudioSegment(title: "Return", file: "b.wav", startTime: 0.1, endTime: 0)
+        let fixture = try trackBook(manifest: AudioManifest(title: "Ferry Log", segments: [part, tail]))
+        let script = LauncherScript()
+        script.choose = { $0.first }
+        let outcome = await AudioEditorLauncher.open(fixture.book, in: fixture.library, from: nil,
+                                                     controller: script.windows, services: script.services)
+        XCTAssertEqual(script.questions, ["b|a"])
+        XCTAssertEqual(outcome, .opened(track: "b"))
+        let session = try XCTUnwrap(script.presented.first?.session)
+        defer { session.close() }
+        XCTAssertEqual(session.audioFile, "audio/b.wav")
+        XCTAssertEqual(session.sectionMarks.map(\.name), ["Opening", "Return"])
+    }
 
-        XCTAssertEqual(try AudioEditorTracks.of(fixture.book), .sections)
+    /// A section start can be reached and heard by name through the same
+    /// commands on both platforms. The listener cannot erase it as a mark.
+    func testSectionMarksSpeakAndFollowAnEditWithoutBecomingUserMarkers() async throws {
+        let section = AudioSegment(title: "Boarding", file: "a.wav", startTime: 0.1, endTime: 0.25)
+        let fixture = try trackBook(manifest: AudioManifest(segments: [section]))
+        let track = AudioEditorTrack(path: "audio/a.wav", title: "a")
+        XCTAssertEqual(try AudioEditorTracks.of(fixture.book), .tracks([track]))
+        let harness = try await EditorHarness.open(fixture, for: self, track: track)
+        let model = harness.model
+        defer { model.windowClosed() }
+        let mark = try XCTUnwrap(model.orderedMarkers.first)
+        XCTAssertTrue(PhoneAudioEditorRotor.offered(by: model).contains(.markers))
+        XCTAssertTrue(PhoneAudioEditorRotor.markers.move(model, forward: true))
+        XCTAssertEqual(model.cursor, 0.1, accuracy: 0.0001)
+        XCTAssertEqual(harness.announcements.sentences.last, AudioEditorWording.marker(1, named: "Boarding", at: 0.1))
+        model.renameMarker(mark.id, to: "Another")
+        model.deleteMarker(mark.id)
+        XCTAssertEqual(model.orderedMarkers, [mark])
+        try await model.session.perform(.insertSilence(at: 0, duration: 0.1))
+        model.goToMarker(mark.id)
+        XCTAssertEqual(model.cursor, 0.2, accuracy: 0.0001)
+        XCTAssertTrue(model.markers.isEmpty)
+        XCTAssertTrue(model.session.list.markers.isEmpty)
     }
 
     // MARK: - Opening

@@ -394,9 +394,8 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
         let update = taskBar.next(PhoneExportTaskMirror.update(title: progress.title, progressText: book, fraction: progress.fraction))
         if isBeginning {
             askedForTask = true
-            // The system's expiry, or Cancel on the Lock Screen: a save
-            // can't stop half way, so only the task ends, and the save goes
-            // on while the app runs and ends when it next does.
+            // A staged section edit can stop right up to its exchange.
+            // Other saves still finish as long as the app is running.
             task = tasking.begin(update.title, update.subtitle) { [weak self] in
                 Task { @MainActor in self?.taskExpired() }
             }
@@ -407,6 +406,9 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
     /// The system ended the task before the work was done: the task is let
     /// go, and none is asked for again for this save or export.
     private func taskExpired() {
+        if let session = screen?.model.session, session.timeline.sectionClock != nil {
+            session.saveCancellation?.cancel()
+        }
         task?.finish(success: false)
         task = nil
     }

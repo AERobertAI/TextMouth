@@ -28,7 +28,7 @@ struct AudioEditorMarkersSheet: View {
             Text(AudioEditorWording.markersTitle).sectionHeading()
             List {
                 Section(AudioEditorWording.markersHeading) {
-                    if model.markers.isEmpty {
+                    if !model.hasMarkers {
                         Text(AudioEditorWording.noMarkers)
                             .foregroundColor(.secondary)
                     }
@@ -44,7 +44,7 @@ struct AudioEditorMarkersSheet: View {
                     }
                     ForEach(Array(model.chapters.enumerated()), id: \.offset) { index, chapter in
                         chapterRow(start: chapter.start, title: chapter.title, index: index)
-                            .modifier(InitialVoiceOverFocusModifier(isTarget: index == 0 && model.markers.isEmpty))
+                            .modifier(InitialVoiceOverFocusModifier(isTarget: index == 0 && !model.hasMarkers))
                     }
                 }
                 Section(AudioEditorWording.pausesHeading) {
@@ -57,7 +57,7 @@ struct AudioEditorMarkersSheet: View {
                 Button(CommonWording.close) { model.sheet = nil }
                     .keyboardShortcut(Self.closeShortcut(whileRenaming: isRenaming))
                     .modifier(InitialVoiceOverFocusModifier(
-                        isTarget: model.markers.isEmpty && model.chapters.isEmpty && model.pauses.isEmpty
+                        isTarget: !model.hasMarkers && model.chapters.isEmpty && model.pauses.isEmpty
                     ))
             }
         }
@@ -100,7 +100,13 @@ struct AudioEditorMarkersSheet: View {
     private func markerRow(_ marker: AudioEditMarker, number: Int) -> some View {
         let label = AudioEditorWording.marker(number, named: marker.name, at: marker.time)
         let subject = AudioEditorWording.markerSubject(number)
-        if renaming == marker.id {
+        // A section is owned by the book. Its Go To command, including
+        // the VoiceOver action, is the same as a listener's marker.
+        if !model.markers.contains(where: { $0.id == marker.id }) {
+            row(label, subject: subject, commands: [
+                RowCommand(AudioEditorWording.goToButton) { model.goToMarker(marker.id) }
+            ])
+        } else if renaming == marker.id {
             AudioEditorRenameRow(
                 label: AudioEditorWording.nameFieldLabel,
                 subject: subject,
@@ -198,7 +204,7 @@ struct AudioEditorMarkersSheet: View {
             }
             ForEach(Array(model.pauses.enumerated()), id: \.element.id) { index, pause in
                 pauseRow(pause, number: index + 1)
-                    .modifier(InitialVoiceOverFocusModifier(isTarget: index == 0 && model.markers.isEmpty && model.chapters.isEmpty))
+                    .modifier(InitialVoiceOverFocusModifier(isTarget: index == 0 && !model.hasMarkers && model.chapters.isEmpty))
             }
         }
     }
