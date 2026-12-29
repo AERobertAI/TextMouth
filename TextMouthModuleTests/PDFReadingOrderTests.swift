@@ -431,14 +431,17 @@ final class PDFReadingOrderTests: XCTestCase {
     /// to be printed, a picture anywhere rules the whole file out. An empty
     /// page may also have needed whole-page recognition.
     func testOneLatePictureOrBlankPageRulesOutAnAutomaticReread() throws {
-        for blank in [true, false] {
+        // The small picture would never trigger recognition. It must
+        // be caught by the drawing check even on the final page.
+        for imageSize in ["", "500 0 0 300", "6 0 0 6"] {
             var pdf = RawPDF()
             let font = pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
             let image = pdf.addStream(RawPDF.tinyImage, RawPDF.tinyImageData)
             let resources = "/Resources << /Font << /F \(font) 0 R >> /XObject << /Im \(image) 0 R >> >>"
             let text = "BT /F 12 Tf 60 710 Td (The cata-) Tj 0 -18 Td (logue is the catalogue.) Tj ET"
             for _ in 1...25 { pdf.addPage(text, entries: resources) }
-            pdf.addPage(blank ? "" : text + " q 500 0 0 300 60 200 cm /Im Do Q", entries: resources)
+            let lastPage = imageSize.isEmpty ? "" : text + " q \(imageSize) 60 200 cm /Im Do Q"
+            pdf.addPage(lastPage, entries: resources)
             let url = try PDFFixtures.write(pdf, for: self)
             let now = try PDFTextParser.extract(from: url, recognizer: nil).markdown
             let old = now.replacingOccurrences(of: "The catalogue", with: "The cata- logue")
@@ -466,13 +469,14 @@ final class PDFReadingOrderTests: XCTestCase {
     /// themselves. The list with the same layout but other titles is prose.
     func testUnmarkedContentsNeedSeveralOfTheBooksOwnHeadings() throws {
         let titles = ["Delivery", "Fitting", "Repairs"]
-        let outline = PDFFixtures.outline(titles.enumerated().map { ($0.element, $0.offset + 2) })
-        let url = try PDFFixtures.makePDF(for: self, pages: 5, outline: outline) { context, page in
-            if page < 2 {
-                let list = page == 0 ? titles : ["Fitting", "Shipping", "Storage"]
-                PDFFixtures.drawText(page == 0 ? "In this book" : "Charges", size: 18, at: CGPoint(x: 64, y: 710), in: context)
+        let outline = PDFFixtures.outline(titles.enumerated().map { ($0.element, $0.offset + 3) })
+        let url = try PDFFixtures.makePDF(for: self, pages: 6, outline: outline) { context, page in
+            // The contents must qualify independently of the cover.
+            if page == 1 || page == 2 {
+                let list = page == 1 ? titles : ["Fitting", "Shipping", "Storage"]
+                PDFFixtures.drawText(page == 1 ? "In this book" : "Charges", size: 18, at: CGPoint(x: 64, y: 710), in: context)
                 for (index, title) in list.enumerated() {
-                    PDFFixtures.drawText("\(title) ... \(index + 3)", size: 12, at: CGPoint(x: 64, y: 680 - index * 18), in: context)
+                    PDFFixtures.drawText("\(title) ... \(index + 4)", size: 12, at: CGPoint(x: 64, y: 680 - index * 18), in: context)
                 }
             } else {
                 PDFFixtures.drawText("Keep the form.", size: 12, at: CGPoint(x: 64, y: 720), in: context)
