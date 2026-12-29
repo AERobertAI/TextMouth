@@ -1049,6 +1049,9 @@ struct StoreFetch: Sendable {
             }
             defer { try? FileManager.default.removeItem(at: staged) }
             guard await mayReplace() else { throw UpdateDeferred() }
+            // Repair can replace an edit or take just as a fetch can.
+            let writer = try Self.lockAudio(in: package, changing: [known.path])
+            defer { if let writer { close(writer) } }
             try Self.requirePackage(package, holding: pointer)
             guard try isDoubtful(), try StoreBackup.isRemnant(url, of: staged) else { continue }
             try Self.moveIn(staged, to: known.path, in: package)

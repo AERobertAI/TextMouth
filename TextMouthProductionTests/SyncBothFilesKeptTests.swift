@@ -43,25 +43,39 @@ final class SyncBothFilesKeptTests: XCTestCase {
         return devices
     }
 
-    /// The download finishes while Put Back holds the package. Neither
-    /// that history nor its sounds can change until the writer is done.
+    /// A download that finishes while Put Back holds the package
+    /// must leave the files alone until that writer has finished.
+    private func expectDeferred(on device: Device, bookFile: String, _ operation: () async throws -> Void) async throws {
+        let descriptor = try AudioEditHistoryStore.lockPackage(device.package, bookFile: bookFile)
+        defer { close(descriptor) }
+        do {
+            try await operation()
+            XCTFail("The download changed a package in use")
+        } catch is StoreFetch.UpdateDeferred {}
+    }
+
+    /// Both an ordinary sync and repair of an interrupted download
+    /// can replace a recording another process has just checked.
     func testAnAudioUpdateWaitsForPutBack() async throws {
         let file = "minutes.wav", devices = try await makeDevices(texts: [file: "book"], source: file)
         let mac = try XCTUnwrap(devices.first), phone = try XCTUnwrap(devices.last)
-        let path = AudioEditPackage.takesFolder + "/correction.caf"
-        try write("spoken", as: path, on: mac)
+        let path = AudioEditPackage.takesFolder + "/correction.caf", sound = phone.package.appendingPathComponent(path)
+        let original = mac.package.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: original.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try PowerCut.whole.write(to: original)
         let version = try send(from: mac, source: file)
-        let descriptor = try AudioEditHistoryStore.lockPackage(phone.package, bookFile: file)
-        do {
-            defer { close(descriptor) }
-            do {
-                try await take(version, on: phone, source: file)
-                XCTFail("The download changed a package in use")
-            } catch is StoreFetch.UpdateDeferred {}
-            XCTAssertFalse(FileManager.default.fileExists(atPath: phone.package.appendingPathComponent(path).path))
-        }
+        try await expectDeferred(on: phone, bookFile: file) { try await self.take(version, on: phone, source: file) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sound.path))
         try await take(version, on: phone, source: file)
-        XCTAssertEqual(try Data(contentsOf: phone.package.appendingPathComponent(path)), Data("spoken".utf8))
+        XCTAssertEqual(try Data(contentsOf: sound), PowerCut.whole)
+
+        try PowerCut.cutShort.strike(sound)
+        try await expectDeferred(on: phone, bookFile: file) {
+            try await phone.fetch.restoreRemnants(in: phone.package, mayFetch: { _ in true }, mayReplace: { true })
+        }
+        XCTAssertEqual(try Data(contentsOf: sound), PowerCut.cutShort.left)
+        try await phone.fetch.restoreRemnants(in: phone.package, mayFetch: { _ in true }, mayReplace: { true })
+        XCTAssertEqual(try Data(contentsOf: sound), PowerCut.whole)
     }
 
     /// Writes `text` as the file `path` of the book on `device`.
