@@ -360,8 +360,7 @@ package final class TranscriptText: Sendable {
         self.chapters = chapters
         self.index = index
         if index.transcript.source?.passages != nil {
-            let recordings = index.audioFiles.map { $0.fingerprint.mp3PlaybackDigest ?? $0.fingerprint.digest }
-            recordingDigest = Self.digest(of: recordings.joined(separator: "\n"))
+            recordingDigest = Self.recordingDigest(of: index.audioFiles)
             stops = index.chapters.map { Self.passageRanges(among: $0.sentences) }
         } else {
             recordingDigest = ""
@@ -689,8 +688,17 @@ package final class TranscriptText: Sendable {
     /// number so the same passage can still be found after such an edit.
     private func identity(of entry: BookContentSentenceIndex, inChapter chapterIndex: Int) -> String? {
         guard let words = text(of: entry, inChapter: chapterIndex) else { return nil }
-        let kind = entry.unrecorded?.rawValue ?? 0
-        return Self.digest(of: "\(recordingDigest)|\(kind)|\(entry.startMilliseconds)|\(words)")
+        return Self.identity(of: words, kind: entry.unrecorded, at: entry.startMilliseconds, recording: recordingDigest)
+    }
+
+    /// The same recording on either side of a rename or a change to tags.
+    package static func recordingDigest(of files: [TranscriptAudioFile]) -> String {
+        digest(of: files.map { $0.fingerprint.mp3PlaybackDigest ?? $0.fingerprint.digest }.joined(separator: "\n"))
+    }
+
+    /// The editor renews a mark only where the same passage survived.
+    package static func identity(of words: String, kind: TranscriptPassage.Kind?, at time: Int, recording: String) -> String {
+        digest(of: "\(recording)|\(kind?.rawValue ?? 0)|\(time)|\(words)")
     }
 
     /// Only the digest leaves the book.

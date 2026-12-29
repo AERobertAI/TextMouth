@@ -91,7 +91,7 @@ final class AudioSectionSave {
     /// the new fingerprint. Rebuild the text and its searchable layer.
     private func retimeText(
         of book: Book, track: AudioEditPlaces.Track, duration: Double, edit: inout AudioSectionEdit,
-        index: inout BookContentIndex
+        index: inout BookContentIndex, route: inout AudioEditPlaces.Sections
     ) throws {
         switch TranscriptStore.read(from: stage.directory) {
         case .missing:
@@ -114,6 +114,7 @@ final class AudioSectionSave {
                 replacing: oldText?.textCacheFingerprint.cache.digest, previous: transcript, hasher: .md5
             ).layer
             guard index.transcript?.validationFailure(against: index) == nil else { throw AudioEditError.sectionTiming }
+            route.keepPassages(from: transcript, over: previous, to: updated, over: index)
         default: throw AudioEditError.sectionTiming
         }
     }
@@ -133,10 +134,11 @@ final class AudioSectionSave {
         guard var edit, let track = AudioEditPlaces.Track.changed(
             from: request.audioFile, to: render.audioFile, in: request.bookFile
         ), !book.md5Hash.isEmpty else { throw AudioEditError.sectionTiming }
-        try retimeText(of: book, track: track, duration: render.duration, edit: &edit, index: &index)
-        var move = request.move ?? AudioEditPlaces.Move(of: book, along: .init())
-        move.sections = try AudioEditPlaces.Sections(book: book.md5Hash, track: track, previous: previous,
-                                                   current: index, from: edit.previous?.clock, to: edit.next.clock)
+        guard var move = request.move else { throw AudioEditError.sectionTiming }
+        var route = try AudioEditPlaces.Sections(book: book.md5Hash, track: track, previous: previous,
+                                                current: index, from: edit.previous?.clock, to: edit.next.clock)
+        try retimeText(of: book, track: track, duration: render.duration, edit: &edit, index: &index, route: &route)
+        move.sections = route
         let package = stage.directory
         let save = try AudioEditHistoryStore.update(package: package, bookFile: request.bookFile) { history in
             guard var list = history.list(for: render.audioFile) else { throw AudioEditError.sectionTiming }
@@ -162,5 +164,41 @@ final class AudioSectionSave {
             try request.checkCancellation()
             if let failure = exchange(stage.directory, stage.destination) { throw POSIXError(errno: failure) }
         }
+    }
+}
+
+extension AudioEditPlaces.Sections {
+    /// Keep the reader's proof of the paragraph at a shared boundary
+    /// (FR113). A new recording changes that proof even on another track.
+    mutating func keepPassages(
+        from input: Transcript, over old: BookContentIndex, to updated: Transcript, over current: BookContentIndex
+    ) {
+        guard input.passages?.isEmpty == false else { return }
+        let was = TranscriptTextBuilder.placedSentences(of: input, over: old, bookFileName: "")
+        let now = TranscriptTextBuilder.placedSentences(of: updated, over: current, bookFileName: "")
+        let before = TranscriptText.recordingDigest(of: input.audioFiles)
+        let after = TranscriptText.recordingDigest(of: updated.audioFiles)
+        var mapped: [Int: [Int: Passage]] = [:]
+        for (chapter, entries) in was.enumerated() where now.indices.contains(chapter) {
+            let targets = Dictionary(now[chapter].enumerated().map { ($1.address, $0) }, uniquingKeysWith: { first, _ in first })
+            var followsPassage = false
+            for (number, item) in entries.enumerated() {
+                let words = item.sentence
+                // The first recorded words after the passage can share
+                // its time, and a cursor can name those words too.
+                defer { followsPassage = words.unrecorded != nil }
+                guard words.unrecorded != nil || followsPassage, let entry = targets[item.address] else { continue }
+                let next = now[chapter][entry].sentence
+                guard words.text == next.text, words.unrecorded == next.unrecorded else { continue }
+                let last = max(0, current.chapters[chapter].characterCount - 1)
+                let cursor = min(last, AudioBookParser.characterOffset(forTime: Transcript.seconds(next.startMilliseconds)))
+                let prior = TranscriptText.identity(of: words.text, kind: words.unrecorded, at: words.startMilliseconds, recording: before)
+                let digest = TranscriptText.identity(of: next.text, kind: next.unrecorded, at: next.startMilliseconds, recording: after)
+                mapped[chapter, default: [:]][number] = Passage(
+                    old: prior, new: .init(chapter: chapter, cursor: cursor, entry: entry, offset: 0, words: digest)
+                )
+            }
+        }
+        passages = mapped
     }
 }

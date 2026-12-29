@@ -95,6 +95,7 @@ final class AudioSectionSaveTests: XCTestCase {
             XCTAssertEqual(session.sectionMarks.map(\.time), [0, 1, 2])
             let restored = try await session.save()
             XCTAssertEqual(restored.book.audioDuration, 3)
+            XCTAssertEqual(restored.book.bookmarks.first?.place, note.place)
             XCTAssertEqual(restored.book.md5Hash, book.md5Hash)
             let back = try await measured(track)
             XCTAssertTrue(back.elementsEqual(samples))
@@ -193,6 +194,12 @@ final class AudioSectionSaveTests: XCTestCase {
             transcript.files[i].fingerprint = try XCTUnwrap(FileFingerprint(of: url, hasher: .md5, forTranscript: true))
         }
         try TranscriptStore.write(transcript, into: package)
+        let oldWords = TranscriptText.identity(of: "A footnote", kind: .text, at: 400,
+                                               recording: TranscriptText.recordingDigest(of: transcript.audioFiles))
+        var note = Bookmark(number: 4, chapterIndex: 2, characterOffset: 4, label: "Read this")
+        note.passage = .init(chapter: 2, cursor: 4, entry: 1, offset: 3, words: oldWords)
+        let row = try XCTUnwrap(model.library.books.firstIndex { $0.id == book.id })
+        model.library.books[row].bookmarks = [note]
         try await withSession(of: book, audioFile: "audio/Disc/a.wav", in: model) { session in
             try await session.perform(.cut(.init(start: 0.25, end: 0.75)))
             try await session.save()
@@ -214,6 +221,12 @@ final class AudioSectionSaveTests: XCTestCase {
         XCTAssertEqual(updated.files.first?.sentences.last?.startMilliseconds, 1000)
         XCTAssertEqual(updated.passages?.first?.atMilliseconds, 1400)
         XCTAssertEqual(updated.files.last, transcript.files.last)
+        let kept = try XCTUnwrap(model.bookByID(book.id)?.bookmarks.first?.passage)
+        XCTAssertEqual(kept.offset, 3)
+        XCTAssertEqual(kept.entry, 1)
+        XCTAssertNotEqual(kept.words, oldWords)
+        XCTAssertEqual(kept.words, TranscriptText.identity(of: "A footnote", kind: .text, at: 400,
+                                                          recording: TranscriptText.recordingDigest(of: updated.audioFiles)))
         let index = try XCTUnwrap(book.storedBookInfo()?.contentIndex)
         XCTAssertEqual(index.transcript?.audioFiles, updated.audioFiles)
         // Three headings, three spoken words and the two-word footnote.
