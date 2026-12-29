@@ -104,8 +104,9 @@ enum PageReaderVersions {
             // gained the lines whose letters touch, small print, and other
             // scripts (B56, B224), which only a scan's pages gain. So
             // no PDF is read again for "1.1.0" by itself (`offeredReaders`):
-            // the listener is asked as a scan opens (FU98).
-            return "1.1.0"
+            // the listener is asked as a scan opens (FU98). At 1.1.1
+            // only a changed reading from the printed text replaces it.
+            return printedPDF.now
         case .daisy:
             // DAISY started at "1.0.0" with PDF. At "1.0.1" a DAISY 3 book
             // of several DTBook files numbers a page that holds no words by
@@ -487,11 +488,21 @@ enum PageReaderVersions {
     /// other braille than before.
     private static let tablesReadBetter: Set<String> = ["en_US.tbl", "en_GB.tbl", "hu-hu-g2.ctb"]
 
+    /// 1.1.1 changes printed lines alone. Text recognition still has the
+    /// same offer and the same retry count as it had under 1.1.0.
+    private static let printedPDF = (before: "1.1.0", now: "1.1.1")
+
+    /// Only the successful previous reader is due for this comparison.
+    /// Missing pages and an outstanding retry have their own paths.
+    static func checksPrintedPDF(_ book: Book) -> Bool {
+        book.format == .pdf && book.pageReaderVersion == printedPDF.before
+    }
+
     /// The page readers that read the books of the one before them better,
     /// but only when the listener says so (FU98): reading a scan again takes
     /// minutes, and its text stands until then. The launch takes the older
     /// one for the newer (`reader(named:format:tables:brailleTable:)`).
-    private static let offeredReaders: [BookFormat: (before: String, now: String)] = [.pdf: ("1.0.0", "1.1.0")]
+    private static let offeredReaders: [BookFormat: (before: String, now: String)] = [.pdf: ("1.0.0", printedPDF.now)]
 
     /// Whether `book` was read by the older reader of `offeredReaders`, so
     /// that its listener may be asked whether to read it again. Not one that
@@ -727,6 +738,8 @@ enum PageReaderVersions {
     /// `tablesReadBetter`, and the one of `offeredReaders` likewise.
     private static func reader(named stamp: String, format: BookFormat, tables: TableReading?, brailleTable: String?) -> String {
         let version = version(of: stamp)
+        // A change to printed lines gives a failed scan no new try.
+        if format == .pdf, version == printedPDF.before, notesFailure(stamp) { return printedPDF.now }
         // A spreadsheet has no pictures. Where the region keeps Latin
         // digits its two readers agree without asking the stored text.
         if version == "1.1.0", format == .spreadsheet, SheetCellFormatter.localDigits() == nil { return "1.1.1" }
@@ -818,7 +831,9 @@ enum PageReaderVersions {
             return failedStamp(for: format, keeping: previous)
         }
         guard pageRunFailed, let current = current(for: format) else { return current(for: format) }
+        // Carry the outstanding try across a print-only PDF change.
         let isLastTry = previous == current + failedOnceNote || previous == current + pagesUnreadNote
+            || (format == .pdf && previous.map { version(of: $0) } == printedPDF.before && isTriedAgain(previous))
         let unread = stop != nil && leavesPagesUnread
         if isLastTry, stop?.worksAgain != false { return current + (unread ? keptUnreadNote : failedNote) }
         return current + (unread ? pagesUnreadNote : failedOnceNote)
