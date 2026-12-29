@@ -514,7 +514,7 @@ struct SyncProjection: Equatable, Sendable {
         case .folder(let id, .presence):
             for gone in values.keys.filter({ $0.folderID == id }) { values[gone] = nil; byHand.remove(gone) }
         case .feed(let id, .presence):
-            for gone in values.keys.filter({ $0.feedID == id || $0.episode?.feedID == id }) { values[gone] = nil; byHand.remove(gone) }
+            for gone in values.keys.filter({ $0.subscription == id }) { values[gone] = nil; byHand.remove(gone) }
         default:
             values[key] = nil
             byHand.remove(key)
@@ -1080,8 +1080,9 @@ extension SyncMerge {
         guard !changes.isEmpty, !winners.entries.isEmpty else { return [] }
         // Every voice counts as there: one that isn't is found by the row that lacks it.
         let again = apply(winners, to: library, feeds: feeds, rules: rules, voices: nil, held: held)
+        let shared = SyncFeedAliases(winners).sharing(winners, with: Set((feeds ?? []).map(\.id)))
         var made: [SyncEntry] = changes.compactMap { key, value in
-            guard var entry = winners.entries[key], entry.byHand || !isByHand(key) else { return nil }
+            guard var entry = shared.entries[key], entry.byHand || !isByHand(key) else { return nil }
             if case .readingList = key { return nil }
             let isMade = key.marksRemoval(value)
                 ? key.marksRemoval(entry.value)

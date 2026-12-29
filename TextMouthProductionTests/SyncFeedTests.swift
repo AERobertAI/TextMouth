@@ -630,6 +630,31 @@ final class SyncFeedTests: XCTestCase {
         }
     }
 
+    /// Independent copies share a redirect, but a later subscription must
+    /// never inherit a deleted copy's waiting places or its episode deletions.
+    func testSubscriptionAliasesFollowRedirectsAndExcludeRetiredCopies() throws {
+        let folder = BookFolder(name: "Show")
+        let first = feed(folderID: folder.id, subscribed: 1)
+        let second = feed(address: "http://Example.com/show.xml/", folderID: folder.id, subscribed: 2)
+        let fresh = feed(folderID: folder.id, subscribed: 3)
+        let key = SyncKey.feedItem(SyncEpisode(feedID: second.id, itemID: "same"), .deleted)
+        let mark = Fixtures.entry(key, SyncValueCoding.json(date: first.subscribedDate), wall: 9)
+        var before = Fixtures.registers(entries(of: first, wall: 1) + entries(of: second, wall: 2) + [mark])
+        let aliases = SyncFeedAliases(before)
+        let moved = Fixtures.entry(.feed(second.id, .address), .string("https://new.example/show"), wall: 10)
+        let sent = aliases.sending([moved])
+        XCTAssertEqual(Set(sent.map(\.key)), [.feed(first.id, .address), moved.key])
+        let shared = SyncKey.feedItem(SyncEpisode(feedID: first.id, itemID: "same"), .deleted)
+        before.merge(sent)
+        XCTAssertEqual(SyncFeedAliases(before).sharing(before).entries[shared]?.value, mark.value)
+        let gone = [first, second].map { Fixtures.entry(.feed($0.id, .presence), .null, wall: 20) }
+        var later = Fixtures.registers(entries(of: first, wall: 1) + entries(of: second, wall: 2) + [mark] + gone)
+        later.merge(entries(of: fresh, wall: 21))
+        let merged = SyncMerge.apply(later, to: Fixtures.library(folders: [folder]), feeds: [fresh], voices: nil)
+        XCTAssertTrue(merged.feeds.waiting.isEmpty)
+        XCTAssertTrue(merged.feeds.edits.isEmpty)
+    }
+
     /// A new feed is not put in a folder another feed lists in.
     func testNewFeedIsNotPutInAnotherFeedsFolder() {
         let folder = BookFolder(name: "News")
@@ -804,6 +829,70 @@ final class SyncFeedTests: XCTestCase {
 /// Mac's subscription reaches the iPhone with its folder and settings, and a
 /// setting the iPhone changes comes back. No network and no iCloud.
 final class SyncFeedTwoDeviceTests: XCTestCase {
+    /// Both listeners subscribed before joining. A Mac checkpoint predates
+    /// that meeting, a later iPhone edit goes under the older ID, and a
+    /// bookmark comes back. Neither package nor feed link is renamed.
+    func testSeparateSubscriptionsShareEarlierAndLaterPlacesAndSettings() async throws {
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("feed-places-apart"))
+        let folder = BookFolder(name: "Show")
+        let first = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.com/show")), folderID: folder.id,
+                         subscribedDate: Date(timeIntervalSince1970: 1))
+        let second = Feed(feedURL: try XCTUnwrap(URL(string: "http://Example.com/show/")), folderID: folder.id,
+                          subscribedDate: Date(timeIntervalSince1970: 2))
+        /// Separate book IDs, different places, the same episode.
+        func library(_ feed: Feed, at seconds: Int) -> Library {
+            var row = SyncTestFixtures.book()
+            row.feedLink = FeedBookLink(feedID: feed.id, itemID: "guid:one")
+            row.readingPosition = ReadingPosition(characterOffset: seconds)
+            row.readingPosition?.lastUpdated = Date(timeIntervalSince1970: Double(seconds))
+            return SyncTestFixtures.library(books: [row], folders: [folder])
+        }
+        let mac = library(first, at: 80), phone = library(second, at: 20)
+        try await world.mac.engine.record(library: mac, feeds: [first])
+        try await world.phone.engine.record(library: phone, feeds: [second])
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        let joined = await world.phone.engine.application(for: phone, feeds: [second], voices: nil)
+        XCTAssertTrue(joined.feeds.feedsToAdd.isEmpty)
+        var row = try XCTUnwrap(joined.library.books.first)
+        XCTAssertEqual(row.feedLink, phone.books.first?.feedLink)
+        XCTAssertEqual(row.id, phone.books.first?.id)
+        XCTAssertEqual(row.readingPosition?.characterOffset, 80)
+        try await world.phone.engine.didApply(joined, keys: joined.appliedKeys)
+        let quiet = try await world.phone.engine.record(library: joined.library, feeds: [second])
+        XCTAssertEqual(quiet.recorded, 0)
+
+        var edited = second
+        edited.deleteDownloadsDaysAfterPlayedOverride = 7
+        row.readingPosition = ReadingPosition(characterOffset: 120)
+        row.readingPosition?.lastUpdated = Date(timeIntervalSince1970: 120)
+        var onPhone = joined.library
+        onPhone.books = [row]
+        let sent = try await world.phone.engine.record(library: onPhone, feeds: [edited])
+        XCTAssertEqual(sent.recorded, 2)
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        let received = try await world.mac.engine.exchange(in: world.folder)
+        let shared = SyncKey.feedItem(SyncEpisode(feedID: first.id, itemID: "guid:one"), .position)
+        XCTAssertTrue(received.changedKeys.contains(shared))
+        let back = await world.mac.engine.application(for: mac, feeds: [first], voices: nil)
+        XCTAssertEqual(back.library.books.first?.readingPosition?.characterOffset, 120)
+        XCTAssertEqual(back.library.books.first?.feedLink, mac.books.first?.feedLink)
+        let changed = try XCTUnwrap(back.feeds.feedsToChange.first)
+        XCTAssertEqual(changed.deleteDownloadsDaysAfterPlayedOverride, 7)
+        try await world.mac.engine.didApply(back, keys: back.appliedKeys)
+        var marked = back.library
+        var book = try XCTUnwrap(marked.books.first)
+        let note = Bookmark(number: 1, chapterIndex: 0, characterOffset: 95)
+        book.bookmarks = [note]
+        marked.books = [book]
+        try await world.mac.engine.record(library: marked, feeds: [changed])
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        let heard = await world.phone.engine.application(for: onPhone, feeds: [edited], voices: nil)
+        XCTAssertEqual(heard.library.books.first?.bookmarks.map(\.id), [note.id])
+        XCTAssertTrue(heard.feeds.feedsToAdd.isEmpty)
+    }
+
     /// Feeds may load after the library. An upgrade that already recorded the
     /// subscription still dates each newly discovered mark at the original event.
     func testFirstEpisodeRecordAfterUpgradeUsesTheSavedDates() async throws {

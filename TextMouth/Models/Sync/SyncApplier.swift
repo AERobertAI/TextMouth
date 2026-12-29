@@ -34,7 +34,8 @@ extension SyncMerge {
         held: [UUID: SyncContent] = [:], awaitingConfirmation: Set<UUID> = [], feedRecords: [UUID: FeedRecord] = [:],
         audioEdition: @escaping (Book) -> AudioEditPlaces.Edition? = { _ in nil }
     ) -> SyncApplication {
-        var applier = SyncApplier(entries: winners.entries, source: library, feeds: feeds, voices: voices, held: held)
+        let shared = SyncFeedAliases(winners).sharing(winners, with: Set((feeds ?? []).map(\.id)))
+        var applier = SyncApplier(entries: shared.entries, source: library, feeds: feeds, voices: voices, held: held)
         applier.awaitingConfirmation = awaitingConfirmation
         applier.audioEdition = audioEdition
         applier.rules.start = rules
@@ -44,7 +45,7 @@ extension SyncMerge {
     /// Restore the view needed before a first exchange, even when offline.
     /// An existing row always takes precedence over this view of a download to come.
     static func waitingEpisodes(in winners: SyncRegisters) -> [SyncEpisode: SyncEpisodeState] {
-        let entries = winners.entries.filter { $0.key.episode != nil }
+        let entries = SyncFeedAliases(winners).sharing(winners).entries.filter { $0.key.episode != nil }
         guard !entries.isEmpty else { return [:] }
         var applier = SyncApplier(entries: entries, source: Library(), feeds: nil, voices: nil, held: [:])
         applier.applyEpisodes(in: [:], restoring: true)

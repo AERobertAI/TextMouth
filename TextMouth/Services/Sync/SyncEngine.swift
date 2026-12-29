@@ -234,6 +234,9 @@ actor SyncEngine {
         // So is this device's first record of its books' shared values (FU25): what each book held before
         // they traveled is no fresh choice.
         let joinsSharedValues = outbox.device.hasRecordedSharedValues != true
+        let subscriptions = Set(pairs.compactMap(\.key.subscription))
+        let aliases = subscriptions.isEmpty ? nil : SyncFeedAliases(registers)
+        let previousEntries = aliases?.sharing(registers, with: subscriptions).entries ?? registers.entries
         var localOnly: [SyncEntry] = []
         var companions: [SyncEntry] = []
         var outgoing = pairs.compactMap { pair -> SyncEntry? in
@@ -248,7 +251,7 @@ actor SyncEngine {
                 stamp = SyncMerge.joiningStamp(for: pair.key, value: pair.value, device: deviceID, now: time)
             } else {
                 // Keep on All Devices is in no baseline: a person changes what the store says of it.
-                let previous = registers.entries[pair.key]
+                let previous = previousEntries[pair.key]
                 stamp = SyncMerge.checkpointStamp(
                     for: pair.key, value: pair.value, previous: previous,
                     held: updatingBaseline ? baseline.values[pair.key] : previous?.value, recorded: clock.next(at: time), now: time
@@ -258,7 +261,7 @@ actor SyncEngine {
             // An undated value can tie the original joining stamp. Device
             // ID, text order or a stale hand-edit flag would then decide.
             // Remember it locally for comparison until the winners land.
-            if pair.staysHere || (pair.recovering && stamp.wall == 0 && registers.entries[pair.key] != nil) {
+            if pair.staysHere || (pair.recovering && stamp.wall == 0 && previousEntries[pair.key] != nil) {
                 localOnly.append(entry)
                 return nil
             }
@@ -282,11 +285,13 @@ actor SyncEngine {
             return entry
         }
         outgoing += companions
-        let seq = outgoing.isEmpty ? nil : try outbox.append(outgoing)
+        // The baseline stays in the local IDs that the next projection will read.
+        let sent = aliases?.sending(outgoing) ?? outgoing
+        let seq = sent.isEmpty ? nil : try outbox.append(sent)
         // The outbox file is on disk: the registers and the baseline take the entries in memory at once, before any
         // save that may fail, so a snapshot made after a failed save still holds them (a snapshot that left them out
         // would make every device skip the files that do).
-        registers.merge(outgoing)
+        registers.merge(sent)
         if let seq { registers.throughSeq = seq }
         if updatingBaseline {
             // Only `absorb` writes the baseline: it forgets removals, notes hand edits, and keeps list orders.
@@ -297,7 +302,7 @@ actor SyncEngine {
         try local.saveClock(clock)
         try local.saveRegisters(registers)
         if updatingBaseline { try saveBaseline() }
-        return outgoing.count
+        return sent.count
     }
 
     /// Compares `library`'s projection with the baseline and records each changed key
@@ -419,7 +424,7 @@ actor SyncEngine {
 
         // A rebuilt row can lack the saved place and its bookmarks.
         // Keep these differences local until the register values land.
-        var staying = opening || openingFeeds ? baseline.olderReadingKeys(in: changes, winners: registers) : []
+        var staying = opening || openingFeeds ? baseline.olderReadingKeys(in: changes, winners: sharedWinners(for: changes.keys)) : []
         // Deleting a folder already moves its children on every device. Remember
         // the landing here so a later record cannot send it as a fresh edit (B133).
         staying.formUnion(automaticLandings(in: changes, now: projection))
@@ -883,12 +888,12 @@ actor SyncEngine {
             return key.bookID.map(landedBooks.contains) ?? key.feedID.map(landedFeeds.contains) ?? false
         }
         // The baseline takes the winning entry of each applied key, through `absorbApplied` alone.
-        baseline.absorbApplied(keys, from: registers, own: own)
+        baseline.absorbApplied(keys, from: sharedWinners(for: keys), own: own)
         // A single feed can fail to save while every other record lands.
         // Its in-memory values still came from this merge. Sending them as
         // local edits would advance the baseline past the record on disk.
         isMergeUnsaved = (!application.appliedKeys.isEmpty && application.appliedKeys.isDisjoint(with: keys))
-            || application.appliedKeys.contains { ($0.feedID != nil || $0.episode != nil) && !keys.contains($0) }
+            || application.appliedKeys.contains { $0.subscription != nil && !keys.contains($0) }
         try saveBaseline()
         // A host that deferred the folder change still holds the original
         // row. Publishing the fold now would forget it in the baseline.
@@ -941,10 +946,18 @@ actor SyncEngine {
         return [SyncFolderField.presence, .name, .parent].compactMap { registers.entries[.folder(folder, $0)]?.stamp }.max()
     }
 
+    /// The baseline and the device a reader hears must see exactly what the
+    /// merge saw, even for a winning episode known by another subscription ID.
+    private func sharedWinners(for keys: some Sequence<SyncKey>) -> SyncRegisters {
+        let ids = Set(keys.compactMap(\.subscription))
+        return ids.isEmpty ? registers : SyncFeedAliases(registers).sharing(registers, with: ids)
+    }
+
     /// The device ID that wrote the winning entry of each of `keys`.
     func writers(of keys: Set<SyncKey>) -> [SyncKey: String] {
         var found: [SyncKey: String] = [:]
-        for key in keys { if let entry = registers.entries[key] { found[key] = entry.stamp.device } }
+        let winners = sharedWinners(for: keys)
+        for key in keys { if let entry = winners.entries[key] { found[key] = entry.stamp.device } }
         return found
     }
 

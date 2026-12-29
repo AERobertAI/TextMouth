@@ -513,7 +513,7 @@ extension LibraryViewModel: SyncLibraryHost {
         // 8. The files behind the checksums that left a new book out, now that every package is where it stays.
         lookAtFiles(withChecksums: application.checksumsHeldHere)
         return applied.filter { key in
-            (key.feedID ?? key.episode?.feedID).map { !waitingFeeds.contains($0) } ?? key.ruleList.map { !waitingRules.contains($0) } ?? true
+            key.subscription.map { !waitingFeeds.contains($0) } ?? key.ruleList.map { !waitingRules.contains($0) } ?? true
         }
     }
 
