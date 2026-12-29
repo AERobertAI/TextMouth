@@ -1,4 +1,5 @@
 import AVFoundation
+import os
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -268,7 +269,9 @@ final class AudioEditSaveTests: XCTestCase {
 
     /// Changing a sectioned FLAC to Apple Lossless retimes every use
     /// under its new name. A new recording which arrives under the old
-    /// name immediately after the exchange must survive cleanup.
+    /// name immediately after the exchange must survive cleanup: that save
+    /// says that the book changed and keeps the package from before it, and
+    /// opening the book again finishes it.
     func testSectionRenamePublishesOneFileAndNeverDeletesALaterRecording() async throws {
         for anotherTake in [false, true] {
             let (model, book, package) = try makeLibraryBookOfTracks(withManifest: false)
@@ -281,19 +284,35 @@ final class AudioEditSaveTests: XCTestCase {
             let location = AudioManifestLocation.forNewManifest(in: book.bookFileURL)
             try BookManifestFile.write(AudioManifest(segments: [first, last]), at: location, of: book.id)
             try book.writeSyncPointer(away: [], here: [old])
-            let session = try await AudioEditSession.open(bookID: book.id, audioFile: old, in: model)
-            defer { session.close() }
-            try await session.perform(.trimStart(to: 0.5))
-            let result = try await model.saveAudioEdits(
-                ofBook: book.id, audioFile: old, timeRoute: session.savedFileRoute,
-                sectionClock: session.timeline.sectionClock, exchange: { staged, live in
-                    guard !FileManager.default.fileExists(atPath: staged.appendingPathComponent(old).path) else { return EEXIST }
-                    if let failure = SavedFile.swapItems(staged, live) { return failure }
-                    if anotherTake { try? original.write(to: live.appendingPathComponent(old), options: .withoutOverwriting) }
-                    return nil
+            let displaced = OSAllocatedUnfairLock<URL?>(initialState: nil)
+            do {
+                let session = try await AudioEditSession.open(bookID: book.id, audioFile: old, in: model)
+                defer { session.close() }
+                try await session.perform(.trimStart(to: 0.5))
+                let result = try await model.saveAudioEdits(
+                    ofBook: book.id, audioFile: old, timeRoute: session.savedFileRoute,
+                    sectionClock: session.timeline.sectionClock, exchange: { staged, live in
+                        guard !FileManager.default.fileExists(atPath: staged.appendingPathComponent(old).path) else { return EEXIST }
+                        if let failure = SavedFile.swapItems(staged, live) { return failure }
+                        if anotherTake {
+                            displaced.withLock { $0 = staged }
+                            try? original.write(to: live.appendingPathComponent(old), options: .withoutOverwriting)
+                        }
+                        return nil
+                    }
+                )
+                XCTAssertFalse(anotherTake, "The save took a recording it knows nothing of for its own work")
+                XCTAssertEqual(result.audioFile, new)
+            } catch let error as AudioEditError where anotherTake {
+                XCTAssertEqual(error, .fileChanged)
+                let kept = try XCTUnwrap(displaced.withLock { $0 })
+                XCTAssertEqual(try Data(contentsOf: kept.appendingPathComponent(old)), original)
+                XCTAssertTrue(ImportStaging.removeStagedPackage(at: kept))
+                try await withSession(of: book, audioFile: new, in: model) { session in
+                    XCTAssertNil(session.list.unfinishedSave)
+                    XCTAssertFalse(session.hasUnsavedEdits)
                 }
-            )
-            XCTAssertEqual(result.audioFile, new)
+            }
             let sections = try XCTUnwrap(AudioManifest.read(inAudioFolder: book.bookFileURL)?.manifest.segments)
             XCTAssertEqual(sections.map(\.file), ["2.m4a", "2.m4a"])
             XCTAssertEqual(sections.map(\.startTime), [0, 0.5])
