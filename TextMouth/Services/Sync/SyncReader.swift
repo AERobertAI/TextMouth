@@ -96,6 +96,7 @@ struct SyncReader: Sendable {
             if let parsed = SyncNames.parseChangeFile(item.name) { listed[parsed.seq] = Listed(kind: parsed.kind, name: item.name) }
         }
         var cursor = result.cursors.merged[deviceID] ?? 0
+        // A device not read before is read by this TextMouth from the start, episodes and all.
         var hasEpisodes = cursor == 0 || result.cursors.withEpisodes?.contains(deviceID) == true
         if !hasEpisodes, looksForEpisodes {
             hasEpisodes = await readAgain(directory, listed, upTo: cursor, started: started, into: &result)
