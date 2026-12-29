@@ -5,8 +5,8 @@ import ZIPFoundation
 
 // MARK: - A Picture of a Book
 
-/// One picture of a book that the author gave no alternative text: its
-/// its bytes, identifier and first place in the text.
+/// The bytes, identifier and first place in the text of one picture
+/// that the author gave no alternative text.
 package struct BookPicture: Equatable, Sendable {
     /// The SHA-256 of the picture, or of the document digest and region
     /// for a page rendering whose pixels can differ between devices.
@@ -25,8 +25,7 @@ package struct BookPicture: Equatable, Sendable {
 }
 
 /// Where one picture that the author gave no alternative text stands in a
-/// book, without its bytes: what a run of Describe Pictures lists for the
-/// whole book before it describes anything.
+/// book. An inline URL stays encoded until the loader needs the picture.
 ///
 /// A book may hold hundreds of megabytes of pictures, so a run never holds
 /// them together: it lists these, and loads one picture's bytes at a time

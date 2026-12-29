@@ -113,7 +113,8 @@ A picture with no description, or whose description is only its file's name, rea
 One marked decorative, or a file shown three times or more in the book, is silent.
 The note shows in the text view, search, braille, and text exports, and is spoken under "Descriptions, including the computer's".
 Book Settings has a Pictures row on both the Mac and the iPhone, as in "Pictures: 12, 3 without a description" or "12, none without a description", leaving out decoration and ornaments.
-The row is left out when the text can't give a count, as in Markdown files and Kindle KFX books before you ask for descriptions.
+Markdown files have no count.
+For a Kindle KFX book, the row can appear once TextMouth has added picture notes or descriptions.
 An undescribed picture can stay silent until you ask for descriptions, as in an older FictionBook or web archive.
 An ornament in a flat OpenDocument file (.fodt, .fodp) can be noted each time.
 

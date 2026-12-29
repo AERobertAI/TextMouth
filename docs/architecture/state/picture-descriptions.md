@@ -11,6 +11,7 @@ A book needs its own package and a picture reader, and stays ineligible while pa
 
 `BookFormat.pictureReader` chooses a `BookPictureSource` for [each supported format](../../user/describing-pictures.md#which-pictures-can-be-described).
 `readPictureList` runs off the main thread.
+It and Book Settings use `Book.pictureText(at:expectedDigest:access:)` to limit the file size and the number of references before looking up a picture.
 It takes candidates from the saved Markdown, where a note or a machine caption can still be replaced.
 If an older unedited text lacks references, the command checks what a fresh reading can supply and requests a rewrite of that book alone.
 `PictureMarkdown.includeNames` lets a requested reading or a rebuild with descriptions keep names an ordinary import leaves out.
@@ -21,11 +22,13 @@ If an older unedited text lacks references, the command checks what a fresh read
   PowerPoint and iWork use the package's own part or data map.
 - MOBI 6 and KF8 number resource records from one.
   KFX pairs a resource with its raw media, which can be in a companion container.
+  One limit on raw media applies across the set.
 - RTF uses the position of the picture data group, RTFD also a checked attachment name.
   Word 97–2003 and binary PowerPoint share OfficeArt records.
   Word 2003 XML and [FictionBook](imports-kindle.md#fictionbook) decode a named binary on demand.
-- A web archive supplies saved resources of the main page.
+- A web archive supplies a saved resource of the main page when its address has just one match.
   A `data:` URL supplies its own bytes, even inside a chapter.
+  A local file or binary ID with the same name is a separate address.
   Neither lookup fetches a URL.
 
 The list keeps locations and digests, one place per distinct picture in reading order.
@@ -140,12 +143,15 @@ After a run, `rewriteText(afterDescribingPicturesOf:from:access:completion:)` re
 
 An open Edit Text session must finish first.
 The saved edit alone supplies the references and their order.
+The command checks the saved text's digest before using its links and checks for a changed book file both before recognition and before saving the record.
 If several files could answer a relative name, the command leaves it unresolved.
 The record keeps descriptions outside a partial list, so a later Redo can still use them.
 `TextSource.pictureEdit` carries the edit's digest and the surviving references into the rewrite.
 `PictureMarkdown.weavingIntoEdit` changes only the relevant UTF-8 ranges, splitting a group note around new captions.
 A listener's replacement of the note covers the group that remains together.
+A changed address that no longer matches a caption's digest leaves the caption alone.
 `BatchWrite` checks the journal's bytes before `TranscriptStore.installText` exchanges the files and verifies the displaced text.
+If the volume can't exchange files, the rewrite of an existing text stops.
 The committed text remains an edit with the former digest in its sync history.
 
 ## Settings keys
