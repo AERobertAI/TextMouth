@@ -83,7 +83,7 @@ package enum LegacyExcelEncryption {
     ]
 
     /// The MD5 hash of `bytes`.
-    private static func md5(_ bytes: [UInt8]) -> [UInt8] {
+    package static func md5(_ bytes: [UInt8]) -> [UInt8] {
         Array(Insecure.MD5.hash(data: Data(bytes)))
     }
 
@@ -91,13 +91,19 @@ package enum LegacyExcelEncryption {
     /// the MD5 hash of the first five bytes of the password's hash and the
     /// salt, sixteen times over.
     package static func baseKey(password: String, salt: [UInt8]) -> [UInt8] {
-        let passwordHash = md5(password.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] })
+        baseKey(utf16Password: password.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }, salt: salt)
+    }
+
+    /// `baseKey(password:salt:)` from the password's UTF-16LE bytes, which
+    /// Word 97-2003 derives the same way (`LegacyWordEncryption`).
+    package static func baseKey(utf16Password: [UInt8], salt: [UInt8]) -> [UInt8] {
+        let passwordHash = md5(utf16Password)
         let unit = Array(passwordHash.prefix(5)) + salt
         return Array(md5((0..<16).flatMap { _ in unit }).prefix(5))
     }
 
     /// The cipher for block `block` of the stream.
-    private static func blockCipher(_ block: Int, baseKey: [UInt8]) -> RC4 {
+    package static func blockCipher(_ block: Int, baseKey: [UInt8]) -> RC4 {
         RC4(key: md5(baseKey + (0..<4).map { UInt8((block >> (8 * $0)) & 0xFF) }))
     }
 

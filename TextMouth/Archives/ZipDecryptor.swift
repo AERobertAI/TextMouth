@@ -115,6 +115,29 @@ package enum ZipDecryptor {
         throw Failure.wrongPassword
     }
 
+    /// The ZIP archive at `url` written anew, entry by entry, as `entry` makes
+    /// each one from its record and stored bytes: for a format whose entries
+    /// are encrypted by its own means and not the ZIP's (OpenDocument).
+    /// The archive is held to the same limits as one made plain in memory.
+    /// - Throws: `Failure`, and what `entry` throws.
+    package static func rewrite(
+        archiveAt url: URL, entry: (ZipDirectoryRecord, Data) throws -> PlainEntry
+    ) throws -> Data {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let size = attributes[.size] as? NSNumber else { throw Failure.damaged }
+        guard size.uint64Value <= UInt64(largestArchive) else { throw Failure.tooLarge }
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+              let records = ZipCentralDirectory.records(ofFileAt: url) else { throw Failure.damaged }
+        try admit(records, within: .inMemory)
+        var output = MemoryArchiveOutput()
+        var writer = PlainZipWriter()
+        for record in records {
+            try writer.append(entry(record, storedBytes(of: record, in: data)), to: &output)
+        }
+        try writer.finish(into: &output)
+        return output.data
+    }
+
     /// The most entries an archive may hold to be made plain.
     package static let largestEntryCount = 10_000
 
