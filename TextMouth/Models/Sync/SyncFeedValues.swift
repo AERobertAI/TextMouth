@@ -94,6 +94,12 @@ extension SyncKey {
     /// The subscription behind either a setting or an episode. An episode
     /// alone is never evidence for adding or reviving a feed.
     var subscription: UUID? { feedID ?? episode?.feedID }
+
+    /// Whether this is the mark of an episode deleted with Delete Episode….
+    var isEpisodeDeletion: Bool {
+        if case .feedItem(_, .deleted) = self { return true }
+        return false
+    }
 }
 
 // SyncFeedValues.swift: how each field of a feed that syncs is read from a

@@ -1205,6 +1205,8 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         let episode = SyncEpisode(feedID: show.id, itemID: item.id)
         let library = SyncTestFixtures.library(folders: [folder])
         let date = Date(timeIntervalSince1970: 10)
+        let listed = FeedRecord(feed: show, items: [item])
+        try await world.mac.engine.record(library: library, feeds: [show], feedRecords: [show.id: listed])
         item.deletedDate = date
         let removed = FeedRecord(feed: show, items: [item])
         try await world.mac.engine.record(library: library, feeds: [removed.feed], feedRecords: [show.id: removed])
@@ -1236,6 +1238,37 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         try world.restart(\.mac)
         let restored = await world.mac.engine.waitingEpisodes()
         XCTAssertEqual(restored[episode], SyncEpisodeState(mark: .deleted(date)))
+    }
+
+    /// Delete Episode… of an earlier TextMouth was for one device, and another may keep that episode on purpose. Only a
+    /// deletion made while sync records takes the other device's download with it.
+    func testAnEpisodeDeletedBeforeTheFirstRecordStaysOnOtherDevices() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("episode-deleted-earlier"))
+        let folder = BookFolder(name: "Show")
+        let show = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.org/earlier")), folderID: folder.id,
+                        subscribedDate: Date(timeIntervalSince1970: 1))
+        let library = SyncTestFixtures.library(folders: [folder])
+        let listed = ["guid:a", "guid:b"].map { FeedItem(id: $0, title: $0, firstSeen: show.subscribedDate) }
+        let whole = FeedRecord(feed: show, items: listed)
+        var record = whole
+        record.items[0].deletedDate = Date(timeIntervalSince1970: 10)
+        let first = try await world.mac.engine.record(library: library, feeds: [show], feedRecords: [show.id: record])
+        XCTAssertFalse(first.deletesEpisodes)
+
+        // A new start finds nothing to say of it either. A deletion made now goes out alone.
+        try world.restart(\.mac)
+        let again = try await world.mac.engine.record(library: library, feeds: [show], feedRecords: [show.id: record])
+        XCTAssertEqual(again.recorded, 0)
+        let date = Date(timeIntervalSince1970: 20)
+        record.items[1].deletedDate = date
+        let second = try await world.mac.engine.record(library: library, feeds: [show], feedRecords: [show.id: record])
+        XCTAssertEqual(second.recorded, 1)
+        XCTAssertTrue(second.deletesEpisodes)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        try await world.phone.engine.record(library: library, feeds: [show], feedRecords: [show.id: whole])
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        let merge = await world.phone.engine.application(for: library, feeds: [show], voices: nil, feedRecords: [show.id: whole])
+        XCTAssertEqual(merge.feeds.edits[show.id], [SyncEpisodeEdit(itemID: "guid:b", wasPlayed: nil, mark: .deleted(date))])
     }
 
     /// A folder move can refuse the whole first merge. A still-empty index

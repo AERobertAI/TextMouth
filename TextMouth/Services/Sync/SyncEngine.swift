@@ -437,6 +437,10 @@ actor SyncEngine {
         let justRead = changes.filter { isJustRead($0.key) }
         var staying = justRead.isEmpty ? []
             : baseline.olderReadingKeys(in: justRead, now: projection, winners: sharedWinners(for: justRead.keys))
+        // An episode found deleted when the feeds are first looked at was deleted while nothing was recorded, most often
+        // with a TextMouth whose Delete Episode… was for its own device alone (FR56). Another device may keep that episode
+        // on purpose, so its download goes only for a choice made while the deletion counts on every device (R7).
+        if openingFeeds { staying.formUnion(changes.keys.filter(\.isEpisodeDeletion)) }
         // Deleting a folder already moves its children on every device. Remember
         // the landing here so a later record cannot send it as a fresh edit (B133).
         staying.formUnion(automaticLandings(in: changes, now: projection))
@@ -505,10 +509,7 @@ actor SyncEngine {
         return SyncRecordResult(
             recorded: recorded, heldRemovals: heldBooks.count, heldFeedRemovals: heldFeeds.count, heldKeys: heldKeys,
             returnsBooks: !returned.isEmpty,
-            deletesEpisodes: changes.keys.contains { key in
-                if case .feedItem(_, .deleted) = key { return true }
-                return false
-            },
+            deletesEpisodes: changes.keys.contains { $0.isEpisodeDeletion && !staying.contains($0) },
             unreadable: SyncUnreadableParts(of: library, feeds: feeds), booksWithoutPlaces: otherKind.replaced
         )
     }
