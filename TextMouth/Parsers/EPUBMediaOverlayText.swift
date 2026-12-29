@@ -74,6 +74,8 @@ struct EPUBNarratedDocument {
     private var visibleWords: String?
     /// Still unclaimed, and relative to the paragraph's visible words.
     private var equations: [EquationMark] = []
+    /// How many bytes have already contributed to a collapsed equation end.
+    private var countedBytes = 0
     /// Where its words begin, and whether a heading holds them.
     private var start = (element: 0, isHeading: false)
     /// Whether it holds any words yet.
@@ -211,7 +213,13 @@ struct EPUBNarratedDocument {
                     if let equation = EquationReader.read(element) {
                         add(equation.reading, to: reader?.id, isHeading: isInHeading, visible: visible)
                         if visible, lastReader == nil {
-                            let end = (visibleWords?.whitespaceCollapsed ?? unclaimedWords).utf16.count
+                            // A passage collapses Unicode spaces, including nonbreaking
+                            // spaces. Count only the new stretch since the previous mark.
+                            let bytes = (visibleWords ?? unclaimedWords).utf8
+                            let tail = String(decoding: bytes.dropFirst(countedBytes), as: UTF8.self)
+                            let gap = countedBytes > 0 && tail.first?.isWhitespace == true ? 1 : 0
+                            let end = (equations.last?.end ?? 0) + gap + tail.whitespaceCollapsed.utf16.count
+                            countedBytes = bytes.count
                             equations.append(EquationMark(end: end, payload: equation.payload))
                         }
                     }
@@ -342,6 +350,7 @@ struct EPUBNarratedDocument {
                                                      equations: equations.isEmpty ? nil : equations))
         }
         equations = []
+        countedBytes = 0
         nextParagraph += holdsWords ? 1 : 0
         (lastReader, unclaimedWords, holdsWords, spaceIsPending) = (nil, "", false, false)
     }

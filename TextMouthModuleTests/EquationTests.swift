@@ -19,6 +19,25 @@ final class EquationTests: XCTestCase {
         XCTAssertTrue(code.equations.isEmpty)
     }
 
+    /// A transcript collapses Unicode spaces and trims both ends. Its
+    /// equation marks must still hit the right fraction after that step.
+    func testNarrationCountsCollapsedSpacesBetweenEquations() throws {
+        let math = try read("<mfrac><mi>a</mi><mi>b</mi></mfrac>").mathML
+        let html = """
+        <p id="one">Recorded.</p>
+        <p>\u{a0}See\u{a0} \(math) 🧮 \u{202f} \(math)\(math)</p>
+        <p>\(math) <span aria-hidden="true">omit</span>\u{a0} \(math)</p>
+        <p id="two">Recorded again.</p>
+        """
+        let book = try EPUBNarratedDocument(html: html, narrated: ["one", "two"])
+        let first = try XCTUnwrap(book.unreadParagraphs.first)
+        XCTAssertEqual(first.text.whitespaceCollapsed, "See a/b 🧮 a/ba/b")
+        XCTAssertEqual(first.equations?.map(\.end), [7, 14, 17])
+        let second = try XCTUnwrap(book.unreadParagraphs.last)
+        XCTAssertEqual(second.text.whitespaceCollapsed, "a/b a/b")
+        XCTAssertEqual(second.equations?.map(\.end), [3, 7])
+    }
+
     /// A standalone MathML part keeps literal names. The Office readers
     /// still translate declared names and unwind the scope at the close.
     func testEquationAndOfficeNameScopes() {
