@@ -249,4 +249,52 @@ final class OldOfficePasswordTests: XCTestCase {
         XCTAssertFalse(manifest.replacingOccurrences(of: comment, with: "").contains("encryption-data"))
         XCTAssertFalse(DocumentSourceCheck.isEncryptedOpenDocument(result))
     }
+
+    /// A picture unneeded for reading still belongs to the listener. Its
+    /// bytes must survive, with the stored mimetype back at the start.
+    func testMixedEncryptionKeepsPlainAttachmentsAndStoresMimetypeFirst() throws {
+        let path = "Pictures/diagram.bin"
+        let picture = Data([0, 2, 8, 16, 255])
+        let url = try changedPackage { manifest, parts in
+            let end = "</manifest:manifest>"
+            let item = "<manifest:file-entry manifest:full-path=\"\(path)\" manifest:media-type=\"application/octet-stream\"/>"
+            manifest = manifest.replacingOccurrences(of: end, with: item + end)
+            let mime = try XCTUnwrap(parts.first { $0.path == "mimetype" })
+            parts.removeAll { $0.path == "mimetype" }
+            parts.append(TestZIPEntry(path, picture))
+            parts.append(mime)
+        }
+        let data = try OpenDocumentDecryptor.decrypt(archiveAt: url, password: Secret("test"))
+        let result = try makeSandboxDirectory("OldOfficeMixed").appendingPathComponent("Plain.ods")
+        try data.write(to: result)
+        let records = try XCTUnwrap(ZipCentralDirectory.records(ofFileAt: result))
+        let mime = try XCTUnwrap(records.first)
+        XCTAssertEqual(mime.name, "mimetype")
+        XCTAssertEqual(mime.localHeaderOffset, 0)
+        XCTAssertEqual(mime.method, 0)
+        XCTAssertTrue(mime.extra.isEmpty)
+        let archive = try XCTUnwrap(UnlockedSources.archiveOpenedForReading(at: result))
+        let attachment = try XCTUnwrap(archive.file(at: path))
+        XCTAssertEqual(try ArchiveEntryReader.read(attachment, in: archive).data, picture)
+        XCTAssertTrue(try entry("content.xml", of: result).contains("Sheet3"))
+    }
+
+    /// An entry declared but missing, listed twice, or present with a bad
+    /// checksum cannot be silently dropped, even if the book reads without it.
+    func testAWholePackageIsRequiredBeforeRewritingIt() throws {
+        let absent = try changedPackage { manifest, _ in
+            let end = "</manifest:manifest>"
+            let item = #"<manifest:file-entry manifest:full-path="note.bin" manifest:media-type="application/octet-stream"/>"#
+            manifest = manifest.replacingOccurrences(of: end, with: item + end)
+        }
+        let duplicate = try changedPackage { _, entries in
+            let copy = try XCTUnwrap(entries.first { $0.path == "mimetype" })
+            entries.append(copy)
+        }
+        let broken = try changedPackage { _, _ in }
+        try setRecordedChecksum(of: "mimetype", in: broken, to: 0)
+        for url in [absent, duplicate, broken] {
+            XCTAssertThrowsError(try OpenDocumentDecryptor.decrypt(archiveAt: url, password: Secret("test")))
+        }
+    }
 }

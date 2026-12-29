@@ -139,27 +139,41 @@ package enum OpenDocumentDecryptor {
     package static func decrypt(archiveAt url: URL, password: Secret) throws -> Data {
         guard let manifest = try manifest(at: url), manifest.protection != .none else { throw Failure.damaged }
         guard manifest.protection == .openable else { throw Failure.unsupported }
-        let encrypted = manifest.encrypted
+        // The root and virtual folders need no ZIP entries. Every actual
+        // file outside META-INF other than mimetype needs one declaration.
+        guard let type = manifest.mediaType, type.hasPrefix("application/vnd.oasis.opendocument."),
+              manifest.files.contains("content.xml") else { throw Failure.damaged }
+        var remaining = manifest.files.filter { !$0.hasSuffix("/") }
         let plainManifest = try manifest.withoutEncryption()
         // The bytes of the password that open the first entry serve the rest.
         var chosen: [UInt8]?
-        var opened = 0
-        let data = try ZipDecryptor.rewrite(archiveAt: url) { record, stored in
+        var wroteManifest = false
+        let data = try ZipDecryptor.rewrite(archiveAt: url, limit: DocumentByteLimit.current, first: "mimetype") { record, stored in
             var record = record
-            if record.name.caseInsensitiveCompare(manifestPath) == .orderedSame {
+            if record.name == manifestPath {
+                wroteManifest = true
                 record.uncompressedSize = UInt64(plainManifest.count)
                 return ZipDecryptor.PlainEntry(record: record, method: 0, checksum: plainManifest.crc32(checksum: 0), data: plainManifest)
             }
-            guard let settings = encrypted[record.name] else {
+            if record.name == "mimetype" {
+                guard record.method == 0, stored.elementsEqual(type.utf8) else { throw Failure.damaged }
+            } else if record.isFolder {
+                guard record.uncompressedSize == 0 else { throw Failure.damaged }
+            } else if remaining.remove(record.name) == nil, !record.name.hasPrefix("META-INF/") {
+                throw Failure.damaged
+            }
+            guard let settings = manifest.encrypted[record.name] else {
                 return ZipDecryptor.PlainEntry(record: record, method: record.method, checksum: record.checksum, data: stored)
             }
             // An encrypted entry is stored: its compression is inside it.
             guard record.method == 0 else { throw Failure.damaged }
+            // Allow for the input, cipher and output buffers while the
+            // archive and its earlier parts are still in memory.
+            guard stored.count <= DocumentByteLimit.standard / 2 else { throw ZipDecryptor.Failure.tooLarge }
             let candidates = chosen.map { [$0] } ?? PasswordEncoding.candidates(for: password, scheme: .utf8)
             for candidate in candidates {
                 guard let deflated = try open([UInt8](stored), settings: settings, password: candidate) else { continue }
                 chosen = candidate
-                opened += 1
                 record.uncompressedSize = UInt64(settings.size)
                 // Even a declared size of zero must match the bytes. An
                 // incorrect zero would silently erase the part on removal.
@@ -169,7 +183,7 @@ package enum OpenDocumentDecryptor {
             // A wrong password fails the first entry; a later one is damaged.
             throw chosen == nil ? Failure.wrongPassword : Failure.damaged
         }
-        guard opened == encrypted.count else { throw Failure.damaged }
+        guard wroteManifest, chosen != nil, remaining.isEmpty else { throw Failure.damaged }
         return data
     }
 

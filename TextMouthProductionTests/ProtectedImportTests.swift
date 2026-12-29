@@ -609,6 +609,25 @@ final class ProtectedImportTests: XCTestCase {
 
     // MARK: - Adding
 
+    /// Locked import skips the reader. It must not accept a visible manifest
+    /// when the ZIP's entry count hides the document it describes.
+    func testLockedOpenDocumentImportRefusesAnUncountedPart() throws {
+        try prepare()
+        let sample = try formatSampleURL("protected/libreoffice-aes.ods")
+        let archive = try XCTUnwrap(UnlockedSources.archiveOpenedForReading(at: sample))
+        let parts = try ["mimetype", "META-INF/manifest.xml", "content.xml"].map { path in
+            let member = try XCTUnwrap(archive.file(at: path))
+            return TestZIPEntry(path, try ArchiveEntryReader.read(member, in: archive).data)
+        }
+        let zip = try makeTemporaryZip(prefix: "ShortCount", orderedEntries: parts)
+        defer { try? FileManager.default.removeItem(at: zip) }
+        let url = folder.appendingPathComponent("Short.ods")
+        try FileManager.default.copyItem(at: zip, to: url)
+        try setRecordedEntryCount(2, in: url)
+        XCTAssertEqual(ProtectionDetector.scheme(ofFileAt: url, format: .spreadsheet), .openDocument)
+        XCTAssertThrowsError(try FileImportService.importFileWithReport(from: url))
+    }
+
     /// A locked PDF comes in locked: its file's name is its title, no cache or index of text is written, and its package holds none of its words.
     func testAProtectedPDFIsAddedLockedWithNothingRead() throws {
         try prepare()

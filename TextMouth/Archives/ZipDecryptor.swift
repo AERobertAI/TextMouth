@@ -50,13 +50,21 @@ package enum ZipDecryptor {
     ///   is called wrong.
     /// - Throws: `Failure`.
     package static func decrypt(archiveAt url: URL, password: Secret) throws -> Data {
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
-              let size = attributes[.size] as? NSNumber else { throw Failure.damaged }
-        // Refuse by size before mapping any bytes, even for a sparse file.
-        guard size.uint64Value <= UInt64(largestArchive) else { throw Failure.tooLarge }
-        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
-              let records = ZipCentralDirectory.records(ofFileAt: url) else { throw Failure.damaged }
+        let data = try archiveData(at: url, limit: Int64(largestArchive))
+        guard let records = ZipCentralDirectory.records(ofFileAt: url) else { throw Failure.damaged }
         return try decrypt(archive: data, records: records, password: password)
+    }
+
+    /// Refuse by size before mapping even a sparse file or the target of
+    /// a link. Check again for a file that grew during the look.
+    private static func archiveData(at url: URL, limit: Int64) throws -> Data {
+        let target = url.resolvingSymlinksInPath()
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: target.path),
+              let size = attributes[.size] as? NSNumber else { throw Failure.damaged }
+        guard size.uint64Value <= limit else { throw Failure.tooLarge }
+        guard let data = try? Data(contentsOf: target, options: .mappedIfSafe) else { throw Failure.damaged }
+        guard data.count <= limit else { throw Failure.tooLarge }
+        return data
     }
 
     /// The most bytes a plain archive written to a file may hold: the
@@ -136,23 +144,36 @@ package enum ZipDecryptor {
     /// The ZIP archive at `url` written anew, entry by entry, as `entry` makes
     /// each one from its record and stored bytes: for a format whose entries
     /// are encrypted by its own means and not the ZIP's (OpenDocument).
-    /// The archive is held to the same limits as one made plain in memory.
+    /// Require a complete directory and a matching CRC for every member,
+    /// even one the document reader won't use. Write the type entry first.
     /// - Throws: `Failure`, and what `entry` throws.
     package static func rewrite(
-        archiveAt url: URL, entry: (ZipDirectoryRecord, Data) throws -> PlainEntry
+        archiveAt url: URL, limit: Int64, first: String, entry: (ZipDirectoryRecord, Data) throws -> PlainEntry
     ) throws -> Data {
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
-              let size = attributes[.size] as? NSNumber else { throw Failure.damaged }
-        guard size.uint64Value <= UInt64(largestArchive) else { throw Failure.tooLarge }
-        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
-              let records = ZipCentralDirectory.records(ofFileAt: url) else { throw Failure.damaged }
-        try admit(records, within: .inMemory)
+        let data = try archiveData(at: url, limit: limit)
+        guard var records = try ZipCentralDirectory.records(
+            ofFileAt: url, checkingCancellation: {}, listingFollows: false, onUncounted: { throw Failure.damaged }
+        ), let index = records.firstIndex(where: { $0.name == first }) else { throw Failure.damaged }
+        try admit(records, within: Admission(entry: Admission.inMemory.entry, total: limit))
+        let type = records.remove(at: index)
+        records.insert(type, at: 0)
+        var names: Set<String> = []
+        var remaining = UInt64(max(0, limit))
         var output = MemoryArchiveOutput()
         var writer = PlainZipWriter()
         for record in records {
-            try writer.append(entry(record, storedBytes(of: record, in: data)), to: &output)
+            guard !record.isEncrypted, names.insert(record.name.lowercased()).inserted else { throw Failure.damaged }
+            let stored = try storedBytes(of: record, in: data)
+            guard try checkedChecksum(of: stored, method: record.method, size: record.uncompressedSize) == record.checksum else {
+                throw Failure.damaged
+            }
+            let plain = try entry(record, stored)
+            guard plain.record.uncompressedSize <= remaining else { throw Failure.tooLarge }
+            remaining -= plain.record.uncompressedSize
+            try writer.append(plain, to: &output)
         }
         try writer.finish(into: &output)
+        guard output.count <= limit else { throw Failure.tooLarge }
         return output.data
     }
 
