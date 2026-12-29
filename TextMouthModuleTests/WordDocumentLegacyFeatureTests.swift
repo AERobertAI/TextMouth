@@ -196,6 +196,10 @@ final class WordDocumentLegacyFeatureTests: XCTestCase {
             try body([Paragraph("One", sprms: numbered), Paragraph("Two", sprms: numbered)], speaksNumbers: true),
             "<p>(5) One</p>\n<p>(6) Two</p>\n"
         )
+        XCTAssertEqual(
+            try body([Paragraph("One", sprms: numbered), Paragraph("Two", sprms: numbered)], speaksNumbers: false),
+            "<ol start=\"5\">\n<li>One</li>\n<li>Two</li>\n</ol>\n"
+        )
     }
 
     func testALevelThatIncludesThePreviousWritesTheNumberOfTheLevelAboveFirst() throws {
@@ -267,6 +271,27 @@ final class WordDocumentLegacyFeatureTests: XCTestCase {
         XCTAssertEqual(
             try body([Paragraph("One", sprms: outer), Paragraph("Text"), Paragraph("Two", sprms: outer)], speaksNumbers: true),
             "<p>1. One</p>\n<p>Text</p>\n<p>2. Two</p>\n"
+        )
+        XCTAssertEqual(
+            try body([Paragraph("One", sprms: outer), Paragraph("Text"), Paragraph("Two", sprms: outer)], speaksNumbers: false),
+            "<ol>\n<li>One</li>\n</ol>\n<p>Text</p>\n<ol start=\"2\">\n<li>Two</li>\n</ol>\n"
+        )
+    }
+
+    /// Word 6 and Word 95 lists keep their letter or Roman type and start number when numbers are silent.
+    func testLegacyLettersRomanAndNestedStartsKeepTypeAndStart() throws {
+        let roman = Builder.numbering(format: 1, start: 3, level: 1)
+        let letters = Builder.numbering(format: 4, start: 2, level: 2)
+        let paragraphs = [
+            Paragraph("Section three", sprms: roman),
+            Paragraph("Sub b", sprms: letters),
+            Paragraph("Sub c", sprms: letters),
+            Paragraph("Section four", sprms: roman),
+        ]
+        XCTAssertEqual(
+            try body(paragraphs, speaksNumbers: false),
+            "<ol type=\"I\" start=\"3\">\n<li>Section three<ol type=\"a\" start=\"2\">\n<li>Sub b</li>\n<li>Sub c</li>\n</ol>\n</li>\n"
+                + "<li>Section four</li>\n</ol>\n"
         )
     }
 }
