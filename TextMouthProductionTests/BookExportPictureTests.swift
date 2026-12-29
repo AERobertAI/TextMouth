@@ -368,6 +368,33 @@ final class BookExportPictureTests: XCTestCase {
         XCTAssertFalse(missing.logDescription.contains("AAAA"))
     }
 
+    /// Name a file as a listener would read it. A web address with no
+    /// path has no file name. Its account details never supply one.
+    func testOmissionNamesExcludeAccountsAndDecodeTheLastComponent() throws {
+        let source = try makeSource(documents: [("chapter.xhtml", "")], files: [])
+        let pictures = try finder(of: source)
+        for address in [
+            "https://reader:private@example.org", "//reader:private@example.org/",
+            "https://reader:private@example.org/signs/arr%C3%AAt%202.png?query=private",
+            "stops/a%23b.png#key"
+        ] {
+            XCTAssertNil(pictures.picture(at: place(address)))
+        }
+        let missing = try XCTUnwrap(pictures.missing)
+        XCTAssertEqual(names(in: missing), [BookExportWording.untitled, BookExportWording.untitled, "arrêt 2.png", "a#b.png"])
+        XCTAssertFalse(missing.logDescription.contains("private"))
+        XCTAssertFalse(missing.logDescription.contains("example.org"))
+    }
+
+    /// Two relationships in one Word part need distinct names.
+    func testMissingWordPicturesAreNamedByTheirRelationships() throws {
+        let file = try makeDOCXPackage(document: docxDocumentXML(""))
+        let pictures = try finder(of: source(.docx, at: file))
+        XCTAssertNil(pictures.picture(at: place("word/document.xml#rId7")))
+        XCTAssertNil(pictures.picture(at: place("word/document.xml#rId8")))
+        XCTAssertEqual(names(in: pictures.missing), ["rId7", "rId8"])
+    }
+
     /// A book's file that is only in the cloud, or goes there as it is read, is never downloaded; one that is no EPUB,
     /// or that is gone, can't be read, unless Remove Download took it away. Every picture is then missing, for one reason.
     func testABooksFileThatCannotBeReadSaysWhy() throws {

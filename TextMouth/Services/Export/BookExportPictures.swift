@@ -387,7 +387,7 @@ final class BookExportPictures {
         }
 
         let number = picturesByDigest.count + 1
-        let loss = Self.loss(of: name, because: "it could not be read a second time") // l10n: no (debug log)
+        let loss = self.loss(of: name, because: "it could not be read a second time") // l10n: no (debug log)
         let picture = ExportPicture(
             number: number, kind: original ?? .png, isStill: original?.isStill(in: bytes) ?? true,
             isUndescribed: book.undescribed.contains(digest),
@@ -414,22 +414,31 @@ final class BookExportPictures {
     /// without a file name. Stop itself is never a missing picture.
     private func leaveOut(_ name: String, because reason: String) {
         guard !cancellation.isCancelled else { return }
-        let loss = Self.loss(of: name, because: reason)
+        let loss = self.loss(of: name, because: reason)
         leftOut.withLock { $0.pictures.append(loss) }
     }
 
-    /// Do not speak or log the payload of a data URL, a web address's
-    /// query, or the folders leading to a file outside the book.
-    private static func loss(of source: String, because logReason: String) -> BookExportPictureLoss.Picture {
+    /// Speak and log only the file name or relationship. A data payload,
+    /// the account in a URL and its query must never supply that name.
+    private func loss(of address: String, because logReason: String) -> BookExportPictureLoss.Picture {
         let name: String
-        let trimmed = source.drop(while: { $0.isWhitespace })
+        let trimmed = address.drop(while: { $0.isWhitespace })
         if trimmed.prefix(5).lowercased() == "data:" {
             name = ""
-        } else if let reference = KindlePictures.Reference(source) {
+        } else if let reference = KindlePictures.Reference(address) {
             name = reference.name
+        } else if source.book.format == .docx, trimmed.hasPrefix("word/"), let divider = trimmed.firstIndex(of: "#") {
+            name = String(trimmed[trimmed.index(after: divider)...].prefix { $0 != "?" })
         } else {
-            let path = trimmed.drop(while: { $0 == "#" }).prefix { $0 != "?" && $0 != "#" }
-            name = (String(path) as NSString).lastPathComponent
+            let path = String(trimmed.drop(while: { $0 == "#" }).prefix { $0 != "?" && $0 != "#" })
+            let decoded: String
+            let embedded = source.book.format == .wordml && path.hasPrefix("wordml://")
+            if !embedded && (path.hasPrefix("//") || path.contains("://")) {
+                decoded = URLComponents(string: path)?.path ?? ""
+            } else {
+                decoded = path.removingPercentEncoding ?? path
+            }
+            name = decoded.hasSuffix("/") ? "" : (decoded as NSString).lastPathComponent
         }
         return BookExportPictureLoss.Picture(
             name: BookExportService.safeFileName(name, fallback: BookExportWording.untitled), logReason: logReason
