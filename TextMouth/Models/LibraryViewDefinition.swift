@@ -690,7 +690,7 @@ extension LibraryViewDefinition {
             name: name,
             visibility: visibility,
             filter: filter,
-            extraFields: members.filter { !Self.fileKeys.contains($0.key) }
+            extraFields: members.keepingEntries { !Self.fileKeys.contains($0.key) }
         )
         // Every member shown otherwise than it was read is kept as read, to
         // be written back exactly so (review of October 31, 2026, finding 2).

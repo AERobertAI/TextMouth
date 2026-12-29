@@ -25,6 +25,17 @@ final class LegacyLibraryModelTests: XCTestCase {
         XCTAssertEqual(positions[other.id], 1)
     }
 
+    /// A feed whose only row was written by a newer version must keep its
+    /// index. An empty list of unreadable rows does not create a new one.
+    func testTheShelfIndexesExactlyTheUnreadableRowsItKeeps() {
+        let existing = UUID(), later = UUID(), empty = UUID()
+        let row = UnreadableLibraryRow(json: .object(["format": .string("later")]))
+        let shelf = FeedShelf(indexedFeedIDs: [existing], unreadableRows: [later: [row], empty: []])
+        XCTAssertEqual(shelf.indexedFeedIDs, [existing, later])
+        XCTAssertEqual(shelf.unreadableRows, [later: [row]])
+        XCTAssertEqual(shelf.unreadableRowCount, 1)
+    }
+
     func testBookFolderDepthAndFullPath() {
         XCTAssertEqual(BookFolder(name: "Fiction").depth, 1)
         XCTAssertEqual(BookFolder(name: "SciFi", parentPath: "Fiction").fullPath, "Fiction/SciFi")

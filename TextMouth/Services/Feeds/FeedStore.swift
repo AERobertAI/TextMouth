@@ -467,7 +467,7 @@ final class FeedStore: ObservableObject {
 
     /// A read cannot reinstate a removal or overwrite a newer local edit.
     private func merge(_ read: ReadResult) {
-        records = read.records.filter { !isRemoving($0.key) }.merging(records) { _, kept in kept }
+        records = read.records.keepingEntries { !isRemoving($0.key) }.merging(records) { _, kept in kept }
         lookup = nil
     }
 

@@ -358,7 +358,7 @@ extension FeedCenter {
     func keptRowsUnsubscribeDeletes(of feedID: UUID, among itemIDs: Set<FeedItem.ID>? = nil) -> [Book] {
         guard let library else { return [] }
         return library.feedItemRows(of: feedID).kept
-            .filter { (itemIDs?.contains($0.key) ?? true) && !downloads.isDownloading($0.key, of: feedID) }
+            .keepingEntries { (itemIDs?.contains($0.key) ?? true) && !downloads.isDownloading($0.key, of: feedID) }
             .sortedStably { $0.key < $1.key }
             .map(\.value)
     }
@@ -570,7 +570,7 @@ extension FeedCenter {
         let packageURLs = due.dictionaryKeepingFirst { ($0.book.id, $0.book.tmbDirectory) }
         let (heldWhole, listenersFilesHeld) = await OffMainWork.run(on: .global(qos: .utility)) { () -> (Set<UUID>, [UUID: Bool]) in
             let whole = Self.packagesHeldWhole(packages, storage: storage)
-            return (whole, FeedItemPackage.listenersFilesHeld(in: packageURLs.filter { whole.contains($0.key) }))
+            return (whole, FeedItemPackage.listenersFilesHeld(in: packageURLs.keepingEntries { whole.contains($0.key) }))
         }
         outcome.leftInCloud = due.map(\.book.id).filter { !heldWhole.contains($0) }
         // One may have been put in use meanwhile: opened in a reader, or

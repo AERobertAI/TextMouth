@@ -495,7 +495,7 @@ extension AudioManifest {
         given[.title] = title?.nonBlank
         given[.author] = author?.nonBlank
         let row = Self.rowValues(of: book)
-        return given.filter { !row[$0.key].hasSameSpelling(as: $0.value) }
+        return given.keepingEntries { !row[$0.key].hasSameSpelling(as: $0.value) }
     }
 
     /// The values `book`'s row has of the fields a manifest keeps. The
@@ -1117,7 +1117,7 @@ final class BookManifestEditSessions: Sendable {
         guard !noted.isEmpty else { return [] }
         var still = noted
         if let given = BookManifestFile.changes(to: book, isDataless: isDataless) {
-            still = noted.filter { field, value in given[field].map { [ManifestOwedFields.digest(of: $0)] } == value }
+            still = noted.keepingEntries { field, value in given[field].map { [ManifestOwedFields.digest(of: $0)] } == value }
             owed.setPassed(still, in: book.id)
         }
         return Set(still.keys)
@@ -1128,7 +1128,7 @@ final class BookManifestEditSessions: Sendable {
     /// the newest (B280). An edit that no look has seen yet has another value, and is still taken.
     func noteSynced(_ before: Book, _ after: Book) {
         let old = AudioManifest.rowValues(of: before), new = AudioManifest.rowValues(of: after)
-        let changed = old.filter { new[$0.key] != $0.value }
+        let changed = old.keepingEntries { new[$0.key] != $0.value }
         guard !changed.isEmpty else { return }
         queue.async { [self] in
             boundary.perform(.contentAnalysis) { _ in
@@ -1158,11 +1158,11 @@ final class BookManifestEditSessions: Sendable {
                     guard arrived.contains(where: { $0 == manifest }) else { return }
                 }
                 let given = changes
-                    .filter { !Book.MetadataField.details.contains($0.key) || current.details[$0.key] != nil }
+                    .keepingEntries { !Book.MetadataField.details.contains($0.key) || current.details[$0.key] != nil }
                     .mapValues { [ManifestOwedFields.digest(of: $0)] }
                 owed.setPassed(given, in: book.id)
                 let replaced = owed.replaced(in: book.id)
-                let again = given.filter { field, value in replaced[field]?.contains(value[0]) == true }
+                let again = given.keepingEntries { field, value in replaced[field]?.contains(value[0]) == true }
                 if !again.isEmpty { settleOwedFields(of: book, adding: Set(again.keys)) }
             }
         }
@@ -1196,7 +1196,7 @@ final class BookManifestEditSessions: Sendable {
             let owedNow = owed.owed(by: book.id).union(fields).intersection(ManifestOwedFields.owable)
             guard !owedNow.isEmpty else { return false }
             // What the write replaces, which another device's manifest can bring back (`noteArrived`).
-            let old = BookManifestFile.changes(to: current, isDataless: isDataless)?.filter { owedNow.contains($0.key) } ?? [:]
+            let old = BookManifestFile.changes(to: current, isDataless: isDataless)?.keepingEntries { owedNow.contains($0.key) } ?? [:]
             var didWrite = false
             do {
                 didWrite = try BookManifestFile.keepTitleAndAuthor(
@@ -1308,7 +1308,7 @@ final class BookManifestEditSessions: Sendable {
         }
         // A field the manifest is owed keeps the row's value, and so does one it doesn't change: the row may have another by
         // now, from another device.
-        var changes = renamingSections ? [:] : manifest.changes(to: book).filter { !owed.contains($0.key) }
+        var changes = renamingSections ? [:] : manifest.changes(to: book).keepingEntries { !owed.contains($0.key) }
         return .adopted(BookManifestEdit(
             committed: committed,
             index: index,

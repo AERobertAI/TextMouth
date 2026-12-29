@@ -401,7 +401,7 @@ final class LibraryListCache {
     private func forgetSizes(ofBooksNotIn books: [Book]) {
         guard !measuredSizes.isEmpty else { return }
         let ids = Set(books.map(\.id))
-        measuredSizes = measuredSizes.filter { ids.contains($0.key) }
+        measuredSizes = measuredSizes.keepingEntries { ids.contains($0.key) }
     }
 }
 

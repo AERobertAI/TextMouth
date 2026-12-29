@@ -104,7 +104,7 @@ enum DuplicateFinderEngine {
         }
 
         return buckets
-            .filter { $0.value.count >= 2 }
+            .keepingEntries { $0.value.count >= 2 }
             .map { key, matchingBooks in
                 DuplicateGroup(
                     matchKey: displayKey(
@@ -326,7 +326,7 @@ struct DuplicateISBNCache {
             entries[book.id] = Entry(book: book, isbn: isbns[book.id])
         }
         let files = books.dictionaryKeepingFirst { ($0.id, $0.md5Hash) }
-        entries = entries.filter { files[$0.key] == $0.value.book.md5Hash }
+        entries = entries.keepingEntries { files[$0.key] == $0.value.book.md5Hash }
     }
 }
 

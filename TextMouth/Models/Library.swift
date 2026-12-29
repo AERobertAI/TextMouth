@@ -89,7 +89,7 @@ struct FolderSortSetting: Codable, Equatable {
         FolderSortSetting(
             sortField: sortField,
             sortAscending: sortField.hasDirection ? sortAscending : true,
-            rememberedDirections: rememberedDirections.filter { field, _ in
+            rememberedDirections: rememberedDirections.keepingEntries { field, _ in
                 field != sortField && field.hasDirection
             }
         )
