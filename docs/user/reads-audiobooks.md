@@ -300,9 +300,9 @@ Not yet checked:
 - A spreadsheet in the ZIP can give the order and the titles instead (see [A spreadsheet as a track list](audiobook-manifest.md#a-spreadsheet-as-a-track-list)).
 
 ## A DAISY audio book in a ZIP
-<!-- id: daisy-audio-book-zip; keys: DAISY audio, SMIL, narration, heading levels, talking book, chapter names, D2; src: TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/DAISYParser+SMILParser.swift, TextMouth/Parsers/AudioSegment.swift, TextMouth/Parsers/ChapterNameRules.swift, TextMouth/Services/ChapterNaming.swift, TextMouth/Services/FileImportService+ChapterNaming.swift; status: incomplete; issues: FMT63 -->
+<!-- id: daisy-audio-book-zip; keys: DAISY audio, SMIL, narration, heading levels, talking book, chapter names, D2; src: TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/DAISYParser+SMILParser.swift, TextMouth/Parsers/AudioSegment.swift, TextMouth/Parsers/ChapterNameRules.swift, TextMouth/Services/ChapterNaming.swift, TextMouth/Services/FileImportService+ChapterNaming.swift -->
 
-- A DAISY audio book in a ZIP becomes one audiobook whose sections are its headings.
+- A DAISY audio book in a ZIP, or unpacked in a folder, becomes one audiobook whose sections are its headings.
 - When the book marks the [printed pages](reads-pages-and-limits.md#pages-in-daisy-books), you can jump to a page in the recording by its number.
 - A section plays all of its heading's narration, even where it runs on into other audio files.
 - Words that the book times to its recording come with it as its transcript, since 0.6.14, and [your own voice can read them](reads-transcripts-and-feeds.md#narrator-or-text), as it reads [what the narrator left out](reads-transcripts-and-feeds.md#what-the-narrator-left-out).
