@@ -1189,8 +1189,11 @@ final class AudioEditSetAsideTests: XCTestCase {
         today.keepOriginal(AudioOriginal(file: "audioEdits/originals/old.wav", lastEditedAt: date))
         XCTAssertEqual(list.goingOn(in: "old.wav", holding: "another", over: today).renderedCursor, 0)
         // Today's list knows how the last save left the book's sections.
-        list.original?.sections = AudioSectionHistory(clock: .init(duration: 9))
-        today.original?.sections = AudioSectionHistory(clock: .init(duration: 9), passages: [40])
+        var original = AudioOriginal(file: "audioEdits/originals/old.wav", lastEditedAt: date)
+        original.sections = AudioSectionHistory(clock: .init(duration: 9))
+        list.keepOriginal(original)
+        original.sections = AudioSectionHistory(clock: .init(duration: 9), passages: [40])
+        today.keepOriginal(original)
         for checksum in ["mine", "another"] {
             let back = list.goingOn(in: "old.wav", holding: checksum, over: today)
             XCTAssertEqual(back.original?.sections, today.original?.sections)
