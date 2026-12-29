@@ -88,7 +88,11 @@ struct BookExportFile: Equatable, Sendable {
         /// captions, is one too (FMT23). (Every kind is written to a scratch
         /// file and moved into place once whole, so no half-written file is
         /// ever left in the folder chosen.)
-        case converted(from: URL, book: ExportBookDetails, by: BookExportConversion)
+        ///
+        /// Keep the conversion and its book details in one shared payload.
+        /// A file and its plan then need no copying code for every kind of
+        /// conversion, and a plain copy needs no extra allocation (TL125).
+        indirect case converted(from: URL, book: ExportBookDetails, by: BookExportConversion)
 
         /// The package file whose bytes are read.
         var url: URL {
