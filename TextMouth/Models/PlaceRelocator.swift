@@ -1174,7 +1174,20 @@ extension PlaceRelocator {
                 guard let first = old.after.split(whereSeparator: separator).first?.lowercased(),
                       let now = new.after.split(whereSeparator: separator).first?.lowercased()
                 else { return old.after == new.after }
-                return first == now || (first.allSatisfy(\.isLetter) && now.contains(first))
+                if first == now { return true }
+                guard first.allSatisfy(\.isLetter), now.contains(first) else { return false }
+
+                // A mark inside "cata- logue" can move to the start of
+                // "catalogue". Require the whole spelling on either side
+                // of the old offset. A lost "art" cannot settle on "start".
+                let printed: (Character) -> Bool = { $0 != " " && $0 != "-" && $0 != "‐" && $0 != "\u{00AD}" }
+                let before = old.before.lowercased().filter(printed)
+                let after = old.after.lowercased().filter(printed)
+                return now.indices.contains { split in
+                    let rest = now[split...]
+                    return rest.starts(with: first) && after.starts(with: rest)
+                        && before.hasSuffix(String(now[..<split]))
+                }
             }
             if let old = saved.position, old.chapterIndex != 0 || old.characterOffset != 0,
                !kept(old.anchor, position?.anchor) { return false }

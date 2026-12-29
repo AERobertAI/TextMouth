@@ -568,6 +568,24 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertTrue(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live).isEmpty)
     }
 
+    /// Compare the captured words on both sides of an old line break.
+    /// A few shared letters alone cannot justify replacing a saved PDF.
+    func testPrintedPDFUpgradeRequiresBothPartsOfADividedWord() {
+        /// The bookmark lies between these two quotes.
+        func marked(_ before: String, _ after: String) -> PlaceRelocator.Places {
+            let anchor = TextAnchor(before: before, after: after, fraction: 0.5)
+            return PlaceRelocator.Places(bookmarks: [
+                Bookmark(number: 1, chapterIndex: 0, characterOffset: before.utf16.count, anchor: anchor)
+            ])
+        }
+        let moved = marked("a ", "catalogue in March.")
+        XCTAssertTrue(moved.keepsPrintedWords(of: marked("a ", "cata- logue in March.")))
+        XCTAssertTrue(moved.keepsPrintedWords(of: marked("a cata- lo", "gue in March.")))
+        XCTAssertTrue(moved.keepsPrintedWords(of: marked("a cata‐ ", "logue in March.")))
+        XCTAssertFalse(moved.keepsPrintedWords(of: marked("a ", "cata- comb in March.")))
+        XCTAssertFalse(marked("", "Start here.").keepsPrintedWords(of: marked("", "Art\n\nStart here.")))
+    }
+
     /// The former outline put all three headings at the top of the page
     /// and read their words again below. A place on a heading belongs to
     /// that same heading, even when its old neighbours have all changed.
