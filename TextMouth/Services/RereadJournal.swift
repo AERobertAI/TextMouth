@@ -55,6 +55,10 @@ struct RereadJournal: Sendable {
         /// Digest of the intended content.md. Keep the original batch key on
         /// disk. Older single-book journals have no digest.
         var batchDigest: String?
+        /// Replace Existing keeps the book's ID. The original's checksum
+        /// distinguishes the two books even when their text is identical.
+        /// Absent in journals begun before this check.
+        var sourceDigest: String?
     }
 
     /// The journal's own folder in the journals folder, named
@@ -106,7 +110,7 @@ struct RereadJournal: Sendable {
             let record = Record(
                 bookID: book.id, title: book.title, takenAt: Date(),
                 text: try text.keepAside(in: journalFolder), index: try index.keepAside(in: journalFolder),
-                batchDigest: batchDigest
+                batchDigest: batchDigest, sourceDigest: book.md5Hash
             )
             try SavedFile.write(JSONEncoder().encode(record), to: recordURL(in: journalFolder))
             return RereadJournal(folder: journalFolder, record: record)
@@ -207,6 +211,10 @@ struct RereadJournal: Sendable {
         // exists but cannot be read may already describe a committed write.
         let info = try? access.read(recordURL) { try BookInfo.load(from: book.tmbDirectory) }
         guard info != nil || access.presence(of: recordURL) == .absent else { return .left }
+        // This library may have taken a different book at the same path
+        // while the app was away. Leave both its files and the journal alone.
+        guard book.id == record.bookID, record.sourceDigest == nil || record.sourceDigest == book.md5Hash else { return .left }
+        if let info, info.metadata.bookID != book.id || info.metadata.md5Hash != book.md5Hash { return .left }
         let stamp = FileStamp(of: cacheURL)
         let current = try? access.hasher.digestOfFile(cacheURL)
         if let current, current == info?.state.textCacheFingerprint?.cache.digest {

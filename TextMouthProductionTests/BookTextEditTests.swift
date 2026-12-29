@@ -527,6 +527,39 @@ final class BookTextEditTests: XCTestCase {
         XCTAssertFalse(RereadJournal.leftovers().contains { $0.record.bookID == book.id })
     }
 
+    /// A package can be occupied by another book, or the same library ID
+    /// can have a new source. Neither should receive an earlier book's text.
+    func testAnInterruptedEditLeavesAReplacementBookAlone() async throws {
+        let world = try makeIntegrationWorld("Edit Text Replacement")
+        let book = try world.importBook(from: writeSource(named: "Rates.md", Self.escapedChapters))
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let index = TextMouthPaths.contentIndexPath(in: book.tmbDirectory)
+        let shorter = Data(Self.twoChapters.utf8)
+        let journal = try RereadJournal.begin(
+            for: book, text: PackageFileBeforeInstall(cache), index: PackageFileBeforeInstall(index),
+            batchDigest: FingerprintHasher.md5.digestOfData(shorter)
+        )
+        defer { journal.finish() }
+        var record = try BookInfo.load(from: book.tmbDirectory)
+        record.metadata.bookID = UUID()
+        try record.save(to: book.tmbDirectory)
+        try shorter.write(to: cache, options: .atomic)
+        XCTAssertEqual(journal.recover(book, access: .live), .left)
+        XCTAssertEqual(try Data(contentsOf: cache), shorter)
+
+        // A different source may not have a reading text or an index yet.
+        var replacement = book
+        replacement.md5Hash = FingerprintHasher.md5.digestOfData(Data("Another source".utf8))
+        record.metadata.bookID = replacement.id
+        record.metadata.md5Hash = replacement.md5Hash
+        record.contentIndex = nil
+        try record.save(to: book.tmbDirectory)
+        try FileManager.default.removeItem(at: cache)
+        XCTAssertEqual(journal.recover(replacement, access: .live), .left)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cache.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: index.path))
+    }
+
     /// A stop after the exchange leaves the batch journal. The ordinary
     /// launch recovery must restore the files before it looks for edits.
     func testAnInterruptedShorteningIsNeverTakenForAnEditAtLaunch() async throws {
