@@ -367,6 +367,9 @@ struct PhoneReaderView: View {
             }
             // Edit Text… and Edit Manifest…, each for a book the Mac offers its command for, open the editor over the reader (FR84).
             items += PhoneBookEditCommand.menuItems(for: reader)
+            if let release = menuAction(.releaseMediaControls, for: reader, keys: keys) {
+                items.append(release)
+            }
         }
         // Read both cards as the menu opens, without observing progress in the reader.
         let library = session.library
@@ -378,6 +381,18 @@ struct PhoneReaderView: View {
             UIAction(title: command.title, subtitle: keys.words(for: command.shortcut)) { _ in command.announceAfterMenu(in: library) }
         }
         return items + speakInfoMenuItems(namedWith: keys)
+    }
+
+    /// Use the key's eligibility when the menu opens and again as it closes.
+    /// The book can have changed or lost the controls while the menu was up.
+    private func menuAction(_ command: ShortcutAction, for reader: ReaderViewModel, keys: ShortcutKeys) -> UIAction? {
+        guard readerHandler(command) != nil else { return nil }
+        return UIAction(title: command.title, subtitle: keys.words(for: command)) { _ in
+            Task { @MainActor in
+                guard session.reader === reader, readerShortcuts.available() else { return }
+                readerHandler(command)?()
+            }
+        }
     }
 
     /// Does `command`, a command of the Book Actions menu that opens no sheet

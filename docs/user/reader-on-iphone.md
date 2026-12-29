@@ -112,6 +112,7 @@ For an audiobook it holds the transcript, once there is one, from the sentence b
 - Edit Text… is for a text book that is no feed's article and has no password, and for a transcribed audiobook.
   Edit Manifest… is for an audiobook of tracks.
   Each opens the editor over the reader (see The editor, below), and when it closes, VoiceOver's focus returns to Book Actions.
+- [Release Media Controls](reader-media-and-sleep-timer.md#release-media-controls) stops the book and lets other apps take the controls, and appears only while this book holds them.
 - Just before Speak Info, [Speak Import Progress](import-progress-and-errors.md#cancel-and-speaking-the-overlay) appears while files are being copied or imported, and Speak Download Progress while a feed download runs.
   VoiceOver reads the latest progress after the menu closes.
 
