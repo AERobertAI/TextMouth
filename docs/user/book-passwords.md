@@ -3,6 +3,7 @@
 
 **TextMouth cannot recover a forgotten password.**
 Only TextMouth can open the copy you protect in your library.
+A TextMouth older than 0.6.21 lists it as Locked and Comic Book Archive (CBZ), and can't open it.
 Your original file outside the library stays as it is.
 
 ## Giving a book a password
@@ -27,7 +28,7 @@ If you hear "The password is set, but the Keychain couldn’t save it." use the 
 Download the whole book first and finish any edit, export or scan.
 If TextMouth has asked which text to keep for scanned pages, choose it first.
 Each book needs a package of its own.
-Audiobooks can't be protected.
+Audiobooks and a feed's items can't be protected.
 
 ## Changing or removing a password
 <!-- id: change-remove-book-password; keys: Change Password, Remove Password, wrong password, Keychain, document password; src: TextMouth/Views/Protection/BookPasswordPanel.swift, TextMouth/ViewModels/ReaderViewModel+Unlock.swift, TextMouth/Services/Protection/ProtectionRemoval.swift, TextMouth/Services/Protection/BookProtection.swift -->
@@ -37,6 +38,7 @@ If the book is locked, type its current password first.
 A wrong password stays selected so you can type over it.
 Changing the password protects the whole book again.
 An earlier copy still opens with the password it had then.
+Let your other devices sync before you change or remove a password: a note added on a device that still has the earlier copy can't be opened afterwards.
 
 To remove a password, open and unlock the book.
 Choose Remove Password… in the Book menu on the Mac or in Book Settings on the iPhone.
@@ -69,6 +71,7 @@ A note saved by an older TextMouth can remain readable until you unlock the book
 The title and author remain readable when known.
 A protected document that hides them can appear under its file name with author Unknown.
 The package name, format, sizes, dates, reading position and bookmark locations can still identify a book.
+The book's series, narrator and skipped headings go inside the protected file and return when you remove the password.
 
 To read some formats TextMouth unpacks files temporarily on this device.
 It clears them after reading or, after an interruption, at a later start.

@@ -143,6 +143,7 @@ Failed chunk or directory checks report damage.
 
 Change Password writes a fresh file with a new identity, salt and file key, and seals the notes and any usable reading again.
 An earlier copy still belongs to its earlier password.
+A note that another device sealed with the earlier key before it received the new file can then be opened by no key; it stays in the record, and it stops later notes, another change and removal until a later version carries earlier keys (FR41, open).
 
 ## Replacing a package
 <!-- id: protected-books-exchange; keys: BookProtection, SealedBook, PasswordChangeJournal, stopped save, swap, edited text, unknown fields; src: TextMouth/Services/Protection/BookProtection.swift, TextMouth/Services/Protection/SealedBook.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift, TextMouthProductionTests/SealedBookTests.swift, TextMouth/Services/LibraryIndexQuarantine.swift, TextMouth/Models/BookInfo.swift -->
@@ -154,6 +155,8 @@ An earlier copy still belongs to its earlier password.
    `SealedBook.Additions` keeps fields a later app added to the row, record, metadata and state of this edition through another password change.
    Only the book with the same library ID gets them back.
    Keep Markdown that lacks a matching generated fingerprint or has an edit record, even if the next reader could rebuild the rest.
+   A PDF's or a picture book's Markdown always goes inside, since it holds the pages an earlier recognition read better (`HeldTextReading.formats`); removal restores it as a reading, not as an edit.
+   A feed's item is refused, since its feed deletes and fetches its file by its own rules.
    A different draft beside the wrapper gets its own Kept Copies name on change or removal, even when the book already holds an edit.
 2. Prepare the replacement beside the book.
    Hash each input as it is written, reopen the encrypted file with the new password and compare the SHA-256 digest of the entire decoded stream.
@@ -205,6 +208,7 @@ The identifiers bind the contents to a book and bookmark, without a history of e
   The current title, author, package name, dates, counts and numeric places remain visible.
 - The launch re-reads, cache rebuilds, Redo Text Extraction, metadata refresh, anchor backfill and statistics pass skip the book silently.
   The backstops are `generateReportedCacheContent`, `saveContentAnalysis`, `saveBookInfo(for:contentIndex:)`, and `updateContentIndex`.
+  A reading that began before the password asks again before it writes, and takes back what it wrote (`MarkdownCacheService.refuseTextOfBookProtectedMeanwhile`).
 - `StoreBackup` sends the TextMouth file, record, encrypted reading and exception marker when present.
   For native protection it excludes derived text, the traveling edit, picture descriptions and transcripts, preserving [the book's own file](library-sync-store.md#a-book-whose-own-file-has-such-a-name).
   If an older backup left that file out, the upgraded device can still send its protected copy after another one removed the password.

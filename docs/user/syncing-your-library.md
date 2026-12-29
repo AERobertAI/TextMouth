@@ -16,7 +16,7 @@ Nothing exists until you choose a folder: with sync off, TextMouth makes no file
 <!-- id: sync-what-carries; keys: places, bookmarks, skipped headings, folders, reading list, removals, added books, episodes; src: TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Models/Sync/SyncFeedValues.swift -->
 
 Both ways, each device keeping the latest change of each thing:
-- the books you add, including [protected books](book-passwords.md) and their encrypted text copies, and the books you remove,
+- the books you add, [protected ones](book-passwords.md) too, and the books you remove;
 - each book's place, bookmarks, and skipped headings;
 - each book's details, such as title, author, series, and narrator, and its own voice and speed settings; a device that doesn't have the voice reads the book with its usual one, and the book keeps the voice where you chose it;
 - how each book is read, including its text encoding, braille code and braille file characters, Article only or Whole page for HTML, and column names before the cells of its tables (0.6.17 or older leaves them out of any book but a spreadsheet);
@@ -332,8 +332,7 @@ If you put the file back in Finder or Files, the message goes away when you retu
 
 The book stays closed when you press Cancel while it downloads.
 It also stays closed, and one more sentence follows the reason why the download failed, when
-- it has no text this device can read without the file, as for a book never downloaded here or one with a password.
-  TextMouth says "TextMouth can't open the book without its file, because its text isn't saved here."
+- its text isn't saved on this device, as for a book never downloaded here, or one with a password: "TextMouth can't open the book without its file, because its text isn't saved here."
 - the words at your place aren't in the saved text, as when another device read on in a newer version of the book: "TextMouth can't open the book without its file, because your place isn't in the text saved here."
 
 An audiobook plays from its file, so it opens only once that is downloaded.
@@ -426,9 +425,6 @@ To use the folder again, choose Join Sync Folder….
 
 A TextMouth before version 0.6.0 reads the library as before and ignores the sync files, but it can't open a book that is only in the cloud.
 Update every device before you set up sync.
-An older TextMouth can list a book you protected in TextMouth as Locked and Comic Book Archive (CBZ).
-It can't open the book.
-Use a current TextMouth to open it with its password.
 A TextMouth that finds a folder made by a later one leaves it alone and says "A later TextMouth made this sync folder.
 Update TextMouth to use it."
 
