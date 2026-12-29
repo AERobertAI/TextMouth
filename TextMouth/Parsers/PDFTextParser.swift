@@ -539,8 +539,9 @@ package enum PDFTextParser {
             if !line.text.isEmpty {
                 line.text += emphasis
                 if !detectsHeadings { line.fontSize = size }
-                // A slightly larger typeface for a long line is usually body text.
-                if line.isHeading && line.text.count > 80 {
+                // Long lines tend to be body text. A large ornament, quote
+                // mark or attachment is no heading either, but a number can be.
+                if line.isHeading && (line.text.count > 80 || line.text.rangeOfCharacter(from: .alphanumerics) == nil) {
                     line.isHeading = false
                     line.headingLevel = 0
                 }

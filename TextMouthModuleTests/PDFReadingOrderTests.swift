@@ -69,4 +69,22 @@ final class PDFReadingOrderTests: XCTestCase {
         let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
         XCTAssertEqual(text, "Basic Seating Row B left id is required. 1/k log")
     }
+
+    /// A large ornament is still printed text. Navigation should pass it by,
+    /// while a chapter identified only by its number remains a heading.
+    func testLargePunctuationDoesNotMakeAHeading() throws {
+        let url = try PDFFixtures.makePDF(for: self) { context, _ in
+            for (text, size, y) in [
+                ("Open the case", 20, 710), ("The first tray holds a spare reed.", 12, 680),
+                ("...", 19, 655), ("A second reed is in the bag.", 12, 630),
+                ("2", 18, 600), ("The second tray is empty.", 12, 570)
+            ] {
+                PDFFixtures.drawText(text, size: CGFloat(size), at: CGPoint(x: 55, y: y), in: context)
+            }
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil).markdown
+        let headings = text.split(separator: "\n").filter { $0.hasPrefix("#") }
+        XCTAssertEqual(headings, ["## Open the case", "## 2"])
+        XCTAssertTrue(text.contains("..."))
+    }
 }
