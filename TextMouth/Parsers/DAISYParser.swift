@@ -716,45 +716,29 @@ package enum DAISYParser {
 
     // MARK: - DAISY 3 Extraction
 
+    /// Select the same text files for the import and the one-time
+    /// equation check. Only the import needs their timing order.
+    static func dtbookPaths(in provider: DAISYFileProvider, orderingBySMIL: Bool) throws -> [String] {
+        let allFiles = provider.listFiles()
+        let entry = opfPath(in: allFiles)
+        if let entry {
+            let opf = try DAISYOPFParser(path: entry, in: provider).parse()
+            let paths = try orderedDTBookPaths(of: opf, opfPath: entry, in: provider, orderingBySMIL: orderingBySMIL)
+            if !paths.isEmpty { return paths }
+        }
+        // A standalone DTBook, or a package with no declared text.
+        if let path = try findDTBookXML(in: allFiles, provider: provider) { return [path] }
+        if entry == nil { throw DAISYParserError.missingContent("No OPF or DTBook XML found") }
+        throw DAISYParserError.missingContent("No DTBook XML found in DAISY package")
+    }
+
     /// Extract Markdown from a DAISY 3 book (DTBook XML content)
     private static func extractDAISY3Markdown(
         from provider: DAISYFileProvider,
         includesPages: Bool,
         reportIncompleteContent: (DAISYParserError) -> Void
     ) throws -> String {
-        // Find the OPF file
-        let allFiles = provider.listFiles()
-        guard let opfPath = opfPath(in: allFiles) else {
-            // Try to find a standalone DTBook XML
-            guard let xmlPath = try findDTBookXML(in: allFiles, provider: provider) else {
-                throw DAISYParserError.missingContent("No OPF or DTBook XML found")
-            }
-            return try convertDTBook(
-                at: xmlPath,
-                in: provider,
-                includesPages: includesPages,
-                pagesBefore: 0,
-                reportIncompleteContent: reportIncompleteContent
-            ).markdown
-        }
-
-        // Parse OPF to find the DTBook XML file
-        let opfResult = try DAISYOPFParser(path: opfPath, in: provider).parse()
-
-        // Collect DTBook content files, in the one order every launch reads them in
-        var dtbookPaths = try orderedDTBookPaths(of: opfResult, opfPath: opfPath, in: provider)
-
-        // Last resort: find any .xml file that looks like DTBook
-        if dtbookPaths.isEmpty {
-            if let xmlPath = try findDTBookXML(in: allFiles, provider: provider) {
-                dtbookPaths.append(xmlPath)
-            }
-        }
-
-        guard !dtbookPaths.isEmpty else {
-            throw DAISYParserError.missingContent("No DTBook XML found in DAISY package")
-        }
-
+        let dtbookPaths = try Self.dtbookPaths(in: provider, orderingBySMIL: true)
         // Convert each content file and concatenate in reading order
         // The pages of the files before each, so that the ordinal a page with no
         // words is labelled by counts through the whole book, not each file.

@@ -110,6 +110,24 @@ A segmented audiobook's sections restored from the index (restoredAudioSegments(
   Markdown pipe tables also skip blank cells.
 - When Redo must move places and the previous content.md is only in the cloud, it skips that book and counts it; a later Redo reads it again.
 
+## Checking a book for equations
+<!-- id: text-cache-equations; keys: FR83, maintenance, equationReaders, pageReaderVersion, EPUB spine, DTBook, KFX, Office; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/EquationSource.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/OfficePartPaths.swift, TextMouth/Parsers/PPTXDeckReader.swift, TextMouth/Parsers/KFXParser.swift, TextMouthModuleTests/EquationTests.swift, TextMouthProductionTests/TableCellPictureRereadTests.swift -->
+
+An earlier reader could leave no trace of an equation.
+Each affected format advances its [page reader version](page-markers.md#the-page-readers-version) one step, leaving the cache format alone.
+`changeToldByText(of:)` first gives earlier changes their own tests.
+If one already needs a new reading, the source check would be wasted.
+
+Otherwise `EquationSource.contains(in:format:)` checks the source once on the maintenance queue.
+It follows the EPUB spine, the DTBook selection, Word's document, notes, comments and linked margins, and the presentation's slide list and related text parts.
+An unused OpenDocument object is no reason to read the book again.
+An HTML comment or script mentioning math is no reason either.
+The Kindle check distinguishes a KFX container named .azw from a MOBI book.
+
+A match asks for the usual reread, with its checks for edits and its relocation of places, bookmarks and notes by their words.
+Without a match the stamp alone advances, so the next launch has no search to do.
+A missing or unreadable part alone never asks to replace a cache.
+
 ## Text cache fingerprints
 <!-- id: text-cache-fingerprints; keys: change detection, mtime, iCloud placeholder, evicted file, file size; src: TextMouth/Parsers/TextCacheFingerprint.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/BookTextEditing.swift -->
 

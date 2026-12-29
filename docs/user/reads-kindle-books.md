@@ -96,6 +96,7 @@ The iPhone reads these Kindle books too.
 - TextMouth reads Kindle books in the KFX format (.kfx, .kfx-zip, .azw8, and an .azw file that holds KFX, as Kindle's apps name their KFX books) that are not copy-protected, with code of its own, the same on the Mac as on iOS.
 - The Library window names the format "Kindle Book (KFX)", or "Kindle Book (MOBI)" for an .azw file.
 - A KFX book is read like a MOBI book, and into the same kind of chapters.
+- For a KFX [equation](what-textmouth-reads.md#equations), TextMouth reads the MathML or, if it can't, the name the book gives the equation for a screen reader.
 - A .kfx-zip, a ZIP that holds the parts of one book, is read as that one book.
 
 ### KFX chapters and headings

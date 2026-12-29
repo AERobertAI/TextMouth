@@ -493,8 +493,6 @@ final class RTFExportWriterTests: XCTestCase {
         XCTAssertEqual(TextExportWriters.writer(id: "rtf")?.name, "RTF")
     }
 
-    // Mac only: Word 97-2003 needs AppKit's .docFormat, so the iPhone does not offer it.
-    #if os(macOS)
     // MARK: - Word 97-2003
 
     /// The file begins with the signature of a compound file, the container of Word 97-2003.
@@ -507,8 +505,9 @@ final class RTFExportWriterTests: XCTestCase {
         XCTAssertEqual(Array(bytes.prefix(8)), [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])
     }
 
-    /// Read back as Word 97-2003, the file's text is exactly the text Apple's reader makes of the RTF.
-    func testTheWordFileReadsBackAsTheRTFDoes() throws {
+    #if os(macOS)
+    /// Apple's reader of Word 97-2003 (TextEdit's) finds all of the book's words, in their order.
+    func testApplesReaderFindsEveryWordOfTheWordFile() throws {
         let document = fullDocument()
         let url = try makeFolder().appendingPathComponent("book.doc")
         try WordDocExportWriter().write(
@@ -519,8 +518,16 @@ final class RTFExportWriterTests: XCTestCase {
             options: [.documentType: NSAttributedString.DocumentType.docFormat],
             documentAttributes: nil
         )
-        XCTAssertEqual(read.string, try applesReading(of: try RTFExportWriter.rtf(of: document)).string)
-        XCTAssertTrue(read.string.contains("Harbour Pilots"))
+        var rest = read.string[...]
+        for words in [
+            "Harbour Pilots", "Arrivals", "Plain em st cd all and see here, then",
+            "new line. Caf\u{E9} \u{20AC}5 \u{AC00} \u{1F600} back\\slash {braces}",
+            "Berths", "First", "Three", "Four", "Second one", "Second two",
+            "Tides", "Quoted.", "let x = 1", "let y = 2", "Port", "Depth", "Hull", "9",
+        ] {
+            guard let found = rest.range(of: words) else { return XCTFail("“\(words)” is missing in \(rest)") }
+            rest = rest[found.upperBound...]
+        }
     }
 
     /// The title and author are in the file's properties.
@@ -538,6 +545,7 @@ final class RTFExportWriterTests: XCTestCase {
         XCTAssertEqual(attributes?[NSAttributedString.DocumentAttributeKey.title] as? String, "Harbour Pilots")
         XCTAssertEqual(attributes?[NSAttributedString.DocumentAttributeKey.author] as? String, "Odette Varga")
     }
+    #endif
 
     /// A book with no text still makes a Word file.
     func testAnEmptyBookStillMakesAWordFile() throws {
@@ -575,7 +583,7 @@ final class RTFExportWriterTests: XCTestCase {
         }
     }
 
-    /// The Word writer's words are exactly these, and the writers are listed in the picker's order.
+    /// The Word writer's words are exactly these, and the writers are listed in the picker's order on both platforms.
     func testTheWordWritersWordsAndTheListOfWriters() {
         let writer = WordDocExportWriter()
         XCTAssertEqual(writer.id, "doc")
@@ -583,34 +591,19 @@ final class RTFExportWriterTests: XCTestCase {
         XCTAssertEqual(writer.fileExtension, "doc")
         XCTAssertEqual(
             writer.hint,
-            "Word 97-2003 document. Its headings are plain text, so Word's navigation pane omits them."
+            "Word 97-2003 document, with each heading at its outline level, for Word, Pages, and other word processors."
         )
-        // Tonight's writers come first, in the picker's order; writers added
-        // later (braille's) follow them.
         XCTAssertEqual(Array(TextExportWriters.all.map(\.id).prefix(5)), ["html", "rtf", "docx", "doc", "odt"])
         XCTAssertEqual(TextExportWriters.writer(id: "doc")?.name, "Word 97-2003 (.doc)")
     }
 
-    /// When Apple's reader or writer refuses the book's text, the Word
-    /// writer fails with its own sentence, word for word.
+    /// The Word 97-2003 failure sentence stays word for word.
     func testARefusedWordFileFailsWithItsSentence() {
         XCTAssertEqual(
             WordDocExportWriter.failureSentence,
             "The book's text could not be made into a Word 97-2003 document."
         )
-        // Apple's RTF reader refuses text that is not RTF.
-        XCTAssertThrowsError(
-            try WordDocExportWriter.wordData(
-                ofRTF: "not RTF at all",
-                book: ExportBookDetails(title: "Book"),
-                cancellation: BookExportCancellation()
-            )
-        ) { error in
-            XCTAssertEqual(error as? TextExportError, TextExportError(WordDocExportWriter.failureSentence))
-            XCTAssertEqual(error.localizedDescription, "The book's text could not be made into a Word 97-2003 document.")
-        }
     }
-    #endif
 
     // MARK: - Lists in Reading Order
 

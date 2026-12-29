@@ -368,6 +368,10 @@ struct PlaybackSettingsView: View {
             }
 
             Section {
+                PlaybackSlider(.headingPause(), value: $settingsViewModel.headingPauseSeconds)
+            }
+
+            Section {
                 VStack(alignment: .leading, spacing: 4) {
                     let level = Int(settingsViewModel.punctuationPauseLevel)
                     let levelName = SettingsWording.punctuationLevelName(level)
@@ -1009,6 +1013,27 @@ enum SettingsWording {
     static var rewindHeader: String {
         // Translators: Group heading in Playback settings.
         InterfaceText.line("settings.rewindHeader", "Rewind on Resume")
+    }
+
+    /// The same slider in Playback and Book Settings.
+    static var headingPause: String {
+        // Translators: Slider in Playback and Book Settings.
+        InterfaceText.line("settings.headingPause", "Pause between headings")
+    }
+
+    /// What the slider changes in a recording and in spoken text.
+    static var headingPauseHint: String {
+        // Translators: Hint for the pause between headings slider.
+        InterfaceText.line("settings.headingPauseHint", "Pauses before headings and between audio tracks. Time left counts only the book’s text or audio.")
+    }
+
+    /// A book names the duration it inherits, even when Settings says None.
+    static func headingPauseValue(_ value: Double, following global: Double?) -> String {
+        let seconds = SettingsPolicy.validatedHeadingPause(value < 0 ? global ?? 0 : value)
+        let words = seconds == 0 ? RewindUnit.none.title : Duration.seconds(seconds).interfaceWords(fractionDigits: 0...2)
+        guard value < 0 else { return words }
+        // Translators: Book slider value. %@ is a duration or None.
+        return InterfaceText.line("settings.inheritedHeadingPause", "Same as in Settings (\(words))")
     }
 
     // MARK: Playback: Punctuation Pauses

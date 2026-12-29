@@ -90,6 +90,25 @@ The file is never handed to the speech engine as SSML, since AVSpeechUtterance(s
 - DAISYDTBookHeadParser takes its title and author (the dc:Title and dc:Creator metas, else doctitle and docauthor) when no OPF is there; and
 - findDTBookXML finds a DTBook inside a package by the same sniffer, whatever its encoding, prolog, or name, and when no file is one it throws the first damaged .xml file's error.
 
+### Office Math and MathML
+<!-- id: imports-equation-tree; keys: FR83, OMML, m:oMath, MathML, equations, EPUB, HTML, alttext; src: TextMouth/Parsers/Equation.swift, TextMouth/Parsers/EquationReader.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Parsers/HTMLReadingText.swift, TextMouth/Parsers/EPUBMediaOverlayText.swift, TextMouthModuleTests/EquationTests.swift -->
+
+`EquationReader` reduces each element on its closing tag to an `Equation` with a reading, a form for grouping operands and MathML built from the supported parts.
+The source markup never goes straight to a page.
+Word can give a whole term in one run, so an exponent on `2x` needs parentheses, just as it does on a MathML row holding 2 and x separately.
+An invisible function application parts the name from the argument, and a fraction with no bar is a stack.
+Only the words between an operator and its two limits need translating, at import.
+
+The stack stops at 48 levels and the work at 2,048 nodes, including the tokens cut from Word runs.
+The input text and the reading each have 16 KiB, the resulting MathML and a standalone XML source each 64 KiB.
+On overflow or an unreadable expression, a bounded `alttext` can stand in for the whole as text.
+Without one, an unfamiliar wrapper can still give its children's words.
+
+In HTML and EPUB, `HTMLToMarkdownConverter` takes the whole `math` element once, as a block only for `display="block"`.
+`HTMLReadingText` gives headings the same reading, and `EPUBMediaOverlayText` keeps it in the text timed to a narration.
+Neither walk reads a second notation from an annotation.
+The [equation comment](page-markers.md#the-comment-after-an-equation) holds the structure beside the reading.
+
 ### The byte limit
 <!-- id: document-byte-limit; keys: 64 MB, size limit, too large, empty file, symbolic link, text file limit, No Text to Read; src: TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/DocumentReadFailure.swift, TextMouth/Parsers/WebArchiveReader.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Parsers/DocumentHTMLReader.swift, TextMouth/Parsers/DAISYParser.swift -->
 

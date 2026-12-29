@@ -20,6 +20,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
     Get a fresh copy of the book, then import it again."
     A file of the same name in another folder may play different words, so TextMouth leaves it alone.
 - A DTBook file on its own (.xml) imports as a book too, and so does a NIMAS package, which is a DTBook with its package file.
+- In DAISY 3 and DTBook, a MathML [equation](what-textmouth-reads.md#equations) keeps its place in the text, so you get `1/2` for one half.
 - A DAISY 3 book that holds several DTBook files is read in one order every time (since version 0.4.7): the package's reading order, else the order its SMIL files point at the files, else the order the package lists them.
   A file that none of these places comes last.
 - In a DAISY 3 book a picture is read by its description or [the note that it has none](describing-pictures.md#where-a-description-shows), a link by its words, and a caption as a paragraph of its own.

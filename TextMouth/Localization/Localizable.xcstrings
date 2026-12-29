@@ -232465,6 +232465,162 @@
         }
       }
     },
+    "equation.limits" : {
+      "comment" : "Part of the reading of a sum or integral. %1$@ is the lower limit (such as i = 1), %2$@ the upper limit (such as n).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "من %1$@ إلى %2$@"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ থেকে %2$@ পর্যন্ত"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "von %1$@ bis %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "from %@ to %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "de %1$@ a %2$@"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "از %1$@ تا %2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "de %1$@ à %2$@"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מ־%1$@ עד %2$@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ से %2$@ तक"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "dari %1$@ hingga %2$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "da %1$@ a %2$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ から %2$@ まで"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@부터 %2$@까지"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "van %1$@ tot %2$@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "od %1$@ do %2$@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "de %1$@ a %2$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "от %1$@ до %2$@"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "från %1$@ till %2$@"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "จาก %1$@ ถึง %2$@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ ile %2$@ arasında"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "від %1$@ до %2$@"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ سے %2$@ تک"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "từ %1$@ đến %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "从 %1$@ 到 %2$@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "從 %1$@ 到 %2$@"
+          }
+        }
+      }
+    },
     "errorAlert.chapterNotDownloadedTitle" : {
       "comment" : "Reader alert title when an audiobook chapter fails to download.",
       "extractionState" : "manual",
@@ -744697,6 +744853,474 @@
         }
       }
     },
+    "settings.headingPause" : {
+      "comment" : "Slider in Playback and Book Settings.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "وقفة بين العناوين الرئيسية"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "হেডিংয়ের মাঝে বিরতি"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pause zwischen Überschriften"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause between headings"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pausa entre encabezados"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "وقفه بین سرفصل‌ها"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pause entre les en-têtes"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הפסקה בין כותרות"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "हेडिंग के बीच विराम"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jeda antartajuk"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pausa tra le intestazioni"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "見出し間の無音時間"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "표제 사이의 정지 구간"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pauze tussen koppen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Przerwa między nagłówkami"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pausa entre cabeçalhos"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Пауза между заголовками"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Paus mellan rubriker"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ช่วงหยุดระหว่างหัวข้อ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Başlıklar arasında duraklama"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Пауза між заголовками"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سرخیوں کے درمیان وقفہ"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Quãng nghỉ giữa các đề mục"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "章节标题间的停顿"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "標題間的停頓"
+          }
+        }
+      }
+    },
+    "settings.headingPauseHint" : {
+      "comment" : "Hint for the pause between headings slider.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تضيف وقفة قبل العناوين الرئيسية وبين المقاطع الصوتية. يقتصر الوقت المتبقي على نص الكتاب أو صوته."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "হেডিংয়ের আগে ও অডিও ট্র্যাকের মাঝে বিরতি দেয়। বাকি সময়ে শুধু বইয়ের লেখা বা অডিও ধরা হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Macht vor Überschriften und zwischen Audiotracks eine Pause. Die Restzeit zählt nur den Text oder die Aufnahme des Buchs."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pauses before headings and between audio tracks. Time left counts only the book’s text or audio."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hace una pausa antes de los encabezados y entre las pistas de audio. El tiempo restante solo incluye el texto o el audio del libro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پیش از سرفصل‌ها و بین تراک‌های صوتی وقفه می‌گذارد. در زمان باقی‌مانده فقط متن یا صدای کتاب حساب می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Marque une pause avant les en-têtes et entre les pistes audio. Le temps restant ne tient compte que du texte ou de l’audio du livre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מוסיף הפסקה לפני כותרות ובין רצועות שמע. הזמן שנותר מחושב רק לפי הטקסט או השמע של הספר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "हेडिंग से पहले और ऑडियो ट्रैक के बीच विराम देता है। बचे हुए समय में सिर्फ़ किताब का टेक्स्ट या ऑडियो शामिल है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Memberi jeda sebelum tajuk dan di antara trek audio. Sisa waktu hanya menghitung teks atau audio buku."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Fa una pausa prima delle intestazioni e tra le tracce audio. Il tempo rimanente tiene conto solo del testo o dell’audio del libro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "見出しの前とオーディオトラックの間に無音を入れます。残り時間にはブックのテキストまたは音声のみが含まれます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "표제 앞과 오디오 트랙 사이에 정지 구간을 넣습니다. 남은 시간은 책의 텍스트나 오디오만으로 계산합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pauzeert vóór koppen en tussen audiotracks. De resterende tijd telt alleen de tekst of audio van het boek mee."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Robi przerwę przed nagłówkami i między ścieżkami audio. Pozostały czas uwzględnia tylko tekst lub nagranie książki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Faz uma pausa antes dos cabeçalhos e entre as faixas de áudio. O tempo restante considera apenas o texto ou o áudio do livro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Делает паузу перед заголовками и между аудиодорожками. Оставшееся время учитывает только текст или аудиозапись книги."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gör en paus före rubriker och mellan ljudspår. I återstående tid räknas bara bokens text eller ljud."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เว้นช่วงหยุดก่อนหัวข้อและระหว่างแทร็กเสียง เวลาที่เหลือคำนวณจากข้อความหรือเสียงในหนังสือเท่านั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Başlıklardan önce ve ses parçaları arasında duraklar. Kalan süre yalnızca kitabın metnine veya sesine göre hesaplanır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Робить паузу перед заголовками й між аудіодоріжками. Час, що залишився, враховує лише текст або аудіозапис книги."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سرخیوں سے پہلے اور آڈیو ٹریکس کے درمیان وقفہ دیتا ہے۔ باقی وقت میں صرف کتاب کا متن یا آڈیو شمار ہوتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Thêm quãng nghỉ trước các đề mục và giữa các bản âm thanh. Thời gian còn lại chỉ tính văn bản hoặc âm thanh của sách."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "在章节标题前和音轨之间停顿。剩余时间只计算图书中的文字或音频。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "在標題前和音軌之間停頓。剩餘時間只計算書中的文字或音訊。"
+          }
+        }
+      }
+    },
+    "settings.inheritedHeadingPause" : {
+      "comment" : "Book slider value. %@ is a duration or None.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "كما في الإعدادات (%@)"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সেটিংসের মতো (%@)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wie in den Einstellungen (%@)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Same as in Settings (%@)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Igual que en Ajustes (%@)"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "مانند تنظیمات (%@)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Comme dans Réglages (%@)"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "כמו בהגדרות (%@)"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सेटिंग जैसा ही (%@)"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sama seperti di Pengaturan (%@)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Come in Impostazioni (%@)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "設定と同じ（%@）"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "설정과 동일(%@)"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zoals in Instellingen (%@)"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jak w ustawieniach (%@)"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Como em Ajustes (%@)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Как в настройках (%@)"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Som i Inställningar (%@)"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เหมือนในการตั้งค่า (%@)"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ayarlar ile aynı (%@)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Як у налаштуваннях (%@)"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ترتیبات جیسا (%@)"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Như trong Cài đặt (%@)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "与设置相同（%@）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "與設定相同（%@）"
+          }
+        }
+      }
+    },
     "settings.minimumPauseExplanation" : {
       "comment" : "Caption under minimum pause stepper, Playback settings.",
       "extractionState" : "manual",
@@ -927026,157 +927650,157 @@
       }
     },
     "wordDocExportWriter.hint" : {
-      "comment" : "Hint of Export \"Convert to\" picker for Word 97-2003. Word is an app name.",
+      "comment" : "Hint of Export Convert to picker for Word 97-2003 (.doc). Word, Pages: app names.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "مستند Word 97-2003. عناوينه الرئيسية نص عادي، لذا يُغفلها جزء التنقل في Word."
+            "value" : "مستند Word 97-2003، مع كل عنوان رئيسي بمستوى مخططه التفصيلي، لـ Word وPages ومعالجات النصوص الأخرى."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Word 97-2003 নথি। এর হেডিংগুলো সাধারণ টেক্সট, তাই Word-এর নেভিগেশন প্যান সেগুলো বাদ দেয়।"
+            "value" : "প্রতিটি হেডিং তার আউটলাইন স্তরে রেখে Word 97-2003 নথি, Word, Pages ও অন্যান্য ওয়ার্ড প্রসেসরের জন্য।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Word-97-2003-Dokument. Seine Überschriften sind einfacher Text, daher lässt der Navigationsbereich von Word sie weg."
+            "value" : "Word-97-2003-Dokument mit jeder Überschrift auf ihrer Gliederungsebene, für Word, Pages und andere Textverarbeitungen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Word 97-2003 document. Its headings are plain text, so Word's navigation pane omits them."
+            "value" : "Word 97-2003 document, with each heading at its outline level, for Word, Pages, and other word processors."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Documento de Word 97-2003. Sus encabezados son texto simple, así que el panel de navegación de Word los omite."
+            "value" : "Documento de Word 97-2003, con cada encabezado en su nivel de esquema, para Word, Pages y otros procesadores de texto."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "سند Word 97-2003. سرفصل‌های آن متن ساده‌اند، بنابراین پنل پیمایش Word آن‌ها را نشان نمی‌دهد."
+            "value" : "سند Word 97-2003، با هر سرفصل در سطح طرح کلی‌اش، برای Word، Pages و واژه‌پردازهای دیگر."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Document Word 97-2003. Ses en-têtes sont du texte simple, donc le volet de navigation de Word les omet."
+            "value" : "Document Word 97-2003, avec chaque en-tête à son niveau de plan, pour Word, Pages et d’autres traitements de texte."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "מסמך Word 97-2003. הכותרות שלו הן טקסט פשוט, ולכן חלונית הניווט של Word משמיטה אותן."
+            "value" : "מסמך Word 97-2003, עם כל כותרת ברמת המתאר שלה, עבור Word, Pages ומעבדי תמלילים אחרים."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Word 97-2003 दस्तावेज़। इसकी हेडिंग सादा टेक्स्ट हैं, इसलिए Word का नेविगेशन पैन उन्हें छोड़ देता है।"
+            "value" : "Word 97-2003 दस्तावेज़, हर हेडिंग अपने आउटलाइन स्तर पर, Word, Pages और दूसरे वर्ड प्रोसेसर के लिए।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dokumen Word 97-2003. Tajuknya berupa teks biasa, jadi panel navigasi Word tidak menampilkannya."
+            "value" : "Dokumen Word 97-2003, dengan setiap tajuk pada tingkat kerangkanya, untuk Word, Pages, dan pengolah kata lain."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Documento Word 97-2003. Le sue intestazioni sono testo semplice, quindi il riquadro di spostamento di Word non le mostra."
+            "value" : "Documento Word 97-2003, con ogni intestazione al suo livello di struttura, per Word, Pages e altri programmi di videoscrittura."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Word 97-2003 ドキュメントです。見出しはプレーンテキストなので、Word のナビゲーションウィンドウには表示されません。"
+            "value" : "Word 97-2003 ドキュメントに書き出します。各見出しはアウトラインレベルに対応し、Word、Pages、その他のワープロソフトで開けます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Word 97-2003 문서입니다. 표제는 일반 텍스트이므로 Word의 탐색 창에 나타나지 않습니다."
+            "value" : "각 표제가 개요 수준으로 표시되는 Word 97-2003 문서로, Word, Pages 및 다른 워드 프로세서에서 열 수 있습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Word 97-2003-document. De koppen zijn platte tekst, dus het navigatiedeelvenster van Word laat ze weg."
+            "value" : "Word 97-2003-document, met elke kop op zijn overzichtsniveau, voor Word, Pages en andere tekstverwerkers."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dokument Word 97-2003. Jego nagłówki są zwykłym tekstem, więc okienko nawigacji programu Word ich nie pokazuje."
+            "value" : "Dokument Word 97-2003, z każdym nagłówkiem na jego poziomie konspektu, dla programów Word, Pages i innych edytorów tekstu."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Documento do Word 97-2003. Os cabeçalhos são texto simples, então o painel de navegação do Word os omite."
+            "value" : "Documento do Word 97-2003, com cada cabeçalho em seu nível de estrutura de tópicos, para Word, Pages e outros processadores de texto."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Документ Word 97–2003. Его заголовки — обычный текст, поэтому в области навигации Word их нет."
+            "value" : "Документ Word 97–2003, где каждый заголовок на своём уровне структуры, для Word, Pages и других текстовых процессоров."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Word 97-2003-dokument. Dess rubriker är vanlig text, så navigeringsrutan i Word utelämnar dem."
+            "value" : "Word 97-2003-dokument, med varje rubrik på sin dispositionsnivå, för Word, Pages och andra ordbehandlare."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "เอกสาร Word 97-2003 หัวข้อเป็นข้อความธรรมดา บานหน้าต่างนำทางของ Word จึงไม่แสดงหัวข้อเหล่านั้น"
+            "value" : "เอกสาร Word 97-2003 โดยแต่ละหัวข้ออยู่ในระดับโครงร่างของตัวเอง สำหรับ Word, Pages และโปรแกรมประมวลผลคำอื่นๆ"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Word 97-2003 belgesi. Başlıkları düz metindir, bu yüzden Word'ün gezinme bölmesi onları göstermez."
+            "value" : "Her başlığı anahat düzeyinde olan Word 97-2003 belgesi; Word, Pages ve diğer kelime işlemciler için."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Документ Word 97-2003. Його заголовки є звичайним текстом, тому панель навігації Word їх пропускає."
+            "value" : "Документ Word 97-2003 із заголовками на їхніх рівнях структури, для Word, Pages та інших текстових процесорів."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Word 97-2003 دستاویز۔ اس کی سرخیاں سادہ متن ہیں، اس لیے Word کا نیویگیشن پین انہیں چھوڑ دیتا ہے۔"
+            "value" : "Word 97-2003 دستاویز، ہر سرخی اپنی آؤٹ لائن سطح پر، Word، Pages اور دیگر ورڈ پروسیسرز کے لیے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tài liệu Word 97-2003. Các đề mục là văn bản thuần, nên ngăn điều hướng của Word bỏ qua chúng."
+            "value" : "Tài liệu Word 97-2003, với mỗi đề mục ở đúng cấp đề cương, dành cho Word, Pages và các trình soạn thảo văn bản khác."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Word 97-2003 文稿。其章节标题是纯文本，因此 Word 的导航窗格不显示它们。"
+            "value" : "Word 97-2003 文稿，每个章节标题按其大纲级别保留，适用于 Word、Pages 文稿和其他文字处理软件。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Word 97-2003 文件。其標題為純文字，因此 Word 的導覽窗格不會列出它們。"
+            "value" : "Word 97-2003 文件，每個標題依其大綱層級呈現，適用於 Word、Pages 和其他文書處理軟體。"
           }
         }
       }

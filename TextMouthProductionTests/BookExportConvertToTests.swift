@@ -147,8 +147,7 @@ final class BookExportConvertToTests: XCTestCase {
                 BookExportConversionChoice(
                     id: "doc",
                     name: "Word 97-2003 (.doc)",
-                    hint: "Word 97-2003 document. Its headings are plain text, so Word's navigation pane omits "
-                              + "them."
+                    hint: "Word 97-2003 document, with each heading at its outline level, for Word, Pages, and other word processors."
                 ),
                 BookExportConversionChoice(
                     id: "odt",

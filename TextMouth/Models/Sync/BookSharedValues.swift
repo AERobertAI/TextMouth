@@ -47,7 +47,7 @@ enum BookSharedValues {
     /// device's.
     static let choices: [BookSharedValue] = [textEncoding, brailleTable, brailleFileCode, htmlReading, tableReading, marginReading]
     /// The values the row alone holds: another device's is written to it, and nothing is read again.
-    static let rowValues: [BookSharedValue] = details + [formattedTextScope]
+    static let rowValues: [BookSharedValue] = details + [formattedTextScope, headingPause]
     /// The details any book may have.
     static let details: [BookSharedValue] = Book.MetadataField.details.map(value(of:))
 
@@ -244,6 +244,23 @@ enum BookSharedValues {
         reread: { value in value.stringValue.flatMap(MarginReading.init(rawValue:)).map { .marginReading($0) } },
         isUsableHere: { value in value.stringValue.flatMap(MarginReading.init(rawValue:)) != nil }
     )
+
+    /// Keep a book's own None distinct from following Settings on each device.
+    static let headingPause = BookSharedValue(
+        name: "headingPause", rowKeys: ["localHeadingPause"],
+        value: { $0.localHeadingPause.map { SyncValueCoding.number($0) } },
+        set: { value, book in
+            guard let pause = pauseValue(value) else { return false }
+            book.localHeadingPause = pause
+            return true
+        },
+        comparable: { $0 }, reread: { _ in nil }, isUsableHere: { pauseValue($0) != nil }
+    )
+
+    /// Ignore unsupported values without changing this device's choice.
+    private static func pauseValue(_ value: JSONValue) -> Double? {
+        SyncValueCoding.double(from: value).flatMap(SettingsPolicy.localHeadingPause)
+    }
 
     // MARK: How much of the formatted text shows at once (FR95)
 

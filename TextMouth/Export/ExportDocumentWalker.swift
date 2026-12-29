@@ -793,7 +793,7 @@ private struct Walk {
                 let runs = self.runs(of: cell)
                 let cellText = Self.cellText(runs, hoisting: &before)
                 texts.append(cellText.text)
-                if runs.contains(where: { $0.picture != nil }) {
+                if runs.contains(where: { $0.picture != nil || $0.equation != nil }) {
                     // The targets stand before the table, and nowhere else.
                     let kept = runs.filter { $0.navigationTarget == nil }
                     pictureCells.append(ExportPictureCell(row: rowIndex, column: column, runs: kept))
@@ -907,7 +907,16 @@ private struct Walk {
             var inner = style
             switch child.kind {
             case .text:
-                made.append(Self.styled(child.literal, like: style))
+                if let equation = child.endingEquation {
+                    // cmark joins the prose before a formula to its reading.
+                    // Keep the same style and link on both parts.
+                    let prefix = child.literalBytes.dropLast(equation.reading.utf8.count)
+                    if !prefix.isEmpty { made.append(Self.styled(String(decoding: prefix, as: UTF8.self), like: style)) }
+                    inner.equation = equation
+                    made.append(Self.styled(equation.reading, like: inner))
+                } else {
+                    made.append(Self.styled(child.literal, like: style))
+                }
                 continue
             case .emphasis:
                 inner.isEmphasis = true
