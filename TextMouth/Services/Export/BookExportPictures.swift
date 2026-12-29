@@ -127,8 +127,8 @@ final class BookExportPictures {
     private let access: MaintenanceFileAccess
     private let cancellation: BookExportCancellation
     private let maps: FormattedDocumentMapCache
-    /// The package can hold a newer edit than the library row.
-    private lazy var hasSavedEdit = BookTextEditSessions.recordedEditDigest(of: source.book, access: access) != nil
+    /// Check both halves against the same record, once per export.
+    private lazy var fingerprint = source.book.pictureFingerprint(access: access)
     private lazy var book = openBook()
     private var bookLoss: BookExportPictureLoss.Missing?
     private var unnamed = 0
@@ -176,9 +176,10 @@ final class BookExportPictures {
     func namingPictures(in bytes: Data) -> Data {
         let original = source.book
         guard !cancellation.isCancelled, needsNames(in: bytes),
-              !BookTextEditSessions.shared.isEditing(original.id), !hasSavedEdit,
+              !BookTextEditSessions.shared.isEditing(original.id),
+              BookTextEditSessions.recordedEditDigest(of: original, access: access) == nil,
               let saved = ContentMarkdown.exactText(of: bytes) else { return bytes }
-        if let digest = original.pictureTextDigest(edit: nil, access: access),
+        if let digest = fingerprint?.cache.digest,
            access.hasher.digestOfData(bytes) != digest { return bytes }
         guard let book, !book.reader.withLockUnchecked({ $0 is any PagePictureSource }) else { return bytes }
         // An ordinary MOBI with a current, picture-free text needs no
@@ -274,13 +275,10 @@ final class BookExportPictures {
             return try access.read(source.file) {
                 guard MaintenanceFileAccess.isItem(source.file, inside: source.package, resolvingSymlinks: true),
                       !source.book.isPasswordProtected else { throw CocoaError(.fileReadNoPermission) }
-                // A replacement edition can use the very same names for
-                // other pictures. Like Describe Pictures, never pair them
-                // with the listener's saved edit of the earlier edition.
-                if hasSavedEdit,
-                   let original = BookTextEditSessions.recordedTextCacheFingerprint(of: source.book, access: access)?.source,
-                   BookTextEditSessions.hasChanged(original, at: source.file, access: access) {
-                    bookLoss = .allUnreadable(logReason: "the book changed after its text was edited") // l10n: no (debug log)
+                // A replacement edition may reuse the picture names of
+                // any saved reading, even one never opened in Edit Text.
+                if let original = fingerprint?.source, BookTextEditSessions.hasChanged(original, at: source.file, access: access) {
+                    bookLoss = .allUnreadable(logReason: "the book changed since the text was saved") // l10n: no (debug log)
                     return nil
                 }
                 let reader = try open(source.file)

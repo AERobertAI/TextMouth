@@ -729,6 +729,45 @@ final class BookExportPictureTests: XCTestCase {
         )
     }
 
+    /// An ordinary reading also belongs to a particular edition. A new
+    /// drawing with the old name must never take the old caption.
+    func testAReplacementEditionCannotSupplyPicturesToAnUneditedReading() throws {
+        var book = try makeBook(
+            documents: [("one.xhtml", #"<p><img src="plan.png" alt="Entrée sud"/></p>"#)],
+            files: [("plan.png", ExportPictureFixtures.png)]
+        )
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let saved = try Data(contentsOf: cache)
+        book.textCacheFingerprint = try TextCacheFingerprint(
+            source: XCTUnwrap(FileFingerprint(of: book.bookFileURL, hasher: .md5)),
+            cache: XCTUnwrap(FileFingerprint(of: cache, hasher: .md5))
+        )
+        XCTAssertNil(book.editedText)
+        let replacement = try Fixtures.makeEPUB(
+            documents: [("one.xhtml", #"<p>New route</p><p><img src="plan.png" alt="North entrance"/></p>"#)],
+            files: [("plan.png", ExportPictureFixtures.jpeg)]
+        )
+        defer { try? FileManager.default.removeItem(at: replacement) }
+        try Data(contentsOf: replacement).write(to: book.bookFileURL, options: .atomic)
+
+        let preview = BookExportService.pictureLosses(
+            in: [BookExportService.offer(for: book)],
+            convertingWith: TextExportConversion(EPUBExportWriter(), options: NoTextExportOptions()),
+            destination: try makeSandboxDirectory("ChangedBook"), access: .live, memoryGuard: nil,
+            cancellation: BookExportCancellation()
+        )
+        let outcome = try exportPictureBook(book, by: EPUBExportWriter())
+        XCTAssertEqual(outcome.failures, [])
+        XCTAssertEqual(outcome.pictureLosses, preview)
+        XCTAssertEqual(outcome.pictureLosses.map(\.count), [1])
+        let made = try XCTUnwrap(outcome.exported.first)
+        let page = String(decoding: try XCTUnwrap(member("OEBPS/chapter-1.xhtml", of: made)), as: UTF8.self)
+        XCTAssertTrue(page.contains("Entrée sud"), page)
+        XCTAssertFalse(page.contains("<img"), page)
+        XCTAssertNil(try member("OEBPS/images/picture-1.jpg", of: made))
+        XCTAssertEqual(try Data(contentsOf: cache), saved)
+    }
+
     /// A book whose own file is only in the cloud is exported from its text, with its pictures' words, and the report
     /// says why it has none.
     func testABookWhoseFileIsInTheCloudIsExportedWithoutPictures() throws {
