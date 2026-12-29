@@ -20,9 +20,8 @@ extension LibraryViewModel {
     /// plays and those that are open, which close (`readerCloser`), and the
     /// conversions of the books' audio. A book that stays, as the refusal
     /// then says, stops and closes nothing, so nothing is said of it.
-    /// Share this and both of its collection queries between a library
-    /// selection and a feed's dictionary of downloads, without copying
-    /// the downloads into an array to ask the question.
+    /// One copy, as in StableSort, serves a selection's list and a feed's
+    /// dictionary of downloads; so do the other checks here.
     /// - Parameter downloadsWith: When Remove from Library Only is also
     ///   offered, the button that actually removes the downloads.
     @inline(never)
@@ -153,8 +152,6 @@ extension LibraryViewModel {
     /// Runs `remove`, the listener's removal of `books`, once it can go ahead
     /// (`readyForRemoval(_:)`): at once when nothing has to be asked or
     /// stopped first, and never when the listener keeps the books.
-    /// Keep one implementation for individual rows and whole selections,
-    /// even though each command supplies a different check.
     /// - Parameter checking: Refuses a stale request before asking about edits
     ///   or stopping work, and again if anything could change during the wait.
     @inline(never)

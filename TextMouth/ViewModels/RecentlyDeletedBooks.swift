@@ -262,7 +262,7 @@ struct RemovalSharing: Equatable {
 
 extension LibraryViewModel {
     /// Only a complete selection of the owners can take their files.
-    /// Keep one implementation for the collections passed to deletionMessage.
+    /// One copy for every collection, as for `deletionMessage`.
     @inline(never)
     @_semantics("optimize.sil.specialize.generic.never")
     func removalSharing(_ books: some Collection<Book>) -> RemovalSharing {

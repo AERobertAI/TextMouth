@@ -148,8 +148,8 @@ extension PhoneLibraryEdit {
     /// download's too (B184). Leave an export or transcription alone even if
     /// the book is also open. A cloud placeholder moves intact to Recently
     /// Deleted. Ordinary folder moves still wait for the files. A mixed move
-    /// leaves feed downloads in place. Share this scan across the different
-    /// cloud lookups used for one row, a selection and a package check.
+    /// leaves feed downloads in place. One copy, as in StableSort, serves
+    /// each way to look the cloud's state up.
     @inline(never)
     @_semantics("optimize.sil.specialize.generic.never")
     static func fileRefusal(

@@ -1227,9 +1227,9 @@ final class LibraryViewModel: ObservableObject {
 
     // MARK: - Book Update Helpers
 
-    /// The first slot with this ID in the current array. Callers need the
-    /// index for an in-place change, even if the book has moved.
-    /// Keep both the search and the saves out of the per-edit closures.
+    /// Where the book `id` stands in the library now, the first of two that
+    /// share the ID. Kept, as `saveBookUpdate` is, out of the code of each
+    /// kind of edit.
     @inline(never)
     func libraryBookIndex(_ id: UUID) -> Int? {
         library.books.firstIndex { $0.id == id }
@@ -1242,8 +1242,7 @@ final class LibraryViewModel: ObservableObject {
         saveBookUpdate(at: index)
     }
 
-    /// Read the updated row after publishing the change and queuing the
-    /// library save, just as for every kind of book edit.
+    /// Saves the library, and then the record of the row at `index`.
     @inline(never)
     private func saveBookUpdate(at index: Int) {
         save()

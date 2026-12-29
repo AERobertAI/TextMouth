@@ -50,8 +50,8 @@ struct TranscriptCleanup: Sendable {
         var examples: [Example]
     }
 
-    /// What cleaning up a transcript changes. The examination and the
-    /// sheet can share one immutable pair of transcript values.
+    /// What cleaning up a transcript changes, which the examination and the
+    /// sheet share: nothing in it changes once it is made.
     final class Preview: Equatable, Sendable {
         /// The transcript as it was.
         let original: Transcript
@@ -63,7 +63,7 @@ struct TranscriptCleanup: Sendable {
         /// How many sentences changed.
         let changedSentences: Int
 
-        /// Keep both versions from the same pass through the rules.
+        /// Takes what one pass through the rules found.
         init(original: Transcript, cleaned: Transcript, changes: [RuleChanges], changedSentences: Int) {
             self.original = original
             self.cleaned = cleaned
@@ -71,7 +71,7 @@ struct TranscriptCleanup: Sendable {
             self.changedSentences = changedSentences
         }
 
-        /// Running the rules again can produce the same preview.
+        /// By what they hold, as another pass can find the same.
         static func == (lhs: Preview, rhs: Preview) -> Bool {
             lhs.original == rhs.original && lhs.cleaned == rhs.cleaned
                 && lhs.changes == rhs.changes && lhs.changedSentences == rhs.changedSentences
