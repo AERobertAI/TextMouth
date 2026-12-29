@@ -165,7 +165,7 @@ package enum PDFTextParser {
         defer { takeApartOutline(of: document) }
 
         // Try outline-based chapter extraction first
-        let outline = extractOutline(from: document)
+        let outline = Dictionary(grouping: extractOutline(from: document), by: \.pageIndex)
 
         // When the PDF has an outline, use that for headings and extract
         // page text without font-based heading detection (avoids false positives
@@ -193,7 +193,7 @@ package enum PDFTextParser {
             // Each page's text, attributes, and pictures are temporary;
             // draining them page by page keeps a long PDF's memory flat.
             let reading = autoreleasepool {
-                readPage(page, number: i + 1, detectsHeadings: !hasOutline, ocr: &ocr)
+                readPage(page, number: i + 1, outline: hasOutline ? outline[i] ?? [] : nil, ocr: &ocr)
             }
             diagnoses.append(reading.diagnosis)
             pageTexts.append(reading.markdown)
@@ -206,7 +206,8 @@ package enum PDFTextParser {
             try diagnostics.checkLastPageStop { number in
                 guard let page = document.page(at: number - 1) else { return false }
                 return autoreleasepool {
-                    readPage(page, number: number, detectsHeadings: !hasOutline, ocr: &ocr).diagnosis.recognition == .recognizedText
+                    readPage(page, number: number, outline: hasOutline ? outline[number - 1] ?? [] : nil, ocr: &ocr)
+                        .diagnosis.recognition == .recognizedText
                 }
             }
         }
@@ -221,7 +222,6 @@ package enum PDFTextParser {
         }
 
         joinDividedWords(in: &pageTexts, on: diagnostics.pagesWithEmbeddedTextOnly)
-        if hasOutline { insertHeadings(of: outline, into: &pageTexts) }
         // A page OCR read keeps the text its book has where that is clearly
         // more, and one OCR stopped on (B252) wherever it has any.
         let ownTexts = pageTexts
@@ -283,17 +283,25 @@ package enum PDFTextParser {
     /// with some has OCR read only the pictures that may hold more
     /// (`PDFRecognitionPlan`), and what OCR finds there is merged in
     /// reading order without repeating embedded text (`PDFPageTextMerger`).
+    /// A nil outline asks for type-based headings. An empty array means the
+    /// document has an outline but no entry for this particular page.
     private static func readPage(
-        _ page: PDFPage,
-        number: Int,
-        detectsHeadings: Bool,
-        ocr: inout OCRSession
+        _ page: PDFPage, number: Int, outline: [OutlineEntry]?, ocr: inout OCRSession
     ) -> PageReading {
-        var lines = embeddedLines(of: page, detectsHeadings: detectsHeadings)
-        guard !lines.isEmpty else {
-            return readScannedPage(page, number: number, ocr: &ocr)
-        }
+        var lines = embeddedLines(of: page, detectsHeadings: outline == nil)
+        let unmatched = placeHeadings(outline ?? [], on: page, in: &lines)
+        var reading = lines.isEmpty
+            ? readScannedPage(page, number: number, ocr: &ocr)
+            : readEmbeddedPage(page, number: number, lines: lines, detectsHeadings: outline == nil, ocr: &ocr)
+        reading.markdown = addingHeadings(unmatched, to: reading.markdown)
+        return reading
+    }
 
+    /// The text and pictures on a page that has at least one printed line.
+    private static func readEmbeddedPage(
+        _ page: PDFPage, number: Int, lines printed: [TextLine], detectsHeadings: Bool, ocr: inout OCRSession
+    ) -> PageReading {
+        var lines = printed
         // Pictures are found from the page's drawing operators. Only a page
         // that draws some needs to know where its lines are.
         let images = page.pageRef.map(PDFPageImageScanner.imageRects(on:)) ?? []
@@ -591,6 +599,8 @@ package enum PDFTextParser {
         /// Further printed lines covered by this heading. Keep the original
         /// line numbers for inserting picture text between paragraphs.
         var followingLines = 0
+        /// Outline entries after this title with no printed line of their own.
+        var followingHeadings = ""
     }
 
     /// A change of typeface can fall inside a word. PDFKit already reports the
@@ -820,7 +830,8 @@ package enum PDFTextParser {
             if line.isHeading {
                 // Headings always stand alone
                 let prefix = String(repeating: "#", count: max(1, min(line.headingLevel, 6)))
-                blocks.append(ParagraphBlock(markdown: "\n\(prefix) \(line.text)\n\n", firstLine: firstLine))
+                let heading = "\n\(prefix) \(line.text)\(line.followingHeadings)\n\n"
+                blocks.append(ParagraphBlock(markdown: heading, firstLine: firstLine))
                 i += 1 + line.followingLines
                 continue
             }
@@ -923,6 +934,11 @@ package enum PDFTextParser {
         package var title: String
         package var level: Int     // 0-based depth in the outline tree
         package var pageIndex: Int // zero-based page index
+
+        /// An entry with no corresponding printed title.
+        var heading: String {
+            String(repeating: "#", count: min(level + 1, 6)) + " " + title
+        }
     }
 
     /// Extract the table of contents from a PDF's outline/bookmarks.
@@ -1071,48 +1087,91 @@ package enum PDFTextParser {
         return digits
     }
 
-    /// Writes the headings of a PDF's `outline` into the Markdown of the pages
-    /// they lead to, `pageTexts`, each at the head of its page. A page without
-    /// text gets none.
-    private static func insertHeadings(of outline: [OutlineEntry], into pageTexts: inout [String]) {
-        let entries = Dictionary(grouping: outline, by: \.pageIndex)
-        for index in pageTexts.indices where !pageTexts[index].isEmpty {
-            var blocks: [String] = []
-            for entry in entries[index] ?? [] {
-                let level = min(entry.level + 1, 6) // outline depth 0 → h1
-                blocks.append("\n\(String(repeating: "#", count: level)) \(entry.title)")
-                // The page's text often has the heading's words as well,
-                // possibly in different case: they are read once.
-                pageTexts[index] = removeHeadingDuplicate(entry.title, from: pageTexts[index])
+    /// Match complete printed titles before the paragraph joiner can attach a
+    /// title to what follows it. Match a given outline entry only once. Later
+    /// lines with the same words may be part of the book, e.g. in a poem.
+    private static func placeHeadings(
+        _ entries: [OutlineEntry], on page: PDFPage, in lines: inout [TextLine]
+    ) -> [OutlineEntry] {
+        guard !entries.isEmpty, let text = page.string as NSString? else { return entries }
+        let ranges = nonBlankLineRanges(in: text)
+        guard ranges.count == lines.count else { return entries }
+
+        // The printed text has no Markdown emphasis. Keep punctuation and
+        // word boundaries in the key so that, for instance, C and C++ differ.
+        var pending = Dictionary(grouping: entries.indices.reversed()) { entries[$0].title.whitespaceCollapsed.lowercased() }
+        var placed: [Int: Int] = [:]
+        let keys = ranges.map { text.substring(with: $0).whitespaceCollapsed.lowercased() }
+        var start = 0
+        while start < lines.count && !pending.isEmpty {
+            // Try a whole line first, then a title wrapped onto two or three.
+            var key = ""
+            var end = start
+            for index in start..<min(lines.count, start + 3) {
+                if index > start { key += " " }
+                key += keys[index]
+                guard let match = pending[key]?.popLast() else { continue }
+                if pending[key]?.isEmpty == true { pending[key] = nil }
+                let entry = entries[match]
+                lines[start].text = entry.title
+                lines[start].isHeading = true
+                lines[start].headingLevel = min(6, entry.level + 1)
+                lines[start].followingLines = index - start
+                placed[match] = start
+                end = index
+                break
             }
-            let text = pageTexts[index].trimmingCharacters(in: .whitespacesAndNewlines)
-            pageTexts[index] = (blocks + (text.isEmpty ? [] : [text])).joined(separator: "\n\n")
+            start = end + 1
         }
+        // A bookmark without a printed title belongs after its predecessor.
+        // Only the ones before the first match belong at the page's head.
+        var leading: [OutlineEntry] = []
+        var preceding: Int?
+        for (index, entry) in entries.enumerated() {
+            if let match = placed[index] {
+                preceding = match
+            } else if let preceding {
+                lines[preceding].followingHeadings += "\n\n\n" + entry.heading
+            } else {
+                leading.append(entry)
+            }
+        }
+        return leading
     }
 
-    /// Remove a heading's duplicate text from page content.
-    /// The outline heading is authoritative; the page text may contain the same
-    /// words in different case (e.g. "PREFACE" vs outline "Preface").
-    package static func removeHeadingDuplicate(_ heading: String, from text: String) -> String {
-        let headingLower = heading.lowercased()
-        let lines = text.components(separatedBy: "\n")
-        var result: [String] = []
-
-        for line in lines {
-            let trimmedLower = line.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            // Remove lines that are just the heading text (case-insensitive)
-            // Also handle lines like "PART I" matching outline "Part I. The Special Theory..."
-            if trimmedLower == headingLower { continue }
-            // Check if the heading contains this short line (e.g. outline "I. Physical Meaning..."
-            // and page has standalone "I" or "PHYSICAL MEANING OF GEOMETRICAL PROPOSITIONS")
-            if !trimmedLower.isEmpty && trimmedLower.count <= headingLower.count
-                && headingLower.contains(trimmedLower) && trimmedLower.count < 60 {
-                continue
-            }
-            result.append(line)
+    /// A destination without a matching printed title still belongs in
+    /// navigation, at the top of its page. Keep the blank before its marker
+    /// that a page retained from a scan also has (B225).
+    private static func addingHeadings(_ entries: [OutlineEntry], to text: String) -> String {
+        guard !entries.isEmpty, !text.isEmpty else { return text }
+        var body = text
+        var blocks: [String] = []
+        for entry in entries {
+            blocks.append("\n" + entry.heading)
+            body = removeHeadingDuplicate(entry.title, from: body)
         }
+        body = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !body.isEmpty { blocks.append(body) }
+        return blocks.joined(separator: "\n\n")
+    }
 
-        return result.joined(separator: "\n")
+    /// On a scan the title can be a recognized line. A numbered part can also
+    /// stand alone before the subtitle that the outline adds after a colon.
+    /// A substring such as "I" or "In" is no evidence of a duplicate.
+    package static func removeHeadingDuplicate(_ heading: String, from text: String) -> String {
+        let key = heading.whitespaceCollapsed.lowercased()
+        let label = key.prefix(while: { $0 != ":" })
+        let words = label.split(separator: " ")
+        let numbered = label.count < key.count && words.count >= 2 && words.last.map {
+            Int($0) != nil || MarkdownPageMarker.romanNumeralValue($0.uppercased()) != nil
+        } == true
+        var lines = text.components(separatedBy: "\n")
+        if let index = lines.firstIndex(where: { $0.whitespaceCollapsed.lowercased() == key }) {
+            lines.remove(at: index)
+        } else if numbered, lines.first?.whitespaceCollapsed.lowercased() == String(label) {
+            lines.removeFirst()
+        }
+        return lines.joined(separator: "\n")
     }
 }
 

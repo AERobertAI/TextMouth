@@ -125,4 +125,52 @@ final class PDFReadingOrderTests: XCTestCase {
         let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
         XCTAssertEqual(text.split(separator: "\n").map(String.init), instructions)
     }
+
+    /// The earlier substring search mistook "I" and "In" for parts of the
+    /// outline. Set them in their own sizes so both stand alone on the page.
+    func testOutlineDoesNotSwallowShortBodyLines() throws {
+        let outline = PDFFixtures.outline([("Filing instructions", 0)])
+        let url = try PDFFixtures.makePDF(for: self, outline: outline) { context, _ in
+            PDFFixtures.drawText("I", size: 14, at: CGPoint(x: 60, y: 720), in: context)
+            PDFFixtures.drawText("In", size: 11, at: CGPoint(x: 60, y: 690), in: context)
+            PDFFixtures.drawText("The first tray is full.", size: 16, at: CGPoint(x: 60, y: 660), in: context)
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+        XCTAssertEqual(text.split(separator: "\n"), ["# Filing instructions", "I", "In", "The first tray is full."])
+    }
+
+    /// The page starts in one section and has two more, one title wrapping
+    /// onto a second line. The body is the same size as the headings.
+    func testPrintedOutlineTitlesStayWithTheirParagraphs() throws {
+        let outline = PDFFixtures.outline([("Making a copy", 0), ("Filing", 0)])
+        let url = try PDFFixtures.makePDF(for: self, outline: outline) { context, _ in
+            let lines = [
+                "The printer needs ink.", "MAKING A", "COPY", "The copies are bound.",
+                "Filing", "Keep these pages.", "Filing"
+            ]
+            for (index, line) in lines.enumerated() {
+                PDFFixtures.drawText(line, size: 12, at: CGPoint(x: 60, y: 710 - 18 * index), in: context)
+            }
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+        XCTAssertEqual(text.split(separator: "\n"), [
+            "The printer needs ink.", "# Making a copy", "The copies are bound.", "# Filing", "Keep these pages.", "Filing"
+        ])
+    }
+
+    /// An outline entry can name a destination that has no printed title.
+    /// It must not jump ahead of the section that it belongs to.
+    func testAnUnprintedBookmarkFollowsItsPrecedingTitle() throws {
+        let titles = ["Supplies", "First tray", "Filing"]
+        let outline = PDFFixtures.outline(titles.map { ($0, 0) })
+        let url = try PDFFixtures.makePDF(for: self, outline: outline) { context, _ in
+            let lines = ["Supplies", "Make a note of the contents.", "Filing", "Keep these pages."]
+            for (index, line) in lines.enumerated() {
+                PDFFixtures.drawText(line, size: 12, at: CGPoint(x: 60, y: 710 - 18 * index), in: context)
+            }
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil).markdown
+        let headings = text.split(separator: "\n").filter { $0.hasPrefix("#") }.map(String.init)
+        XCTAssertEqual(headings, titles.map { "# " + $0 })
+    }
 }

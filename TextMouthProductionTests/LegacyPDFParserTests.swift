@@ -65,10 +65,19 @@ final class LegacyPDFParserTests: XCTestCase {
         XCTAssertTrue(result.contains("Some body text"))
     }
 
-    func testHeadingDeduplicationRemovesShortSubstringMatch() {
+    /// The text names the numbered part. Its bookmark adds a subtitle.
+    func testHeadingDeduplicationRecognizesANumberedPart() {
         let result = PDFTextParser.removeHeadingDuplicate("Part I: Introduction", from: "Part I\n\nContent follows here.")
         XCTAssertFalse(result.contains("Part I"))
         XCTAssertTrue(result.contains("Content follows"))
+    }
+
+    /// A line recognized from a scan can repeat a title verbatim, and another
+    /// occurrence can belong to the text. Only the first is the title.
+    func testOutlineKeepsOtherLinesAndLaterRepetitions() {
+        XCTAssertEqual(PDFTextParser.removeHeadingDuplicate("C++", from: "C\nC++\nC++"), "C\nC++")
+        let lines = "I\nIn\nTwo\nOne"
+        XCTAssertEqual(PDFTextParser.removeHeadingDuplicate("Two in One", from: lines), lines)
     }
 
     func testHeadingDeduplicationPreservesLongContainingLine() {
@@ -151,9 +160,9 @@ final class LegacyPDFParserTests: XCTestCase {
         XCTAssertEqual(try PDFTextParser.extractMarkdown(from: fixture("test_formatted.pdf")), Self.formattedMarkdown)
     }
 
-    /// The outlined fixture reads exactly as it always has: headings from
-    /// its outline, with the page text read without heading detection.
-    func testOutlinedFixtureReadsAsItAlwaysHas() throws {
+    /// The outline sets each title's level at its place among the paragraphs.
+    /// The title is read once, even when its printed copy is in bold.
+    func testOutlinedFixtureHasOneHeadingAtEachPrintedTitle() throws {
         XCTAssertEqual(try PDFTextParser.extractMarkdown(from: fixture("test_with_outline.pdf")), Self.outlinedMarkdown)
     }
 
@@ -313,46 +322,35 @@ final class LegacyPDFParserTests: XCTestCase {
         Canning, drying, and root-cellaring each suit different produce. Tomatoes and fruits preserve well in jars. Herbs dry readily in bundled bunches hung in a warm, dry space with good airflow.
         """
 
-    /// The Markdown `test_with_outline.pdf` has always been read as.
+    /// The six outline titles, each at the place where the PDF prints it.
     private static let outlinedMarkdown = """
         # The Seasonal Almanac
 
 
+        *by Dorothy Whitfield*
+
         # Chapter 1: Spring
 
 
-        ## Early Planting
-
-        **The Seasonal Almanac**
-
-        *by Dorothy Whitfield*
-
-        **Chapter 1: Spring**
-
         Spring arrives not as a single event but as a sequence of small awakenings.
 
-        **Early Planting**
+        ## Early Planting
+
 
         Root vegetables tolerate cool soil better than fruiting crops.
-
 
         # Chapter 2: Summer
 
 
-        ## Heat Management
-
-        **Chapter 2: Summer**
-
         The long days of summer demand attention to watering schedules.
 
-        **Heat Management**
+        ## Heat Management
+
 
         Mulch serves double duty in summer: it retains moisture and suppresses weeds.
 
-
         # Chapter 3: Autumn
 
-        **Chapter 3: Autumn**
 
         The harvest season rewards patience and planning.
         """
