@@ -27,7 +27,7 @@ final class FeedItemUIRowsTests: XCTestCase {
         let row = FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 200, defaultAudioSpeed: 1)
         XCTAssertEqual(row.label, "Part One, Not Downloaded, 12 minutes in, 1 bookmark, \(FeedWording.itemDate(world.day(-2)))")
         XCTAssertEqual(row.kept?.shownParts, ["12 minutes in", "1 bookmark"])
-        XCTAssertEqual(row.kept?.shownParts.first, ReaderTimeWording.timeIntoRecording(720))
+        XCTAssertEqual(row.kept?.shownParts.first, HeadingNavigatorView.timeIn(720))
         let phone = PhoneFeedRows.itemRow(row)
         XCTAssertEqual(phone.label, row.label)
         XCTAssertTrue(phone.detail?.contains("12 minutes in, 1 bookmark") == true)
@@ -35,7 +35,6 @@ final class FeedItemUIRowsTests: XCTestCase {
         XCTAssertEqual(FeedKeptProgress(saved, isArticle: true, isPlayed: false).spokenParts, ["In Progress"])
         XCTAssertTrue(FeedKeptProgress(saved, isArticle: false, isPlayed: true).spokenParts.isEmpty)
     }
-
 
     // MARK: - A Kept Record's Place
 

@@ -242,7 +242,8 @@ enum PhoneReaderWording {
     /// Where an audiobook's place is in its recording, for Where Am I?'s
     /// value: "2 hours, 13 minutes in".
     static func timeIntoRecording(_ time: TimeInterval) -> String {
-        ReaderTimeWording.timeIntoRecording(time)
+        // Translators: Part of the iPhone reader's Where Am I? for an audiobook: how far into the recording the place is. %@ is the time in words, as in "2 hours, 13 minutes in".
+        InterfaceText.line("phoneReader.timeIntoRecording", "\(TimeFormatting.spoken(time)) in")
     }
 
     // MARK: Nothing That Way, One Sentence for Each Unit

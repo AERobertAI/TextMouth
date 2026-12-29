@@ -613022,7 +613022,7 @@
       }
     },
     "phoneReader.timeIntoRecording" : {
-      "comment" : "A feed episode's place or the iPhone reader's Where Am I? for an audiobook. %@ is the time in words, as in \"2 hours, 13 minutes in\".",
+      "comment" : "Part of the iPhone reader's Where Am I? for an audiobook: how far into the recording the place is. %@ is the time in words, as in \"2 hours, 13 minutes in\".",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
