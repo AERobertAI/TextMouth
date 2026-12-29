@@ -580,25 +580,47 @@ extension Equation {
             return checked > start
         }
 
-        /// An indented example can start after a blank line. Allow for
-        /// the list item's own indentation before counting four spaces.
+        /// An indented example can start after a blank line. Allow for a list
+        /// item's or footnote's own indentation before counting four spaces.
         mutating func endOfBlock() -> Int? {
             let indent = bytes[checked...].prefix(while: Ascii.isSpaceOrTab)
             let first = indent.endIndex
-            let columns = indent.contains(9) ? max(4, indent.count) : indent.count
+            var columns = 0
+            for byte in indent { columns += byte == 9 ? 4 - columns % 4 : 1 }
             if afterBreak, columns >= continuation + 4 {
                 return PictureMarkdown.endOfLine(from: checked, in: code)
             }
+            let wasAfterBreak = afterBreak
             afterBreak = first == bytes.count || bytes[first] == cr || bytes[first] == lf
             guard !afterBreak, columns < 4 else { return nil }
             if let width = MarkdownNesting.markerWidth(in: bytes, at: first) {
                 continuation = columns + width + 1
-            } else if columns < continuation { continuation = 0 }
+            } else if isFootnoteDefinition(at: first) {
+                continuation = 4
+            } else if wasAfterBreak ? columns < continuation : columns == 0 {
+                continuation = 0
+            }
             guard bytes[first] == Ascii.backtick || bytes[first] == UInt8(ascii: "~") else { return nil }
             // Two runs of three backticks on one line can enclose inline code.
             let line = code[first..<PictureMarkdown.endOfLine(from: first, in: code)]
             if bytes[first] == Ascii.backtick, line.drop(while: { $0 == Ascii.backtick }).contains(Ascii.backtick) { return nil }
             return PictureMarkdown.endOfFencedBlock(startingAtLine: checked, in: code)
+        }
+
+        /// A Markdown footnote definition (`[^label]:`) indents its own
+        /// continuation paragraphs by four columns, like a list item.
+        private func isFootnoteDefinition(at start: Int) -> Bool {
+            guard start + 4 < bytes.count,
+                  bytes[start] == UInt8(ascii: "["),
+                  bytes[start + 1] == UInt8(ascii: "^") else { return false }
+            var end = start + 2
+            while end < bytes.count, bytes[end] > 32,
+                  !(UInt8(ascii: "[")...UInt8(ascii: "]")).contains(bytes[end]) { end += 1 }
+            guard end > start + 2, end + 1 < bytes.count,
+                  bytes[end] == UInt8(ascii: "]"),
+                  bytes[end + 1] == UInt8(ascii: ":") else { return false }
+            let label = String(decoding: bytes[(start + 2)..<end], as: UTF8.self)
+            return !label.contains(where: \.isWhitespace)
         }
     }
 
