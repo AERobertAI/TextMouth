@@ -70,6 +70,8 @@ final class EquationSpeechTests: XCTestCase {
         try check("<mi>n</mi><mo>!</mo>", "n factorial")
         try check("<mi>x</mi><mo>′</mo>", "x prime")
         try check("<mn>90</mn><mo>°</mo>", "90 degrees")
+        try check("<msup><mn>90</mn><mo>∘</mo></msup>", "90 degrees")
+        try check("<mi>f</mi><mo>∘</mo><mi>g</mi>", "f ∘ g")
         try check("<mi>x</mi><mo>⊕</mo><mi>y</mi>", "x ⊕ y")
     }
 
@@ -128,6 +130,8 @@ final class EquationSpeechTests: XCTestCase {
         try check("<msub><mi>H</mi><mn>2</mn></msub><mi>O</mi>", "H sub 2 O")
         try check("<mmultiscripts><mi>C</mi><mprescripts/><mn>6</mn><mn>14</mn></mmultiscripts>", "14 6 C")
         try check("<msup><mi>Ca</mi><mrow><mn>2</mn><mo>+</mo></mrow></msup>", "Ca 2 plus")
+        try check("<msup><mi>Na</mi><mo>+</mo></msup>", "Na plus")
+        try check("<msup><mi>Cl</mi><mo>−</mo></msup>", "Cl minus")
         try check(
             "<msqrt><mi>x</mi></msqrt>",
             "square root of x",
@@ -207,6 +211,10 @@ final class EquationSpeechTests: XCTestCase {
             "<mo>[</mo><mtable><mtr><mtd><mn>1</mn></mtd><mtd><mn>0</mn></mtd></mtr><mtr><mtd>"
                 + "<mn>0</mn></mtd><mtd><mn>1</mn></mtd></mtr></mtable><mo>]</mo>",
             "2 by 2 matrix, row 1: 1, 0; row 2: 0, 1; end matrix"
+        )
+        try check(
+            "<mtable><mtr><mtd><mi>x</mi></mtd><mtd></mtd><mtd><mi>y</mi></mtd></mtr></mtable>",
+            "1 by 2 matrix, row 1: x, y; end matrix"
         )
         try check(
             "<mo>{</mo><mtable><mtr><mtd><mi>x</mi></mtd><mtd><mtext>if</mtext><mi>x</mi><mo>≥</mo>"

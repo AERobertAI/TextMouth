@@ -16,7 +16,7 @@ package enum EquationSpeech {
 
 private extension EquationReader.Frame {
     typealias W = EquationSpeechWording
-    struct Invalid: Error {}
+    static let invalid = CocoaError(.fileReadCorruptFile)
     var compound: Bool { name == "mrow" && children.count > 1 }
     var stacked: Bool { name == "mtable" || options["type"] == "noBar" }
     var firstToken: String { children.first?.firstToken ?? text }
@@ -42,15 +42,15 @@ private extension EquationReader.Frame {
         case "mtable": return try table(language, cases: false)
         default: break
         }
-        guard let base = children.first else { throw Invalid() }
+        guard let base = children.first else { throw Self.invalid }
         var a = try base.say(language)
         if name == "mmultiscripts" { return try multiscripts(a, language) }
         let lower = ["msub", "msubsup", "munder", "munderover"].contains(name)
         let both = name == "msubsup" || name == "munderover"
-        guard children.count == (both ? 3 : name == "msqrt" ? 1 : 2), let last = children.last else { throw Invalid() }
+        guard children.count == (both ? 3 : name == "msqrt" ? 1 : 2), let last = children.last else { throw Self.invalid }
         let b = name == "msqrt" ? "2" : try children[1].say(language, limit: base.text == "lim")
         let c = both ? try last.say(language) : b
-        guard !b.isEmpty, !c.isEmpty, !a.isEmpty || name.hasPrefix("msu") else { throw Invalid() }
+        guard !b.isEmpty, !c.isEmpty, !a.isEmpty || name.hasPrefix("msu") else { throw Self.invalid }
         let phrase: W
         switch name {
         case "mfrac":
@@ -80,7 +80,7 @@ private extension EquationReader.Frame {
             } else {
                 return indexed(a, lower: lower ? (children[1], b) : nil, upper: !lower || both ? (last, c) : nil, language)
             }
-        default: throw Invalid()
+        default: throw Self.invalid
         }
         return phrase.words(language)
     }
@@ -93,7 +93,8 @@ private extension EquationReader.Frame {
             if part.compound { a = W.endSub(a).words(language) }
         }
         guard let (part, c) = upper, !c.isEmpty else { return a }
-        if ["′", "'", "°", "∘"].contains(part.text) || part.children.last.map({ ["+", "−", "-"].contains($0.text) }) == true {
+        if part.text == "∘" { return a + " " + W.sign("°").words(language) }
+        if ["′", "'", "°", "+", "−", "-"].contains(part.children.last?.text ?? part.text) {
             return a + " " + c
         }
         let power: W = c == "2" ? .squared(a) : c == "3" ? .cubed(a) : .power(a, c)
@@ -103,7 +104,7 @@ private extension EquationReader.Frame {
     /// Read left pairs from the top and right pairs like ordinary indices.
     func multiscripts(_ base: String, _ language: String) throws -> String {
         let split = prescripts ?? children.count
-        guard split > 0, split % 2 == 1, (children.count - split).isMultiple(of: 2) else { throw Invalid() }
+        guard split > 0, split % 2 == 1, (children.count - split).isMultiple(of: 2) else { throw Self.invalid }
         var a = base, left = ""
         for i in stride(from: 1, to: children.count, by: 2) {
             let low = children[i], high = children[i + 1]
@@ -158,15 +159,16 @@ private extension EquationReader.Frame {
     /// The same leading relation as in Equation.table joins cells without a row announcement.
     func table(_ language: String, cases: Bool) throws -> String {
         let aligned = children.contains { $0.children.dropFirst().contains { Equation.beginsRelation($0.firstToken) } }
-        let rows = try children.enumerated().map { index, row in
-            guard row.name == "mtr" else { throw Invalid() }
-            let words = try row.children.map { try $0.say(language) }.joined(separator: aligned ? " " : ", ")
+        guard children.allSatisfy({ $0.name == "mtr" }) else { throw Self.invalid }
+        let cells = try children.map { row in try row.children.map { try $0.say(language) } }
+        let filled = Equation.filledColumns(cells)
+        let rows = cells.enumerated().map { index, row in
+            let words = row.indices.filter(filled.contains).map { row[$0] }.joined(separator: aligned ? " " : ", ")
             let number = String(index + 1)
             return cases ? W.branch(number, words).words(language) : aligned ? words : W.row(number, words).words(language)
         }
         let body = rows.joined(separator: "; ")
-        let width = children.map { $0.children.count }.max() ?? 0
-        return cases || aligned ? body : W.matrix(String(rows.count), String(width), body).words(language)
+        return cases || aligned ? body : W.matrix(String(rows.count), String(filled.count), body).words(language)
     }
 }
 
@@ -238,7 +240,7 @@ private enum EquationSpeechWording {
         // Translators: Spoken math. Mark after a variable
         case .sign("′"), .sign("'"): InterfaceText.line("equationSpeech.prime", "prime", language: language)
         // Translators: Spoken math. Unit of angle
-        case .sign("°"), .sign("∘"): InterfaceText.line("equationSpeech.degrees", "degrees", language: language)
+        case .sign("°"): InterfaceText.line("equationSpeech.degrees", "degrees", language: language)
         // Translators: Spoken math. Start of a group
         case .sign("("): InterfaceText.line("equationSpeech.open", "open parenthesis", language: language)
         // Translators: Spoken math. End of a group

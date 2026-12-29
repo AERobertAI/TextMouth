@@ -446,6 +446,11 @@ package struct Equation: Equatable, Sendable {
         cell.first.map { isSign($0) && !"+-−±∓*∗".contains($0) } == true
     }
 
+    /// A column that is blank from top to bottom only makes room.
+    static func filledColumns(_ rows: [[String]]) -> Set<Int> {
+        Set(rows.flatMap { row in row.indices.filter { !row[$0].isEmpty } })
+    }
+
     /// A cell, a row or a whole table, in row-major order. LaTeX also
     /// aligns equations in a table: there the cells of a line run on, as
     /// in s = 2t. The brackets are up to the row around it.
@@ -459,8 +464,7 @@ package struct Equation: Equatable, Sendable {
         var lines = parts.map(\.reading)
         if tag == "mtable" {
             let isAligned = parts.contains { $0.cells.dropFirst().contains(where: beginsRelation) }
-            // A column that is blank from top to bottom only makes room.
-            let filled = Set(parts.flatMap { row in row.cells.indices.filter { !row.cells[$0].isEmpty } })
+            let filled = filledColumns(parts.map(\.cells))
             lines = parts.map { row in
                 let cells = row.cells.indices.filter(filled.contains).map { row.cells[$0] }
                 return row.cells.isEmpty ? row.reading
