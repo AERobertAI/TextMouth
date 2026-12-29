@@ -214,14 +214,19 @@ extension BookPictureSource {
         var digests: [String: String?] = [:]
         var unresolved = Set<String>()
         for (chapter, text) in texts.enumerated() {
-            for (order, name) in PictureMarkdown.candidates(in: text.markdown) {
+            for (order, name, marked) in PictureMarkdown.candidates(in: text.markdown) {
                 if Task.isCancelled || ImportCancellation.current?.isCancelled == true { return result }
                 guard let path = reference(name, in: text.path, resolvingEdit: resolvingEdit) else {
                     if resolvingEdit != nil, Self.path(ofPictureAt: name, inDocument: "") != nil { unresolved.insert(name) }
                     continue
                 }
                 guard let digest = digest(atPath: path, known: &digests) else { continue }
-                if resolvingEdit != nil { result.editedReferences[order] = digest }
+                if resolvingEdit != nil {
+                    // The writer preserves a caption whose address the
+                    // listener changed. Never count it as a new result.
+                    if let marked, !digest.hasPrefix(marked) { continue }
+                    result.editedReferences[order] = digest
+                }
                 guard seen.insert(digest).inserted else { continue }
                 result.places.append(BookPicturePlace(digest: digest, chapter: chapter, order: order, path: path))
             }

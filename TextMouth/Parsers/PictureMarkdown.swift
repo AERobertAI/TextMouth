@@ -141,12 +141,13 @@ package enum PictureMarkdown {
     /// The references a run may visit, in their original order. A note or
     /// an earlier machine description in content.md is not author text.
     /// Keep the marker check here, beside the same check for Book Settings.
-    package static func candidates(in markdown: String) -> [(order: Int, destination: String)] {
+    package static func candidates(in markdown: String) -> [(order: Int, destination: String, markedDigest: String?)] {
         let images = images(in: markdown)
         guard !images.isEmpty else { return [] }
-        var result: [(order: Int, destination: String)] = []
-        for group in describableGroups(images, in: Array(markdown.utf8)) {
-            for index in group { result.append((index, images[index].destination)) }
+        var result: [(Int, String, String?)] = []
+        for (group, mark) in describableGroups(images, in: Array(markdown.utf8)) {
+            let digest = mark?.source == .machine ? mark?.digest : nil
+            for index in group { result.append((index, images[index].destination, digest)) }
         }
         return result
     }
@@ -154,14 +155,15 @@ package enum PictureMarkdown {
     /// A listener who replaces a note describes every picture it still
     /// covers. Stop at the first intervening words, page or other marker.
     /// Use these same groups to list the pictures and to split a note.
-    private static func describableGroups(_ images: [Image], in bytes: [UInt8]) -> [Range<Int>] {
-        var groups: [Range<Int>] = []
+    private static func describableGroups(_ images: [Image], in bytes: [UInt8]) -> [(Range<Int>, MarkdownPictureMarker?)] {
+        var groups: [(Range<Int>, MarkdownPictureMarker?)] = []
         var next = 0
         while next < images.count {
             let first = next, image = images[first]
             next += 1
             var end = image.range.upperBound
-            if let mark = marker(at: end, in: bytes) {
+            let mark = marker(at: end, in: bytes)
+            if let mark {
                 end += mark.markdown.utf8.count
                 while next < images.count, next - first < mark.undescribedCount {
                     let member = images[next]
@@ -176,7 +178,7 @@ package enum PictureMarkdown {
                 // Keep the author's words and even a damaged marker intact.
                 continue
             }
-            groups.append(first..<next)
+            groups.append((first..<next, mark))
         }
         return groups
     }
@@ -611,11 +613,11 @@ package enum PictureMarkdown {
         let images = images(in: markdown), bytes = Array(markdown.utf8)
         let descriptions = record.descriptionsByDigest
         var lines = [(words: String, marker: String)?](repeating: nil, count: images.count)
-        for group in describableGroups(images, in: bytes) {
+        for (group, mark) in describableGroups(images, in: bytes) {
             for number in group {
                 guard let digest = references[number], let description = descriptions[digest],
                       let line = line(of: description) else { continue }
-                if let mark = marker(at: images[number].range.upperBound, in: bytes), mark.source == .machine {
+                if let mark, mark.source == .machine {
                     // Leave a changed source alone. When the caption is
                     // already there, preserve the listener's exact bytes.
                     guard digest.hasPrefix(mark.digest), mark.markdown != line.marker else { continue }

@@ -516,6 +516,25 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(try PictureMarkdown.weavingIntoEdit(result, references: list.editedReferences, record: record), result)
     }
 
+    /// Changing only a captioned picture's address keeps the old words.
+    /// Never promise or save a caption the writer cannot put there.
+    func testChangingOnlyTheAddressOfACaptionKeepsTheEdit() throws {
+        let source = RecordingSource()
+        let old = Data("map".utf8), new = Data("chart".utf8)
+        source.files = ["map": old, "chart": new]
+        let caption = PictureFixtures.machine(BookPicture.digest(of: old), "Two platforms.")
+        let original = PictureMarkdown.weaving("![](<map>)") { _ in caption }
+        let edited = original.replacingOccurrences(of: "<map>", with: "<chart>")
+        let changed = source.pictures(in: [(edited, "")], resolvingEdit: { $0 })
+        XCTAssertTrue(changed.places.isEmpty)
+        XCTAssertTrue(changed.editedReferences.isEmpty)
+        let both = source.pictures(in: [(edited + " then ![](<chart>)", "")], resolvingEdit: { $0 })
+        XCTAssertEqual(both.places.map(\.order), [1])
+        XCTAssertEqual(both.editedReferences, [1: BookPicture.digest(of: new)])
+        let same = source.pictures(in: [(original, "")], resolvingEdit: { $0 })
+        XCTAssertEqual(same.editedReferences, [0: caption.digest])
+    }
+
     /// The check on a machine caption ignores spacing and Unicode
     /// composition. Adding another caption must keep even those edits.
     func testAnotherCaptionLeavesAnEditedSpellingAlone() throws {
