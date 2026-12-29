@@ -77,7 +77,7 @@ Wait until the export ends, then choose Delete Feed… again."; a download that 
 Open downloads close first, and the question says so (see [An episode's or article's commands](#an-episodes-or-articles-commands)).
 
 ### An episode's or article's commands
-<!-- id: feeds-episode-commands; keys: Open, Download, Mark Played, Show Description, Show in Finder, Delete Article, Edit Audio, Edit Text; src: TextMouth/Views/Feeds/FeedCommands.swift, TextMouth/Models/FeedBookUse.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Services/Feeds/FeedLifecycle.swift -->
+<!-- id: feeds-episode-commands; keys: Open, Download, Mark Played, Show Description, Show in Finder, Delete Article, Edit Audio, Edit Text; src: TextMouth/Views/Feeds/FeedCommands.swift, TextMouth/Views/Feeds/FeedCommandRunner.swift, TextMouth/Models/FeedBookUse.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Services/Feeds/FeedLifecycle.swift, TextMouth/Services/Feeds/FeedCenter+Sync.swift -->
 
 For an episode or article:
 - Open, which downloads it first;
@@ -91,12 +91,14 @@ For an episode or article:
 - for a downloaded one, Show in Finder and Delete Download;
 - and Delete Episode… (Delete Article…), which asks first, deletes everything kept for it, its download included, and keeps it out of the list for good.
   When TextMouth keeps anything of yours for the item, such as its place, the question adds "The place, bookmarks, and transcript kept for it are deleted too."
+  With sync on, the question also says "Sync is on, so what you remove here is also deleted on your other devices."
   And once the question has closed VoiceOver says, as in "Deleted “Ep.
   368”."
 
 Delete Download, the library's Remove of episodes and articles, Delete Episode…, and Delete Feed… refuse a download that is being transcribed or exported, so no transcript or export under way is lost, and say why and what to do, as in "“Ep.
 368” is being transcribed, and deleting its download now would lose the transcript.
-Wait until the transcription ends, or cancel it, then try again."; TextMouth's own rules, and a Delete Feed… made on another device, wait for such a download instead.
+Wait until the transcription ends, or cancel it, then try again."
+TextMouth's own rules and deletions from another device wait for such a download.
 They wait too while it is open in a reader, while its text is open in an editor with Edit Text, while its audio is being converted, and while its transcript is being attached, cleaned up or deleted.
 Your own deletions don't wait for these.
 Your deletions close a download that is open in a reader, and stop the conversion of its audio; Delete Download and Remove keep your place.
@@ -113,10 +115,14 @@ Download or Open chosen right after Cancel Download downloads the episode, and o
 A download, or a check of a feed, that is cancelled just as it begins ends as cancelled, even while this Mac is offline.
 
 ### Deleted episodes stay deleted
-<!-- id: feeds-deleted-episodes; keys: 90 days, deleted record, empty feed read, newest-episodes rule, check result; src: TextMouth/Services/Feeds/FeedReconciler.swift, TextMouth/Services/Feeds/FeedNewestRule.swift, TextMouth/Services/Feeds/FeedCenter.swift -->
+<!-- id: feeds-deleted-episodes; keys: 90 days, deleted record, empty feed read, newest-episodes rule, check result, sync; src: TextMouth/Services/Feeds/FeedReconciler.swift, TextMouth/Services/Feeds/FeedNewestRule.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Services/Feeds/FeedLifecycle.swift -->
 
 An episode you deleted stays deleted when its feed lists less than it did.
+With [sync](syncing-your-library.md#what-sync-carries) on, Delete Episode… and Delete Article… remove the item on your other devices too.
+If you have it open on another device, it stays there until you close it and sync again.
+A book you [moved to the library](#move-to-library) stays there.
 TextMouth keeps the record of a deleted episode that the feed no longer lists for 90 days after you deleted it.
+Sync remembers the deletion even after those 90 days.
 And when a read lists none of the feed's items, as a publisher's server sometimes sends, it keeps every deleted episode's record whatever its age, so none comes back as a new, unplayed episode that the newest-episodes rule downloads.
 New episodes a check found are not lost when TextMouth quits, or the library can't be saved, before the check's result is written: the next check reads the feed whole again and adds them.
 
@@ -151,7 +157,7 @@ A move cut short never loses the book: the next launch finds it in its feed or i
 ### Delete Download keeps your place
 <!-- id: feeds-delete-download; keys: Delete Downloads, Remove from Library, Confirm before removing a book, Command-Delete, kept place, package, Trash; src: TextMouth/Services/Feeds/FeedItemPackage.swift, TextMouth/Services/Feeds/FeedLifecycle.swift, TextMouth/Views/Feeds/FeedCommands.swift, TextMouth/Models/RemovalWording.swift, TextMouth/Models/FeedBookUse.swift -->
 
-Deleting a download keeps your place.
+Delete Download removes the file on this device alone and keeps your place and bookmarks.
 Delete Download removes the download's file, and an article's text, to the Trash or for good as Removal Behavior in Storage settings says, an article's file and its text going to the Trash together, as one item.
 It deletes for good anything else made from the file, and keeps in the feed's own folder in the data directory the episode's or article's place, playback times, bookmarks, its own settings, any details you edited by hand, its transcript, and any copies Edit Text kept of an edited text.
 A download you never opened, holding none of these, goes entirely, to the Trash or for good as that setting says.

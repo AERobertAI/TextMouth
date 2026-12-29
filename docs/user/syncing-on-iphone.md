@@ -82,6 +82,8 @@ Changes made with no network stay on the iPhone until iCloud Drive has uploaded 
 While sync is on, a book's actions offer Keep on All Devices, or Stop Keeping on All Devices for a book kept already.
 For your own books, Book Settings has a switch, "Kept on all devices", with the hint "Every device that syncs keeps this book's files, and downloads them when it can."
 A feed's episode or article has [Book Settings](feeds-on-iphone.md#book-settings-for-a-feeds-episode-or-article) without that switch.
+Your place and bookmarks reach the [episode's row](feeds-on-iphone.md#feeds-in-the-library) without starting a download.
+The iPhone still follows its own [download settings](feeds-on-iphone.md#downloads).
 A kept book's row is read with ", Kept on all devices" after its other words.
 VoiceOver hears "Keeping Moby-Dick on all devices." or "No longer keeping Moby-Dick on all devices."; a choice that is already so changes and says nothing.
 

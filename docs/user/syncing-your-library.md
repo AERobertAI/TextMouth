@@ -13,7 +13,7 @@ Nothing is asked of you after the set-up: sync runs by itself, and Sync Now runs
 Nothing exists until you choose a folder: with sync off, TextMouth makes no file, runs no task, and says nothing about sync.
 
 ## What sync carries
-<!-- id: sync-what-carries; keys: places, bookmarks, skipped headings, folders, reading list, removals, added books; src: TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncInterfaces.swift -->
+<!-- id: sync-what-carries; keys: places, bookmarks, skipped headings, folders, reading list, removals, added books, episodes; src: TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Models/Sync/SyncFeedValues.swift -->
 
 Both ways, each device keeping the latest change of each thing:
 - the books you add, and the books you remove;
@@ -39,6 +39,9 @@ A device with TextMouth 0.6.10 or older ignores that voice, speed, and pitch, an
 Once updated, it gets them within about a day of use.
 
 Each device keeps its own downloads and reads the feed itself.
+Your place, bookmarks and [Mark Played or Mark Unplayed](feed-commands.md#an-episodes-or-articles-commands) follow the episode or article to your other devices.
+You can [hear your place in the row](feeds.md#a-feeds-folder-and-its-episodes) before downloading it there.
+If you subscribed to the same feed separately on two devices, you can change its settings on either.
 An episode or article on its Reading List follows the nearest book above it that stays on the list, or goes to the top if none stays.
 A feed you subscribe to on one device appears on the other with its folder and checks at once.
 Delete Feed… on one device deletes the feed on the other, including a copy that device subscribed to separately, and its downloads there go where that device's own removal setting sends them.
@@ -363,9 +366,10 @@ A book you open downloads on any network, and offline nothing starts.
 Kept books download quietly, their rows saying "Downloading 40%"; the reading list's books are announced once, as "Downloading 12 reading list books".
 
 ## Reading while another device changes your place
-<!-- id: sync-reader-place; keys: Moved to the place saved, open book, playing, paused; src: TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift, TextMouth/Models/Book+ReadingState.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift -->
+<!-- id: sync-reader-place; keys: Moved to the place saved, open book, playing, paused, episodes; src: TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift, TextMouth/Models/Book+ReadingState.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift -->
 
 When another device saved a later place in a book that is open and at rest here, the reader moves there, and VoiceOver hears "Moved to the place saved on iPhone."
+The same goes for an open episode or article.
 The two devices can hold different versions of the book's text, so the reader goes to the words at that place, not to its number.
 When those words aren't in the text shown here, it stays where it is and says nothing, and the next opening of the book looks for them.
 A book that is playing, or paused in the middle of its speech, is never moved.
@@ -413,7 +417,7 @@ It leaves your books and the TextMouth Sync folder where they are.
 To use the folder again, choose Join Sync Folder….
 
 ## Older versions
-<!-- id: sync-older-versions; keys: version 0.6.0, later TextMouth, placeholder; src: TextMouthProductionTests/SyncOlderVersionsTests.swift, TextMouth/Parsers/BookFormat.swift -->
+<!-- id: sync-older-versions; keys: version 0.6.0, later TextMouth, placeholder, episodes; src: TextMouthProductionTests/SyncOlderVersionsTests.swift, TextMouthProductionTests/SyncFeedTests.swift, TextMouth/Parsers/BookFormat.swift -->
 
 A TextMouth before version 0.6.0 reads the library as before and ignores the sync files, but it can't open a book that is only in the cloud.
 Update every device before you set up sync.
@@ -426,10 +430,13 @@ A [saved email or mailbox](formats-list.md#text-files) needs 0.6.14.
 An older TextMouth hides such a book and syncs without it.
 After you go back to an older version, sync can drop the book from the Reading List.
 
+For an episode's or article's place, bookmarks, played mark and deletion to travel, use TextMouth 0.6.20 or later on both devices.
+TextMouth 0.6.19 still syncs subscriptions and ignores those changes to individual episodes.
+
 ## What isn't synced yet
 <!-- id: sync-not-yet; keys: settings, feeds, statistics, sorts, views, Dropbox, text edits, books imported on both; src: TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift; status: incomplete; issues: FR43 -->
 
-- Settings, the feeds' global settings, an episode's place and played marks, statistics, sorts, views, folders' sort and listening options, and the manual order stay on each device.
+- Settings, the feeds' global settings, statistics, sorts, views, folders' sort and listening options, and the manual order stay on each device.
   A folder's sort order follows it when a rename or move arrives from another device.
   If sync combines two folders, each device keeps its own listening choices for that folder.
 - Only iCloud Drive is used; Dropbox and Google Drive aren't.
