@@ -548,7 +548,8 @@ enum AudioEditPackage {
     /// edits.json can be edited by hand. Returns how many it deleted.
     @discardableResult
     static func removeTakes(_ takes: Set<String>, inPackage package: URL) -> Int {
-        guard !takes.isEmpty, !holdsLink(in: package), let present = try? allTakes(inPackage: package) else { return 0 }
+        guard !takes.isEmpty, let owner = FileIdentity(itemAt: package), !holdsLink(in: package),
+              let present = try? allTakes(inPackage: package) else { return 0 }
         let retiring = present.filter { takes.contains($0) && isTake($0) }
         guard !retiring.isEmpty, let references = try? AudioEditSetAside.References(in: package) else { return 0 }
         let removed = retiring.filter { take in
@@ -557,10 +558,11 @@ enum AudioEditPackage {
             // A kept history may have arrived without its sound. Even
             // when a save or a new edit drops redo, keep the only copy.
             if references.keptNeeds(take), (try? keepTakes([take], inPackage: package)) == nil { return false }
-            return (try? hasLocalFile(at: file)) == true && OriginalFileStamp(of: file).map(before.stillHoldsArchive) == true
+            return FileIdentity(itemAt: package) == owner && (try? hasLocalFile(at: file)) == true
+                && OriginalFileStamp(of: file).map(before.stillHoldsArchive) == true
                 && unlink(file.path) == 0
         }
-        StoreFetch.noteDeleted(removed, in: package)
+        if FileIdentity(itemAt: package) == owner { StoreFetch.noteDeleted(removed, in: package) }
         return removed.count
     }
 }

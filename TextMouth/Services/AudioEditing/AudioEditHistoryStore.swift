@@ -84,6 +84,13 @@ enum AudioEditHistoryStore {
             close(descriptor)
             throw error
         }
+        // An open descriptor follows a package that Finder moves. The
+        // path we will write through must still lead to what we locked.
+        var status = stat()
+        guard fstat(descriptor, &status) == 0, FileIdentity(status) == FileIdentity(itemAt: package) else {
+            close(descriptor)
+            throw AudioEditError.missingAudio(bookFile)
+        }
         return descriptor
     }
 
@@ -231,6 +238,7 @@ enum AudioEditHistoryStore {
         loadOrigin: (URL) throws -> BookOrigin? = BookOrigin.load(fromPackage:)
     ) throws {
         guard !AudioEditPackage.holdsLink(in: package) else { throw AudioEditError.fileOutsidePackage }
+        guard let owner = FileIdentity(itemAt: package) else { throw AudioEditError.missingAudio(bookFile) }
         if case .recordingOrigin(var origin) = source,
            case .take(let take) = originRecord(of: history, bookFile: bookFile) {
             origin.originalTake = take
@@ -241,7 +249,11 @@ enum AudioEditHistoryStore {
         try SavedFile.write(encoder.encode(history), to: AudioEditPackage.historyURL(in: package))
         // The origin record is read again rather than taken from `source`, so
         // a take left in it by a write cut short before is struck too.
-        if var origin = try? loadOrigin(package), origin.originalTake != nil {
+        let recorded = try? loadOrigin(package)
+        // Reading the origin can outlive a replacement of the book.
+        // Never strike the new recording's only record of its original.
+        guard FileIdentity(itemAt: package) == owner else { throw AudioEditError.missingAudio(bookFile) }
+        if var origin = recorded, origin.originalTake != nil {
             origin.originalTake = nil
             try origin.save(toPackage: package)
         }
@@ -453,6 +465,7 @@ enum AudioEditHistoryStore {
         } else if !knowsTakes {
             return result
         }
+        guard FileIdentity(itemAt: package) == owner else { throw AudioEditError.missingAudio(bookFile) }
         if startedOver {
             // The podcast chapters set aside for the old history's original
             // fit no audio the new history will start from, so undoing every

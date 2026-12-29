@@ -800,6 +800,28 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: package.path))
     }
 
+    /// A replacement after the history write must retain its own origin
+    /// record and its own sound, even when the old path is reused.
+    func testReplacingThePackageDuringCleanupLeavesItsRecordingAlone() throws {
+        let package = try makePackage(), other = try makePackage(recording: true)
+        let retired = package.deletingLastPathComponent().appendingPathComponent("Retired.tmb")
+        let file = "Ferry.m4b", take = AudioEditPackage.takesFolder + "/voice.caf"
+        let sound = other.appendingPathComponent(take), bytes = Data("new recording".utf8)
+        try FileManager.default.createDirectory(at: sound.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try bytes.write(to: sound)
+        var list = AudioEditList(audioFile: file)
+        list.record(.insert(at: 0, with: .init(file: take, range: .init(start: 0, end: 1))), at: Self.start)
+        try AudioEditHistoryStore.write(.init(files: [list]), source: .editsFile, toPackage: package, bookFile: file)
+
+        XCTAssertThrowsError(try AudioEditHistoryStore.update(package: package, bookFile: file, loadOrigin: { place in
+            try FileManager.default.moveItem(at: package, to: retired)
+            try FileManager.default.moveItem(at: other, to: place)
+            return try BookOrigin.load(fromPackage: place)
+        }) { $0.removeList(for: file) })
+        XCTAssertNotNil(try BookOrigin.load(fromPackage: package)?.originalTake)
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(take)), bytes)
+    }
+
     // MARK: - A Recording's Take
 
     /// A recording never edited has its take, as its origin record holds
