@@ -179,7 +179,7 @@ extension LibraryViewModel {
                 stayed.append((title: row.title, reason: error.localizedDescription))
                 DiagnosticLog.event(
                     .storage,
-                    "FEED_MOVE_TO_LIBRARY_FAILED: \"\(row.title)\": \(error.localizedDescription); it stays in its feed"
+                    "FEED_MOVE_TO_LIBRARY_FAILED: \"\(row.feedLogTag)\": \(type(of: error)); it stays in its feed"
                 )
             }
         }
@@ -199,7 +199,7 @@ extension LibraryViewModel {
         for row in moved {
             DiagnosticLog.event(
                 .storage,
-                "FEED_ITEM_MOVED_TO_LIBRARY: \"\(row.title)\" became a book of the library's own "
+                "FEED_ITEM_MOVED_TO_LIBRARY: \"\(row.feedLogTag)\" became a book of the library's own "
                     + (path.isEmpty ? "at the library's top level" : "in the folder chosen")
             )
         }

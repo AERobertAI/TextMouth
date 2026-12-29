@@ -207,7 +207,7 @@ final class FeedLifecycleTests: XCTestCase {
         world.stats.markBookFinished(bookID: book.id, title: book.title)
         // Other tests delete an "Episode One" too, so the lines are counted
         // before and after.
-        let deleted = "FEED_DOWNLOAD_DELETED: Episode One"
+        let deleted = "FEED_DOWNLOAD_DELETED: \(book.feedLogTag)"
         let deletedBefore = debugLogLines(containing: deleted).count
 
         world.advance(by: 86_400 - 60)

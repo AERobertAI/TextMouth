@@ -65,7 +65,7 @@ final class LibraryFeedMoveValidationTests: FeedItemIndexTestCase {
     func testTheMoveLeavesRowsNamingNoManagedPackageWhereTheyAre() async throws {
         let fixture = try makeDownloads()
         let model = makeModel(with: fixture.rows)
-        let refusals = [fixture.unnamed, fixture.climbing].map { "FEED_DOWNLOAD_MOVE_REFUSED: \"\($0.title)\"" }
+        let refusals = [fixture.unnamed, fixture.climbing].map { "FEED_DOWNLOAD_MOVE_REFUSED: \"\($0.feedLogTag)\"" }
         let linesBefore = refusals.map { debugLogLines(containing: $0).count }
 
         let moved = await model.moveDownloadsIntoTheirFeeds(records: fixture.records)

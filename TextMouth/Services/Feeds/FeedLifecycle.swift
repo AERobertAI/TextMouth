@@ -68,7 +68,7 @@ extension FeedCenter {
     func bookDidFinish(_ bookID: UUID) {
         guard let (feed, item) = store.item(linkedTo: bookID) else { return }
         store.updateItem(item.id, of: feed.id) { $0.playedDate = environment.now() }
-        DiagnosticLog.event(.feeds, "FEED_ITEM_PLAYED: \(item.title) (\(feed.title))")
+        DiagnosticLog.event(.feeds, "FEED_ITEM_PLAYED: \(feed.episodeTag(item.id))")
         requestSweep()
     }
 
@@ -217,7 +217,7 @@ extension FeedCenter {
         guard book.isFeedItem else { throw FeedItemPackageError.notAFeedPackage }
         if fromSync, library.feedBooksInUse.contains(book.id) { throw CancellationError() }
         if let inUse = library.readyFeedBooksForDeletion([book], fromSync: fromSync) {
-            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DELETE_REFUSED: \(book.id.logTag): it \(inUse.use.logName), by \(command)")
+            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DELETE_REFUSED: \(book.feedLogTag): it \(inUse.use.logName), by \(command)")
             throw inUse
         }
         let root = TextMouthPaths.root
@@ -340,7 +340,7 @@ extension FeedCenter {
         } catch {
             DiagnosticLog.event(
                 .feeds,
-                "FEED_KEPT_PACKAGES_PUT_OFF: \(feedID.logTag): \(error.localizedDescription); "
+                "FEED_KEPT_PACKAGES_PUT_OFF: \(feedID.logTag): \(type(of: error)); "
                     + "the packages kept for removed downloads stay"
             )
             return 0
@@ -348,7 +348,7 @@ extension FeedCenter {
         for failure in outcome.failures {
             DiagnosticLog.event(
                 .feeds,
-                "FEED_KEPT_PACKAGE_DELETE_FAILED: \(failure.row.title): \(failure.error.localizedDescription); its place stays kept"
+                "FEED_KEPT_PACKAGE_DELETE_FAILED: \(failure.row.feedLogTag): \(type(of: failure.error)); its place stays kept"
             )
         }
         return outcome.removed.count
@@ -467,14 +467,14 @@ extension FeedCenter {
                 guard let bookID = item.state.libraryBookID, library.feedBook(withID: bookID) == nil else { continue }
                 noteDownloadGone(item.id, of: record.feed.id, at: now, byListener: false)
                 report.forgottenItemIDs.append(item.id)
-                DiagnosticLog.event(.feeds, "FEED_LIBRARY_BOOK_GONE: \(item.title): the book it was moved into the library as left it")
+                DiagnosticLog.event(.feeds, "FEED_LIBRARY_BOOK_GONE: \(record.feed.episodeTag(item.id)): the book it was moved into the library as left it")
             }
             let days = record.feed.deleteDownloadsDaysAfterPlayed(under: settings)
             for item in record.items where item.state.bookID != nil {
                 guard let book = downloadedRow(of: item, in: record.feed.id) else {
                     noteDownloadGone(item.id, of: record.feed.id, at: now, byListener: false)
                     report.forgottenItemIDs.append(item.id)
-                    DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_FORGOTTEN: \(item.title): the library no longer lists its book")
+                    DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_FORGOTTEN: \(record.feed.episodeTag(item.id)): the library no longer lists its book")
                     continue
                 }
                 // A download made before FR11 waits until it moves into its
@@ -601,7 +601,7 @@ extension FeedCenter {
                 listenersFilesHeld: listenersFilesHeld
             )
         } catch {
-            DiagnosticLog.event(.feeds, "\(putOffEvent): \(error.localizedDescription)")
+            DiagnosticLog.event(.feeds, "\(putOffEvent): \(type(of: error))")
             outcome.wasPutOff = true
             return outcome
         }
@@ -631,10 +631,10 @@ extension FeedCenter {
             guard let entry = removable.first(where: { $0.book.id == removed.row.id }) else { continue }
             noteDownloadGone(entry.itemID, of: entry.feedID, at: now, byListener: false, removing: removed.row.id)
             outcome.removed.append(removed)
-            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DELETED: \(removed.row.title): \(entry.reason), \(Self.removalNote(removed)) by \(rule)")
+            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DELETED: \(removed.row.feedLogTag): \(entry.reason), \(Self.removalNote(removed)) by \(rule)")
         }
         for failure in removal.failures {
-            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DELETE_FAILED: \(failure.row.title): \(failure.error.localizedDescription)")
+            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DELETE_FAILED: \(failure.row.feedLogTag): \(type(of: failure.error))")
         }
         return outcome
     }
