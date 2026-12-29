@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthParsers
 
 /// Applies the original policy (`AudioOriginalPolicy`) to the audiobooks in
 /// the library (FR04): each original whose time is up is deleted from its
@@ -171,10 +172,13 @@ enum AudioOriginalSweep {
         // Read those copies once, only when an original is due.
         lazy var references = try? AudioEditSetAside.References(in: package.url)
         lazy var waiting = AudioEditSetAside.isArriving(package.url)
+        // A shared original may still be the base of another track.
+        lazy var uses = Dictionary(history.files.compactMap { $0.original.map { ($0.file.lowercased(), 1) } }, uniquingKeysWith: +)
         for list in history.files {
             guard let original = list.original,
                   policy.isDue(lastEdited: original.lastEditedAt, now: now),
                   list.canForgetOriginal,
+                  uses[original.file.lowercased()] == 1,
                   references?.keptNeeds(original.file) == false else { continue }
             // A history still in transit can't yet name its original here.
             if waiting {
@@ -191,7 +195,7 @@ enum AudioOriginalSweep {
             // again.
             guard let found = AudioEditPackage.checksum(of: list.audioFile, in: package.url), list.continues(from: found) else { continue }
             do {
-                try removeOriginal(original, from: package.url)
+                try removeOriginal(original, from: package)
                 var swept = list
                 swept.forgetOriginal(at: now)
                 history.setList(swept)
@@ -224,15 +228,17 @@ enum AudioOriginalSweep {
     /// Deletes `original`'s file from the package at `package`, when it is
     /// there. A path that would reach outside the package is refused, however
     /// the history was edited.
-    private static func removeOriginal(_ original: AudioOriginal, from package: URL) throws {
-        guard AudioEditPackage.isOriginal(original.file), let url = AudioEditPackage.url(of: original.file, in: package),
-              AudioEditPackage.path(of: url, in: package) == original.file, !FileImportService.isSymbolicLink(url) else {
+    private static func removeOriginal(_ original: AudioOriginal, from package: Package) throws {
+        guard AudioEditPackage.isOriginal(original.file),
+              !PackageFileNames.isSource(PackageFileNames.topLevelName(original.file), of: package.bookFile),
+              let url = AudioEditPackage.url(of: original.file, in: package.url),
+              AudioEditPackage.path(of: url, in: package.url) == original.file, !FileImportService.isSymbolicLink(url) else {
             throw AudioEditError.fileOutsidePackage
         }
         // Never remove a directory tree. An already missing file still
         // needs to be struck from the history and the sync pointer.
         if unlink(url.path) != 0, errno != ENOENT { throw POSIXError(errno: errno) }
-        StoreFetch.noteDeleted([original.file], in: package)
+        StoreFetch.noteDeleted([original.file], in: package.url)
     }
 
     /// Logs that an original in `package` could not be deleted, or its

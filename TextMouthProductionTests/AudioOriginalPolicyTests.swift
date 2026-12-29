@@ -250,6 +250,31 @@ final class AudioOriginalPolicyTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent("Ridge Walk.m4a")), Data("audio".utf8))
     }
 
+    /// A book imported before the name was reserved can itself be
+    /// original-take.caf. Even a valid-looking record can't delete it.
+    func testTheBooksFileCanHaveTheReservedNameOfATake() throws {
+        let package = try makeRecordingPackage(policy: nil), source = BookOrigin.originalTakeFileName
+        let result = sweep([package], bookFile: source, global: .delete, now: Self.saved)
+        XCTAssertEqual(result.failed, 1)
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(source)), Data("take".utf8))
+        XCTAssertNotNil(try BookOrigin.load(fromPackage: package)?.originalTake)
+    }
+
+    /// A second track in today's history can still use the same
+    /// original, even though the first one is rendered and due.
+    func testTheOriginalOfAnotherTrackIsNotSwept() throws {
+        let package = try makeEditedPackage(policy: nil, rendered: true)
+        let list = try editList(in: package), original = try XCTUnwrap(list.original)
+        try AudioEditHistoryStore.update(package: package, bookFile: list.audioFile) { history in
+            var track = AudioEditList(audioFile: "audio/b.m4b", original: original)
+            track.record(.trimEnd(at: 2), at: Self.saved)
+            history.setList(track)
+        }
+        let result = sweep([package], bookFile: list.audioFile, global: .delete, now: Self.saved)
+        XCTAssertEqual(result.removed, 0)
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(original.file)), Data("survey audio".utf8))
+    }
+
     /// An imported audiobook's original, a copy of its file from before its
     /// first edit, is deleted when its day comes, once the book's audio
     /// holds its edits: the history then keeps the edits for reference, and
