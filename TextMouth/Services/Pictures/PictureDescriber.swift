@@ -76,6 +76,9 @@ struct PictureDescriber: Sendable {
         var record: PictureDescriptionRecord
         /// How many pictures were described in this run.
         var describedCount: Int
+        /// Pictures the file lost or ImageIO could not decode. Neither
+        /// tiny ornaments nor a refused caption upgrade count as failures.
+        var unreadableCount: Int
         /// Digest of the next picture to try, if a batch stopped short.
         var nextPicture: String?
         /// How many pictures were left for another run: past the limit, not
@@ -142,6 +145,7 @@ struct PictureDescriber: Sendable {
         let waiting = candidates[(start ?? candidates.startIndex)...]
         let batch = waiting.prefix(max(0, picturesPerRun))
         var described = 0
+        var unreadable = 0
         var reached = 0
         var unread = 0
         var firstUnread: String?
@@ -152,8 +156,10 @@ struct PictureDescriber: Sendable {
             do {
                 let index = positions[place.digest]
                 let old = index.map { record.pictures[$0] }
-                if let picture = load(place), picture.digest == place.digest,
-                   let description = try await description(of: picture, improving: old) {
+                guard let picture = load(place), picture.digest == place.digest else {
+                    throw PageImageError.cannotDecode
+                }
+                if let description = try await description(of: picture, improving: old) {
                     if let index {
                         record.pictures[index] = description
                     } else {
@@ -169,6 +175,8 @@ struct PictureDescriber: Sendable {
                 // Recognition can fail while the phone backgrounds.
                 // Keep completed pictures and retry the interrupted one.
                 break
+            } catch is PageImageError {
+                unreadable += 1
             } catch where PDFTextRecognitionError.isStop(error) {
                 stops.pageFailed()
                 // Unlike decoration, a failed recognition needs another try.
@@ -178,7 +186,7 @@ struct PictureDescriber: Sendable {
             reached += 1
         }
         return Outcome(
-            record: record, describedCount: described,
+            record: record, describedCount: described, unreadableCount: unreadable,
             nextPicture: firstUnread ?? waiting.dropFirst(reached).first?.digest,
             leftCount: waiting.count - reached + unread,
             wasCancelled: !stops.isSettled && reached < batch.count, recognitionStop: stops.stop
@@ -193,7 +201,11 @@ struct PictureDescriber: Sendable {
     ///   cannot run on this device at all, `.stopped` when it stopped
     ///   working in this run of the app.
     func description(of picture: BookPicture) async throws -> PictureDescription? {
-        try await description(of: picture, improving: nil)
+        do {
+            return try await description(of: picture, improving: nil)
+        } catch is PageImageError {
+            return nil
+        }
     }
 
     /// A refused or interrupted upgrade leaves the entire old entry
@@ -226,14 +238,19 @@ struct PictureDescriber: Sendable {
     /// every picture from a book is decoded within (`PageImageDecoding`)
     /// and flattened onto white; read again on black when nothing was found
     /// in a picture with transparency, where white would hide light print.
-    /// Nil for bytes that are no picture, for a picture too small to
-    /// describe, and for one recognition failed on.
+    /// Nil for a picture too small to describe, or a recognition failure.
+    /// An unreadable image throws `PageImageError` for the run to count.
     /// - Throws: `PDFTextRecognitionError.unavailable` or `.stopped`, which
     ///   say nothing of this picture.
     private func read(_ bytes: Data, previous: PictureEvidence?) async throws -> (PictureEvidence, CGImage?)? {
-        guard let source = try? PageImageSource(data: bytes), let index = source.pageIndexes.first,
-              let decoded = try? source.decodedPage(at: index),
-              min(decoded.image.width, decoded.image.height) >= Self.smallestDescribedSide else { return nil }
+        // Release ImageIO's temporary buffers before asking for evidence.
+        // A large file shares the phone's reduced decode on both devices.
+        let decoded = try autoreleasepool {
+            let source = try PageImageSource(data: bytes)
+            guard let index = source.pageIndexes.first else { throw PageImageError.cannotDecode }
+            return try source.decodedPage(at: index, within: .phone, forDescription: true)
+        }
+        guard min(decoded.image.width, decoded.image.height) >= Self.smallestDescribedSide else { return nil }
         // The digest names these exact bytes. Save another recognition
         // pass and keep the original transcription. The record does not
         // tell us which backing revealed it, so keep both shades visible.

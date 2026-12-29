@@ -207997,158 +207997,314 @@
         }
       }
     },
-    "describePictures.unsupported" : {
-      "comment" : "Said by Describe Pictures for another format. Leave the format names EPUB and FictionBook as written.",
+    "describePictures.unreadable" : {
+      "comment" : "Spoken after Describe Pictures. %@ is the number of missing, damaged or unsupported pictures the device could not read.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "يصف TextMouth الصور في ملفات EPUB وFictionBook."
+            "value" : "الصور التي تعذّر وصفها: %@."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth EPUB ও FictionBook ফাইলের ছবির বর্ণনা দেয়।"
+            "value" : "যেসব ছবির বর্ণনা দেওয়া যায়নি: %@।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth beschreibt Bilder in EPUB- und FictionBook-Dateien."
+            "value" : "Bilder, die nicht beschrieben werden konnten: %@."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TextMouth describes pictures in EPUB and FictionBook files."
+            "value" : "Pictures that couldn’t be described: %@."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth describe las imágenes de los archivos EPUB y FictionBook."
+            "value" : "Imágenes que no se pudieron describir: %@."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth تصاویر فایل‌های EPUB و FictionBook را توصیف می‌کند."
+            "value" : "تصاویری که امکان توصیفشان نبود: %@."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth décrit les images des fichiers EPUB et FictionBook."
+            "value" : "Images qui n’ont pas pu être décrites : %@."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth מתאר תמונות בקובצי EPUB ו-FictionBook."
+            "value" : "תמונות שלא ניתן היה לתאר: %@."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth EPUB और FictionBook फ़ाइलों में चित्रों का वर्णन करता है।"
+            "value" : "जिन चित्रों का वर्णन नहीं हो सका: %@।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth mendeskripsikan gambar dalam file EPUB dan FictionBook."
+            "value" : "Gambar yang tidak dapat dideskripsikan: %@."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth descrive le immagini nei file EPUB e FictionBook."
+            "value" : "Immagini che non è stato possibile descrivere: %@."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth は EPUB および FictionBook ファイルの画像を説明します。"
+            "value" : "説明できなかった画像：%@。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth는 EPUB 및 FictionBook 파일의 이미지를 설명합니다."
+            "value" : "설명할 수 없었던 이미지: %@."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth beschrijft afbeeldingen in EPUB- en FictionBook-bestanden."
+            "value" : "Afbeeldingen die niet konden worden beschreven: %@."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth opisuje obrazy w plikach EPUB i FictionBook."
+            "value" : "Obrazy, których nie udało się opisać: %@."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "O TextMouth descreve as imagens dos arquivos EPUB e FictionBook."
+            "value" : "Imagens que não puderam ser descritas: %@."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth описывает изображения в файлах EPUB и FictionBook."
+            "value" : "Изображения, которые не удалось описать: %@."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth beskriver bilder i EPUB- och FictionBook-filer."
+            "value" : "Bilder som inte kunde beskrivas: %@."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth บรรยายรูปภาพในไฟล์ EPUB และ FictionBook"
+            "value" : "รูปภาพที่บรรยายไม่ได้: %@"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth, EPUB ve FictionBook dosyalarındaki resimleri betimliyor."
+            "value" : "Betimlenemeyen resimler: %@."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth описує зображення у файлах EPUB і FictionBook."
+            "value" : "Не вдалося описати зображень: %@."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth، EPUB اور FictionBook فائلوں میں موجود تصاویر کی وضاحت کرتا ہے۔"
+            "value" : "جن تصاویر کی وضاحت نہیں ہو سکی: %@۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth mô tả hình ảnh trong tệp EPUB và FictionBook."
+            "value" : "Số hình ảnh không thể mô tả: %@."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth 可以描述 EPUB 和 FictionBook 文件中的图片。"
+            "value" : "无法描述的图片：%@。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth 可以描述 EPUB 和 FictionBook 檔案中的圖片。"
+            "value" : "無法描述的圖片：%@。"
+          }
+        }
+      }
+    },
+    "describePictures.unsupported" : {
+      "comment" : "Spoken when this kind of book has no source of pictures that Describe Pictures can use.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لا يستطيع TextMouth وصف الصور في هذا النوع من الكتب."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth এই ধরনের বইয়ের ছবির বর্ণনা দিতে পারে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kann Bilder in dieser Art von Buch nicht beschreiben."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth can’t describe pictures in this kind of book."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth no puede describir las imágenes de este tipo de libro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth نمی‌تواند تصاویر این نوع کتاب را توصیف کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ne peut pas décrire les images de ce type de livre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "אין באפשרות TextMouth לתאר תמונות בספר מסוג זה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth इस तरह की पुस्तक में चित्रों का वर्णन नहीं कर सकता।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth tidak dapat mendeskripsikan gambar dalam jenis buku ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth non può descrivere le immagini in questo tipo di libro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth はこの種類のブックの画像を説明できません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth에서는 이 유형의 책에 있는 이미지를 설명할 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kan de afbeeldingen in dit soort boeken niet beschrijven."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth nie może opisać obrazów w książce tego typu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth não pode descrever as imagens deste tipo de livro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не может описывать изображения в книгах этого типа."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kan inte beskriva bilder i den här typen av bok."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ไม่สามารถบรรยายรูปภาพในหนังสือประเภทนี้ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth bu tür kitaplardaki resimleri betimleyemez."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не може описувати зображення у книгах цього типу."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth اس قسم کی کتاب میں تصاویر کی وضاحت نہیں کر سکتا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth không thể mô tả hình ảnh trong loại sách này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 无法描述这类图书中的图片。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 無法描述這類書籍中的圖片。"
           }
         }
       }

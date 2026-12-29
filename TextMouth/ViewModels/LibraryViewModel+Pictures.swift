@@ -209,6 +209,7 @@ extension LibraryViewModel {
             return PictureWording.failed(error.localizedDescription)
         }
         jobs.finishedReading(book.id)
+        let unreadable = list.missing + outcome.unreadableCount
         let record = outcome.record
         let changed = outcome.describedCount > 0 || record.pictures != (existing?.pictures ?? [])
         // Never rewrite the record or the text for a cancellation before
@@ -243,7 +244,8 @@ extension LibraryViewModel {
         jobs.nextPicture[book.id] = outcome.nextPicture
         guard needsText else {
             return PictureWording.finished(
-                described: 0, left: outcome.leftCount, stop: outcome.recognitionStop, cancelled: outcome.wasCancelled
+                described: 0, left: outcome.leftCount, stop: outcome.recognitionStop,
+                cancelled: outcome.wasCancelled, unreadable: unreadable
             )
         }
 
@@ -261,7 +263,7 @@ extension LibraryViewModel {
         // user would take a long book for described.
         return PictureWording.finished(
             described: saved.describedCount, left: outcome.leftCount, stop: outcome.recognitionStop,
-            cancelled: outcome.wasCancelled, keptPrevious: saved.keptPrevious
+            cancelled: outcome.wasCancelled, keptPrevious: saved.keptPrevious, unreadable: unreadable
         )
     }
 

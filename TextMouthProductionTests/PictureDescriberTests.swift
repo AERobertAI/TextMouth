@@ -512,6 +512,7 @@ final class PictureDescriberTests: XCTestCase {
 
         XCTAssertEqual(run.readBeforeEachLoad, [0, 1, 1], "each picture is loaded after the one before it was read")
         XCTAssertEqual(outcome.describedCount, 2)
+        XCTAssertEqual(outcome.unreadableCount, 1)
         XCTAssertEqual(outcome.leftCount, 0, "a picture that could not be loaded was reached")
         XCTAssertEqual(outcome.record.pictures.map(\.digest), [pictures[0].digest, pictures[2].digest])
     }
@@ -1381,7 +1382,35 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertTrue(LibraryViewModel.canDescribePictures(of: book))
         XCTAssertFalse(LibraryViewModel.canDescribePictures(of: markdown))
         XCTAssertFalse(LibraryViewModel.canDescribePictures(of: loose))
-        XCTAssertEqual(PictureWording.unsupportedFormat, "TextMouth describes pictures in EPUB and FictionBook files.")
+        XCTAssertEqual(PictureWording.unsupportedFormat, "TextMouth can’t describe pictures in this kind of book.")
+    }
+
+    /// Missing files and formats ImageIO cannot read have their own
+    /// spoken count. Neither another batch nor an internet fetch will help.
+    @MainActor
+    func testTheCommandCountsMissingAndUnsupportedPicturesWithoutSavingFiles() async throws {
+        let url = try writePictureEPUB(chapters: [
+            """
+            <h1>Plan</h1><p>Entrance.</p>
+            <p><img src="../images/missing.png"/></p><p><img src="../images/drawing.svg"/></p>
+            <p><img src="../images/rule.png"/></p><p><img src="https://example.org/outside"/></p>
+            """,
+        ], pictures: [
+            "drawing.svg": Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"/>"#.utf8),
+            "rule.png": try DrawnPictures.plainPNG(width: 120, height: 3),
+        ])
+        var book = try makeBook(holding: url)
+        XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let reader = ScriptedEvidenceReader.finding(PictureFixtures.chart)
+        let files = try FileManager.default.contentsOfDirectory(atPath: book.tmbDirectory.path).sorted()
+        let before = try cachedMarkdown(of: book)
+        let report = await library.describePictures(of: book, describer: PictureFixtures.describer(reader: reader))
+        XCTAssertEqual(report, "Pictures described: 0. Pictures that couldn’t be described: 2.")
+        XCTAssertEqual(reader.askedCount, 0)
+        XCTAssertEqual(try cachedMarkdown(of: book), before)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: book.tmbDirectory.path).sorted(), files)
     }
 
     /// Sync supplies the chart's first description while its caption

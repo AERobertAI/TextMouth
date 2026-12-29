@@ -239,6 +239,13 @@ enum PictureWording {
         InterfaceText.line("describePictures.left", "Pictures left for another run: \(String(count)).")
     }
 
+    /// A missing file or unsupported image cannot be fixed by another
+    /// batch. Keep its count separate from the pictures left for later.
+    static func unreadable(count: Int) -> String {
+        // Translators: Spoken after Describe Pictures. %@ is the number of missing, damaged or unsupported pictures the device could not read.
+        InterfaceText.line("describePictures.unreadable", "Pictures that couldn’t be described: \(String(count)).")
+    }
+
     /// First sentence of the result after Cancel or leaving the iPhone app.
     static var stopped: String {
         // Translators: Spoken before the counts of pictures described and left when Describe Pictures was interrupted.
@@ -257,11 +264,12 @@ enum PictureWording {
     /// nothing to describe.
     static func finished(
         described: Int, left: Int, stop: TextRecognitionStop? = nil,
-        cancelled: Bool = false, keptPrevious: Bool = false
+        cancelled: Bool = false, keptPrevious: Bool = false, unreadable: Int = 0
     ) -> String {
-        guard described > 0 || left > 0 else { return cancelled ? stopped : nothingToDescribe }
+        guard described > 0 || left > 0 || unreadable > 0 else { return cancelled ? stopped : nothingToDescribe }
         var said = cancelled ? [stopped] : []
         said.append(self.described(count: described))
+        if unreadable > 0 { said.append(self.unreadable(count: unreadable)) }
         if left > 0 { said.append(leftForAnotherRun(count: left)) }
         if keptPrevious { said.append(previousCopy) }
         if let advice = stop?.advice { said.append(advice) }
@@ -276,8 +284,8 @@ enum PictureWording {
 
     /// Said for a book whose format's pictures TextMouth cannot find yet.
     static var unsupportedFormat: String {
-        // Translators: Said by Describe Pictures for another format. Leave the format names EPUB and FictionBook as written.
-        InterfaceText.line("describePictures.unsupported", "TextMouth describes pictures in EPUB and FictionBook files.")
+        // Translators: Spoken when this kind of book has no source of pictures that Describe Pictures can use.
+        InterfaceText.line("describePictures.unsupported", "TextMouth can’t describe pictures in this kind of book.")
     }
 
     /// Said for a book whose text the user changed in Edit Text, which
