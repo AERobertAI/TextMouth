@@ -265,6 +265,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   See Web address and Reading in [Book Settings](book-information.md#web-address-and-reading).
 - An address a book was already added from is fetched again, and the import asks what it asks of a duplicate file: Replace Existing, Keep Both, or neither.
   A web page you replace the book with is read as that book is.
+- [Paste or drop an address in the Library](library-window.md#pasting-a-web-address-in-the-library) to fill in the address.
 - A site that blocks apps answers with a refusal that says so, and one that gets too many requests says when to try again.
   A site on the internet that sends TextMouth to an address on your own network is not followed.
 - A ZIP or other archive of several books imports each book for itself.
@@ -280,18 +281,6 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - A file that a site sends as plain XML is known by the ending of its name or address, as .ttml, .ssml, .fb2, or .fodt.
   Without one, TextMouth recognizes TTML, SSML, DTBook, FictionBook, Word 2003 XML, and PEF by the first element.
 - Adding from the share sheet (FR73) is not in this version yet.
-
-### Pasting a web address in the Library
-<!-- id: paste-web-address; keys: Paste Web Address, Command-V, Add to Library, drop, FR69; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Models/WebSourceWording.swift -->
-
-On the iPhone, choose Paste Web Address in the Actions rotor on Add to Library, or touch and hold Add to Library and choose Paste Web Address.
-If the clipboard has no address TextMouth can use, VoiceOver says "No web address was pasted."
-On the Mac, choose Paste in the Edit menu.
-
-On either device, you can also drag a web address onto the Library or press Command-V while you are in the list, outside a text field.
-Add from URL opens with the address filled in.
-You can change the address or cancel.
-TextMouth waits for Add before it fetches anything.
 
 ## ZIP archives
 <!-- id: zip-archives; keys: archive, Create Folder, batch, braille helper, cancel; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Collections.swift, TextMouth/Parsers/BookFormat.swift -->

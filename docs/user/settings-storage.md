@@ -39,13 +39,16 @@ Library Maintenance includes Retry Saving and Rebuild Directory, followed by the
   See [Saving space on the iPhone](syncing-on-iphone.md#saving-space-on-the-iphone) for what happens on your other devices.
 
 ## Storage Directory
-<!-- id: storage-directory; keys: data directory, library location, dataDirectoryPath, Status, newer version of TextMouth, library.json, feed index, Retry Saving, Rebuild Directory; src: TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift, TextMouth/Services/PersistenceFailureCenter.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
+<!-- id: storage-directory; keys: data directory, library location, dataDirectoryPath, Status, newer version of TextMouth, library.json, feed index; src: TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift -->
 
 The Storage tab's Storage Directory group shows where the library is (see [Where TextMouth keeps your library](where-your-library-lives.md)) and its Status.
 Under the Status, when any are kept, it shows how many books this TextMouth cannot read because a newer one wrote them, as in "1 book in this library needs a newer version of TextMouth.
 It is kept as it is, but not shown." or "3 books in this library need a newer version of TextMouth.
 They are kept as they are, but not shown."
 The count joins the books of library.json to those of the feeds' indexes, and the group says nothing when there are none.
+
+### Retry Saving and Rebuild Directory
+<!-- id: storage-retry-rebuild; keys: Retry Saving, Rebuild Directory, Library Maintenance, unsaved changes; src: TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift, TextMouth/Services/PersistenceFailureCenter.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
 
 When a save fails, Storage Directory on the Mac and Library Maintenance on the iPhone say which changes are unsaved and why.
 Choose Retry Saving to try all the outstanding saves again, even after dismissing the notice in the Library.

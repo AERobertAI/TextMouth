@@ -297,6 +297,18 @@ The toolbar's buttons for adding and for settings:
   It has no key until you give it one.
   Where the window shows neither, VoiceOver says "Open a folder first to see its settings".
 
+### Pasting a web address in the Library
+<!-- id: paste-web-address; keys: Paste Web Address, Command-V, Add to Library, drop, FR69; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Models/WebSourceWording.swift -->
+
+On the iPhone, choose Paste Web Address in the Actions rotor on Add to Library, or touch and hold Add to Library and choose Paste Web Address.
+If the clipboard has no address TextMouth can use, VoiceOver says "No web address was pasted."
+On the Mac, choose Paste in the Edit menu.
+
+On either device, you can also drag a web address onto the Library or press Command-V while you are in the list, outside a text field.
+[Add from URL](adding-books.md#add-from-url) opens with the address filled in.
+You can change the address or cancel.
+TextMouth waits for Add before it fetches anything.
+
 ## The Folder Settings sheet
 <!-- id: folder-settings-sheet; keys: folder options, listening options, Open the next book in, When a book ends, Skip finished books; src: TextMouth/Views/Library/FolderSettingsSheet.swift, TextMouth/Models/FolderSettingsWording.swift, TextMouth/Models/ListeningOptions.swift, TextMouth/Models/NextBookWindow.swift -->
 
@@ -329,7 +341,7 @@ On the Mac, the Folder Settings sheet shows a plain folder's facts and how liste
 
 If a file cannot be saved (a full disk or a missing volume, for example), a banner in the Library window says what is unsaved, with Retry and Dismiss buttons.
 A Retry pressed while TextMouth moves its data directory, edits a folder, or rebuilds the directory stays enabled, says when the save will come, and saves once that ends.
-After Dismiss, you can still choose [Retry Saving](settings-storage.md#storage-directory) in Settings under Storage, in Library Maintenance on the iPhone.
+After Dismiss, you can still choose [Retry Saving](settings-storage.md#retry-saving-and-rebuild-directory) in Settings under Storage, in Library Maintenance on the iPhone.
 On the Mac, quitting while something is unsaved asks first.
 
 ## Deleting a book or a folder
