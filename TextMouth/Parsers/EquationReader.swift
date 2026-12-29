@@ -240,7 +240,12 @@ final class EquationReader {
             case "eqArr": return .table("mtable", parts.map { .table("mtr", [.table("mtd", [$0])]) })
             case "m", "mtable": return .table("mtable", parts)
             case "semantics", "maction": return parts.first
-            case "oMath", "math", "r", "num", "den", "e", "sub", "sup", "lim", "deg", "func", "fName",
+            case "func":
+                // MathML uses the invisible function application operator
+                // for the boundary Word marks with m:fName and m:e.
+                guard hasOperands(2) else { return .row(parts) }
+                return .row([parts[0], .token("\u{2061}"), parts[1]])
+            case "oMath", "math", "r", "num", "den", "e", "sub", "sup", "lim", "deg", "fName",
                  "box", "borderBox", "mrow", "mstyle", "mpadded", "menclose", "merror":
                 break
             default:

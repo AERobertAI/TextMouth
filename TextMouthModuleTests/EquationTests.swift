@@ -287,6 +287,18 @@ final class EquationTests: XCTestCase {
         XCTAssertEqual(try read("<mi>x</mi><mphantom><mn>7</mn></mphantom>").reading, "x")
     }
 
+    /// A function and its argument are two words even when Word gives
+    /// neither of them a space or a pair of parentheses.
+    func testFunctionNameStaysSeparateFromItsArgument() throws {
+        let word = try read("""
+            <m:func><m:funcPr/><m:fName><m:r><m:t>sin</m:t></m:r></m:fName>
+            <m:e><m:r><m:t>x</m:t></m:r></m:e></m:func>
+            """, office: true)
+        let math = try read("<mi>sin</mi><mo>&#x2061;</mo><mi>x</mi>")
+        XCTAssertEqual(word.reading, "sin x")
+        XCTAssertEqual(word.mathML, math.mathML)
+    }
+
     /// The opening of equation.docx in Microsoft's Open XML SDK samples.
     /// The two applications of cosine have different run boundaries. A
     /// binary sign can be the last character of a run, or inside one.
