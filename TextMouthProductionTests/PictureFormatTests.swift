@@ -248,6 +248,9 @@ final class PictureFormatTests: XCTestCase {
         let book = try makePictureBook(holding: url, format: .html, suffix: "html")
         try await checkPictures(in: book, image: image)
         XCTAssertEqual(InlinePictures().bytes(atPath: "data:image/png,%89PNG%0D"), Data([137, 80, 78, 71, 13]))
+        XCTAssertEqual(InlinePictures().bytes(atPath: "data:image/png;base64,A%09%0D%0A%20Q=="), Data([1]))
+        XCTAssertNil(InlinePictures().bytes(atPath: "data:image/png;base64,A%00Q=="))
+        XCTAssertNil(InlinePictures().bytes(atPath: "data:image/png;base64,A%1FQ=="))
         for address in ["file:///plan.png", "plan.png", "https://example.org/plan.png"] {
             XCTAssertNil(InlinePictures.path(ofPictureAt: address, inDocument: ""))
             XCTAssertNil(InlinePictures().bytes(atPath: address + ",outside"))

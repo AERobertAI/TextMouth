@@ -155,7 +155,9 @@ package struct InlinePictures: BookPictureSource {
         let body = path[path.index(after: comma)...].prefix { $0 != "#" }
         let data = EmailPart.unescape(Data(body.utf8), marker: 37)
         guard path[..<comma].lowercased().hasSuffix(";base64") else { return data }
-        let compact = data.contains { $0 <= 32 } ? data.filter { $0 > 32 } : data
+        // Remove only HTML whitespace. Keep other control bytes so
+        // the strict decoder rejects the damaged picture.
+        let compact = data.contains(where: Ascii.isTagSpace) ? data.filter { !Ascii.isTagSpace($0) } : data
         return Data(base64Encoded: compact)
     }
 }
