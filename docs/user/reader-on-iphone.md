@@ -108,7 +108,7 @@ For an audiobook it holds the transcript, once there is one, from the sentence b
 - Edit Audio… follows Export this book, for the audiobooks whose Library row offers it.
   It closes the reader and opens the editor, and when the editor closes you are in the Library with VoiceOver's focus on the book's row; a book that was playing stays paused.
   See [Editing audio](editing-audio.md).
-- [The transcript commands](transcribing.md#on-the-iphone) follow for an audiobook, [Describe Pictures…](describing-pictures.md) for an EPUB or FictionBook, and [Reload from Web](book-information.md#web-address-and-reading) for a book added from a web address.
+- [The transcript commands](transcribing.md#on-the-iphone) follow for an audiobook, [Describe Pictures…](describing-pictures.md) for books whose pictures TextMouth can use, and [Reload from Web](book-information.md#web-address-and-reading) for a book added from a web address.
 - Edit Text… is for a text book that is no feed's article and has no password, and for a transcribed audiobook.
   Edit Manifest… is for an audiobook of tracks.
   Each opens the editor over the reader (see The editor, below), and when it closes, VoiceOver's focus returns to Book Actions.

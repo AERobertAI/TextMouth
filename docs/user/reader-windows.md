@@ -371,7 +371,7 @@ The Book menu holds:
 - then Transcribe Audio…, available for an audiobook and named Retranscribe Audio… once it has a transcript,
 - Attach Transcript…, available for the audiobooks Transcribe Audio… is available for (see [Transcribing an audiobook](transcribing.md)),
 - Clean Up Transcript (Experimental)… and Delete Transcript…, for a transcribed one,
-- [Describe Pictures…](describing-pictures.md), for an EPUB,
+- [Describe Pictures…](describing-pictures.md), for books whose pictures TextMouth can use,
 - Edit Audio…, for an audiobook other than a feed's episode (see [Editing audio](editing-audio.md)),
 - Move to Library…, for an episode or article downloaded in its feed (see [Feed, episode, and article commands](feed-commands.md)),
 - [Reload from Web](book-information.md#web-address-and-reading), for a book added from a web address,
