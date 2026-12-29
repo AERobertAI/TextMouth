@@ -384,6 +384,27 @@ final class EquationSpeechTests: XCTestCase {
         XCTAssertEqual(cache.misses, 0)
     }
 
+    /// Include the normal symbol scan and both directions of the map. Vary
+    /// every payload so a cache of identical equations cannot decide the test.
+    func testFiveHundredDistinctEquations() throws {
+        let x = Equation.token("x", "mi")
+        let values = (1...500).map { number in
+            let term = Equation.token(String(number), "mn")
+            return number.isMultiple(of: 2) ? x.over(term, hasBar: true) : Equation.row([x, .token("+"), term])
+        }
+        let chapter = try MarkdownDocParser.parseChapter(markdown: values.map(\.markdown).joined(separator: " "))
+        let given = inputs(chapter)
+        XCTAssertEqual(given.equations.count, 500)
+        // One-time loading of the interface pack is outside chapter preparation.
+        _ = EquationSpeech.words(Data(fraction.mathML.utf8), language: "en")
+        let (spoken, elapsed) = ThreadCPUClock.measure { given.prepare() }
+        XCTAssertTrue(spoken.text.hasPrefix("x plus 1 x over 2 "))
+        XCTAssertTrue(spoken.text.hasSuffix(" x plus 499 x over 500"))
+        XCTAssertEqual(spoken.offsetMap.toOriginal(spoken.text.utf16.count), chapter.text.utf16.count)
+        XCTAssertEqual(spoken.offsetMap.toModified(chapter.text.utf16.count), spoken.text.utf16.count)
+        XCTAssertLessThan(elapsed, TestMachine.allowed(0.020))
+    }
+
     /// Export measures exactly the speech it writes. A selection that ends
     /// inside the reading or starts halfway through it has no whole equation.
     func testReaderBookAndSelectionSpeakTheSameWords() throws {

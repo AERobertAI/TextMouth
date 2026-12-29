@@ -24,7 +24,8 @@ final class EquationReader {
     /// Start an equation or a child inside one. Outside it, leave the
     /// caller's own element handling entirely alone.
     func start(_ qualifiedName: String, _ attributes: [String: String]) -> Bool {
-        let name = ParserUtilities.stripNamespacePrefix(qualifiedName)
+        // The stored MathML that speech reads always uses unprefixed tags.
+        let name = forSpeech ? qualifiedName : ParserUtilities.stripNamespacePrefix(qualifiedName)
         /// A MathML attribute can be unqualified or share the element's
         /// prefix. Preserve the prefix of an Office property for val too.
         func attribute(_ key: String) -> String? {
@@ -78,7 +79,7 @@ final class EquationReader {
             }
         } else {
             var frame = Frame(name: name)
-            if name == "mfrac", let width = attribute("linethickness"),
+            if name == "mfrac", !attributes.isEmpty, let width = attribute("linethickness"),
                width.utf8.count <= 32, width.wholeMatch(of: /\s*(?:0+(?:\.0+)?|\.0+)(?:[a-zA-Z]+|%)?\s*/) != nil {
                 // Keep the same property as Office's m:fPr/m:type.
                 frame.options["type"] = "noBar"

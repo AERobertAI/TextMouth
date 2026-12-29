@@ -6,8 +6,10 @@ package enum EquationSpeech {
     /// A damaged or unfamiliar structure leaves the original signs in place.
     package static func words(_ mathML: Data, language: String) -> (reading: String, words: String)? {
         guard PluralRules.categories[language] != nil, let reader = EquationXML.parsed(mathML, forSpeech: true)?.reader,
-              !reader.alternative.isEmpty, let root = reader.root, let words = try? root.say(language).whitespaceCollapsed,
+              !reader.alternative.isEmpty, let root = reader.root, var words = try? root.say(language),
               !words.isEmpty else { return nil }
+        // Foundation surrounds inserted text with directional isolates in a right-to-left locale.
+        if ["ar", "fa", "he", "ur"].contains(language) { words.unicodeScalars.removeAll { (0x2066...0x2069).contains($0.value) } }
         return (reader.alternative, words)
     }
 }
@@ -25,15 +27,18 @@ private extension EquationReader.Frame {
     func say(_ language: String, limit: Bool = false) throws -> String {
         switch name {
         case "mspace": return ""
-        case "mtext": return text
-        case "mn", "mi", "mo":
-            if name == "mn", let sign = text.first, "+−-".contains(sign) {
-                return W.sign(String(sign)).words(language) + " " + text.dropFirst()
-            }
-            if text == "√" { return W.squareRoot("").words(language) }
+        case "mtext": return text.whitespaceCollapsed
+        case "mn":
+            guard let sign = text.first, "+−-".contains(sign) else { return text }
+            return W.sign(String(sign)).words(language) + " " + text.dropFirst()
+        case "mi", "mo":
+            if text.utf8.count == 1, text.first?.isLetter == true { return text }
+            if text == "√" { return W.squareRoot("").words(language).whitespaceCollapsed }
             if text == "\u{2063}" { return "," }
             return W.sign(text).words(language)
-        case "math", "mrow", "mtd": return try row(language, limit: limit)
+        case "math", "mrow", "mtd":
+            if children.count == 1, let only = children.first { return try only.say(language, limit: limit) }
+            return try row(language, limit: limit)
         case "mtable": return try table(language, cases: false)
         default: break
         }
@@ -106,11 +111,17 @@ private extension EquationReader.Frame {
             if i < split { a = indexed(a, lower: (low, b), upper: (high, c), language) }
             else { left += c + " " + b + " " }
         }
-        return left + a
+        return (left + a).whitespaceCollapsed
     }
 
     /// Consume only unambiguous applications and matching fences. Juxtaposed factors stay separate.
     func row(_ language: String, limit: Bool) throws -> String {
+        // A flat sequence of numbers, single letters and arithmetic signs
+        // cannot hold a function call, fences or a table.
+        if children.allSatisfy({ $0.name == "mn" || ($0.name == "mi" && $0.text.utf8.count == 1)
+            || ($0.name == "mo" && ["+", "−", "=", "-"].contains($0.text)) }) {
+            return try children.map { try $0.say(language) }.joined(separator: " ")
+        }
         var parts = children.flatMap(\.terms).filter { $0.name != "mspace" && !["\u{2062}", "\u{2064}", " "].contains($0.text) }[...]
         var result: [String] = []
         while let part = parts.popFirst() {
