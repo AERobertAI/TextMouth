@@ -202,6 +202,8 @@ struct ImportDecision: Identifiable {
         /// The library folder they were imported into, which would hold
         /// their new folder.
         let folderPath: String
+        /// Whether `archiveURL` is a folder, whose whole name the new folder takes.
+        var isFolder = false
     }
 
     /// Tells this question from every other, so an answer meant for it is
@@ -237,7 +239,8 @@ struct ImportDecision: Identifiable {
             mapped.kind = .zipFolder(ZipBatch(
                 archiveURL: batch.archiveURL,
                 books: batch.books.map(transform),
-                folderPath: batch.folderPath
+                folderPath: batch.folderPath,
+                isFolder: batch.isFolder
             ))
         }
         return mapped

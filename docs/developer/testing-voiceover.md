@@ -113,7 +113,7 @@ The Mac probe above opens the Library, so it cannot check what VoiceOver says on
 The research page holds the runs and the times.
 
 ## The formatted text tests
-<!-- id: voiceover-tests-formatted-text; keys: FormattedTextVoiceOverUITests, formatted-hold, formatted-follow, Current location, B58, currentLocationWords, wordsWhereVoiceOverIs, requireSound; src: TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift, TextMouthiOSUITests/VoiceOverProbeRecord.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, Scripts/agents/runner_voiceover_probe.py; status: incomplete; issues: FU46 -->
+<!-- id: voiceover-tests-formatted-text; keys: FormattedTextVoiceOverUITests, formatted-hold, formatted-follow, Current location, B58, currentLocationWords, wordsWhereVoiceOverIs, requireSound; src: TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift, TextMouthiOSUITests/VoiceOverProbeRecord.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, Scripts/agents/runner_voiceover_probe.py -->
 
 `FormattedTextVoiceOverUITests` has FR78 phase 2's two tests on the iPhone's formatted text, phase 3's test of its structure, B58's pause test, two tests of the way to the text, and three of a long page's cost.
 They follow the probe's rules above, and the two of phase 2 and the pause test press Play, which sounds, so they also need the runner's leave to sound; a run asks for both by hand: `"classes": ["FormattedTextVoiceOverUITests"]` and `"voiceover_probe": true`, through `github_run.run_remotely`.
@@ -146,7 +146,7 @@ The page marks a paragraph only while the book rests, since a mark that went wit
   Open is never pressed, and the book never plays, so the test makes no sound and needs only the probe's leave.
   It asserts that the question appeared with its title, that it closed, and that TextMouth stayed in front.
   Run 48279232577 (iPhone 17, iOS 27.2) passed, and what VoiceOver said is in [the page](../architecture/formatted-text-links.md#web-links).
-  After Cancel VoiceOver was on the word before the link, and the test only records that (FU46).
+  In that run, before the cure, VoiceOver was on the word before the link after Cancel; the test only records where it is.
 - `testVoiceOversTimeInAUsualChapter`, `testVoiceOversTimeInTheLongestPageShownToday`, and `testVoiceOversTimeInALongBooksPage` (the size tests) time how long a page takes to show and VoiceOver to move from paragraph to paragraph in it.
   They assert only that VoiceOver got through the moves; the times are for a person to read.
 - `currentSpeech` gives only the last thing VoiceOver said, and after a pause that may be "Current location", which names no element.

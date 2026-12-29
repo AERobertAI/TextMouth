@@ -42,4 +42,35 @@ enum CollectionWording {
         // Translators: Button of the large archive question: import the archive's audio tracks as one audiobook.
         InterfaceText.line("collection.oneAudiobook", "One Audiobook")
     }
+
+    // MARK: A Folder of Books (FR79)
+
+    /// The heading of the question a folder of books asks.
+    static var folderHeading: String {
+        // Translators: The heading of the question asked when a folder chosen to import holds books kept as folders and also single files.
+        InterfaceText.line("collection.folderHeading", "Folder of Books")
+    }
+
+    /// The question: "“Downloads” holds 2 unpacked books and 57 single files
+    /// that TextMouth can read."
+    static func folderQuestion(name: String, books: Int, files: Int) -> String {
+        // Translators: A count within the question about a folder: its books kept unpacked, as folders of files. %lld is their number.
+        let unpacked = InterfaceText.line("collection.unpackedBooks", "\(number: books) unpacked books")
+        // Translators: A count within the question about a folder: the files that are each a book or document by themselves. %lld is their number.
+        let single = InterfaceText.line("collection.singleFiles", "\(number: files) single files")
+        // Translators: The question asked when a folder chosen to import holds both. %1$@ is the folder's name, %2$@ a count such as "2 unpacked books", %3$@ a count such as "57 single files". The answers follow as buttons.
+        return InterfaceText.line("collection.folderQuestion", "“\(name)” holds \(unpacked) and \(single) that TextMouth can read.")
+    }
+
+    /// The answer that imports the unpacked books alone.
+    static var onlyUnpackedBooks: String {
+        // Translators: Button of the question about a folder: import only the books kept unpacked, as folders.
+        InterfaceText.line("collection.onlyUnpackedBooks", "Only the Unpacked Books")
+    }
+
+    /// The answer that imports the single files too.
+    static var importEverything: String {
+        // Translators: Button of the question about a folder: import the unpacked books and the single files.
+        InterfaceText.line("collection.importEverything", "Import Everything")
+    }
 }

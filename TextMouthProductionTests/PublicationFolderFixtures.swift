@@ -124,6 +124,30 @@ enum PublicationFolderFixtures {
     }
 }
 
+// MARK: - A Calibre Library (FR79)
+
+extension PublicationFolderFixtures {
+    /// The details Calibre keeps of a book beside its file, `metadata.opf`: a
+    /// package document of EPUB's namespace with no manifest, so it lists
+    /// none of the files beside it. Invented; no real library was read.
+    static let calibreDetails = """
+        <?xml version='1.0' encoding='utf-8'?>
+        <package xmlns="http://www.idpf.org/2007/opf" unique-identifier="uuid_id" version="2.0">
+        <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>The Salt Ledger</dc:title></metadata>
+        <guide><reference type="cover" title="Cover" href="cover.jpg"/></guide>
+        </package>
+        """
+
+    /// An invented library in Calibre's shape: a folder for each author, and
+    /// in it one for each title with its details, cover, and book file.
+    static let calibreLibrary: [String: String] = [
+        "metadata.db": "SQLite format 3",
+        "Odile Brannigan/The Salt Ledger (1)/metadata.opf": calibreDetails,
+        "Odile Brannigan/The Salt Ledger (1)/cover.jpg": "an invented cover",
+        "Odile Brannigan/The Salt Ledger (1)/The Salt Ledger.epub": "an invented book",
+    ]
+}
+
 // MARK: - A Deck and a Workbook Kept Unpacked (FU39)
 
 extension PublicationFolderFixtures {

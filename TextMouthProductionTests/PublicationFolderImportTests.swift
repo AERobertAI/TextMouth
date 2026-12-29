@@ -127,7 +127,7 @@ final class PublicationFolderImportTests: XCTestCase {
     /// someone who chose a folder to choose a folder.
     func testOnlyAnItemChosenByItselfIsAskedIfItIsAnIndexFile() throws {
         let epubBooks = try DAISYPackageFixtures.writeFolder(
-            ["a.opf": Fixtures.epubPackageDocument(), "b.opf": Fixtures.epubPackageDocument()],
+            ["a.opf": Fixtures.epubPackageDocument(), "b.opf": Fixtures.epubPackageDocument(), "ch1.xhtml": Fixtures.epubChapter],
             named: "Two EPUB package files", in: sources
         )
         let folder = try DAISYPackageFixtures.writeFolder(Fixtures.epub(), named: "Almanac", in: sources)

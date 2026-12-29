@@ -58,7 +58,7 @@ Move to Library…, on a downloaded episode's or article's row, makes it a book 
 - A move that fails keeps the sheet open and says why.
 
 ## Feed Settings and Show Description
-<!-- id: iphone-feeds-info; keys: Feed Info, Show Description, description, Unsubscribe, Delete Feed, address, web site, web link; src: TextMouth/Platform/iOS/Views/Library/PhoneFolderSettingsSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedItemDescriptionSheet.swift, TextMouth/Views/Reader/FormattedNotesArea.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift; status: incomplete; issues: FU46 -->
+<!-- id: iphone-feeds-info; keys: Feed Info, Show Description, description, Unsubscribe, Delete Feed, address, web site, web link; src: TextMouth/Platform/iOS/Views/Library/PhoneFolderSettingsSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedItemDescriptionSheet.swift, TextMouth/Views/Reader/FormattedNotesArea.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift -->
 
 - Feed Settings… reads its title as a heading, Done, rows for the address, web site, author, items, last check, subscription date, and a warning for a plain-http address, then the description as formatted text.
 - VoiceOver calls the "Downloads go to" row "Folder the feed's downloads go to".
@@ -86,7 +86,7 @@ Move to Library…, on a downloaded episode's or article's row, makes it a book 
   A link to a web or mail address is a link: a double tap asks "Open example.com in your browser?", with Cancel first and the default, and Open opens it in your browser or mail app.
   Ask before opening web links, under Reading in Settings, covers it (see [Web links in formatted text](reader-on-iphone.md#web-links-in-formatted-text)); a link has no touch-and-hold menu, so there is no Copy Link.
 - VoiceOver stays where you moved it in the notes: it is not pulled back to the text.
-  That is by the code and has not been tried on a phone (FU46).
+  That is by the code and has not been tried on a phone.
 
 ## Downloads
 <!-- id: iphone-feeds-downloads; keys: Feed Downloads, Cancel Feed Downloads, background, suspended, cellular, Wi-Fi, app switcher; src: TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Phone/PhoneFeedAnnouncements.swift, TextMouth/Models/FeedDownloadProgressWording.swift, TextMouth/Services/Feeds/FeedBackgroundTransfers.swift -->

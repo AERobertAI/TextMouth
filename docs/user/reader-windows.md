@@ -132,7 +132,7 @@ The part then holds still, as your own scroll does, while the keyboard is in it 
 A chapter just over the limit can end in a short last part.
 
 ## Web links in formatted text
-<!-- id: reader-formatted-text-links; keys: web link, mail link, Open, Cancel, Ask before opening web links, mail app, Copy Link, right-click; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextLinks.swift, TextMouth/Services/FormattedText/FormattedTextLinkPolicy.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Views/Settings/SettingsView.swift; status: incomplete; issues: FU46 -->
+<!-- id: reader-formatted-text-links; keys: web link, mail link, Open, Cancel, Ask before opening web links, mail app, Copy Link, right-click; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextLinks.swift, TextMouth/Services/FormattedText/FormattedTextLinkPolicy.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Views/Settings/SettingsView.swift -->
 
 A link in a chapter to a web address (http or https) or to a mail address (mailto) is a link in the formatted text.
 In TextMouth's own page any other link stays its words; in a book's own pages a link to another place in the book moves the text there (see the next section).
@@ -152,9 +152,8 @@ A link changes nothing about the speech or the highlight, and the book's words a
   The setting covers the feed sheets too (see [Feed Settings and Show Description as formatted text](feed-commands.md#feed-settings-and-show-description-as-formatted-text)).
 - A link has no right-click menu, so it has no Open Link, no Download Linked File, and no Copy Link: pressing it, which asks, is its one way out of the page.
 
-Limits today (FU46):
-- VoiceOver on a Mac has not been heard on a link.
-- Where VoiceOver lands after Cancel is not known on a Mac; on the iPhone it is back in the text, on the word before the link.
+Limits today:
+- VoiceOver on a Mac has not been heard on a link, or after Cancel.
 
 ## A book's own pages in formatted text
 <!-- id: reader-formatted-own; keys: book's own style, pictures, footnotes, Use the book's style, EPUB, DAISY, web archive, Picture; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Views/Settings/SettingsView.swift; status: incomplete; issues: FU55 -->

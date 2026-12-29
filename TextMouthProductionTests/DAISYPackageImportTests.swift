@@ -1123,7 +1123,7 @@ final class DAISYPackageImportTests: XCTestCase {
     /// every book joins it in import order.
     @MainActor
     func testFoldersChosenWithImportDAISYFolderImportTheirBooks() throws {
-        let navigationFolder = try Fixtures.writeFolder(Fixtures.navigationBook, named: "Rope Splicing", in: sources)
+        let navigationFolder = try Fixtures.writeFolder(Fixtures.silentNavigationBook, named: "Rope Splicing", in: sources)
         let twoBooks = try Fixtures.writeFolder(Fixtures.twoBooksFolder, named: "Two Books", in: sources)
         let model = LibraryViewModel(initializeServices: false)
         model.library = Library()
@@ -1144,7 +1144,7 @@ final class DAISYPackageImportTests: XCTestCase {
         XCTAssertTrue(model.library.books.allSatisfy { $0.format == .daisy && $0.folderPath == folderPath })
         XCTAssertEqual(model.readingList.bookIDs, model.library.books.map(\.id))
         let navigationBook = try XCTUnwrap(model.library.books.first { $0.title == "Notes on Rope Splicing" })
-        XCTAssertEqual(try bookFiles(of: navigationBook), Fixtures.navigationBookFiles)
+        XCTAssertEqual(try bookFiles(of: navigationBook), Fixtures.silentNavigationBook.keys.sorted())
         XCTAssertTrue(FileManager.default.fileExists(atPath: navigationFolder.appendingPathComponent("ncc.html").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: twoBooks.appendingPathComponent("almanac.opf").path))
     }
@@ -1355,7 +1355,7 @@ final class DAISYPackageImportTests: XCTestCase {
     /// aloud: its SMIL file plays each of its two sections from one silent
     /// two-second WAVE file beside it, a second for each, so the book has
     /// audio as well as its DTBook text.
-    private static func talkingBookEntries() throws -> [String: Data] {
+    static func talkingBookEntries() throws -> [String: Data] {
         let smil = """
         <?xml version="1.0" encoding="UTF-8"?>
         <smil xmlns="http://www.w3.org/2001/SMIL20/"><body><seq>
