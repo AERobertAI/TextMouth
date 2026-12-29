@@ -385,16 +385,14 @@ log("fetch.atStep")"""
         self.assertEqual(self.run_lint(), [])
 
     def test_lazy_first_allows_forms_that_ask_once(self):
-        """`for` loops, `.first(where:)`, plain sequences, `lazy.map`/`filter`, next-line `[…]`, and comments pass."""
+        """`for` loops, `.first(where:)`, `lazy.map`/`filter`, next-line `[…]`, and comments pass."""
         self.write("TextMouth/Once.swift", """func once() {
     for path in heard.lazy.compactMap(\\.document) { use(path) }
     for part in paragraphs.lazy.flatMap({ $0.split(whereSeparator: \\.isNewline) }) { use(part) }
     _ = rows.lazy.compactMap(\\.book).first(where: { $0.ok })
     _ = sections.lazy.flatMap(\\.rows).first { $0.id == id }
     if let x = (items.lazy.compactMap(parse).first { $0 > 0 }) { use(x) }
-    _ = sequence(first: self, next: { $0.parent() }).lazy.compactMap { $0 as? Document }.first
-    _ = sequence(first: node) { $0.parent() }.lazy.compactMap { $0 as? Element }.first
-    _ = AnySequence(items).lazy.compactMap(parse).first
+    _ = sequence(first: node) { $0.parent() }.lazy.compactMap { $0 as? Element }.first { $0.ok }
     _ = items.lazy.map(transform).first
     _ = items.lazy.filter(isGood).first
     let held = Set(keys.lazy.filter { $0.ok }.flatMap(\\.value))

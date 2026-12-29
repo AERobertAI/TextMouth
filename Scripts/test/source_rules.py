@@ -304,45 +304,6 @@ def debug_names(app, tests):
                     yield f"{path}:{number}: a release candidate's tests: only Debug builds of the app have {name}, so put the test in #if DEBUG"
 
 
-def _matching_open(code, close_pos):
-    """Find the opener matching `code[close_pos]`, or -1 when unbalanced."""
-    close = code[close_pos]
-    opener = {")": "(", "}": "{", "]": "["}[close]
-    depth = 0
-    for index in range(close_pos, -1, -1):
-        char = code[index]
-        if char == close:
-            depth += 1
-        elif char == opener:
-            depth -= 1
-            if depth == 0:
-                return index
-    return -1
-
-
-def _is_plain_sequence(code, dot_pos):
-    """Whether the receiver immediately before `.lazy` is Swift's `sequence(...)` or `AnySequence(...)`."""
-    pos = dot_pos - 1
-    while pos >= 0 and code[pos].isspace():
-        pos -= 1
-    if pos >= 0 and code[pos] == "}":
-        pos = _matching_open(code, pos) - 1
-        while pos >= 0 and code[pos].isspace():
-            pos -= 1
-    if pos >= 0 and code[pos] == ")":
-        pos = _matching_open(code, pos) - 1
-        while pos >= 0 and code[pos].isspace():
-            pos -= 1
-    end = pos + 1
-    while pos >= 0 and (code[pos].isalnum() or code[pos] == "_"):
-        pos -= 1
-    if code[pos + 1:end] not in ("sequence", "AnySequence"):
-        return False
-    while pos >= 0 and code[pos].isspace():
-        pos -= 1
-    return pos < 0 or code[pos] != "."
-
-
 def _in_condition(code, pos):
     """Whether `pos` sits at the top level of an `if`/`while`/`switch`/`for` condition, where `{` starts the body."""
     depth = 0
@@ -491,8 +452,6 @@ def lazy_first(app):
                    "use firstResult(_:) instead")
 
         for match in LAZY.finditer(code):
-            if _is_plain_sequence(code, match.start()):
-                continue
             kind, read, end, seen_flat, still_lazy = _walk_lazy(code, match.end(), match.start())
             if kind:
                 yield from emit(code.count("\n", 0, match.start()), kind, read)
