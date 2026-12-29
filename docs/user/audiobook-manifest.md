@@ -221,9 +221,7 @@ TextMouth keeps the archive, so you can still open the whole spreadsheet.
   To change its order, titles, groups, or pauses, choose Edit Manifest in Default Editor or Edit Manifest With… from its reader's Book menu, or from its row's context menu in the Library window.
 - The first time, TextMouth explains what will happen.
   The manifest opens in your default app for JSON, or in the app you choose.
-- For a book imported without a manifest, TextMouth makes one first.
-  It lists the tracks in play order with their heading titles, and the book's title, author, series, number in series and narrator when it has them.
-  It sets `pauseBetweenTracksMs` to 0 so the manifest adds no pause.
+- When a book has no manifest, TextMouth makes one with the tracks and their heading titles in play order, the book's title, author, series, number in series and narrator where known, and `pauseBetweenTracksMs` set to 0 so the manifest adds no pause.
 - TextMouth checks each save as it checks an import, even when two track orders have the same size and date.
   A mistake changes nothing: VoiceOver says "Manifest not updated" and the mistake, in the import's words, and the book keeps its headings until you save again.
   A good manifest rearranges the book, and VoiceOver says "Manifest updated", or says it when you come back to TextMouth.
