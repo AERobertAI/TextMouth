@@ -388,6 +388,39 @@ final class ProtectedBookReaderTests: XCTestCase {
         XCTAssertTrue(waitUntil(timeout: 10) { phoneSaysLocked() == false }, "the iPhone's row still says Locked")
     }
 
+    /// Word removal changes the checksum but preserves every stream
+    /// length. Sync may also restore the old date. Both changes of the
+    /// Locked note must reach the iPhone without a launch in between.
+    func testSyncRefreshesALockedWordRowEvenWhenSizeAndDateMatch() throws {
+        let restore = CredentialStores.use(store)
+        defer { restore() }
+        let source = try copyOfFormatSample("protected/poi-rc4.doc")
+        book = try FileImportService.importFileWithReport(from: source).book
+        let package = book.tmbDirectory
+        addTeardownBlock { try? FileManager.default.removeItem(at: package) }
+        let file = book.bookFileURL
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+        XCTAssertTrue(book.isLocked)
+        let library = makeLibrary()
+        let phone = PhoneLibraryFixture.rows(of: library)
+        let encrypted = try Data(contentsOf: file)
+        let plain = try LegacyWordEncryption.decrypt(encrypted, password: Secret("tika"))
+        XCTAssertEqual(plain.count, encrypted.count)
+        let outcome = StoreUpdateOutcome(contentPath: file.lastPathComponent, changedPaths: [file.lastPathComponent], changedContent: true)
+        for (bytes, locked) in [(plain, false), (encrypted, true)] {
+            try bytes.write(to: file, options: .atomic)
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+            var content = SyncContent(manifest: "manifest", of: book)
+            content.md5Hash = try FileImportService.importHash(of: file)
+            library.syncDidUpdateContent(bookID: book.id, content: content, outcome: outcome)
+            XCTAssertTrue(waitUntil(timeout: 10) {
+                self.book.isLockedForDisplay == locked
+                    && phone.row(.book(self.book.id))?.label.contains(ProtectionWording.lockedState) == locked
+            })
+        }
+    }
+
     /// A book that another window unlocked stays unlocked in this one after
     /// that window closes.
     func testASecondWindowHoldsTheUnlockedBookToo() throws {

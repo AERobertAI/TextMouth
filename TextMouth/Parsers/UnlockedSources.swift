@@ -165,18 +165,24 @@ package enum ProtectionDetector {
     /// The scheme protecting the file at `url`, read as `format`, or nil when
     /// it has no password (or cannot be looked at). Whether it is unlocked
     /// for now does not matter here (`UnlockedSources.isUnlocked`).
-    package static func scheme(ofFileAt url: URL, format: BookFormat) -> ProtectionScheme? {
+    /// - Parameter afterReplacement: Sync knows a different file arrived,
+    ///   even if its size and date stayed the same. Keep the old answer
+    ///   available to rows until the new one is ready.
+    package static func scheme(ofFileAt url: URL, format: BookFormat, afterReplacement: Bool = false) -> ProtectionScheme? {
         guard format == .pdf || format == .doc || zipFormats.contains(format) else { return nil }
         // (A .docx may be a ZIP archive with a password or an encrypted package.)
         let path = url.standardizedFileURL.path
         // A file that is only in the cloud is not looked at: any read would
         // download it. It is looked at once it is here.
         ensureLoaded()
-        guard let stamp = stamp(of: url) else { return nil }
+        guard let stamp = stamp(of: url) else {
+            if afterReplacement { forget(url) }
+            return nil
+        }
         // Revisit only negative answers made without checking the manifest.
         // A missing optional key still decodes in either version of the app.
         let needsManifest = openDocumentFormats.contains(format)
-        if let known = remembered.withLock({ $0[path] }), known.size == stamp.size, known.date == stamp.date,
+        if !afterReplacement, let known = remembered.withLock({ $0[path] }), known.size == stamp.size, known.date == stamp.date,
            known.scheme != nil || !needsManifest || known.checkedManifest == true {
             return known.scheme.flatMap(ProtectionScheme.init(rawValue:))
         }
