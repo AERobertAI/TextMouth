@@ -44,11 +44,6 @@ package enum ProtectionScheme: String, Sendable, Equatable {
 /// record and `library.json` keep their formats, and an older TextMouth
 /// reads the same files without a surprise.
 package enum ProtectionDetector {
-    #if os(macOS)
-    /// A standalone Terminal reading must neither consult nor update the
-    /// app's saved file list. The unlock itself also asks for the scheme.
-    @TaskLocal package static var standalone = false
-    #endif
 
     /// What was found for a file at one size and date. Kept in this Mac's
     /// caches between launches, so a library is looked at once, not at
@@ -176,7 +171,8 @@ package enum ProtectionDetector {
     package static func scheme(ofFileAt url: URL, format: BookFormat, afterReplacement: Bool = false) -> ProtectionScheme? {
         guard format == .pdf || format == .doc || zipFormats.contains(format) else { return nil }
         #if os(macOS)
-        if standalone { return look(at: url, format: format) }
+        // Even the unlock's second look must leave the saved answers alone.
+        if TextMouthRuntime.readsStandaloneFile { return look(at: url, format: format) }
         #endif
         // (A .docx may be a ZIP archive with a password or an encrypted package.)
         let path = url.standardizedFileURL.path

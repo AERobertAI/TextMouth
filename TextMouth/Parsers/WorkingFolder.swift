@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// The folder a step that needs hidden files of its own works in: the braille
 /// readers' translation, and the check of one of this Mac's braille tables
@@ -26,6 +27,10 @@ package enum WorkingFolder {
     package static func beside<Output>(_ url: URL, _ body: (URL) throws -> Output) throws -> Output {
         let parent = url.deletingLastPathComponent()
         if PackageFileNames.isStagedPackageName(parent.lastPathComponent) {
+            #if os(macOS)
+            // Terminal did not create this folder, whatever its name.
+            if TextMouthRuntime.readsStandaloneFile { return try temporary(body) }
+            #endif
             return try body(parent)
         }
         return try temporary(body)

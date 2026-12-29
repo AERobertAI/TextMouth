@@ -160,6 +160,29 @@ final class TMouthTests: XCTestCase {
         }
     }
 
+    /// A name used by the import service cannot turn a stranger's folder
+    /// into scratch space. Nothing waits for a delayed expiry after exit.
+    func testStandaloneFilesKeepScratchOutOfTheSourceAndSkipDelayedCleanup() throws {
+        let root = try TextPipelineFixtures.temporaryFolder(for: self)
+        let package = root.appendingPathComponent(".import-\(UUID().uuidString).tmb", isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let source = package.appendingPathComponent("Source.brf")
+        XCTAssertTrue(PackageFileNames.isStagedPackageName(package.lastPathComponent))
+        let compressed = try copyOfFormatSample("tar/books.tar.gz")
+        XCTAssertNotNil(ArchiveStandIn.RecentStandIn.Source(of: compressed))
+        try TextMouthRuntime.$readsStandaloneFile.withValue(true) {
+            XCTAssertNil(ArchiveStandIn.RecentStandIn.Source(of: compressed))
+            try WorkingFolder.$root.withValue(root) {
+                try WorkingFolder.beside(source) { folder in
+                    XCTAssertNotEqual(folder.path, package.path)
+                    XCTAssertTrue(folder.lastPathComponent.hasPrefix(WorkingFolder.namePrefix))
+                }
+            }
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), [package.lastPathComponent])
+        XCTAssertFalse(TextMouthRuntime.readsStandaloneFile)
+    }
+
     /// No actual terminal or password source is used by these tests.
     func testOnlyATerminalMaySupplyThePasswordAndTheUnlockIsReleased() throws {
         let file = try copyOfFormatSample("protected/libreoffice-aes-sha256.odt")

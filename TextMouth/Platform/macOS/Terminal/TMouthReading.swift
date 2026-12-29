@@ -51,12 +51,12 @@ extension TMouth {
     func book(at url: URL) throws -> Reading {
         do {
             try Self.regularFile(url)
-            guard let detected = BookFormat.detect(from: url) else { throw Failure(message: TMouthWording.unreadable) }
-            let format = BookFormat.promotingEBraille(detected, at: url)
-            if format.isAudio { return try audio(at: url) }
-            if format.usesTextFileDecoder { _ = try DocumentByteLimit.size(ofFileAt: url) }
-            try FileImportService.refuseProtectedKindleBook(at: url, format: format)
-            return try ProtectionDetector.$standalone.withValue(true) {
+            return try TextMouthRuntime.$readsStandaloneFile.withValue(true) {
+                guard let detected = BookFormat.detect(from: url) else { throw Failure(message: TMouthWording.unreadable) }
+                let format = BookFormat.promotingEBraille(detected, at: url)
+                if format.isAudio { return try audio(at: url) }
+                if format.usesTextFileDecoder { _ = try DocumentByteLimit.size(ofFileAt: url) }
+                try FileImportService.refuseProtectedKindleBook(at: url, format: format)
                 let locked = ProtectionDetector.scheme(ofFileAt: url, format: format) != nil
                 if locked {
                     try withPassword { try UnlockedSources.unlock(fileAt: url, format: format, password: $0) }

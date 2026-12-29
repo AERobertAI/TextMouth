@@ -38,6 +38,13 @@ import Foundation
 /// `@unchecked Sendable`: every stored property is a constant, and the one
 /// type that is not `Sendable`, `UserDefaults`, is documented thread-safe.
 package struct TextMouthRuntime: @unchecked Sendable {
+    #if os(macOS)
+    /// Terminal owns no import staging area and will not live for a
+    /// delayed cleanup. Readers may use private scratch space only for
+    /// the duration of this call, without updating the app's caches.
+    @TaskLocal package static var readsStandaloneFile = false
+    #endif
+
     /// Whether this process runs in a sandbox of its own, as a process hosting the XCTest bundle does: the isolation
     /// switch. It is also true of the iPhone app a UI test launched (`PhoneLaunchRequest`), which is a real app launch
     /// in a sandbox; `hostsTestBundle` tells the two apart.
