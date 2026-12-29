@@ -256,6 +256,35 @@ final class SyncFeedTests: XCTestCase {
                        [.feedItem(episode, .deleted): SyncValueCoding.json(date: heard.deletedDate)])
     }
 
+    /// A replacement index may start out empty before a delayed feed load.
+    /// The first exchange can restore both marks. Only then can a user clear them.
+    func testRebuiltEpisodeDoesNotSendRemovalsBeforeTheFirstMerge() throws {
+        let show = feed(folderID: UUID())
+        var item = FeedItem(id: "heard", title: "Test", firstSeen: show.subscribedDate)
+        let row = download(item.id, of: show)
+        let mark = try XCTUnwrap(row.bookmarks.first)
+        let episode = SyncEpisode(feedID: show.id, itemID: item.id)
+        var rebuilt = row
+        rebuilt.bookmarks = []
+        let empty = projected(FeedRecord(feed: show, items: [item]), Fixtures.library(books: [rebuilt]))
+        item.playedDate = item.firstSeen
+        let saved = projected(FeedRecord(feed: show, items: [item]), Fixtures.library(books: [row]))
+        var baseline = SyncProjection(), hold = SyncLaunchHold()
+        baseline.absorb(saved.values.map { Fixtures.entry($0.key, $0.value, wall: 1) })
+        XCTAssertTrue(SyncMerge.changes(from: baseline, to: empty, atLaunch: true).isEmpty)
+        hold.observeLaunch(baseline: baseline, now: SyncProjection.of(Library(), contents: [:]))
+        for _ in 0..<2 {
+            hold.observeLaunch(baseline: baseline, now: empty)
+            XCTAssertTrue(SyncMerge.changes(from: baseline, to: empty, hold: hold).isEmpty)
+        }
+        // The index used for settling has no catalogue dates. Keep those in the baseline.
+        let landed = SyncProjection.of(Fixtures.library(books: [row]), contents: [:], feeds: [show])
+        hold.settle(baseline: &baseline, now: landed)
+        XCTAssertTrue(SyncMerge.changes(from: baseline, to: saved, hold: hold).isEmpty)
+        XCTAssertEqual(SyncMerge.changes(from: baseline, to: empty, hold: hold),
+                       [.feedBookmark(episode, id: mark.id): .null, .feedItem(episode, .played): .null])
+    }
+
     /// A feed projects every field, a person's settings among them, and nothing a refresh reads.
     func testProjectionHoldsTheFeedsFields() {
         let folder = BookFolder(name: "Show")

@@ -1029,9 +1029,11 @@ struct SyncLaunchHold: Sendable {
         hasObserved = true
         if observesFeeds { hasObservedFeeds = true }
         held.formUnion(baseline.values.keys.filter { key in
-            guard now.values[key] == nil, key.feedID == nil ? observesLibrary : observesFeeds else { return false }
+            guard now.values[key] == nil, key.subscription == nil ? observesLibrary : observesFeeds else { return false }
             switch key {
             case .book(_, .presence), .folder(_, .presence), .feed(_, .presence): return true
+            // A first listing or a rebuilt package may precede the waiting registers.
+            case .feedBookmark, .feedItem(_, .played): return true
             default: return now.holdsPlaceWithout(key)
             }
         })
@@ -1043,10 +1045,12 @@ struct SyncLaunchHold: Sendable {
     mutating func settle(baseline: inout SyncProjection, now: SyncProjection, preserving: Set<UUID> = []) {
         let settlesFeeds = hasObservedFeeds && !now.leavesFeedsAlone
         for key in held {
-            let isFeed = key.feedID != nil
+            let isFeed = key.subscription != nil
             if isFeed && !settlesFeeds { continue }
             // A held request still needs its baseline at confirmation.
-            if now.values[key] == nil, key.bookID.map(preserving.contains) != true { baseline.forget(key) }
+            // A missing episode can still have marks in the registers. Keep
+            // the comparison value so downloading it later sends nothing.
+            if key.episode == nil, now.values[key] == nil, key.bookID.map(preserving.contains) != true { baseline.forget(key) }
             held.remove(key)
         }
         if settlesFeeds { hasSettledFeeds = true }
@@ -1162,8 +1166,9 @@ extension SyncMerge {
                 // A vanished book takes its bookmarks with it.
                 if now.values[.book(book, .presence)] != nil { changes[key] = .null }
             case .feedBookmark(let episode, _):
-                if now.episodeRows.contains(episode) { changes[key] = .null }
+                if reportsRemoval && !held.contains(key) && now.episodeRows.contains(episode) { changes[key] = .null }
             case .feedItem(let episode, .played):
+                guard reportsRemoval && !held.contains(key) else { continue }
                 let id = episode.feedID
                 if unplayed[id] == nil, let record = now.episodeRecords[id] {
                     unplayed[id] = Set(record.items.lazy.filter { $0.playedDate == nil && $0.deletedDate == nil }
