@@ -198,8 +198,13 @@ package enum MarkdownDocParser {
             PageBreak(label: page.label, characterOffset: start, printLabel: page.printLabel)
         }
 
+        let equations = textExtractor.equations.compactMap { mark -> EquationMark? in
+            let end = mark.end - trimmedPrefixLength
+            return end > 0 && end <= textLength ? EquationMark(end: end, payload: mark.payload) : nil
+        }
         let chapter = Chapter(
-            title: docTitle, text: plainText, headings: headings, pages: pages, pictures: pictures, columnNames: columnNames
+            title: docTitle, text: plainText, headings: headings, pages: pages, pictures: pictures,
+            equations: equations, columnNames: columnNames
         )
         return (chapter, trimmedPrefixLength)
     }
@@ -243,6 +248,8 @@ private struct PlainTextExtractor {
     /// the pictures; the markers are read under the same rule as navigation
     /// headings, so elsewhere each picture's words are taken for the author's.
     var pictures: [(start: Int, end: Int, text: String, marker: MarkdownPictureMarker?)] = []
+    /// The same untrimmed coordinates as the pictures beside them.
+    var equations: [EquationMark] = []
     /// The length of the text so far in UTF-16 units, which every offset is in.
     private var utf16Length = 0
     /// Start of the heading being walked, if any. Caches written before format
@@ -379,8 +386,9 @@ private struct PlainTextExtractor {
             // Text leaves provide ordinary prose and inline formatting
             // contents; inline code is read as its characters.
             append(node.literalBytes, isBookText: true)
-            if let observer, let equation = node.endingEquation {
-                observer.equation(equation, endingAt: utf16Length)
+            if let payload = node.equationPayload {
+                equations.append(EquationMark(end: utf16Length, payload: payload))
+                if let observer, let equation = node.endingEquation(payload) { observer.equation(equation, endingAt: utf16Length) }
             }
         case .softBreak:
             // A wrapped Markdown source line is a space in the spoken

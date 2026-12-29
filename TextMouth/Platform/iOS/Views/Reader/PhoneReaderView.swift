@@ -332,13 +332,13 @@ struct PhoneReaderView: View {
     /// (FR22). Focus comes back to Book Actions when the sheet closes, since
     /// the item's own button isn't on screen.
     ///
-    /// The commands that open no sheet of the reader's come last, each only
-    /// for a book it applies to (`PhoneBookActionCommand.commands(for:)`):
+    /// The book's own commands follow its sheets, each only for a book
+    /// it applies to (`PhoneBookActionCommand.commands(for:)`):
     /// Edit Audio… for an audiobook whose audio can be edited (FR61),
     /// Describe Pictures… for a book whose pictures TextMouth can describe, and
     /// Move to Library… for an episode or article in its feed (FR101).
-    /// Speak Info and Speak Full Info end the menu, for every book (FR86),
-    /// in the Mac's order.
+    /// Search Library, Release Media Controls and Sync Now use their key
+    /// handlers. Progress and the two Speak Info commands end the menu.
     private func bookActionsMenu() -> [UIMenuElement] {
         let model = model
         let keys = readerShortcuts.namedKeys()
@@ -367,6 +367,10 @@ struct PhoneReaderView: View {
             }
             // Edit Text… and Edit Manifest…, each for a book the Mac offers its command for, open the editor over the reader (FR84).
             items += PhoneBookEditCommand.menuItems(for: reader)
+            // Keep these after the book's own commands and before the spoken reports.
+            items += [ShortcutAction.searchLibrary, .releaseMediaControls, .syncNow].compactMap {
+                menuAction($0, for: reader, keys: keys)
+            }
         }
         // Read both cards as the menu opens, without observing progress in the reader.
         let library = session.library
@@ -378,6 +382,29 @@ struct PhoneReaderView: View {
             UIAction(title: command.title, subtitle: keys.words(for: command.shortcut)) { _ in command.announceAfterMenu(in: library) }
         }
         return items + speakInfoMenuItems(namedWith: keys)
+    }
+
+    /// A menu opened before sync reported a large removal must never
+    /// confirm it. Check this again at the press, before running the key's command.
+    private func menuRefusal(_ command: ShortcutAction) -> String? {
+        guard command == .syncNow else { return nil }
+        return PhoneSyncSettingsModel.readerSyncRefusal(SyncCenter.shared.status, recovering: session.library.indexRecovery != nil)
+    }
+
+    /// Use the key's eligibility when the menu opens and again as it closes.
+    /// The book can have changed or lost the controls while the menu was up.
+    private func menuAction(_ command: ShortcutAction, for reader: ReaderViewModel, keys: ShortcutKeys) -> UIAction? {
+        guard menuRefusal(command) == nil, readerHandler(command) != nil else { return nil }
+        return UIAction(title: command.title, subtitle: keys.words(for: command)) { _ in
+            Task { @MainActor in
+                guard session.reader === reader, readerShortcuts.available() else { return }
+                if let reason = menuRefusal(command) {
+                    PhoneAnnouncer.say(reason)
+                    return
+                }
+                readerHandler(command)?()
+            }
+        }
     }
 
     /// Does `command`, a command of the Book Actions menu that opens no sheet
@@ -516,8 +543,8 @@ struct PhoneReaderView: View {
             case .stays, nil: return nil
             }
         }
-        // These two leave the reader's screen, or cover it.
-        guard command == .goToLibrary || command == .moveToLibrary else { return run }
+        // These commands leave the reader's screen, or cover it.
+        guard command == .goToLibrary || command == .moveToLibrary || command == .searchLibrary else { return run }
         guard let ours, !ours.holdsWork else { return nil }
         return {
             commandAfterSheet = command
@@ -544,6 +571,12 @@ struct PhoneReaderView: View {
             return action(for: item)
         }
         switch command {
+        case .searchLibrary:
+            return {
+                let app = TextMouthAppDelegate.model
+                guard app.path.last == .reader else { return }
+                app.path = PhoneRoute.showingLibrarySearch(on: app.path)
+            }
         case .whereAmIFull: return { model.whereAmIFullSummary() }
         case .cycleForwardNavigationUnit, .cycleBackwardNavigationUnit:
             return {

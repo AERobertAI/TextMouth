@@ -589,6 +589,8 @@ package enum XMLInputGuard {
     package static func problem(throwingWhenCancelled data: Data, isDecodedText: Bool = false) throws -> Problem? {
         if let encoding = encodingProblem(of: data, isDecodedText: isDecodedText) { return encoding }
         if declaresInternalSubset(data) { return .ownDefinitions }
+        // Even in a short MathML part each counted attribute needs its own "=" byte.
+        guard data.count > mostAttributesInATag else { return nil }
         var stoppedByCancel = false
         let tooMany = hasTag(withMoreAttributesThan: mostAttributesInATag, in: data) {
             let cancelled = ImportCancellation.current?.isCancelled == true

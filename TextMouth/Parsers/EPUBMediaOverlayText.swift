@@ -36,6 +36,7 @@ struct EPUBNarratedDocument {
         var element: Int
         /// Whether it is a heading.
         var isHeading: Bool
+        var equations: [EquationMark]?
     }
 
     /// The words of each narrated element that holds any, by its ID; the
@@ -71,6 +72,10 @@ struct EPUBNarratedDocument {
     /// Only needed when a paragraph has hidden or navigational spans. Keep
     /// the original paragraph intact until we know no clip will claim it.
     private var visibleWords: String?
+    /// Still unclaimed, and relative to the paragraph's visible words.
+    private var equations: [EquationMark] = []
+    /// How many bytes have already contributed to a collapsed equation end.
+    private var countedBytes = 0
     /// Where its words begin, and whether a heading holds them.
     private var start = (element: 0, isHeading: false)
     /// Whether it holds any words yet.
@@ -207,6 +212,16 @@ struct EPUBNarratedDocument {
                 if Equation.isMath(tag) {
                     if let equation = EquationReader.read(element) {
                         add(equation.reading, to: reader?.id, isHeading: isInHeading, visible: visible)
+                        if visible, lastReader == nil {
+                            // A passage collapses Unicode spaces, including nonbreaking
+                            // spaces. Count only the new stretch since the previous mark.
+                            let bytes = (visibleWords ?? unclaimedWords).utf8
+                            let tail = String(decoding: bytes.dropFirst(countedBytes), as: UTF8.self)
+                            let gap = countedBytes > 0 && tail.first?.isWhitespace == true ? 1 : 0
+                            let end = (equations.last?.end ?? 0) + gap + tail.whitespaceCollapsed.utf16.count
+                            countedBytes = bytes.count
+                            equations.append(EquationMark(end: end, payload: equation.payload))
+                        }
                     }
                     separate(at: boundary)
                     continue
@@ -331,8 +346,11 @@ struct EPUBNarratedDocument {
         let letters = Self.letterCount(of: words)
         if letters > 0 {
             unnarratedLetters += letters
-            unreadParagraphs.append(UnreadParagraph(text: words, element: start.element, isHeading: start.isHeading))
+            unreadParagraphs.append(UnreadParagraph(text: words, element: start.element, isHeading: start.isHeading,
+                                                     equations: equations.isEmpty ? nil : equations))
         }
+        equations = []
+        countedBytes = 0
         nextParagraph += holdsWords ? 1 : 0
         (lastReader, unclaimedWords, holdsWords, spaceIsPending) = (nil, "", false, false)
     }

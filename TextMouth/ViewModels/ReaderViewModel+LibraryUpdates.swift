@@ -335,7 +335,7 @@ extension ReaderViewModel {
             loadWaitsForPackageMove = true
             DiagnosticLog.event(
                 .storage,
-                "READER_LOAD_AFTER_MOVE: \(book.title): its files were not where the load looked, "
+                "READER_LOAD_AFTER_MOVE: \(book.diagnosticTitle): its files were not where the load looked, "
                     + "as its package moved; it loads again once the move is over"
             )
             return true
@@ -343,7 +343,7 @@ extension ReaderViewModel {
         guard loadMetPackageMove || book.filePath != filePath else { return false }
         DiagnosticLog.event(
             .storage,
-            "READER_LOAD_AFTER_MOVE: \(book.title): its files moved after the load began; "
+            "READER_LOAD_AFTER_MOVE: \(book.diagnosticTitle): its files moved after the load began; "
                 + "it loads again from where the book is now"
         )
         loadContent()

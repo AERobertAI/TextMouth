@@ -90,6 +90,31 @@ final class PhoneAppModelTests: XCTestCase {
         XCTAssertTrue(reader.hasClosed, "Leaving the screen did not reach the session")
     }
 
+    /// Opening Search Library over a book and going Back leaves even an
+    /// untouched book open. Opening a result keeps its row until we leave
+    /// the results, even if moving the screens rebuilds the search view.
+    func testReaderSearchKeepsAnUnplayedBookAndTheReturnRow() throws {
+        let parts = try makeParts("PhoneSearchFromReader")
+        let book = try parts.world.makeSilentAudioBook(title: "Passenger Lists", trackDurations: [5])
+        let model = makeModel(parts)
+        let reader = try XCTUnwrap(parts.session.open(book))
+        waitForReaderToLoad(reader)
+        model.showReader()
+        model.path = PhoneRoute.showingLibrarySearch(on: model.path)
+        XCTAssertFalse(reader.hasClosed)
+        model.path = Array(model.path.dropLast())
+        XCTAssertTrue(parts.session.reader === reader)
+        model.path = PhoneRoute.showingLibrarySearch(on: model.path)
+        model.searchRowLeft = "match"
+        model.showReader()
+        XCTAssertEqual(model.path, [.librarySearch, .reader])
+        XCTAssertEqual(model.searchRowLeft, "match")
+        model.path = PhoneRoute.leavingReader(model.path)
+        XCTAssertEqual(model.searchRowLeft, "match")
+        model.path = []
+        XCTAssertNil(model.searchRowLeft)
+    }
+
     /// A result of Search Library (DR01) opens its book in the session and
     /// pushes the reader's screen over the search's; the reader, once its
     /// book has loaded, is at the match, with the place it opened at kept
@@ -262,6 +287,25 @@ final class PhoneAppModelTests: XCTestCase {
 
         XCTAssertTrue(reader.hasClosed, "the reader of the book being deleted stayed open")
         XCTAssertEqual(model.path, [.folder(path: "Charts")], "the reader's screen stayed, with no book to show")
+    }
+
+    /// A pending deletion that reaches a book after the listener has
+    /// opened Search Library from it leaves the visible search in place.
+    func testClosingTheBookUnderSearchKeepsTheSearchVisible() throws {
+        let parts = try makeParts("PhoneCloseBehindSearch")
+        let book = try parts.world.makeSilentAudioBook(title: "Bus Routes", trackDurations: [5])
+        let model = makeModel(parts)
+        let reader = try XCTUnwrap(parts.session.open(book))
+        waitForReaderToLoad(reader)
+        model.path = [.folder(path: "Timetables")]
+        model.showReader()
+        model.path = PhoneRoute.showingLibrarySearch(on: model.path)
+
+        parts.world.library.readerCloser(book.id)
+
+        XCTAssertTrue(reader.hasClosed)
+        XCTAssertNil(parts.session.reader)
+        XCTAssertEqual(model.path, [.folder(path: "Timetables"), .librarySearch])
     }
 
     /// Edit Audio… on a Library row, with the book's reader open but its

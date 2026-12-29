@@ -8,6 +8,43 @@ Then an older library.json put back from a backup.
 Last, how the iPhone stays awake for the sync that sends its changes.
 A book whose files are away is a placeholder ([Library sync: books and rules](library-sync-store.md#placeholders-and-the-pointer)).
 
+## A feed item on two devices
+<!-- id: sync-episode-devices; keys: FR56, SyncEpisode, waitingEpisodes, feedBookmark, playedDate, deletedDate, SyncedReadingState, unplayedForSync; src: TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Feeds/FeedStore.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift -->
+
+An episode or article has a local book ID on each device.
+`SyncEpisode` names it by the first 32 hex digits of SHA-256 of the retained `FeedItem.id` in NFC, matching Swift string equality.
+`SyncProjection` reads the [episode keys](library-sync.md#keys-registers-and-merging) from the download or kept row and the played and deletion dates from the feed record.
+A missing row cannot remove bookmarks, and an item missing from the listing cannot report Mark Unplayed.
+After Mark Unplayed, a short list keeps the item in the record until `syncDidRecordFeeds` sees the cleared date or sync stops.
+An earlier recording still carrying the played date cannot release it.
+`SyncLaunchHold` protects missing marks in a rebuilt index until the host accepts them, even if the first save fails.
+It also protects the bookmarks of an episode whose row is gone, as after Move to Library, or made anew, and the record asks for a merge (`changesWaitingEpisodes`).
+A deletion older than this start of TextMouth that the first record with the feeds finds goes into the baseline alone: it was made for this device.
+What the host refuses waits alone (`SyncFeedRefusals`): the deletion of an open episode, or a feed's setting that a person changed during the merge.
+
+Of [two subscriptions to one feed](library-sync.md#merging-feeds-the-reading-list-and-folders), a copy on which nothing was chosen takes the choice made for the other.
+The feed stays subscribed while one copy is (`SyncFeedAliases.isOfOneCopy`).
+Delete Feed… on a device that has yet to hear of the other copy leaves that one, and what it took from the deleted copy stays on its own device alone.
+
+`SyncMerge` uses the book's checkpoint stamps and bookmark numbering.
+No episode file or placeholder crosses the sync folder.
+For an item without a row, `SyncFeedApplication.waiting` gives the feed store the winning place and bookmarks for the [first download](library-index-reading-feeds.md#removing-and-restoring-a-feed-items-file).
+The registers keep these values across launches.
+An updated device reads the episode entries it ignored before at its first sync (`SyncReader.readAgain`).
+An item or a row that takes one of them sends nothing: a change of an episode that equals its winner goes into the baseline alone.
+What waited can be older than what was recorded since, so a new row sends only a place later than the one known (`olderWaitingKeys`).
+An open reader receives the same `SyncedReadingState` as for a book, with the writer of the episode's position.
+It takes bookmarks while playing and moves to a later place only at rest.
+If the listener moves during the merge, `SyncRowMerge` leaves that change for the next recording, and it alone waits (`staleEpisodeKeys`).
+
+### Episode details in the debug log
+<!-- id: sync-episode-log; keys: FR56, logTag, diagnosticTitle, playback, save failure, private feed; src: TextMouth/Models/FeedBookLink.swift, TextMouth/Services/Feeds/FeedItemPackage.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/PersistenceFailureCenter.swift, TextMouth/Services/BookCloudStorageService.swift -->
+
+A feed item's ID may be a private address, and its title can appear in both the package and the audio file name.
+Use `FeedBookLink.logTag` for an item and `FeedItemPackage.logTag` for a package.
+Keep a provider's explanation for the listener.
+The log can name an error by domain and code without repeating a title or address from the explanation.
+
 ## A book whose whole package is gone
 <!-- id: sync-lost-packages; keys: B173, LostPackages, returnLostPackages, putBackLostPackages, neverRead, restored iPhone, deleted in Finder, LostPackageTests; src: TextMouth/ViewModels/LibraryViewModel+LostPackages.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouthProductionTests/LostPackageTests.swift -->
 

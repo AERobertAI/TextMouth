@@ -494,7 +494,8 @@ final class PhoneBookTextEditing {
                 return .written
             } catch {
                 // The tag of an edit that could not be read or committed, as a check logs it.
-                DiagnosticLog.event(.storage, "TEXT_EDIT_FAILED: \(book.title): its earlier text could not be put back: \(error.localizedDescription)") // l10n: no (debug log text)
+                let reason = book.isFeedItem ? error.logSummary : error.localizedDescription
+                DiagnosticLog.event(.storage, "TEXT_EDIT_FAILED: \(book.diagnosticTitle): its earlier text could not be put back: \(reason)") // l10n: no (debug log text)
                 return .failed
             }
         }

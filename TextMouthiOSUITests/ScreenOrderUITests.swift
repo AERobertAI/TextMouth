@@ -277,10 +277,11 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         // control must expose its unit on the same element as its label.
         assertOrder([
             "Confirm before removing a book", "Library Statistics", "Books", "Folders", "TMB Packages",
-            "Find duplicate books", "Redo text extraction", "Original audio", "Days to keep an original",
+            "Find duplicate books", "Redo text extraction", StorageScreen.rebuild, "Original audio", "Days to keep an original",
             "Preview filters before applying", "Play half a second after each move", "Filter Presets…",
             "Reading Statistics",
         ], in: elements)
+        XCTAssertFalse(elements.contains { $0.label == "Retry Saving" }, "There are no failed writes")
         XCTAssertEqual(elements.first { $0.label == "Days to keep an original" }?.value, "1 day", Self.describe(elements))
         // The Feeds section (FR53, phases F2 and F3), the Mac's Feeds tab and the iPhone's own Download on cellular,
         // after the braille rows and before the removal setting: its switches, its choice row, and its three steppers,

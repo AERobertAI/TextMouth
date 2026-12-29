@@ -142,7 +142,8 @@ enum TranscriptTextBuilder {
                 placed[passage.chapter].append(PlacedSentence(
                     address: .passage(number),
                     sentence: ChapterSentence(
-                        text: passage.text, startMilliseconds: time, endMilliseconds: time, unrecorded: passage.kind
+                        text: passage.text, startMilliseconds: time, endMilliseconds: time,
+                        unrecorded: passage.kind, equations: passage.equations
                     )
                 ))
             }
@@ -425,7 +426,7 @@ enum TranscriptTextBuilder {
                 characterCount: needle.count,
                 startMilliseconds: sentence.startMilliseconds,
                 endMilliseconds: max(sentence.endMilliseconds, sentence.startMilliseconds),
-                unrecorded: sentence.unrecorded
+                unrecorded: sentence.unrecorded, equations: sentence.equations
             ))
             cursor = found + needle.count
         }

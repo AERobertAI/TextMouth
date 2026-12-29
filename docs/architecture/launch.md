@@ -6,7 +6,8 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 ## The libraries' seams
 <!-- id: launch-library-seams; keys: LaunchSeams, install, diagnostic log sink, first thing at launch, InterfaceText problems; src: TextMouth/App/LaunchSeams.swift, TextMouth/Platform/macOS/App/TextMouthApp.swift, TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift -->
 
-Both apps call `LaunchSeams.install()` first, before anything logs: TextMouthApp's initializer on the Mac, `application(_:didFinishLaunchingWithOptions:)` on the iPhone.
+On the Mac, [a Terminal command](terminal.md) branches off in `TextMouthEntry` before the app starts.
+Both apps call `LaunchSeams.install()` before anything logs, in `TextMouthApp`'s initializer on the Mac and in `application(_:didFinishLaunchingWithOptions:)` on the iPhone.
 It gives each library what only the app can do ([The libraries](libraries.md#what-stays-in-the-apps-and-the-seams)), and `InterfaceText.reportProblemsToDiagnosticLog()` follows it.
 A line logged before the log's sink is installed is held in memory and written when it is.
 It also arranges to [check watched preferences](state/preferences.md#how-a-stored-change-reaches-its-observers) when the app becomes active.

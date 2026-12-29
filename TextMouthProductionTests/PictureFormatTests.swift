@@ -5,15 +5,93 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthArchives
 @testable import TextMouthBase
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
-/// Run the listener's command on small books from the real readers. Each
-/// names a picture with words, one needing words and one missing file.
+/// Run the listener's command and export small books from the real readers.
+/// The illustrated ones name a picture with words, one needing words and
+/// one missing file. The others must export without a picture warning.
 final class PictureFormatTests: XCTestCase {
     /// A different image from the one the author described, to catch a
     /// reader following the wrong relationship or counting from zero.
     private func chart() throws -> Data {
         try DrawnPictures.plainPNG(width: 120, height: 90, gray: 0.3)
+    }
+
+    /// The author's caption belongs to these bytes, wherever the reader
+    /// keeps them, even when it has to recover their address for export.
+    private func platformPlan() throws -> Data {
+        try DrawnPictures.plainPNG(width: 96, height: 80)
+    }
+
+    /// An image as the EPUB reader sees it, including the file that the
+    /// picture at this particular place in the text names.
+    private struct ExportedImage {
+        let words: String
+        let file: String
+        let bytes: Data
+    }
+
+    /// Make a real EPUB. Resolve every address through its own chapter
+    /// and count the places Describe Pictures can still visit. The
+    /// operation must never write the export's addresses to the source.
+    @MainActor
+    private func readExport(_ book: Book, missing: Int, silent: Int) throws -> (url: URL, images: [ExportedImage]) {
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let saved = try Data(contentsOf: cache)
+        // The sheet and the writer see the same unchanged book and a new
+        // destination. Each should name exactly the same lost pictures.
+        let expected = BookExportService.pictureLosses(
+            in: [BookExportService.offer(for: book)],
+            convertingWith: TextExportConversion(EPUBExportWriter(), options: NoTextExportOptions()),
+            destination: try makeSandboxDirectory("PicturePreview"),
+            access: .live, memoryGuard: nil, cancellation: BookExportCancellation()
+        )
+        let outcome = try exportPictureBook(book, by: EPUBExportWriter())
+        XCTAssertEqual(outcome.pictureLosses, expected, "\(book.format)")
+        XCTAssertEqual(try Data(contentsOf: cache), saved)
+        XCTAssertEqual(outcome.failures, [])
+        let url = try XCTUnwrap(outcome.exported.first)
+        if missing == 0 {
+            XCTAssertEqual(outcome.pictureLosses, [])
+        } else {
+            XCTAssertEqual(outcome.pictureLosses.map(\.fileName), [url.lastPathComponent])
+            guard case .pictures(let omitted)? = outcome.pictureLosses.first?.missing else {
+                XCTFail("Expected individual omissions for \(book.format), got \(outcome.pictureLosses)")
+                return (url, [])
+            }
+            XCTAssertEqual(omitted.count, missing, "\(book.format) \(omitted)")
+        }
+        let prepared = try EPUBParser.prepareBook(url: url)
+        let reader = try EPUBPictures(url: url)
+        let list = reader.pictures(in: prepared.chapters.map { ($0.markdown, $0.path) })
+        XCTAssertEqual(list.missing, 0)
+        XCTAssertEqual(list.places.count, silent, "\(book.format)")
+        var images: [ExportedImage] = []
+        for chapter in prepared.chapters {
+            for image in PictureMarkdown.images(in: chapter.markdown) {
+                let file = try XCTUnwrap(reader.file(ofPictureAt: image.destination, inDocument: chapter.path))
+                let bytes = try XCTUnwrap(reader.bytes(atPath: file))
+                images.append(ExportedImage(words: image.alternativeText, file: file, bytes: bytes))
+            }
+        }
+        return (url, images)
+    }
+
+    /// The first image can be a caption whose file was never in the
+    /// fixture. The second always has the chart and the third is broken.
+    /// The same picture can have two different captions and only one file.
+    @MainActor
+    private func checkExport(_ book: Book, plan: Data?, chart: Data, described: Bool) throws {
+        let result = try readExport(book, missing: plan == nil ? 2 : 1, silent: described ? 0 : 1)
+        XCTAssertEqual(result.images.map(\.bytes), [plan, chart].compactMap { $0 }, "\(book.format)")
+        if let plan {
+            XCTAssertEqual(result.images.first?.words, "Platform plan")
+            XCTAssertEqual(Set(result.images.map(\.file)).count, plan == chart ? 1 : 2)
+        }
+        let words = try XCTUnwrap(result.images.last?.words)
+        XCTAssertEqual(words.contains("Quarterly sales"), described, words)
+        if !described { XCTAssertTrue(words.isEmpty, words) }
     }
 
     /// Add the two existing files and use the normal reader on the ZIP.
@@ -23,19 +101,20 @@ final class PictureFormatTests: XCTestCase {
     ) async throws {
         let image = try chart()
         var parts = entries
-        parts[folder + "plan.png"] = try DrawnPictures.plainPNG(width: 96, height: 80)
+        let plan = try platformPlan()
+        parts[folder + "plan.png"] = plan
         parts[folder + "chart.png"] = image
         let archive = try makeTemporaryZip(prefix: "BookPictures", entries: parts)
         defer { try? FileManager.default.removeItem(at: archive) }
         let book = try makePictureBook(holding: archive, format: format, suffix: suffix)
-        try await checkPictures(in: book, image: image)
+        try await checkPictures(in: book, image: image, plan: plan)
     }
 
     /// Confirm that listing, loading and a later cache regeneration agree.
     /// Inspect the package after the command for an extracted picture
     /// under any name, including one in a temporary subfolder.
     @MainActor
-    private func checkPictures(in original: Book, image: Data, namesOnRequest: Bool = false) async throws {
+    private func checkPictures(in original: Book, image: Data, plan: Data? = nil, namesOnRequest: Bool = false) async throws {
         let sandbox = try LibraryIndexSandbox.capture()
         defer { sandbox.restore() }
         var book = original
@@ -66,12 +145,27 @@ final class PictureFormatTests: XCTestCase {
         XCTAssertEqual(names.first?.alternativeText, "Platform plan")
         let open = try XCTUnwrap(book.format.pictureReader)
         let source = try open(book.bookFileURL)
+        if let plan {
+            // Only the export needs a file for the authored caption.
+            // An ordinary re-read must give back the exact saved text.
+            let named = try PictureMarkdown.withExportNames {
+                try XCTUnwrap(MarkdownCacheService.extractedText(for: book, includesPages: true)).markdown
+            }
+            let first = try XCTUnwrap(PictureMarkdown.images(in: named).first)
+            XCTAssertEqual(first.alternativeText, "Platform plan")
+            let key = try XCTUnwrap(source.reference(first.destination, in: ""), named)
+            XCTAssertEqual(source.boundedBytes(at: key), plan, named)
+            XCTAssertEqual(try MarkdownCacheService.extractedText(for: book, includesPages: true)?.bytes, try Data(contentsOf: cache))
+        }
         let list = source.pictures(in: try book.pictureTexts(in: before))
         XCTAssertEqual(list.missing, 1, before)
         let place = try XCTUnwrap(list.places.first)
         XCTAssertEqual(list.places.count, 1)
         XCTAssertEqual(source.picture(at: place)?.bytes, image)
 
+        // An older library row can have the text without a fingerprint.
+        // Nothing has yet asked for or saved the extra picture names.
+        try checkExport(original, plan: plan, chart: image, described: false)
         let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: [book])
         let reader = ScriptedEvidenceReader.finding(PictureFixtures.chart)
@@ -88,7 +182,14 @@ final class PictureFormatTests: XCTestCase {
         XCTAssertTrue(pictures.dropFirst().first?.alternativeText.contains("Quarterly sales") == true, after)
         XCTAssertFalse(pictures.last?.alternativeText.contains("Quarterly sales") == true)
         XCTAssertEqual(try MarkdownCacheService.extractedText(for: book, includesPages: true)?.markdown, after)
+        var changed = try XCTUnwrap(library.bookByID(book.id))
+        try checkExport(changed, plan: plan, chart: image, described: true)
         try assertNoPictureFile(image, in: book)
+
+        // A saved reading without pictures is authoritative even though
+        // the original and its descriptions still hold them.
+        _ = try setEdit("Timetable. The weekday service starts at six.", of: &changed)
+        XCTAssertTrue(try readExport(changed, missing: 0, silent: 0).images.isEmpty)
     }
 
     /// The book's own original may hold an image. No file TextMouth
@@ -102,12 +203,107 @@ final class PictureFormatTests: XCTestCase {
         }
     }
 
+    // MARK: - Books without pictures
+
+    /// Start from a file with no pictures at all. Keep the library row
+    /// unstamped as it can be for a reading made by an earlier version.
+    @MainActor
+    private func checkWithoutPictures(_ file: URL, _ format: BookFormat, _ suffix: String) throws {
+        let book = try makePictureBook(holding: file, format: format, suffix: suffix)
+        XCTAssertTrue(MarkdownCacheService.generateCache(for: book), suffix)
+        let text = try String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8)
+        XCTAssertFalse(text.isEmpty, suffix)
+        XCTAssertTrue(PictureMarkdown.images(in: text).isEmpty, suffix)
+        XCTAssertTrue(try readExport(book, missing: 0, silent: 0).images.isEmpty, suffix)
+    }
+
+    /// Single files follow the same import and export as the packages.
+    @MainActor
+    private func checkWithoutPictures(_ data: Data, _ format: BookFormat, _ suffix: String) throws {
+        let file = try makeSandboxDirectory("Unillustrated").appendingPathComponent("Timetable." + suffix)
+        try data.write(to: file)
+        try checkWithoutPictures(file, format, suffix)
+    }
+
+    /// An HTML body or chapter need never have named a file.
+    @MainActor
+    func testUnillustratedBooksAndWebPages() throws {
+        let html = Data("<html><body><p>Timetable</p></body></html>".utf8)
+        try checkWithoutPictures(html, .html, "html")
+        try checkWithoutPictures(webArchiveBytes(data: html), .webarchive, "webarchive")
+        try checkWithoutPictures(Data("Timetable".utf8), .markdown, "md")
+        let fiction = "<FictionBook><body><section><p>Timetable</p></section></body></FictionBook>"
+        try checkWithoutPictures(Data(fiction.utf8), .fictionBook, "fb2")
+        try checkWithoutPictures(writePictureEPUB(chapters: ["<p>Timetable</p>"], pictures: [:]), .epub, "epub")
+        let entries = DAISYPackageFixtures.packageBook.mapValues { Data($0.utf8) }
+        let daisy = try makeTemporaryZip(prefix: "Timetable", entries: entries)
+        defer { try? FileManager.default.removeItem(at: daisy) }
+        try checkWithoutPictures(daisy, .daisy, "daisy")
+    }
+
+    /// The lack of Kindle resources is ordinary for a book of text.
+    @MainActor
+    func testUnillustratedKindleBooks() throws {
+        var mobi = MOBIFixture()
+        mobi.html = "<html><body><p>Timetable</p></body></html>"
+        let kf8 = KF8Fixture(body: "<p>Timetable</p>")
+        var kfx = KFXTestBook()
+        kfx.sections = [("c0", [.text("Timetable")])]
+        try checkWithoutPictures(Data(mobi.data()), .mobi, "mobi")
+        try checkWithoutPictures(Data(kf8.data()), .mobi, "azw3")
+        try checkWithoutPictures(Data(kfx.build()), .kfx, "kfx")
+    }
+
+    /// Here there are no drawing relationships, attachments or data streams.
+    @MainActor
+    func testUnillustratedWordProcessingDocuments() throws {
+        var word = WordDocumentBuilder()
+        word.paragraphs = [.init("Timetable")]
+        try checkWithoutPictures(word.build(), .doc, "doc")
+        let xml = """
+            <w:wordDocument xmlns:w="http://schemas.microsoft.com/office/word/2003/wordml">
+            <w:body><w:p><w:r><w:t>Timetable</w:t></w:r></w:p></w:body></w:wordDocument>
+            """
+        try checkWithoutPictures(Data(xml.utf8), .wordml, "xml")
+        let document = docxDocumentXML(docxParagraph(docxRun("Timetable")))
+        try checkWithoutPictures(makeDOCXPackage(document: document), .docx, "docx")
+        try checkWithoutPictures(makeODT(body: "<text:p>Timetable</text:p>"), .odt, "odt")
+        let richText = Data(#"{\rtf1\ansi Timetable.\par}"#.utf8)
+        try checkWithoutPictures(richText, .rtf, "rtf")
+        let folder = try makeSandboxDirectory("Timetable").appendingPathComponent("Times.rtfd")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try richText.write(to: folder.appendingPathComponent("TXT.rtf"))
+        try checkWithoutPictures(folder, .rtfd, "rtfd")
+    }
+
+    /// A title, a paragraph or a table can be the document's only content.
+    @MainActor
+    func testUnillustratedSlidesAndIWorkDocuments() throws {
+        var deck = PPTDeckBuilder()
+        deck.slides = [.init(shapes: [.textbox(.init(PPTRawText.otherType, "Timetable"))])]
+        try checkWithoutPictures(deck.file(), .slides, "ppt")
+        let slides = [pptxSlideXML(pptxTitle("Timetable"))]
+        try checkWithoutPictures(makePPTXPackage(slides: slides), .slides, "pptx")
+        let content = odpContentXML(odpPage(odpFrame("<text:p>Timetable</text:p>")))
+        try checkWithoutPictures(makeODPPackage(content: content), .slides, "odp")
+        let pages = [IWorkFixture.pagesDocument(body: 100), IWorkFixture.storage(100, "Timetable")]
+        let show = IWorkFixture.show(nodes: [11]) + IWorkFixture.slide(node: 11, title: "Timetable")
+        let sheet = IWorkFixture.numbersDocument(drawables: [320])
+            + IWorkFixture.table(base: 320, words: [["Timetable", "Morning"]], headerRows: 0)
+        try checkWithoutPictures(makeIWorkDocument(named: "Times.pages", objects: pages), .iworkPages, "pages")
+        try checkWithoutPictures(makeIWorkDocument(named: "Times.key", objects: show), .iworkKeynote, "key")
+        try checkWithoutPictures(makeIWorkDocument(named: "Times.numbers", objects: sheet), .iworkNumbers, "numbers")
+    }
+
+    // MARK: - Illustrated books
+
     /// Both Kindle variants number their resources from one but use
     /// different attributes, encodings and record layouts.
     @MainActor
     func testKindlePictures() async throws {
         let image = try chart()
-        let resources = [Array(try DrawnPictures.plainPNG(width: 96, height: 80)), Array(image)]
+        let plan = try platformPlan()
+        let resources = [Array(plan), Array(image)]
         var mobi = MOBIFixture()
         mobi.html = """
             <html><body><p>Timetable</p><p><img recindex="1" alt="Platform plan"/></p>
@@ -121,7 +317,7 @@ final class PictureFormatTests: XCTestCase {
         kf8.resources = resources
         for (bytes, suffix) in [(mobi.data(), "mobi"), (kf8.data(), "azw3")] {
             let book = try makePictureBook(holding: writeMOBI(bytes), format: .mobi, suffix: suffix)
-            try await checkPictures(in: book, image: image)
+            try await checkPictures(in: book, image: image, plan: plan)
             let source = try KindlePictures(url: book.bookFileURL)
             for name in ["recindex:0", "recindex:-1", "recindex:\(Int.max)", "kindle:flow:1?mime=image/svg+xml"] {
                 XCTAssertNil(source.bytes(atPath: name))
@@ -134,10 +330,11 @@ final class PictureFormatTests: XCTestCase {
     @MainActor
     func testKFXPreservesTheOriginalTextUntilAsked() async throws {
         let image = try chart()
-        let plan = try DrawnPictures.plainPNG(width: 96, height: 80)
+        let plan = try platformPlan()
         var fixture = KFXTestBook()
         fixture.sections = [("c0", [
-            .text("Timetable"), .image(alt: "Platform plan"),
+            .text("Timetable"),
+            .raw(.structure([(155, .int(909)), (159, .symbol(271)), (175, .string("plan")), (584, .string("Platform plan"))])),
             .raw(.structure([(155, .int(910)), (159, .symbol(271)), (175, .string("chart"))])),
             .raw(.structure([(155, .int(911)), (159, .symbol(271)), (175, .string("missing"))])),
             .text("Connections"),
@@ -164,7 +361,7 @@ final class PictureFormatTests: XCTestCase {
                 XCTAssertEqual(KFXSignature.kind(ofPrefix: [UInt8](cut)), .container)
                 try cut.write(to: folder.appendingPathComponent("Cut.kfx"))
             }
-            try await checkPictures(in: book, image: image, namesOnRequest: true)
+            try await checkPictures(in: book, image: image, plan: plan, namesOnRequest: true)
         }
     }
 
@@ -318,6 +515,25 @@ final class PictureFormatTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: book.bookFileURL), Data(markdown.utf8))
     }
 
+    /// A FictionBook embeds its own base64 files, referred to by ID.
+    /// The extension and declared content type need not match the bytes.
+    @MainActor
+    func testFictionBookPicturesByBinaryID() async throws {
+        let image = try chart()
+        let plan = try platformPlan()
+        let file = try makeSandboxDirectory("FictionBook").appendingPathComponent("Times.fb2")
+        let xml = """
+            <FictionBook xmlns:l="urn:xlink"><body><section><p>Timetable</p>
+            <image l:href="#plan.jpg" alt="Platform plan"/><p>Weekdays</p>
+            <image l:href="#chart"/><p>Sunday</p><image l:href="#missing"/><p>End.</p></section></body>
+            <binary id="plan.jpg" content-type="image/jpeg">\(plan.base64EncodedString())</binary>
+            <binary id="chart" content-type="image/png">\(image.base64EncodedString())</binary></FictionBook>
+            """
+        try Data(xml.utf8).write(to: file)
+        let book = try makePictureBook(holding: file, format: .fictionBook, suffix: "fb2")
+        try await checkPictures(in: book, image: image, plan: plan)
+    }
+
     /// The archive stores an absolute URL. Its HTML uses a relative
     /// one and also names an absent resource that must never be fetched.
     @MainActor
@@ -327,9 +543,10 @@ final class PictureFormatTests: XCTestCase {
             <html><body><h1>Timetable</h1><p><img src="plan.png" alt="Platform plan"/></p>
             <p><img src="maps/chart.png#section"/></p><p><img src="https://example.org/gone.png"/></p></body></html>
             """
+        let plan = try platformPlan()
         let files: [[String: Any]] = [
             ["WebResourceURL": "file:///plan.png", "WebResourceMIMEType": "image/png",
-             "WebResourceData": try DrawnPictures.plainPNG(width: 96, height: 80)],
+             "WebResourceData": plan],
             ["WebResourceURL": "file:///maps/chart.png", "WebResourceMIMEType": "image/png", "WebResourceData": image],
         ]
         for kind in [PropertyListSerialization.PropertyListFormat.binary, .xml] {
@@ -337,7 +554,7 @@ final class PictureFormatTests: XCTestCase {
             let url = try makeSandboxDirectory("Web Archive").appendingPathComponent("test.webarchive")
             try data.write(to: url)
             let book = try makePictureBook(holding: url, format: .webarchive, suffix: "webarchive")
-            try await checkPictures(in: book, image: image)
+            try await checkPictures(in: book, image: image, plan: plan)
         }
     }
 
@@ -428,6 +645,9 @@ final class PictureFormatTests: XCTestCase {
         ] {
             var book = try makePictureBook(holding: url, format: format, suffix: suffix)
             try setText(text, of: &book)
+            // A plain page marker alone is never permission to add the
+            // page as a picture or ask either recognition engine again.
+            XCTAssertTrue(try readExport(book, missing: 0, silent: 0).images.isEmpty)
             let library = LibraryViewModel(initializeServices: false)
             library.library = Library(books: [book])
             let reader = ScriptedEvidenceReader.finding(PictureFixtures.chart)
@@ -443,6 +663,9 @@ final class PictureFormatTests: XCTestCase {
             XCTAssertEqual(PictureMarkdown.images(in: after).count, 1)
             let updated = try XCTUnwrap(library.library.books.first)
             XCTAssertEqual(updated.pageReaderVersion, book.pageReaderVersion)
+            let written = try readExport(updated, missing: 0, silent: 0)
+            XCTAssertEqual(written.images.count, 1)
+            XCTAssertTrue(written.images.first?.words.contains("Quarterly sales") == true)
             _ = await library.describePictures(of: updated, describer: describer)
             XCTAssertEqual(reader.askedCount, 1)
             XCTAssertEqual(try String(contentsOf: cache, encoding: .utf8), after)
@@ -644,6 +867,22 @@ final class PictureFormatTests: XCTestCase {
         for book in [chosen, other] {
             try SavedFile.write(Data(words.utf8), to: MarkdownCacheService.cacheURL(for: book))
         }
+        // No stamp and no reference. The visible words still match the
+        // book. An export may recover the picture without a cache rewrite.
+        let exported = try readExport(chosen, missing: 0, silent: 1)
+        XCTAssertEqual(exported.images.map(\.bytes), [try chart()])
+        let returned = try makePictureBook(holding: exported.url, format: .epub, suffix: "epub")
+        let imported = LibraryViewModel(initializeServices: false)
+        imported.library = Library(books: [returned])
+        XCTAssertTrue(MarkdownCacheService.generateCache(for: returned))
+        let evidence = ScriptedEvidenceReader.finding(PictureFixtures.chart)
+        let reported = await imported.describePictures(of: returned, describer: PictureFixtures.describer(reader: evidence))
+        XCTAssertEqual(reported, PictureWording.finished(described: 1, left: 0))
+        XCTAssertEqual(evidence.askedCount, 1)
+        let again = try readExport(XCTUnwrap(imported.bookByID(returned.id)), missing: 0, silent: 0)
+        XCTAssertEqual(again.images.first?.bytes, exported.images.first?.bytes)
+        XCTAssertTrue(again.images.first?.words.contains("Quarterly sales") == true)
+        XCTAssertNil(PictureDescriptionStore.read(from: chosen.tmbDirectory).record)
         let oldPosition = try XCTUnwrap(words.range(of: "stairs")).lowerBound.utf16Offset(in: words)
         let oldBookmark = try XCTUnwrap(words.range(of: "ticket")).lowerBound.utf16Offset(in: words)
         chosen.readingPosition = ReadingPosition(characterOffset: oldPosition)
@@ -694,6 +933,9 @@ final class PictureFormatTests: XCTestCase {
             let blank = "![](<\(key)>)"
             let end = "\n\nMissing page. ![](<#page-9000>)\n"
             _ = try setEdit(start + blank + end, of: &book)
+            let exported = try readExport(book, missing: 1, silent: 1)
+            XCTAssertEqual(exported.images.map(\.words), ["Platform plan", ""])
+            XCTAssertEqual(Set(exported.images.map(\.file)).count, 1)
             let library = LibraryViewModel(initializeServices: false)
             library.library = Library(books: [book])
             let reader = ScriptedEvidenceReader.finding(PictureFixtures.chart)
@@ -703,6 +945,9 @@ final class PictureFormatTests: XCTestCase {
             let saved = try XCTUnwrap(PictureDescriptionStore.read(from: book.tmbDirectory).record?.pictures.first)
             let expected = start + PictureMarkdown.weaving(blank) { _ in saved } + end
             XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: book)), Data(expected.utf8))
+            let described = try readExport(XCTUnwrap(library.bookByID(book.id)), missing: 1, silent: 0)
+            XCTAssertEqual(described.images.first?.words, "Platform plan")
+            XCTAssertTrue(described.images.last?.words.contains("Quarterly sales") == true)
             try assertNoPictureFile(image, in: book)
         }
     }
@@ -729,8 +974,12 @@ final class PictureFormatTests: XCTestCase {
             .markdown.replacingOccurrences(of: "No words", with: "My station plan")
         let chart = "![](<../images/chart.png>)"
         let note = PictureMarkdown.notingUndescribed(chart, words: { _ in "No words." }).markdown
-        let start = "\u{feff}My  own\tintroduction.\n\n\(plan)\n\n"
-        let end = "\n\nNew ending.  \n\n"
+        // A nonconsecutive number, a repeated line and a pasted full
+        // comment expose any attempt to regenerate the edited book.
+        let term = Equation.token("x", "mi")
+        let data = Data(term.mathML.utf8).base64EncodedString()
+        let start = "\u{feff}My  own\tintroduction. See x<!-- math: 42 -->.\n\n\(plan)\n\n"
+        let end = "\n\nNew ending.  \(term.markdown)\n\n<!-- math 42: \(data) -->\r\n<!-- math 42: \(data) -->\n"
         let before = start + note + " then " + chart + end
         let earlier = try setEdit(before, of: &book)
         let library = LibraryViewModel(initializeServices: false)
@@ -748,8 +997,21 @@ final class PictureFormatTests: XCTestCase {
         let cache = MarkdownCacheService.cacheURL(for: book)
         XCTAssertEqual(try Data(contentsOf: cache), Data(expected.utf8))
         let updated = try XCTUnwrap(library.library.books.first)
+        let working = try ContentMarkdown.cacheText(from: Data(contentsOf: cache), at: cache, tables: updated.tableReading)
+        let page = try MarkdownDocParser.parseChapterWithStructure(markdown: working)
+        XCTAssertEqual(page.structure.equations.count, 2)
+        XCTAssertEqual(updated.totalWordCount, BookContentIndex.build(fromChapters: [page.chapter], format: updated.format).totalWordCount)
         let edit = try XCTUnwrap(updated.editedText)
+        // Export reads the saved edit, including its correction, without
+        // reviving a deleted picture or disturbing what will travel.
+        let exported = try readExport(updated, missing: 0, silent: 0).images
+        XCTAssertEqual(exported.count, 3)
+        XCTAssertEqual(Set(exported.map(\.file)).count, 2)
+        XCTAssertTrue(exported.first?.words.contains("My station plan") == true)
+        XCTAssertEqual(exported.dropFirst().map(\.bytes), [image, image])
+        XCTAssertTrue(exported.dropFirst().allSatisfy { $0.words.contains("Quarterly sales") })
         XCTAssertEqual(edit.cacheDigest, FileFingerprint(of: cache, hasher: .md5)?.digest)
+        XCTAssertEqual(edit.cacheDigest, updated.textCacheFingerprint?.cache.digest)
         XCTAssertEqual(edit.writtenOver?.first, earlier.digest)
         guard case .published = await OffMainWork.run({ EditedTextTravel.reconcile(updated) }) else {
             return XCTFail("The described edit did not travel.")
@@ -812,6 +1074,15 @@ final class PictureFormatTests: XCTestCase {
             XCTAssertEqual(result, PictureWording.failed(PictureWording.tryAgain))
             XCTAssertEqual(reader.askedCount, beforehand ? 0 : 1)
             XCTAssertNil(PictureDescriptionStore.read(from: book.tmbDirectory).record)
+            // The export must not pair this edit with a new chart that
+            // happens to have the very same relative name.
+            let outcome = try exportPictureBook(book, by: EPUBExportWriter())
+            XCTAssertEqual(outcome.failures, [])
+            XCTAssertEqual(outcome.pictureLosses.map(\.count), [1])
+            let exported = try EPUBParser.prepareBook(url: XCTUnwrap(outcome.exported.first))
+            let words = exported.chapters.map(\.markdown).joined()
+            XCTAssertTrue(words.contains("My heading"))
+            XCTAssertTrue(PictureMarkdown.images(in: words).isEmpty)
             XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: book)), Data(text.utf8))
         }
     }
@@ -956,8 +1227,9 @@ final class PictureFormatTests: XCTestCase {
 
     /// A PNG record and its file entry. Word can embed it beside the
     /// drawing. PowerPoint can instead point into the Pictures stream.
-    private func officeArt(_ data: Data, delayed: Bool) -> (entry: [UInt8], picture: [UInt8]) {
-        let id = (1...16).map(UInt8.init)
+    private func officeArt(
+        _ data: Data, delayed: Bool, id: [UInt8] = (1...16).map(UInt8.init)
+    ) -> (entry: [UInt8], picture: [UInt8]) {
         let payload = (delayed ? id + id : id) + [0xFF] + Array(data)
         let png = PPTDeckBuilder.record(0xF01E, instance: delayed ? 0x6E1 : 0x6E0, payload)
         var header: [UInt8] = [6, 6] + id + [0xFF, 0]
@@ -989,14 +1261,16 @@ final class PictureFormatTests: XCTestCase {
             builder.dataStream += header + [UInt8](repeating: 0, count: 60) + contents
             return run
         }
-        let plan = picture("Platform plan", file: [])
+        // Earlier texts used the file's UID, so give each entry its own.
+        let map = try platformPlan()
+        let plan = picture("Platform plan", file: officeArt(map, delayed: false, id: (17...32).map(UInt8.init)).entry)
         let chart = picture(nil, file: officeArt(image, delayed: false).entry)
         let missing = picture(nil, file: [])
         builder.paragraphs = [.init(runs: [.init("Timetable "), plan, .init(" then "), chart, .init(" then "), missing])]
         let url = try makeSandboxDirectory("Word").appendingPathComponent("Test.doc")
         try builder.build().write(to: url)
         let book = try makePictureBook(holding: url, format: .doc, suffix: "doc")
-        try await checkPictures(in: book, image: image)
+        try await checkPictures(in: book, image: image, plan: map)
         let earlierName = (1...16).map { String($0, radix: 16) }.joined(separator: "-")
         let source = try OfficeArtPictures(at: url)
         XCTAssertEqual(source.bytes(atPath: earlierName), image)
@@ -1027,7 +1301,7 @@ final class PictureFormatTests: XCTestCase {
         let url = try makeSandboxDirectory("PowerPoint").appendingPathComponent("Test.ppt")
         try file.build().data.write(to: url)
         let book = try makePictureBook(holding: url, format: .slides, suffix: "ppt")
-        try await checkPictures(in: book, image: image)
+        try await checkPictures(in: book, image: image, plan: image)
     }
 
     /// Saved Word XML may still have a .doc extension. Use both names
@@ -1035,12 +1309,14 @@ final class PictureFormatTests: XCTestCase {
     @MainActor
     func testWord2003XMLPictures() async throws {
         let image = try chart()
+        let plan = try platformPlan()
         let folder = try makeSandboxDirectory("Word XML")
         let xml = """
             <w:wordDocument xmlns:w="http://schemas.microsoft.com/office/word/2003/wordml"
                 xmlns:v="urn:schemas-microsoft-com:vml">
             <w:body><w:p><w:r><w:t>Timetable </w:t></w:r>
-            <w:r><w:pict><v:shape alt="Platform plan"/></w:pict></w:r>
+            <w:r><w:pict><w:binData w:name="wordml://map.png">\(plan.base64EncodedString())</w:binData>
+            <v:shape alt="Platform plan"><v:imagedata src="wordml://map.png"/></v:shape></w:pict></w:r>
             <w:r><w:t> then </w:t></w:r><w:r><w:pict>
             <w:binData w:name="wordml://01.png">
             <![CDATA[\(image.base64EncodedString())]]>
@@ -1054,7 +1330,7 @@ final class PictureFormatTests: XCTestCase {
             let file = folder.appendingPathComponent("Test." + suffix)
             try Data(xml.utf8).write(to: file)
             let book = try makePictureBook(holding: file, format: format, suffix: suffix)
-            try await checkPictures(in: book, image: image)
+            try await checkPictures(in: book, image: image, plan: plan)
         }
         let duplicate = folder.appendingPathComponent("Duplicate.xml")
         let repeated = xml.replacingOccurrences(
@@ -1067,12 +1343,23 @@ final class PictureFormatTests: XCTestCase {
 
     // MARK: - Rich Text
 
+    /// RTF writes a picture in pairs of hex digits unless it uses \bin.
+    private func pictureHex(_ picture: Data) -> String {
+        picture.map { $0.zeroPadded(toDigits: 2, hexadecimal: true) }.joined()
+    }
+
+    /// The description in a separate property group contributes no bytes.
+    private func richTextPlan(_ plan: Data) -> String {
+        #"{\pict{\*\picprop{\sp{\sn wzDescription}{\sv Platform plan}}}\pngblip \#(pictureHex(plan))}"#
+    }
+
     /// A Word picture's description lives in a nested property group.
     /// The second is untagged and the third has no usable bytes.
     @MainActor
     func testRichTextHexAndBinaryPictures() async throws {
         let image = try chart()
-        let prefix = #"{\rtf1\ansi Timetable {\pict{\*\picprop{\sp{\sn wzDescription}{\sv Platform plan}}}\pngblip 00} then "#
+        let plan = try platformPlan()
+        let prefix = #"{\rtf1\ansi Timetable \#(richTextPlan(plan)) then "#
         let folder = try makeSandboxDirectory("Rich Text")
         for binary in [false, true] {
             let file = folder.appendingPathComponent("Test.rtf")
@@ -1081,13 +1368,12 @@ final class PictureFormatTests: XCTestCase {
                 data.append(Data("{\\pict\\pngblip\\bliptag-901\\bin\(image.count) ".utf8))
                 data.append(image)
             } else {
-                let hex = image.map { $0.zeroPadded(toDigits: 2, hexadecimal: true) }.joined()
-                data.append(Data("{\\pict{\\*\\blipuid abcdef}\\pngblip \(hex)".utf8))
+                data.append(Data("{\\pict{\\*\\blipuid abcdef}\\pngblip \(pictureHex(image))".utf8))
             }
             data.append(Data(#"} then {\pict\bliptag258\pngblip 0}\par}"#.utf8))
             try data.write(to: file)
             let book = try makePictureBook(holding: file, format: .rtf, suffix: "rtf")
-            try await checkPictures(in: book, image: image)
+            try await checkPictures(in: book, image: image, plan: plan)
         }
         let cut = folder.appendingPathComponent("Cut.rtf")
         try Data(#"{\rtf1{\pict\bliptag9\bin2147483647 a}"#.utf8).write(to: cut)
@@ -1123,12 +1409,13 @@ final class PictureFormatTests: XCTestCase {
         let parent = try makeSandboxDirectory("Attachments")
         let folder = parent.appendingPathComponent("Test.rtfd")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let source = #"{\rtf1\ansi\ansicpg1252 Timetable {\pict{\*\picprop{\sp{\sn wzDescription}{\sv Platform plan}}}\pngblip 00} then {{\NeXTGraphic chart.png \width80 }¬} then {{\NeXTGraphic gone.png \width80 }¬}\par}"#
+        let plan = try platformPlan()
+        let source = #"{\rtf1\ansi\ansicpg1252 Timetable \#(richTextPlan(plan)) then {{\NeXTGraphic chart.png \width80 }¬} then {{\NeXTGraphic gone.png \width80 }¬}\par}"#
         let pieces = source.components(separatedBy: "¬").map { Data($0.utf8) }
         try Data(pieces.joined(separator: [0xAC])).write(to: folder.appendingPathComponent("TXT.rtf"))
         try image.write(to: folder.appendingPathComponent("chart.png"))
         let book = try makePictureBook(holding: folder, format: .rtfd, suffix: "rtfd")
-        try await checkPictures(in: book, image: image)
+        try await checkPictures(in: book, image: image, plan: plan)
         let outside = parent.appendingPathComponent("other.png")
         try image.write(to: outside)
         try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("gone.png"), withDestinationURL: outside)
@@ -1167,6 +1454,24 @@ final class PictureFormatTests: XCTestCase {
         let text = try OfficePictures(at: file, format: .odt)
         XCTAssertNil(text.bytes(atPath: "%2E%2E/Data/chart.png"))
         XCTAssertNil(OfficePictures.path(ofPictureAt: "https://example.org/chart.png", inDocument: ""))
+    }
+
+    /// A caption on the drawing belongs to the single picture it wraps.
+    /// A note can reuse an ID from the body for another picture.
+    func testWordKeepsTheDrawingCaptionWithItsOwnRelationshipForExport() throws {
+        var drawing = DOCXDrawing(isVML: false, firstBox: 0)
+        drawing.readDrawingML("docPr", attributes: ["descr": "A & B"], extensionOf: nil)
+        drawing.readDrawingML("pic", attributes: [:], extensionOf: nil)
+        drawing.readDrawingML("cNvPr", attributes: ["descr": "A duplicate"], extensionOf: nil)
+        drawing.readDrawingML("blip", attributes: ["r:embed": "rId7"], extensionOf: nil)
+        XCTAssertEqual(drawing.words, ["A & B"])
+        try PictureMarkdown.withExportNames {
+            let words = try XCTUnwrap(drawing.words.first)
+            let image = PictureMarkdown.image(of: words, inWordPart: "word/footnotes.xml")
+            XCTAssertEqual(image, #"![A \& B](<word/footnotes.xml#rId7>)"#)
+            XCTAssertEqual(PictureMarkdown.element(words), #"<img alt="A &amp; B" src="rId7">"#)
+        }
+        XCTAssertEqual(drawing.words, ["A & B"])
     }
 
     /// The document and the slide both use relationships, but the slide's
@@ -1248,9 +1553,10 @@ final class PictureFormatTests: XCTestCase {
     func testInlineOpenDocumentPictures() async throws {
         let folder = try makeSandboxDirectory("OpenDocument")
         let image = try chart()
+        let plan = try platformPlan()
         let encoded = image.base64EncodedString()
         let frames = """
-            <draw:frame><draw:image><office:binary-data>AA==</office:binary-data></draw:image>\
+            <draw:frame><draw:image><office:binary-data>\(plan.base64EncodedString())</office:binary-data></draw:image>\
             <svg:desc>Platform plan</svg:desc></draw:frame>\
             <draw:frame><draw:image><office:binary-data>\(encoded.prefix(3)) \
             <![CDATA[\(encoded.dropFirst(3))]]></office:binary-data></draw:image></draw:frame>\
@@ -1268,7 +1574,7 @@ final class PictureFormatTests: XCTestCase {
                 let plain = try XCTUnwrap(MarkdownCacheService.extractedText(for: book, includesPages: true))
                 XCTAssertFalse(plain.markdown.contains("#odf-image-"))
                 XCTAssertFalse(plain.markdown.contains(String(encoded.prefix(32))))
-                try await checkPictures(in: book, image: image)
+                try await checkPictures(in: book, image: image, plan: plan)
             }
         }
     }

@@ -52,6 +52,7 @@ final class ShortcutKeyNamesUITests: TextMouthUITestCase {
         let commands: [(name: String, keys: String?)] = [
             ("Search in Book", "Command + F"), ("Sleep Timer", "Shift + Command + T"),
             ("Book Settings", "Command + I"), ("Export this book", nil), ("Go to Spoken Passage", nil),
+            ("Search Library…", "Option + Command + F"),
         ]
         assertItems(commands + Self.spokenInfo, in: app)
         keepScreenshot(of: app, named: "Book Actions with its keys")

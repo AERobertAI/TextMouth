@@ -279,9 +279,12 @@ The folder panel and the Files picker are each platform's own interface (`SyncSe
 ## The moments
 <!-- id: library-sync-moments; keys: SyncScheduler, SyncReason, launch, hourly, networkBack, afterChange, quit, NWPathMonitor; src: TextMouth/Services/Sync/SyncScheduler.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Feeds/NetworkReachability.swift -->
 
-`SyncCenter.moment(_:)` takes a `SyncReason`: `launch`, `active`, `hourly`, `networkBack`, `afterChange`, `syncNow`, `background`, and `quit`.
-`SyncScheduler` is a value with no timers: the center feeds it changes and path reports with their times, asks `nextDue`, and sleeps until `nextWake`; `SyncTiming` holds the constants.
-- Launch: `LibraryViewModel` installs the center once it has the library (`install(host:dataDirectory:)`); sync turns on only where this data directory's `Sync/` holds this store's files and R6 holds.
+`SyncCenter.moment(_:)` takes a `SyncReason`.
+The center gives changes and path reports to `SyncScheduler`, asks `nextDue` and sleeps until `nextWake`.
+`SyncTiming` holds the intervals.
+- At launch `LibraryViewModel` installs the center once it has the library.
+  Sync requires this store's files in `Sync/` and R6.
+  The engine restores [waiting episode marks](library-sync-devices.md#a-feed-item-on-two-devices) from the registers before the first exchange.
 - After a change: three minutes after the first change not yet sent, then at most every three minutes.
 - Hourly: an hour after the last run ended, or after sync turned on.
 - The network back: a satisfied path after one that wasn't, held 30 seconds, at most once in five minutes.
@@ -291,12 +294,14 @@ The folder panel and the Files picker are each platform's own interface (`SyncSe
 
 A refusal to start schedules another attempt after a minute (`SyncTiming.afterRefusal`).
 `libraryWasReadAgain` requests a run after index recovery and renews the launch hold.
-`applyAgain` carries an interrupted application into the next run.
+`applyAgain` retries an interruption, a busy package or an unsaved feed on the next run.
+If a waiting listing or download arrives during the merge, `SyncCenter` repeats the merge at once.
 
-One run at a time: a moment during a run is folded (`SyncCenter.folded`) into the one run that follows it.
-Only while a run downloads books' changed files does the send at a quit or in the background go at once (`sendDuringDownload`, FU21).
-`SyncEngine.didApply` has then noted the rows that landed, so the send holds this device's own changes alone; `didApplyUpdates` later takes only the keys of files and reading choices.
-A run records, renews a stale bookmark, opens the folder, reads `store.json` (expecting this store), copies the outbox, reads the upload states, reads other devices' files, merges, applies, saves, and lets the backup go on.
+`SyncCenter.folded` combines requests during a run into one following run.
+During a download, quit and background sends go at once (`sendDuringDownload`, FU21).
+`SyncEngine.didApply` has noted the rows that landed, so the send carries local changes alone.
+`didApplyUpdates` later takes only the keys of files and reading choices.
+A run records, renews a stale bookmark, checks `store.json`, copies the outbox, checks uploads, reads other devices' files, merges, applies, saves and resumes backup.
 
 `NetworkReachability` keeps one `NWPathMonitor`, whose reports carry `isExpensive` and `isConstrained`.
 An expensive or constrained path changes no write: writes are local and iCloud Drive decides when to upload.

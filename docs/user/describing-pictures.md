@@ -102,16 +102,18 @@ The Playback tab of Settings (Pictures on the iPhone's Settings page) has three 
   It does nothing where no model writes the sentence, such as on macOS or iOS 26 in languages other than English.
 
 ## Where a description shows
-<!-- id: describe-pictures-where; keys: braille, export, search, text view, Image no description, Pictures row, Book Information, ornaments; src: TextMouth/Models/PictureReading.swift, TextMouth/Services/Pictures/PictureLineFilter.swift, TextMouth/Services/SpeechExport/SpeechExportText.swift, TextMouth/Services/Pictures/BookPictureCount.swift, TextMouth/Views/Library/BookPictureCountRow.swift, TextMouth/Parsers/PictureMarkdown.swift -->
+<!-- id: describe-pictures-where; keys: braille, export, search, text view, Image no description, Pictures row, Book Information, ornaments; src: TextMouth/Models/PictureReading.swift, TextMouth/Services/Pictures/PictureLineFilter.swift, TextMouth/Services/SpeechExport/SpeechExportText.swift, TextMouth/Services/Pictures/BookPictureCount.swift, TextMouth/Views/Library/BookPictureCountRow.swift, TextMouth/Parsers/PictureMarkdown.swift, TextMouth/Export/ExportDocumentWalker.swift -->
 
 A description is part of the book's text: speech, the text view, search, braille, and exports all carry it with its mark, "Image, described by the computer:", in words.
 Exports have no switch for it.
-In an exported EPUB that keeps the picture, they are the picture's alternative text (see [Pictures in an EPUB](exporting-books.md#pictures-in-an-epub)).
-An author's description has no mark.
+An [exported EPUB or tagged PDF](exporting-books.md#pictures-in-an-epub) keeps those words as the picture's alternative text.
+If the picture can't be exported, the words stay in the text.
+An author's description and a correction you make in Edit Text have no spoken mark.
 
 A picture with no description, or whose description is only its file's name, reads "Image, no description."; pictures side by side share one note, as in "3 images, no descriptions.".
 One marked decorative, or a file shown three times or more in the book, is silent.
 The note shows in the text view, search, braille, and text exports, and is spoken under "Descriptions, including the computer's".
+When an EPUB keeps the picture, TextMouth leaves its alternative text empty so the app that opens it can supply its own note.
 Book Settings has a Pictures row on both the Mac and the iPhone, as in "Pictures: 12, 3 without a description" or "12, none without a description", leaving out decoration and ornaments.
 Markdown files have no count.
 For a Kindle KFX book, the row can appear once TextMouth has added picture notes or descriptions.

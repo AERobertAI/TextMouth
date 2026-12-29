@@ -5,7 +5,7 @@ Part of [TextMouth's documentation](../../README.md).
 The Mac's Export dialog, its kinds, its file names, and what each format holds are in [Exporting books](exporting-books.md); this page says what the iPhone does the same, and what it does differently.
 
 ## Where Export is
-<!-- id: iphone-export-entry-points; keys: Export…, Export this book, Actions rotor, context menu, book row, reader controls; src: TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Phone/PhoneReaderState.swift, TextMouth/Phone/PhoneReaderControls.swift -->
+<!-- id: iphone-export-entry-points; keys: Export…, Export this book, Actions rotor, context menu, book row, reader controls; src: TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Phone/PhoneReaderState.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Views/Export/BookExportPresentation.swift -->
 
 - In the Library, "Export…" is a command of a book's row: on VoiceOver's Actions rotor and in the row's context menu.
   It comes after "Move to Folder..." and before Move Up, Move Down, and the removal.
@@ -16,10 +16,11 @@ The Mac's Export dialog, its kinds, its file names, and what each format holds a
 - On a folder's row, "Export 12 Books…" is a command after Move Folder... and before Delete Folder..., named by the books in the folder and below it ("Export…" for one).
   It opens one sheet, titled "Export 12 Books", and each book goes into a folder of its own, as on the Mac.
   A folder with no books has no such command.
+  If the folder moves or its count changes while the menu is open, TextMouth asks you to check your selection.
 - In the Library's [Edit Mode](library-window.md#edit-mode-on-the-iphone), check books and choose "Export 2 Books…" in Book Actions.
   Books in the cloud count too, and the sheet says which of them must be downloaded first.
-  If the books you checked change while the sheet is open, nothing is exported, and you hear that the library changed.
-- Either opens one sheet, titled "Export" and the book's title, as in "Export Moby-Dick".
+- If the folder or the selection of books changes while the sheet is open, nothing is exported, and you hear that the library changed.
+- For one book, the sheet's title is "Export" and the book's title, as in "Export Moby-Dick".
 - Closing the sheet puts VoiceOver's focus back on the row or the button that opened it, or on Book Actions in the reader.
 
 ## The sheet's rows
@@ -82,8 +83,11 @@ While BRF or PEF is chosen, these rows follow Convert to, in the Mac's order and
 - The rows are dimmed while an export runs.
 
 ## Stop, the end, and what is refused
-<!-- id: iphone-export-stop-end; keys: Stop, Close, Exported 3 items, Couldn't export, too little memory, swipe away, escape gesture, nested too deeply; src: TextMouth/Platform/iOS/Views/Export/PhoneExportSheet.swift, TextMouth/Phone/PhoneExportMemoryCheck.swift, TextMouth/Phone/PhoneExportQuestion.swift, TextMouth/Phone/PhoneExportWording.swift, TextMouth/Models/BookExportWording+App.swift -->
+<!-- id: iphone-export-stop-end; keys: Stop, Close, Exported 3 items, Couldn't export, too little memory, swipe away, escape gesture, nested too deeply; src: TextMouth/Platform/iOS/Views/Export/PhoneExportSheet.swift, TextMouth/Phone/PhoneExportMemoryCheck.swift, TextMouth/Phone/PhoneExportQuestion.swift, TextMouth/Phone/PhoneExportWording.swift, TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift -->
 
+- When you choose EPUB or PDF, the sheet checks for [pictures it can't keep](exporting-books.md#pictures-in-an-epub).
+  You can export or share at once.
+  If the check finishes in time, VoiceOver announces any omissions.
 - Export starts the export, and Cancel becomes Stop, hinted "Stops the export.
   The file being made is not kept."
   The files finished so far stay in the folder.
@@ -91,7 +95,7 @@ While BRF or PEF is chosen, these rows follow Convert to, in the Mac's order and
 - Locking the screen does not cut a file off: TextMouth asks the phone for time to finish.
 - The sheet stays open at the end, where the Mac's dialog closes, so what was said can be read again.
   Cancel becomes Close, and the end is the Mac's sentence, as in "Exported 3 items to Downloads.", or "Couldn't export Moby-Dick - Text.brf: TextMouth could not translate this braille."
-  It names the pictures left out of an EPUB too (see [Pictures in an EPUB](exporting-books.md#pictures-in-an-epub)).
+  The report includes any pictures left out, even if you started before the check finished.
 - A book whose text is too large for the memory the phone has left is refused before it is converted, with the file's name and this sentence:
   "The iPhone has too little memory free to convert this book now.
   Close other apps, then export again."

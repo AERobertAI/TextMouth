@@ -96,18 +96,36 @@ Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment
   A marker, a thematic break, and the separators the walk writes between blocks and cells are no run, and the observer changes nothing the walk writes, so Chapter.pages and the reading text are the same with or without one (see [the page](../formatted-text.md#the-books-structure)).
 
 ## The comment after an equation
-<!-- id: equation-comment; keys: FR83, math marker, inert, MathML, alttext, Edit Text; src: TextMouth/Parsers/Equation.swift, TextMouth/Parsers/EquationReader.swift, TextMouth/Parsers/MarkdownMarker.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/MarkdownStructure.swift, TextMouthModuleTests/EquationTests.swift -->
+<!-- id: equation-comment; keys: FR83, FU139, math marker, MathML, alttext, Edit Text; src: TextMouth/Parsers/Equation.swift, TextMouth/Parsers/EquationReader.swift, TextMouth/Parsers/ContentMarkdown.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/Sync/EditedTextTravel.swift, TextMouth/Parsers/MarkdownMarker.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/MarkdownStructure.swift, TextMouth/Parsers/MarkdownNesting.swift, TextMouth/Parsers/PictureMarkdown.swift, TextMouth/Parsers/RawChapterLines.swift, TextMouthModuleTests/EquationTests.swift, TextMouthProductionTests/EquationPageTests.swift, TextMouthProductionTests/EditedTextTravelTests.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/ViewModels/ChapterSpeechCache.swift, TextMouth/Parsers/EquationSpeech.swift -->
 
-The [equation reader](imports-documents.md#office-math-and-mathml) writes the escaped reading immediately followed by `<!-- math: … -->` in `content.md`.
-The comment holds base64 of the generated MathML, including the reading as `alttext`.
+In memory the [equation reader](imports-documents.md#office-math-and-mathml) puts `<!-- math: BASE64 -->` immediately after the escaped reading.
+The comment holds the generated MathML, including the reading as `alttext`.
 Base64 keeps an operator such as two minus signs from ending an HTML comment.
-The reading stands on its own for speech, braille and a reader that ignores the comment.
+The reading stands on its own in braille and for a reader that ignores the comment.
+
+For a fresh `content.md`, `Equation.storedText(from:)` numbers distinct payloads from 1 in order of first use across the book.
+Each occurrence gets a short comment such as `<!-- math: 12 -->`.
+One blank line separates the book from the lines that follow, one per number, such as `<!-- math 12: BASE64 -->`.
+The cache writer and the launch comparison use those same bytes, including for the digest.
+Sync takes an edit from `ContentMarkdown.exactText(of:)` so the numbered text on the other device matches the saved digest.
+Describe Pictures weaves into the listener's exact text and keeps its numbering when it writes an edit.
+
+`ContentMarkdown.cacheText(from:at:tables:)` calls `Equation.workingText(from:)` before splitting chapters.
+The first line for a number whose Base64 decodes to data beginning with `<math` supplies its payload.
+The reader removes a definition with its preceding line break, keeping that break if words follow on the same line.
+An escaped mark or an example in a code span or block stays literal.
+Unused lines and marks without a matching line are silent.
+`DocumentByteLimit` bounds the payloads a book can expand from copied marks.
 
 `MarkdownNode.endingEquation` looks for the comment immediately after a text node.
 It checks the size, reads the MathML again through the bounded reader and compares the saved reading with the final UTF-8 bytes of the node's literal text.
 Using the saved reading keeps the limits' words in the language of the import.
 Earlier words can share the node.
 After an edit that breaks the match, the comment stays silent and the words are ordinary text.
+
+The Markdown walk records the UTF-16 end of each reading and the still encoded payload in `Chapter.equations`.
+[Speech preparation](../reading-a-book.md#play-preparing-and-starting-speech) decodes it and makes the same byte comparison at that end.
+Only an intact reading outside the omitted ranges gets spoken words.
 
 ## The page reader's version
 <!-- id: page-reader-version; keys: version bump, upgrade pages, stale pages, format version, pages re-read, wasted re-read; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Models/Book.swift, TextMouth/Models/BookInfo.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/RereadFailure.swift, TextMouth/Parsers/ReaderRefusal.swift, TextMouth/Parsers/PDFExtractionDiagnostics.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/PageImageReader.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/WebArchiveReader.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouth/ViewModels/LibraryBookUpdates.swift, TextMouth/Services/AudioEditing/AudioEditActivity.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/ViewModels/ReaderViewModel+EditedText.swift, TextMouthProductionTests/TextPipelineGoldenTests.swift, TextMouthProductionTests/TableCellPictureRereadTests.swift -->
@@ -120,7 +138,7 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   That changes the text of HTML books and of no EPUB.
   [Braille](imports-braille.md#the-reader-version) is at "1.6.0", pictures, comics and PDF at "1.1.0", DAISY at "1.0.6", and KFX at "1.0.1".
   Plain text at "1.1.1" reads a "1.1.0" book again only if a line could be a numbered Chinese, Japanese or Korean chapter heading (`PlainTextParser.hasNumberedChapter(in:)`).
-  DOCX is at "1.6.2", RTFD at "1.5.1", RTF, DOC and WordML at "1.4.1" and ODT at "1.3.2".
+  DOCX is at "1.6.2", RTFD at "1.5.1", RTF and WordML at "1.4.1", ODT at "1.3.2", and DOC at "1.4.2", which reads a "1.4.1" book again only for a numbered list in its text (B378).
   Only a picture description ending in a known localized Office note needs the source for FU118, also in slide decks and iWork books.
   Slide decks are at "1.1.2" and gained automatic numbers in PowerPoint 2000 lists at "1.1.1" (FU127).
   Only a legacy PowerPoint deck with bullets in its stored text needs its file again for those numbers.

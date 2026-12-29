@@ -154,7 +154,7 @@ extension FeedCenter {
                 }
             }
         } catch {
-            DiagnosticLog.event(.feeds, "FEED_DELETE_PUT_OFF: \(feed.title): \(error.localizedDescription); nothing was deleted")
+            DiagnosticLog.event(.feeds, "FEED_DELETE_PUT_OFF: \(feed.title): \(type(of: error)); nothing was deleted")
             throw .indexNotWritten
         }
         guard removal.failures.isEmpty else {
@@ -203,7 +203,7 @@ extension FeedCenter {
     private func mayDelete(_ feedID: UUID, in library: FeedLibraryHost, fromSync: Bool) throws(FeedDeleteError) -> Bool {
         let books = library.everyRow(ofFeed: feedID)
         if let inUse = library.readyFeedBooksForDeletion(books, fromSync: fromSync) {
-            DiagnosticLog.event(.feeds, "FEED_DELETE_REFUSED: \(inUse.title): it \(inUse.use.logName); nothing was deleted")
+            DiagnosticLog.event(.feeds, "FEED_DELETE_REFUSED: a download \(inUse.use.logName); nothing was deleted")
             throw .downloadInUse(title: inUse.title, use: inUse.use)
         }
         return !fromSync || library.feedBooksInUse.isDisjoint(with: books.lazy.map(\.id))

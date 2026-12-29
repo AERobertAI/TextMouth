@@ -141,6 +141,16 @@ package enum FeedOPML {
         return contents
     }
 
+    #if os(macOS)
+    /// Terminal needs an all-or-nothing result. The app's import sheet
+    /// can show a repaired list for review before the user subscribes.
+    package static func completeSubscriptions(in data: Data) -> [OPMLSubscription]? {
+        guard data.count <= maximumBytes, XMLInputGuard.problem(with: data) == nil,
+              case .read(let rows) = OPMLStrictReading(data: data).read(), !rows.isEmpty else { return nil }
+        return rows
+    }
+    #endif
+
     /// The subscriptions the OPML document `data` lists.
     /// - Throws: `OPMLReadError`.
     package static func subscriptions(in data: Data) throws(OPMLReadError) -> [OPMLSubscription] {

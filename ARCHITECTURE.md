@@ -16,6 +16,7 @@ Each part below is a page of its own under docs/architecture, so an agent can re
   - [Feeds on the iPhone: rows, the hub, and focus](docs/architecture/platforms-phone-feeds.md)
   - [Recording and the audio editor on the iPhone](docs/architecture/platforms-phone-recording-editing.md)
 - [Launch](docs/architecture/launch.md)
+- [Terminal commands in the Mac executable](docs/architecture/terminal.md)
 
 ## Who owns each kind of state
 

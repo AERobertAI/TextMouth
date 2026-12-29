@@ -8,8 +8,8 @@ import Foundation
 /// counts a picture's number from the record that the first header of the file
 /// names, in a hybrid file too. No code is copied.
 ///
-/// A MOBI 6 book names a picture by its decimal record number. The KF8
-/// exporter uses only `Reference`, whose numbers are in base 32.
+/// MOBI 6 uses decimal record numbers and KF8 uses base 32. A hybrid
+/// book can name the same resource both ways.
 package struct KindlePictures: BookPictureSource, Sendable {
     /// What a MOBI 6 book's picture is named by in the reading text, before its number.
     package static let olderScheme = "recindex:" // l10n: no (an address in the stored text)
@@ -84,18 +84,24 @@ package struct KindlePictures: BookPictureSource, Sendable {
     /// record among the images. Neither can name a file on the network.
     package static func path(ofPictureAt source: String, inDocument documentPath: String) -> String? {
         guard source.hasPrefix(olderScheme) || source.lowercased().hasPrefix("kindle:") else { return nil }
-        return source
+        // Padding and a "mime" hint say nothing about which record is
+        // meant. Count even an absent record only once, keeping the first
+        // spelling in the reading text for the export's report.
+        return resourceNumber(in: source).map { olderScheme + String($0) } ?? source
     }
 
-    /// Keep the old style out of the KF8 exporter's reference syntax.
+    /// Each spelling has its own radix and size limit.
+    private static func resourceNumber(in path: String) -> Int? {
+        guard path.hasPrefix(olderScheme) else { return Reference(path)?.number }
+        let digits = path.dropFirst(olderScheme.count)
+        guard digits.utf8.count <= 10, digits.allSatisfy({ $0.isASCII && $0.isNumber }),
+              let number = Int(digits), number > 0 else { return nil }
+        return number
+    }
+
+    /// The same read for a stored name and a normalized lookup.
     package func bytes(atPath path: String) -> Data? {
-        if path.hasPrefix(Self.olderScheme) {
-            let digits = path.dropFirst(Self.olderScheme.count)
-            guard digits.utf8.count <= 10, digits.allSatisfy({ $0.isASCII && $0.isNumber }),
-                  let number = Int(digits), number > 0 else { return nil }
-            return bytes(number: number)
-        }
-        return Reference(path).flatMap { bytes(of: $0) }
+        Self.resourceNumber(in: path).flatMap(bytes(number:))
     }
 
     /// Both forms count from one at the first header's resource offset.

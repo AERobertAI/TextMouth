@@ -6,10 +6,10 @@ import TextMouthParsers
 /// The settings a chapter's speech is prepared with besides the chapter
 /// itself, as `ChapterSpeechInputs` takes them: how runs of a repeated
 /// symbol are read, the punctuation pause level, the substitution rules
-/// (FMT43), and what is said of pictures.
+/// (FMT43), what is said of pictures and the language of the voice for equations.
 ///
 /// A speech export reads them once, on the main actor, as it is asked for
-/// (`current(substitutions:defaults:)`), then prepares every chapter with
+/// (`current(substitutions:defaults:book:language:)`), then prepares every chapter with
 /// them, off the main actor if it likes: being values, they cannot change
 /// under an export that is running, so every chapter of one file is spoken
 /// alike.
@@ -28,23 +28,26 @@ struct SpeechPreparationSettings: Equatable, Sendable {
     /// The sound before each description that is spoken, or nil for none, so
     /// that an export has it where the reader does.
     var pictureNote: PictureNoteSound?
+    /// The selected voice's language. Only equations depend on it.
+    var language: String?
 
     /// The settings in force now, read as the reader reads them
-    /// (`ReaderViewModel.speechInputs(forChapterAt:)`): the repeated-symbol
-    /// rule and the substitution rules from `service`, and the punctuation
-    /// pause level stored in `defaults`, validated by the rule the Settings
+    /// (`ReaderViewModel.speechInputs(forChapterAt:)`). The repeated-symbol
+    /// rule and the substitution rules come from `service`, and the punctuation
+    /// pause level stored in `defaults` is validated by the rule the Settings
     /// model validates it with, so a value out of range is clamped and a
     /// missing one is the default.
-    ///
     /// - Parameters:
     ///   - service: The substitution service, which also keeps the
-    ///     repeated-symbol settings; the app's own unless a test gives one.
-    ///   - defaults: The preferences store holding the pause level; the
+    ///     repeated-symbol settings, the app's own unless a test gives one.
+    ///   - defaults: The preferences store holding the pause level, the
     ///     app's own unless a test gives a sandboxed one.
+    ///   - book: The book whose own heading pause takes priority, if any.
+    ///   - language: The export voice's language for equations.
     @MainActor
     static func current(
         substitutions service: TextSubstitutionService = .shared,
-        defaults: UserDefaults = .standard, book: Book? = nil
+        defaults: UserDefaults = .standard, book: Book? = nil, language: String? = nil
     ) -> SpeechPreparationSettings {
         SpeechPreparationSettings(
             repeatedSymbolRule: service.repeatedSymbolRule,
@@ -52,21 +55,18 @@ struct SpeechPreparationSettings: Equatable, Sendable {
             substitutions: service.substitutionPass,
             headingPause: book?.ownHeadingPause ?? SettingsPolicy.validatedHeadingPause(SettingsPolicy.headingPauseSeconds.storedValue(in: defaults)),
             pictureReading: PicturePreferences.reading.read(from: defaults),
-            pictureNote: SoundEffectService.pictureNote(in: defaults)
+            pictureNote: SoundEffectService.pictureNote(in: defaults), language: language
         )
     }
 
     /// What chapter `index` of `content` is prepared from with these
-    /// settings, built exactly as the reader builds it
-    /// (`ReaderViewModel.speechInputs(forChapterAt:)`): the chapter's text,
-    /// and the chapter's headings only while some heading of the book is
-    /// skipped.
-    ///
+    /// settings, shared by playback and export. Only a chapter with equations
+    /// keeps the language. Only a skip in the chapter keeps its headings.
     /// - Parameters:
-    ///   - index: The chapter's index; the caller makes sure the book has it.
+    ///   - index: The chapter's index. The caller makes sure the book has it.
     ///   - content: The book.
     ///   - headings: `content.allHeadings`, which the caller builds once
-    ///     rather than once for each chapter.
+    ///     for the book.
     ///   - skippedHeadingIDs: The IDs of the book's skipped headings.
     func inputs(
         forChapterAt index: Int,
@@ -78,7 +78,7 @@ struct SpeechPreparationSettings: Equatable, Sendable {
         let chapterHeadings = skippedHeadingIDs.isEmpty ? [] : headings.filter { $0.chapterIndex == index }
         return ChapterSpeechInputs(
             chapterIndex: index,
-            text: content.chapters[index].text,
+            text: content.chapters[index].text, equations: content.chapters[index].equations, language: language,
             chapterHeadings: chapterHeadings,
             bookSkippedHeadingIDs: skippedHeadingIDs,
             pictures: content.chapters[index].pictures,
@@ -234,6 +234,8 @@ enum SpeechExportText {
         private let pauses: [TimeInterval]
         /// The selected passage's prepared word count when it can be spoken.
         let selectedWords: Int?
+        /// A selection is a snapshot. Keep its marks with its count, never in the saved export note.
+        var selectedEquations: [EquationMark] = []
 
         /// Count only nonempty sections as audio chapters.
         init(wordCounts: [Int], selectedWords: Int? = nil, gaps: [TimeInterval] = []) {
@@ -289,18 +291,40 @@ enum SpeechExportText {
         let counts = try mapSections(
             of: content, range: .wholeBook, skippedHeadingIDs: skipped, settings: settings, bookTitle: bookTitle
         ) { ($0.speakable?.wordCount ?? 0, $0.pauseBefore) }
-        let selection = selectedText.flatMap { selectedSection($0, bookTitle: bookTitle, settings: settings) }
-        return Measure(wordCounts: counts.map(\.0), selectedWords: selection?.wordCount, gaps: counts.map(\.1))
+        let marks = selectedText.map { selectionMarks($0, in: content) } ?? []
+        let selection = selectedText.flatMap { selectedSection($0, bookTitle: bookTitle, settings: settings, equations: marks) }
+        var measure = Measure(wordCounts: counts.map(\.0), selectedWords: selection?.wordCount, gaps: counts.map(\.1))
+        measure.selectedEquations = marks
+        return measure
+    }
+
+    /// The selection supplies only visible characters. Require one exact
+    /// source span, since identical readings can have different MathML.
+    private static func selectionMarks(_ text: String, in content: DocumentContent) -> [EquationMark] {
+        guard !text.isEmpty, content.chapters.contains(where: { !$0.equations.isEmpty }) else { return [] }
+        var found: [EquationMark]?
+        for chapter in content.chapters {
+            guard let span = chapter.text.range(of: text, options: .literal) else { continue }
+            guard found == nil, chapter.text.range(of: text, options: [.literal, .backwards]) == span else { return [] }
+            let start = span.lowerBound.utf16Offset(in: chapter.text), end = span.upperBound.utf16Offset(in: chapter.text)
+            found = chapter.equations.compactMap { mark in
+                guard mark.end > start, mark.end <= end else { return nil }
+                var local = mark
+                local.end -= start
+                return local
+            }
+        }
+        return found ?? []
     }
 
     /// Read exactly what was selected as one chapter. These are displayed
     /// words, already free of markup. The reader's speech settings apply,
     /// but a heading outside the passage cannot hide any of its words.
     static func selectedSection(
-        _ text: String, bookTitle: String, settings: SpeechPreparationSettings
+        _ text: String, bookTitle: String, settings: SpeechPreparationSettings, equations: [EquationMark] = []
     ) -> SpeechExportSection? {
         guard !text.isEmpty else { return nil }
-        let passage = DocumentContent(title: bookTitle, author: "", chapters: [Chapter(text: text)])
+        let passage = DocumentContent(title: bookTitle, author: "", chapters: [Chapter(text: text, equations: equations)])
         let speech = settings.inputs(forChapterAt: 0, of: passage, headings: [], skippedHeadingIDs: []).prepare()
         return SpeechExportSection(
             title: title(of: nil, bookTitle: bookTitle), headingID: nil, pieces: [.init(chapterIndex: 0, text: speech.text)]

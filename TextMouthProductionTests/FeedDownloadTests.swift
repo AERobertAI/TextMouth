@@ -31,7 +31,7 @@ final class FeedDownloadTests: XCTestCase {
         defer { subscription.cancel() }
         // Other tests download an "Episode One" too, so the lines are
         // counted before and after.
-        let finished = "FEED_DOWNLOAD_FINISHED: Episode One (The Tactile Atlas)"
+        let finished = "FEED_DOWNLOAD_FINISHED: \(feed.episodeTag("guid:ep-1"))"
         let finishedBefore = debugLogLines(containing: finished).count
 
         world.center.download("guid:ep-1", of: feed.id)

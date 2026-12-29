@@ -23,6 +23,18 @@ enum AddFromURLWording {
         InterfaceText.line("addFromURL.addressLabel", "Web address")
     }
 
+    /// The Library's Paste command accepts only a web address.
+    static var pasteAddress: String {
+        // Translators: iPhone Library action opening Add from URL.
+        InterfaceText.line("addFromURL.pasteAddress", "Paste Web Address")
+    }
+
+    /// The clipboard may be empty, unreadable or contain something else.
+    static var noAddressPasted: String {
+        // Translators: Spoken after Paste Web Address found no usable address.
+        InterfaceText.line("addFromURL.noAddressPasted", "No web address was pasted.")
+    }
+
     /// What the field takes: shown under it, and given as its hint.
     static var addressHelp: String {
         // Translators: Help text and VoiceOver hint under Add from URL address field.

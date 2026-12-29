@@ -136,8 +136,10 @@ final class SyncFolderTests: XCTestCase {
     // MARK: - Reading other devices
 
     /// A reader of the folder as device `own`, with a test clock.
-    private func reader(_ folder: SyncFolder, own: String = "dev-a", clock: TestClock? = nil, limits: SyncReadLimits = SyncReadLimits()) -> SyncReader {
-        var reader = SyncReader(folder: folder, ownDeviceID: own, limits: limits)
+    private func reader(
+        _ folder: SyncFolder, own: String = "dev-a", clock: TestClock? = nil, limits: SyncReadLimits = SyncReadLimits(), feeds: Bool = false
+    ) -> SyncReader {
+        var reader = SyncReader(folder: folder, ownDeviceID: own, limits: limits, looksForEpisodes: feeds)
         if let clock { reader.now = { clock.now } }
         return reader
     }
@@ -153,6 +155,33 @@ final class SyncFolderTests: XCTestCase {
         let again = try await reader(folder).read(after: first.cursors)
         XCTAssertTrue(again.entries.isEmpty)
         XCTAssertEqual(again.cursors, first.cursors)
+    }
+
+    /// An earlier TextMouth left what belongs to an episode out of these files. With feeds, the first sync after the update
+    /// reads a device's newest snapshot again, and all after it, once. While that snapshot isn't here, what is new is read
+    /// all the same. Without feeds, nothing is read twice.
+    func testAnUpdatedTextMouthReadsTheNewestSnapshotOnceMore() async throws {
+        let (folder, drive) = try makeFolder()
+        let snapshot = SyncNames.changeFile(seq: 2, kind: .snapshot)
+        for (seq, kind) in [(1, SyncChangeFile.Kind.changes), (2, .snapshot), (3, .changes)] {
+            try put(changeFile(device: "dev-b", seq: seq, kind: kind), in: folder)
+        }
+        let earlier = SyncCursors(merged: ["dev-b": 3])
+        drive.setNotDownloaded(snapshot)
+        try put(changeFile(device: "dev-b", seq: 4), in: folder)
+        let waiting = try await reader(folder, feeds: true).read(after: earlier)
+        XCTAssertEqual(waiting.entries.map(\.stamp.wall), [4])
+        XCTAssertEqual(waiting.cursors.merged, ["dev-b": 4])
+        XCTAssertTrue(waiting.notArrived.isEmpty)
+
+        drive.setNotDownloaded(snapshot, false)
+        let books = try await reader(folder).read(after: waiting.cursors)
+        XCTAssertTrue(books.entries.isEmpty)
+        let again = try await reader(folder, feeds: true).read(after: books.cursors)
+        XCTAssertEqual(again.entries.map(\.stamp.wall), [2, 3, 4])
+        XCTAssertEqual(again.cursors.merged, ["dev-b": 4])
+        let quiet = try await reader(folder, feeds: true).read(after: again.cursors)
+        XCTAssertTrue(quiet.entries.isEmpty)
     }
 
     /// A file not downloaded holds that device's cursor, and is read once it arrives.

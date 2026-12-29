@@ -252,17 +252,10 @@ class OldTablesTests(unittest.TestCase):
 
 
 class GroupTests(unittest.TestCase):
-    """The groups of a pack."""
+    """The one group of a pack."""
 
-    def test_a_group_is_the_prefix_of_a_name(self):
-        for name, key in (("en-ueb-g2.ctb", "en"), ("en_US.tbl", "en"), ("Es-Es-G0.utb", "es"), ("braille-patterns.cti", "braille"),
-                          ("hyph_en_US.dic", "hyph"), ("spaces.uti", "spaces"), ("zh.ctb", "zh")):
-            self.assertEqual(key, bt.group_key(name), name)
-
-    def test_small_groups_are_joined_after_the_rest(self):
-        names = ["a-1", "a-2", "a-3", "b-1", "c-1", "c-2"]
-        self.assertEqual([("a", ["a-1", "a-2", "a-3"]), ("~", ["b-1", "c-1", "c-2"])], bt.make_groups(names, 3))
-        self.assertEqual([("a", ["a-1", "a-2", "a-3"]), ("b", ["b-1"]), ("c", ["c-1", "c-2"])], bt.make_groups(names, 0))
+    def test_the_files_follow_one_another_in_name_order(self):
+        self.assertEqual((b"onethree", {"a": 0, "b": 3, "c": 3}), bt.joined({"c": b"three", "a": b"one", "b": b""}))
 
     def test_a_small_pack_reads_back_with_every_file_in_one_group(self):
         files = {"a-1.ctb": table(body=b"include a-2.uti\n"), "a-2.uti": table(), "b-1.ctb": table(body=b"include a-2.uti\n"), "c-1.ctb": table()}
@@ -272,8 +265,8 @@ class GroupTests(unittest.TestCase):
         read = bt.read_pack(data)
         self.assertEqual(plan.files, read["files"])
         self.assertEqual("9.9.9", read["index"]["liblouis"])
-        names = [name for entry in read["index"]["files"] for name in [entry["n"]]]
-        self.assertEqual(sorted(files), names)
+        self.assertEqual(sorted(files), [entry["n"] for entry in read["index"]["files"]])
+        self.assertEqual({bt.GROUP}, {entry["g"] for entry in read["index"]["files"]})
         self.assertEqual(bt.source_digest(plan.files), read["digest"])
 
 

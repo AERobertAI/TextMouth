@@ -47,7 +47,8 @@ extension ReaderViewModel {
         // fetched all the same: this listener's ask takes its place.
         guard case .episodeToDownload(let feedID, let item) = succession, !item.state.isDownloading else { return }
 
-        DiagnosticLog.event(.feeds, "FEED_PREDOWNLOAD: \(item.title) before \(book.title) ends")
+        let link = FeedBookLink(feedID: feedID, itemID: item.id)
+        DiagnosticLog.event(.feeds, "FEED_PREDOWNLOAD: \(link.logTag) before \(book.feedLogTag) ends")
         libraryViewModel.feeds.download(item.id, of: feedID)
     }
 }

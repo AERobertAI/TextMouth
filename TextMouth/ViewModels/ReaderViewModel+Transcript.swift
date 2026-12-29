@@ -21,6 +21,20 @@ struct NarrationSpeech {
     /// recording goes on: the last of them, among their chapter's sentences
     /// and passages. Nil for the chapter's text to its end.
     let lastPassage: Int?
+    /// The passages and sentences covered by `text`, still in chapter coordinates.
+    let entries: ArraySlice<BookContentSentenceIndex>
+
+    /// Move each passage's equations into this stretch of the transcript.
+    var equations: [EquationMark] {
+        var marks: [EquationMark] = []
+        for entry in entries where entry.characterOffset >= start {
+            for var mark in entry.equations ?? [] where mark.end > 0 && mark.end <= entry.characterCount {
+                mark.end += entry.characterOffset - start
+                marks.append(mark)
+            }
+        }
+        return marks
+    }
 }
 
 /// How an open audiobook's reader follows its transcript: transcribed,
@@ -164,6 +178,7 @@ extension ReaderViewModel {
     ///
     /// With Narrator, and where no words are timed, it is only such passages,
     /// when the cursor is at them.
+    /// In either case the entries carry any equations in the text to speak.
     var narrationSpeech: NarrationSpeech? {
         let entries = narratedEntries
         guard let text = narratedTranscript?.chapterText(currentChapterIndex), let first = entries.first else { return nil }
@@ -174,7 +189,7 @@ extension ReaderViewModel {
             let atOpening = currentCharacterOffset == 0 && passageCursor == nil && first.endMilliseconds == 0
             let offset = atOpening ? first.characterOffset : max(first.characterOffset, cursorInShownText)
             guard offset >= 0, offset < text.utf16.count else { return nil }
-            return NarrationSpeech(text: text, start: 0, offset: offset, lastPassage: nil)
+            return NarrationSpeech(text: text, start: 0, offset: offset, lastPassage: nil, entries: entries[...])
         }
         guard let turn = nextPassageTurn, turn.isNow else { return nil }
         // Only their own words, which the voice prepares whole.
@@ -182,7 +197,7 @@ extension ReaderViewModel {
         let end = text.index(atUTF16Offset: entries[turn.entries.upperBound].characterEnd)
         return NarrationSpeech(
             text: String(text[text.index(atUTF16Offset: start)..<end]), start: start,
-            offset: max(0, cursorInShownText - start), lastPassage: turn.entries.upperBound
+            offset: max(0, cursorInShownText - start), lastPassage: turn.entries.upperBound, entries: entries[turn.entries]
         )
     }
 
@@ -237,7 +252,7 @@ extension ReaderViewModel {
     func followNarrationWord(at offset: Int) {
         // A paused voice awaiting a fresh start still has the old text.
         guard transcriptPlay == cursorChapterPlay, !(restartPlaybackBackendOnNextResume && speechService.isPaused) else { return }
-        moveCursor(toNarrationAt: narrationVoiceStart + offset)
+        moveCursor(toNarrationAt: narrationVoiceStart + (currentOffsetMap?.toOriginal(offset) ?? offset))
     }
 
     /// Advances the audiobook cursor to the time of the sentence at `offset`
@@ -384,6 +399,8 @@ extension ReaderViewModel {
     /// including when a spoken chapter reached its natural end.
     func releaseNarrationVoice() {
         transcriptPlay = nil
+        currentOffsetMap = nil
+        spokenEquations = (false, nil)
         // A plain stop keeps rendered audio for a resume. The next play
         // here starts from the recording clock and may never use speech
         // again. Drop both the chapter string and its rendered samples.

@@ -181,7 +181,9 @@ final class StorageOperationOutcomeTests: XCTestCase {
         let model = LibraryViewModel(initializeServices: false)
         model.loadLibraryIndex()
         var status: StorageStatus?
-        let outcome = await model.rebuildDirectoryReturningOutcome()
+        let outcome = await StorageSettingsView.run(.rebuild, in: model) { _ in
+            XCTFail("A refused rebuild must not wait for writers")
+        }
 
         let recorder = recordingAnnouncements {
             status = .announced(after: outcome)
