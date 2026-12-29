@@ -580,6 +580,27 @@ final class SpeechExportSupportTests: XCTestCase {
         XCTAssertEqual(try names(in: moved), [store.key])
     }
 
+    /// The root and chapter directory can both stay put while the files
+    /// inside change. Neither use a substitute nor clean up another save.
+    func testFilesArrivingDuringTheSpaceCheckAreLeftAlone() throws {
+        for target in ["new", "replaced", "partial", "measured"] {
+            let store = try makeStore()
+            try writeChapter(at: store.chapterURL(0))
+            let url: URL
+            switch target {
+            case "partial": url = store.partURL(1)
+            case "measured": url = store.chapterURL(0)
+            default: url = store.root.appendingPathComponent("Notes.txt")
+            }
+            if target == "replaced" { try Data("Earlier".utf8).write(to: url) }
+            let bytes = Data("Another save".utf8)
+            XCTAssertThrowsError(try store.open { _ in
+                try bytes.write(to: url, options: .atomic)
+            }, target)
+            XCTAssertEqual(try Data(contentsOf: url), bytes, target)
+        }
+    }
+
     /// A readable link is not a finished chapter. Treat it like a missing
     /// one, without touching the recording at the other end of the link.
     func testALinkCannotSupplyKeptSpeech() throws {

@@ -221,8 +221,23 @@ struct SpeechExportStore: Sendable {
         upTo limit: Int = .max, cancellation: BookExportCancellation? = nil,
         checkingSpace: (SpeechExportRecording) throws -> Void = { _ in }
     ) throws -> Int {
+        /// Remember individual files as well as the folders. A replacement
+        /// chapter would otherwise count as speech we had already measured.
+        func contents(of directory: URL, present: Bool) throws -> [URL: BookExportService.ItemIdentity] {
+            guard present else { return [:] }
+            var items: [URL: BookExportService.ItemIdentity] = [:]
+            for item in try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
+                try cancellation?.checkCancelled()
+                guard let identity = BookExportService.ItemIdentity(ofItemAt: item) else { throw CocoaError(.fileNoSuchFile) }
+                items[item] = identity
+            }
+            return items
+        }
+
         // An export that cannot fit must leave the previous export available.
         let before = try checkFolders()
+        let exports = try contents(of: root, present: before.root != nil)
+        let chapters = try contents(of: folder, present: before.chapters != nil)
         let recording = wholeChapters(upTo: limit, cancellation: cancellation)
         let count = recording.chapters
         try cancellation?.checkCancelled()
@@ -230,28 +245,26 @@ struct SpeechExportStore: Sendable {
         try cancellation?.checkCancelled()
         // A volume or file provider may have taken time to answer.
         try checkFolders(matching: before)
+        guard try contents(of: root, present: before.root != nil) == exports,
+              try contents(of: folder, present: before.chapters != nil) == chapters else {
+            throw CocoaError(.fileWriteFileExists)
+        }
+        try checkFolders(matching: before)
+        try cancellation?.checkCancelled()
         let files = FileManager.default
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
 
         // One export's chapters are kept at a time: another export's, and
         // anything else in the root, go.
-        let others = try files.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
-            .filter { $0.lastPathComponent != key }
-        for item in others {
-            try? files.removeItem(at: item)
+        for (item, identity) in exports where item.lastPathComponent != key {
+            BookExportService.removeItem(at: item, ifStill: identity)
         }
 
-        // A part file is a chapter cut off midway: it is spoken again.
-        let names = try files.contentsOfDirectory(atPath: folder.path)
-        for name in names where name.hasSuffix(Self.partSuffix) {
-            try? files.removeItem(at: folder.appendingPathComponent(name, isDirectory: false))
-        }
-
-        // The first chapter that is missing or not whole, and every one after
-        // it, are spoken again, so none is ever taken up out of order.
-        for name in names {
-            if let index = chapterIndex(ofName: name), index >= count {
-                try? files.removeItem(at: chapterURL(index))
+        // Speak partial chapters and everything beyond the first gap again.
+        for (item, identity) in chapters {
+            let name = item.lastPathComponent
+            if name.hasSuffix(Self.partSuffix) || chapterIndex(ofName: name).map({ $0 >= count }) == true {
+                BookExportService.removeItem(at: item, ifStill: identity)
             }
         }
         return count
