@@ -70,6 +70,18 @@ struct BookExportPictureLoss: Equatable, Sendable {
     let fileName: String
     /// What it was written without.
     let missing: Missing
+    /// The number left out, including when the whole book was unavailable.
+    /// A name repeated in the reading text counts once.
+    let count: Int?
+
+    /// When none of the book was available the walk can still tell how
+    /// many different references the text made.
+    init(fileName: String, missing: Missing, references: Int? = nil) {
+        self.fileName = fileName
+        self.missing = missing
+        if case .pictures(let pictures) = missing { count = pictures.count }
+        else { count = references }
+    }
 }
 
 // MARK: - Finding the Pictures
@@ -108,8 +120,8 @@ final class BookExportPictures {
     private let cancellation: BookExportCancellation
     private let maps: FormattedDocumentMapCache
     private lazy var book = openBook()
-    private var namesPictures = false
     private var bookLoss: BookExportPictureLoss.Missing?
+    private var unnamed = 0
     /// An ambiguous EPUB address needs the original chapter's document.
     private lazy var chapterDocuments: [String]? = try? access.read(source.file) {
         maps.documents(ofEPUBAt: source.file, bookID: source.book.id)
@@ -137,9 +149,14 @@ final class BookExportPictures {
     /// The walk knows what is missing before the writer starts. The writer
     /// can add pictures that disappeared between the two reads.
     var missing: BookExportPictureLoss.Missing? {
-        guard namesPictures else { return nil }
+        if let bookLoss { return unresolved.isEmpty && unnamed == 0 ? nil : bookLoss }
         let pictures = leftOut.withLock { $0.pictures }
-        return bookLoss ?? (pictures.isEmpty ? nil : .pictures(pictures))
+        return pictures.isEmpty ? nil : .pictures(pictures)
+    }
+
+    /// The same report in the sheet and after a successful write.
+    func loss(in target: URL) -> BookExportPictureLoss? {
+        missing.map { BookExportPictureLoss(fileName: target.lastPathComponent, missing: $0, references: unresolved.count + unnamed) }
     }
 
     /// Some readers keep just the words of an authored picture, a
@@ -203,8 +220,12 @@ final class BookExportPictures {
     /// Resolve the address from the reading text. The walk supplies the
     /// words for each occurrence, even when several share a file.
     func picture(at place: ExportPicturePlace) -> ExportPicture? {
-        namesPictures = true
-        guard !cancellation.isCancelled, let book else { return nil }
+        guard !cancellation.isCancelled else { return nil }
+        guard let book else {
+            if place.source.isEmpty { unnamed += 1 }
+            else { unresolved.insert(place.source) }
+            return nil
+        }
         return autoreleasepool {
             guard let key = address(of: place, in: book) else {
                 if place.source.isEmpty || unresolved.insert(place.source).inserted {

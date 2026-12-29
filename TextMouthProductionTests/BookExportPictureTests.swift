@@ -689,6 +689,103 @@ final class BookExportPictureTests: XCTestCase {
 
     // MARK: - The Report's Words
 
+    /// The two apps use this same sheet model. No destination file
+    /// exists when the first warning is spoken. The final report is
+    /// from the actual write, including anything lost in the meantime.
+    func testSheetReportsMissingPicturesBeforeAndAfterExport() async throws {
+        let html = """
+            <html><body><h1>Stations</h1><p><img src="absent.png" alt="Route map"/></p>
+            <p><img src="absent.png" alt="Return route"/></p>
+            <p><img src="data:image/png;base64,\(ExportPictureFixtures.png.base64EncodedString())"/></p></body></html>
+            """
+        let book = try makeBook(.html, holding: Data(html.utf8), named: "Stations.html")
+        let target = try makeSandboxDirectory("ExportCheck")
+        let model = BookExportModel(books: [book], destination: target)
+        let announcements = AnnouncementCapture()
+        defer { model.screenClosed(); announcements.stop() }
+        await model.load()
+        model.checked = [.markdown]
+        XCTAssertNil(model.notice)
+        model.setConversionID("epub", for: .markdown)
+        XCTAssertFalse(model.canExport)
+        XCTAssertEqual(model.notice, BookExportWording.listing)
+        let ready = await eventually(timeout: 10) { model.canExport }
+        XCTAssertTrue(ready)
+        let warning = try XCTUnwrap(model.notice)
+        XCTAssertTrue(warning.contains("Left 1 picture out of") && warning.contains("absent.png"), warning)
+        XCTAssertEqual(announcements.messages, [warning])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: target.path), [])
+
+        let exported = await model.export()
+        let outcome = try XCTUnwrap(exported)
+        XCTAssertEqual(outcome.pictureLosses.first?.count, 1)
+        XCTAssertEqual(BookExportWording.picturesLeftOut(outcome.pictureLosses), [warning])
+        XCTAssertTrue(model.summary?.contains(warning) == true)
+        XCTAssertEqual(announcements.messages.last, model.finishedWords)
+        XCTAssertNil(model.notice, "The notice must not repeat the summary.")
+        XCTAssertFalse(BookExportModel.booksBeingExported.contains(book.id))
+    }
+
+    /// Changing format, unchecking the kind and closing the sheet each
+    /// cancel a pending warning. The PDF choice uses the same check as EPUB.
+    func testOnlyTheCurrentPictureChoiceCanGiveANotice() async throws {
+        let book = try makeBook(documents: [("one.xhtml", "<p><img src=\"gone.png\"/></p>")], files: [])
+        let target = try makeSandboxDirectory("ExportChoices")
+        let model = BookExportModel(books: [book], destination: target)
+        let announcements = AnnouncementCapture()
+        defer { announcements.stop() }
+        await model.load()
+        model.checked = [.markdown]
+        model.setConversionID("epub", for: .markdown)
+        model.setConversionID("html", for: .markdown)
+        XCTAssertTrue(model.canExport)
+        XCTAssertNil(model.notice)
+        model.setConversionID("pdf", for: .markdown)
+        model.setChecked(false, for: .markdown)
+        XCTAssertNil(model.notice)
+        model.setChecked(true, for: .markdown)
+        let ready = await eventually(timeout: 10) { model.canExport }
+        XCTAssertTrue(ready)
+        let warning = try XCTUnwrap(model.notice)
+        XCTAssertTrue(warning.contains(".pdf") && warning.contains("gone.png"), warning)
+        XCTAssertEqual(announcements.messages, [warning])
+        model.setConversionID("epub", for: .markdown)
+        model.screenClosed()
+        await Task.yield()
+        XCTAssertEqual(announcements.messages, [warning])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: target.path), [])
+    }
+
+    /// A local reading can name several pictures in a cloud original.
+    /// Neither the preview nor the writer may even attempt a read of it.
+    func testCloudPictureCheckCountsDistinctReferencesWithoutDownloading() async throws {
+        let book = try makeBook(documents: [("one.xhtml", """
+            <p><img src="a.png" alt="First"/><img src="b.png" alt="Second"/><img src="a.png" alt="Again"/></p>
+            """)], files: [])
+        let original = book.bookFileURL
+        let attempts = OSAllocatedUnfairLock(initialState: 0)
+        let access = MaintenanceFileAccess(isDataless: { $0 == original }, refusesRead: { url in
+            if url == original { attempts.withLock { $0 += 1 } }
+            return url == original
+        })
+        let model = BookExportModel(books: [book], destination: try makeSandboxDirectory("CloudPictures"), access: access)
+        let announcements = AnnouncementCapture()
+        defer { model.screenClosed(); announcements.stop() }
+        await model.load()
+        model.checked = [.markdown]
+        model.setConversionID("epub", for: .markdown)
+        let ready = await eventually(timeout: 10) { model.canExport }
+        XCTAssertTrue(ready)
+        let warning = try XCTUnwrap(announcements.messages.first)
+        XCTAssertTrue(model.notice?.contains(warning) == true)
+        let exported = await model.export()
+        let outcome = try XCTUnwrap(exported)
+        XCTAssertEqual(outcome.pictureLosses.map(\.missing), [.allInCloud])
+        XCTAssertEqual(outcome.pictureLosses.first?.count, 2)
+        XCTAssertEqual(BookExportWording.picturesLeftOut(outcome.pictureLosses), [warning])
+        XCTAssertEqual(attempts.withLock { $0 }, 0)
+    }
+
     /// One file's pictures are named, three at most and the rest counted; past three files, the files are named instead.
     func testTheReportNamesAFewAndCountsTheRest() {
         func loss(_ file: String, _ names: [String]) -> BookExportPictureLoss {

@@ -194,7 +194,17 @@ final class BookExportModel: ObservableObject, Identifiable {
     /// The books' offers, once listed.
     @Published private(set) var offers: [BookExportOffer] = []
     /// The kinds checked.
-    @Published var checked: Set<BookExportKind> = []
+    @Published var checked: Set<BookExportKind> = [] {
+        didSet {
+            if oldValue.contains(.markdown) != checked.contains(.markdown) { checkPictures() }
+        }
+    }
+    /// Empty unless the chosen export will leave out pictures, nil
+    /// while checking. The result stays readable in either sheet.
+    @Published private var pictureLosses: [BookExportPictureLoss]? = []
+    /// Never load two pictures together on a quick change of format.
+    private let pictureQueue = DispatchQueue(label: "com.textmouth.export-pictures", qos: .userInitiated)
+    private var pictureCancellation: BookExportCancellation?
     /// The folder the items go to.
     @Published var destination: URL
     /// Whether a folder has been chosen for `destination`. The Mac's dialog
@@ -731,6 +741,7 @@ final class BookExportModel: ObservableObject, Identifiable {
         case .listing, .exporting:
             return false
         case .ready, .finished:
+            guard pictureLosses != nil else { return false }
             // Without a speech request the plan would quietly leave out
             // the audio file and report success for the other checked kinds.
             if isChecked(.spokenAudio), case .making = speechOptionsMaking { return false }
@@ -759,6 +770,7 @@ final class BookExportModel: ObservableObject, Identifiable {
     /// (FR72). The Mac's dialog calls it as it goes, and the iPhone's sheet unless its export goes on without it.
     func screenClosed() {
         isScreenClosed = true
+        pictureCancellation?.cancel()
         stop()
         sharingEnded()
     }
@@ -773,6 +785,47 @@ final class BookExportModel: ObservableObject, Identifiable {
         }
     }
 
+    /// Check the same reading the writer will walk. Keep the sheet
+    /// responsive, and discard a result if the choice or sheet went away.
+    /// Feed cleanup waits for these reads as it does for the export.
+    private func checkPictures() {
+        pictureCancellation?.cancel()
+        pictureCancellation = nil
+        pictureLosses = []
+        guard !isScreenClosed, !isExporting, checked.contains(.markdown),
+              case .text(let writer) = selectedConversion(for: .markdown), writer.walkOptions.keepsPictures,
+              let text = optionsStates[writer.id]?.conversion() else { return }
+        let checking = BookExportCancellation()
+        pictureCancellation = checking
+        pictureLosses = nil
+        Task { [weak self] in
+            guard let self, !checking.isCancelled else { return }
+            let reading = offers.map(\.book.id)
+            await waitWhileFreeing(reading)
+            guard !checking.isCancelled else { return }
+            if let checkSelection, case .failure = checkSelection(books) {
+                // Export will explain why the selection has changed.
+                pictureCancellation = nil
+                pictureLosses = []
+                return
+            }
+            Self.noteExportStarted(reading)
+            defer { Self.noteExportEnded(reading) }
+            let losses = await OffMainWork.run(on: pictureQueue) { [offers, destination, access, memoryGuard] in
+                BookExportService.pictureLosses(
+                    in: offers, convertingWith: text, destination: destination, access: access,
+                    memoryGuard: memoryGuard, cancellation: checking
+                )
+            }
+            guard !checking.isCancelled else { return }
+            pictureCancellation = nil
+            pictureLosses = losses
+            if !losses.isEmpty {
+                VoiceOverAnnouncer.announce(SentenceWording.joined(BookExportWording.picturesLeftOut(losses)), priority: .medium)
+            }
+        }
+    }
+
     /// What the dialog says under the checkboxes before an export:
     /// `cloudNotice`, then the tracks missing from an audiobook, which an
     /// export of its audio is without (B301), after the book's title when
@@ -782,7 +835,8 @@ final class BookExportModel: ObservableObject, Identifiable {
             let words = BookExportWording.tracksMissing(tracks)
             return offers.count > 1 ? SentenceWording.labelled(book.title, words) : words
         }
-        let sentences = [cloudNotice].compactMap { $0 } + missing
+        let pictures = pictureLosses.map(BookExportWording.picturesLeftOut) ?? [BookExportWording.listing]
+        let sentences = [cloudNotice].compactMap { $0 } + missing + pictures
         return sentences.isEmpty ? nil : SentenceWording.joined(sentences)
     }
 
@@ -993,6 +1047,7 @@ final class BookExportModel: ObservableObject, Identifiable {
             optionsStates[id] = state
             optionsSubscriptions.append(state.changes.sink { [optionsChanged] in optionsChanged.send() })
         }
+        if kind == .markdown { checkPictures() }
     }
 
     /// The choice the picker beside the checkbox of `kind` shows; nil for a
@@ -1334,6 +1389,8 @@ final class BookExportModel: ObservableObject, Identifiable {
         speechProgress = nil
         chapterReached = nil
         audioReached = nil
+        // The finished report now has the actual names and omissions.
+        pictureLosses = []
         phase = .finished(outcome)
         // Share opens the system's sheet with what was written, from a screen still open; else nothing is kept.
         if BookExportSharing.shouldOpenShareSheet(
