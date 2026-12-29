@@ -428,6 +428,15 @@ enum SettingsPolicy {
     static let punctuationPauseLevel = NumericSettingRule(
         key: "punctuationPauseLevel", range: 0...3, defaultValue: 0
     )
+    /// Real seconds before a heading, in quarters, for speech and recordings.
+    static let headingPauseSeconds = NumericSettingRule(key: "headingPauseSeconds", range: 0...5, defaultValue: 0)
+    static let headingPauseStep = 0.25
+
+    /// Put a value from the file or preferences on the same steps as the slider.
+    static func validatedHeadingPause(_ seconds: Double) -> Double {
+        (headingPauseSeconds.validated(seconds) / headingPauseStep).rounded() * headingPauseStep
+    }
+
     /// Seconds to ignore media commands after a Bluetooth device disconnects
     /// (Miscellaneous settings slider).
     static let bluetoothDisconnectDelay = NumericSettingRule(

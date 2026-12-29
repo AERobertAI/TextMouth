@@ -223,6 +223,7 @@ final class ConfigSyncTests: XCTestCase {
         XCTAssertTrue(viewModel.sleepTimerAutoClose)
         XCTAssertEqual(viewModel.endOfBookBehavior, .stop)
         XCTAssertEqual(viewModel.punctuationPauseLevel, 0)
+        XCTAssertEqual(viewModel.headingPauseSeconds, 0)
         XCTAssertFalse(viewModel.autoPlayOnNavigate)
         XCTAssertFalse(viewModel.showBookmarkInPlaybackControls)
         XCTAssertTrue(viewModel.showSpeedInPlaybackControls)
@@ -391,6 +392,21 @@ final class ConfigSyncTests: XCTestCase {
         for rule in allNumericRules {
             XCTAssertTrue(rule.range.contains(defaults.double(forKey: rule.key)), rule.key)
         }
+    }
+
+    /// A missing or unreadable setting leaves the listener's choice alone.
+    /// A hand edit gets the same quarter-second steps as the slider.
+    func testHeadingPauseFollowsConfigWhenTheFileGivesOne() throws {
+        let settings = makeIsolatedViewModel(try isolatedDefaults())
+        settings.headingPauseSeconds = 1.25
+        settings.applyConfigChanges(try decodeConfig("{}"))
+        XCTAssertEqual(settings.headingPauseSeconds, 1.25)
+        settings.applyConfigChanges(try decodeConfig(#"{"headingPauseSeconds":"slow"}"#))
+        XCTAssertEqual(settings.headingPauseSeconds, 1.25)
+        let edit = try decodeConfig(#"{"headingPauseSeconds":2.49}"#)
+        XCTAssertEqual(edit.headingPauseSeconds, 2.5)
+        settings.applyConfigChanges(edit)
+        XCTAssertEqual(settings.headingPauseSeconds, 2.5)
     }
 
     /// An unset speed or pitch, empty text, and empty or unsupported choices
@@ -1198,7 +1214,7 @@ final class ConfigSyncTests: XCTestCase {
     private let allNumericRules = [
         SettingsPolicy.wordsPerMinute, SettingsPolicy.pitchMultiplier,
         SettingsPolicy.rewindSmartThreshold, SettingsPolicy.sleepFadeOutDuration,
-        SettingsPolicy.punctuationPauseLevel, SettingsPolicy.bluetoothDisconnectDelay,
+        SettingsPolicy.punctuationPauseLevel, SettingsPolicy.headingPauseSeconds, SettingsPolicy.bluetoothDisconnectDelay,
         SettingsPolicy.restartTimerGestureWindow, SettingsPolicy.defaultAudioSpeed,
         SettingsPolicy.defaultAudioPitch,
     ]
@@ -1233,6 +1249,7 @@ final class ConfigSyncTests: XCTestCase {
             "rewindSmartMode": true,
             "rewindSmartThreshold": 125.0,
             "punctuationPauseLevel": 2.0,
+            "headingPauseSeconds": 1.75,
             "autoPlayOnNavigate": true,
             "endOfBookBehavior": EndOfBookBehavior.continueNext.rawValue,
             "nextBookWindow": NextBookWindow.newWindow.rawValue,

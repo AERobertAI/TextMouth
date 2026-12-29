@@ -301,7 +301,7 @@ final class OnDiskContractTests: XCTestCase {
             "skipBackwardUnit", "importDeleteBehavior", "dataDirectoryPath", "confirmBeforeDelete",
             "shiftSkipForwardUnit", "shiftSkipBackwardUnit", "rewindOnResumeUnit", "rewindSmartMode",
             "rewindSmartThreshold", "sleepFadeOutDuration", "sleepTimerAutoClose", "endOfBookBehavior",
-            "nextBookWindow", "punctuationPauseLevel", "lastOpenedBookID", "autoPlayOnNavigate", "moveToTrashInsteadOfDeleting",
+            "nextBookWindow", "punctuationPauseLevel", "headingPauseSeconds", "lastOpenedBookID", "autoPlayOnNavigate", "moveToTrashInsteadOfDeleting",
             "keepsOriginalOfConvertedAudio", "bluetoothMonitoringEnabled", "bluetoothDisconnectDelay",
             "restartTimerGestureEnabled", "restartTimerGesturePattern", "restartTimerGestureWindow",
             "playbackNavigationUnitControlMode", "showBookmarkInPlaybackControls", "showSpeedInPlaybackControls",
@@ -976,6 +976,7 @@ final class OnDiskContractTests: XCTestCase {
     /// A config with every optional setting set, so each one is a key.
     private static func configWithEverySettingSet() -> ConfigService.AppConfig {
         var config = ConfigService.AppConfig()
+        config.headingPauseSeconds = 1.75
         config.showBookmarkInPlaybackControls = true
         config.showSpeedInPlaybackControls = true
         config.showExportInReaderToolbar = true
