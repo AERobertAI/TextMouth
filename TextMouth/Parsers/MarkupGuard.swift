@@ -571,26 +571,26 @@ package enum MarkupRefusal: LocalizedError, LogDescribing, Equatable, SelfDescri
         switch self {
         case let .nestedTooDeeply(limit):
             return SentenceWording.joined([
-                // Translators: First sentence of why a file was refused: its markup has elements inside elements more levels deep than TextMouth reads. %@ is the most levels, a number.
+                // Translators: First sentence of markup refusal error. %@: nesting level limit.
                 InterfaceText.line("markupRefusal.nestedTooDeeply", "This file's markup nests more than \(limit.interfaceFormatted()) levels deep, which TextMouth can't read safely."),
                 Self.getAnotherCopyAdvice,
             ])
         case .tooMuchMarkup:
             return SentenceWording.joined([
-                // Translators: First sentence of why a file was refused: one of its documents has so much markup that reading it would take too much memory.
+                // Translators: First sentence of markup refusal error (too much memory).
                 InterfaceText.line("markupRefusal.tooMuchMarkup.memory", "One document in this file has too much markup for TextMouth to read in memory."),
-                // Translators: Last sentence of why a file with too much markup was refused: what to do.
+                // Translators: Last sentence of too-much-markup refusal error.
                 InterfaceText.line("markupRefusal.tooMuchMarkup.smaller", "Divide the document into smaller files, then import them."),
             ])
         case let .tooManyAttributes(limit):
             return SentenceWording.joined([
-                // Translators: First sentence of why a file was refused: one of its markup tags has more attributes than TextMouth reads. %@ is the most attributes, a number.
+                // Translators: First sentence of markup refusal error. %@: attribute limit per tag.
                 InterfaceText.line("markupRefusal.tooManyAttributes", "One tag in this file has more than \(limit.interfaceFormatted()) attributes, which TextMouth can't read safely."),
                 Self.getAnotherCopyAdvice,
             ])
         case .tooMuchWork:
             return SentenceWording.joined([
-                // Translators: First sentence of why a file was refused: its markup is built so that reading it would take far too long.
+                // Translators: First sentence of markup refusal error (too slow to read).
                 InterfaceText.line("markupRefusal.tooMuchWork", "This file's markup would take TextMouth far too long to read."),
                 Self.getAnotherCopyAdvice,
             ])
@@ -600,7 +600,7 @@ package enum MarkupRefusal: LocalizedError, LogDescribing, Equatable, SelfDescri
     /// What to do about a file refused for its markup, said last in three of
     /// its sentences.
     private static var getAnotherCopyAdvice: String {
-        // Translators: Last sentence of why a file was refused for its markup: what to do.
+        // Translators: Last sentence of markup refusal error.
         InterfaceText.line("markupRefusal.getAnotherCopyAdvice", "Get another copy of the file, or save it in another format, then import it again.")
     }
 

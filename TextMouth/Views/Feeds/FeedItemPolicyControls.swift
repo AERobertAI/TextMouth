@@ -95,7 +95,7 @@ extension FeedWording {
     /// The pop-up menu's label, as Settings and Feed Settings show it and
     /// VoiceOver speaks it.
     static var listAndDownloadLabel: String {
-        // Translators: Label of the pop-up menu that chooses how many of a feed's items are listed and downloaded, in Settings and Feed Settings. Sentences name it.
+        // Translators: Pop-up menu label in Settings and Feed Settings; named in other sentences.
         InterfaceText.line("feed.listAndDownloadLabel", "List and download")
     }
 
@@ -110,22 +110,22 @@ extension FeedWording {
         switch choice {
         case .everyListedNewestDownloaded:
             return kind.choose(
-                // Translators: A choice of the List and download pop-up menu, in Feed Settings, for a feed of episodes: every episode is listed and the newest ones downloaded. %lld is how many of the newest.
+                // Translators: List and download menu choice in Feed Settings (episode feed). %lld: newest count.
                 episode: InterfaceText.line("feed.itemPolicyTitle.newestDownloadedEpisode", "Every episode listed, newest \(number: count) downloaded"),
-                // Translators: A choice of the List and download pop-up menu, in Feed Settings, for a feed of articles: every article is listed and the newest ones downloaded. %lld is how many of the newest.
+                // Translators: List and download menu choice in Feed Settings (article feed). %lld: newest count.
                 article: InterfaceText.line("feed.itemPolicyTitle.newestDownloadedArticle", "Every article listed, newest \(number: count) downloaded"),
-                // Translators: A choice of the List and download pop-up menu, in Settings or for a feed of both kinds: every item is listed and the newest ones downloaded. %lld is how many of the newest.
+                // Translators: List and download menu choice (Settings or mixed feed). %lld: newest count.
                 item: InterfaceText.line("feed.itemPolicyTitle.newestDownloadedItem", "Every item listed, newest \(number: count) downloaded"))
         case .everyListedDownloadsByHand:
             return kind.choose(
-                // Translators: A choice of the List and download pop-up menu, in Feed Settings, for a feed of episodes: every episode is listed and the listener downloads by hand.
+                // Translators: List and download menu choice in Feed Settings (episode feed).
                 episode: InterfaceText.line("feed.itemPolicyTitle.byHandEpisode", "Every episode listed, downloads by hand"),
-                // Translators: A choice of the List and download pop-up menu, in Feed Settings, for a feed of articles: every article is listed and the listener downloads by hand.
+                // Translators: List and download menu choice in Feed Settings (article feed).
                 article: InterfaceText.line("feed.itemPolicyTitle.byHandArticle", "Every article listed, downloads by hand"),
-                // Translators: A choice of the List and download pop-up menu, in Settings or for a feed of both kinds: every item is listed and the listener downloads by hand.
+                // Translators: List and download menu choice (Settings or mixed feed).
                 item: InterfaceText.line("feed.itemPolicyTitle.byHandItem", "Every item listed, downloads by hand"))
         case .onlyNewestListed:
-            // Translators: A choice of the List and download pop-up menu: only the newest items are listed. %lld is how many.
+            // Translators: List and download menu choice. %lld: newest count.
             return InterfaceText.line("feed.itemPolicyTitle.onlyNewestListed", "Only the newest \(number: count) listed")
         }
     }
@@ -146,19 +146,19 @@ extension FeedWording {
         switch choice {
         case .everyListedNewestDownloaded:
             return kind.choose(
-                // Translators: VoiceOver hint of the List and download choice for a feed of episodes: every episode is listed, the newest are downloaded, older downloads TextMouth made are removed. %lld is how many of the newest.
+                // Translators: Hint of List and download choice (episode feed). %lld: newest episodes kept.
                 episode: InterfaceText.line("feed.everyListedNewestDownloaded.episode", "Lists every episode, keeps the newest \(number: count) downloaded, and removes older downloads it made, keeping their place, bookmarks, and settings."),
-                // Translators: VoiceOver hint of the List and download choice for a feed of articles: every article is listed, the newest are downloaded, older downloads TextMouth made are removed. %lld is how many of the newest.
+                // Translators: Hint of List and download choice (article feed). %lld: newest articles kept.
                 article: InterfaceText.line("feed.everyListedNewestDownloaded.article", "Lists every article, keeps the newest \(number: count) downloaded, and removes older downloads it made, keeping their place, bookmarks, and settings."),
-                // Translators: VoiceOver hint of the List and download choice in Settings or for a feed of both kinds: every episode and article is listed, the newest are downloaded, older downloads TextMouth made are removed. %lld is how many of the newest.
+                // Translators: Hint of List and download choice (Settings or mixed feed). %lld: newest items kept.
                 item: InterfaceText.line("feed.everyListedNewestDownloaded.episodeArticle", "Lists every episode and article, keeps the newest \(number: count) downloaded, and removes older downloads it made, keeping their place, bookmarks, and settings."))
         case .everyListedDownloadsByHand:
             return kind.choose(
-                // Translators: VoiceOver hint of the List and download choice for a feed of episodes when the listener downloads by hand.
+                // Translators: Hint of List and download choice (episode feed, manual downloads).
                 episode: InterfaceText.line("feed.everyListedDownloadsByHand.episodeDownload", "Lists every episode; nothing downloads by itself, and a download stays until you delete it or its days after playing pass."),
-                // Translators: VoiceOver hint of the List and download choice for a feed of articles when the listener downloads by hand.
+                // Translators: Hint of List and download choice (article feed, manual downloads).
                 article: InterfaceText.line("feed.everyListedDownloadsByHand.article", "Lists every article; nothing downloads by itself, and a download stays until you delete it or its days after playing pass."),
-                // Translators: VoiceOver hint of the List and download choice in Settings or for a feed of both kinds when the listener downloads by hand.
+                // Translators: Hint of List and download choice (Settings or mixed feed, manual downloads).
                 item: InterfaceText.line("feed.everyListedDownloadsByHand.episodeArticle", "Lists every episode and article; nothing downloads by itself, and a download stays until you delete it or its days after playing pass."))
         case .onlyNewestListed:
             // Those of the newest `count` not yet played, so fewer than
@@ -167,9 +167,9 @@ extension FeedWording {
             // stays listed, as every download does
             // (`FeedRecord.listedItems(under:hasFile:)`).
             return noun == .article
-                // Translators: VoiceOver hint of the List and download choice for a feed of articles when only the newest are listed. %lld is how many of the newest.
+                // Translators: Hint of List and download choice (article feed). %lld: newest listed.
                 ? InterfaceText.line("feed.itemPolicyHint.onlyNewestListed.read", "Lists the newest \(number: count) you haven't read, and every download. Downloads only what you ask for; the others keep their records and return when you list more.")
-                // Translators: VoiceOver hint of the List and download choice for a feed of episodes, in Settings, or for a feed of both kinds when only the newest are listed. %lld is how many of the newest.
+                // Translators: Hint of List and download choice (episode/mixed feed or Settings). %lld: newest listed.
                 : InterfaceText.line("feed.itemPolicyHint.onlyNewestListed.played", "Lists the newest \(number: count) you haven't played, and every download. Downloads only what you ask for; the others keep their records and return when you list more.")
         }
     }
@@ -178,7 +178,7 @@ extension FeedWording {
 
     /// The number's label: the field's and the stepper's spoken label.
     static var newestCountLabel: String {
-        // Translators: Label of the number field and stepper that say how many of a feed's newest items are listed or downloaded.
+        // Translators: Label of newest-items number field and stepper.
         InterfaceText.line("feed.newestCountLabel", "How many of the newest")
     }
 
@@ -198,16 +198,16 @@ extension FeedWording {
     static func newestCountHint(noun: ItemNoun?) -> String {
         switch noun {
         case .episode?:
-            // Translators: VoiceOver hint of the number of the newest items, for a feed of episodes. The range is the limits of the number.
+            // Translators: Hint of newest-count control (episode feed); 1 to 2,000 is the valid range.
             return InterfaceText.line("feed.newestCountHint.episode", "Newest episodes kept downloaded or listed, from 1 to 2,000")
         case .article?:
-            // Translators: VoiceOver hint of the number of the newest items, for a feed of articles. The range is the limits of the number.
+            // Translators: Hint of newest-count control (article feed); 1 to 2,000 is the valid range.
             return InterfaceText.line("feed.newestCountHint.article", "Newest articles kept downloaded or listed, from 1 to 2,000")
         case .item?:
-            // Translators: VoiceOver hint of the number of the newest items, for a feed of both episodes and articles. The range is the limits of the number.
+            // Translators: Hint of newest-count control (mixed feed); 1 to 2,000 is the valid range.
             return InterfaceText.line("feed.newestCountHint.item", "Newest items kept downloaded or listed, from 1 to 2,000")
         case nil:
-            // Translators: VoiceOver hint of the number of the newest items, in Settings, for every feed. The range is the limits of the number.
+            // Translators: Hint of newest-count control in Settings; 1 to 2,000 is the valid range.
             return InterfaceText.line("feed.newestCountHint.nil", "Newest episodes and articles kept downloaded or listed, from 1 to 2,000")
         }
     }
@@ -218,7 +218,7 @@ extension FeedWording {
     /// `FeedCenter.itemPolicyQuietTime`, so typing 15 never passes through
     /// 1, and VoiceOver hears it then.
     static var itemPolicyQuietNote: String {
-        // Translators: The note under the List and download controls: when a change takes effect. %@ is the name of the List and download choice.
+        // Translators: Note under List and download controls. %@: "List and download" label.
         InterfaceText.line("feed.itemPolicyQuietNote", "The list follows a change of \(listAndDownloadLabel) at once; what downloads or goes waits until the change has stayed for ten seconds, and VoiceOver announces it then.")
     }
 
@@ -228,7 +228,7 @@ extension FeedWording {
     /// number takes effect: "List and download is now in effect: Every item
     /// listed, newest 3 downloaded."
     static func itemPolicyApplied(global: FeedItemPolicy) -> String {
-        // Translators: What VoiceOver says once a change of the global List and download choice takes effect. The first %@ is the name of the choice; the second is the choice now in force, such as "Every item listed, newest 3 downloaded".
+        // Translators: Announced when global policy takes effect. First %@: setting name; second: choice, such as "Every item listed, newest 3 downloaded".
         InterfaceText.line("feed.itemPolicyApplied.inEffect", "\(listAndDownloadLabel) is now in effect: \(itemPolicyTitle(global, noun: nil)).")
     }
 
@@ -240,10 +240,10 @@ extension FeedWording {
     /// global setting: Every item listed, newest 5 downloaded."
     static func itemPolicyApplied(feedTitle: String, own: FeedItemPolicy?, global: FeedItemPolicy, noun: ItemNoun) -> String {
         guard let own else {
-            // Translators: What VoiceOver says once a feed uses the global List and download choice again. The first %@ is the name of the choice; the second is the feed's title; the third is the global choice now in force.
+            // Translators: Announced when a feed reverts to global policy. First %@: setting name; second: feed title; third: active choice.
             return InterfaceText.line("feed.itemPolicyApplied.follows", "\(listAndDownloadLabel) for \(feedTitle) now follows the global setting: \(itemPolicyTitle(global, noun: nil)).")
         }
-        // Translators: What VoiceOver says once a change of a feed's own List and download choice takes effect. The first %@ is the name of the choice; the second is the feed's title; the third is the choice now in force.
+        // Translators: Announced when a feed's policy takes effect. First %@: setting name; second: feed title; third: active choice.
         return InterfaceText.line("feed.itemPolicyApplied.forFeedInEffect", "\(listAndDownloadLabel) for \(feedTitle) is now in effect: \(itemPolicyTitle(own, noun: noun)).")
     }
 

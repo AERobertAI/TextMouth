@@ -10,43 +10,43 @@ import TextMouthParsers
 enum BrailleSettingsWording {
     /// The tab's name in the Settings window's toolbar.
     static var tabTitle: String {
-        // Translators: The name of the Braille tab in the Settings window's toolbar.
+        // Translators: Braille format name (.brf/.brl); Braille Settings tab and group heading.
         InterfaceText.line("common.braille", "Braille")
     }
     /// The heading of the tab's only group.
     static var sectionHeader: String {
-        // Translators: The heading of the Braille tab's only group in Settings.
+        // Translators: Braille format name (.brf/.brl); Braille Settings tab and group heading.
         InterfaceText.line("common.braille", "Braille")
     }
     /// The label of the pop-up that chooses the language, before the code
     /// (October 20, 2026, decision 4); Export's braille options share it.
     static var languageLabel: String {
-        // Translators: The label of the pop-up that chooses the language of a braille code, in the Braille tab of Settings and in the Export dialog's braille options.
+        // Translators: Book Settings row; braille code pop-up (Settings/Export); Voice settings pop-up and label.
         InterfaceText.line("common.language", "Language")
     }
     /// What the language pop-up does, spoken after its label and value.
     static var languageHint: String {
-        // Translators: The hint of the language pop-up in the Braille tab of Settings.
+        // Translators: Hint of language pop-up in Braille Settings.
         InterfaceText.line("brailleSettings.languageHint", "The language of the braille code for reading and writing braille.")
     }
     /// The label of the pop-up that chooses the braille code.
     static var codeLabel: String {
-        // Translators: The label of the pop-up that chooses the braille code, in the Braille tab of Settings and in the Export dialog's braille options.
+        // Translators: Label of braille code pop-up in Braille Settings and Export.
         InterfaceText.line("brailleSettings.codeLabel", "Braille code")
     }
     /// What the code pop-up does, spoken after its label and value.
     static var codeHint: String {
-        // Translators: The hint of the braille code pop-up in the Braille tab of Settings.
+        // Translators: Hint of braille code pop-up in Braille Settings.
         InterfaceText.line("brailleSettings.codeHint", "The braille code for reading and writing braille.")
     }
     /// The label of the pop-up that chooses how far the code contracts.
     static var contractionLabel: String {
-        // Translators: The label of the pop-up that chooses how far a braille code contracts words, in the Braille tab of Settings and in the Export dialog's braille options.
+        // Translators: Label of contraction pop-up in Braille Settings and Export (how far braille contracts words).
         InterfaceText.line("brailleSettings.contractionLabel", "Contraction")
     }
     /// What the contraction pop-up does, spoken after its label and value.
     static var contractionHint: String {
-        // Translators: The hint of the contraction pop-up in the Braille tab of Settings.
+        // Translators: Hint of contraction pop-up in Braille Settings.
         InterfaceText.line("brailleSettings.contractionHint", "Whether that code's braille is contracted, which writes common words and letter groups in fewer cells.")
     }
     /// The label of the pop-up that chooses how a BRF or BRL file writes
@@ -54,20 +54,20 @@ enum BrailleSettingsWording {
     /// (braillecodes); the Braille tab and Export's braille options share
     /// it, as they share the labels above.
     static var fileCodeLabel: String {
-        // Translators: The label of the pop-up that chooses which characters a BRF or BRL braille file uses for the braille cells, in the Braille tab of Settings and in the Export dialog's braille options.
+        // Translators: Label of braille file characters pop-up in Braille Settings and Export (for BRF/BRL).
         InterfaceText.line("brailleSettings.fileCodeLabel", "Braille file characters")
     }
     /// What the Braille tab's braille file characters pop-up does, spoken
     /// after its label and value (BRAILLE-CODES-RESEARCH-2026-10-25.md,
     /// section 8.3).
     static var fileCodeHint: String {
-        // Translators: The hint of the braille file characters pop-up in the Braille tab of Settings. BRF and BRL are braille file formats, and North American Braille ASCII is the name of a braille character code.
+        // Translators: Hint in Braille Settings. BRF, BRL: file formats. North American Braille ASCII: character code.
         InterfaceText.line("brailleSettings.fileCodeHint", "How a BRF or BRL file writes each braille cell. Most files use North American Braille ASCII.")
     }
     /// The caption under the code pop-ups: where the code is used, and what it
     /// leaves alone.
     static var caption: String {
-        // Translators: The caption under the code pop-ups in the Braille tab of Settings. BRF, BRL, and PEF are braille file formats.
+        // Translators: Caption under code pop-ups in Braille Settings. BRF, BRL, PEF: braille file formats.
         InterfaceText.line("brailleSettings.caption", "TextMouth reads braille files (BRF, BRL, and PEF) with this code and exports with it unless the Export dialog chooses another. A book keeps the code it was imported with.")
     }
     /// The caption under the braille file characters pop-up, which follows
@@ -76,39 +76,39 @@ enum BrailleSettingsWording {
     /// to, that Unicode braille patterns are recognized rather than chosen,
     /// that a BRF export starts with them, and what a book keeps.
     static var fileCodeCaption: String {
-        // Translators: The caption under the braille file characters pop-up in the Braille tab of Settings. BRF and BRL are braille file formats, and Book Settings is a window.
+        // Translators: Caption under file characters pop-up in Braille Settings. BRF, BRL: formats. Book Settings: window.
         InterfaceText.line("brailleSettings.fileCodeCaption.settings", "TextMouth reads BRF and BRL files you add from now on with these characters, and recognizes Unicode braille patterns by itself. The Export dialog starts a BRF with them. A book keeps its import characters, which Book Settings can change.")
     }
     /// The switch naming a braille book's pages by its print edition (FR68).
     static var printPagesLabel: String {
-        // Translators: Label of a switch. A braille book may also carry the page numbers of the printed book.
+        // Translators: Switch label in Braille Settings (use printed book's page numbers).
         InterfaceText.line("brailleSettings.printPagesLabel", "Use print page numbers in braille books")
     }
     /// The caption and VoiceOver hint for the page names switch.
     static var printPagesHint: String {
-        // Translators: Go to Page, Next Page and Where Am I? are reader commands. Only the page names change.
+        // Translators: Go to Page, Next Page, Where Am I?: reader commands. Only page names change.
         InterfaceText.line("brailleSettings.printPagesHint", "Go to Page and Next Page use print page numbers. You also hear them in Where Am I? Pages without one keep their braille number.")
     }
     /// The label of the switch that turns the guess of a braille book's code
     /// at import on or off (brfguess).
     static var guessLabel: String {
-        // Translators: The label of the switch in the Braille tab of Settings that turns on guessing the braille code of a book at import.
+        // Translators: Switch label in Braille Settings (guess braille code at import).
         InterfaceText.line("brailleSettings.guessLabel", "Guess the braille code of new books")
     }
     /// What the switch does, spoken after its label and value.
     static var guessHint: String {
-        // Translators: The hint of the guess switch in the Braille tab of Settings. Unified English Braille and English Braille, American Edition are the names of braille codes.
+        // Translators: Hint in Braille Settings. Both named English braille styles are braille code names.
         InterfaceText.line("brailleSettings.guessHint", "When on, a braille file read as contracted Unified English Braille that is clearly English Braille, American Edition is read as that instead.")
     }
     /// The caption under the switch: when the guess is made and where it shows.
     static var guessCaption: String {
-        // Translators: The caption under the guess switch in the Braille tab of Settings. English Braille, American Edition is the name of a braille code, and Book Settings is a window.
+        // Translators: Braille Settings caption. English Braille, American Edition: code. Book Settings: window.
         InterfaceText.line("brailleSettings.guessCaption.settings", "Only a book that clearly shows English Braille, American Edition changes, when added. Book Settings says the code was guessed and can choose another.")
     }
     /// What the group says in place of the pop-ups when the app's bundle
     /// holds no braille tables.
     static var noTables: String {
-        // Translators: Shown in the Braille tab of Settings in place of the pop-ups when the app holds no braille tables.
+        // Translators: Shown in Braille Settings instead of pop-ups when no tables exist.
         InterfaceText.line("brailleSettings.noTables", "TextMouth found no braille tables in its bundle.")
     }
 
@@ -121,23 +121,23 @@ enum BrailleSettingsWording {
         // (The value is the lists' spelling of the table: see `source(ofStored:codes:macLiblouisVersion:)`.)
         // A table the setting already names that only writes braille (FR40): it keeps working, and is not offered here.
         guard !writesOnly else {
-            // Translators: Under the pop-ups in the Braille tab of Settings: the table chosen earlier only writes braille from print, so it is not among the choices for reading. Choosing another is the way to change it.
+            // Translators: Caption in Braille Settings when previous table only writes braille, not reads it.
             return InterfaceText.line("brailleSettings.source.writesOnly", "The chosen table only writes braille, so it is not offered for reading braille files; choose another.")
         }
         // A table the lists do not offer is never said to be built in: a bare value the app's own pack lacks is no table of it.
         guard isOffered else {
-            // Translators: Under the pop-ups in the Braille tab of Settings: the chosen braille table of this Mac is gone. %@ is the table's stored name, "mac:" and its file name.
+            // Translators: Caption in Braille Settings when Mac table is gone. %@: stored name, "mac:" plus file name.
             return InterfaceText.line("brailleSettings.source.another", "This Mac no longer has the chosen table, \u{201C}\(tableID)\u{201D}; choose another.")
         }
         guard BrailleTableSource.parse(tableID).source == .mac else {
-            // Translators: Under the pop-ups in the Braille tab of Settings: the chosen braille table comes with TextMouth. %@ is the version of liblouis, the braille library, written as a version number.
+            // Translators: Caption in Braille Settings for built-in table. %@: liblouis braille library version.
             return InterfaceText.line("brailleSettings.source.built", "The chosen table is built into TextMouth (liblouis \(BrailleTableCatalog.bundledLiblouisVersion)).")
         }
         guard let version = macLiblouisVersion else {
-            // Translators: Under the pop-ups in the Braille tab of Settings: the chosen braille table is one of this Mac's.
+            // Translators: Caption in Braille Settings for Mac table.
             return InterfaceText.line("brailleSettings.source.voiceoverTables", "The chosen table is one of this Mac's VoiceOver braille tables.")
         }
-        // Translators: Under the pop-ups in the Braille tab of Settings: the chosen braille table is one of this Mac's. %@ is the version of liblouis, the braille library, written as a version number.
+        // Translators: Caption in Braille Settings for Mac table. %@: liblouis braille library version.
         return InterfaceText.line("brailleSettings.source.voiceoverLiblouis", "The chosen table is one of this Mac's VoiceOver braille tables (liblouis \(version)).")
     }
 
@@ -162,10 +162,10 @@ enum BrailleSettingsWording {
     /// (review R7).
     static func refusal(ofTableNamed name: String, because refusal: MacBrailleTableCheck.Refusal) -> String {
         if refusal.isUnchecked {
-            // Translators: Announced when one of this Mac's braille tables, just chosen, could not be checked. %1$@ is the table's name as macOS gives it and %2$@ the reason, a clause.
+            // Translators: Announced when chosen Mac braille table cannot be checked. %1$@: macOS table name. %2$@: reason clause.
             return InterfaceText.line("brailleSettings.refusal.choose", "TextMouth could not check this Mac's table \u{201C}\(name)\u{201D}: \(refusal.reason). Choose it again to retry.")
         }
-        // Translators: Announced when one of this Mac's braille tables, just chosen, was refused by its check. %1$@ is the table's name as macOS gives it and %2$@ the reason, a clause.
+        // Translators: Announced when chosen Mac braille table is refused. %1$@: macOS table name. %2$@: reason clause.
         return InterfaceText.line("brailleSettings.refusal.cant", "TextMouth can't use this Mac's table \u{201C}\(name)\u{201D}: \(refusal.reason).")
     }
 }

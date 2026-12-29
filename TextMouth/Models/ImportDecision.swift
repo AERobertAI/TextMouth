@@ -352,12 +352,12 @@ struct ImportDecisionWording: Equatable {
 
     /// The title of a duplicate's question.
     static var duplicateTitle: String {
-        // Translators: Title of the question asked when a book just imported matches one already in the library. Title case.
+        // Translators: Duplicate-book dialog title. Title case.
         InterfaceText.line("importDecision.duplicateTitle", "Duplicate Book Found")
     }
     /// The title of a ZIP archive's folder question.
     static var zipFolderTitle: String {
-        // Translators: Title of the question asked when a ZIP archive added several books: whether to put them in a new folder. Title case.
+        // Translators: ZIP-import folder dialog title. Title case.
         InterfaceText.line("importDecision.zipFolderTitle", "Create Folder for Imported Books?")
     }
 
@@ -434,9 +434,9 @@ struct ImportDecisionWording: Equatable {
     /// came from the archive named `archive`, and whether to put them in a
     /// new folder.
     private static func zipFolderMessage(count: Int, archive: String) -> String {
-        // Translators: First sentence of the question asked when a ZIP archive added several books. %1$lld is the number of books and %2$@ the archive's file name.
+        // Translators: ZIP-import folder dialog, first sentence. %1$lld: book count. %2$@: archive file name.
         let imported = InterfaceText.line("importDecision.zipFolderMessage.imported", "\(number: count) books were imported from “\(archive)”.")
-        // Translators: Second sentence of the question asked when a ZIP archive added several books: whether to put them in a new folder. "Them" is the books.
+        // Translators: ZIP-import folder dialog, second sentence. "Them" means the books.
         let ask = InterfaceText.line("importDecision.zipFolderMessage.create", "Create a new folder to hold them?")
         return SentenceWording.joined([imported, ask])
     }
@@ -448,10 +448,10 @@ struct ImportDecisionWording: Equatable {
         guard total > 1 else { return title }
         // A title with its own pause needs no comma, whether the question mark is ?, ؟ or ？.
         if title.endsSentence {
-            // Translators: A question's title followed by its place among the questions waiting, when the title ends in a question mark. %1$@ is the title, %2$lld the question's place and %3$lld the number of questions, such as "Create Folder for Imported Books? 2 of 3".
+            // Translators: Dialog title with queue count when title ends in "?". %1$@: title. %2$lld: position. %3$lld: total.
             return InterfaceText.line("importDecision.counted", "\(title) \(number: position) of \(number: total)")
         }
-        // Translators: A question's title, a comma, then its place among the questions waiting. %1$@ is the title, %2$lld the question's place and %3$lld the number of questions, such as "Duplicate Book Found, 2 of 3".
+        // Translators: Item and position (alert queue, moved view or book). %1$@: name/title. %2$lld: position from 1. %3$lld: total. Keep short.
         return InterfaceText.line("common.valueCountOfCount", "\(title), \(number: position) of \(number: total)")
     }
 
@@ -462,7 +462,7 @@ struct ImportDecisionWording: Equatable {
     /// old text is kept as a copy, never laid over the new text
     /// (`DuplicateReplacement`).
     static var replacingKeepsTextSentence: String {
-        // Translators: Part of the question asked about a duplicate book that is read from text: what Replace Existing keeps of the library's copy. "The existing copy" is the library's copy. A sentence about edits follows.
+        // Translators: Duplicate text-book dialog: "existing copy" means library copy; edits sentence follows.
         let kept = InterfaceText.line("keptCopy.replacing", "Replacing keeps the existing copy's reading position and bookmarks, moved to their words in the new text where found, and its settings, folder, and place on the reading list.")
         return SentenceWording.joined([kept, KeptCopyWording.keeps])
     }
@@ -473,7 +473,7 @@ struct ImportDecisionWording: Equatable {
     /// are edits of the old copy's files; its places follow their tracks, or
     /// their times (`DuplicateReplacement.movedAudioPlaces`).
     static var replacingKeepsAudioSentence: String {
-        // Translators: Part of the question asked about a duplicate audiobook: what Replace Existing keeps of the library's copy. "The existing copy" is the library's copy. A sentence about what is not kept follows.
+        // Translators: Duplicate audiobook dialog: "existing copy" means library copy; losses follow.
         let kept = InterfaceText.line("importDecision.replacingKeepsAudioSentence", "Replacing keeps the existing copy's reading position, bookmarks, settings, folder, and place on the reading list, and its transcript when the audio is the same.")
         return SentenceWording.joined([kept, audioEditsNotKept])
     }
@@ -482,7 +482,7 @@ struct ImportDecisionWording: Equatable {
     /// a transcript from a file beside its audio (FMT23) and the existing
     /// copy's transcript is kept over it (`DuplicateReplacement.TranscriptOutcome.keepsExisting`).
     static var replacingKeepsAudioOverBroughtTranscriptSentence: String {
-        // Translators: Part of the question asked about a duplicate audiobook whose new copy came with a transcript file beside its audio: Replace Existing keeps the library copy's own transcript over that file. "The existing copy" is the library's copy. A sentence about what is not kept follows.
+        // Translators: Duplicate audiobook dialog: "existing copy" means library copy; what is not kept follows.
         let kept = InterfaceText.line("importDecision.keepsAudioOverTranscript", "Replacing keeps the existing copy's reading position, bookmarks, settings, folder, and place on the reading list, and its transcript when the audio is the same, rather than the transcript file found beside the new copy's audio.")
         return SentenceWording.joined([kept, audioEditsNotKept])
     }
@@ -491,9 +491,9 @@ struct ImportDecisionWording: Equatable {
     /// new copy brought from a file beside its audio takes the place of the
     /// existing copy's (`DuplicateReplacement.TranscriptOutcome.broughtReplacesExisting`).
     static var replacingWithBroughtTranscriptSentence: String {
-        // Translators: Part of the question asked about a duplicate audiobook whose new copy came with a transcript file beside its audio: what Replace Existing keeps of the library's copy. "The existing copy" is the library's copy. Sentences about the transcript and what is not kept follow.
+        // Translators: Duplicate audiobook dialog: "existing copy" means library copy; transcript and losses follow.
         let kept = InterfaceText.line("importDecision.replacingWithTranscriptKeeps", "Replacing keeps the existing copy's reading position, bookmarks, settings, folder, and place on the reading list.")
-        // Translators: Part of the question asked about a duplicate audiobook: the transcript file found beside the new copy's audio takes the place of the library copy's transcript.
+        // Translators: Duplicate audiobook dialog: new transcript file replaces library copy's.
         let transcript = InterfaceText.line("importDecision.replacingWithTranscriptReplaces", "The transcript file found beside the new copy's audio replaces the existing copy's transcript.")
         return SentenceWording.joined([kept, transcript, audioEditsNotKept])
     }
@@ -501,7 +501,7 @@ struct ImportDecisionWording: Equatable {
     /// What every sentence of what Replace Existing keeps of an audiobook
     /// ends with.
     private static var audioEditsNotKept: String {
-        // Translators: Last sentence of what Replace Existing keeps of a duplicate audiobook: the library copy's edits of its audio or of its manifest are lost.
+        // Translators: Duplicate audiobook dialog, last sentence of Replace Existing details.
         InterfaceText.line("importDecision.audioEditsNotKept", "Edits of its audio or of its manifest are not kept.")
     }
 
@@ -515,7 +515,7 @@ struct ImportDecisionWording: Equatable {
     /// "not an audiobook": a DAISY talking book, which TextMouth reads from
     /// its text, is an audiobook to its owner (ST04 verify, finding 2).
     static var replacingAcrossKindsSentence: String {
-        // Translators: Part of the question asked about a duplicate where one copy is an audiobook played from a recording and the other is read aloud from text: what Replace Existing keeps of the library's copy. "The existing copy" is the library's copy.
+        // Translators: Duplicate-book dialog (audio and text): "existing copy" means library copy.
         InterfaceText.line("importDecision.replacingAcrossKindsSentence", "One copy is played from a recording and the other is read aloud from text, so replacing keeps only the existing copy's folder and place on the reading list, not its reading position, bookmarks and their notes, or settings.")
     }
 
@@ -523,20 +523,20 @@ struct ImportDecisionWording: Equatable {
     /// is a recording of its words, as a narrated EPUB is (FU83): its places,
     /// moved to where they are read or to an estimated time (`NarratedPlaces`), but not its voice and speed.
     static var replacingWithNarrationSentence: String {
-        // Translators: What Replace Existing keeps when an audiobook replaces its text version. A bookmark or reading position may move to an estimated time if TextMouth can't match the words.
+        // Translators: Replace Existing (audiobook replaces text); unmatched places use estimated times.
         InterfaceText.line("importDecision.replacingWithNarrationSentence", "The new copy plays the book's recording. Replacing the text copy moves your reading position and bookmarks to matching words or estimated times. You keep your bookmark notes, folder and place on the reading list. Settings for this book don't carry over.")
     }
 
     /// Both the question and the Replace Existing hint say how a time in
     /// the recording becomes a place in the text.
     static var movesToText: String {
-        // Translators: When the listener replaces a narrated book with its text, some words may be missing.
+        // Translators: Text replaces audiobook; some words may be missing.
         InterfaceText.line("importDecision.movesToText", "Your reading position and bookmarks move to matching words or estimated places in the text.")
     }
 
     /// What the listener keeps when choosing text in place of a recording.
     static var replacingRecordingSentence: String {
-        // Translators: What Replace Existing keeps when the incoming text replaces an audiobook. The next sentence describes how the places move.
+        // Translators: Replace Existing (text replaces audiobook); place-moving sentence follows.
         let kept = InterfaceText.line("importDecision.replacingRecording", "The text replaces the recording. You keep your bookmark notes, folder and place on the reading list. Settings for this book don't carry over.")
         return SentenceWording.joined([kept, movesToText])
     }
@@ -576,14 +576,14 @@ struct ImportDecisionWording: Equatable {
     /// another book uses stay for it (`filesStay`), whatever the setting.
     static func replacedCopySentence(movesToTrash: Bool, filesStay: Bool = false) -> String {
         guard !filesStay else {
-            // Translators: Part of the question asked about a duplicate book, when replacing the library's copy leaves its files on the disk: two books in the library are kept in one folder there, and the other one still needs them.
+            // Translators: Duplicate-book dialog: replaced files stay because another book shares the folder.
             return InterfaceText.line("importDecision.replacedCopySentence.stay", "The existing copy's files stay because another book in your library uses them.")
         }
         guard !movesToTrash else {
-            // Translators: Part of the question asked about a duplicate book: where the library's copy goes when replaced and files go to the Trash.
+            // Translators: Duplicate-book dialog: replaced files go to Trash.
             return InterfaceText.line("importDecision.replacedCopySentence.putting", "The existing copy's files go to the Trash, but putting them back won't return that copy to your library.")
         }
-        // Translators: Part of the question asked about a duplicate book: where the library's copy goes when replaced and files are deleted permanently.
+        // Translators: Duplicate-book dialog: replaced files are permanently deleted.
         return InterfaceText.line("importDecision.replacedCopySentence.permanently", "The existing copy's files are deleted permanently and cannot be recovered.")
     }
 
@@ -603,7 +603,7 @@ struct ImportDecisionWording: Equatable {
         let newCopy = duplicate.book.sourceFilePath
             .flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0).lastPathComponent }
             ?? duplicate.book.title
-        // Translators: First paragraph of the question asked when a book just imported matches one in the library. %1$@ is the new copy's file name (or its title when it came from no file) and %2$@ the title of the library's copy.
+        // Translators: Duplicate-book dialog, first paragraph. %1$@: new file name or title. %2$@: library book title.
         let choice = InterfaceText.line("importDecision.choice", "“\(newCopy)” matches “\(matchingTitle)”, already in your library. Replace the existing copy, or keep both as separate books?")
         let kept = replacingKeepsSentence(
             existing: matchingFormat,
@@ -615,7 +615,7 @@ struct ImportDecisionWording: Equatable {
         // and, for an incomplete copy, what it lacks.
         var paragraphs = [choice, SentenceWording.joined([kept, replacedCopy])]
         if let warning = duplicate.warning {
-            // Translators: First sentence of the last paragraph of the question asked about a duplicate book whose new copy is missing chapters, pages, pictures, or its contents list. What it lacks follows.
+            // Translators: Duplicate-book dialog, last paragraph opening; missing items follow.
             let incomplete = InterfaceText.line("importDecision.incomplete", "The copy just imported is incomplete.")
             paragraphs.append(SentenceWording.joined([incomplete, warning]))
         }
@@ -633,7 +633,7 @@ enum DuplicateCopyWording {
     /// the library if the listener keeps the two books separately.
     static func differentTakes(bookTitle: String) -> String {
         let keepBoth = ImportDecisionChoiceWording.keepBoth.title
-        // Translators: Replace Existing stopped. %1$@ is the book title. The original takes are the recordings before editing. %2$@ is the Keep Both button.
+        // Translators: Replace Existing stopped. %1$@: book title. "Original takes": pre-edit recordings. %2$@: Keep Both button.
         return InterfaceText.line("duplicateCopy.differentTakes", "The two copies of “\(bookTitle)” have different original takes. Choose \(keepBoth) to keep both books.")
     }
 
@@ -643,7 +643,7 @@ enum DuplicateCopyWording {
     /// keep the new copy of “Atlas of Tides”. Answer again once the library
     /// is back." The copy is intact, so Cancel is not offered.
     static func libraryUnreachable(bookTitle: String) -> String {
-        // Translators: What the duplicate question says when Keep Both or Replace Existing is chosen while the library cannot be reached. %@ is the new copy's title.
+        // Translators: Duplicate question message when library is unreachable. %@: new copy's title.
         InterfaceText.line("duplicateCopy.libraryUnreachable", "The library can't be reached, so TextMouth can't keep the new copy of “\(bookTitle)”. Answer again once it is back.")
     }
 
@@ -654,7 +654,7 @@ enum DuplicateCopyWording {
     /// file again." The file the copy came from, which an unanswered copy
     /// never deletes, can be imported again.
     static func copyGone(bookTitle: String) -> String {
-        // Translators: What the duplicate question says when the new copy's files are gone while the question waited. %@ is the new copy's title. "Cancel" is the sheet's Cancel button.
+        // Translators: Duplicate question message. %@: new copy's title. Cancel: sheet button name.
         InterfaceText.line("duplicateCopy.copyGone", "The files of the new copy of “\(bookTitle)” are no longer in the library, so it can't be kept. Choose Cancel, then import the file again.")
     }
 
@@ -663,7 +663,7 @@ enum DuplicateCopyWording {
     /// “Atlas of Tides”. Choose Cancel to discard the copy, then import the
     /// file again."
     static func markerStays(bookTitle: String) -> String {
-        // Translators: What the duplicate question says when Keep Both could not take the waiting mark off the new copy. %@ is the new copy's title. "Cancel" is the sheet's Cancel button.
+        // Translators: Duplicate question message (Keep Both failed). %@: new copy's title. Cancel: sheet button.
         InterfaceText.line("duplicateCopy.markerStays", "TextMouth could not keep the new copy of “\(bookTitle)”. Choose Cancel to discard the copy, then import the file again.")
     }
 
@@ -672,7 +672,7 @@ enum DuplicateCopyWording {
     /// a book that takes a while to read again): no other answer acts
     /// meanwhile.
     static var answerUnderWay: String {
-        // Translators: What an import question says when it is answered again while the previous answer is still being carried out.
+        // Translators: Import question message when answered again before previous answer finishes.
         InterfaceText.line("duplicateCopy.answerUnderWay", "TextMouth is still carrying out your last answer. Wait until it finishes.")
     }
 
@@ -681,7 +681,7 @@ enum DuplicateCopyWording {
     /// again in the braille file characters it was read in): the sheet's
     /// buttons are dimmed until the answer is done.
     static func replacing(bookTitle: String) -> String {
-        // Translators: VoiceOver announcement as Replace Existing begins for a duplicate book; the sheet's buttons are dimmed until it is done. %@ is the book's title.
+        // Translators: Announced by VoiceOver when Replace Existing begins. %@: book title.
         InterfaceText.line("duplicateCopy.replacing", "Replacing “\(bookTitle)”. This can take a moment.")
     }
 
@@ -691,7 +691,7 @@ enum DuplicateCopyWording {
     /// a second re-read of it, Edit Text, Redo Text Extraction, a second
     /// replacement, and a reader opening it.
     static func replacingRefusal(bookTitle: String) -> String {
-        // Translators: Why an action on a book is refused while Replace Existing makes the new copy ready, such as Edit Text or opening the book. %@ is the book's title.
+        // Translators: Action refusal while Replace Existing is in progress. %@: book title.
         InterfaceText.line("duplicateCopy.replacingRefusal", "TextMouth is replacing “\(bookTitle)” with the new copy. Try again when that finishes.")
     }
 
@@ -700,14 +700,14 @@ enum DuplicateCopyWording {
     /// being made ready to take its place: what the replacement carried over
     /// would be out of date. Both copies are left as they are.
     static func changedWhileReplacing(bookTitle: String) -> String {
-        // Translators: What the duplicate question says when the library's copy changed while the new copy was being made ready. %@ is the book's title. "Replace Existing" is a button of the question.
+        // Translators: Duplicate question message. %@: book title. Replace Existing: button name.
         InterfaceText.line("duplicateCopy.changedWhileReplacing", "“\(bookTitle)” changed while it was being replaced, so TextMouth left both copies as they are. Choose Replace Existing again.")
     }
 
     /// The title of the alert that tells of copies the launch moved to the
     /// Trash.
     static var unansweredTrashedTitle: String {
-        // Translators: Title of the alert that tells of new copies of duplicate books that the launch moved to the Trash. Title case.
+        // Translators: Title of launch alert for trashed unanswered duplicate copies. Title case.
         InterfaceText.line("duplicateCopy.unansweredTrashedTitle", "Duplicate Copies Moved to the Trash")
     }
 
@@ -721,14 +721,14 @@ enum DuplicateCopyWording {
     static func unansweredTrashed(titles: [String]) -> String {
         switch titles.count {
         case 1:
-            // Translators: Alert after the launch moved the new copy of one duplicate book to the Trash, because its question was never answered. %@ is the book's title. "Put Back" is Finder's command in the Trash.
+            // Translators: Launch alert for one trashed unanswered duplicate. %@: book title. Put Back: Finder Trash command.
             return InterfaceText.line("duplicateCopy.unansweredTrashed.question", "TextMouth moved the new copy of “\(titles[0])” to the Trash, because the question whether to keep it as a duplicate was never answered before TextMouth closed. To get it back, open the Trash and choose Put Back.")
         case 2...3:
             let listed = CountWording.list(titles.map { "“\($0)”" })
-            // Translators: Alert after the launch moved the new copies of two or three duplicate books to the Trash, because their questions were never answered. %@ is their titles in curly quotes, listed as a sentence lists them. "Put Back" is Finder's command in the Trash.
+            // Translators: Launch alert for 2 or 3 trashed unanswered duplicates. %@: quoted titles list. Put Back: Finder Trash command.
             return InterfaceText.line("duplicateCopy.unansweredTrashed.questions", "TextMouth moved the new copies of \(listed) to the Trash, because the questions whether to keep them as duplicates were never answered before TextMouth closed. To get them back, open the Trash and choose Put Back.")
         default:
-            // Translators: Alert after the launch moved the new copies of four or more duplicate books to the Trash, because their questions were never answered. %lld is the number of books. "Put Back" is Finder's command in the Trash.
+            // Translators: Launch alert for 4 or more trashed unanswered duplicates. %lld: count. Put Back: Finder Trash command.
             return InterfaceText.line("duplicateCopy.unansweredTrashed.other", "TextMouth moved \(number: titles.count) new copies of duplicate books to the Trash, because the questions whether to keep them as duplicates were never answered before TextMouth closed. To get them back, open the Trash and choose Put Back.")
         }
     }
@@ -744,19 +744,19 @@ enum ArchiveLeftoversWording {
     static func originalKept(bookTitle: String, leftovers: ArchiveLeftovers) -> String {
         let name = leftovers.archiveName
         let lead = if leftovers.importedTimedText {
-            // Translators: TextMouth saved the words timed to the recording of a DAISY book. The archive may also contain passages without audio. %1$@ is the book's title and %2$@ the archive's file name.
+            // Translators: Notice after importing DAISY timed-text audio from archive. %1$@: book title. %2$@: archive file name.
             InterfaceText.line("daisyArchive.originalKept.timedText", "TextMouth imported the audio of “\(bookTitle)” with its timed text and kept the archive “\(name)” in case it holds more text.")
         } else if leftovers.holdsText {
-            // Translators: Notice after the audio of a DAISY book was imported from an archive that keeps its text, so the original file was kept. %1$@ is the book's title and %2$@ the archive's file name.
+            // Translators: Notice after importing DAISY audio from archive. %1$@: book title. %2$@: archive file name.
             InterfaceText.line("daisyArchive.originalKept.audio", "The original file was kept: TextMouth imported the audio of “\(bookTitle)” from the archive “\(name)”, and the archive is the only copy of its text.")
         } else if let list = leftovers.trackList {
-            // Translators: A spreadsheet supplied the audiobook's track list. The original archive was kept so the listener can still read the entire spreadsheet. %1$@ is the spreadsheet file, %2$@ the book title and %3$@ the archive file.
+            // Translators: Audiobook import notice. %1$@: spreadsheet file. %2$@: book title. %3$@: archive file.
             InterfaceText.line("audioArchive.originalKept.trackList", "TextMouth used “\(list)” as the track list for “\(bookTitle)” and kept the archive “\(name)” so you can read the whole spreadsheet.")
         } else if leftovers.isOfDAISYBook {
-            // Translators: Notice after one DAISY book was imported from an archive of other books, so the original file was kept. %1$@ is the book's title and %2$@ the archive's file name. A sentence about the other books follows.
+            // Translators: Notice after importing one DAISY book from multi-book archive; another sentence follows. %1$@: book title. %2$@: archive file name.
             InterfaceText.line("daisyArchive.originalKept.book", "The original file was kept: TextMouth imported only the DAISY book “\(bookTitle)” from the archive “\(name)”.")
         } else {
-            // Translators: Notice after the audio tracks in an archive were imported as one audiobook, so the original file was kept: the archive also holds another book, or a transcript that wasn't attached to the audiobook. %1$@ is the audiobook's title and %2$@ the archive's file name. A sentence about the other books or the transcript follows.
+            // Translators: Notice after importing archive tracks as audiobook (other files/transcript remain); another sentence follows. %1$@: title. %2$@: archive file name.
             InterfaceText.line("daisyArchive.originalKept.tracks", "The original file was kept: TextMouth imported only the audiobook “\(bookTitle)” from the archive “\(name)”.")
         }
         return SentenceWording.joined(leftovers.otherBooks.isEmpty ? [lead] : [lead, notImported(leftovers.otherBooks)])
@@ -765,7 +765,7 @@ enum ArchiveLeftoversWording {
     /// What an archive, a ZIP or any other, holds beside the one book imported from it and
     /// TextMouth didn't import, by `names`, the first few by name (`CountWording.quotedNames(_:)`).
     static func notImported(_ names: [String]) -> String {
-        // Translators: Two sentences about an archive (a ZIP, RAR, 7z or tar file) that holds other files than the DAISY book or audiobook that was imported from it. %@ is one or more names of files or folders in curly quotes, listed as a sentence lists them. After importing one book, they follow the sentence that the original file was kept; in the alert about a batch of books, the name of the book's folder or file and a colon come first. Unpacking takes the files out of the archive.
+        // Translators: Notice about leftover files in imported DAISY/audiobook archive (ZIP/RAR/7z/tar). %@: quoted names list.
         InterfaceText.line("daisyArchive.notImported", "Not imported from the archive: \(CountWording.quotedNames(names)). To import the rest, unpack the archive.")
     }
 }

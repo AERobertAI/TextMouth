@@ -21,7 +21,7 @@ package enum InProcessEngineWording {
     /// time was already spent when it began still ran for some.
     package static func abandoned(_ work: String, seconds: TimeInterval) -> String {
         let reason = StopReason.tookTooLong(seconds: max(1, seconds))
-        // Translators: Said when a library call inside the iPhone app ran too long and was abandoned. %1$@ is the work's name, such as "the braille translation"; %2$@ is why it was stopped, such as "it ran longer than 11 seconds". Read after an import's own words.
+        // Translators: iPhone error after import text when an in-app call timed out. %1$@: task ("the braille translation"). %2$@: reason ("it ran longer than 11 seconds").
         return InterfaceText.line("inProcessEngine.abandoned", "TextMouth stopped \(work) because \(reason.clause), and won't try again until TextMouth is closed and opened again.")
     }
 
@@ -29,7 +29,7 @@ package enum InProcessEngineWording {
     /// stopped the braille translation earlier because it took too long,
     /// and won't try again until TextMouth is closed and opened again."
     package static func refused(_ work: String) -> String {
-        // Translators: Said when a library call inside the iPhone app is refused because an earlier one was abandoned for taking too long. %@ is the work's name, such as "the braille translation". Read after an import's own words.
+        // Translators: iPhone error after import text when an in-app call is blocked after earlier timeout. %@: task ("the braille translation").
         InterfaceText.line("inProcessEngine.refused", "TextMouth stopped \(work) earlier because it took too long, and won't try again until TextMouth is closed and opened again.")
     }
 }

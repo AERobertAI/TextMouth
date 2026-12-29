@@ -52,27 +52,27 @@ package enum BrailleTranslation {
             // A table's name is liblouis's or macOS's own, and a liblouis
             // version is a version identifier: neither is translated.
             case let .unknownTable(name):
-                // Translators: Why a braille translation was refused: no braille table has this name. %@ is the table's name as liblouis or macOS gives it.
+                // Translators: Braille translation error. %@: table name from liblouis or macOS.
                 return InterfaceText.line("failure.unknownTable", "TextMouth has no braille table named \u{201C}\(name)\u{201D}.")
             case let .stopped(reason):
-                // Translators: Why a braille translation ended: it ran too long, used too much memory, or wrote too much. %@ is the reason, a clause that follows "because", such as "it ran longer than 62 seconds".
+                // Translators: Braille translation stopped. %@: clause after "because", such as "it ran longer than 62 seconds".
                 return InterfaceText.line("failure.stopped.translation", "TextMouth stopped the braille translation because \(reason.clause).")
             case .failed:
-                // Translators: Why a braille translation failed, when no more is known.
+                // Translators: Braille translation error, cause unknown.
                 return InterfaceText.line("failure.failed", "TextMouth could not translate this braille.")
             case let .uncheckedTable(name, why):
-                // Translators: Why a braille translation was refused: one of this Mac's braille tables could not be checked. %1$@ is the table's name as macOS gives it and %2$@ the reason, such as "the braille helper failed".
+                // Translators: Braille translation error. %1$@: macOS table name. %2$@: reason, such as "the braille helper failed".
                 return InterfaceText.line("failure.uncheckedTable", "TextMouth could not check this Mac's braille table \u{201C}\(name)\u{201D}: \(why). Try again.")
             #if os(iOS)
             case let .changedTable(name, then, now):
-                // Translators: Why a book is not read with its braille table again on an iPhone: the table's liblouis version is not the one the book was read with. %1$@ is the table's name, %2$@ the liblouis version on this iPhone, and %3$@ the version the book was read with.
+                // Translators: iPhone braille re-read skipped. %1$@: table name. %2$@: iPhone liblouis version. %3$@: book's old version.
                 return InterfaceText.line("failure.changedTable.phoneBraille", "The braille table \u{201C}\(name)\u{201D} on this iPhone is liblouis \(now ?? BrailleTableCatalog.bundledLiblouisVersion), not liblouis \(then) as when the book was read, so TextMouth keeps the book's text as it was.")
             #else
             case let .changedTable(name, then, now?):
-                // Translators: Why a book is not read with its braille table again: the table changed. %1$@ is the table's name as macOS gives it, %2$@ the liblouis version the book was read with, and %3$@ the version now.
+                // Translators: Braille re-read skipped. %1$@: macOS table name. %2$@: old liblouis version. %3$@: current version.
                 return InterfaceText.line("failure.changedTable.brailleLiblouisSince", "This Mac's braille table \u{201C}\(name)\u{201D} changed from liblouis \(then) to \(now) since the book was read, so TextMouth keeps the book's text as it was.")
             case let .changedTable(name, then, nil):
-                // Translators: Why a book is not read with its braille table again: the table may have changed. %1$@ is the table's name as macOS gives it and %2$@ the liblouis version the book was read with.
+                // Translators: Braille re-read skipped. %1$@: macOS table name. %2$@: old liblouis version.
                 return InterfaceText.line("failure.changedTable.brailleSinceLiblouis", "This Mac's braille table \u{201C}\(name)\u{201D} may have changed since liblouis \(then) read the book, so TextMouth keeps the book's text as it was.")
             #endif
             }

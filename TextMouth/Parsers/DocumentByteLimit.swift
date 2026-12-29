@@ -90,7 +90,7 @@ package struct DocumentTooLargeError: LocalizedError, LogDescribing, Equatable {
     }
 
     package var errorDescription: String? {
-        // Translators: Why a document could not be imported: it is larger than the most TextMouth reads from one document. %@ is that limit with its unit, such as "64 MB".
+        // Translators: Document import error. %@: size limit with unit, such as "64 MB".
         InterfaceText.line("documentTooLargeError.errorDescription", "This document holds more than \(ArchiveFigures.size(limit)), the most TextMouth reads from one document.")
     }
 

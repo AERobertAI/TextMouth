@@ -171,11 +171,11 @@ package struct PagePosition: Equatable, Sendable {
         // The total is written without digit grouping, as a page number is:
         // "Page 12 of 1200", so both numbers read alike.
         if let page {
-            // Translators: Where the reader is in a book that has pages. %1$@ is the page's label (a number or a roman numeral, an identifier written without digit grouping); %2$@ is the number of pages, written without digit grouping.
+            // Translators: Reader position in a paged book. %1$@: page label (number or roman, no digit grouping). %2$@: total pages (no digit grouping).
             return InterfaceText.line("pagePosition.label.numberOfTotal", "Page \(page.label) of \(String(total))")
         }
         if let firstLabel {
-            // Translators: Where the reader is before the first page of a book that has pages. %@ is the first page's label, an identifier.
+            // Translators: Reader position before first page of a paged book. %@: first page label (identifier).
             return InterfaceText.line("pagePosition.label.before", "Before page \(firstLabel)")
         }
         return ""

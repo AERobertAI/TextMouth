@@ -225,14 +225,14 @@ extension ReaderViewModel {
     /// while its reader was open. It does not say that nothing was changed:
     /// the reader's own list of bookmarks is emptied too.
     nonisolated static func bookmarkNotAddedAnnouncement(bookTitle: String) -> String {
-        // Translators: VoiceOver announcement when a bookmark could not be added because the book left the library while its reader was open. %@ is the book's title, in quotation marks.
+        // Translators: Announced when bookmark fails because book left library. %@: book title.
         InterfaceText.line("readerViewModel.bookmarkNotAddedAnnouncement", "Could not add the bookmark: \u{201C}\(bookTitle)\u{201D} is no longer in the library.")
     }
 
     /// What VoiceOver says when a bookmark could not be removed because the
     /// library holds no record of the book.
     nonisolated static func bookmarkNotRemovedAnnouncement(bookTitle: String) -> String {
-        // Translators: VoiceOver announcement when a bookmark could not be removed because the book left the library while its reader was open. %@ is the book's title, in quotation marks.
+        // Translators: Announced when bookmark removal fails because book left library. %@: book title.
         InterfaceText.line("readerViewModel.bookmarkNotRemovedAnnouncement", "Could not remove the bookmark: \u{201C}\(bookTitle)\u{201D} is no longer in the library.")
     }
 
@@ -240,14 +240,14 @@ extension ReaderViewModel {
     /// given: "Bookmark 3 added". The Mac's toggle and Add, and the phone's
     /// Add, say it alike.
     nonisolated static func bookmarkAddedAnnouncement(number: Int) -> String {
-        // Translators: VoiceOver announcement after a bookmark was added at the reading position. %@ is the new bookmark's number, an identifier written without digit grouping.
+        // Translators: Announced after adding a bookmark. %@: bookmark number, no digit grouping.
         InterfaceText.line("readerViewModel.bookmarkAddedAnnouncement", "Bookmark \(String(number)) added")
     }
 
     /// What VoiceOver says once the toggle removed the bookmark near the
     /// reading position: "Bookmark 3 removed".
     nonisolated static func bookmarkRemovedAnnouncement(number: Int) -> String {
-        // Translators: VoiceOver announcement after the bookmark command removed the bookmark at the reading position. %@ is that bookmark's number, an identifier written without digit grouping.
+        // Translators: Announced after removing a bookmark. %@: bookmark number, no digit grouping.
         InterfaceText.line("readerViewModel.bookmarkRemovedAnnouncement", "Bookmark \(String(number)) removed")
     }
 
@@ -532,7 +532,7 @@ extension ReaderViewModel {
         guard hasSavedPosition else { return }
         hasSavedPosition = false
         navigateTo(chapterIndex: savedChapterIndex, characterOffset: savedCharacterOffset, passage: savedPassage)
-        // Translators: VoiceOver announcement after the Return command moved the book back to where it was before the last jump to a heading, bookmark, or search result.
+        // Translators: Announced after Return jumps back to saved position.
         announceToVoiceOver(InterfaceText.line("readerViewModel.returnToSavedPosition", "Returned to previous position"))
     }
 
@@ -628,7 +628,7 @@ extension ReaderViewModel {
     /// audiobook, and in the iPhone's Book Settings (`PhoneLibraryVocabulary`), which
     /// says the same words through this.
     nonisolated static var metadataUpdatedAnnouncement: String {
-        // Translators: VoiceOver announcement after a book's edited details were saved, from Edit Details in Book Settings.
+        // Translators: Announced after saving Edit Details in Book Settings.
         InterfaceText.line("readerViewModel.metadataUpdatedAnnouncement", "Metadata updated")
     }
 

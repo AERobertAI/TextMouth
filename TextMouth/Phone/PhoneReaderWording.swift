@@ -20,25 +20,25 @@ enum PhoneReaderWording {
         // in lower case, or in the same place of the sentence.
         switch unit {
         case .seconds10, .seconds15, .seconds30, .seconds60:
-            // Translators: Hint of the iPhone reader's Play button while the navigation unit is a length of time. %lld is how many seconds a move covers: 10, 15, 30, or 60.
+            // Translators: Hint of iPhone reader Play button for time unit. %lld: seconds (10, 15, 30, or 60).
             InterfaceText.line("phoneReader.playHint.seconds", "Moves back or forward by \(number: unit.seconds ?? 0) seconds.")
         case .sentence:
-            // Translators: Hint of the iPhone reader's Play button while the navigation unit is a sentence.
+            // Translators: Hint of iPhone reader Play button when unit is sentence.
             InterfaceText.line("phoneReader.playHint.sentence", "Moves back or forward by sentence.")
         case .paragraph:
-            // Translators: Hint of the iPhone reader's Play button while the navigation unit is a paragraph.
+            // Translators: Hint of iPhone reader Play button when unit is paragraph.
             InterfaceText.line("phoneReader.playHint.paragraph", "Moves back or forward by paragraph.")
         case .page:
-            // Translators: Hint of the iPhone reader's Play button while the navigation unit is a page of the book.
+            // Translators: Hint of iPhone reader Play button when unit is page.
             InterfaceText.line("phoneReader.playHint.page", "Moves back or forward by page.")
         case .heading:
-            // Translators: Hint of the iPhone reader's Play button while the navigation unit is a heading.
+            // Translators: Hint of iPhone reader Play button when unit is heading.
             InterfaceText.line("phoneReader.playHint.heading", "Moves back or forward by heading.")
         case .subheading:
-            // Translators: Hint of the iPhone reader's Play button while the navigation unit is a subheading.
+            // Translators: Hint of iPhone reader Play button when unit is subheading.
             InterfaceText.line("phoneReader.playHint.subheading", "Moves back or forward by subheading.")
         case .bookmark:
-            // Translators: Hint of the iPhone reader's Play button while the navigation unit is a bookmark.
+            // Translators: Hint of iPhone reader Play button when unit is bookmark.
             InterfaceText.line("phoneReader.playHint.bookmark", "Moves back or forward by bookmark.")
         }
     }
@@ -57,7 +57,7 @@ enum PhoneReaderWording {
     /// step lives.
     @MainActor
     static var textSpeedHint: String {
-        // Translators: Hint of the iPhone reader's speed control for a text book. %lld is the step, in words a minute.
+        // Translators: Hint of iPhone reader text-book speed control. %lld: step in words per minute.
         InterfaceText.line("phoneReader.textSpeedHint", "Changes the speed in steps of \(number: Int(ReaderViewModel.speechSpeedStep)) words per minute.")
     }
 
@@ -66,14 +66,14 @@ enum PhoneReaderWording {
     /// Book content's hint while paused, when activating plays from VoiceOver's
     /// place in the text.
     static var bookContentPausedHint: String {
-        // Translators: Hint of the iPhone reader's book text while the book is paused: activating it plays from the place VoiceOver is at.
+        // Translators: Hint of iPhone reader book text while paused.
         InterfaceText.line("phoneReader.bookContentPausedHint", "Plays from here.")
     }
 
     /// Book content's hint while the book plays, when activating brings the
     /// text to the sentence being spoken.
     static var bookContentPlayingHint: String {
-        // Translators: Hint of the iPhone reader's book text while the book plays: activating it moves VoiceOver to the sentence being spoken.
+        // Translators: Hint of iPhone reader book text while playing.
         InterfaceText.line("phoneReader.bookContentPlayingHint", "Brings the text to the sentence being spoken.")
     }
 
@@ -82,7 +82,7 @@ enum PhoneReaderWording {
     /// when there is one. Its chapters are spaces, which a reader must not be
     /// shown.
     static func audiobookHasNoText(heading: String?) -> String {
-        // Translators: Text of the iPhone reader's book content for an audiobook that has no transcript.
+        // Translators: iPhone reader text area when an audiobook has no transcript.
         let sentence = InterfaceText.line("phoneReader.audiobookHasNoText", "This audiobook has no text.")
         guard let heading = heading?.nonBlank else { return sentence }
         return SentenceWording.joined([sentence, SentenceWording.endingSentence(heading)])
@@ -100,13 +100,13 @@ enum PhoneReaderWording {
 
     /// The name of Book content's rotor that moves by sentence.
     static var sentencesRotor: String {
-        // Translators: Name of the VoiceOver rotor on the iPhone reader's book text that moves between sentences.
+        // Translators: VoiceOver rotor name on iPhone reader text to move by sentence.
         InterfaceText.line("phoneReader.sentencesRotor", "Sentences")
     }
 
     /// The name of Play's rotor that moves by page.
     static var pagesRotor: String {
-        // Translators: Name of the VoiceOver rotor on the iPhone reader's Play button that moves between pages.
+        // Translators: Playback settings heading; iPhone Play VoiceOver rotor; exported EPUB page-list heading.
         InterfaceText.line("common.pages", "Pages")
     }
 
@@ -126,7 +126,7 @@ enum PhoneReaderWording {
 
     /// The Go To button's label.
     static var goTo: String {
-        // Translators: Label of the iPhone reader's button that opens the Go To sheet, and that sheet's title.
+        // Translators: iPhone reader Go To button label and sheet title.
         InterfaceText.line("phoneReader.goTo", "Go To")
     }
 
@@ -147,13 +147,13 @@ enum PhoneReaderWording {
     /// The Book Actions menu's label (FR51). The Mac has no such menu: its
     /// toolbar holds the four actions loose.
     static var bookActions: String {
-        // Translators: Label of the iPhone reader's menu button that holds the book's less frequent actions: Search, Sleep Timer, Book Settings, and Export.
+        // Translators: iPhone reader menu button (Search, Sleep Timer, Book Settings, Export).
         InterfaceText.line("phoneReader.bookActions", "Book Actions")
     }
 
     /// The Book Actions menu's hint, naming what it holds.
     static var bookActionsHint: String {
-        // Translators: Hint of the iPhone reader's Book Actions menu button: what its menu holds, in order.
+        // Translators: Hint of iPhone reader Book Actions menu button, listing items in order.
         InterfaceText.line("phoneReader.bookActionsHint.bookSettings", "Search, sleep timer, book settings, and export.")
     }
 
@@ -174,7 +174,7 @@ enum PhoneReaderWording {
     static func headingsValue(_ position: HeadingPosition) -> String {
         guard position.count > 0 else { return "" }
         guard let number = position.number else { return position.label }
-        // Translators: Value of the iPhone reader's Headings button: the place of the heading among the book's headings. %1$lld is the heading's number and %2$lld how many headings the book has.
+        // Translators: Value of iPhone reader Headings button. %1$lld: current heading number. %2$lld: total headings.
         let place = InterfaceText.line("phoneReader.headingsValue", "\(number: number) of \(number: position.count)")
         guard let text = position.headingText else { return place }
         return SentenceWording.commaJoined([text, place])
@@ -190,9 +190,9 @@ enum PhoneReaderWording {
     static func nothingThatWay(unit: SkipUnit, forward: Bool) -> String {
         if unit.isTimeBased {
             return forward
-                // Translators: What the iPhone reader says when a move forward by a length of time has nothing left to move to.
+                // Translators: Announced in iPhone reader when a forward time skip hits the end.
                 ? InterfaceText.line("phoneReader.nothingThatWay.endBook", "End of the book.")
-                // Translators: What the iPhone reader says when a move back by a length of time has nothing before it.
+                // Translators: Announced in iPhone reader when a backward time skip hits the start.
                 : InterfaceText.line("phoneReader.nothingThatWay.start", "Start of the book.")
         }
         return forward ? nothingNext(unit) : nothingPrevious(unit)
@@ -242,7 +242,7 @@ enum PhoneReaderWording {
     /// Where an audiobook's place is in its recording, for Where Am I?'s
     /// value: "2 hours, 13 minutes in".
     static func timeIntoRecording(_ time: TimeInterval) -> String {
-        // Translators: Part of the iPhone reader's Where Am I? for an audiobook: how far into the recording the place is. %@ is the time in words, as in "2 hours, 13 minutes in".
+        // Translators: iPhone reader Where Am I? audiobook position. %@: spoken time ("2 hours, 13 minutes").
         InterfaceText.line("phoneReader.timeIntoRecording", "\(TimeFormatting.spoken(time)) in")
     }
 
@@ -253,22 +253,22 @@ enum PhoneReaderWording {
     private static func nothingNext(_ unit: SkipUnit) -> String {
         switch unit {
         case .paragraph:
-            // Translators: What the iPhone reader says when a move forward by paragraph has no next paragraph.
+            // Translators: Announced in iPhone reader when moving forward finds no paragraph.
             InterfaceText.line("phoneReader.nothingNext.paragraph", "No next paragraph.")
         case .page:
-            // Translators: What the iPhone reader says when a move forward by page has no next page.
+            // Translators: Announced in iPhone reader when moving forward finds no page.
             InterfaceText.line("phoneReader.nothingNext.page", "No next page.")
         case .heading:
-            // Translators: What the iPhone reader says when a move forward by heading has no next heading.
+            // Translators: Announced in iPhone reader when moving forward finds no heading.
             InterfaceText.line("phoneReader.nothingNext.heading", "No next heading.")
         case .subheading:
-            // Translators: What the iPhone reader says when a move forward by subheading has no next subheading.
+            // Translators: Announced in iPhone reader when moving forward finds no subheading.
             InterfaceText.line("phoneReader.nothingNext.subheading", "No next subheading.")
         case .bookmark:
-            // Translators: What the iPhone reader says when a move forward by bookmark has no next bookmark.
+            // Translators: Announced in iPhone reader when moving forward finds no bookmark.
             InterfaceText.line("phoneReader.nothingNext.bookmark", "No next bookmark.")
         default:
-            // Translators: What the iPhone reader says when a move forward by sentence has no next sentence.
+            // Translators: Announced in iPhone reader when moving forward finds no sentence.
             InterfaceText.line("phoneReader.nothingNext.other", "No next sentence.")
         }
     }
@@ -277,22 +277,22 @@ enum PhoneReaderWording {
     private static func nothingPrevious(_ unit: SkipUnit) -> String {
         switch unit {
         case .paragraph:
-            // Translators: What the iPhone reader says when a move back by paragraph has no previous paragraph.
+            // Translators: Announced in iPhone reader when moving back finds no paragraph.
             InterfaceText.line("phoneReader.nothingPrevious.paragraph", "No previous paragraph.")
         case .page:
-            // Translators: What the iPhone reader says when a move back by page has no previous page.
+            // Translators: Announced in iPhone reader when moving back finds no page.
             InterfaceText.line("phoneReader.nothingPrevious.page", "No previous page.")
         case .heading:
-            // Translators: What the iPhone reader says when a move back by heading has no previous heading.
+            // Translators: Announced in iPhone reader when moving back finds no heading.
             InterfaceText.line("phoneReader.nothingPrevious.heading", "No previous heading.")
         case .subheading:
-            // Translators: What the iPhone reader says when a move back by subheading has no previous subheading.
+            // Translators: Announced in iPhone reader when moving back finds no subheading.
             InterfaceText.line("phoneReader.nothingPrevious.subheading", "No previous subheading.")
         case .bookmark:
-            // Translators: What the iPhone reader says when a move back by bookmark has no previous bookmark.
+            // Translators: Announced in iPhone reader when moving back finds no bookmark.
             InterfaceText.line("phoneReader.nothingPrevious.bookmark", "No previous bookmark.")
         default:
-            // Translators: What the iPhone reader says when a move back by sentence has no previous sentence.
+            // Translators: Announced in iPhone reader when moving back finds no sentence.
             InterfaceText.line("phoneReader.nothingPrevious.other", "No previous sentence.")
         }
     }

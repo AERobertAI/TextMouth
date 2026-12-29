@@ -253,9 +253,9 @@ package struct PasswordProtectedDocument: LocalizedError, LogDescribing, Equatab
             ])
         }
         return SentenceWording.joined([
-            // Translators: First sentence of why a document could not be imported: it is locked with a password TextMouth does not have.
+            // Translators: First sentence of password-protected document import error.
             InterfaceText.line("passwordProtectedDocument.error.locked", "This document is protected by a password."),
-            // Translators: Last sentence of why a password-protected document could not be imported: what to do.
+            // Translators: Last sentence of password-protected document import error.
             InterfaceText.line("passwordProtectedDocument.error.without", "Save a copy without the password, then import that copy."),
         ])
     }

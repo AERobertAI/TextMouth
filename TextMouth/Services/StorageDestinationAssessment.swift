@@ -344,7 +344,7 @@ private enum ChosenFolderPlace {
     /// A failed call's `code` in plain words, such as "permission denied".
     private static func reason(_ code: Int32) -> String {
         code == EACCES || code == EPERM
-            // Translators: A reason in a few words, with no full stop, that a folder can't be read: the Mac refused TextMouth access. It follows a colon in a sentence about the folder.
+            // Translators: Short reason after a colon when macOS denies access to a folder/library. No period.
             ? InterfaceText.line("common.permissionDenied", "permission denied")
             : String(cString: strerror(code)).lowercased()
     }
@@ -404,10 +404,10 @@ enum StorageChoice: Equatable {
                 StorageWording.moveLocationSentence(assessment.location, size: assessment.librarySize),
             ]
             self = .confirm(
-                // Translators: Title of the question asked before copying the library into the folder the listener chose.
+                // Translators: Confirmation title, copying library to chosen folder.
                 title: InterfaceText.line("storageChoice.moveHere.question", "Move Library Here?"),
                 message: SentenceWording.joined(message.compactMap { $0 }),
-                // Translators: Button of the question that confirms copying the library into the chosen folder.
+                // Translators: Confirm button, copying library to chosen folder.
                 button: InterfaceText.line("storageChoice.moveHere.button", "Move Library Here"),
                 action: .move(to: assessment.folder)
             )
@@ -419,10 +419,10 @@ enum StorageChoice: Equatable {
                 StorageWording.unsavedSentence(current),
             ]
             self = .confirm(
-                // Translators: Title of the question asked before using the library the chosen folder holds.
+                // Translators: Confirmation title, using chosen folder's library.
                 title: InterfaceText.line("storageChoice.useLibrary.question", "Use This Library?"),
                 message: SentenceWording.joined(message.compactMap { $0 }),
-                // Translators: Button of the question that confirms using the library the chosen folder holds.
+                // Translators: Confirm button, using chosen folder's library.
                 button: InterfaceText.line("storageChoice.useLibrary.button", "Use This Library"),
                 action: .useLibrary(at: assessment.folder)
             )
@@ -432,15 +432,15 @@ enum StorageChoice: Equatable {
                 StorageWording.unsavedSentence(current),
             ]
             self = .confirm(
-                // Translators: Title of the question asked before starting a new, empty library in the default location.
+                // Translators: Confirmation title, starting a new library in default location.
                 title: InterfaceText.line("storageChoice.startNewLibrary.question", "Start a New Library?"),
                 message: SentenceWording.joined(message.compactMap { $0 }),
-                // Translators: Button of the question that confirms starting a new, empty library.
+                // Translators: Confirm button, starting a new empty library.
                 button: InterfaceText.line("storageChoice.startNewLibrary.button", "Start New Library"),
                 action: .useLibrary(at: assessment.folder)
             )
         case .currentLibrary:
-            // Translators: Status line when the listener chose the folder that already holds the library in use. %@ is the folder's path.
+            // Translators: Status when chosen folder is already the current library. %@: folder path.
             self = .report(InterfaceText.line("storageChoice.currentLibrary", "This is the library TextMouth is using: \(path)."),
                            isRefusal: false)
         case .refused(let refusal):
@@ -467,9 +467,9 @@ enum StorageWording {
     /// What a move does, in the words Storage settings have always used.
     static func moveSentence(to path: String) -> String {
         SentenceWording.joined([
-            // Translators: First sentence of the question asked before moving the library. %@ is the new folder's path.
+            // Translators: First sentence of move-library confirmation alert. %@: new folder path.
             InterfaceText.line("storage.moveSentence.validate", "Copy all TextMouth data to \(path), validate it, and use the new location?"),
-            // Translators: Last sentence of the question asked before moving the library: the old folder is kept.
+            // Translators: Last sentence of move-library confirmation alert.
             InterfaceText.line("storage.moveSentence.directory", "The current directory will be retained as recovery data."),
         ])
     }
@@ -486,15 +486,15 @@ enum StorageWording {
             return driveSentence(name)
         case .cloud(let provider):
             let uploading = size.map {
-                // Translators: First sentence of what moving the library into a cloud folder means. %1$@ is the library's size, such as "5.5 GB"; %2$@ is the cloud service's name.
+                // Translators: First sentence explaining moving library to cloud. %1$@: library size ("5.5 GB"). %2$@: cloud service name.
                 InterfaceText.line("storage.moveLocationSentence.cloud.uploadNamed", "Your library (\(Self.size($0))) will upload to \(provider.displayName) in the background.")
-            // Translators: First sentence of what moving the library into a cloud folder means, when its size is not known. %@ is the cloud service's name.
+            // Translators: First sentence explaining moving library to cloud (size unknown). %@: cloud service name.
             } ?? InterfaceText.line("storage.moveLocationSentence.cloud.libraryUpload", "Your library will upload to \(provider.displayName) in the background.")
             return SentenceWording.joined([
                 uploading,
-                // Translators: Second sentence of what moving the library into a cloud folder means.
+                // Translators: Second sentence explaining moving library to a cloud folder.
                 InterfaceText.line("storage.moveLocationSentence.cloud.downloads", "Books stay on this Mac until you remove their downloads or macOS needs space."),
-                // Translators: Last sentence of what moving the library into a cloud folder means.
+                // Translators: Last sentence explaining moving library to a cloud folder.
                 InterfaceText.line("storage.moveLocationSentence.cloud.connection", "A book that's only in the cloud needs an internet connection to open."),
             ])
         }
@@ -508,14 +508,14 @@ enum StorageWording {
         case .otherVolume(let name):
             return driveSentence(name)
         case .cloud(let provider):
-            // Translators: What using a library in a cloud folder means. %@ is the cloud service's name.
+            // Translators: Note on using a cloud library. %@: cloud service name.
             return InterfaceText.line("storage.useLocationSentence.cloud", "A book that's only in \(provider.displayName) needs an internet connection to open.")
         }
     }
 
     /// The drive a library on another volume needs, named as Finder names it.
     static func driveSentence(_ name: String) -> String {
-        // Translators: What using a library on another drive means. %@ is the drive's name.
+        // Translators: Notice when using a library on another drive. %@: drive name.
         InterfaceText.line("storage.driveSentence", "TextMouth needs the drive “\(name)” connected to open the library.")
     }
 
@@ -524,21 +524,21 @@ enum StorageWording {
     static func useSentence(of path: String, current: StorageChoice.CurrentLibrary) -> String {
         guard current.isAvailable else {
             return SentenceWording.joined([
-                // Translators: First sentence of the question asked before using another library while the one in use is not available. %1$@ is the chosen folder's path; %2$@ is the path of the library in use.
+                // Translators: First sentence, switch while current library is unavailable. %1$@: chosen folder path. %2$@: current library path.
                 InterfaceText.line("storage.useSentence.available", "TextMouth will open the library in \(path) instead of the one in \(current.folder), which isn't available."),
-                // Translators: Second sentence of the question asked before using another library while the one in use is not available. %@ is the path of the library in use.
+                // Translators: Second sentence, switch while current library is unavailable. %@: current library path.
                 InterfaceText.line("storage.useSentence.created", "Nothing is copied, and nothing is created in \(current.folder)."),
-                // Translators: Last sentence of the question asked before using another library: TextMouth opens again.
+                // Translators: Last sentence, confirm switching libraries.
                 InterfaceText.line("storage.useSentence.again", "TextMouth will quit and open again to load it."),
             ])
         }
         let counts = CountWording.booksAndFeeds(books: current.bookCount, feeds: current.feedCount)
         return SentenceWording.joined([
-            // Translators: First sentence of the question asked before using another library. %1$@ is the path of the library in use; %2$@ is what it holds, such as "743 books, 2 feeds"; %3$@ is the chosen folder's path.
+            // Translators: First sentence, confirm switching libraries. %1$@: current library path. %2$@: contents, such as "743 books, 2 feeds". %3$@: chosen folder path.
             InterfaceText.line("storage.useSentence.using", "TextMouth will stop using the library in \(current.folder) (\(counts)) and open the library in \(path) instead."),
-            // Translators: Second sentence of the question asked before using another library. %@ is the path of the library in use.
+            // Translators: Second sentence, confirm switching libraries. %@: current library path.
             InterfaceText.line("storage.useSentence.stays", "Nothing is copied, and the library in \(current.folder) stays as it is."),
-            // Translators: Last sentence of the question asked before using another library: TextMouth opens again.
+            // Translators: Last sentence, confirm switching libraries.
             InterfaceText.line("storage.useSentence.again", "TextMouth will quit and open again to load it."),
         ])
     }
@@ -555,7 +555,7 @@ enum StorageWording {
             let reason = unread.first.map { LibraryComparisonWording.shortReason(for: $0) }
             return LibraryComparisonWording.newerCopySentence(nil, reason: reason)
         case .cancelled:
-            // Translators: A reason, in a clause with no capital letter and no full stop, that Use This Library could not tell which copy of the library is newer: the listener cancelled the comparison.
+            // Translators: Reason Use This Library couldn't compare copies. Lower case, no period.
             return LibraryComparisonWording.newerCopySentence(nil, reason: InterfaceText.line("storage.copyOfCurrentLibrarySentence.cancelled", "you stopped the comparison"))
         case .differentLibraries, nil:
             return LibraryComparisonWording.newerCopySentence(nil, reason: nil)
@@ -566,11 +566,11 @@ enum StorageWording {
     /// while the library in use isn't available.
     static func startNewLibrarySentence(in path: String, current: StorageChoice.CurrentLibrary) -> String {
         SentenceWording.joined([
-            // Translators: First sentence of the question asked before starting a new library. %1$@ is the default location's path; %2$@ is the path of the library in use, which is not available.
+            // Translators: First sentence, confirm starting a new library. %1$@: default path. %2$@: unavailable library path.
             InterfaceText.line("storage.startNewLibrarySentence.available", "TextMouth will start a new, empty library in the default location, \(path), instead of the library in \(current.folder), which isn't available."),
-            // Translators: Second sentence of the question asked before starting a new library. %@ is the path of the library in use.
+            // Translators: Second sentence, confirm starting a new library. %@: current library path.
             InterfaceText.line("storage.startNewLibrarySentence.nothing", "Nothing is created in \(current.folder)."),
-            // Translators: Last sentence of the question asked before starting a new library: TextMouth opens again.
+            // Translators: Last sentence, confirm starting a new library.
             InterfaceText.line("storage.startNewLibrarySentence.again", "TextMouth will quit and open again to start it."),
         ])
     }
@@ -579,7 +579,7 @@ enum StorageWording {
     /// nil when nothing is unsaved.
     static func unsavedSentence(_ current: StorageChoice.CurrentLibrary) -> String? {
         guard !current.unsavedChanges.isEmpty else { return nil }
-        // Translators: Sentence in the question asked before switching libraries: changes that could not be saved are lost. The failure notices follow.
+        // Translators: In switch-library confirmation. Failure notices follow.
         let lead = InterfaceText.line("storage.unsavedSentence", "Switching loses the changes TextMouth couldn't save while the library isn't available.")
         return SentenceWording.joined([lead] + current.unsavedChanges)
     }
@@ -594,21 +594,21 @@ enum StorageWording {
         libraryIsAvailable: Bool
     ) -> String {
         let instead = libraryIsAvailable
-            // Translators: Last sentence of why the chosen folder can't be used, while the library in use is available: what to choose instead.
+            // Translators: Last sentence of library folder error when current library is available.
             ? InterfaceText.line("storage.instead.empty", "Choose an empty folder, or one that holds a TextMouth library.")
-            // Translators: Last sentence of why the chosen folder can't be used, while the library in use is not available: what to choose instead.
+            // Translators: Last sentence of library folder error when current library is unavailable.
             : InterfaceText.line("storage.instead.location", "Choose a folder that holds a TextMouth library, or use the default location.")
         switch refusal {
         case .notAFolder:
             return SentenceWording.joined([
-                // Translators: First sentence of why the chosen location can't be used: a file is there. %@ is the path.
+                // Translators: Error when chosen or library folder path is a file. %@: path.
                 InterfaceText.line("common.thereIsAFileAtValue", "There is a file at \(path), not a folder."),
-                // Translators: Last sentence of why the chosen location can't be used because it is a file.
+                // Translators: Last sentence of library location error when path is a file.
                 InterfaceText.line("storage.chooseFolder", "Choose a folder."),
             ])
         case .otherItems(let names):
             return SentenceWording.joined([
-                // Translators: First sentence of why the chosen folder can't be used: it holds other items. %1$@ is the folder's path; %2$lld is how many items; %3$@ is their names as a short list.
+                // Translators: First sentence of library folder error. %1$@: path. %2$lld: item count. %3$@: short name list.
                 InterfaceText.line("storage.folderHoldsOther", "The folder \(path) holds \(number: names.count) other items: \(DataDirectoryDestinationChange.listing(names))."),
                 instead,
             ])
@@ -616,38 +616,38 @@ enum StorageWording {
             return explanation
         case .inTrash:
             return SentenceWording.joined([
-                // Translators: First sentence of why the chosen folder can't be used: it is in the Trash. %@ is the folder's path.
+                // Translators: First sentence of library folder error. %@: folder path.
                 InterfaceText.line("storage.folderTrash", "The folder \(path) is in the Trash."),
-                // Translators: Last sentence of why the chosen folder can't be used because it is in the Trash. "It" is the Trash.
+                // Translators: Last sentence of library location error when folder is in Trash. "It": Trash.
                 InterfaceText.line("storage.chooseFolderOutside", "Choose a folder outside it."),
             ])
         case .unreadable(let reason):
-            // Translators: Why the chosen folder can't be used: it can't be read. %1$@ is the folder's path; %2$@ is the reason in a few words, such as "permission denied", with no full stop.
+            // Translators: Error when chosen or library folder cannot be read. %1$@: path. %2$@: short reason without period, such as "permission denied".
             return InterfaceText.line("common.textmouthCantReadTheFolderValue", "TextMouth can't read the folder \(path): \(reason).")
         case .notDownloaded:
             return SentenceWording.joined([
-                // Translators: First sentence of why the chosen folder can't be used: it is only in the cloud. %1$@ is the folder's path; %2$@ is the cloud service's name, or "the cloud" when it is unknown.
+                // Translators: First sentence of library folder error (cloud-only). %1$@: path. %2$@: cloud service name or "the cloud".
                 InterfaceText.line("storage.folderIsntMac", "The folder \(path) is in \(DataDirectoryUnavailability.service(location.provider)) and isn't on this Mac yet."),
-                // Translators: Last sentence of why the chosen folder can't be used because it is only in the cloud: what to do. "It" is the folder.
+                // Translators: Last sentence for cloud-only folder. "It": the folder.
                 InterfaceText.line("storage.openFinderDownload", "Open it in Finder to download it, then choose it again."),
             ])
         case .parentMissing:
             let parent = URL(fileURLWithPath: path).deletingLastPathComponent().path
-            // Translators: Why the chosen location can't be used: the folder that would hold it is missing. %1$@ is the chosen path; %2$@ is the missing folder's path.
+            // Translators: Library location error. %1$@: chosen path. %2$@: missing parent folder path.
             return InterfaceText.line("storage.cantMadeBecause", "\(path) can't be made, because the folder that would hold it, \(parent), can't be found.")
         case .notWritable(let folder):
             return SentenceWording.joined([
-                // Translators: First sentence of why the chosen location can't be used: macOS does not let TextMouth write there. %@ is the folder's path.
+                // Translators: First sentence of library location error: macOS denies write access. %@: folder path.
                 InterfaceText.line("storage.isntAllowedMake", "TextMouth isn't allowed to make changes in \(folder)."),
-                // Translators: Last sentence of why the chosen location can't be used: what to do.
+                // Translators: Last sentence of library location error.
                 InterfaceText.line("storage.chooseAnotherFolder", "Choose another folder."),
             ])
         case .notEnoughSpace(let needed, let available):
-            // Translators: Why the chosen location can't be used: the disk is too full. %1$@ is the size the library needs, such as "5.5 GB"; %2$@ is the free space.
+            // Translators: Error: disk too full. %1$@: needed size, such as "5.5 GB". %2$@: free space.
             return InterfaceText.line("storage.thereIsntEnough", "There isn't enough free space for the library there: it needs \(size(needed)), and \(size(available)) is free.")
         case .nothingToMove:
             return SentenceWording.joined([
-                // Translators: First sentence of why the chosen folder can't be used: it holds no library and there is none to move. %@ is the folder's path.
+                // Translators: First sentence when chosen folder can't be used. %@: folder path.
                 InterfaceText.line("storage.thereNoLibrary", "There's no library in \(path) to use, and none to move there while the library isn't available."),
                 instead,
             ])

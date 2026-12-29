@@ -174,7 +174,7 @@ package enum FictionBookError: LocalizedError, LogDescribing, Equatable, SelfDes
     package var errorDescription: String? {
         switch self {
         case .damaged(let reason):
-            // Translators: Why a FictionBook (an e-book format, .fb2) could not be imported: it is damaged, and what to do. FictionBook is the format's name. %@ is the reason, a phrase in English that begins with a lowercase letter and has no full stop.
+            // Translators: FictionBook (.fb2 format) import error. %@: lowercase English reason phrase, no full stop.
             return InterfaceText.line("fictionBookError.damaged", "This FictionBook is damaged or incomplete: \(reason). Get a fresh copy, then import it again.")
         }
     }

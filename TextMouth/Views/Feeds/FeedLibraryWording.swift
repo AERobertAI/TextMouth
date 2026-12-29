@@ -11,26 +11,26 @@ extension FeedWording {
     /// The note after a feed's title in the Feeds section, and after its
     /// folder's name in the Folders list and the Folders rotor.
     static var feedNote: String {
-        // Translators: The note after a feed's title in the Library's feed rows and in the Folders list, saying the row is a feed. Title case.
+        // Translators: Book Settings source-feed row label; also tag on feed rows in Library and Folders. Title case.
         InterfaceText.line("feed.feedNote", "Feed")
     }
     /// The note on an item that played to its end, or was marked played.
     static func playedNote(isArticle: Bool) -> String {
         isArticle
-            // Translators: The note on a feed's article that was read to its end or marked read. Title case.
+            // Translators: Tag on a finished or marked-read feed article. Title case.
             ? InterfaceText.line("feed.playedNote.read", "Read")
-            // Translators: The note on a feed's episode that played to its end or was marked played. Title case.
+            // Translators: Tag on a finished or marked-played feed episode. Title case.
             : InterfaceText.line("feed.playedNote.episode", "Played")
     }
     /// The note on an item that is new: published since the subscription
     /// began, and neither played nor opened.
     static var newNote: String {
-        // Translators: The note on a feed's episode or article that is new: published since the subscription began and neither played nor opened. Title case.
+        // Translators: Tag on unplayed/unopened feed item published since subscribing. Title case.
         InterfaceText.line("feed.newNote", "New")
     }
     /// What a feed row says when its folder is no longer in the library.
     static var folderMissingNote: String {
-        // Translators: The note on a feed's row when its library folder was removed.
+        // Translators: Tag on a feed row when its folder was removed.
         InterfaceText.line("feed.folderMissingNote", "Folder missing")
     }
     /// The note after a feed's title, or its folder's name, while the
@@ -38,7 +38,7 @@ extension FeedWording {
     /// then does not check; spoken in lower case after "Feed", as in
     /// "Finish It!, Feed, unsubscribed, 10 of 381 episodes listed".
     static var unsubscribedNote: String {
-        // Translators: The note after a feed's title while the listener is unsubscribed from it, so TextMouth does not check it. Title case.
+        // Translators: View editor filter relation choice; status after unsubscribed feed title. Title case.
         InterfaceText.line("common.unsubscribed", "Unsubscribed")
     }
 
@@ -60,24 +60,24 @@ extension FeedWording {
     static func countsPhrase(_ counts: FeedItemCounts) -> String {
         var parts = [sizePhrase(counts)]
         if counts.downloaded > 0 {
-            // Translators: How many of a feed's items are downloaded, in the feed's counts. %lld is the number.
+            // Translators: Feed download run summary and feed item count. %lld: number downloaded.
             parts.append(InterfaceText.line("common.countDownloaded", "\(number: counts.downloaded) downloaded"))
         }
         if counts.downloading > 0 {
-            // Translators: How many of a feed's items are downloading now, in the feed's counts. %lld is the number.
+            // Translators: Feed counts phrase. %lld: items downloading.
             parts.append(InterfaceText.line("feed.countsPhrase.downloading", "\(number: counts.downloading) downloading"))
         }
         if counts.new > 0 {
-            // Translators: How many of a feed's items are new, in the feed's counts. %lld is the number.
+            // Translators: Feed counts phrase. %lld: new items.
             parts.append(InterfaceText.line("feed.countsPhrase.count", "\(number: counts.new) new"))
         }
         if counts.unplayed > 0 {
             // "unread" for articles, "unplayed" for episodes and for a feed
             // mixing the two.
             parts.append(counts.noun == .article
-                // Translators: How many of a feed's articles are not yet read, in the feed's counts. %lld is the number.
+                // Translators: Feed counts phrase. %lld: unread articles.
                 ? InterfaceText.line("feed.countsPhrase.unread", "\(number: counts.unplayed) unread")
-                // Translators: How many of a feed's episodes are not yet played, in the feed's counts. %lld is the number.
+                // Translators: Feed counts phrase. %lld: unplayed episodes.
                 : InterfaceText.line("feed.countsPhrase.unplayed", "\(number: counts.unplayed) unplayed"))
         }
         return SentenceWording.commaJoined(parts)
@@ -92,33 +92,33 @@ extension FeedWording {
     static func sectionTitle(_ noun: ItemNoun, count: Int, total: FeedEntryTotal? = nil) -> String {
         guard let total, total.exceeds(count) else {
             return noun.choose(
-                // Translators: The heading of a feed's episodes, which counts the rows under it. %lld is how many. Title case.
+                // Translators: List/feed section heading for podcast episodes. %lld: count. Title case.
                 episode: InterfaceText.line("common.episodesCount", "Episodes (\(number: count))"),
-                // Translators: The heading of a feed's articles, which counts the rows under it. %lld is how many. Title case.
+                // Translators: List/feed section heading for news articles. %lld: count. Title case.
                 article: InterfaceText.line("common.articlesCount", "Articles (\(number: count))"),
-                // Translators: The heading of a feed's items, episodes and articles, which counts the rows under it. %lld is how many. Title case.
+                // Translators: Mixed-feed items heading. %lld: row count. Title case.
                 item: InterfaceText.line("feed.sectionTitle.items", "Items (\(number: count))"))
         }
         let size = entriesPhrase(total, noun: nil)
         return noun.choose(
-            // Translators: The heading of a feed's episodes when the library lists fewer than the feed has. %lld is how many are listed; %@ is the feed's size, such as "381" or "more than 2000". Title case.
+            // Translators: Feed episodes heading (partial list). %lld: listed. %@: total, such as "381" or "more than 2000". Title case.
             episode: InterfaceText.line("feed.sectionTitle.episodes", "Episodes (\(number: count) of \(size) listed)"),
-            // Translators: The heading of a feed's articles when the library lists fewer than the feed has. %lld is how many are listed; %@ is the feed's size, such as "381" or "more than 2000". Title case.
+            // Translators: Feed articles heading (partial list). %lld: listed. %@: total, such as "381" or "more than 2000". Title case.
             article: InterfaceText.line("feed.sectionTitle.articles", "Articles (\(number: count) of \(size) listed)"),
-            // Translators: The heading of a feed's items when the library lists fewer than the feed has. %lld is how many are listed; %@ is the feed's size, such as "381" or "more than 2000". Title case.
+            // Translators: Feed items heading (partial list). %lld: listed. %@: total, such as "381" or "more than 2000". Title case.
             item: InterfaceText.line("feed.sectionTitle.itemsListed", "Items (\(number: count) of \(size) listed)"))
     }
 
     /// The heading of a feed's folder's books that came from no item of the
     /// feed, as every folder's books are headed: "Books (2)".
     static func otherBooksTitle(count: Int) -> String {
-        // Translators: The heading of a folder's books, which counts the rows under it. %lld is how many. Title case.
+        // Translators: List/folder section heading for books. %lld: count. Title case.
         InterfaceText.line("common.booksCount", "Books (\(number: count))")
     }
 
     /// The heading of the Feeds section.
     static var feedsSectionTitle: String {
-        // Translators: The heading of the Library's section of feeds. Title case.
+        // Translators: Library section heading, Folder Settings label, and view filter checkbox. Title case.
         InterfaceText.line("common.feeds", "Feeds")
     }
 
@@ -168,28 +168,28 @@ extension FeedWording {
     ) -> Check {
         guard isSubscribed else {
             guard let last = fetch.lastCheck else {
-                // Translators: How an unsubscribed feed's last check reads when this Mac never checked it. Spoken after a comma with its first letter in lower case.
+                // Translators: Unsubscribed feed status if never checked on this Mac; spoken after a comma, lowercased.
                 return Check(InterfaceText.line("feed.notCheckedLabel", "Not checked"))
             }
             let when = moment(last, now: now, calendar: calendar, locale: locale)
-            // Translators: How an unsubscribed feed's last check reads. %@ is when, such as "October 9 at 3:05 PM". Spoken after a comma with its first letter in lower case.
+            // Translators: Unsubscribed feed status; spoken after a comma, lowercased. %@: date/time, such as "October 9 at 3:05 PM".
             return Check(InterfaceText.line("feed.notCheckedSince", "Not checked since \(when)"))
         }
         if isRefreshing {
-            // Translators: How a feed's last check reads while it is being checked. Spoken after a comma with its first letter in lower case.
+            // Translators: Feed status while checking; spoken after a comma, lowercased.
             return Check(InterfaceText.line("feed.checkingNow", "Checking now"))
         }
         if let failure = fetch.lastError {
-            // Translators: How a feed's last check reads when it failed. %@ is the reason, a sentence, such as "This Mac is offline, so Planet Money can't be refreshed." Spoken after a comma with its first letter in lower case.
+            // Translators: Feed last-check error; spoken after a comma, lowercased. %@: reason sentence.
             return Check(InterfaceText.line("feed.lastCheckFailed", "Last check failed: \(failure.message)"),
                          failed: true)
         }
         guard let checked = fetch.lastCheck else {
-            // Translators: How a feed's last check reads before it was ever checked. Spoken after a comma with its first letter in lower case.
+            // Translators: Feed status before first check; spoken after a comma, lowercased.
             return Check(InterfaceText.line("feed.notCheckedYet", "Not checked yet"))
         }
         let when = moment(checked, now: now, calendar: calendar, locale: locale)
-        // Translators: How a feed's last check reads. %@ is when, such as "today at 3:05 PM". Spoken after a comma with its first letter in lower case.
+        // Translators: Feed last-check status; spoken after a comma, lowercased. %@: time, such as "today at 3:05 PM".
         return Check(InterfaceText.line("feed.checked", "Checked \(when)"))
     }
 
@@ -225,17 +225,17 @@ extension FeedWording {
     static func moment(_ date: Date, now: Date, calendar: Calendar = .current, locale: Locale = InterfaceLanguage.current.locale) -> String {
         let clock = FeedDate.clock.string(date, locale: locale, zone: calendar.timeZone)
         if calendar.isDate(date, inSameDayAs: now) {
-            // Translators: A moment on the day of the check. %@ is the time of day, such as 3:05 PM. Lower case.
+            // Translators: Check time on same day. %@: time, such as 3:05 PM. Lowercase.
             return InterfaceText.line("feed.moment.today", "today at \(clock)")
         }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
-            // Translators: A moment on the day before the check. %@ is the time of day, such as 9:00 AM. Lower case.
+            // Translators: Check time on prior day. %@: time, such as 9:00 AM. Lowercase.
             return InterfaceText.line("feed.moment.yesterday", "yesterday at \(clock)")
         }
         let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
         let style: FeedDate = sameYear ? .day : .dayWithYear
         let day = style.string(date, locale: locale, zone: calendar.timeZone)
-        // Translators: A moment on another day. The first %@ is the date, such as "October 1" or "October 1, 2025"; the second is the time of day, such as 3:05 PM.
+        // Translators: Format "%@ at %@": date and time, or duration and speed. %1$@: date or duration. %2$@: time of day or speed.
         return InterfaceText.line("common.valueAtValue", "\(day) at \(clock)")
     }
 
@@ -264,14 +264,14 @@ extension FeedWording {
     /// What VoiceOver hears when a feed's row is opened and its folder is
     /// no longer in the library.
     static func folderMissing(title: String) -> String {
-        // Translators: What VoiceOver says when a feed's row is opened and its library folder was removed. %@ is the feed's title.
+        // Translators: Announced when opening a feed with a missing folder. %@: feed title.
         InterfaceText.line("feed.folderMissing", "The folder of \(title) is no longer in the library.")
     }
 
     /// What VoiceOver hears when an item not downloaded is opened: it
     /// downloads, and then opens.
     static func downloadingToOpen(title: String) -> String {
-        // Translators: What VoiceOver says when a feed item that is not downloaded is opened: it downloads, then opens. %@ is the item's title.
+        // Translators: Announced when opening an undownloaded feed item. %@: item title.
         InterfaceText.line("feed.downloadingToOpen", "Downloading “\(title)”. It opens once it has downloaded.")
     }
 
@@ -325,17 +325,17 @@ extension FeedWording {
     /// opens it".
     static func itemRowHint(_ state: FeedItemState, keptPlace: Bool = false) -> String {
         if state.bookID != nil {
-            // Translators: VoiceOver hint of a downloaded feed item's row: its default action opens it.
+            // Translators: Hint of a downloaded feed item row.
             return InterfaceText.line("feed.itemRowHint.opens", "Opens it")
         }
         if state.libraryBookID != nil {
-            // Translators: VoiceOver hint of the row of a feed item that was moved into the library: its default action opens its book.
+            // Translators: Hint of a feed item row moved into the library.
             return InterfaceText.line("feed.itemRowHint.library", "Opens its book in your library")
         }
         return keptPlace
-            // Translators: VoiceOver hint of a feed item's row whose place was kept after its file was deleted: its default action downloads it again and opens it at the place kept.
+            // Translators: Hint of a feed item row whose file was deleted but place kept.
             ? InterfaceText.line("feed.itemRowHint.again", "Downloads it again, then opens it where you left off")
-            // Translators: VoiceOver hint of the row of a feed item that is not downloaded: its default action downloads it, then opens it.
+            // Translators: Hint of an undownloaded feed item row.
             : InterfaceText.line("feed.itemRowHint.downloads", "Downloads it, then opens it")
     }
 

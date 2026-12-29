@@ -285,19 +285,19 @@ package struct MarginTracker {
 package enum MarginWording {
     /// A page number that stands alone in either margin.
     static func page(_ label: String) -> String {
-        // Translators: The page number printed by itself in a header or footer. %@ is its label, such as 5 or iv.
+        // Translators: Spoken/printed page label or picture-book chapter title. %@: page label/number (no grouping), like 13 or xii.
         InterfaceText.line("common.pageValue", "Page \(label)")
     }
 
     /// A header, where it first applies.
     static func header(_ words: String) -> String {
-        // Translators: A line read aloud in a document's or a presentation's book: the header printed at the top of the document's pages, read once where it begins. %@ is the header's own words.
+        // Translators: Read aloud once for a page top header in a document or presentation. %@: header text.
         InterfaceText.line("marginWording.header", "Header: \(words)")
     }
 
     /// A footer, where it first applies.
     static func footer(_ words: String) -> String {
-        // Translators: A line read aloud in a document's or a presentation's book: the footer printed at the bottom of the pages or slides, read once where it begins. %@ is the footer's own words.
+        // Translators: Read aloud once for a page or slide bottom footer in a document or presentation. %@: footer text.
         InterfaceText.line("marginWording.footer", "Footer: \(words)")
     }
 
@@ -306,10 +306,10 @@ package enum MarginWording {
     package static func comment(by author: String) -> String {
         let author = author.whitespaceCollapsed
         guard !author.isEmpty else {
-            // Translators: Read aloud in a document's book before the words of a comment somebody put on the document (a remark beside the text), when the document doesn't say who wrote it. The comment's words follow.
+            // Translators: Read aloud before a document margin comment with unknown author; comment text follows.
             return InterfaceText.line("marginWording.comment", "Comment:")
         }
-        // Translators: Read aloud in a document's book before the words of a comment somebody put on the document (a remark beside the text). %@ is the name of the person who wrote it. The comment's words follow.
+        // Translators: Read aloud before a document margin comment; comment text follows. %@: author name.
         return InterfaceText.line("marginWording.commentBy", "Comment by \(author):")
     }
 }

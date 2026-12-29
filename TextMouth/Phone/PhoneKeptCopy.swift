@@ -379,37 +379,37 @@ extension LibraryViewModel {
 /// Words shared by the list, its questions and the messages that lead here.
 enum KeptCopyWording {
     static var title: String {
-        // Translators: Row and list title in Book Settings. These are earlier versions retained on this device.
+        // Translators: Book Settings row and list title for earlier copies kept on this device.
         InterfaceText.line("keptCopy.title", "Kept Copies")
     }
 
     static var kept: String {
-        // Translators: After a save or replacement, where to find the text. Book Settings and Kept Copies are screen names.
+        // Translators: Notice after saving or replacing text. "Book Settings" and "Kept Copies": screen names.
         InterfaceText.line("keptCopy.kept.settings", "A copy of the text was saved in Book Settings under Kept Copies.")
     }
 
     static var keeps: String {
-        // Translators: Before replacing text, where the user's edit will go. Book Settings and Kept Copies are screen names.
+        // Translators: Notice before replacing edited text. "Book Settings" and "Kept Copies": screen names.
         InterfaceText.line("keptCopy.keeps.settings", "TextMouth saves the edited text in Book Settings under Kept Copies. It won’t apply those edits to the new text.")
     }
 
     static var putBack: String {
-        // Translators: Button to use an earlier copy as the book's text again.
+        // Translators: Button to restore an earlier copy as book text.
         InterfaceText.line("keptCopy.putBack", "Put Back")
     }
 
     static var unchanged: String {
-        // Translators: Put Back found the book's text already identical to the selected copy.
+        // Translators: Message when Put Back finds current text matches selected copy.
         InterfaceText.line("keptCopy.unchanged", "The current text is already the same as this copy.")
     }
 
     static var replace: String {
-        // Translators: Confirmation for Put Back. The name of the earlier copy is given separately.
+        // Translators: Put Back confirmation; earlier copy's name is given separately.
         InterfaceText.line("keptCopy.replace", "Replace the current text with this copy? TextMouth will keep a copy of the current text.")
     }
 
     static var unavailable: String {
-        // Translators: A file changed, disappeared or is busy while the list was open.
+        // Translators: Error when a kept copy changed, vanished, or is busy.
         InterfaceText.line("keptCopy.unavailable", "This copy is unavailable. Try again later.")
     }
 
@@ -423,7 +423,7 @@ enum KeptCopyWording {
         case .text: return PhoneFileEditorWording.textLabel
         case .transcript: return TranscriptionWording.bookInfoLabel
         case .descriptions:
-            // Translators: Row in Kept Copies: an earlier version of the descriptions of the book's pictures, the ones Describe Pictures wrote or the listener corrected.
+            // Translators: Kept Copies row: earlier Describe Pictures or user-edited descriptions.
             return InterfaceText.line("keptCopy.descriptions", "Picture descriptions")
         case .details:
             // Translators: A saved record of the book's details.
@@ -433,13 +433,13 @@ enum KeptCopyWording {
             return InterfaceText.line("keptCopy.index", "Book index")
         case .download:
             guard let oldName else {
-                // Translators: Row in Kept Copies: an earlier file of the book, kept by an older version of the app, which didn't note what it was called.
+                // Translators: Kept Copies row: earlier book file saved by older app without name.
                 return InterfaceText.line("keptCopy.file.unnamed", "Earlier file, name not known")
             }
             return count > 1
-                // Translators: Row in Kept Copies: earlier files of one book that were replaced together, such as an audiobook's tracks. %1$lld is how many, always more than one, and %2$@ the first one's file name.
+                // Translators: Kept Copies row: replaced book files (such as tracks). %1$lld: count (more than 1). %2$@: first file name.
                 ? InterfaceText.line("keptCopy.files", "\(number: count) earlier files, the first is “\(oldName)”")
-                // Translators: Row in Kept Copies: an earlier file of the book. %@ is the name it had, such as alice.epub.
+                // Translators: Kept Copies row: earlier book file. %@: file name (alice.epub).
                 : InterfaceText.line("keptCopy.file.named", "Earlier file “\(oldName)”")
         case .audio(let item): return name(item)
         }
@@ -472,7 +472,7 @@ enum KeptCopyWording {
 
     /// The last sentence of every question before a file or a removed book is gone for good.
     static var noUndo: String {
-        // Translators: Warning before something is deleted for good: a removed book, or a kept copy of a book's text or another file.
+        // Translators: Warning before permanent deletion of a book, kept text, or file.
         InterfaceText.line("storageSettings.redoMessage.noUndo", "You can't undo this.")
     }
 }

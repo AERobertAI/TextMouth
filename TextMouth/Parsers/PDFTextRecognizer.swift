@@ -107,19 +107,19 @@ package struct TextRecognitionStop: Equatable, Sendable {
     /// running.
     package func message(isPhone: Bool = ThisDevice.isPhone) -> String {
         let stopped = isPhone
-            // Translators: Said on the iPhone when the system's text recognition (OCR) stopped working while TextMouth ran, so that pictured pages can't be read until the app is started again. "TextMouth" is the app's name; "App Switcher" is Apple's name of the screen that shows the open apps.
+            // Translators: iPhone error when text recognition (OCR) stops. Keep TextMouth; App Switcher is Apple's term.
             ? InterfaceText.line("textRecognitionStop.message.phone", "Text recognition has stopped working. Close TextMouth in the App Switcher and open it again.")
-            // Translators: Said when the system's text recognition (OCR) stopped working while TextMouth ran, so that pictured pages can't be read until the app is started again. "TextMouth" is the app's name.
+            // Translators: Error when system text recognition (OCR) stops. Keep TextMouth unchanged.
             : InterfaceText.line("textRecognitionStop.message", "Text recognition has stopped working. Quit TextMouth and open it again.")
         guard spaceIsShort else { return stopped }
-        // Translators: Follows "Text recognition has stopped working. Quit TextMouth and open it again." when the Mac or iPhone has little free storage, which may be the cause, though that is not certain. "This" is that text recognition stopped working.
+        // Translators: Follows text recognition stopped message when storage is low. "This": it stopping.
         let space = InterfaceText.line("textRecognitionStop.littleSpace", "This can happen when there is little free space, so freeing some may help.")
         return SentenceWording.joined([stopped, space])
     }
 
     /// That the pages a stop left unread are read later.
     package static var readsPagesLater: String {
-        // Translators: Follows a sentence that says which pages text recognition (OCR) could not read, or that some pages of a book were not read: the app reads those pages itself the next time it is started. "TextMouth" is the app's name.
+        // Translators: Follows unread-pages text recognition message. Keep TextMouth unchanged.
         InterfaceText.line("textRecognitionStop.readsPagesLater", "TextMouth reads those pages the next time it starts.")
     }
 }

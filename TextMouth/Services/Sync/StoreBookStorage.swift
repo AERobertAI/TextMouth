@@ -228,7 +228,7 @@ final class StoreBookStorage: BookCloudStorage {
         // The package moved or changed during the download. A new
         // attempt starts from its current location and pointer.
         if error is StoreFetch.PackageGone || error is StoreFetch.UpdateDeferred {
-            // Translators: Last sentence of why a cloud operation was refused for now: wait and try again.
+            // Translators: Last sentence of temporary cloud-operation refusal.
             return BookCloudError.provider(InterfaceText.line("common.tryAgainInAMoment", "Try again in a moment."))
         }
         switch error as? SyncProblem {

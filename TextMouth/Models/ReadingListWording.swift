@@ -17,7 +17,7 @@ enum ReadingListWording {
     /// row's label, right after its title and author, in every view but the
     /// Reading List itself, where every row's book is in the list.
     static var inReadingListNote: String {
-        // Translators: Part of a library row's VoiceOver label, after the book's title and author: the book is on the reading list.
+        // Translators: VoiceOver library row suffix after title and author.
         InterfaceText.line("readingList.inReadingListNote", "In reading list")
     }
 
@@ -27,7 +27,7 @@ enum ReadingListWording {
     /// order the user arranges, which its Sort menu names, checked, and the
     /// only item it offers.
     static var orderName: String {
-        // Translators: Name of the order the Reading List shows its books in, the one the listener arranges: the only item of its Sort menu.
+        // Translators: Only item in Reading List Sort menu (user-arranged order).
         InterfaceText.line("readingList.orderName", "Reading List Order")
     }
 
@@ -35,20 +35,20 @@ enum ReadingListWording {
     /// button elsewhere names the sort it shows ("Sort books by Title,
     /// ascending").
     static var sortMenuLabel: String {
-        // Translators: VoiceOver label of the Library's Sort button while the Reading List shows. %@ is the name of the Reading List's order, Reading List Order.
+        // Translators: VoiceOver label of Library Sort button. %@: current sort, such as "Title, ascending" or "Reading List Order".
         InterfaceText.line("common.sortBooksByValue", "Sort books by \(orderName)")
     }
 
     /// What VoiceOver says when the user chooses the Reading List's order,
     /// as choosing a sort elsewhere says the sort now shown.
     static var orderAnnouncement: String {
-        // Translators: VoiceOver announcement after the Reading List's order was chosen in its Sort menu. %@ is the order's name, Reading List Order.
+        // Translators: Announced after sort changes. %@: new sort, such as "Author, descending" or "Reading List Order".
         InterfaceText.line("common.sortedByValue", "Sorted by \(orderName)")
     }
 
     /// The hint of the Reading List's one sort item: how its order changes.
     static var orderHint: String {
-        // Translators: VoiceOver hint of the Reading List Order item of the Reading List's Sort menu. Move Book Up and Move Book Down are commands of the Library menu.
+        // Translators: Hint of Reading List Order sort item. Match Move Book Up and Move Book Down commands.
         InterfaceText.line("readingList.orderHint", "Keeps the order you set with Move Book Up, Move Book Down, or dragging.")
     }
 
@@ -58,34 +58,34 @@ enum ReadingListWording {
     /// reading list does when it ends, whose options are
     /// `ReadingList.Continuation.title`.
     static var continuationLabel: String {
-        // Translators: Label of the Reading List's options bar pop-up button choosing what a book opened from the list does when it ends: play the book below, play the book above, or stop.
+        // Translators: Pop-up label in Reading List options bar and Folder Settings.
         InterfaceText.line("common.whenABookEnds", "When a book ends")
     }
 
     /// The picker's hint: which books it applies to, and what each option
     /// does.
     static var continuationHint: String {
-        // Translators: VoiceOver hint of the Reading List's When a book ends pop-up button.
+        // Translators: Hint of Reading List When a book ends pop-up.
         InterfaceText.line("readingList.continuationHint", "Chooses what a book opened from the list does when it ends.")
     }
 
     /// The label of the options bar's checkbox for passing over finished
     /// books.
     static var skipFinishedLabel: String {
-        // Translators: Checkbox of the Reading List's options bar: when a book opened from the list ends, pass over the finished books.
+        // Translators: Checkbox in Reading List options and switch in Folder Settings.
         InterfaceText.line("common.skipFinishedBooks", "Skip finished books")
     }
 
     /// The checkbox's hint: when it applies, and what it does.
     static var skipFinishedHint: String {
-        // Translators: VoiceOver hint of the Reading List's Skip finished books checkbox.
+        // Translators: Hint of Reading List Skip finished books checkbox.
         InterfaceText.line("readingList.skipFinishedHint", "Passes over finished books when a book from the list ends.")
     }
 
     /// The label of the options bar's checkbox for taking books off the list
     /// as they are finished.
     static var removeFinishedLabel: String {
-        // Translators: Checkbox of the Reading List's options bar: take each book off the list once it is finished.
+        // Translators: Checkbox in Reading List options bar.
         InterfaceText.line("readingList.removeFinishedLabel", "Remove books when finished")
     }
 
@@ -93,21 +93,21 @@ enum ReadingListWording {
     /// only books finished from then on leave the list, so no one expects
     /// the books already finished to go at once.
     static var removeFinishedHint: String {
-        // Translators: VoiceOver hint of the Reading List's Remove books when finished checkbox.
+        // Translators: Hint of Reading List Remove books when finished checkbox.
         InterfaceText.line("readingList.removeFinishedHint", "Takes each finished book off the list when its window moves on or closes. Books finished before you turn it on stay.")
     }
 
     /// The label of the options bar's checkbox for keeping the list's books
     /// downloaded on this Mac, shown only while the library is in the cloud.
     static var keepBooksLabel: String {
-        // Translators: Checkbox of the Reading List's options bar, shown while the library is in iCloud: keep the list's books downloaded on this Mac.
+        // Translators: Checkbox in Reading List options bar (shown for iCloud libraries).
         InterfaceText.line("readingList.keepBooksLabel", "Keep these books on this Mac")
     }
 
     /// The checkbox's hint: what it does, and that the choice is this Mac's
     /// own. Nothing is removed from this Mac by clearing it.
     static var keepBooksHint: String {
-        // Translators: VoiceOver hint of the Reading List's Keep these books on this Mac checkbox: a choice of this Mac's alone.
+        // Translators: Hint of Keep these books on this Mac checkbox in Reading List.
         InterfaceText.line("readingList.keepBooksHint", "Keeps the list's books downloaded on this Mac; each Mac chooses for itself. Clearing it removes no download.")
     }
 
@@ -116,7 +116,7 @@ enum ReadingListWording {
     /// What the Reading List shows, as a row VoiceOver reads, while the
     /// list holds no book: that it is empty, and how a book joins it.
     static var emptyList: String {
-        // Translators: Shown and read as the only row of the Reading List while it holds no book. Add to Reading List is the name of the command in the Library menu.
+        // Translators: Empty Reading List row. Match "Add to Reading List" command.
         InterfaceText.line("readingList.emptyList", "The reading list is empty. To add a book, choose Add to Reading List from its context menu, its VoiceOver actions, or the Library menu.")
     }
 
@@ -128,7 +128,7 @@ enum ReadingListWording {
     /// Reading List".
     static func addTitle(count: Int, forSelection: Bool) -> String {
         guard forSelection else { return ShortcutAction.addToReadingList.title }
-        // Translators: Context menu item for the books selected in the Library: adds them to the reading list. Title case. %lld is the number of books selected.
+        // Translators: Library context menu item. Title case. %lld: selected book count.
         return InterfaceText.line("readingList.addTitle", "Add \(number: count) Books to Reading List")
     }
 
@@ -137,7 +137,7 @@ enum ReadingListWording {
     /// selection.
     static func removeTitle(count: Int, forSelection: Bool) -> String {
         guard forSelection else { return ShortcutAction.removeFromReadingList.title }
-        // Translators: Context menu item for the books selected in the Library: takes them off the reading list. Title case. %lld is the number of books selected.
+        // Translators: Library context menu item. Title case. %lld: selected book count.
         return InterfaceText.line("readingList.removeTitle", "Remove \(number: count) Books from Reading List")
     }
 
@@ -163,10 +163,10 @@ enum ReadingListWording {
         guard count > 0 else { return editBarTitle(kind) }
         switch kind {
         case .add:
-            // Translators: VoiceOver label of the Library's edit-mode bar button that adds the selected books to the reading list. %lld is the number of books selected.
+            // Translators: VoiceOver label of Library edit-mode add button. %lld: selected count.
             return InterfaceText.line("readingList.editBarLabel.add", "Add \(number: count) books to the reading list")
         case .remove:
-            // Translators: VoiceOver label of the Library's edit-mode bar button that takes the selected books off the reading list. %lld is the number of books selected.
+            // Translators: VoiceOver label of Library edit-mode remove button. %lld: selected count.
             return InterfaceText.line("readingList.editBarLabel.remove", "Remove \(number: count) books from the reading list")
         }
     }
@@ -176,10 +176,10 @@ enum ReadingListWording {
     static func editBarHint(_ kind: ReadingListCommand.Kind) -> String {
         switch kind {
         case .add:
-            // Translators: VoiceOver hint of the Library's edit-mode bar button Add to Reading List.
+            // Translators: Hint of Library edit-mode Add to Reading List button.
             return InterfaceText.line("readingList.editBarHint.add", "Adds the selected books to the end of the reading list.")
         case .remove:
-            // Translators: VoiceOver hint of the Library's edit-mode bar button Remove from Reading List.
+            // Translators: Hint of Library edit-mode Remove from Reading List button.
             return InterfaceText.line("readingList.editBarHint.remove", "Takes the selected books off the reading list. They stay in the library.")
         }
     }
@@ -193,12 +193,12 @@ enum ReadingListWording {
     /// already, how many, as in "1 book was already in it."
     static func addedAnnouncement(added titles: [String], alreadyIn: Int) -> String {
         let done = titles.count == 1
-            // Translators: VoiceOver announcement after one book was added to the reading list. %@ is the book's title.
+            // Translators: Announced after adding one book to reading list. %@: book title.
             ? InterfaceText.line("readingList.addedAnnouncement.single", "Added to reading list: \(titles.first ?? "")")
-            // Translators: VoiceOver announcement after several books were added to the reading list. %lld is the number of books added.
+            // Translators: Announced after adding books to reading list. %lld: count added.
             : InterfaceText.line("readingList.addedAnnouncement.books", "Added \(number: titles.count) books to the reading list.")
         guard alreadyIn > 0 else { return done }
-        // Translators: Second sentence of the announcement after books were added to the reading list: some chosen were on it already. %lld is how many.
+        // Translators: Follows reading-list add announcement. %lld: count already on list.
         return sentences(done, InterfaceText.line("readingList.addedAnnouncement.already", "\(number: alreadyIn) books were already in it."))
     }
 
@@ -210,12 +210,12 @@ enum ReadingListWording {
     /// it."
     static func removedAnnouncement(removed titles: [String], notIn: Int) -> String {
         let done = titles.count == 1
-            // Translators: VoiceOver announcement after one book was taken off the reading list. %@ is the book's title.
+            // Translators: Announced after removing one book from reading list. %@: book title.
             ? InterfaceText.line("readingList.removedAnnouncement.single", "Removed from reading list: \(titles.first ?? "")")
-            // Translators: VoiceOver announcement after several books were taken off the reading list. %lld is the number of books taken off.
+            // Translators: Announced after removing books from reading list. %lld: count removed.
             : InterfaceText.line("readingList.removedAnnouncement.books", "Removed \(number: titles.count) books from the reading list.")
         guard notIn > 0 else { return done }
-        // Translators: Second sentence of the announcement after books were taken off the reading list: some chosen were not on it. %lld is how many.
+        // Translators: Follows reading-list remove announcement. %lld: count not on list.
         return sentences(done, InterfaceText.line("readingList.removedAnnouncement.were", "\(number: notIn) books were not in it."))
     }
 
@@ -230,9 +230,9 @@ enum ReadingListWording {
     static func importedAnnouncement(added titles: [String], folderPath: String) -> String {
         let folder = folderPath.isEmpty ? LibraryFolderOption.rootLabel : folderPath
         let place = titles.count == 1
-            // Translators: Second sentence of the announcement after an import at the Reading List added one book to it: the library folder the book went to. %@ is the folder's path, such as Essays/Sea, or Library Root.
+            // Translators: Follows Reading List import announcement (1 book). %@: folder path ("Essays/Sea" or "Library Root").
             ? InterfaceText.line("readingList.importedAnnouncement.book", "The book is in \(folder).")
-            // Translators: Second sentence of the announcement after an import at the Reading List added several books to it: the library folder they went to. %@ is the folder's path, such as Essays/Sea, or Library Root.
+            // Translators: Follows Reading List import announcement (several books). %@: folder path ("Essays/Sea" or "Library Root").
             : InterfaceText.line("readingList.importedAnnouncement.books", "The books are in \(folder).")
         return sentences(addedAnnouncement(added: titles, alreadyIn: 0), place)
     }
@@ -243,10 +243,10 @@ enum ReadingListWording {
     static func addRefusal(selected titles: [String]) -> String {
         guard !titles.isEmpty else { return LibraryCloudWording.noBooksSelected }
         if titles.count == 1, let title = titles.first {
-            // Translators: VoiceOver announcement when Add to Reading List added nothing: the one book selected is on the list already. %@ is the book's title.
+            // Translators: Announced when Add to Reading List adds nothing (1 book). %@: book title.
             return InterfaceText.line("readingList.addRefusal.already", "\(title) is already in the reading list.")
         }
-        // Translators: VoiceOver announcement when Add to Reading List added nothing: every book selected is on the list already. %lld is the number of books selected (two or more).
+        // Translators: Announced when Add to Reading List adds nothing. %lld: selected book count (2+).
         return InterfaceText.line("readingList.addRefusal.selected", "The \(number: titles.count) selected books are already in the reading list.")
     }
 
@@ -256,10 +256,10 @@ enum ReadingListWording {
     static func removeRefusal(selected titles: [String]) -> String {
         guard !titles.isEmpty else { return LibraryCloudWording.noBooksSelected }
         if titles.count == 1, let title = titles.first {
-            // Translators: VoiceOver announcement when Remove from Reading List took nothing off: the one book selected is not on the list. %@ is the book's title.
+            // Translators: Announced when Remove from Reading List removes nothing (1 book). %@: book title.
             return InterfaceText.line("readingList.removeRefusal.isnt", "\(title) isn't in the reading list.")
         }
-        // Translators: VoiceOver announcement when Remove from Reading List took nothing off: no book selected is on the list. %lld is the number of books selected (two or more).
+        // Translators: Announced when Remove from Reading List removes nothing. %lld: selected count (2+).
         return InterfaceText.line("readingList.removeRefusal.selected", "None of the \(number: titles.count) selected books is in the reading list.")
     }
 

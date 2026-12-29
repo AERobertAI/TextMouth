@@ -20,19 +20,19 @@ enum LibrarySortField: String, CaseIterable, Codable {
     /// is what config.json keeps.
     var title: String {
         switch self {
-        // Translators: Name of a way to sort the books: by the title. Shown in the Sort menu, the library view editor, the window title, and in sort announcements.
+        // Translators: Field label (marker, recording, Edit Details) and Sort option (books and feed-only views).
         case .title: return InterfaceText.line("common.title", "Title")
-        // Translators: Name of a way to sort the books: by the author. Shown in the Sort menu, the library view editor, the window title, and in sort announcements.
+        // Translators: Edit Details field label (VoiceOver); Sort menu, view editor, window title, announcements.
         case .author: return InterfaceText.line("common.author", "Author")
         // The word Book Settings labels the series with.
         case .series: return BookDetailsWording.seriesField
-        // Translators: Name of a way to sort the books: by the date the book was added. Shown in the Sort menu, the library view editor, the window title, and in sort announcements.
+        // Translators: Sort option (menu, view editor, title, announcements) and view filter condition.
         case .dateAdded: return InterfaceText.line("common.dateAdded", "Date Added")
-        // Translators: Name of a way to sort the books: by the date the book was last opened. Shown in the Sort menu, the library view editor, the window title, and in sort announcements.
+        // Translators: Book Settings row; Sort option in menu, view editor, window title, and announcements.
         case .lastOpened: return InterfaceText.line("common.lastOpened", "Last Opened")
-        // Translators: Name of a way to sort the books: by the size of the book's file. Shown in the Sort menu, the library view editor, the window title, and in sort announcements.
+        // Translators: Sort option (by file size) in Sort menu, view editor, window title, and announcements.
         case .fileSize: return InterfaceText.line("librarySortField.title.fileSize", "File Size")
-        // Translators: Name of a way to sort the books: by the order the user arranges by hand, with no direction. Shown in the Sort menu, the library view editor, the window title, and in sort announcements.
+        // Translators: Sort option (hand-arranged, no direction) in Sort menu, view editor, title, and announcements.
         case .manual: return InterfaceText.line("librarySortField.title.manual", "Manual Order")
         }
     }
@@ -1611,19 +1611,19 @@ enum LibraryViewModelWording {
     /// What VoiceOver hears when Try Again finds the library still missing:
     /// "The library is still not available. <why>".
     static func stillNotAvailable(_ explanation: String) -> String {
-        // Translators: VoiceOver announcement when Try Again on the Library Not Available screen finds the library still missing. %@ is the sentence that says why it is not available.
+        // Translators: Announced after Try Again on Library Not Available screen. %@: reason sentence.
         InterfaceText.line("libraryViewModel.stillNotAvailable", "The library is still not available. \(explanation)")
     }
 
     /// What VoiceOver hears when the library is found again.
     static var available: String {
-        // Translators: VoiceOver announcement when the library, which had been missing, is found again.
+        // Translators: Announced when a previously missing library is found again.
         InterfaceText.line("libraryViewModel.available", "The library is available.")
     }
 
     /// Why a launch left a book alone (B298), in an alert under the book's title.
     static var closedWhileReading: String {
-        // Translators: Message of an alert at launch, whose title is a book's title. The app crashed, or was ended, while it read that book's file by itself, as it does after an update. "It" is the book.
+        // Translators: Launch alert (title is book title) after background-update crash. "It" is the book.
         InterfaceText.line("libraryViewModel.closedWhileReading", "TextMouth closed while it was bringing this book up to date, so the book stays as it was until the next version of TextMouth. Opening it may close TextMouth again.")
     }
 
@@ -1634,79 +1634,79 @@ enum LibraryViewModelWording {
 
     /// The context of a folder that could not be created.
     static var couldNotCreateFolder: String {
-        // Translators: Start of the error message when a new folder could not be created. The reason follows it after a colon.
+        // Translators: Start of create-folder error; colon and reason follow.
         InterfaceText.line("libraryViewModel.couldNotCreateFolder", "Could not create folder")
     }
 
     /// The context of books that could not be moved to a folder.
     static var couldNotMoveBooks: String {
-        // Translators: Start of the error message when books could not be moved to a folder. The reason follows it after a colon.
+        // Translators: Start of move-books error; colon and reason follow.
         InterfaceText.line("libraryViewModel.couldNotMoveBooks", "Could not move books")
     }
 
     /// The context of a duplicate's new copy that could not be discarded.
     static var couldNotDiscardDuplicateImport: String {
-        // Translators: Start of the error message when the new copy of a duplicate book could not be discarded. The reason follows it after a colon.
+        // Translators: Start of error discarding duplicate import; colon and reason follow.
         InterfaceText.line("libraryViewModel.couldNotDiscardDuplicateImport", "Could not discard duplicate import")
     }
 
     /// The context of a replacement that could not go ahead.
     static var couldNotReplaceDuplicate: String {
-        // Translators: Start of the error message when Replace Existing could not put the new copy in place of the library's copy. The reason follows it after a colon.
+        // Translators: Start of Replace Existing error; colon and reason follow.
         InterfaceText.line("libraryViewModel.couldNotReplaceDuplicate", "Could not replace duplicate")
     }
 
     /// The context of the books of an imported archive, a ZIP or any other, that could not be filed in their new folder.
     static var couldNotOrganizeImportedZIPBooks: String {
-        // Translators: Start of the error message when the books of an imported archive (a ZIP, RAR, 7z or tar file) could not be moved into the folder made for them. The reason follows it after a colon.
+        // Translators: Start of error moving archive (ZIP, RAR, 7z, tar) books into folder; colon and reason follow.
         InterfaceText.line("libraryViewModel.organizeZipFailed", "Could not organize imported books")
     }
 
     /// The context of a folder that could not be deleted with its contents moved out.
     static func couldNotDeleteFolderAndMoveContents(_ name: String) -> String {
-        // Translators: Start of the error message when a folder could not be deleted and its contents moved to its parent. %@ is the folder's name. The reason follows it after a colon.
+        // Translators: Start of delete-folder error; colon and reason follow. %@: folder name.
         InterfaceText.line("libraryViewModel.deleteFolderFailed", "Could not delete \"\(name)\" and move its contents")
     }
 
     /// The context of a folder's contents that could not be relocated.
     static var couldNotRelocateFolderContents: String {
-        // Translators: Start of the error message when the books of a deleted folder could not be moved to their new place. The reason follows it after a colon.
+        // Translators: Start of error moving deleted folder's contents; colon and reason follow.
         InterfaceText.line("libraryViewModel.couldNotRelocateFolderContents", "Could not relocate folder contents")
     }
 
     /// What the alert says when a folder to remove has an invalid or changed library path.
     static var couldNotRemoveFolderPathInvalid: String {
-        // Translators: Error message when a folder cannot be removed because its place in the library is not valid any more, or it moved.
+        // Translators: Error when a folder's library path is invalid or moved.
         InterfaceText.line("libraryViewModel.couldNotRemoveFolderPathInvalid", "Could not remove folder: its library path is invalid or has changed.")
     }
 
     /// The context of a refused move of the folder named `name`.
     static func couldNotMoveNamedFolder(_ name: String) -> String {
-        // Translators: Start of the error message when a folder was refused a move. %@ is the folder's name. The reason follows it after a colon.
+        // Translators: Start of refused folder-move error; colon and reason follow. %@: folder name.
         InterfaceText.line("libraryViewModel.couldNotMoveNamedFolder", "Could not move \"\(name)\"")
     }
 
     /// The context of a folder move that failed after the library accepted it.
     static var couldNotMoveFolder: String {
-        // Translators: Start of the error message when moving a folder failed on disk, and everything was put back. The reason follows it after a colon.
+        // Translators: Start of move-folder disk error (changes reverted); colon and reason follow.
         InterfaceText.line("libraryViewModel.couldNotMoveFolder", "Could not move folder")
     }
 
     /// The context of a refused rename of the folder named `name`.
     static func couldNotRenameNamedFolder(_ name: String) -> String {
-        // Translators: Start of the error message when a folder was refused a new name. %@ is the folder's current name. The reason follows it after a colon.
+        // Translators: Start of refused folder-rename error; colon and reason follow. %@: current folder name.
         InterfaceText.line("libraryViewModel.couldNotRenameNamedFolder", "Could not rename \"\(name)\"")
     }
 
     /// The context of a folder rename that failed after the library accepted it.
     static var couldNotRenameFolder: String {
-        // Translators: Start of the error message when renaming a folder failed on disk, and everything was put back. The reason follows it after a colon.
+        // Translators: Start of rename-folder disk error (changes reverted); colon and reason follow.
         InterfaceText.line("libraryViewModel.couldNotRenameFolder", "Could not rename folder")
     }
 
     /// The reason a move is refused when a destination folder's path is not a safe library path.
     static var invalidDestinationFolderPath: String {
-        // Translators: Error shown when books or folders cannot be moved because the destination folder's path is not a valid place in the library.
+        // Translators: Error when destination folder path is invalid for moving.
         InterfaceText.line("libraryViewModel.invalidDestinationFolderPath", "A destination folder path is invalid.")
     }
 
@@ -1716,9 +1716,9 @@ enum LibraryViewModelWording {
     /// error alert lists one a line under it. `count` is how many.
     static func removalRefusedHeading(count: Int) -> String {
         count == 1
-            // Translators: Heading of the error alert's list when Remove from Library Only could not mark one book's package, so it stays in the library. The book's title and the reason follow on the next line.
+            // Translators: Alert heading over one book that could not be removed; one line about it follows.
             ? InterfaceText.line("common.thisBookCouldNotBeRemoved", "This book could not be removed from the library and remains in it:")
-            // Translators: Heading of the error alert's list when Remove from Library Only could not mark the packages of several books, so they stay in the library. Each book's title and the reason follow on their own lines.
+            // Translators: Alert heading over several books that could not be removed; one line per book follows.
             : InterfaceText.line("common.theseBooksCouldNotBeRemoved", "These books could not be removed from the library and remain in it:")
     }
 
@@ -1726,9 +1726,9 @@ enum LibraryViewModelWording {
     /// bookInfo.json file stays.
     static func removalRecordLeftHeading(count: Int) -> String {
         count == 1
-            // Translators: Heading of the error alert's list when Remove from Library Only removed one book but could not delete the bookInfo.json file in its package. bookInfo.json is a file name. The book's title and the reason follow on the next line.
+            // Translators: Remove from Library Only error heading; title and reason follow. File name: bookInfo.json.
             ? InterfaceText.line("libraryViewModel.removalRecordLeftHeading.stays", "This book was removed from the library, but its bookInfo.json file could not be deleted. It stays out of the library:")
-            // Translators: Heading of the error alert's list when Remove from Library Only removed several books but could not delete the bookInfo.json files in their packages. bookInfo.json is a file name. Each book's title and the reason follow on their own lines.
+            // Translators: Remove from Library Only error heading; titles and reasons follow. File name: bookInfo.json.
             : InterfaceText.line("libraryViewModel.removalRecordLeftHeading.these", "These books were removed from the library, but their bookInfo.json files could not be deleted. They stay out of the library:")
     }
 }

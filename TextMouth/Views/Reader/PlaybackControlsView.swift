@@ -232,82 +232,82 @@ struct PlaybackControlsView: View {
 enum PlaybackControlsWording {
     /// The skip backward button's label. `unit` is the unit's name, such as "15 seconds".
     static func skipBackward(unit: String) -> String {
-        // Translators: What VoiceOver says for the playback bar's skip backward button. %@ is the unit it skips by, such as "15 seconds" or "Sentence".
+        // Translators: VoiceOver label of skip backward button. %@: unit ("15 seconds", "Sentence").
         InterfaceText.line("playbackControls.skipBackward", "Skip backward: \(unit)")
     }
     /// The skip forward button's label. `unit` is the unit's name, such as "15 seconds".
     static func skipForward(unit: String) -> String {
-        // Translators: What VoiceOver says for the playback bar's skip forward button. %@ is the unit it skips by, such as "15 seconds" or "Sentence".
+        // Translators: VoiceOver label of skip forward button. %@: unit ("15 seconds", "Sentence").
         InterfaceText.line("playbackControls.skipForward", "Skip forward: \(unit)")
     }
     /// The bookmark button's label while a bookmark is near the place.
     static var removeBookmark: String {
-        // Translators: What VoiceOver says for the playback bar's bookmark button while a bookmark is at the place being read; it removes that bookmark.
+        // Translators: VoiceOver label of playback bar bookmark button when one is here.
         InterfaceText.line("playbackControls.removeBookmark", "Remove bookmark")
     }
     /// The bookmark button's label while no bookmark is near the place.
     static var addBookmark: String {
-        // Translators: What VoiceOver says for the playback bar's bookmark button while no bookmark is at the place being read; it adds one.
+        // Translators: VoiceOver label of playback bar bookmark button when none is here.
         InterfaceText.line("playbackControls.addBookmark", "Add bookmark")
     }
     /// The speed of a text book, spoken: "500 words per minute".
     static func wordsPerMinute(_ words: Int) -> String {
-        // Translators: What VoiceOver says for the playback bar's speed of a text book. %lld is the number of words read in a minute.
+        // Translators: Text book speed in announcements, playback bar, Voice Settings, and Export. %lld: words per minute.
         InterfaceText.line("common.countWordsPerMinute", "\(number: words) words per minute")
     }
     /// The label of the whole bar.
     static var groupLabel: String {
-        // Translators: What VoiceOver calls the group of playback buttons at the bottom of the reader.
+        // Translators: VoiceOver group label for reader playback buttons.
         InterfaceText.line("playbackControls.groupLabel", "Playback controls")
     }
     /// The play/pause button's label while playing.
     static var pause: String {
-        // Translators: Label of the reader's play and pause button while the book plays; it pauses.
+        // Translators: Button pausing playback in reader or pausing recording in Record window.
         InterfaceText.line("common.pause", "Pause")
     }
     /// The play/pause button's label while not playing.
     static var play: String {
-        // Translators: Label of the reader's play and pause button while the book is not playing; it plays.
+        // Translators: Play button in reader; Play media-key event (Sleep Timer) and Sound Effects event.
         InterfaceText.line("common.play", "Play")
     }
     /// The one shared navigation unit menu's label.
     static var unitLabel: String {
-        // Translators: Label of the playback bar's menu that sets the unit by which this book moves forward and backward.
+        // Translators: Label of playback bar combined navigation unit menu.
         InterfaceText.line("playbackControls.unitLabel", "Navigation unit")
     }
     /// The help of the shared navigation unit menu.
     static var unitHelp: String {
-        // Translators: Help text of the playback bar's menu that sets the one unit by which this book moves forward and backward.
+        // Translators: Help text of playback bar combined navigation unit menu.
         InterfaceText.line("playbackControls.unitHelp", "Change this book's forward and backward navigation unit")
     }
     /// The forward unit picker's label.
     static var forwardUnitLabel: String {
-        // Translators: Label of the menu that sets the unit by which this book moves forward.
+        // Translators: Label of menu setting this book's forward navigation unit.
         InterfaceText.line("playbackControls.forwardUnitLabel", "Forward navigation unit")
     }
     /// The backward unit picker's label.
     static var backwardUnitLabel: String {
-        // Translators: Label of the menu that sets the unit by which this book moves backward.
+        // Translators: Label of menu setting this book's backward navigation unit.
         InterfaceText.line("playbackControls.backwardUnitLabel", "Backward navigation unit")
     }
     /// The menu of both units' label.
     static var unitsLabel: String {
-        // Translators: Label of the playback bar's menu that holds separate forward and backward navigation units.
+        // Translators: Label of playback bar separate navigation units menu.
         InterfaceText.line("playbackControls.unitsLabel", "Navigation units")
     }
     /// The menu of both units' value: each direction's unit.
     static func unitsValue(forward: String, backward: String) -> String {
-        // Translators: What VoiceOver says for the value of the menu that holds separate navigation units. %1$@ is the forward unit and %2$@ the backward unit, each such as "15 seconds" or "Sentence".
+        // Translators: VoiceOver value of separate navigation units menu. %1$@: forward unit. %2$@: backward unit.
         InterfaceText.line("playbackControls.unitsValue", "Forward navigation unit: \(forward); backward navigation unit: \(backward)")
     }
     /// The menu of both units' hint.
     static var unitsHint: String {
-        // Translators: Hint of the playback bar's menu that holds separate forward and backward navigation units.
+        // Translators: Hint of playback bar separate navigation units menu.
         InterfaceText.line("playbackControls.unitsHint", "Choose separate forward and backward navigation units for this book")
     }
     /// The menu of both units' help.
     static var unitsHelp: String {
-        // Translators: Help text of the playback bar's menu that holds separate forward and backward navigation units.
+        // Translators: Help text of playback bar separate navigation units menu.
         InterfaceText.line("playbackControls.unitsHelp", "Change this book's forward and backward navigation units")
     }
 }

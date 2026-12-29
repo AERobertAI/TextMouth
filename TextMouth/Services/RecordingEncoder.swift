@@ -14,10 +14,10 @@ enum RecordingEncodingError: LocalizedError, Equatable, Sendable {
     var errorDescription: String? {
         switch self {
         case .unreadableTake:
-            // Translators: Error in the Record window when saving: the recorded take holds no audio that can be read.
+            // Translators: Record window save error: audio unreadable.
             return InterfaceText.line("recordingEncodingError.unreadableTake", "The recording's audio couldn't be read.")
         case .encodingFailed:
-            // Translators: Error in the Record window when saving: the recording could not be encoded as an audiobook file.
+            // Translators: Record window save error: encoding failed.
             return InterfaceText.line("recordingEncodingError.encodingFailed", "The recording couldn't be converted to an audiobook file.")
         }
     }

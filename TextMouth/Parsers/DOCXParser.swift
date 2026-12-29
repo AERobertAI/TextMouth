@@ -26,13 +26,13 @@ package enum DOCXParserError: LocalizedError, LogDescribing {
     package var errorDescription: String? {
         switch self {
         case .fileNotFound(let path):
-            // Translators: Why a Word document (.docx) could not be imported: there is no file at its path. %@ is the path.
+            // Translators: Word (.docx) import error. %@: file path.
             return InterfaceText.line("docxParserError.fileNotFound", "DOCX file not found at: \(path)")
         case .invalidArchive:
-            // Translators: Why a Word document (.docx) could not be imported: it could not be opened as a ZIP archive.
+            // Translators: Word (.docx) import error (ZIP archive couldn't open).
             return InterfaceText.line("docxParserError.invalidArchive", "The DOCX file could not be opened as a ZIP archive.")
         case .missingEntry(let path):
-            // Translators: Why a Word document (.docx) could not be imported: a part it needs is not in it. %@ is the part's path inside the document.
+            // Translators: Word (.docx) import error. %@: missing internal file path.
             return InterfaceText.line("docxParserError.missingEntry", "The DOCX file is missing required entry: \(path)")
         case .malformedXML(let file, let reason), .wrongChecksum(let file, let reason):
             return PackageDamage.message(file: file, reason: reason, container: .document)

@@ -332,16 +332,16 @@ enum VoiceAndSpeedWording {
     /// per minute".
     static func speedStepLabel(forward: Bool, wordsPerMinute: Int) -> String {
         if forward {
-            // Translators: VoiceOver label of the playback bar's button that raises a text book's speed. %lld is the size of one step in words per minute.
+            // Translators: VoiceOver label of faster button in playback bar (text book). %lld: words per minute step.
             return InterfaceText.line("voiceAndSpeed.speedStepLabel.increase", "Increase speed by \(number: wordsPerMinute) words per minute")
         }
-        // Translators: VoiceOver label of the playback bar's button that lowers a text book's speed. %lld is the size of one step in words per minute.
+        // Translators: VoiceOver label of slower button in playback bar (text book). %lld: words per minute step.
         return InterfaceText.line("voiceAndSpeed.speedStepLabel.decrease", "Decrease speed by \(number: wordsPerMinute) words per minute")
     }
 
     /// Said after a text book's speed changes: "200 words per minute".
     static func speedAnnouncement(wordsPerMinute: Int) -> String {
-        // Translators: Announcement of a text book's new speed after it changed. %lld is the speed in words per minute.
+        // Translators: Text book speed in announcements, playback bar, Voice Settings, and Export. %lld: words per minute.
         InterfaceText.line("common.countWordsPerMinute", "\(number: wordsPerMinute) words per minute")
     }
 
@@ -351,19 +351,19 @@ enum VoiceAndSpeedWording {
     /// (`SpeechService.pitchLabel`).
     static func pitchAnnouncement(_ pitch: Double) -> String {
         let multiplier = pitch.interfaceFormatted(fractionDigits: 1)
-        // Translators: Announcement of the voice's new pitch after it changed. %@ is the pitch multiplier with one decimal, such as 1.2.
+        // Translators: Announced when voice pitch changes. %@: multiplier with one decimal, such as 1.2.
         return InterfaceText.line("voiceAndSpeed.pitchAnnouncement", "Pitch \(multiplier)")
     }
 
     /// Said after a voice is chosen for the book alone.
     static func voiceChanged(to name: String) -> String {
-        // Translators: Announcement after a voice was chosen for the open book. %@ is the voice's name.
+        // Translators: Announced after choosing a voice for open book. %@: voice name.
         InterfaceText.line("voiceAndSpeed.voiceChanged", "Voice changed to \(name)")
     }
 
     /// Said after the book's own voice, speed, and pitch are applied to the global settings.
     static var appliedAsGlobalDefaults: String {
-        // Translators: Announcement after the open book's own voice, speed, and pitch were applied as the global settings.
+        // Translators: Announced after applying open book's voice, speed, and pitch globally.
         InterfaceText.line("voiceAndSpeed.appliedAsGlobalDefaults", "Settings applied as global defaults")
     }
 
@@ -371,7 +371,7 @@ enum VoiceAndSpeedWording {
     /// speed and pitch every audiobook without its own plays at afterwards,
     /// "Default audio settings: 1.5 times speed, 1.0 times pitch".
     static func defaultAudioSettings(speed: String, pitch: String) -> String {
-        // Translators: Announcement after an audiobook's own speed and pitch were saved as the ones every audiobook without its own plays at. %1$@ is that speed as VoiceOver says it, such as "1.5 times speed"; %2$@ is that pitch, such as "1.0 times pitch".
+        // Translators: Announced after saving audiobook speed and pitch as defaults. %1$@: speed, such as "1.5 times speed". %2$@: pitch, such as "1.0 times pitch".
         InterfaceText.line("voiceAndSpeed.defaultAudioSettings", "Default audio settings: \(speed), \(pitch)")
     }
 
@@ -379,19 +379,19 @@ enum VoiceAndSpeedWording {
     /// afterwards, the global ones (FR71, FR81), "Audio settings reset to
     /// 1.5 times speed, 1.0 times pitch".
     static func audioSettingsReset(speed: String, pitch: String) -> String {
-        // Translators: Announcement after an audiobook's own speed and pitch were removed, so it plays at the speed and pitch every audiobook without its own plays at, which may not be the normal ones. %1$@ is that speed as VoiceOver says it, such as "1.5 times speed"; %2$@ is that pitch, such as "1.0 times pitch".
+        // Translators: Announced after resetting audiobook speed and pitch to defaults. %1$@: speed, such as "1.5 times speed". %2$@: pitch, such as "1.0 times pitch".
         InterfaceText.line("voiceAndSpeed.audioSettingsReset", "Audio settings reset to \(speed), \(pitch)")
     }
 
     /// Said after a skipped section is included again.
     static func sectionIncluded(_ heading: String) -> String {
-        // Translators: Announcement after a heading's section that was skipped is read again. %@ is the heading's text.
+        // Translators: Announced when skipped heading section is included again. %@: heading text.
         InterfaceText.line("voiceAndSpeed.sectionIncluded", "Section included: \(heading)")
     }
 
     /// Said after a section is set to be skipped.
     static func sectionSkipped(_ heading: String) -> String {
-        // Translators: Announcement after a heading's section is set to be skipped. %@ is the heading's text.
+        // Translators: Announced when heading section is set to skip. %@: heading text.
         InterfaceText.line("voiceAndSpeed.sectionSkipped", "Section skipped: \(heading)")
     }
 }

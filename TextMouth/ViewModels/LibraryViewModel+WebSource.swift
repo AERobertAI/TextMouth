@@ -259,7 +259,7 @@ extension LibraryViewModel {
         }
         // Asked with the validators of a copy that is gone, the address would say that nothing changed.
         guard await lookForWebBook(bookID) != .unclear else {
-            // Translators: Last sentence of why a cloud operation was refused for now: wait and try again.
+            // Translators: Last sentence of temporary cloud-operation refusal.
             return waiting(InterfaceText.line("common.tryAgainInAMoment", "Try again in a moment."))
         }
         guard let book = bookByID(bookID), let source = book.webSource else {

@@ -1187,7 +1187,7 @@ enum DAISYAudioWording {
     /// place among the book's headings. The import can later replace it
     /// with the name heard in the audio.
     static func untitledSection(number: Int) -> String {
-        // Translators: Heading in a talking book whose navigation names it in audio only, made at import. %@ is the heading's place among the book's headings, an identifier written without digit grouping.
+        // Translators: Heading for audio-only named section in talking book at import. %@: position number, no grouping.
         InterfaceText.line("daisyAudio.untitledSection", "Section \(String(number))")
     }
 }

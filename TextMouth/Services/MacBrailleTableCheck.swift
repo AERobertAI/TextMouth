@@ -75,19 +75,19 @@ enum MacBrailleTableCheck {
         var reason: String {
             switch self {
             case .gone:
-                // Translators: Why a braille table of this Mac was refused, ending a sentence such as "TextMouth can't use this Mac's table X: this Mac no longer has it.".
+                // Translators: Ends sentence; why a Mac braille table was refused (after colon).
                 return InterfaceText.line("refusal.reason.gone", "this Mac no longer has it")
             case .doesNotLoad:
-                // Translators: Why a braille table of this Mac was refused, ending a sentence. %@ is the version of liblouis, the braille library, written as a version number.
+                // Translators: Ends sentence; why a Mac braille table was refused. %@: liblouis braille library version.
                 return InterfaceText.line("refusal.reason.doesNotLoad", "it does not load in TextMouth's liblouis \(BrailleTableCatalog.bundledLiblouisVersion)")
             case .writesEightDots:
-                // Translators: Why a braille table of this Mac was refused, ending a sentence.
+                // Translators: Ends sentence; why a Mac braille table was refused.
                 return InterfaceText.line("refusal.reason.writesEightDots", "it writes eight-dot braille, and TextMouth uses six-dot braille only")
             case .needsTooMuchMemory:
-                // Translators: Why a braille table of this Mac was refused, ending a sentence. %lld is the most memory a table may need, in megabytes.
+                // Translators: Ends sentence; why a Mac braille table was refused. %lld: maximum megabytes.
                 return InterfaceText.line("refusal.reason.needsTooMuchMemory", "it needs more than \(number: Int(memoryCeilingBytes / 1_048_576)) MB of memory")
             case .tooSlow:
-                // Translators: Why a braille table of this Mac was refused, ending a sentence. %lld is the least speed a table may have, in kilobytes of text a second.
+                // Translators: Ends sentence; why a Mac braille table was refused. %lld: minimum kilobytes per second.
                 return InterfaceText.line("refusal.reason.tooSlow", "it translates too slowly, under \(number: Int(1_000 / secondsPerMBCeiling)) KB a second")
             case let .couldNotCheck(why):
                 return why
@@ -116,19 +116,19 @@ enum MacBrailleTableCheck {
 
         /// Why a check could not be made when the helper failed.
         static var helperFailed: Refusal {
-            // Translators: Why the check of a braille table of this Mac could not be made, ending a sentence. The braille helper is a program TextMouth runs.
+            // Translators: Ends sentence; Mac braille table check failed. Braille helper is a program TextMouth runs.
             couldNotCheck(why: InterfaceText.line("refusal.helperFailed", "the braille helper failed"))
         }
         /// Why a check could not be made when no working folder could be made.
         static var noWorkingFolder: Refusal {
-            // Translators: Why the check of a braille table of this Mac could not be made, ending a sentence.
+            // Translators: Ends sentence; why a Mac braille table check failed.
             couldNotCheck(why: InterfaceText.line("refusal.noWorkingFolder", "TextMouth could not make a folder to check it in"))
         }
 
         /// Why a check could not be made when the watchdog stopped the
         /// helper, for `reason`, such as "it ran longer than 10 seconds".
         static func helperStopped(because reason: StopReason) -> Refusal {
-            // Translators: Why the check of a braille table of this Mac could not be made, ending a sentence. %@ is a clause saying why the program was stopped, such as "it ran longer than 10 seconds". The braille helper is a program TextMouth runs.
+            // Translators: Ends sentence; Mac braille table check failed. Braille helper: TextMouth program. %@: reason clause ("it ran longer than 10 seconds").
             couldNotCheck(why: InterfaceText.line("refusal.helperStopped", "the braille helper was stopped because \(reason.clause)"))
         }
 

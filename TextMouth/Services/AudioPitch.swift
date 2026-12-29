@@ -49,7 +49,7 @@ enum AudioPitch {
     /// "1.25 times pitch", as the speed slider above says "1.25 times speed".
     static func spokenLabel(for pitch: Double) -> String {
         let number = AudioSpeed.formattedNumber(normalized(pitch))
-        // Translators: What VoiceOver and braille say for the pitch of an audiobook, such as "1.25 times pitch": the recording's own pitch multiplied by that number. %@ is the number, such as 1.25.
+        // Translators: VoiceOver and braille audiobook pitch. %@: multiplier ("1.25").
         return InterfaceText.line("audioPitch.spokenLabel", "\(number) times pitch")
     }
 
@@ -57,7 +57,7 @@ enum AudioPitch {
     /// `step`: "Changes the pitch in steps of 0.05 times".
     static func stepHint(_ step: Double) -> String {
         let number = AudioSpeed.formattedNumber(step)
-        // Translators: Accessibility hint of the audiobook pitch slider, which moves in steps. %@ is the size of one step, such as 0.05.
+        // Translators: Audiobook pitch slider accessibility hint. %@: step size ("0.05").
         return InterfaceText.line("audioPitch.stepHint", "Changes the pitch in steps of \(number) times")
     }
 }

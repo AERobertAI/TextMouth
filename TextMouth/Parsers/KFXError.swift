@@ -24,13 +24,13 @@ package enum KFXError: LocalizedError, LogDescribing, Equatable {
     package var errorDescription: String? {
         switch self {
         case .kindleCreatePackage:
-            // Translators: Why a file could not be imported: it is a package that Kindle Create writes for an author, which TextMouth does not read yet. Kindle Create is a program's name.
+            // Translators: Import error: Kindle Create authoring package. Keep "Kindle Create".
             return InterfaceText.line("kfxError.kindleCreatePackage", "This file is a Kindle Create package, which TextMouth can't read yet.")
         case .noFlowingText:
-            // Translators: Why a Kindle (KFX) book could not be imported: its pages are fixed layouts or pictures, as in a comic or a print replica, with no text that flows.
+            // Translators: Import error: fixed-layout or image-only Kindle (KFX) book.
             return InterfaceText.line("kfxError.noFlowingText", "This Kindle book has no flowing text, as in a comic or print replica, so TextMouth can't read it.")
         case .partOfABook:
-            // Translators: Why a Kindle (KFX) file could not be imported: it is a part of a book, such as the metadata file beside the main file, and what to do. .kfx is a file extension and stays as it is.
+            // Translators: Import error: secondary Kindle (KFX) file (such as metadata). Keep ".kfx".
             return InterfaceText.line("kfxError.partOfABook", "This file holds only part of a Kindle book. Open the book's main .kfx file.")
         }
     }

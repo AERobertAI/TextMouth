@@ -224,22 +224,22 @@ package struct BrailleTable: Equatable, Hashable, Sendable, Identifiable {
     package var contractionLabel: String {
         switch (contraction, grade) {
         case (.no, let grade?):
-            // Translators: How a braille table contracts, for a table of one grade that writes every letter out. %@ is the grade, an identifier such as 1.
+            // Translators: Contraction choice for graded uncontracted table. %@: grade, such as 1.
             return InterfaceText.line("brailleTable.contractionLabel.uncontractedGrade", "Uncontracted (Grade \(grade))")
         case (.no, nil):
-            // Translators: How a braille table contracts, for a table with no grade that writes every letter out.
+            // Translators: Contraction choice for ungraded table writing every letter out.
             return InterfaceText.line("brailleTable.contractionLabel.uncontracted", "Uncontracted")
         case (.full, let grade?):
-            // Translators: How a braille table contracts, for a table of one grade that shortens words with contractions. %@ is the grade, an identifier such as 2.
+            // Translators: Contraction choice for a graded braille table. %@: grade number, such as 2.
             return InterfaceText.line("brailleTable.contractionLabel.grade", "Contracted (Grade \(grade))")
         case (.full, nil):
-            // Translators: How a braille table contracts, for a table with no grade that shortens words with contractions.
+            // Translators: Contraction choice for a braille table with no grade.
             return InterfaceText.line("brailleTable.contractionLabel.contracted", "Contracted")
         case (.partial, _):
-            // Translators: How a braille table contracts: it shortens some words, not all.
+            // Translators: Contraction choice: shortens some words, not all.
             return InterfaceText.line("brailleTable.contractionLabel.partly", "Partly contracted")
         case (.unstated, _):
-            // Translators: How a braille table contracts, for a table that says neither its contraction nor its grade: it writes as its own rules define.
+            // Translators: Contraction choice for a braille table that specifies neither contraction nor grade.
             return InterfaceText.line("brailleTable.contractionLabel.defines", "As the table defines")
         }
     }
@@ -1171,7 +1171,7 @@ package enum BrailleTableCatalog {
     package static func description(ofUnreadStored stored: String, hasMacTables: Bool) -> String {
         let (source, fileName) = BrailleTableSource.parse(stored)
         guard source == .mac, !hasMacTables else { return stored }
-        // Translators: The value of the iPhone's Braille Code row, in Book Settings, for a braille book that a Mac read with a braille table only a Mac has. %@ is the table's file name, as in "fr-bfu-g2.ctb".
+        // Translators: iPhone Book Settings Braille Code value for Mac-only table. %@: table file name, such as "fr-bfu-g2.ctb".
         return InterfaceText.line("brailleCode.macOwnTable", "“\(fileName)”, one of a Mac's own braille tables")
     }
 
@@ -1184,11 +1184,11 @@ package enum BrailleTableCatalog {
         var words = codeName(of: table)
         if table.contraction != .unstated {
             let contraction = label.prefix(1).lowercased() + label.dropFirst()
-            // Translators: A braille table in words: its code's name, then how it contracts, in lower case. %1$@ is the code's name, such as Unified English Braille, and %2$@ the contraction, such as uncontracted (Grade 1).
+            // Translators: Joins name and note (braille table, model status, guessed code). %1$@: name. %2$@: note or lowercase contraction.
             words = InterfaceText.line("common.nameAndNote", "\(words), \(contraction)")
         }
         return language.map {
-            // Translators: A braille table in words, then the language it is in. %1$@ is the table in words, such as Unified English Braille, uncontracted, and %2$@ the language's name, such as English.
+            // Translators: Braille table with language, or search match without position. %1$@: table or match. %2$@: language or book title.
             InterfaceText.line("common.valueInValue", "\(words), in \($0)")
         } ?? words
     }

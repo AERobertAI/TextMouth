@@ -87,28 +87,28 @@ enum StorageWork: Sendable, CaseIterable {
     var waitingMessage: String {
         switch self {
         case .importing:
-            // Translators: Progress text while a move of the library waits for an import to finish first.
+            // Translators: Progress while library move waits for import.
             return InterfaceText.line("storageWork.waitingMessage.importing", "Waiting for the current import to finish...")
         case .audioEditing:
-            // Translators: Progress text while a move of the library waits for audio editing to finish first.
+            // Translators: Progress while library move waits for audio editing.
             return InterfaceText.line("storageWork.waitingMessage.audioEditing", "Waiting for audio editing to finish...")
         case .textExtraction:
-            // Translators: Progress text while a move of the library waits for text extraction to finish first.
+            // Translators: Progress while library move waits for text extraction.
             return InterfaceText.line("storageWork.waitingMessage.textExtraction", "Waiting for text extraction to finish...")
         case .contentAnalysis:
-            // Translators: Progress text while a move of the library waits for the analysis of books to finish first.
+            // Translators: Progress while library move waits for book analysis.
             return InterfaceText.line("storageWork.waitingMessage.contentAnalysis", "Waiting for book analysis to finish...")
         case .metadataRefresh:
-            // Translators: Progress text while a move of the library waits for the reading of books' metadata to finish first.
+            // Translators: Progress while library move waits for book metadata.
             return InterfaceText.line("storageWork.waitingMessage.metadataRefresh", "Waiting for book metadata to be read...")
         case .savingFeeds:
-            // Translators: Progress text while a move of the library waits for the feeds' records to be saved first.
+            // Translators: Progress while library move waits to save feed records.
             return InterfaceText.line("storageWork.waitingMessage.savingFeeds", "Waiting for feed records to be saved...")
         case .removingFeedDownloads:
-            // Translators: Progress text while a move of the library waits for the deletion of feed downloads to finish first.
+            // Translators: Progress while library move waits to delete feed downloads.
             return InterfaceText.line("storageWork.waitingMessage.removingFeedDownloads", "Waiting for feed downloads to be deleted...")
         case .removingSyncedDownloads:
-            // Translators: Progress text while a move of the library waits for the removal of a synced book's download from this device to finish first. The book stays in iCloud Drive.
+            // Translators: Progress while library move waits to remove local download; book stays in iCloud Drive.
             return InterfaceText.line("storageWork.waitingMessage.syncedDownloads","Waiting for a book's download to be removed...")
         }
     }
@@ -149,27 +149,27 @@ struct StorageBusyError: LocalizedError, Equatable {
         switch reason {
         case .movingDataDirectory:
             return SentenceWording.joined([
-                // Translators: First sentence of why an operation was refused: the library is already being moved.
+                // Translators: First sentence of refused-action error.
                 InterfaceText.line("storageBusyError.movingDataDirectory.already", "TextMouth is already moving its data directory."),
-                // Translators: Last sentence of why an operation was refused while the library is being moved.
+                // Translators: Last sentence of refused-action error during library move.
                 InterfaceText.line("storageBusyError.movingDataDirectory.again", "Try again once that move is done."),
             ])
         case .rebuildingDirectory:
             return SentenceWording.joined([
-                // Translators: First sentence of why an operation was refused: the library is being rebuilt.
+                // Translators: First sentence of refused-action error.
                 InterfaceText.line("storageBusyError.rebuildingDirectory", "TextMouth is rebuilding its data directory."),
-                // Translators: Last sentence of why an operation was refused while something else finishes.
+                // Translators: Last sentence of refused-action error.
                 InterfaceText.line("storageBusyError.tryAgainWhen", "Try again when that finishes."),
             ])
         case .movingBooksBetweenFolders:
             return SentenceWording.joined([
-                // Translators: First sentence of why an operation was refused: books are being moved between folders.
+                // Translators: First sentence of refused-action error.
                 InterfaceText.line("storageBusyError.movingBooksBetweenFolders", "TextMouth is moving books between folders."),
-                // Translators: Last sentence of why an operation was refused while something else finishes.
+                // Translators: Last sentence of refused-action error.
                 InterfaceText.line("storageBusyError.tryAgainWhen", "Try again when that finishes."),
             ])
         case .switchingLibraries:
-            // Translators: Why an operation was refused: TextMouth is switching to another library.
+            // Translators: Refused-action error.
             return InterfaceText.line("storageBusyError.switchingLibraries", "TextMouth is switching to another library and opening again on it.")
         }
     }

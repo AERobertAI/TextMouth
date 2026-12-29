@@ -17,10 +17,10 @@ package enum IOSUnavailable: LocalizedError, LogDescribing, Equatable {
     package var errorDescription: String? {
         switch self {
         case .convertingThisKindOfFile:
-            // Translators: Error text when the iPhone app is asked to convert an audio file in a way only the Mac's helper program can.
+            // Translators: iPhone error for audio conversion needing the Mac helper.
             return InterfaceText.line("iosUnavailable.convertingThisKindOfFile", "Converting this kind of file isn't available on iPhone yet.")
         case .showingLogsInFinder:
-            // Translators: What the iPhone's Settings says when asked to show the logs in Finder, which the iPhone does not have.
+            // Translators: iPhone Settings message when asked to show logs in Finder.
             return InterfaceText.line("iosUnavailable.showingLogsInFinder", "Showing the logs in Finder isn't available on iPhone yet.")
         }
     }

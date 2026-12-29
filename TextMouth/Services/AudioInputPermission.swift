@@ -49,16 +49,16 @@ enum AudioInputPermissionError: LocalizedError, Equatable, Sendable {
     func description(isPhone: Bool = ThisDevice.isPhone) -> String {
         switch (self, isPhone) {
         case (.denied, false):
-            // Translators: Error in the Record window when macOS has denied TextMouth the microphone. Names the places in System Settings, as macOS words them, where the user can allow it.
+            // Translators: Mac Record window error. Matches macOS System Settings path names.
             return InterfaceText.line("audioInputPermissionError.denied", "TextMouth isn't allowed to use the microphone. Turn it on in System Settings, Privacy & Security, Microphone.")
         case (.denied, true):
-            // Translators: Error on the iPhone's New Recording screen when iOS has denied TextMouth the microphone. Names the places in the iPhone's Settings app, as iOS words them, where the user can allow it.
+            // Translators: iPhone New Recording error. Matches iOS Settings path names.
             return InterfaceText.line("audioInputPermissionError.denied.phone", "TextMouth isn't allowed to use the microphone. Turn it on in Settings, Privacy & Security, Microphone.")
         case (.restricted, false):
-            // Translators: Error in the Record window when something other than the user, a device management profile or Screen Time, keeps TextMouth from using the microphone.
+            // Translators: Mac Record window error (microphone restricted by profile or Screen Time).
             return InterfaceText.line("audioInputPermissionError.restricted", "This Mac doesn't allow TextMouth to use the microphone: a device management profile or Screen Time restricts it.")
         case (.restricted, true):
-            // Translators: Error on the iPhone's New Recording screen when something other than the user, a device management profile or Screen Time, keeps TextMouth from using the microphone.
+            // Translators: iPhone New Recording error (microphone restricted by profile or Screen Time).
             return InterfaceText.line("audioInputPermissionError.restricted.phone", "This iPhone doesn't allow TextMouth to use the microphone: a device management profile or Screen Time restricts it.")
         }
     }

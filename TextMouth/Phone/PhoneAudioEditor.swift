@@ -84,19 +84,19 @@ enum PhoneAudioEditorWording {
     /// names no gesture, as no hint does: VoiceOver adds its own words
     /// about adjusting.
     static var timeHint: String {
-        // Translators: Hint of the time display of the iPhone's audio editor. Activating it plays or pauses the audio, and adjusting it moves the cursor. "The step" is the length chosen with the Step control after it.
+        // Translators: Hint of iPhone audio editor time display. "the step" refers to the Step control.
         InterfaceText.line("phoneAudioEditor.timeHint", "Plays or pauses. Moves back or forward by the step.")
     }
 
     /// The label of the control that chooses the step.
     static var stepLabel: String {
-        // Translators: Label of the control of the iPhone's audio editor that chooses how far the time display moves at each swipe: 0.1 seconds, 1 second, or 10 seconds.
+        // Translators: iPhone audio editor control choosing swipe step (0.1, 1, or 10 seconds).
         InterfaceText.line("phoneAudioEditor.stepLabel", "Step")
     }
 
     /// The step control's hint.
     static var stepHint: String {
-        // Translators: Hint of the Step control of the iPhone's audio editor. "Position" is the label of the editor's time display.
+        // Translators: Hint of iPhone audio editor Step control. Match the "Position" label.
         InterfaceText.line("phoneAudioEditor.stepHint", "Chooses how far Position moves.")
     }
 }

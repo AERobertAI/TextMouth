@@ -13,31 +13,31 @@ import TextMouthParsers
 enum AddFromURLWording {
     /// The sheet's heading (with the header trait) and its navigation title.
     static var sheetTitle: String {
-        // Translators: Heading and navigation title of the sheet that adds a book or a web page to the library from its web address. Title case.
+        // Translators: Heading and navigation title of Add from URL sheet. Title case.
         InterfaceText.line("addFromURL.sheetTitle", "Add from URL")
     }
 
     /// The label of the field the address is typed or pasted into.
     static var addressLabel: String {
-        // Translators: Label of the text field of the Add from URL sheet, where a web address is typed or pasted.
+        // Translators: Add from URL sheet: web address field label.
         InterfaceText.line("addFromURL.addressLabel", "Web address")
     }
 
     /// What the field takes: shown under it, and given as its hint.
     static var addressHelp: String {
-        // Translators: Help text under the web address field of the Add from URL sheet, also its VoiceOver hint.
+        // Translators: Help text and VoiceOver hint under Add from URL address field.
         InterfaceText.line("addFromURL.addressHelp", "Type or paste the address of a book, an audio file, or a web page.")
     }
 
     /// The one-line summary of the choice in the Add to Library sheet.
     static var summary: String {
-        // Translators: One-line summary and VoiceOver hint of the Add from URL choice of the Add to Library sheet.
+        // Translators: Summary and VoiceOver hint of Add from URL in Add to Library.
         InterfaceText.line("addFromURL.summary", "Adds a book or a web page from its web address.")
     }
 
     /// The Add button, which Return presses.
     static var addButton: String {
-        // Translators: Button of the Add from URL sheet: fetches the address and adds it to the library.
+        // Translators: Button in Add from URL, Add Bookmark, and substitution rule editor.
         InterfaceText.line("common.add", "Add")
     }
 
@@ -46,13 +46,13 @@ enum AddFromURLWording {
 
     /// The warning for an address fetched over plain http.
     static var insecureNote: String {
-        // Translators: Warning in the Add from URL sheet for an address that starts with http, not https.
+        // Translators: Warning in Add from URL sheet for an http (not https) address.
         InterfaceText.line("addFromURL.insecureNote", "This address isn't private (http): others on the network can see what you fetch.")
     }
 
     /// The warning for an address on the listener's own network.
     static var localNote: String {
-        // Translators: Warning in the Add from URL sheet for an address on the home or office network, such as 192.168.1.5 or printer.local.
+        // Translators: Warning in Add from URL sheet for a local network address.
         InterfaceText.line("addFromURL.localNote", "This address is on your own network. The system may ask for permission to reach it.")
     }
 
@@ -79,14 +79,14 @@ enum WebSourceWording {
     /// Why an address was not added or reloaded: it answered with a kind of
     /// file TextMouth does not read. The kind goes in the debug log.
     static func unreadableKind(_ kind: String?) -> String {
-        // Translators: Why a web address could not be added: it holds a kind of file TextMouth does not read, such as a program or a font.
+        // Translators: Web add error: unsupported file type, such as a program or font.
         InterfaceText.line("webSource.unreadableKind", "TextMouth can't read the kind of file at that address.")
     }
 
     /// Why an address was not added or reloaded: the file (not a web page)
     /// at `host` is larger than TextMouth reads (`WebFetcher.maximumFileBytes`).
     static func fileTooLarge(host: String) -> String {
-        // Translators: Why a web address could not be added or reloaded: the file (not a web page) is larger than TextMouth reads. %@ is the server's host name.
+        // Translators: Web add or reload error for non-webpage file. %@: server host name.
         InterfaceText.line("webSource.fileTooLarge", "The file at \(host) is larger than TextMouth reads.")
     }
 
@@ -94,11 +94,11 @@ enum WebSourceWording {
     /// the file, naming `bytes` when a positive size is known (B45).
     static func noRoom(bytes: Int64?) -> String {
         guard let bytes, bytes > 0 else {
-            // Translators: Why a web address could not be added or reloaded: the device's storage lacks room, and the file's size is unknown.
+            // Translators: Web add or reload error: not enough storage, size unknown.
             return InterfaceText.line("webSource.noRoomUnknownSize", "There isn't enough free storage for this file.")
         }
         let size = bytes.interfaceFileSize()
-        // Translators: Why a web address could not be added: the device's storage lacks room. %@ is the file's size with its unit, such as 61 MB.
+        // Translators: Web add error: not enough storage. %@: file size with unit, such as 61 MB.
         return InterfaceText.line("webSource.noRoom", "There isn't enough free storage for this file (\(size)).")
     }
 
@@ -106,33 +106,33 @@ enum WebSourceWording {
 
     /// The label of the row that shows the address a book came from.
     static var addressRow: String {
-        // Translators: Label of the row of Book Settings that shows the web address a book was added from. Title case.
+        // Translators: Book Settings row label: book's source web address. Title case.
         InterfaceText.line("webSource.addressRow", "Web Address")
     }
 
     /// The button that reloads the book from its address.
     static var reloadButton: String {
-        // Translators: Button of Book Settings for a book added from a web address: asks the address again and updates the book if it changed. Title case.
+        // Translators: Button in Book Settings for web-sourced book. Title case.
         InterfaceText.line("webSource.reloadButton", "Reload from Web")
     }
 
     /// The same button stops the transfer while the address is answering.
     static var cancelDownload: String {
-        // Translators: Title of a button that stops a book's download. Title case.
+        // Translators: Button/command stopping a speech model, book, or feed item download. Title case.
         InterfaceText.line("common.cancelDownload", "Cancel Download")
     }
 
     /// A menu or keyboard command has no visible progress control. Say
     /// how to stop this request in the announcement that starts it.
     static var menuWorking: String {
-        // Translators: VoiceOver instruction while checking a book's web address. %@ is the command “Reload from Web”.
+        // Translators: VoiceOver instruction while checking web address. %@: “Reload from Web” command.
         let stop = InterfaceText.line("webSource.cancelReload", "To stop the download, choose \(reloadButton) again.")
         return SentenceWording.joined([working, stop])
     }
 
     /// What Reload does, as its hint.
     static var reloadHint: String {
-        // Translators: VoiceOver hint of the Reload from Web button of Book Settings.
+        // Translators: Hint of Reload from Web in Book Settings.
         InterfaceText.line("webSource.reloadHint", "Asks the web address whether this book changed, and updates it if so.")
     }
 
@@ -144,13 +144,13 @@ enum WebSourceWording {
     /// The label of Book Settings' Reload pop-up, which says how often
     /// TextMouth reloads the book by itself (`WebReloadChoice`).
     static var reloadScheduleLabel: String {
-        // Translators: Label of a pop-up button in Book Settings for a book added from a web address: how often TextMouth reloads the book from its address by itself. Its choices are "Only when I ask", "Every hour", "Every 6 hours", "Every 12 hours", "Every 24 hours", and "Weekly". A noun, as in "Reload: Every 6 hours"; Title case.
+        // Translators: Book Settings pop-up label: reload schedule. Noun ("Reload: Every 6 hours"). Title case.
         InterfaceText.line("webSource.reloadSchedule", "Reload")
     }
 
     /// The VoiceOver hint of the Reload pop-up.
     static var reloadScheduleHint: String {
-        // Translators: VoiceOver hint of the Reload pop-up button in Book Settings, whose choices say how often TextMouth reloads a book from its web address by itself.
+        // Translators: Hint of Reload pop-up in Book Settings.
         InterfaceText.line("webSource.reloadScheduleHint", "How often TextMouth reloads the book from the web while it runs")
     }
 
@@ -159,17 +159,17 @@ enum WebSourceWording {
     static func reloadChoiceName(_ choice: WebReloadChoice) -> String {
         switch choice {
         case .onlyWhenAsked:
-            // Translators: The first choice, and the default, of the Reload pop-up button in Book Settings: TextMouth reloads the book from its web address only when the listener asks.
+            // Translators: Default choice of Reload pop-up in Book Settings.
             return InterfaceText.line("webSource.reloadOnlyWhenAsked", "Only when I ask")
         case .everyHour:
-            // Translators: A choice of the Reload pop-up button in Book Settings: TextMouth reloads the book from its web address by itself once an hour.
+            // Translators: Choice of Reload pop-up in Book Settings.
             return InterfaceText.line("webSource.reloadEveryHour", "Every hour")
         case .every6Hours, .every12Hours, .every24Hours:
             let hours = CountWording.hours(choice.rawValue)
-            // Translators: A choice of the Reload pop-up button in Book Settings: how often TextMouth reloads the book from its web address by itself. %@ is a number of hours with its unit, as "6 hours", "12 hours", or "24 hours".
+            // Translators: Choice of Reload pop-up in Book Settings. %@: hours with unit, such as "6 hours", "12 hours", "24 hours".
             return InterfaceText.line("webSource.reloadEveryHours", "Every \(hours)")
         case .weekly:
-            // Translators: The last choice of the Reload pop-up button in Book Settings: TextMouth reloads the book from its web address by itself once a week.
+            // Translators: Last choice of Reload pop-up in Book Settings.
             return InterfaceText.line("webSource.reloadWeekly", "Weekly")
         }
     }
@@ -188,7 +188,7 @@ enum WebSourceWording {
 
     /// The row's note for a book whose scheduled reloads keep failing.
     static var couldNotBeReloaded: String {
-        // Translators: Note on a library row, shown as a badge and read by VoiceOver after the book's title: TextMouth's own reloads of this book from its web address have failed several times in a row. Sentence case, no full stop.
+        // Translators: Library row badge and VoiceOver note: repeated web reloads failed. Sentence case, no full stop.
         InterfaceText.line("webSource.couldNotBeReloaded", "Couldn't be reloaded")
     }
 
@@ -196,10 +196,10 @@ enum WebSourceWording {
     /// this device has yet to fetch from its address.
     static func notLoadedYet(isPhone: Bool = ThisDevice.isPhone) -> String {
         guard !isPhone else {
-            // Translators: Note on a library row on an iPhone, shown as a badge and read by VoiceOver after the book's title: the book was added from a web address on another device, and this iPhone has not fetched it yet. Sentence case, no full stop.
+            // Translators: iPhone library badge and VoiceOver note: web book not fetched yet. Sentence case, no full stop.
             return InterfaceText.line("webSource.notLoadedYetPhone", "Not loaded on this iPhone yet")
         }
-        // Translators: Note on a library row, shown as a badge and read by VoiceOver after the book's title: the book was added from a web address on another device, and this Mac has not fetched it yet. Sentence case, no full stop.
+        // Translators: Mac library badge and VoiceOver note: web book not fetched yet. Sentence case, no full stop.
         return InterfaceText.line("webSource.notLoadedYet", "Not loaded on this Mac yet")
     }
 
@@ -208,14 +208,14 @@ enum WebSourceWording {
     /// What Reload from Web says from a menu, or by its key, over a book it
     /// is not offered for (`Book.offersWebReload`).
     static var notFromWeb: String {
-        // Translators: Said when the Reload from Web command is chosen for a book that was not added from a web address.
+        // Translators: Notice when Reload from Web runs on non-web book.
         InterfaceText.line("webSource.notFromWeb", "Reload from Web is for a book added from a web address.")
     }
 
     /// What follows a menu's reload that kept the book because the copy
     /// fetched is doubtful: where the listener can replace it all the same.
     static var askInBookInformation: String {
-        // Translators: Said after the Reload from Web menu command kept a book because the page fetched looks wrong: the listener can still replace it from the Book Settings sheet, whose Reload from Web button asks first.
+        // Translators: Follows refused Reload from Web menu command; Book Settings button asks first.
         InterfaceText.line("webSource.askInBookSettings", "To replace it anyway, use Reload from Web in Book Settings.")
     }
 
@@ -223,19 +223,19 @@ enum WebSourceWording {
 
     /// A book has moved, gone, or become a different kind of collection (FU37).
     static var missingArchiveBook: String {
-        // Translators: Reload from Web could not find the same book inside the downloaded ZIP or other archive.
+        // Translators: Reload from Web error: book missing from new archive.
         InterfaceText.line("webSource.missingArchiveBook", "TextMouth couldn't find this book in the new archive.")
     }
 
     /// A reload found the book titled `bookTitle` unchanged.
     static func unchanged(bookTitle: String) -> String {
-        // Translators: Said after Reload from Web when the web copy is the same as the book. %@ is the book's title.
+        // Translators: Announced after Reload from Web when unchanged. %@: book title.
         InterfaceText.line("webSource.unchanged", "“\(bookTitle)” hasn't changed.")
     }
 
     /// A reload replaced the book titled `bookTitle` with a changed copy.
     static func updated(bookTitle: String) -> String {
-        // Translators: Said after Reload from Web when the web copy had changed and the book now holds it. %@ is the book's title.
+        // Translators: Announced after Reload from Web updates book. %@: book title.
         InterfaceText.line("webSource.updated", "“\(bookTitle)” was updated from the web.")
     }
 
@@ -243,7 +243,7 @@ enum WebSourceWording {
     /// `reason`, a whole sentence.
     static func notReloaded(bookTitle: String, reason: String) -> String {
         SentenceWording.joined([
-            // Translators: First sentence said after Reload from Web when the book was not changed. %@ is the book's title. The reason follows as a sentence of its own.
+            // Translators: First sentence when Reload from Web skips book; reason follows. %@: book title.
             InterfaceText.line("webSource.notReloaded", "“\(bookTitle)” stays as it was."),
             reason,
         ])
@@ -253,13 +253,13 @@ enum WebSourceWording {
     /// kind of file than the book's, `formatName`, as a captive portal, a
     /// sign-in page, or a moved file does.
     static func kindChanged(formatName: String) -> String {
-        // Translators: Why Reload from Web changed nothing: the address now gives another kind of file than the book is. %@ is the book's format, such as EPUB or PDF.
+        // Translators: Reload from Web error: file format changed. %@: book format, such as EPUB or PDF.
         InterfaceText.line("webSource.kindChanged", "The address no longer gives a file of the same kind (\(formatName)).")
     }
 
     /// Why a reload kept the old copy: the book changed while the reload ran.
     static func changedWhileReloading(bookTitle: String) -> String {
-        // Translators: Why Reload from Web changed nothing: something else changed the book meanwhile. %@ is the book's title.
+        // Translators: Reload from Web error: book changed concurrently. %@: book title.
         InterfaceText.line("webSource.changedWhileReloading", "“\(bookTitle)” changed while it was being reloaded. Try again.")
     }
 
@@ -268,13 +268,13 @@ enum WebSourceWording {
     /// The title of the question asked before a copy that looks like a
     /// sign-in or error page replaces the book titled `bookTitle`.
     static func confirmTitle(bookTitle: String) -> String {
-        // Translators: Title of the alert that asks before a reloaded web page replaces a book. %@ is the book's title.
+        // Translators: Confirmation title before reloaded web page replaces book. %@: book title.
         InterfaceText.line("webSource.confirmTitle", "Replace “\(bookTitle)” with the page as it is now?")
     }
 
     /// The question's message: why TextMouth asks.
     static var confirmMessage: String {
-        // Translators: Message of the alert that asks before a reloaded web page replaces a book: the new page may not be the real one.
+        // Translators: Confirmation message before reloaded web page replaces book.
         InterfaceText.line("webSource.confirmMessage", "The page now holds far less text than your copy, or looks like a sign-in or error page.")
     }
 
@@ -282,19 +282,19 @@ enum WebSourceWording {
     /// device, when nothing says that the page at its address is still the
     /// same one (FU111).
     static var mayBeAnotherPage: String {
-        // Translators: Message of the alert that asks before a web page is loaded into a book again, and Book Settings' reason for not loading it: the book's own copy of the page was lost, and the page at its web address may be another page by now.
+        // Translators: Web reload confirmation and Book Settings reason when local page is gone.
         InterfaceText.line("webSource.mayBeAnotherPage", "The book's page is no longer on this device, and the page at its address now has neither the same title nor the same text. It may be another page.")
     }
 
     /// The answer that replaces the book's copy.
     static var replaceButton: String {
-        // Translators: Button of the alert that asks before a reloaded web page replaces a book: replaces the book's text with the new page.
+        // Translators: Confirm button in web reload alert: replaces book text.
         InterfaceText.line("webSource.replaceButton", "Replace")
     }
 
     /// The answer that keeps the book's copy, which Escape and Return give. For a book whose copy is gone it is Cancel.
     static var keepButton: String {
-        // Translators: Button of the alert that asks before a reloaded web page replaces a book: keeps the book as it is.
+        // Translators: Button in web reload confirmation: keeps existing copy.
         InterfaceText.line("webSource.keepButton", "Keep My Copy")
     }
 }
@@ -306,7 +306,7 @@ enum HTMLReadingWording {
     /// The label of Book Settings' pop-up that names how an HTML
     /// book's page is read.
     static var bookInfoLabel: String {
-        // Translators: Label of the pop-up of Book Settings that chooses how much of a web page is read: the article only, or the whole page. Title case.
+        // Translators: Book Settings pop-up label: how much of web page to read. Title case.
         InterfaceText.line("htmlReading.bookInfoLabel", "Reading")
     }
 
@@ -320,10 +320,10 @@ enum HTMLReadingWording {
     static func name(of reading: HTMLReading) -> String {
         switch reading {
         case .article:
-            // Translators: Choice of the Reading pop-up of Book Settings: reader mode, which reads only a web page's article, without its menus, sidebars, and comments.
+            // Translators: Book Settings Reading pop-up choice: web article only (reader mode).
             return InterfaceText.line("htmlReading.article", "Article only")
         case .wholePage:
-            // Translators: Choice of the Reading pop-up of Book Settings: everything on the web page is read.
+            // Translators: Book Settings Reading pop-up choice: entire web page.
             return InterfaceText.line("htmlReading.wholePage", "Whole page")
         }
     }
@@ -331,14 +331,14 @@ enum HTMLReadingWording {
     /// What Book Settings says under the pop-up of a book set to
     /// Article only in whose page no article is found.
     static var noArticleNote: String {
-        // Translators: Note under the Reading pop-up of Book Settings when the choice is Article only but the page holds no article TextMouth can find.
+        // Translators: Note under Book Settings Reading pop-up when no article is found.
         InterfaceText.line("htmlReading.noArticleNote", "No article was found in this page, so the whole page is read.")
     }
 
     /// Why what would rewrite the text of the book titled `bookTitle` waits
     /// while TextMouth reads it again in another reading, or reloads it.
     static func readingAgainRefusal(bookTitle: String) -> String {
-        // Translators: Why a book's text can't be changed now: TextMouth is reading its page again or reloading it from the web. %@ is the book's title.
+        // Translators: Error: book text locked while rereading or reloading. %@: book title.
         InterfaceText.line("htmlReading.readingAgainRefusal", "TextMouth is reading “\(bookTitle)” again. Try again when that finishes.")
     }
 

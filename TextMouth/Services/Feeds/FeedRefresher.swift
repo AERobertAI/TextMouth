@@ -20,15 +20,15 @@ enum FeedRefreshError: Error, Equatable, Sendable {
         case .fetch(let error):
             return error.message(about: name)
         case .parse(.empty):
-            // Translators: Why a feed could not be refreshed or subscribed to: its document is empty. %@ is the feed's server, such as example.com.
+            // Translators: Feed refresh/subscribe error. %@: server host (example.com).
             return InterfaceText.line("feedRefreshError.message.parse.empty", "The feed at \(host) is empty.")
         case .parse(.tooLarge):
             return FeedFetchError.tooLarge(host: host).message(about: name)
         case .parse(.notAFeed):
-            // Translators: Why a feed could not be refreshed or subscribed to: its address holds something that is not a feed, such as a web page. %@ is the feed's title or server.
+            // Translators: Feed refresh/subscribe error (not a feed). %@: feed title or server.
             return InterfaceText.line("feedRefreshError.message.parse.address", "The address of \(name) doesn't hold a feed TextMouth can read.")
         case let .parse(.damaged(problem, line, _)):
-            // Translators: Why a feed could not be refreshed or subscribed to: its markup is damaged. The first %@ is the line number of the fault, an identifier written without digit grouping. The second is a short technical reason in English, from the parser, kept English as detail for a bug report.
+            // Translators: Feed parse error. First %@: line number, no digit grouping; second: English parser reason.
             return InterfaceText.line("feedRefreshError.message.parse.damaged", "The feed is damaged at line \(String(line)): \(problem).")
         }
     }
