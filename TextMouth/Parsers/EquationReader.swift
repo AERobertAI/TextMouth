@@ -94,7 +94,7 @@ final class EquationReader {
                 } else { stack[parent].parts.append(contentsOf: frame.parts) }
                 return nil
             }
-            if let part = frame.finish(office: office),
+            if let part = frame.finish(office: office, hasAlternative: !alternative.isEmpty),
                part.content.utf8.count <= Self.maximumBytes, part.reading.utf8.count <= Self.maximumText {
                 if let parent = stack.indices.last {
                     stack[parent].parts.append(part)
@@ -167,7 +167,7 @@ final class EquationReader {
 
         /// Map both vocabularies to the same constructors. The argument
         /// wrappers of OMML, including an empty degree, each give one row.
-        func finish(office: Bool) -> Equation? {
+        func finish(office: Bool, hasAlternative: Bool) -> Equation? {
             let word = text.whitespaceCollapsed
             switch name {
             case "mi", "mn", "mo", "ms": return .token(word, name == "ms" ? "mtext" : name)
@@ -216,13 +216,18 @@ final class EquationReader {
             case "mtr", "mlabeledtr": return .table("mtr", parts)
             case "eqArr": return .table("mtable", parts.map { .table("mtr", [.table("mtd", [$0])]) })
             case "m", "mtable": return .table("mtable", parts)
-            case "semantics": return parts.first
+            case "semantics", "maction": return parts.first
             case "oMath", "math", "r", "num", "den", "e", "sub", "sup", "lim", "deg", "func", "fName",
-                 "box", "borderBox", "mrow", "mstyle", "mpadded", "menclose":
-                if parts.isEmpty && !word.isEmpty { return .token(word, "mtext") }
-                return .row(parts)
-            default: return office ? .row(parts) : nil
+                 "box", "borderBox", "mrow", "mstyle", "mpadded", "menclose", "merror":
+                break
+            default:
+                // MathML Core treats an unknown group as a row. Prefer a
+                // supplied alternative to guessing what its notation means.
+                if office { return .row(parts) }
+                if hasAlternative { return nil }
             }
+            if parts.isEmpty && !word.isEmpty { return .token(word, "mtext") }
+            return .row(parts)
         }
     }
 }

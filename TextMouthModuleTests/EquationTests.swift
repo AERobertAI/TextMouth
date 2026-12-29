@@ -385,6 +385,23 @@ final class EquationTests: XCTestCase {
         }
     }
 
+    /// An unfamiliar grouping element must not silence the whole sentence.
+    /// Prefer the author's alternative, then keep the visible children
+    /// without copying the unknown element or a hidden annotation.
+    func testUnknownMathGroupKeepsItsWordsWhenThereIsNoAlternative() throws {
+        let group = "<extra><msup><mi>π</mi><mn>2</mn></msup><annotation>source</annotation></extra>"
+        let expression = try read(group)
+        XCTAssertEqual(expression.reading, "π²")
+        XCTAssertTrue(expression.mathML.contains("<msup>"))
+        XCTAssertFalse(expression.mathML.contains("extra"))
+        XCTAssertEqual(try read("<merror><mtext>Missing exponent</mtext></merror>").reading, "Missing exponent")
+        XCTAssertEqual(try read("<maction><mi>y</mi><mtext>tooltip</mtext></maction>").reading, "y")
+        let html = "<p>Try <math>\(group)</math> or <math alttext=\"the author's formula\">\(group)</math>.</p>"
+        let stored = try MarkdownDocParser.parseChapter(markdown: HTMLToMarkdownConverter.convert(html))
+        XCTAssertEqual(stored.text, "Try π² or the author's formula.")
+        XCTAssertEqual(try HTMLParser.parse(html: html).chapters.first?.text, stored.text)
+    }
+
     /// A malformed fraction is no excuse to say only its numerator. Never
     /// copy a link, script, annotation or a token's unescaped tags into HTML.
     func testAlternativeAndUntrustedXML() throws {
