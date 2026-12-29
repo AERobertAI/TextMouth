@@ -118,3 +118,5 @@ speechExport.mp3ChapterLimit
 speechExport.mp3ChaptersKept
 keptCopy.frees
 keptCopy.sound.isNeeded
+passwordProtectedDocument.error.newer
+passwordProtectedDocument.error.newerWithout

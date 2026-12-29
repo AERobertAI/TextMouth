@@ -99,9 +99,11 @@ package enum ExportDocumentWalker {
         // not inherit, so they are read here and handed on.
         let limits = MarkupGuard.limits
         let chapters = sections
+        let notes = MarkdownFootnotes.byChapter(sections)
         return try MarkupGuard.onLargeStack {
             try walk(
                 chapters,
+                notes: notes,
                 namingThem: hasChapters,
                 book: book,
                 options: options,
@@ -121,6 +123,7 @@ package enum ExportDocumentWalker {
     /// whole text.
     private static func walk(
         _ sections: [(title: String, content: String)],
+        notes: [Int: MarkdownFootnotes],
         namingThem: Bool,
         book: ExportBookDetails,
         options: ExportWalkOptions,
@@ -143,7 +146,8 @@ package enum ExportDocumentWalker {
                 ofSectionTitled: section.title,
                 number: namingThem ? index + 1 : nil,
                 chaptersAfter: sections.count - index - 1,
-                content: section.content
+                content: section.content,
+                prepared: notes[index]
             )
         }
 
@@ -348,6 +352,8 @@ private struct Walk {
     /// many the text has: what `pictures` finds a chapter's picture by.
     var chapter = 0
     var chapterCount = 1
+    /// Silent marks that a wrapped line looks past while this chapter is read.
+    var chapterNotes: MarkdownFootnotes?
     /// Whether what is being walked can hold a picture: a picture's own words
     /// can't.
     var canHoldPictures = true
@@ -394,7 +400,8 @@ private struct Walk {
         ofSectionTitled title: String,
         number: Int?,
         chaptersAfter: Int,
-        content: String
+        content: String,
+        prepared: MarkdownFootnotes?
     ) throws -> [ExportBlock] {
         // A text with no chapter markers is one chapter.
         chapter = (number ?? 1) - 1
@@ -405,7 +412,12 @@ private struct Walk {
         // leave moved: the ids of the places after it follow the ones kept.
         let (pagesBefore, targetsBefore) = (pageCount, targetCount)
         do {
-            walked = try MarkdownTree.read(content, within: limits) { document in
+            // Every writer can keep the note's words as a numbered item.
+            // The reader's empty links add neither a run nor a web address.
+            let notes = try prepared ?? MarkdownFootnotes(content, limits: limits)
+            chapterNotes = notes
+            defer { chapterNotes = nil }
+            walked = try MarkdownTree.read(notes.markdown, within: limits) { document in
                 try self.blocks(in: document, nesting: 0, listDepth: 0)
             }
         } catch let refusal as MarkupRefusal {
@@ -490,6 +502,7 @@ private struct Walk {
         var made: [ExportBlock] = []
         // The list made last, held back while the next may be a part of it.
         var last: ExportList?
+        var lastPart: Int?
         var time: Int?
         for child in container.children {
             // Only a standalone comment immediately before a paragraph
@@ -508,9 +521,10 @@ private struct Walk {
             guard !blocks.isEmpty else { continue }
             var list: ExportList?
             if blocks.count == 1, case .list(let only) = blocks[0] { list = only }
-            if let list, last?.join(list) == true { continue }
+            if let list, last?.join(list, lastPart: &lastPart) == true { continue }
             if let last { made.append(.list(last)) }
             last = list
+            lastPart = nil
             if list == nil { made += blocks }
         }
         return made + (last.map { [.list($0)] } ?? [])
@@ -552,7 +566,7 @@ private struct Walk {
             // list a start of at most nine digits (a longer number is no
             // list), and cmark never gives one below 0.
             let isOrdered = block.isOrderedList
-            let start = isOrdered ? max(block.listStart, 0) : 1
+            let start = isOrdered ? max(chapterNotes?.listStart(of: block) ?? block.listStart, 0) : 1
             return try listBlocks(of: block, isOrdered: isOrdered, start: start, nesting: nesting, listDepth: listDepth)
 
         case .blockQuote:
@@ -919,7 +933,7 @@ private struct Walk {
                 }
                 break // its alternative text, in the style it is in; never its source
             case .softBreak:
-                if child.isReadAsSpace { made.append(Self.styled(" ", like: style)) }
+                if child.isReadAsSpace(skipping: chapterNotes) { made.append(Self.styled(" ", like: style)) }
                 continue
             case .lineBreak:
                 made.append(Self.styled("\n", like: style))

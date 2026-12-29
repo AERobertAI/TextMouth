@@ -168,10 +168,13 @@ When the braille translation fails, the sentence is the translator's, as in "Cou
 <!-- id: what-converted-file-holds; keys: content.md, walk of content.md, converted text; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/TextExportFileWriter.swift -->
 
 ### Where the text comes from
-<!-- id: where-text-comes-from; keys: content.md, Edit Text, substitution rules, one base; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/TextExportFileWriter.swift -->
+<!-- id: where-text-comes-from; keys: content.md, Edit Text, substitution rules, one base, Markdown footnotes; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/TextExportFileWriter.swift, TextMouth/Parsers/MarkdownFootnotes.swift, TextMouthProductionTests/MarkdownFootnoteTests.swift -->
 
 The text is the book's content.md, the Markdown TextMouth reads, with any edits you made in Edit Text (see [Editing a book's text](editing-book-text.md)), before any substitution rules.
-Markdown stays the base: every format is written from it, and none is a copy of it.
+TextMouth writes each format from that text, including Markdown itself.
+In Markdown, HTML, EPUB and Word (.docx), a [Markdown footnote](reads-text-files.md#footnotes-in-markdown) becomes a numbered item where you wrote the note.
+The file has the note once, even if several marks led to it.
+The marks and their links are left out.
 
 ### A chapter nested too deeply
 <!-- id: export-nested-too-deeply; keys: nesting limit, Export as Written, Cancel Export, quotes, lists, emphasis, flatten, Edit Text; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/ExportDeepChapter.swift, TextMouth/Models/BookExportDeepChapterWording.swift, TextMouth/Models/BookExportWording+App.swift, TextMouth/Parsers/RawChapterLines.swift, TextMouth/Platform/macOS/Views/Export/ExportDeepChapterAlert.swift, TextMouth/Export/MarkdownNestingWording.swift -->

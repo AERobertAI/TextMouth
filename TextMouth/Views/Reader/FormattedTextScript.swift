@@ -268,9 +268,11 @@ enum FormattedTextScript {
     ///   Previous page or Next page in their place, was pressed, by a click
     ///   of any kind: the buttons are buttons, so VoiceOver's press, a
     ///   click, and a tap all press them.
-    /// - `link`: a link of a book's own document was pressed, with the
+    /// - `link`: a link was pressed, with the
     ///   link's number in `block`; the navigation it asks for follows, and
     ///   Go Back returns to that link.
+    /// - `note`: the preceding link is a generated Markdown footnote.
+    ///   Its number names a destination, even in another chapter.
     ///
     /// A right click (or Control-click) on a link shows no menu: the script
     /// cancels the link's `contextmenu`, so no menu offers to open or
@@ -1060,12 +1062,13 @@ enum FormattedTextScript {
         return node instanceof Element ? node.closest('a[href]') : null;
       }
 
-      // The words selected in the page, without the page labels and the
-      // buttons among them, TextMouth's or the publisher's. They stay out
+      // The words selected in the page, without page labels, buttons
+      // and the silent numbers of Markdown notes. They stay out
       // only while this runs: kept out of every selection by a style sheet,
       // they would be another page to VoiceOver and to Copy.
       function selectedWords() {
-        const marks = document.querySelectorAll('[role~="doc-pagebreak"],[*|type~="pagebreak"],button');
+        const marks = document.querySelectorAll('[role~="doc-pagebreak"],[*|type~="pagebreak"],button'
+          + (aligned ? '' : ',a[data-tm-note]'));
         // A publisher may already have set user-select, or have a rule
         // that depends on whether the element has a style attribute.
         const styles = Array.from(marks, (mark) => mark.getAttribute('style'));
@@ -1092,7 +1095,14 @@ enum FormattedTextScript {
       // so Go Back, or Cancel in a web link's question, can return to it.
       document.addEventListener('click', (event) => {
         const link = linkOf(event.target);
-        if (link) { post('link', allLinks().indexOf(link)); }
+        if (!link) { return; }
+        post('link', allLinks().indexOf(link));
+        // The generated page already knows where this numbered note is.
+        // The publisher's own page uses the usual book navigation instead.
+        if (!aligned && link.hasAttribute('data-tm-note')) {
+          event.preventDefault();
+          post('note', Number(link.getAttribute('data-tm-note')));
+        }
       }, true);
       // A link's own menu is never shown: pressing the link asks first.
       document.addEventListener('contextmenu', (event) => {

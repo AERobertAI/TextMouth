@@ -231,8 +231,8 @@ package struct MarkdownNode {
     /// a space: it is, but not where a wrapped line of Chinese or Japanese
     /// goes on (`lineTakesSpace(before:)`, B159). Every walk asks here, so the
     /// reading text, a heading's label, and an exported book agree.
-    package var isReadAsSpace: Bool {
-        lineText(.back).lineTakesSpace(before: lineText(.onward))
+    package func isReadAsSpace(skipping notes: MarkdownFootnotes?) -> Bool {
+        lineText(.back, skipping: notes).lineTakesSpace(before: lineText(.onward, skipping: notes))
     }
 
     /// The two ways along a line of text.
@@ -257,7 +257,7 @@ package struct MarkdownNode {
     /// does a `<br>`, whose words stand apart. No line is looked at but by
     /// the breaks at its two ends, so a text of any shape costs no more than
     /// its length.
-    private func lineText(_ direction: Direction) -> String {
+    private func lineText(_ direction: Direction, skipping notes: MarkdownFootnotes?) -> String {
         // The bytes of so many characters, and of one more that is cut.
         let length = WordScript.wrappedLineLength * 4 + 3
         var text = ""
@@ -270,6 +270,10 @@ package struct MarkdownNode {
                     ? String(decoding: bytes.suffix(length), as: UTF8.self) + text
                     : text + String(decoding: bytes.prefix(length), as: UTF8.self)
             case .inlineHTML where !node.literal.lowercased().hasPrefix("<br"):
+                break
+            case .link where notes?.note(at: node) != nil:
+                // A silent mark at either end of a line must not hide
+                // the words on which the space depends.
                 break
             default:
                 return text
