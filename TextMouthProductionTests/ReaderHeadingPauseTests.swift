@@ -61,6 +61,8 @@ final class ReaderHeadingPauseTests: XCTestCase {
         finish()
         let wait = try XCTUnwrap(reader.chapterStartAfterPause)
         finish()
+        // Neither a repeated finish nor a late tick may cross the mark.
+        reader.audioPlaybackService.onPositionUpdate?(10)
         XCTAssertTrue(wait === reader.chapterStartAfterPause)
         XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 0, offset: 98))
         XCTAssertTrue(reader.isPlaybackUnderWay)
@@ -73,6 +75,63 @@ final class ReaderHeadingPauseTests: XCTestCase {
         XCTAssertTrue(wait.isCancelled)
         XCTAssertTrue(reader.isCurrentlyPaused)
         XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 1, offset: 0))
+    }
+
+    /// Hold the next file as a package move does. This lets the tests see
+    /// the first request to start it without ever loading or playing audio.
+    private func audioCommand(
+        to expected: TextPlace, file: StaticString = #filePath, line: UInt = #line,
+        _ command: (ReaderViewModel) -> Void
+    ) throws {
+        let reader = try reader()
+        let updates = reader.libraryViewModel.bookUpdates
+        reader.chapterPauses = ChapterPauses(afterEachChapter: [6])
+        updates.packagesWillMove([reader.book.id])
+        defer {
+            reader.stop()
+            updates.packagesDidMove([reader.book.id])
+        }
+        reader.currentCharacterOffset = 98
+        reader.audioPlaybackService.onPlaybackFinished?()
+        let wait = try XCTUnwrap(reader.chapterStartAfterPause)
+        XCTAssertNil(reader.audioPausedForMove, file: file, line: line)
+        command(reader)
+        XCTAssertTrue(wait.isCancelled, file: file, line: line)
+        XCTAssertFalse(reader.isWaitingOutChapterPause, file: file, line: line)
+        XCTAssertNotNil(reader.audioPausedForMove, file: file, line: line)
+        XCTAssertEqual(reader.cursorPlace, expected, file: file, line: line)
+        XCTAssertNil(reader.audioPlaybackService.loadedURL, file: file, line: line)
+    }
+
+    /// Play alone ends the wait, even with a longer manifest pause.
+    func testPlayDuringAnAudioPause() throws {
+        try audioCommand(to: TextPlace(chapter: 1, offset: 0)) { $0.playOrResume() }
+    }
+
+    /// Pausing in the gap consumes it. The next Play starts immediately.
+    func testPauseThenPlayDuringAnAudioPause() throws {
+        try audioCommand(to: TextPlace(chapter: 1, offset: 0)) { reader in
+            reader.pause()
+            XCTAssertNil(reader.audioPausedForMove)
+            reader.playOrResume()
+        }
+    }
+
+    /// A skip counts from the position the listener can still inspect.
+    func testAudioSkipDuringThePause() throws {
+        try audioCommand(to: TextPlace(chapter: 0, offset: 88)) { $0.skipCharacters(count: -10) }
+    }
+
+    /// Next Heading hears the pending chapter, without skipping over it.
+    func testNextHeadingDuringAnAudioPause() throws {
+        try audioCommand(to: TextPlace(chapter: 1, offset: 0)) { $0.nextHeading() }
+    }
+
+    /// The current chapter remains available to restart.
+    func testRestartDuringAnAudioPause() throws {
+        try audioCommand(to: TextPlace(chapter: 0, offset: 0)) { reader in
+            reader.navigateTo(chapterIndex: reader.currentChapterIndex, characterOffset: 0)
+        }
     }
 
     /// An expiring minutes timer uses the same stop as a physical Pause.
@@ -176,6 +235,9 @@ final class ReaderHeadingPauseTests: XCTestCase {
     func testFollowingAndNowPlayingAcrossTheWait() throws {
         let reader = try waitingReader()
         let wait = try XCTUnwrap(reader.chapterStartAfterPause)
+        let resting = reader.cursorPlace
+        reader.speechService.onWordSpoken?(NSRange(location: 0, length: 7), "Opening")
+        XCTAssertEqual(reader.cursorPlace, resting)
         reader.refreshPlaybackUI()
         XCTAssertEqual(reader.displayChapterIndex, 0)
         XCTAssertEqual(reader.currentHeadingPosition.heading?.text, "Opening")

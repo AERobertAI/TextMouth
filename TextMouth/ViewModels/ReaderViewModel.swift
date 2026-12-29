@@ -1318,7 +1318,8 @@ final class ReaderViewModel: ObservableObject {
         speechService.localVoiceIDs = { [weak self] in self?.localVoiceIDs ?? [] }
         speechService.onLateVoice = { [weak self] in self?.prepareCurrentVoice() }
         speechService.onWordSpoken = { [weak self] range, _ in
-            guard let self = self else { return }
+            // A trailing word report must not move the cursor during a listener's pause.
+            guard let self, self.headingAfterPause == nil else { return }
             if self.isAudioBook {
                 self.followNarrationWord(at: range.location)
                 return
@@ -1326,7 +1327,7 @@ final class ReaderViewModel: ObservableObject {
             // Map from modified-text (speech service) offset back to original-text offset
             // using the full composed offset map that tracks all transformation stages
             // (filtering, punctuation pauses, substitutions).
-            let offset = range.location + (self.utteranceRange?.lowerBound ?? 0)
+            let offset = range.location.clampedPlus(self.utteranceRange?.lowerBound ?? 0)
             self.currentCharacterOffset = self.currentOffsetMap?.toOriginal(offset) ?? offset
         }
 

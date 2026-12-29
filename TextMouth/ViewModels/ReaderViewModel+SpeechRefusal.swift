@@ -106,7 +106,7 @@ extension ReaderViewModel {
             chapterCount: content.chapters.count,
             chapterTitle: chapter.title,
             chapterText: chapter.text,
-            toChapterOffset: { map?.toOriginal(base + $0) ?? base + $0 },
+            toChapterOffset: { map?.toOriginal(base.clampedPlus($0)) ?? base.clampedPlus($0) },
             refusal: refusal,
             systemVersion: ProcessInfo.processInfo.operatingSystemVersionString,
             build: .current,

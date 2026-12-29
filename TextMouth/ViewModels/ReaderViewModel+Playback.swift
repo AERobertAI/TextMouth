@@ -2467,7 +2467,7 @@ extension ReaderViewModel {
         audioPlaybackService.onPositionUpdate = { [weak self] time in
             // AVPlayer time observer fires on main queue (setupTimeObserver uses queue: .main),
             // so this is already on the main thread
-            guard let self = self, self.usesAudioPlayer else { return }
+            guard let self, self.usesAudioPlayer, self.headingAfterPause == nil else { return }
 
             // Convert AVPlayer time → (chapterIndex, chapter-relative
             // offset) according to this book's layout. Without this
@@ -4084,10 +4084,8 @@ extension ReaderViewModel {
     /// the system's media commands took the book for one not playing
     /// (REV13).
     ///
-    /// So is an audiobook waiting out the pause between two chapters
-    /// (`isWaitingOutChapterPause`): it still plays, silent for a moment, so
-    /// Play leaves it as it is, Play/Pause pauses it, and the system's media
-    /// commands see a book playing.
+    /// A book waiting for a heading is still playing. A toggle pauses it.
+    /// Play ends a listener's pause and leaves a manifest-only one alone.
     ///
     /// So is one that waits for its audio to be converted
     /// (`isWaitingForConversion`, FU81), so whatever pauses a book that plays
