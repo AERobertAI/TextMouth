@@ -4,7 +4,7 @@ import Foundation
 /// sections are made of. A DAISY book's synchronization files list one per
 /// phrase; the DAISY converter joins the phrases that follow one another in
 /// a file, so a clip is usually all that a section plays of that file.
-package struct AudioClip: Codable, Hashable, Sendable {
+package struct AudioClip: Hashable, Sendable {
     /// The audio file's path, relative to the book's audio folder.
     package var file: String
     /// Where the clip starts in its file, in seconds.
@@ -208,6 +208,43 @@ package struct AudioSectionHeading: Hashable, Sendable {
 
 // MARK: - Coding
 
+extension AudioClip: Codable {
+    /// The keys of a clip in manifest.json.
+    private enum CodingKeys: String, CodingKey {
+        case file, startTime, endTime, empty
+    }
+
+    /// The times as manifest.json holds them. A cut clip has its place under
+    /// `empty`. Versions before 0.6.20 don't know that key: they refuse a
+    /// book with a clip that ends where it starts, and play the whole file
+    /// from zero to zero. So its times are the millisecond before the cut.
+    package var stored: (startTime: Double, endTime: Double, empty: Double?) {
+        guard empty == true else { return (startTime, endTime, nil) }
+        let start = max(0, startTime - 0.001)
+        return (start, start + 0.001, startTime)
+    }
+
+    /// Read a clip. Anything but a number under `empty` counts as absent.
+    package init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        file = try container.decode(String.self, forKey: .file)
+        startTime = try container.decode(Double.self, forKey: .startTime)
+        endTime = try container.decode(Double.self, forKey: .endTime)
+        if let join = try? container.decodeIfPresent(Double.self, forKey: .empty) {
+            (startTime, endTime, empty) = (join, join, true)
+        }
+    }
+
+    /// Write a clip that plays exactly as every version has.
+    package func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(file, forKey: .file)
+        try container.encode(stored.startTime, forKey: .startTime)
+        try container.encode(stored.endTime, forKey: .endTime)
+        try container.encodeIfPresent(stored.empty, forKey: .empty)
+    }
+}
+
 extension AudioSegment: Codable {
     /// The keys of a section in manifest.json.
     private enum CodingKeys: String, CodingKey {
@@ -257,8 +294,8 @@ extension AudioSegment: Codable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(title, forKey: .title)
         try container.encode(file, forKey: .file)
-        try container.encode(startTime, forKey: .startTime)
-        try container.encode(endTime, forKey: .endTime)
+        try container.encode(clips[0].stored.startTime, forKey: .startTime)
+        try container.encode(clips[0].stored.endTime, forKey: .endTime)
         if clips.count > 1 || clips.first?.empty == true {
             try container.encode(clips, forKey: .clips)
         }

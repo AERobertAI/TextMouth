@@ -231,6 +231,35 @@ final class AudioEditTimelineTests: XCTestCase {
         XCTAssertEqual(timeline.sectionClock, clock)
     }
 
+    /// A device with 0.6.19 gets the edited book by sync. That version
+    /// refuses a clip that ends where it starts, and plays a whole file for
+    /// one from zero to zero. It finds a millisecond of sound instead.
+    func testAnEmptiedSectionIsAMillisecondToAnEarlierVersion() throws {
+        /// What every version reads of a section and of a clip.
+        struct Earlier: Decodable {
+            let file: String
+            let startTime, endTime: Double
+            let clips: [Earlier]?
+        }
+        let playing = AudioClip(file: "a.wav", startTime: 2, endTime: 0)
+        for join in [0, 0.0004, 1.2345678901234567, 9] {
+            let cut = AudioClip(file: "a.wav", startTime: join, endTime: join, empty: true)
+            var section = try XCTUnwrap(AudioSegment(title: "Stop", clips: [cut, playing], nameClip: cut))
+            section.pages = [.init(label: "7", clipIndex: 0, startTime: join)]
+            let bytes = try JSONEncoder().encode(section)
+            XCTAssertEqual(try JSONDecoder().decode(AudioSegment.self, from: bytes), section)
+            let earlier = try JSONDecoder().decode(Earlier.self, from: bytes)
+            for clip in [earlier] + (earlier.clips ?? []).prefix(1) {
+                XCTAssertEqual(clip.endTime - clip.startTime, 0.001, accuracy: 1e-9)
+                XCTAssertEqual(clip.startTime, max(0, join - 0.001))
+            }
+            XCTAssertEqual(earlier.clips?.last?.endTime, 0)
+        }
+        // A manifest of another program can use the word as it likes.
+        let other = Data(#"{"file":"a.wav","startTime":1,"endTime":2,"empty":true}"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode(AudioClip.self, from: other), AudioClip(file: "a.wav", startTime: 1, endTime: 2))
+    }
+
     // MARK: - Stretches of Sound
 
     /// A later sync has only the saved route and the listener's old

@@ -17,7 +17,7 @@ It is written so you can also hand it to an assistant, with your list of file na
 
 - **From version 0.6.20**, you can [edit the audio](editing-audio.md#tracks-and-the-manifest) of a book of sections on Mac and iPhone.
   Use this version or later on each device that reads an edited book.
-  When a cut leaves an empty clip at the start of a file, an earlier version can play the whole file there.
+  An earlier version plays the edited book too, but a place you left there before the edit can be off by the length of the cut.
 - **Version 0.6.15** added spreadsheets as track lists.
 - **Version 0.6.14** added series, series number and narrator.
 - **From version 0.2.0 to 0.6.13:** also without the keys series, seriesNumber, and narrator.
@@ -139,8 +139,9 @@ These still work, though tracks does their work in one place and can't be used w
 - TextMouth writes `segments` when it converts a DAISY audiobook.
   Each section plays one or more clips, which can come from different files.
   [Edit Audio…](editing-audio.md#tracks-and-the-manifest) changes their times when you save.
-  A clip with `endTime` zero plays to the end of its file unless the editor has marked it `empty`.
-  A clip marked `empty` has equal start and end times and plays nothing.
+  A clip with `endTime` zero plays to the end of its file.
+  When you cut all of a clip, `empty` holds the second where it was, and the clip plays nothing.
+  Its start and end then name the millisecond before the cut, which is all that versions before 0.6.20 play of it.
   It keeps its place in `clips` so that pages and passages still name the right clip.
   Leave the timing of those clips to TextMouth.
   A section's `level` (2 to 6, left out at 1) is its heading's level.

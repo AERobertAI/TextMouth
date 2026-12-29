@@ -133,11 +133,11 @@ struct AudioSectionEdit {
     /// empty clip also needs an explicit clip list for the empty flag.
     static func write(_ sections: [AudioSegment], at location: AudioManifestLocation) throws {
         typealias Object = [String: Any]
-        /// Replace an individual clip's two boundaries and empty flag.
+        /// Replace an individual clip's two boundaries and empty mark.
         func timing(_ clip: AudioClip, in object: inout Object) {
-            object["startTime"] = clip.startTime
-            object["endTime"] = clip.endTime
-            object["empty"] = clip.empty
+            object["startTime"] = clip.stored.startTime
+            object["endTime"] = clip.stored.endTime
+            object["empty"] = clip.stored.empty
         }
         /// Keep a heading's name and other metadata while moving its speech.
         func name(_ clip: AudioClip?, in object: inout Object) {
@@ -150,8 +150,8 @@ struct AudioSectionEdit {
             for (i, section) in sections.enumerated() {
                 guard let first = section.clips.first else { return }
                 raw[i]["file"] = first.file
-                raw[i]["startTime"] = first.startTime
-                raw[i]["endTime"] = first.endTime
+                raw[i]["startTime"] = first.stored.startTime
+                raw[i]["endTime"] = first.stored.endTime
                 if var clips = raw[i]["clips"] as? [Object], clips.count == section.clips.count {
                     for j in clips.indices { timing(section.clips[j], in: &clips[j]) }
                     raw[i]["clips"] = clips

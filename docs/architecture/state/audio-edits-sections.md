@@ -18,7 +18,7 @@ Words and bookmarks follow the sample, so a paste at the start of a word moves t
 The same file can play several times, or overlap itself, with one clock for all its uses.
 
 `AudioSectionEdit` keeps each emptied clip's number for printed pages and unrecorded passages.
-The `empty` flag distinguishes a join at zero from a clip open to the end of the file.
+`empty` holds the join in manifest.json, beside a millisecond of sound for versions that don't know it.
 The reader omits empty clips from the playable chain.
 Playback, heading commands and the sleep timer pass over a silent section unless the voice has a turn there.
 

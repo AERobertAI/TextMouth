@@ -271,7 +271,6 @@ Use one silence removal per edit.
 The editor refuses a reversal, a change of speed, or a filter that needs ffmpeg.
 
 A track saved under a new name, as an Ogg track saved as .m4a, is renamed in the manifest too, so it keeps its place, title, and group.
-Before you sync a book with a cut section, use [version 0.6.20 or later](audiobook-manifest.md#what-works-in-which-version) on each device.
 
 ## On the iPhone
 <!-- id: audio-editor-iphone; keys: iPhone audio editor, Edit Audio, Position, Step, VoiceOver rotors, magic tap, FR53; src: TextMouth/Phone/PhoneAudioEditor.swift, TextMouth/Phone/PhoneAudioEditorHub.swift, TextMouth/Platform/iOS/Views/AudioEditor/PhoneAudioEditorView.swift, TextMouth/Platform/iOS/Views/AudioEditor/AudioEditorLauncher+iOS.swift -->
