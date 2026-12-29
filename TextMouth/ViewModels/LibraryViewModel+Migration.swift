@@ -1468,6 +1468,10 @@ extension LibraryViewModel {
         // The copy kept of text the re-read for pages replaces, when it does.
         var replacedTextCopy: URL?
         if !force {
+            // Leave a book open in Edit Text to its session (FR05): an
+            // automatic upgrade would overwrite content.md behind the editor
+            // without moving places (`keptPlaceSnapshot` skips active edits).
+            guard !BookTextEditSessions.shared.isEditing(book.id) else { return .summaryOnly(nil) }
             if let saved = try BookContentAnalysisService.recoveredTextCache(
                 for: book,
                 hasher: access.hasher,

@@ -68,8 +68,15 @@ package struct Equation: Equatable, Sendable {
     var isBlank: Bool { reading.allSatisfy(\.isWhitespace) }
 
     /// The root of the equation, including the fallback for a text reader.
-    package var mathML: String {
-        "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" alttext=\"\(XMLEscaping.attribute(reading))\">\(content)</math>"
+    package var mathML: String { markup(direction: "") }
+
+    /// The same for a page. Every equation runs from left to right by itself.
+    /// Saying so keeps its letters out of `dir="auto"`: an Arabic paragraph
+    /// that begins with an equation would else take its direction from them.
+    package var displayMathML: String { markup(direction: " dir=\"ltr\"") } // l10n: no (markup)
+
+    private func markup(direction: String) -> String {
+        "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"\(direction) alttext=\"\(XMLEscaping.attribute(reading))\">\(content)</math>"
     }
 
     /// The comment follows its words, so it cannot start an HTML block.
@@ -580,20 +587,27 @@ extension Equation {
             return checked > start
         }
 
-        /// An indented example can start after a blank line. Allow for
-        /// the list item's own indentation before counting four spaces.
+        /// An indented example can start after a blank line. Allow for a list
+        /// item's or footnote's own indentation before counting four spaces.
         mutating func endOfBlock() -> Int? {
             let indent = bytes[checked...].prefix(while: Ascii.isSpaceOrTab)
             let first = indent.endIndex
-            let columns = indent.contains(9) ? max(4, indent.count) : indent.count
+            var columns = 0
+            for byte in indent { columns += byte == 9 ? 4 - columns % 4 : 1 }
             if afterBreak, columns >= continuation + 4 {
                 return PictureMarkdown.endOfLine(from: checked, in: code)
             }
+            let wasAfterBreak = afterBreak
             afterBreak = first == bytes.count || bytes[first] == cr || bytes[first] == lf
             guard !afterBreak, columns < 4 else { return nil }
             if let width = MarkdownNesting.markerWidth(in: bytes, at: first) {
                 continuation = columns + width + 1
-            } else if columns < continuation { continuation = 0 }
+            } else if let (_, end) = MarkdownFootnotes.label(in: bytes, at: first),
+                      end < bytes.count, bytes[end] == UInt8(ascii: ":") {
+                continuation = 4
+            } else if wasAfterBreak ? columns < continuation : columns == 0 {
+                continuation = 0
+            }
             guard bytes[first] == Ascii.backtick || bytes[first] == UInt8(ascii: "~") else { return nil }
             // Two runs of three backticks on one line can enclose inline code.
             let line = code[first..<PictureMarkdown.endOfLine(from: first, in: code)]

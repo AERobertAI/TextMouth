@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 import TextMouthParsers
 
 // MARK: - A Book's Language and Direction
@@ -54,7 +55,7 @@ package enum ExportTextDirection {
     /// to left: how a paragraph in no known language takes its direction, as
     /// HTML's `dir="auto"` does.
     package static func opensFromTheRight(_ text: String) -> Bool {
-        text.unicodeScalars.first(where: \.properties.isAlphabetic)?.isWrittenFromTheRight ?? false
+        firstLetter(of: text)?.isWrittenFromTheRight ?? false
     }
 
     /// Whether a chapter in `language` (nil when the book names none) is
@@ -64,6 +65,18 @@ package enum ExportTextDirection {
     /// chapter rather than shifting with a moving window or interface language.
     package static func isRightToLeft(language: String?, chapterText: String) -> Bool {
         language.map(isRightToLeft(language:)) ?? opensFromTheRight(chapterText)
+    }
+
+    /// Whether `document` is written from right to left: by its language when
+    /// the book names one, else by its first letter, as Formatted Text decides
+    /// for a chapter.
+    package static func isRightToLeft(_ document: ExportDocument) -> Bool {
+        if let language = document.book.knownLanguage { return isRightToLeft(language: language) }
+        return document.blocks.firstResult { firstLetter(of: $0.plainText) }?.isWrittenFromTheRight ?? false
+    }
+
+    private static func firstLetter(of text: String) -> Unicode.Scalar? {
+        text.unicodeScalars.first(where: \.properties.isAlphabetic)
     }
 
     /// The stretches of a paragraph's text that are set from right to left

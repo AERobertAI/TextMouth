@@ -543,7 +543,7 @@ enum FormattedMarkdownWriter {
             if let equation {
                 let start = end - equation.reading.utf16.count
                 if start >= cursor, frame.units[frame.local(start..<end)].elementsEqual(equation.reading.utf16) {
-                    html += frame.escaped(cursor..<start) + equation.mathML
+                    html += frame.escaped(cursor..<start) + equation.displayMathML
                     cursor = end
                     return
                 }
