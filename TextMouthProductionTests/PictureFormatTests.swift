@@ -769,6 +769,34 @@ final class PictureFormatTests: XCTestCase {
         XCTAssertEqual(library.bookByID(book.id)?.editedText, book.editedText)
     }
 
+    /// A reader can save through a symbolic link. A caption must not
+    /// detach that link, even when it points at the expected bytes.
+    @MainActor
+    func testPictureRewriteKeepsTheEditorsLink() async throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let folder = try makeSandboxDirectory("Linked text")
+        let file = folder.appendingPathComponent("Test.html")
+        try Data("<p>Original</p>".utf8).write(to: file)
+        var book = try makePictureBook(holding: file, format: .html, suffix: "html")
+        let saved = try setEdit("A draft. ![](<plan.png>)\n", of: &book)
+        let digest = try XCTUnwrap(saved.digest)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let target = folder.appendingPathComponent("My draft.md")
+        try FileManager.default.moveItem(at: cache, to: target)
+        try FileManager.default.createSymbolicLink(at: cache, withDestinationURL: target)
+        let description = PictureFixtures.machine("ab", "A crossing.")
+        try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: [description]), into: book.tmbDirectory)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let result = await rewriteEdit(in: library, book: book, digest: digest, picture: description.digest)
+        XCTAssertFalse(result)
+        XCTAssertEqual(EditedTextTravel.read(in: book.tmbDirectory), saved)
+        let later = Data("New words.".utf8)
+        try SavedFile.write(later, to: target)
+        XCTAssertEqual(try Data(contentsOf: cache), later)
+    }
+
     /// A failed record write or a listener saving newer words must leave
     /// the user's text, its sync copy, their place and their bookmark intact.
     @MainActor

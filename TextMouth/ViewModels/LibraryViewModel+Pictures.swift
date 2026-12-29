@@ -345,6 +345,9 @@ extension LibraryViewModel {
             if mayRefresh, access.isGone(cache) {
                 return pages != nil || edit != nil ? .failed(PictureWording.tryAgain) : .refresh
             }
+            // Never read pictures through an editor's link and later
+            // replace the link itself with a detached copy.
+            guard PackageFileBeforeInstall.regularFileStamp(cache) != nil else { return .failed(PictureWording.tryAgain) }
             var markdown = try access.read(cache) {
                 let bytes = try DocumentByteLimit.contents(of: cache)
                 guard let text = ContentMarkdown.exactText(of: bytes) else { throw CocoaError(.fileReadInapplicableStringEncoding) }

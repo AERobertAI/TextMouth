@@ -199,6 +199,16 @@ enum MarkdownCacheService {
             }
         }
 
+        /// Even a save during the exchange wins. This checks the file
+        /// actually displaced against the bytes the journal kept, and
+        /// returns the staged file's own stamp for the index and rollback.
+        fileprivate func installPictureText(_ bytes: Data, of book: Book) throws -> FileStamp {
+            guard leavesEditedText, let text = previous?.text, text.isKept,
+                  let stamp = try TranscriptStore.installText(bytes, replacing: text.keptFile, for: book, at: text.url)
+            else { throw EditedTextKept(bookTitle: book.title) }
+            return stamp
+        }
+
         /// Our text is `book`'s now. The sync drop waits until the record is durable.
         fileprivate func didWrite(_ stamp: FileStamp?, of book: Book, dropsEdit: Bool) {
             written = (stamp, dropsEdit ? EditedTextTravel.time(in: book.tmbDirectory) : nil)
@@ -608,6 +618,7 @@ enum MarkdownCacheService {
         // be moved to the new one; a failed write leaves no copy behind.
         let snapshot = keptPlaceSnapshot(of: book, replacing: cachePath, with: bytes, verifiedText: followsSwitch)
         var movedPlaces: MovedPlaces?
+        let written: FileStamp?
         do {
             if let batch, followsSwitch {
                 // Include the cell map in the same move as the words.
@@ -616,7 +627,13 @@ enum MarkdownCacheService {
                 movedPlaces = try batch.movePlaces(of: book, from: snapshot, to: next, writing: bytes)
             }
             try batch?.checkForLateSave(of: book)
-            try SavedFile.write(bytes, to: cachePath)
+            if source.isAddingPictures {
+                guard let batch else { throw RereadJournal.NotBegun() }
+                written = try batch.installPictureText(bytes, of: book)
+            } else {
+                try SavedFile.write(bytes, to: cachePath)
+                written = FileStamp(of: cachePath)
+            }
         } catch {
             snapshot?.discard()
             throw error
@@ -626,14 +643,14 @@ enum MarkdownCacheService {
         // open, which would find it no longer matches (PERF22).
         ReadingTextCache.shared.remove(bookID: book.id)
         var index = parsed.contentIndex
-        index.textCacheFingerprint = fingerprint(source: sourceFingerprint, digest: digest, at: cachePath)
+        index.textCacheFingerprint = fingerprint(source: sourceFingerprint, digest: digest, stamp: written)
         // The user's next save is checked against the text just written, from now on: a check
         // made before a batch saves its record would take that text for an edit.
         edits.textRebuilt(book, writing: bytes, fingerprint: index.textCacheFingerprint)
         // An edit that travels is dropped on the listener's other devices too (FU26),
         // but never for a text that was not written or may yet be undone.
         if let batch {
-            batch.didWrite(index.textCacheFingerprint?.cache.stamp ?? FileStamp(of: cachePath), of: book, dropsEdit: dropsEdit)
+            batch.didWrite(written ?? FileStamp(of: cachePath), of: book, dropsEdit: dropsEdit)
         } else if dropsEdit {
             EditedTextTravel.noteDropped(in: book.tmbDirectory)
         }
@@ -1061,13 +1078,13 @@ enum MarkdownCacheService {
         throw PagesNotReadAgain(report: report)
     }
 
-    /// The fingerprint of a cache just written with `digest` at `cacheURL` from
+    /// The fingerprint of a cache just written with `digest` and `stamp` from
     /// a source fingerprinted as `source` before extraction read it. Nil
     /// when either file could not be fingerprinted (the source could not be
     /// read twice, say), so the cache counts as one written before
     /// fingerprints and the next verified load fingerprints it.
-    private static func fingerprint(source: FileFingerprint?, digest: String, at cacheURL: URL) -> TextCacheFingerprint? {
-        guard let source, let stamp = FileStamp(of: cacheURL) else { return nil }
+    private static func fingerprint(source: FileFingerprint?, digest: String, stamp: FileStamp?) -> TextCacheFingerprint? {
+        guard let source, let stamp else { return nil }
         return TextCacheFingerprint(
             source: source,
             cache: FileFingerprint(stamp: stamp, digest: digest)
