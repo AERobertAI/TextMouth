@@ -169,15 +169,29 @@ enum BookProtection {
 
             // Do not allow a pending record save between the final check
             // and the exchange. Never fall back to two renames.
-            try PasswordChangeJournal.begin(from: book, to: next, staging: stage)
+            guard let prepared = FileIdentity(itemAt: folder) else { throw ProtectionRemoval.Failure.couldNotWrite }
+            let change = try PasswordChangeJournal.begin(from: book, to: next, staging: stage, contents: before)
             var replaced = false
+            var pending = false
             LibraryPersistenceService.betweenWrites {
                 guard (try? checkedPackage(of: book)) == package,
-                      (try? SealedBook.inventory(in: package)) == before else { return }
-                replaced = swap(folder, package) == nil
+                      (try? SealedBook.inventory(in: package)) == before,
+                      swap(folder, package) == nil else { return }
+                // Another writer can finish even inside the swap. Only
+                // discard what we actually sealed or restored. Keep both
+                // sides for recovery if the disk refuses the return swap.
+                guard (try? SealedBook.inventory(in: folder)) == before,
+                      change.confirm(book.id) else {
+                    if FileIdentity(itemAt: package) != prepared || SavedFile.swapItems(folder, package) != nil {
+                        pending = true
+                        stage.leaveForRecovery()
+                    }
+                    return
+                }
+                replaced = true
             }
             guard replaced else {
-                PasswordChangeJournal.finish(book.id)
+                if !pending { PasswordChangeJournal.finish(book.id) }
                 throw ProtectionRemoval.Failure.couldNotWrite
             }
             ProtectionDetector.forget(book.bookFileURL)
@@ -274,6 +288,9 @@ struct PasswordChangeJournal: Codable {
     private let previous: String
     private let replacement: String
     private let stage: String
+    /// Present only until we have checked the displaced package. No
+    /// names, text or individual file checksums go into this journal.
+    private var displaced: String?
 
     /// Each operation belongs to one book, identified by its file name.
     private static var folder: URL {
@@ -281,12 +298,44 @@ struct PasswordChangeJournal: Codable {
     }
 
     /// Make the record durable before exchanging the packages.
-    static func begin(from book: Book, to next: Book, staging: ImportStaging) throws {
-        let record = Self(previous: book.md5Hash, replacement: next.md5Hash, stage: staging.name)
-        let url = folder.appendingPathComponent(book.id.uuidString)
+    static func begin(
+        from book: Book, to next: Book, staging: ImportStaging, contents: [SealedBook.Entry]
+    ) throws -> Self {
+        let record = Self(previous: book.md5Hash, replacement: next.md5Hash, stage: staging.name,
+                          displaced: try digest(contents))
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try SavedFile.write(JSONEncoder().encode(record), to: url)
+        try record.save(book.id)
+        return record
+    }
+
+    /// Hash the sorted inventory identically across a restart.
+    private static func digest(_ entries: [SealedBook.Entry]) throws -> String {
+        SHA256.hash(data: try StoredJSON.encoder(.sortedKeys).encode(entries)).lowercaseHex
+    }
+
+    /// A stop halfway through deleting the verified old package must
+    /// never make recovery interpret a partial deletion as a new edit.
+    func confirm(_ id: UUID) -> Bool {
+        var checked = self
+        checked.displaced = nil
+        return (try? checked.save(id)) != nil
+    }
+
+    /// Flush each transition before the next change to either folder.
+    private func save(_ id: UUID) throws {
+        let url = Self.folder.appendingPathComponent(id.uuidString)
+        try SavedFile.write(JSONEncoder().encode(self), to: url)
         try SavedFile.flushToDisk(url)
+    }
+
+    /// The ordinary import sweep must leave unresolved exchanges alone,
+    /// including when the package was unavailable during startup.
+    static func awaitsCheck(_ stage: String) -> Bool {
+        guard let ids = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return false }
+        return ids.contains { name in
+            guard let id = UUID(uuidString: name), let change = read(id) else { return false }
+            return change.stage == stage && change.displaced != nil
+        }
     }
 
     /// Forget the operation only when both sides agree, or it never began.
@@ -326,6 +375,27 @@ struct PasswordChangeJournal: Codable {
                       [change.previous, change.replacement].contains(info.metadata.md5Hash) else { continue }
                 let source = package.appendingPathComponent(info.metadata.originalFileName)
                 guard (try? BookProtection.fingerprint(of: source)) == info.metadata.md5Hash else { continue }
+                let stage = package.deletingLastPathComponent().appendingPathComponent(change.stage)
+                let staged = ImportStaging.isStagedPackageName(change.stage) && !change.stage.contains("/")
+                    && ImportStaging.directory(ofStagedPackage: change.stage) == nil
+                    && (try? stage.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false
+                if let expected = change.displaced, info.metadata.md5Hash == change.replacement {
+                    // A stop immediately after exchange can precede the
+                    // final check. Put back an original with a late save.
+                    guard staged, let found = try? digest(SealedBook.inventory(in: stage)) else { continue }
+                    if found != expected {
+                        guard book.md5Hash == change.previous,
+                              let prior = try? StoredBookRecord.read(from: stage).info.metadata,
+                              prior.bookID == id, prior.md5Hash == change.previous,
+                              SavedFile.swapItems(stage, package) == nil else { continue }
+                        ProtectionDetector.forget(source)
+                        ProtectionDetector.forget(book.bookFileURL)
+                        finish(id)
+                        ImportStaging.removeStagedPackage(at: stage)
+                        continue
+                    }
+                    guard change.confirm(id) else { continue }
+                }
                 if info.metadata.md5Hash == change.replacement, book.md5Hash != change.replacement {
                     library.books[row] = Book(record: info, filePath: source.path, folderPath: book.folderPath,
                                               tmbDirectoryName: book.tmbDirectoryName)
@@ -334,11 +404,7 @@ struct PasswordChangeJournal: Codable {
                     finish(id)
                 } else { continue }
                 // A stop can leave the other half under its staging name.
-                let stage = package.deletingLastPathComponent().appendingPathComponent(change.stage)
-                if ImportStaging.isStagedPackageName(change.stage), !change.stage.contains("/"),
-                   ImportStaging.directory(ofStagedPackage: change.stage) == nil,
-                   (try? stage.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
-                   (try? StoredBookRecord.read(from: stage).info.metadata.bookID) == id {
+                if staged, (try? StoredBookRecord.read(from: stage).info.metadata.bookID) == id {
                     ImportStaging.removeStagedPackage(at: stage)
                 }
             }

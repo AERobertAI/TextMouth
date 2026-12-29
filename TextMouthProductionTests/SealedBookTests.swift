@@ -617,6 +617,60 @@ final class SealedBookTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: restored.bookFileURL), words)
     }
 
+    /// An editor or file provider can save even after the final inventory.
+    /// Refuse the exchange instead of discarding its just-written file.
+    func testASaveAtTheExchangeSurvivesEveryPasswordOperation() throws {
+        let plain = try makeBook()
+        let note = plain.tmbDirectory.appendingPathComponent("note from another window")
+        let arriving = Data("Keep the two longer screws.".utf8)
+        // The write is made on the old side immediately before the swap.
+        func lateSave(_ stage: URL, _ package: URL) -> Int32? {
+            do { try SavedFile.write(arriving, to: note) } catch { return EIO }
+            return SavedFile.swapItems(stage, package)
+        }
+        XCTAssertThrowsError(try BookProtection.apply(.protect(password), to: plain, swap: lateSave))
+        XCTAssertEqual(try Data(contentsOf: note), arriving)
+        XCTAssertEqual(try Data(contentsOf: plain.bookFileURL), words)
+        let wrapped = try BookProtection.apply(.protect(password), to: plain)
+        let held = try XCTUnwrap(wrapped.file)
+        for edit in [BookProtection.Edit.change(held, Secret("box 38")), .remove(held)] {
+            XCTAssertThrowsError(try BookProtection.apply(edit, to: wrapped.book, swap: lateSave))
+            XCTAssertEqual(try Data(contentsOf: note), arriving)
+            XCTAssertNoThrow(try held.read(wrapped.book.bookFileURL))
+            try FileManager.default.removeItem(at: note)
+        }
+    }
+
+    /// Recreate the two folders immediately after the swap, before the
+    /// process could check an edit that landed at that very moment.
+    func testRecoveryChecksTheDisplacedBookBeforeCleaningItsStage() throws {
+        let book = try makeBook()
+        let package = book.tmbDirectory
+        let before = try SealedBook.inventory(in: package)
+        let old = try ImportStaging.forProtection(of: package, reading: false)
+        let folder = old.directory
+        defer {
+            old.discard()
+            ImportStaging.removeStagedPackage(at: folder)
+        }
+        for file in try FileManager.default.contentsOfDirectory(at: package, includingPropertiesForKeys: nil) {
+            try FileManager.default.copyItem(at: file, to: folder.appendingPathComponent(file.lastPathComponent))
+        }
+        let replacement = try BookProtection.apply(.protect(password), to: book)
+        let late = Data("Added as protection began.".utf8)
+        try SavedFile.write(late, to: folder.appendingPathComponent("paper slip"))
+        _ = try PasswordChangeJournal.begin(from: book, to: replacement.book, staging: old, contents: before)
+        old.leaveForRecovery()
+        XCTAssertTrue(PasswordChangeJournal.awaitsCheck(old.name))
+        var library = Library(books: [book])
+        PasswordChangeJournal.recover(in: &library)
+        XCTAssertEqual(library.books.first?.md5Hash, book.md5Hash)
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), words)
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent("paper slip")), late)
+        XCTAssertFalse(PasswordChangeJournal.awaitsCheck(old.name))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+    }
+
     /// Failure at the exchange leaves a usable package either way.
     func testFailedExchangeNeverRemovesTheCurrentBook() throws {
         let book = try makeBook()

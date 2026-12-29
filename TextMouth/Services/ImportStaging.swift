@@ -183,6 +183,13 @@ final class ImportStaging {
         Self.inUse.remove(name)
     }
 
+    /// A failed return swap can leave the only copy of a late save
+    /// here. The password journal takes over the stage and its cleanup.
+    func leaveForRecovery() {
+        isPublished = true
+        Self.inUse.remove(name)
+    }
+
     // MARK: - Abandoned Packages
 
     /// Whether `name` is one an import gives its staged package:
@@ -209,7 +216,8 @@ final class ImportStaging {
             let leftover = folder.appendingPathComponent(name, isDirectory: true)
             let values = try? leftover.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
             guard values?.isDirectory == true, values?.isSymbolicLink != true,
-                  ImportScratchSpace.isAbandoned(leftover, now: now) else { continue }
+                  ImportScratchSpace.isAbandoned(leftover, now: now),
+                  !PasswordChangeJournal.awaitsCheck(name) else { continue }
             if removeStagedPackage(at: leftover) {
                 removed += 1
                 DiagnosticLog.event(
