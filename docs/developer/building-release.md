@@ -60,6 +60,7 @@ It reached arrays and values such as `Boxed` and `Book`, which copy their storag
 
 Three more settings have functions share their code (TL125).
 The comments beside them in the script hold what each saved and cost.
+Together with shorter code in the libraries they took the light iPhone app from 28,373,647 bytes to 28,014,639.
 
 - **`-enable-linkonceodr-outlining`** (`LLVM_OPTIONS`) lets LLVM share repeated instructions between generic functions too, and between the copies and releases of a type's values.
   Clang passes it to every link by itself, so a full build has had it all along, and only a light build changes.
@@ -97,7 +98,7 @@ A light build has no link-time optimization, so its link takes about 0.2 GB of m
 - **Its own flag,** `-enable-single-module-llvm-emission`, generates each module's machine code as one unit rather than one for each file, so the code every file would repeat is there once.
   A full build's link joins the files anyway, so a full build does without it.
 - **What the flags save.**
-  With the full build's two flags beside it, the light iPhone app is 25,693,769 bytes, where it was 32,033,417 without the three.
+  With the full build's two flags beside it, it took the light iPhone app of 0.6.12 from 32,033,417 bytes to 25,693,769.
   Some of that difference is the stripped symbol table and SwiftSoup's reflection metadata.
 - **What the flag costs in memory.**
   The compiler of the app's module reaches 9.3 GB at its peak, where it reached 7.1 GB without the flag; the Parsers module's reaches 4.1 GB, from 3.0.
