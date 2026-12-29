@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthSearch
 
 /// Reads and writes a book's audio edit history (FR04, `AudioEditHistory`):
 /// edits.json in the package's audioEdits folder (`AudioEditPackage`).
@@ -420,11 +421,11 @@ enum AudioEditHistoryStore {
         guard let owner = FileIdentity(itemAt: package) else { throw AudioEditError.missingAudio(bookFile) }
         let file = AudioEditPackage.historyURL(in: package)
         let opened = OriginalFileStamp(of: file)
+        let origin = package.appendingPathComponent(BookOrigin.fileName)
+        let openedOrigin = ContentFileIdentity(of: origin)
         let lookup = read(fromPackage: package, bookFile: bookFile, using: reader, loadOrigin: loadOrigin)
         var (history, source) = try readable(lookup, startingOver: startingOver)
         settleSaves(in: &history, of: package)
-        let before = history
-        let result = try change(&history)
         // A history started over is written even unchanged, so the damaged
         // file, already preserved, is replaced and not read again.
         var startedOver = false
@@ -435,11 +436,16 @@ enum AudioEditHistoryStore {
         func requireSameHistory() throws {
             guard FileIdentity(itemAt: package) == owner else { throw AudioEditError.missingAudio(bookFile) }
             let now = OriginalFileStamp(of: file)
-            guard opened == now else { throw CocoaError(.fileWriteFileExists) }
+            guard opened == now, ContentFileIdentity(of: origin) == openedOrigin else { throw CocoaError(.fileWriteFileExists) }
             if !startedOver, let opened, let now, !opened.stillHoldsArchive(now) {
                 throw CocoaError(.fileWriteFileExists)
             }
         }
+        // The policy sweep can retire an original inside the change.
+        // A slow read must not give it a different package to work on.
+        try requireSameHistory()
+        let before = history
+        let result = try change(&history)
         try requireSameHistory()
         let knowsTakes = source == .editsFile && !startedOver
         var unused = before.takesNamed.union(history.takesNamed).subtracting(history.takesInUse)

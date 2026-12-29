@@ -220,6 +220,33 @@ final class AudioOriginalPolicyTests: XCTestCase {
         XCTAssertFalse(hasTake(local))
     }
 
+    /// The recording can be replaced while its origin is being read.
+    /// Neither a new package nor a new record agreed to the old policy.
+    func testARecordingReplacedDuringTheFirstReadKeepsItsOriginal() throws {
+        for replacePackage in [false, true] {
+            let package = try makeRecordingPackage(policy: .delete), other = try makeRecordingPackage(policy: .keep)
+            let retired = package.deletingLastPathComponent().appendingPathComponent("Retired.tmb")
+            var replaced = false
+            let result = sweep([package], global: .delete, now: Self.saved, loadOrigin: { place in
+                let first = try BookOrigin.load(fromPackage: place)
+                if !replaced {
+                    if replacePackage {
+                        try FileManager.default.moveItem(at: place, to: retired)
+                        try FileManager.default.moveItem(at: other, to: place)
+                    } else {
+                        try BookOrigin.load(fromPackage: other)?.save(toPackage: place)
+                    }
+                    replaced = true
+                }
+                return first
+            })
+            XCTAssertTrue(replaced)
+            XCTAssertEqual(result.removed, 0)
+            XCTAssertTrue(hasTake(package))
+            XCTAssertEqual(try BookOrigin.load(fromPackage: package)?.originalTake?.policyOverride, .keep)
+        }
+    }
+
     // MARK: - An Edited Audiobook's Original
 
     /// The copy stays useful after Put Back even when the current edits
