@@ -240,6 +240,46 @@ final class ReaderHeadingPauseTests: XCTestCase {
         XCTAssertFalse(cross(), "No mark after the final chapter")
     }
 
+    /// The index of a book of tracks, each a file of its own.
+    private func trackIndex(_ titles: [String]) -> BookContentIndex {
+        BookContentIndex.build(
+            fromChapters: titles.enumerated().map { number, title in
+                Chapter(title: title, text: String(repeating: " ", count: 100),
+                        headings: [Heading(level: 1, text: title, chapterIndex: number)])
+            },
+            format: .audio, audioFilePaths: titles.map { "/nowhere/\($0).wav" },
+            audioBaseURL: URL(fileURLWithPath: "/nowhere", isDirectory: true)
+        )
+    }
+
+    /// Tracks put in a new order during the pause (FR17): the same pause ends
+    /// with the track that follows there, or with the book. The number of the
+    /// old order once played the track that had just ended again.
+    func testANewOrderDuringTheWaitDecidesWhatFollows() throws {
+        for (order, next) in [(["Fares", "Opening", "Timetable"], 2), (["Timetable", "Fares", "Opening"], nil as Int?)] {
+            let reader = try reader()
+            reader.content = trackIndex(["Opening", "Fares", "Timetable"]).makeAudioDocumentContent(title: reader.book.title, author: "")
+            let updates = reader.libraryViewModel.bookUpdates
+            updates.packagesWillMove([reader.book.id])
+            defer {
+                reader.stop()
+                updates.packagesDidMove([reader.book.id])
+            }
+            reader.audioPlaybackService.onPlaybackFinished?()
+            let wait = try XCTUnwrap(reader.chapterStartAfterPause)
+            reader.showRearrangedTracks(BookManifestEdit(
+                committed: reader.book, index: trackIndex(order), pauses: reader.chapterPauses, title: nil, author: nil
+            ))
+            XCTAssertEqual(reader.currentChapterIndex, order.firstIndex(of: "Opening"))
+            XCTAssertEqual(wait.isCancelled, next == nil)
+            XCTAssertEqual(reader.hasFinishedBook, next == nil)
+            guard let next else { continue }
+            wait.perform()
+            XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: next, offset: 0))
+            XCTAssertNotNil(reader.audioPausedForMove)
+        }
+    }
+
     /// A track with one or more silent sections after its opening.
     /// The recording need never be loaded to test what follows its end.
     private func readerWithCutSection(

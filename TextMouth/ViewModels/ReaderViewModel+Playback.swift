@@ -2793,6 +2793,20 @@ extension ReaderViewModel {
         return true
     }
 
+    /// The tracks have a new order since the pause began (FR17): it ends
+    /// with the track that follows the cursor's there, or with the book.
+    func followNewOrderAfterHeadingPause() {
+        guard headingAfterPause != nil, let content else { return }
+        let next = nextAudioChapter(from: currentChapterIndex + 1)
+        guard next < content.chapters.count else {
+            headingAfterPause = nil // Stopping the wait would move the cursor there.
+            stopWaitingOutChapterPause(because: "its track is the book's last now") // l10n: no (debug-log reason)
+            handleEndOfBook()
+            return
+        }
+        headingAfterPause = TextPlace(chapter: next, offset: 0)
+    }
+
     /// Wait in real time before moving to the heading. A manifest alone
     /// follows the cursor. None can take effect after a cut was prepared.
     private func startCursorChapter(afterPause seconds: TimeInterval, heading: TextPlace?) {
