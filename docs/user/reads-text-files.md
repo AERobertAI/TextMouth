@@ -7,6 +7,9 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 ## PDF files
 <!-- id: pdf-files; keys: scanned image, OCR, Vision, text recognition, image-only page; src: TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/PDFRecognitionPlan.swift, TextMouth/Parsers/PDFPageImageScanner.swift, TextMouth/Parsers/VisionTextRecognition.swift -->
 
+- TextMouth takes headings from the PDF's outline when it has one. Otherwise it goes by the size and position of the print.
+  In columns a footnote can still interrupt a sentence. A page number can sound like part of a table.
+  On a line that mixes right-to-left and left-to-right text, words can come in the wrong order.
 - A page that holds only a scanned image is read with the Mac's or iPhone's own text recognition, as [a picture of a page](#pictures-of-pages-and-comic-book-archives) is.
   So is a picture on a page with text of its own, unless that text already lies over it.
 - When you open a scanned PDF that an earlier version of TextMouth read, TextMouth asks "Read This Book's Pages Again?"
