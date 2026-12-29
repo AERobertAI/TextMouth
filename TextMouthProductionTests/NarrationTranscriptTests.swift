@@ -9,6 +9,27 @@ import XCTest
 /// book's import writes. Also checks when a track can keep its timed text.
 /// Shared with the iPhone's unit bundle.
 final class NarrationTranscriptTests: XCTestCase {
+    /// Taking the cleaned transcript to save must leave the preview and
+    /// its original timings intact, even across copies of the preview.
+    func testCleanupKeepsBothVersionsOfTheTimedText() throws {
+        var source = TranscriptFixtures.twoFiles
+        let rule = TranscriptCleanupRule(pattern: "ferry", replacement: "boat", wholeWord: true, evidence: 0, note: nil)
+        let cleanup = TranscriptCleanup(rules: [rule])
+        let preview = cleanup.preview(of: source)
+        let copy = preview
+        var forSaving = copy.cleaned
+        forSaving.files.removeAll()
+        source.files.removeAll()
+
+        XCTAssertTrue(source.files.isEmpty && forSaving.files.isEmpty)
+        XCTAssertEqual(preview.original, TranscriptFixtures.twoFiles)
+        XCTAssertEqual(preview, cleanup.preview(of: TranscriptFixtures.twoFiles))
+        XCTAssertEqual(copy.changedSentences, 1)
+        let sentence = try XCTUnwrap(preview.cleaned.files.first?.sentences.first)
+        XCTAssertEqual(sentence.text, "Quillwort grows by the boat slip.")
+        XCTAssertEqual(sentence.endMilliseconds, 2_400)
+    }
+
     /// One MPEG-1 layer III frame at 128 kb/s, 44.1 kHz, no padding.
     /// Only the header is read. No decoder opens these files.
     private func frame(filledWith byte: UInt8 = 0) -> Data {
