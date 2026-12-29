@@ -1,4 +1,5 @@
 import XCTest
+import TextMouthBase
 @testable import TextMouth
 @testable import TextMouthParsers
 
@@ -41,7 +42,7 @@ final class EPUBXMLIndexTests: XCTestCase {
         let named = xpath(doc, "//*[local-name()='creator']").filter { name(of: $0) != nil }
         if let creator = named.first(where: { hasAuthorRole($0, roles) }) ?? named.first { return name(of: creator) }
         let termMetas = xpath(doc, "//*[local-name()='meta'][@property='dcterms:creator']")
-        if let found = termMetas.lazy.compactMap(name(of:)).first { return found }
+        if let found = termMetas.firstResult(name(of:)) { return found }
         let contributors = xpath(doc, "//*[local-name()='contributor']")
         return contributors.first { name(of: $0) != nil && hasAuthorRole($0, roles) }.flatMap(name(of:))
     }
