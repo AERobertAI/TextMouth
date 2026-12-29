@@ -52,7 +52,7 @@ enum PhoneLibrarySheet: Identifiable {
         case .bookInfo(let bookID): "bookInfo-\(bookID.uuidString)"
         case .folder(let sheet): "folder-\(sheet.hashValue)"
         case .export(let bookID): "export-\(bookID.uuidString)"
-        case .exportFolder(let selection): "exportFolder-\(selection.folder.id.uuidString)"
+        case .exportFolder(let selection): "exportFolder-\(selection.offer.id.uuidString)"
         }
     }
 }

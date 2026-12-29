@@ -16,6 +16,7 @@ The Mac's Export dialog, its kinds, its file names, and what each format holds a
 - On a folder's row, "Export 12 Books…" is a command after Move Folder... and before Delete Folder..., named by the books in the folder and below it ("Export…" for one).
   It opens one sheet, titled "Export 12 Books", and each book goes into a folder of its own, as on the Mac.
   A folder with no books has no such command.
+  If the folder moves or its count changes while the menu is open, TextMouth asks you to check your selection.
 - In the Library's [Edit Mode](library-window.md#edit-mode-on-the-iphone), check books and choose "Export 2 Books…" in Book Actions.
   Books in the cloud count too, and the sheet says which of them must be downloaded first.
 - If the folder or the selection of books changes while the sheet is open, nothing is exported, and you hear that the library changed.

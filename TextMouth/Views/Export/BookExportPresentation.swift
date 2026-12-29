@@ -1,26 +1,43 @@
 import SwiftUI
 import TextMouthExport
 
-/// A folder may be replaced by another with the same path between a
-/// menu press and the sheet appearing. Keep the original books for review.
+/// Collect the books at the press and keep that list while Export is open.
 struct LibraryFolderExport {
-    let folder: BookFolder
-    let books: [Book]
+    /// The row keeps only what it knows already. A menu or rotor action
+    /// can outlast its folder or the count it announced.
+    struct Offer: Hashable, Sendable {
+        let id: UUID
+        let path: String
+        let count: Int
 
-    /// Use the same tree as the count on the row, excluding feed downloads.
-    init?(_ folder: BookFolder, in library: Library) {
-        guard library.folders.contains(where: { $0.id == folder.id && $0.fullPath == folder.fullPath }) else { return nil }
-        let books = library.booksInFolderTree(folder.fullPath)
-        guard !books.isEmpty else { return nil }
-        self.folder = folder
-        self.books = books
+        /// An empty tree has no Export command on either device.
+        init?(_ folder: BookFolder, count: Int) {
+            guard count > 0 else { return nil }
+            id = folder.id
+            path = folder.fullPath
+            self.count = count
+        }
+
+        /// One label for the menu and VoiceOver, from the count we check.
+        var title: String { BookExportWording.commandTitle(count: count) }
+
+        /// A changed row must not collect a different number of books.
+        func selection(in library: Library) -> LibraryFolderExport? {
+            guard library.folders.contains(where: { $0.id == id && $0.fullPath == path }) else { return nil }
+            let books = library.booksInFolderTree(path)
+            guard books.count == count else { return nil }
+            return LibraryFolderExport(offer: self, books: books)
+        }
     }
+
+    let offer: Offer
+    let books: [Book]
 
     /// Recheck membership and file identity just before Export or Share
     /// writes. A changed selection gets the same refusal as Edit Mode.
     func check(in library: LibraryViewModel) -> BookExportModel.SelectionCheck {
-        { [folder] expected in
-            guard let current = Self(folder, in: library.library),
+        { [offer] expected in
+            guard let current = offer.selection(in: library.library),
                   current.books.elementsEqual(expected, by: LibrarySelectionPolicy.sameBook) else {
                 return .failure(LibraryEditFailure(message: RemovalText.libraryChanged))
             }
@@ -71,9 +88,9 @@ struct LibraryExportSupport: ViewModifier {
         show: @escaping (BookExportModel) -> Void
     ) -> VoiceOverAction? {
         let count = library.bookCount(inFolderTree: folder.fullPath)
-        guard count > 0 else { return nil }
-        return VoiceOverAction(BookExportWording.commandTitle(count: count)) { [weak window] in
-            guard let selection = LibraryFolderExport(folder, in: library.library), selection.books.count == count else {
+        guard let offer = LibraryFolderExport.Offer(folder, count: count) else { return nil }
+        return VoiceOverAction(offer.title) { [weak window] in
+            guard let selection = offer.selection(in: library.library) else {
                 VoiceOverAnnouncer.announce(RemovalText.libraryChanged, from: window)
                 return
             }

@@ -280,6 +280,35 @@ final class PhoneLibraryRowsTests: XCTestCase {
 
     // MARK: - Folders
 
+    /// Keep an action from the row while the library changes. A new book
+    /// arriving under a subfolder must not join the announced count.
+    func testAnOpenFolderMenuRefusesAChangedCountOrPath() throws {
+        let folder = BookFolder(name: "Accounts")
+        let child = BookFolder(name: "April", parentPath: folder.fullPath)
+        let first = PhoneLibraryFixture.book("Invoices", in: folder.fullPath)
+        let second = PhoneLibraryFixture.book("Credits", in: child.fullPath)
+        let model = PhoneLibraryFixture.model(books: [first, second], folders: [folder, child])
+        let row = try XCTUnwrap(PhoneLibraryFixture.rows(of: model).row(.folder(folder.id)))
+        let offer = try XCTUnwrap(row.commands.firstResult { command -> LibraryFolderExport.Offer? in
+            if case .exportFolder(let offered) = command.action { return offered }
+            return nil
+        })
+        XCTAssertEqual(offer.title, "Export 2 Books…")
+        XCTAssertEqual(offer.selection(in: model.library)?.books.map(\.id), [first.id, second.id])
+        model.library.books.append(PhoneLibraryFixture.book("Payments", in: child.fullPath))
+        XCTAssertNil(offer.selection(in: model.library))
+        model.library.books = [first]
+        XCTAssertNil(offer.selection(in: model.library))
+
+        // Keep the ID, the number of books and their old paths. Only the
+        // parent has changed, as can happen before its books are relisted.
+        var moved = folder
+        moved.parentPath = "Reports"
+        model.library.books = [first, second]
+        model.library.folders = [moved, child]
+        XCTAssertNil(offer.selection(in: model.library))
+    }
+
     /// Folder Export keeps the books it named through presentation and
     /// writing. Accept a new position, never a replacement file or folder.
     func testFolderExportChecksTheFolderAndItsBooksAgain() throws {
@@ -291,7 +320,8 @@ final class PhoneLibraryRowsTests: XCTestCase {
         download.feedLink = FeedBookLink(feedID: UUID(), itemID: "1")
         let outside = PhoneLibraryFixture.book("Receipts", in: "Études 2")
         let model = PhoneLibraryFixture.model(books: [first, outside, download, second], folders: [folder, child])
-        let export = try XCTUnwrap(LibraryFolderExport(folder, in: model.library))
+        let offer = try XCTUnwrap(LibraryFolderExport.Offer(folder, count: 2))
+        let export = try XCTUnwrap(offer.selection(in: model.library))
         XCTAssertEqual(export.books.map(\.id), [first.id, second.id])
         let check = export.check(in: model)
         var updated = first
@@ -307,9 +337,9 @@ final class PhoneLibraryRowsTests: XCTestCase {
         model.library.books = [first, second]
         model.library.folders = [BookFolder(name: folder.name), child]
         XCTAssertThrowsError(try check(export.books).get())
-        XCTAssertNil(LibraryFolderExport(folder, in: model.library))
+        XCTAssertNil(offer.selection(in: model.library))
         model.library.books = []
-        XCTAssertNil(LibraryFolderExport(child, in: model.library))
+        XCTAssertNil(LibraryFolderExport.Offer(child, count: 1)?.selection(in: model.library))
     }
 
     /// At the top of Folders, the folders come first under "Folders", each

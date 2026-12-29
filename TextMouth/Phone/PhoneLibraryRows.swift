@@ -875,7 +875,8 @@ final class PhoneLibraryRows: ObservableObject {
             title: folder.name,
             detail: FolderRow.countText(bookCount: count, feedCounts: feedCounts, feedsBelow: feedsBelow),
             commands: PhoneLibraryOffer.folderCommands(
-                offersDelete: library.offersDeleteFolder(folder), bookCount: count, holdsFeed: feedCounts != nil
+                offersDelete: library.offersDeleteFolder(folder),
+                export: LibraryFolderExport.Offer(folder, count: count), holdsFeed: feedCounts != nil
             )
         )
     }

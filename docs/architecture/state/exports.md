@@ -84,9 +84,9 @@ The final report uses the actual files and includes pictures lost during writing
 - On the Mac, `LibraryExportSupport` gives File > Export… and the Library's row commands the same `BookExportSheet` with Share and Save to a Folder.
   `ReaderBookCommandsSupport` presents it for the reader's book.
   VoiceOver starts on the first checkbox once the books are listed.
-- A folder's context menu and VoiceOver action use the cached count.
+- On both devices `LibraryFolderExport.Offer` keeps the folder's ID, path and cached book count for the context menu and VoiceOver action.
   Only the press collects the books, including subfolders and excluding feed downloads.
-  On both devices `LibraryFolderExport` keeps that list and the folder's ID and path.
+  It refuses a changed folder or count and keeps the list for the sheet.
   After any wait, `BookExportModel.checkSelection` checks them again before staging or writing.
   `LibrarySelectionPolicy.sameBook` accepts reading progress and rejects a replacement that reuses the book ID.
 - The end is announced once (`BookExportWording.finished`).

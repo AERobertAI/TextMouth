@@ -1531,6 +1531,16 @@ struct PhoneLibraryView: View {
     /// first takes the Mac's step: a folder holding nothing is removed at
     /// once, with no question (`PhoneFolderSheetModel.startDeleting`).
     private func perform(_ action: PhoneLibraryOffer.Action, onFolder folderID: UUID, titled row: PhoneRowValue) {
+        // Export needs the folder and count offered, even if sync has
+        // since moved the folder or replaced the row under the menu.
+        if case .exportFolder(let offer) = action {
+            guard offer.id == folderID, let selection = offer.selection(in: library.library) else {
+                PhoneAnnouncer.say(RemovalText.libraryChanged)
+                return
+            }
+            open(.exportFolder(selection), from: .row(row.id))
+            return
+        }
         guard let folder = libraryFolder(folderID) else { return }
         let shown: PhoneLibraryFolderSheet
         switch action {
@@ -1544,13 +1554,6 @@ struct PhoneLibraryView: View {
         case .deleteFolder:
             guard PhoneFolderSheetModel.startDeleting(folder, in: library) == .asks else { return }
             shown = .delete(folder)
-        case .exportFolder:
-            guard let selection = LibraryFolderExport(folder, in: library.library) else {
-                PhoneAnnouncer.say(RemovalText.libraryChanged)
-                return
-            }
-            open(.exportFolder(selection), from: .row(.folder(folderID)))
-            return
         default:
             return
         }
