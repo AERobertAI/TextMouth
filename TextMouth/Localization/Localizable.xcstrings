@@ -882217,6 +882217,162 @@
         }
       }
     },
+    "tmouth.archive" : {
+      "comment" : "Terminal help for archive.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اعرض محتويات الأرشيف أو استخرجها إلى مجلد جديد."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আর্কাইভের বিষয়বস্তুর তালিকা দেখুন বা নতুন ফোল্ডারে বের করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Liste den Inhalt eines Archivs auf oder entpacke es in einen neuen Ordner."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "List an archive or extract it into a new folder."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Muestra el contenido de un archivo comprimido o extráelo en una carpeta nueva."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "محتوای بایگانی را فهرست کنید یا آن را در پوشه‌ای جدید استخراج کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Affichez le contenu d’une archive ou extrayez-le dans un nouveau dossier."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הצגת תוכן הארכיון או חילוץ שלו לתיקייה חדשה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "संग्रह की सामग्री की सूची देखें या उसे नए फ़ोल्डर में निकालें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tampilkan isi arsip atau ekstrak ke folder baru."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Elenca il contenuto di un archivio o estrailo in una nuova cartella."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "アーカイブの内容を一覧表示するか、新しいフォルダに展開します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "압축 파일의 내용을 나열하거나 새 폴더에 압축을 풉니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Toon de inhoud van een archief of pak het uit in een nieuwe map."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wyświetl zawartość archiwum lub rozpakuj je do nowego folderu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Liste o conteúdo de um arquivo compactado ou extraia-o em uma nova pasta."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Выведите содержимое архива или извлеките его в новую папку."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lista innehållet i ett arkiv eller packa upp det i en ny mapp."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "แสดงรายการในไฟล์บีบอัดหรือแตกไฟล์ไปยังโฟลเดอร์ใหม่"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Arşivin içeriğini listeleyin veya yeni bir klasöre çıkarın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Покажіть вміст архіву або розпакуйте його в нову папку."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آرکائیو کے مواد کی فہرست دیکھیں یا اسے نئے فولڈر میں نکالیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Liệt kê nội dung tệp nén hoặc giải nén vào thư mục mới."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "列出压缩包的内容或将其解压到新文件夹。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "列出封存檔的內容或將其解壓縮到新檔案夾。"
+          }
+        }
+      }
+    },
     "tmouth.chapter" : {
       "comment" : "Chapter number outside this book.",
       "extractionState" : "manual",

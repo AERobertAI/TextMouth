@@ -375,4 +375,76 @@ final class TMouthTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: index), before)
         XCTAssertFalse(FileManager.default.fileExists(atPath: data.root.appendingPathComponent("New.md").path))
     }
+
+    /// The ZIP reader, PPMd in 7z, a tar stream and single compressed
+    /// files all have the same contract. The published tree is complete.
+    func testArchiveListsAndExtractsTheImportFormats() throws {
+        for (sample, member) in [
+            ("epub3-pages/page-list.epub", "OEBPS/ch1.xhtml"),
+            ("7z/libarchive-ppmd.7z", "ppmd_test.txt"),
+            ("tar/books.tar.zst", "Books/first.txt"),
+            ("tar/books.tar.gz", "Books/second.md"),
+            ("tar/story.txt.xz", "story.txt"),
+            ("tar/story.txt.bz2", "story.txt")
+        ] {
+            let file = try copyOfFormatSample(sample)
+            let list = call(["archive", "list", file.path, "--json"])
+            XCTAssertEqual(list.status, 0, "\(sample): \(list.error)")
+            let paths = try XCTUnwrap(try JSONSerialization.jsonObject(with: list.bytes) as? [String])
+            XCTAssertTrue(paths.contains(member), sample)
+            let output = try TextPipelineFixtures.temporaryFolder(for: self).appendingPathComponent("Contents")
+            let args = ["archive", "extract", file.path, "--out", output.path]
+            let opened = call(args)
+            XCTAssertEqual(opened.status, 0, "\(sample): \(opened.error)")
+            XCTAssertTrue(opened.text.hasSuffix("/Contents\n"), opened.text)
+            let extracted = output.appendingPathComponent(member)
+            let before = try Data(contentsOf: extracted)
+            XCTAssertFalse(before.isEmpty)
+            refused(call(args))
+            refused(call(args + ["--force"]))
+            XCTAssertEqual(try Data(contentsOf: extracted), before)
+        }
+    }
+
+    /// Require one terminal password even if the names happen to be clear.
+    func testProtectedArchiveVerifiesThePasswordBeforePrintingNames() throws {
+        for sample in ["rar/header_encrypted.rar", "rar/password_aes.rar"] {
+            let file = try copyOfFormatSample(sample)
+            let args = ["archive", "list", file.path]
+            refused(call(args))
+            refused(call(args) { Secret("incorrect") })
+            let listed = call(args) { Secret("password") }
+            XCTAssertEqual(listed.text, "hello.txt\n", listed.error)
+            let extracted = call(["archive", "extract", file.path]) { Secret("password") }
+            XCTAssertEqual(extracted.status, 0, extracted.error)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: file.deletingPathExtension().appendingPathComponent("hello.txt").path))
+        }
+    }
+
+    /// A bad final member leaves neither a partial list nor an extracted
+    /// folder. Against a tiny import budget even the good EPUB is refused.
+    func testArchiveRejectsCorruptionLinksEscapesAndExpansionBeforePublishing() throws {
+        let file = try copyOfFormatSample("epub3-pages/page-list.epub")
+        let bad = try makeTemporaryZip(prefix: "tmouth", orderedEntries: [
+            TestZIPEntry("First", Data("Good".utf8)), TestZIPEntry("Second", Data("Good at first".utf8))
+        ])
+        defer { try? FileManager.default.removeItem(at: bad) }
+        try damageData(of: "Second", in: bad)
+        let linked = try makeTemporaryZip(prefix: "tmouth", orderedEntries: [.link("Alias", to: "../Other")])
+        defer { try? FileManager.default.removeItem(at: linked) }
+        let escape = try copyOfFormatSample("tar/escape.tar")
+        let folder = try TextPipelineFixtures.temporaryFolder(for: self)
+        let target = folder.appendingPathComponent("Unpacked")
+        for input in [bad, linked, escape] {
+            refused(call(["archive", "list", input.path]))
+            refused(call(["archive", "extract", input.path, "--out", target.path]))
+        }
+        var small = ArchiveLimits.standard
+        small.maximumEntries = 1
+        ArchiveLimits.$current.withValue(small) {
+            refused(call(["archive", "list", file.path]))
+            refused(call(["archive", "extract", file.path, "--out", target.path]))
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [])
+    }
 }

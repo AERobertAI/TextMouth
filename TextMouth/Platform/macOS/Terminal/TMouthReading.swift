@@ -59,9 +59,7 @@ extension TMouth {
             return try ProtectionDetector.$standalone.withValue(true) {
                 let locked = ProtectionDetector.scheme(ofFileAt: url, format: format) != nil
                 if locked {
-                    guard var secret = password() else { throw Failure(message: TMouthWording.password) }
-                    defer { secret.wipe() }
-                    try UnlockedSources.unlock(fileAt: url, format: format, password: secret)
+                    try withPassword { try UnlockedSources.unlock(fileAt: url, format: format, password: $0) }
                 }
                 defer { if locked { UnlockedSources.release(url) } }
                 let (markdown, names) = try MarkdownCacheService.standaloneText(at: url, format: format)

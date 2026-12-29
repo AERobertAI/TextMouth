@@ -29,6 +29,9 @@ struct TMouth {
                 try line("tmouth list [--json] [--data-dir DIR]") // l10n: no (shell syntax)
                 try line(TMouthWording.search)
                 try line("tmouth search WORDS [--json] [--data-dir DIR]") // l10n: no (shell syntax)
+                try line(TMouthWording.archive)
+                try line("tmouth archive list FILE [--json]") // l10n: no (shell syntax)
+                try line("tmouth archive extract FILE [--out DIR]") // l10n: no (shell syntax)
             case "read":
                 try read(request)
             case "info":
@@ -43,6 +46,8 @@ struct TMouth {
                 try convert(request)
             case "list", "search":
                 try library(request)
+            case "archive":
+                try archive(request)
             default: throw Failure.usage
             }
             return 0
@@ -58,6 +63,8 @@ struct TMouth {
         switch error {
         case let known as Failure: failure = known
         case let large as DocumentTooLargeError: failure = Failure(message: large.localizedDescription)
+        case ArchiveBudgetError.tooManyEntries, ArchiveBudgetError.expandsPastLimit:
+            failure = Failure(message: error.localizedDescription)
         case UnlockFailure.wrongPassword: failure = Failure(message: TMouthWording.wrong)
         case UnlockFailure.unsupported: failure = Failure(message: ProtectionWording.unsupported)
         case FileImportError.noTextToRead: failure = Failure(message: error.localizedDescription)
@@ -151,6 +158,14 @@ struct TMouth {
 
     /// readpassphrase uses the controlling terminal with echo disabled.
     static let passwordFlags = RPP_REQUIRE_TTY | RPP_ECHO_OFF
+
+    /// Ask once per protected input. No Keychain lookup or remembered
+    /// password, even when a command runs inside a test of the app.
+    func withPassword<Result>(_ body: (Secret) throws -> Result) throws -> Result {
+        guard var secret = password() else { throw Failure(message: TMouthWording.password) }
+        defer { secret.wipe() }
+        return try body(secret)
+    }
 
     /// Never read a secret from arguments, a pipe, or a redirected prompt.
     /// readpassphrase also restores echo if interrupted by a signal.
