@@ -1930,6 +1930,7 @@ targets:
       - TextMouthProductionTests/RARTestSupport.swift
       - TextMouthProductionTests/RTFExportWriterTests.swift
       - TextMouthModuleTests/WordDocExportWriterTests.swift
+      - TextMouthModuleTests/WordProcessorExportTestSupport.swift
       - TextMouthModuleTests/RTFMarginTests.swift
       - TextMouthProductionTests/ReadOnlyFileTests.swift
       - TextMouthModuleTests/RichDocumentMarkupTests.swift
