@@ -227,10 +227,10 @@ final class EquationXML: OfficeXMLReader {
     /// part 4) have this exact prefix. Discard it before parsing. A
     /// different DTD or any internal subset still fails OfficeXMLReader's
     /// normal check. Never apply the exception to a book's edited marker.
-    private static let legacyPrefix = Data("""
-        <?xml version="1.0" encoding="UTF-8"?>
-        <!DOCTYPE math:math PUBLIC "-//OpenOffice.org//DTD Modified W3C MathML 1.01//EN" "math.dtd">
-        """.utf8)
+    private static let legacyPrefix = Data((
+        #"<?xml version="1.0" encoding="UTF-8"?>"# + "\n" // l10n: no (XML declaration)
+        + #"<!DOCTYPE math:math PUBLIC "-//OpenOffice.org//DTD Modified W3C MathML 1.01//EN" "math.dtd">"# // l10n: no (literal MathML signature)
+    ).utf8)
 
     /// One bounded content.xml of an OpenDocument formula.
     static func openDocument(_ data: Data) -> Equation? {
