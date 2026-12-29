@@ -221,8 +221,10 @@ AudioTrackPlan (Parsers/AudioManifest.swift): the one arrangement of a multi-fil
 ## ChapterPauses
 <!-- id: chapterpauses; keys: silence between chapters, gap, pause after chapter, manifest pauses, equality; src: TextMouth/Parsers/ChapterPauses.swift, TextMouth/Services/BookManifestEditing.swift -->
 
-ChapterPauses (Parsers/ChapterPauses.swift): the reader's one source of pauses between chapters.
-Two values are equal when they give the same pause after every chapter, whatever list made them: init(afterEachChapter:) drops trailing entries of no pause, so ChapterPauses.none equals every list of zeros, such as the one a manifest with no pause gives.
+`ChapterPauses.pause(afterChapter:headingPause:)` gives the reader one wait at each boundary.
+`init(afterEachChapter:)` drops trailing zeros so that manifests with the same pauses compare equal.
+`beginsGroup` checks for body text since the previous title, even across chapter files.
+The reader and spoken export share that check so consecutive titles have one pause.
 The manifest TextMouth writes for a book that had none (pauseBetweenTracksMs 0) is therefore no edit when BookManifestEditSessions.manifest(_:at:arranges:as:tracks:showingPauses:owed:) compares its pauses with an open reader's.
 
 ## Heading announcement

@@ -103,7 +103,9 @@ extension ReaderViewModel {
     /// Falls back to using the offset directly if no transformation pipeline is active.
     func seekSpeechService(toOriginalOffset offset: Int) {
         let seekOffset = currentOffsetMap?.toModified(offset) ?? offset
-        speechService.seek(toCharOffset: seekOffset)
+        // Rewind on Resume can leave this section. Resume then restarts at the cursor.
+        if let utteranceRange, !utteranceRange.contains(seekOffset) { return }
+        speechService.seek(toCharOffset: seekOffset - (utteranceRange?.lowerBound ?? 0))
     }
 
     /// Whether a move to `offset` in chapter `chapterIndex` can seek the
@@ -124,7 +126,7 @@ extension ReaderViewModel {
     private func canSeekLoadedSpeech(toChapter chapterIndex: Int, offset: Int, whilePlaying isPlaying: Bool) -> Bool {
         guard speechService.isSpeaking || speechService.isPaused else { return false }
         return chapterIndex == currentChapterIndex
-            && (!isPlaying || loadedSpeechHasSpeakableText(afterOriginalOffset: offset))
+            && ((!isPlaying && utteranceRange == nil) || loadedSpeechHasSpeakableText(afterOriginalOffset: offset))
     }
 
     /// Skip forward by the configured unit (or shift-unit if shift is held).
@@ -769,6 +771,8 @@ extension ReaderViewModel {
         )
         // Only speech snaps to the word at this place. Audio keeps the exact tick.
         let charOffset = Self.snappedWordStart(in: content.chapters[place.chapter].text, at: place.offset)
+        defer { savePosition() }
+        if playThroughHeadingPause(at: TextPlace(chapter: place.chapter, offset: charOffset)) { return }
         let seeksInPlace = canSeekLoadedSpeech(toChapter: place.chapter, offset: charOffset, whilePlaying: wasPlaying)
 
         // Whether speech still plays after the skip. Restarting it ends the
@@ -795,8 +799,6 @@ extension ReaderViewModel {
                 title: book.title, author: book.author, isPlaying: true
             )
         }
-
-        savePosition()
     }
 
     /// Skip by a specific number of characters (used for audio book time-based skipping).
@@ -820,6 +822,7 @@ extension ReaderViewModel {
     /// A chapter whose passages the voice reads in turn with the recording
     /// (FR113) starts afresh too: the recording may have to end elsewhere.
     private func moveAudioCursor(to place: TextPlace) {
+        if playThroughHeadingPause(at: place) { return }
         let changesChapter = place.chapter != currentChapterIndex
         let wasPlaying = usesAudioPlayer
             ? audioPlaybackService.isPlaying && !audioPlaybackService.isPaused
@@ -906,17 +909,14 @@ extension ReaderViewModel {
         // Timed as the jump is done: a long chapter's speech takes a moment
         // to start.
         defer { lastJump = (place, Date()) }
+        defer { savePosition() }
 
         if isAudioBook {
-            // During the pause between two chapters nothing plays, so a jump
-            // moves only the cursor, and the chapter waiting out the pause
-            // starts from wherever the jump went once the pause is over
-            // (`startCursorChapter(afterPause:)`).
             moveAudioCursor(to: place)
-            savePosition()
             return
         }
 
+        if playThroughHeadingPause(at: place) { return }
         let wasPlaying = speechService.isSpeaking && !speechService.isPaused
 
         if wasPlaying && canSeekLoadedSpeech(toChapter: chapterIndex, offset: characterOffset, whilePlaying: true) {
@@ -942,8 +942,6 @@ extension ReaderViewModel {
                 )
             }
         }
-
-        savePosition()
     }
 
     // MARK: - Word Boundary Scanning

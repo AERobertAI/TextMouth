@@ -142,7 +142,8 @@ With no Play pressed, the book the announcement paused stays paused, and Play/Pa
 
 Play/Pause during Where Am I? also pauses, without the pause sound, a book waiting to start, as it does without the announcement: one waiting for its chapter's speech, for a chapter's files to download, or for the library to finish moving it.
 A Play pressed while Where Am I?'s end sound plays changes nothing: the book, or a chapter whose files arrived during the announcement, starts once the end sound has played, with no play sound.
-A pause between two chapters of an audiobook that ends during the end sound, or speech that a Play was waiting for becoming ready then, is held for the sound as well: the book goes on counting as playing, and plays once the sound has passed.
+If a [pause between headings](book-information.md#pause-between-headings) ends or the voice is ready to read during the end sound, the book waits for the sound to finish.
+It counts as playing while it waits.
 
 ### Sound output, Edit Text, the sleep timer, and the cloud
 <!-- id: sound-output-edit-text-sleep; keys: AirPods connect, library move, cloud download, Edit Text, sleep timer; src: TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift -->

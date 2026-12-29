@@ -448,7 +448,7 @@ final class SyncProjectionTests: XCTestCase {
             XCTAssertEqual(read.readingPosition?.characterOffset, 90, name)
             XCTAssertEqual(try decoder.decode([String: JSONValue].self, from: encoder.encode(read))[name], future, "\(name), at a later place")
         }
-        let ofTheReadingState: Set = ["localWPM", "localPitch", "skippedHeadings", "waitingSkippedHeadings", "formattedTextScope"]
+        let ofTheReadingState: Set = ["localWPM", "localPitch", "localHeadingPause", "skippedHeadings", "waitingSkippedHeadings", "formattedTextScope"]
         XCTAssertTrue(kept.isSuperset(of: ofTheReadingState.union(["details", "handEdits", "webSource"])), "kept: \(kept.sorted())")
     }
 

@@ -49,11 +49,16 @@ The iPhone does it too, from its Export sheet's "Text as spoken audio" switch (s
   Export waits for the voice unless you uncheck "Text as spoken audio".
 
 ## Formats and chapters
-<!-- id: export-spoken-audio-mp3-chapters; keys: 255 chapters, 999 chapters, chapter marks, M4B, MP3, FLAC, Apple Lossless, CAF; src: TextMouth/Models/SpeechExportWording.swift, TextMouth/ViewModels/SpeechExportOptionsState.swift, TextMouth/Services/AudioEditing/AudioExportFormat.swift, TextMouth/Services/SpeechExport/SpeechExportEncoder.swift -->
+<!-- id: export-spoken-audio-mp3-chapters; keys: 255 chapters, 999 chapters, chapter marks, M4B, MP3, FLAC, Apple Lossless, CAF; src: TextMouth/Models/SpeechExportWording.swift, TextMouth/ViewModels/SpeechExportOptionsState.swift, TextMouth/Services/AudioEditing/AudioExportFormat.swift, TextMouth/Services/SpeechExport/SpeechExportEncoder.swift, TextMouth/Services/SpeechExport/SpeechExportText.swift, TextMouth/Services/SpeechExport/SpeechExportJob.swift -->
 
 Each heading with something to speak starts a chapter.
 An introduction before the first heading gets a chapter of its own.
 Empty sections and headings you skip take no chapter.
+On both the Mac and the iPhone, the recording includes your punctuation pauses and the book's [Pause between headings](book-information.md#pause-between-headings).
+At None, the export keeps its usual half second between chapters.
+If you choose a length, it replaces that half second and comes just once before a group of consecutive headings.
+The estimate includes this silence at every speed.
+Selected text makes one chapter, with no pause added at either end.
 
 - M4B is an audiobook.
   M4A and MP3 play in more apps.

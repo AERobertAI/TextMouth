@@ -5,6 +5,42 @@ import XCTest
 /// every key of the package's record, and every file TextMouth keeps in a package is marked as
 /// traveling with the book or staying on the device. A key or a file nobody classified fails here.
 final class BookDataTravelTests: XCTestCase {
+    /// None overrides Settings. A reset travels too, so the other device can
+    /// follow its own preference again. Both survive the package and the row.
+    func testHeadingPauseTravelsWithoutMovingThePlaceOrChangingTheSpeed() throws {
+        var book = SyncTestFixtures.book()
+        book.localWPM = 275
+        book.readingPosition = ReadingPosition(chapterIndex: 0, characterOffset: 10)
+        let key = SyncKey.bookValue(book.id, name: "headingPause")
+        var before = SyncProjection.of(Library(books: [book]), contents: [:])
+        XCTAssertNil(before.values[key])
+        for seconds in [1.25, 0, SettingsPolicy.inheritHeadingPause] {
+            let held = Library(books: [book])
+            book.localHeadingPause = seconds
+            let after = SyncProjection.of(Library(books: [book]), contents: [:])
+            let changes = SyncMerge.changes(from: before, to: after, atLaunch: false)
+            let choice = try XCTUnwrap(changes[key])
+            XCTAssertEqual(choice, SyncValueCoding.number(seconds))
+            let winners = SyncTestFixtures.registers(SyncTestFixtures.presence(of: book, wall: 1) + [
+                SyncTestFixtures.entry(key, choice, wall: 2),
+            ])
+            let applied = SyncMerge.apply(winners, to: held, voices: nil)
+            XCTAssertTrue(applied.appliedKeys.contains(key))
+            XCTAssertTrue(applied.sharedValueUpdates.isEmpty)
+            let row = try XCTUnwrap(applied.library.books.first)
+            XCTAssertEqual(row.readingState, book.readingState)
+            let encoded = try JSONEncoder().encode(row)
+            let restored = try JSONDecoder().decode(Book.self, from: encoded)
+            let record = try JSONDecoder().decode(BookInfo.self, from: JSONEncoder().encode(restored.makeBookInfo()))
+            XCTAssertEqual(Book.ReadingState(record: record).localHeadingPause, seconds)
+            XCTAssertEqual(restored.ownHeadingPause, seconds < 0 ? nil : seconds)
+            before = after
+        }
+        XCTAssertFalse(BookSharedValues.headingPause.set(.string("later"), &book))
+        XCTAssertFalse(BookSharedValues.headingPause.set(.integer(400), &book))
+        XCTAssertEqual(book.localHeadingPause, SettingsPolicy.inheritHeadingPause)
+    }
+
     /// Every key of a library row has a verdict, and the table names no key a row lacks.
     func testEveryRowKeyIsClassified() {
         let known = Book.knownKeyNames

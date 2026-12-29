@@ -76,6 +76,27 @@ final class BookSettingsModelTests: XCTestCase {
 
     // MARK: - Before the Book Is Opened
 
+    /// Zero overrides a longer global pause. The first stop follows Settings again,
+    /// even if a reader opened after the sheet did.
+    func testTheBookCanTurnOffTheGlobalHeadingPauseAndReturnToIt() throws {
+        let shelf = try makeShelf(.audio)
+        shelf.settings.headingPauseSeconds = 1.25
+        let sheet = shelf.sheet()
+        XCTAssertEqual(sheet.shown.globalHeadingPause, 1.25)
+        XCTAssertEqual(sheet.headingPause, SettingsPolicy.inheritHeadingPause)
+        sheet.headingPause = 0
+        XCTAssertEqual(shelf.row?.ownHeadingPause, 0)
+        let reader = try openReader(on: shelf)
+        XCTAssertEqual(reader.book.ownHeadingPause, 0)
+        sheet.headingPause = 4.75
+        XCTAssertEqual(reader.book.ownHeadingPause, 4.75)
+        XCTAssertEqual(shelf.row?.ownHeadingPause, 4.75)
+        sheet.headingPause = SettingsPolicy.inheritHeadingPause
+        XCTAssertNil(reader.book.ownHeadingPause)
+        XCTAssertEqual(shelf.row?.localHeadingPause, SettingsPolicy.inheritHeadingPause)
+        XCTAssertEqual(shelf.settings.headingPauseSeconds, 1.25)
+    }
+
     /// A speed and pitch set from the Library, with no reader open, are the
     /// book's own, and the reader opened afterwards plays at them.
     func testASpeedSetInTheLibraryIsReadByTheReaderOpenedLater() throws {

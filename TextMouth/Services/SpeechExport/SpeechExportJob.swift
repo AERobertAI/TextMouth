@@ -142,8 +142,7 @@ struct SpeechExportContext: Sendable {
 /// an hour: the job runner calls it on its background thread, never the main
 /// one.
 enum SpeechExportJob {
-    /// Seconds of silence closing every chapter but the last, so that one
-    /// chapter's last words do not run into the next chapter's heading.
+    /// The original separator, kept when Pause between headings is None.
     static let chapterGap: TimeInterval = 0.5
 
     /// The least time between two reports of progress made while a chapter
@@ -373,7 +372,7 @@ enum SpeechExportJob {
         }
         return SpeechExportStore.key(
             bookID: request.bookID, voiceIdentifier: voiceIdentifier, wordsPerMinute: request.voice.wordsPerMinute,
-            pitch: request.voice.pitch, sections: spoken
+            pitch: request.voice.pitch, sections: spoken, pauses: sections.dropFirst().map(\.pauseBefore)
         )
     }
 
@@ -481,9 +480,8 @@ extension SpeechExportJob {
             delivery: (folder: URL, copies: Bool)?, environment: SpeechExportEnvironment
         ) throws {
             let words = wordCounts.dropFirst(kept.chapters)
-            let remaining = SpeechExportSpace.seconds(
-                wordCount: words.reduce(0, +), wordsPerMinute: request.voice.wordsPerMinute, chapters: words.count
-            )
+            let silence = sections.dropFirst(kept.chapters).dropFirst().reduce(0.0) { $0 + $1.pauseBefore }
+            let remaining = seconds(ofWords: words.reduce(0, +)) + silence
             try SpeechExportSpace.check(
                 speechSeconds: remaining,
                 fileSeconds: kept.seconds + remaining,
@@ -500,7 +498,7 @@ extension SpeechExportJob {
 
         /// Speaks chapter `index` into its part file, then keeps it under its
         /// chapter's name: its title and texts, in the plan's voice, at the
-        /// request's speed and pitch, closed by `chapterGap` of silence unless
+        /// request's speed and pitch, closed by the next section's pause unless
         /// it is the file's last chapter. `framesWritten` hears the chapter's
         /// frames of speech so far after each buffer, on the thread the
         /// synthesizer delivers it on: the main thread, for the Mac's.
@@ -521,7 +519,7 @@ extension SpeechExportJob {
                 voiceIdentifier: voiceIdentifier,
                 wordsPerMinute: request.voice.wordsPerMinute,
                 pitch: request.voice.pitch,
-                trailingSilence: index < sections.count - 1 ? SpeechExportJob.chapterGap : 0,
+                trailingSilence: index < sections.count - 1 ? sections[index + 1].pauseBefore : 0,
                 to: store.partURL(index),
                 synthesizer: synthesizer,
                 cancellation: stop,
