@@ -76,9 +76,16 @@ enum AudioEditPackage {
     }
 
     /// Where the copy of `take` stands once it is set aside. Both are paths inside the package, and the file's name is the
-    /// same: it is a UUID, so two files of one name hold the same sound.
+    /// same. A name alone cannot vouch for its contents after a failed sync or a restore.
     static func setAsideCopy(ofTake take: String) -> String {
         "\(setAsideTakesFolder)/\((take as NSString).lastPathComponent)"
+    }
+
+    /// A take is one visible file directly in takes. Never let a path in
+    /// edits.json turn Put Back into a write elsewhere in the package.
+    static func isTake(_ path: String) -> Bool {
+        let name = (path as NSString).lastPathComponent
+        return !name.hasPrefix(".") && !name.contains("\0") && BookOrigin.isPlainFileName(name) && path == "\(takesFolder)/\(name)"
     }
 
     /// Where the original of `audioFile`, a path inside the package, is kept
@@ -108,7 +115,7 @@ enum AudioEditPackage {
     static func holdsLink(in package: URL) -> Bool {
         let folder = folder(in: package)
         let kept = [historyFileName, routesFileName, originalsFolderName, takesFolderName, setAsideTakesFolderName]
-        return ([folder] + kept.map { folder.appendingPathComponent($0) }).contains(where: FileImportService.isSymbolicLink)
+        return ([package, folder] + kept.map { folder.appendingPathComponent($0) }).contains(where: FileImportService.isSymbolicLink)
     }
 
     /// The URL of `path` inside the package at `package`, or nil when the path
@@ -167,8 +174,9 @@ enum AudioEditPackage {
     /// - Throws: when either copy can't be made, so nothing is set aside.
     static func keepSetAside(_ list: AudioEditList, inPackage package: URL) throws -> String {
         let history = historyURL(in: package)
-        let bytes = try Data(contentsOf: history)
-        guard let copy = SavedFile.preserveUnusable(history, bytes: bytes, marker: setAsideMarker) else {
+        let bytes = try SavedFile.readWithoutDownloading(history)
+        guard let copy = SavedFile.preserveUnusable(history, bytes: bytes, marker: setAsideMarker),
+              !FileImportService.isSymbolicLink(copy), try SavedFile.readWithoutDownloading(copy) == bytes else {
             throw CocoaError(.fileWriteUnknown)
         }
         try SavedFile.flushAllToDisk(at: copy)
@@ -219,7 +227,7 @@ enum AudioEditPackage {
         copyingBy copy: (URL, URL) throws -> Void = { try FileManager.default.copyItem(at: $0, to: $1) }
     ) throws {
         for take in takes {
-            try copyTake(take, to: setAsideCopy(ofTake: take), inPackage: package, copyingBy: copy)
+            _ = try ensureCopy(of: take, in: package, restoring: false, copyingBy: copy)
         }
     }
 
@@ -235,39 +243,64 @@ enum AudioEditPackage {
         copyingBy copy: (URL, URL) throws -> Void = { try FileManager.default.copyItem(at: $0, to: $1) },
         then next: () throws -> Void
     ) throws {
-        try keepTakes(takes, inPackage: package, copyingBy: copy)
-        var brought: [String] = []
+        var brought: [URL: OriginalFileStamp] = [:]
         do {
             for take in takes {
-                if try copyTake(setAsideCopy(ofTake: take), to: take, inPackage: package, copyingBy: copy) { brought.append(take) }
-                guard let file = url(of: take, in: package), FileManager.default.fileExists(atPath: file.path) else {
-                    throw AudioEditError.missingAudio(take)
+                if let file = try ensureCopy(of: take, in: package, restoring: true, copyingBy: copy) {
+                    brought[file] = OriginalFileStamp(of: file)
                 }
             }
             try next()
         } catch {
-            // The sync never saw these, so nothing is told of them.
-            for take in brought { try? FileManager.default.removeItem(at: package.appendingPathComponent(take)) }
+            // Undo only our own additions. A writer may have replaced one
+            // already. Sync has never been told of these temporary copies.
+            for (file, stamp) in brought where OriginalFileStamp(of: file).map(stamp.stillHoldsArchive) == true {
+                unlink(file.path)
+            }
             throw error
         }
     }
 
-    /// Copies the take at `source` to `destination`, both paths inside the package at `package`. A take that is there already
-    /// is the same audio, and one that isn't at `source` is passed over.
-    /// - Returns: Whether it made the copy.
-    @discardableResult
-    private static func copyTake(
-        _ source: String, to destination: String, inPackage package: URL, copyingBy copy: (URL, URL) throws -> Void
-    ) throws -> Bool {
-        guard let from = url(of: source, in: package), let to = url(of: destination, in: package),
-              FileManager.default.fileExists(atPath: from.path), !FileManager.default.fileExists(atPath: to.path) else { return false }
-        let folder = to.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        // What a stop left under this name goes first.
-        let staged = folder.appendingPathComponent(".\(to.lastPathComponent)")
-        try? FileManager.default.removeItem(at: staged)
-        try copyWhole(from, to: to, staged: staged, copyingBy: copy)
+    /// A missing take is allowed after a save. A folder, a link, or a file only in the
+    /// cloud cannot vouch for a sound about to lose its other name.
+    private static func hasSound(at file: URL) throws -> Bool {
+        var status = stat()
+        guard lstat(file.path, &status) == 0 else {
+            if errno == ENOENT { return false }
+            throw POSIXError(errno: errno)
+        }
+        guard status.st_mode & S_IFMT == S_IFREG else { throw AudioEditError.fileOutsidePackage }
+        guard !DatalessFiles.isDataless(file) else { throw AudioEditError.audioInCloud }
         return true
+    }
+
+    /// Back up a take before retiring it. Put Back also needs a live copy,
+    /// even for a redo. Return its URL only if we made it ourselves.
+    private static func ensureCopy(
+        of take: String, in package: URL, restoring: Bool, copyingBy copy: (URL, URL) throws -> Void
+    ) throws -> URL? {
+        guard isTake(take), !holdsLink(in: package) else { throw AudioEditError.fileOutsidePackage }
+        let live = package.appendingPathComponent(take), kept = package.appendingPathComponent(setAsideCopy(ofTake: take))
+        return try DatalessFiles.withoutDownloading {
+            let hasLive = try hasSound(at: live)
+            // An edit already in the rendered file can name a retired take.
+            if !hasLive && !restoring { return nil }
+            let hasCopy = try hasSound(at: kept)
+            guard hasLive || hasCopy else { throw AudioEditError.missingAudio(take) }
+            if hasLive && hasCopy {
+                guard try FileDigest.sha256(of: live) == FileDigest.sha256(of: kept) else { throw AudioEditError.unreadableAudio }
+                return nil
+            }
+            let (from, to) = hasLive ? (live, kept) : (kept, live)
+            let folder = to.deletingLastPathComponent()
+            if !FileManager.default.fileExists(atPath: folder.path) {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            }
+            // Never remove another writer's unfinished file at a predictable name.
+            let staged = folder.appendingPathComponent(SavedFile.temporaryName())
+            try copyWhole(from, to: to, staged: staged, copyingBy: copy)
+            return hasLive ? nil : live
+        }
     }
 
     // MARK: Keeping an Original
@@ -307,8 +340,12 @@ enum AudioEditPackage {
     private static func copyWhole(
         _ source: URL, to destination: URL, staged: URL, copyingBy copy: (URL, URL) throws -> Void
     ) throws {
-        defer { try? FileManager.default.removeItem(at: staged) }
+        guard let before = OriginalFileStamp(of: source) else { throw AudioEditError.unreadableAudio }
+        defer { unlink(staged.path) }
         try copy(source, staged)
+        // The copy can finish after another writer replaced its source.
+        guard !FileImportService.isSymbolicLink(staged), OriginalFileStamp(of: staged)?.stamp.byteCount == before.stamp.byteCount,
+              let after = OriginalFileStamp(of: source), before.stillHoldsArchive(after) else { throw AudioEditError.unreadableAudio }
         SavedFile.prepareCopy(at: staged)
         try SavedFile.flushAllToDisk(at: staged)
         try FileManager.default.moveItem(at: staged, to: destination)
@@ -436,9 +473,11 @@ enum AudioEditPackage {
     /// edits.json can be edited by hand. Returns how many it deleted.
     @discardableResult
     static func removeTakes(_ takes: Set<String>, inPackage package: URL) -> Int {
-        guard !takes.isEmpty, let present = try? allTakes(inPackage: package) else { return 0 }
+        guard !takes.isEmpty, !holdsLink(in: package), let present = try? allTakes(inPackage: package) else { return 0 }
         let removed = present.filter { take in
-            takes.contains(take) && (try? FileManager.default.removeItem(at: package.appendingPathComponent(take))) != nil
+            guard takes.contains(take), isTake(take) else { return false }
+            let file = package.appendingPathComponent(take)
+            return (try? hasSound(at: file)) == true && unlink(file.path) == 0
         }
         StoreFetch.noteDeleted(removed, in: package)
         return removed.count

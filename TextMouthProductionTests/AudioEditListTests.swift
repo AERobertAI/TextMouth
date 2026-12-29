@@ -957,8 +957,53 @@ final class AudioEditListTests: XCTestCase {
 
         try AudioEditPackage.keepTakes([take], inPackage: package)
 
-        XCTAssertEqual(namesOfFiles(in: aside), [name])
+        // This could also be another writer's unfinished copy. A retry
+        // neither removes it nor counts it as a finished take.
+        XCTAssertEqual(try Data(contentsOf: half), Data("the wh".utf8))
+        XCTAssertEqual(try AudioEditPackage.allTakes(inPackage: package, in: AudioEditPackage.setAsideTakesFolder),
+                       [AudioEditPackage.setAsideCopy(ofTake: take)])
         XCTAssertEqual(try Data(contentsOf: aside.appendingPathComponent(name)), Data("the whole take".utf8))
+    }
+
+    /// A name alone doesn't prove a recording is safe to remove. A broken
+    /// backup, a link, or a directory must never pass for the same sound.
+    func testStartOverRefusesASecondSoundWithTheSameName() throws {
+        let package = try makePackage(), take = "\(AudioEditPackage.takesFolder)/A.caf"
+        let live = package.appendingPathComponent(take)
+        let copy = package.appendingPathComponent(AudioEditPackage.setAsideCopy(ofTake: take))
+        let audio = Data("first".utf8), other = Data("later".utf8)
+        for url in [live, copy] {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        }
+        try audio.write(to: live)
+        try other.write(to: copy)
+        XCTAssertThrowsError(try AudioEditPackage.keepTakes([take], inPackage: package))
+        XCTAssertThrowsError(try AudioEditPackage.bringBackTakes([take], inPackage: package) { XCTFail("changed the edits") })
+        XCTAssertEqual(try Data(contentsOf: live), audio)
+        XCTAssertEqual(try Data(contentsOf: copy), other)
+
+        try FileManager.default.removeItem(at: copy)
+        try FileManager.default.createSymbolicLink(at: copy, withDestinationURL: live)
+        XCTAssertThrowsError(try AudioEditPackage.keepTakes([take], inPackage: package))
+        try FileManager.default.removeItem(at: copy)
+        try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: false)
+        XCTAssertThrowsError(try AudioEditPackage.keepTakes([take], inPackage: package))
+        XCTAssertEqual(try Data(contentsOf: live), audio)
+    }
+
+    /// Neither the direction of a copy nor a hand-edited history can
+    /// make an unrelated file (or a whole directory) a take.
+    func testOnlyPlainTakePathsCanBeCopiedOrRemoved() throws {
+        let package = try makePackage(), folder = "\(AudioEditPackage.takesFolder)/Folder"
+        let nested = package.appendingPathComponent(folder + "/inside.caf")
+        try FileManager.default.createDirectory(at: nested.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("kept".utf8).write(to: nested)
+        for path in ["Ferry.m4b", "\(folder)/inside.caf", folder, "\(AudioEditPackage.takesFolder)/../Ferry.m4b"] {
+            XCTAssertThrowsError(try AudioEditPackage.keepTakes([path], inPackage: package), path)
+            XCTAssertThrowsError(try AudioEditPackage.bringBackTakes([path], inPackage: package) { XCTFail(path) }, path)
+            XCTAssertEqual(AudioEditPackage.removeTakes([path], inPackage: package), 0, path)
+        }
+        XCTAssertEqual(try Data(contentsOf: nested), Data("kept".utf8))
     }
 
     /// A take of 16-bit samples is kept as Apple Lossless, smaller and
