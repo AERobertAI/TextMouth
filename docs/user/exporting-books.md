@@ -90,7 +90,7 @@ After the last chapter it says "Writing the file…", and the bar stands still m
 At the end VoiceOver says how it went, as in "Exported 3 items to Documents.", and the dialog closes, unless the export was stopped or left something out: then it stays open, saying what couldn't be exported and why, and Cancel becomes Close.
 Something you checked that has gone since the dialog opened is counted among what couldn't be exported, with the reason "This item is no longer available to export.", and the rest is exported.
 [Pictures left out of an EPUB or a tagged PDF](#pictures-in-an-epub) count too.
-The end of the export names them, as in "Left 2 pictures out of Moby-Dick - Text.epub: map.svg and chart.png."
+For example, "Left 2 pictures out of Moby-Dick - Text.epub: map.svg and chart.png."
 
 ## Books in the cloud
 <!-- id: export-books-in-cloud; keys: not downloaded, Download Now, iCloud, Dropbox; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Services/BookExportService.swift -->
@@ -356,24 +356,22 @@ A chapter that passes about 256,000 bytes goes on in another file, which begins 
 
 EPUB and tagged PDF keep [pictures the book can supply](describing-pictures.md#which-pictures-can-be-described) where the reading text names them, even in tables.
 
-- If a map appears twice, the EPUB stores it once and keeps each description in its place.
-  The author's words, your correction or the computer's description with its introduction go with the picture.
-  Without a description the EPUB leaves the alternative text empty.
+- A map shown twice is stored once in the EPUB, with each description in its place.
+  It keeps [the author's words, your correction or the computer's description with its introduction](describing-pictures.md#where-a-description-shows).
 - In a PDF, comic or book of page images, a page number alone adds no picture.
   Export never scans pages.
-- TextMouth can recover picture names from a matching original without changing your saved reading.
+- A matching original can supply missing names without changing your saved reading.
   Pictures you removed in Edit Text stay out.
 - JPEG, PNG, GIF and WebP can go into the EPUB unchanged.
   TIFF, BMP, HEIC, EMF and WMF pictures become PNG when the device can convert them.
   SVG pictures are left out.
   The limit is 64 MB per picture.
 
-When you choose EPUB or PDF, TextMouth checks the pictures in the background.
+Choose EPUB or PDF to start the check.
 You can export or share at once.
 If the check finishes within ten seconds and before you start, VoiceOver announces any expected omissions.
 You can read the notice in braille.
-The final report names any omissions, even if you started at once.
-It names up to three missing pictures per file and counts the rest.
+The final report names up to three missing pictures per file and counts the rest.
 If more than three files lack pictures, it lists the files instead.
 A missing, damaged, unsupported or oversized picture leaves its words in the text.
 If the original is only in the cloud, the report says so.
