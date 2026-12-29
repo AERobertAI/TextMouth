@@ -9,6 +9,73 @@ import XCTest
 /// test world: stub network, sandboxed folders, no iCloud.
 @MainActor
 final class SyncFeedHostTests: XCTestCase {
+    /// Deleting elsewhere waits for the reader. The file still exists and the
+    /// deletion is not acknowledged until the same winner can safely land.
+    func testSyncedDeleteEpisodeWaitsForTheOpenFileThenRetries() async throws {
+        let world = try FeedTestWorld(self, label: "SyncEpisodeDelete")
+        let (show, books) = try await feedWithDownloads(episodes: 1, downloading: 1, in: world)
+        let book = try XCTUnwrap(books.first)
+        let episode = SyncEpisode(feedID: show.id, itemID: "guid:ep-1")
+        let key = SyncKey.feedItem(episode, .deleted)
+        let date = world.clock.value.addingTimeInterval(-60)
+        let winner = SyncTestFixtures.entry(key, SyncValueCoding.json(date: date), wall: 6)
+        let model = world.library
+        /// Each retry takes a fresh snapshot, with exactly the same registers.
+        func applyDeletion() async -> Bool {
+            let before = model.library
+            let change = SyncMerge.apply(SyncTestFixtures.registers([winner]), to: before, feeds: model.syncFeeds,
+                                         voices: nil, feedRecords: model.syncFeedRecords)
+            let landed = await model.applySync(change, from: before)
+            return landed.contains(key)
+        }
+        model.audioEditActivity.setOpenInReaders([book.id])
+        let busy = await applyDeletion()
+        XCTAssertFalse(busy)
+        XCTAssertTrue(model.isBookOpenNow(book.id))
+        XCTAssertNotNil(model.bookByID(book.id))
+        XCTAssertNil(world.center.store.record(of: show.id)?.item("guid:ep-1")?.deletedDate)
+        XCTAssertTrue(world.removedItems.value.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: book.tmbDirectory.path))
+        model.audioEditActivity.setOpenInReaders([])
+        let free = await applyDeletion()
+        XCTAssertTrue(free)
+        XCTAssertNil(model.bookByID(book.id))
+        XCTAssertEqual(world.center.store.record(of: show.id)?.item("guid:ep-1")?.deletedDate, date)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.path))
+        let again = await applyDeletion()
+        XCTAssertTrue(again)
+        XCTAssertEqual(world.removedItems.value.filter { $0.name == book.tmbDirectoryName }.count, 1)
+    }
+
+    /// Incoming dates belong to the remote event, and a more recent local
+    /// mark made while the merge ran is left for the next record.
+    func testPlayedAndUnplayedLandWithoutReplacingAConcurrentEdit() async throws {
+        let world = try FeedTestWorld(self, label: "SyncEpisodePlayed")
+        await world.start()
+        let show = try feed(in: world)
+        let item = FeedItem(id: "one", title: "Test", firstSeen: show.subscribedDate)
+        world.center.store.add(FeedRecord(feed: show, items: [item]))
+        let model = world.library
+        let key = SyncKey.feedItem(SyncEpisode(feedID: show.id, itemID: item.id), .played)
+        /// The same date-changing key can be cleared to mark an item unplayed.
+        func marking(_ date: Date?) -> SyncApplication {
+            let winner = SyncTestFixtures.entry(key, SyncValueCoding.json(date: date), wall: 8)
+            return SyncMerge.apply(SyncTestFixtures.registers([winner]), to: model.library, feeds: model.syncFeeds,
+                                   voices: nil, feedRecords: model.syncFeedRecords)
+        }
+        let played = await model.applySync(marking(item.firstSeen))
+        XCTAssertTrue(played.contains(key))
+        XCTAssertEqual(model.syncFeedRecords[show.id]?.item(item.id)?.playedDate, item.firstSeen)
+        let undo = marking(nil)
+        world.center.markPlayed(item.id, of: show.id)
+        let stale = await model.applySync(undo)
+        XCTAssertFalse(stale.contains(key))
+        XCTAssertEqual(model.syncFeedRecords[show.id]?.item(item.id)?.playedDate, world.clock.value)
+        let unplayed = await model.applySync(marking(nil))
+        XCTAssertTrue(unplayed.contains(key))
+        XCTAssertNil(model.syncFeedRecords[show.id]?.item(item.id)?.playedDate)
+    }
+
     /// A feed download in an open reader receives the same event as a book,
     /// naming the writer of the episode's key, never the local book ID.
     func testAnOpenEpisodeHearsTheWriterOfItsPlace() async throws {

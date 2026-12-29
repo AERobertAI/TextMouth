@@ -211,10 +211,13 @@ extension FeedCenter {
     ///   whose transcript or export would be lost with its file (feed
     ///   follow-ups item 1); or whatever kept the file; nothing was removed
     ///   then.
-    private func removeDownload(_ book: Book, in library: FeedLibraryHost, keepingPackage: Bool, by command: String) throws {
+    private func removeDownload(
+        _ book: Book, in library: FeedLibraryHost, keepingPackage: Bool, by command: String, fromSync: Bool = false
+    ) throws {
         guard book.isFeedItem else { throw FeedItemPackageError.notAFeedPackage }
-        if let inUse = library.readyFeedBooksForDeletion([book], fromSync: false) {
-            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DELETE_REFUSED: \(book.title): it \(inUse.use.logName), by \(command)")
+        if fromSync, library.feedBooksInUse.contains(book.id) { throw CancellationError() }
+        if let inUse = library.readyFeedBooksForDeletion([book], fromSync: fromSync) {
+            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DELETE_REFUSED: \(book.id.logTag): it \(inUse.use.logName), by \(command)")
             throw inUse
         }
         let root = TextMouthPaths.root
@@ -238,7 +241,7 @@ extension FeedCenter {
             throw failure.error
         }
         for removal in outcome.removed {
-            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DELETED: \(removal.row.title): \(Self.removalNote(removal)), by \(command)")
+            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DELETED: \(removal.row.id.logTag): \(Self.removalNote(removal)), by \(command)")
         }
     }
 
@@ -293,16 +296,20 @@ extension FeedCenter {
     /// refresh brings it back. Refused while the download is in use, as
     /// Delete Download is.
     /// - Throws: what `deleteDownload(_:of:)` throws; the item then stays.
-    func deleteItem(_ itemID: FeedItem.ID, of feedID: UUID) throws {
-        downloads.cancel(itemID, of: feedID)
+    func deleteItem(_ itemID: FeedItem.ID, of feedID: UUID, syncedAt date: Date? = nil) throws {
+        // A remote deletion never interrupts a download, closes a reader or
+        // takes an editor's file. The next sync can offer the same date again.
+        if date == nil { downloads.cancel(itemID, of: feedID) }
         guard let item = store.record(of: feedID)?.item(itemID) else { return }
+        if date != nil, item.state.isTransient || downloads.isDownloading(itemID, of: feedID) { throw CancellationError() }
         if let library, let row = downloadedRow(of: item, in: feedID) ?? library.feedItemRows(of: feedID).kept[itemID] {
-            try removeDownload(row, in: library, keepingPackage: false, by: "Delete Episode") // l10n: no (debug log text, which stays English)
+            if date != nil, row.feedLink != FeedBookLink(feedID: feedID, itemID: itemID) { throw CancellationError() }
+            try removeDownload(row, in: library, keepingPackage: false, by: "Delete Episode", fromSync: date != nil) // l10n: no (debug log text, which stays English)
         }
         if item.state.bookID != nil {
             noteDownloadRemoved(itemID, of: feedID)
         }
-        store.updateItem(itemID, of: feedID) { $0.deletedDate = environment.now() }
+        store.updateItem(itemID, of: feedID) { $0.deletedDate = date ?? environment.now() }
     }
 
     /// Deletes `kept`, rows of the feed `feedID` kept after their downloads

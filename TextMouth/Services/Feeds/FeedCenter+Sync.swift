@@ -32,12 +32,14 @@ extension FeedCenter {
     ///   keys are applied again at a later sync.
     func applySync(_ application: SyncFeedApplication) async -> Set<UUID> {
         let named = Set(application.feedsToAdd.map(\.id) + application.feedsToChange.map(\.id) + application.feedsToRemove)
+            .union(application.edits.keys)
         guard store.hasLoaded else { return named }
         var failed = Set<UUID>()
         for feed in application.feedsToAdd where !addSyncedFeed(feed) { failed.insert(feed.id) }
         for feed in application.feedsToChange where !changeSyncedFields(to: feed, from: application.startFeeds[feed.id]) {
             failed.insert(feed.id)
         }
+        for (id, edits) in application.edits where !applyEpisodeMarks(edits, to: id) { failed.insert(id) }
         for feedID in application.feedsToRemove {
             if store.isRemoving(feedID) {
                 failed.insert(feedID)
@@ -59,6 +61,40 @@ extension FeedCenter {
             }
         }
         return failed
+    }
+
+    /// Write Mark All Played in one record. Preserve a concurrent decision and
+    /// leave any busy or failed deletion for the ordinary next-sync retry.
+    private func applyEpisodeMarks(_ edits: [SyncEpisodeEdit], to feedID: UUID) -> Bool {
+        guard !store.isRemoving(feedID), store.record(of: feedID) != nil else { return false }
+        var pending: [FeedItem.ID: SyncEpisodeEdit] = [:]
+        var landed = true
+        for edit in edits {
+            switch edit.mark {
+            case .deleted(let date):
+                do { try deleteItem(edit.itemID, of: feedID, syncedAt: date) }
+                catch { landed = false }
+            case .played: pending[edit.itemID] = edit
+            }
+        }
+        guard !pending.isEmpty else { return landed }
+        var heard: [UUID] = [], unheard: [UUID] = []
+        store.update(feedID) { record in
+            for index in record.items.indices {
+                let item = record.items[index]
+                guard let edit = pending.removeValue(forKey: item.id), case .played(let date) = edit.mark else { continue }
+                guard item.deletedDate == nil, item.playedDate == edit.wasPlayed else { landed = false; continue }
+                record.items[index].playedDate = date
+                if let id = item.state.linkedBookID {
+                    if date == nil { unheard.append(id) } else { heard.append(id) }
+                }
+            }
+        }
+        if !heard.isEmpty { library?.feedBooksMarkedPlayed(heard) }
+        if !unheard.isEmpty { library?.feedBooksMarkedUnplayed(unheard) }
+        requestSweep()
+        requestItemPolicyPass(for: [feedID])
+        return landed && pending.isEmpty
     }
 
     /// Adds the record of `feed`, which another device subscribed to, unless
