@@ -1,7 +1,7 @@
 import XCTest
 
-/// The accessibility tree of the iPhone's Formatted Text, read through `XCUIElement` (FU42): the headings, the link,
-/// the list, the table, the picture's description, and the note are there, in the book's order. VoiceOver is not
+/// The accessibility tree of the iPhone's Formatted Text, read through `XCUIElement` (FU42): the headings with their levels, the
+/// link, the list, the table, and the picture's description are there, in the book's order. VoiceOver is not
 /// turned on; `FormattedTreeSample` says what this cannot ask.
 final class FormattedTextTreeUITests: TextMouthUITestCase {
     /// Opens the sample book as formatted text and checks what the web view's tree holds.

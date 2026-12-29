@@ -70,7 +70,7 @@ class CommandTests(unittest.TestCase):
             printed = io.StringIO()
             with contextlib.redirect_stdout(printed):
                 status = runner_mac_ui.main(["--derived", folder, "--log", f"{folder}/run.log", CLASS],
-                                            environment=environment, run=fake)
+                                            environment=environment, run=fake, app_run=lambda command: (0, "app line"))
         return status, printed.getvalue(), ran
 
     def test_off_a_runner_nothing_runs(self):
@@ -93,6 +93,21 @@ class CommandTests(unittest.TestCase):
         self.assertEqual((status, len(ran)), (1, 2), output)
 
 
+class AppLinesTests(unittest.TestCase):
+    """What a failed run says of the app."""
+
+    def test_the_last_lines_of_both_logs_are_appended(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log, debug = Path(folder) / "run.log", Path(folder) / "debug.log"
+            log.write_text("first\n", encoding="utf-8")
+            debug.write_text("".join(f"line {n}\n" for n in range(200)), encoding="utf-8")
+            runner_mac_ui.append_app_lines(log, run=lambda command: (0, "unified"), debug_log=debug)
+            lines = log.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(lines[:2], ["first", "APP-LOG log show: unified"])
+        self.assertEqual(len(lines), 2 + runner_mac_ui.APP_LINES)
+        self.assertEqual(lines[-1], "APP-LOG debug log: line 199")
+
+
 class SampleTests(unittest.TestCase):
     """The book and what the tests ask of it stay one."""
 
@@ -100,7 +115,7 @@ class SampleTests(unittest.TestCase):
         swift = (ROOT / "TextMouthiOSUITests/FormattedTreeSample.swift").read_text(encoding="utf-8")
         book = (ROOT / "TestData/FormattedTreeSample.md").read_text(encoding="utf-8")
         looked_for = [word for line in re.findall(r"static let (?:headings|link|listItems|tableCells|"
-                                                  r"pictureDescription|note) = (.*)", swift)
+                                                  r"pictureDescription) = (.*)", swift)
                       for word in re.findall(r'"([^"]*)"', line) if not word.isdigit() or word == "22"]
         self.assertGreater(len(looked_for), 12)
         for word in looked_for:

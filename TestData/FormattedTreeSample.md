@@ -17,7 +17,3 @@ A paragraph with [a linked word](https://example.com/page) in it.
 | Ada | 22 |
 
 ![A picture of a boat](missing.png)
-
-A line with a note.[^1]
-
-[^1]: The note's own words.

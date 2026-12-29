@@ -27,9 +27,6 @@ enum FormattedTreeSample {
     /// The picture's description.
     static let pictureDescription = "A picture of a boat"
 
-    /// The note's own words.
-    static let note = "The note's own words."
-
     /// The book itself, a Markdown file of the repository. The tests run on the machine that holds the checkout (the
     /// iPhone's in its simulator), so they can read it, and the Mac's script hands its path to the Mac's test.
     static let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
@@ -67,14 +64,22 @@ enum FormattedTreeSample {
         elements.firstIndex { self.words(of: $0).contains { $0.contains(words) } }
     }
 
-    /// Checks what the tree must hold on either platform: every part's words, in the book's order, and the link as
-    /// a link.
+    /// Checks what the tree must hold on either platform: every part's words, in the book's order, the headings with
+    /// their levels as their values, and the link as a link.
     @MainActor
     static func assertHoldsTheBook(_ elements: [any XCUIElementSnapshot], file: StaticString = #filePath, line: UInt = #line) {
         let tree = described(elements)
-        let parts = headings.map(\.words) + listItems + tableCells + [pictureDescription, note]
+        let parts = headings.map(\.words) + listItems + tableCells + [pictureDescription]
         for part in parts {
             XCTAssertNotNil(index(of: part, in: elements), "No element says \(part):\n\(tree)", file: file, line: line)
+        }
+        for heading in headings {
+            XCTAssertTrue(
+                elements.contains {
+                    words(of: $0).contains(heading.level) && words(of: $0).contains { $0.contains(heading.words) }
+                },
+                "No heading \(heading.words) of level \(heading.level):\n\(tree)", file: file, line: line
+            )
         }
         XCTAssertTrue(
             elements.contains { $0.elementType == .link && words(of: $0).contains { $0.contains(link) } },

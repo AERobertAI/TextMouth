@@ -25,6 +25,7 @@ AGENTS = Path(__file__).resolve().parent
 ROOT = AGENTS.parents[1]
 sys.path.insert(0, str(AGENTS))
 sys.path.insert(0, str(AGENTS.parent / "test"))
+import runner_audio_probe as common  # noqa: E402  (the runner's shared command runner, `run`)
 import runner_settings  # noqa: E402  (the one check that a step runs on a GitHub runner)
 import runner_voiceover_probe  # noqa: E402  (the command that builds the Mac app)
 import testkit  # noqa: E402  (reading an xcodebuild log)
@@ -40,6 +41,11 @@ ALLOWED_VARIABLE = "TEST_RUNNER_TEXTMOUTH_MAC_UI_TESTS"
 APP_VARIABLE = "TEST_RUNNER_TEXTMOUTH_MAC_UI_APP"
 # The most one test may take, in seconds.
 TEST_ALLOWANCE = 300
+# What a failed run appends to its log: the app's own debug log (the default data folder's) and the unified log's lines,
+# the last APP_LINES of each.
+DEBUG_LOG = Path.home() / ".TextMouth" / "Logs" / "textmouth_debug.log"
+LOG_SHOW = ["log", "show", "--last", "15m", "--style", "compact", "--predicate", 'process == "TextMouth"']
+APP_LINES = 80
 
 
 def classes_of(request):
@@ -80,7 +86,21 @@ def run_tests(classes, derived, log, environment, run=subprocess.run):
     return 0
 
 
-def main(argv, environment=None, run=subprocess.run):
+def append_app_lines(log, run=common.run, debug_log=DEBUG_LOG):
+    """Appends the app's last lines to the file `log`, each begun by "APP-LOG", so that a failed run says what the app
+    did: the unified log's and the debug log's. A log that cannot be read says so instead."""
+    status, output = run(LOG_SHOW)
+    sections = [("log show", output if status == 0 else f"exit {status} {output[-300:]}")]
+    try:
+        sections.append(("debug log", debug_log.read_text(encoding="utf-8", errors="replace")))
+    except OSError as error:
+        sections.append(("debug log", f"could not be read: {error}"))
+    with open(log, "a", encoding="utf-8") as out:
+        for name, text in sections:
+            out.writelines(f"APP-LOG {name}: {line}\n" for line in text.splitlines()[-APP_LINES:])
+
+
+def main(argv, environment=None, run=subprocess.run, app_run=common.run):
     """Runs the tests and prints the result; exits by it."""
     parser = argparse.ArgumentParser(prog="runner_mac_ui.py", description=__doc__.splitlines()[0])
     parser.add_argument("--derived", required=True)
@@ -95,6 +115,8 @@ def main(argv, environment=None, run=subprocess.run):
     summary = testkit.summarize_log(Path(args.log).read_text(encoding="utf-8", errors="replace"), ROOT)
     if status:
         summary = replace(summary, succeeded=False)
+    if not summary.passed:
+        append_app_lines(args.log, app_run)
     print("\n".join(testkit.format_summary(summary)))
     return 0 if summary.passed else 1
 
