@@ -326,17 +326,18 @@ enum SpeechExportText {
             skippedHeadingIDs: skippedHeadingIDs,
             settings: settings
         )
+        // A rule can silence the group's first title. Only an audible section spends the pause.
+        var pendingPause: TimeInterval = 0
         return try spans(of: range, in: content, headings: headings, bookTitle: bookTitle).map { span in
-            var pause = SpeechExportJob.chapterGap
-            if settings.headingPause > 0, let index = span.headingIndex {
-                pause = ChapterPauses.beginsGroup(at: index, among: headings, in: content, skipping: skippedHeadingIDs)
-                    ? settings.headingPause : 0
+            let pieces = try speech.pieces(from: span.start, to: span.end, checkCancelled: checkCancelled)
+            if settings.headingPause > 0, let index = span.headingIndex,
+               ChapterPauses.beginsGroup(at: index, among: headings, in: content, skipping: skippedHeadingIDs) {
+                pendingPause = settings.headingPause
             }
+            let pause = settings.headingPause > 0 ? pendingPause : SpeechExportJob.chapterGap
+            if pendingPause > 0, pieces.contains(where: { ReaderViewModel.hasSpeakableText($0.text) }) { pendingPause = 0 }
             return transform(SpeechExportSection(
-                title: span.title,
-                headingID: span.headingIndex.map { headings[$0].id },
-                pieces: try speech.pieces(from: span.start, to: span.end, checkCancelled: checkCancelled),
-                pauseBefore: pause
+                title: span.title, headingID: span.headingIndex.map { headings[$0].id }, pieces: pieces, pauseBefore: pause
             ))
         }
     }

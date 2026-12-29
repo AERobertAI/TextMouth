@@ -80,6 +80,25 @@ final class HeadingPauseTests: XCTestCase {
         }
     }
 
+    /// An unspoken part title has no chapter in the exported file. The
+    /// next audible title still gets the group's pause, in the estimate too.
+    func testARuleRemovingTheFirstTitleKeepsTheGroupsExportPause() throws {
+        let content = try DocumentContent(title: "Tickets", author: "", chapters: [
+            headingPauseChapter("Read this.\nPart Two\nFares\nPay here.", ["Part Two", "Fares"])
+        ])
+        let rules = TextSubstitutionService(rules: [SubstitutionRule(pattern: "Part Two", replacement: "")])
+        var settings = SpeechPreparationSettings.current(substitutions: rules, defaults: makeSandboxedPreferences("silent-part"))
+        settings.headingPause = 1.75
+        let sections = try SpeechExportText.sections(
+            of: content, range: .wholeBook, skippedHeadingIDs: [], settings: settings, bookTitle: content.title
+        )
+        XCTAssertEqual(sections.map(\.title), ["Tickets", "Fares"])
+        XCTAssertEqual(sections.last?.pauseBefore, 1.75)
+        let measure = try SpeechExportText.measure(content, skipping: [], settings: settings, bookTitle: content.title)
+        XCTAssertEqual(measure.count(0..<2, includingOpening: true)?.silence, 1.75)
+        XCTAssertEqual(measure.count(0..<2, includingOpening: false)?.silence, 0)
+    }
+
     /// Export includes one pause for a run of headings. Its estimates start
     /// at the chosen range and leave out the gaps in chapters already saved.
     func testExportAndItsEstimateApplyTheSamePauses() throws {
