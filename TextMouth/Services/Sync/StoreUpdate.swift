@@ -512,7 +512,7 @@ extension StorePointer {
             pointer.files.append(file.pointerEntry(here: true))
             pointer.deleted = (pointer.deleted ?? [:]).merging([file.path: ""]) { noted, _ in noted }
         }
-        pointer.files.sort { $0.path < $1.path }
+        pointer.files.sortStably { $0.path < $1.path }
         return pointer
     }
 
@@ -1579,7 +1579,7 @@ extension StoreFetch {
         // No words of this device wait where others have just come in: somebody had put back the ones they went on from.
         for path in arriving.map(\.file.path) + plan.present.map(\.path) { pointer.carriedFrom?[path] = nil }
         pointer.carriedFrom = pointer.carryingFiles(into: manifest, writtenBeforeTaking: plan.writtenBeforeTaking)
-        pointer.files = (plan.entries + here).sorted { $0.path < $1.path }
+        pointer.files = (plan.entries + here).sortedStably { $0.path < $1.path }
         if let retired { pointer.files.removeAll { $0.path == retired } }
         // Where a file made here stays in the place of one of this version's, the next version says so (FU104). So it does
         // where one stays that an earlier version was made without, though this one brought no other.

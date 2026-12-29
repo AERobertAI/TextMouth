@@ -95,7 +95,7 @@ struct SyncOutbox: Sendable {
     /// The entries of every outbox file past `seq`, oldest first: what goes
     /// back into the registers after a crash (section 4, step 6).
     func entries(after seq: Int) -> [SyncEntry] {
-        index.items.filter { $0.seq > seq }.sorted { $0.seq < $1.seq }
+        index.items.filter { $0.seq > seq }.sortedStably { $0.seq < $1.seq }
             .flatMap { file($0.seq, kind: $0.kind)?.entries ?? [] }
     }
 

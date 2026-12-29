@@ -350,7 +350,7 @@ struct StoreRemoval: Sendable {
     /// The manifest's blobs, each once, in a fixed order: two files of one content share a blob.
     private static func uniqueBlobs(of manifest: StoreManifest) -> [StoreManifest.File] {
         var seen = Set<String>()
-        return manifest.files.sorted { $0.blob < $1.blob }.filter { seen.insert($0.blob).inserted }
+        return manifest.files.sortedStably { $0.blob < $1.blob }.filter { seen.insert($0.blob).inserted }
     }
 
     /// Only an upload iCloud Drive reports done is proof: still uploading and "no report" both mean not yet.

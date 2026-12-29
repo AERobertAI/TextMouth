@@ -176,7 +176,7 @@ struct StoreBackup: Sendable {
     /// The order books are backed up in: text books first, then smaller first
     /// (ties by ID, so the order is the same every run).
     static func order(_ candidates: [StoreBackupCandidate]) -> [StoreBackupCandidate] {
-        candidates.sorted {
+        candidates.sortedStably {
             if $0.isText != $1.isText { return $0.isText }
             if $0.bytes != $1.bytes { return $0.bytes < $1.bytes }
             return $0.bookID.uuidString < $1.bookID.uuidString
@@ -225,7 +225,7 @@ struct StoreBackup: Sendable {
     /// Every file of the package at `package` that the manifest holds, by path. Throws
     /// `SyncProblem.damaged` when it holds a symbolic link, so such a book isn't backed up.
     static func files(of package: URL, source: String? = nil) throws -> [PackageFile] {
-        withoutDerivedText(ofProtectedBookIn: try listedFiles(of: package, source: source)).sorted { $0.path < $1.path }
+        withoutDerivedText(ofProtectedBookIn: try listedFiles(of: package, source: source)).sortedStably { $0.path < $1.path }
     }
 
     /// Every regular file of the package at `package` but the ones left out, found without reading any of
@@ -444,7 +444,7 @@ struct StoreBackup: Sendable {
         // The files of the book that this volume can't hold beside another name weren't deleted here (B176).
         if let unheld = pointer?.unheld {
             let listed = Set(entries.map(\.path))
-            entries = (entries + unheld.filter { !listed.contains($0.path) }).sorted { $0.path < $1.path }
+            entries = (entries + unheld.filter { !listed.contains($0.path) }).sortedStably { $0.path < $1.path }
         }
 
         let needed = staged.reduce(Int64(0)) { $0 + $1.size }
@@ -860,7 +860,7 @@ extension StoreBackup {
     /// manifest in which a later TextMouth said more.
     private static func manifestAgain(of pointer: StorePointer, in package: URL) -> (entry: StoreManifest.File, data: Data)? {
         var version = pointer.contents
-        version.files = (version.files + (pointer.unheld ?? [])).sorted { $0.path < $1.path }
+        version.files = (version.files + (pointer.unheld ?? [])).sortedStably { $0.path < $1.path }
         // Where several files could open the book, the manifest can say which one does, and the pointer doesn't.
         for opens in [nil] + version.rowNames(in: package).sorted().map(Optional.some) {
             version.opens = opens

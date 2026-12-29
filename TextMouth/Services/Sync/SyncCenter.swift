@@ -1143,7 +1143,7 @@ struct SyncCenterEnvironment {
         }
         if result.changedKeys.isEmpty { return SyncWording.announceNothingNew }
         // The device the changes came from is the one that wrote them, never an old identity of this one.
-        let device = result.read.names.sorted { $0.key < $1.key }.first?.value ?? ""
+        let device = result.read.names.min { $0.key < $1.key }?.value ?? ""
         return SyncWording.announceSynced(changes: result.changedKeys.count, from: device)
     }
 
