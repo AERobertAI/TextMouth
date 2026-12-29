@@ -1066,10 +1066,18 @@ enum FormattedTextScript {
       // they would be another page to VoiceOver and to Copy.
       function selectedWords() {
         const marks = document.querySelectorAll('[role~="doc-pagebreak"],[*|type~="pagebreak"],button');
-        marks.forEach((mark) => mark.style?.setProperty('-webkit-user-select', 'none', 'important'));
-        const words = getSelection()?.toString() || '';
-        marks.forEach((mark) => mark.style?.removeProperty('-webkit-user-select'));
-        return words;
+        // A publisher may already have set user-select, or have a rule
+        // that depends on whether the element has a style attribute.
+        const styles = Array.from(marks, (mark) => mark.getAttribute('style'));
+        try {
+          marks.forEach((mark) => mark.style?.setProperty('-webkit-user-select', 'none', 'important'));
+          return getSelection()?.toString() || '';
+        } finally {
+          marks.forEach((mark, index) => {
+            if (styles[index] === null) { mark.removeAttribute('style'); }
+            else { mark.setAttribute('style', styles[index]); }
+          });
+        }
       }
 
       document.addEventListener('focusin', (event) => {

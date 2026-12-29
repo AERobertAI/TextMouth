@@ -331,7 +331,9 @@ extension LibraryViewModel {
         addingToReadingList: Bool = false
     ) {
         for folder in folders {
-            importSingleFileAsync(from: folder, toFolder: folderPath, origin: origin, addingToReadingList: addingToReadingList)
+            importSingleFileAsync(
+                from: folder, toFolder: folderPath, origin: origin, addingToReadingList: addingToReadingList, chosenAsFolder: true
+            )
         }
     }
 
@@ -682,6 +684,22 @@ extension LibraryViewModel {
         return false
     }
 
+    /// A folder's archives wait in the queue separately. The listing
+    /// and the destination must still be valid when each starts.
+    private nonisolated func stillChosen(
+        _ file: URL, in source: FileImportService.FolderSource?, toFolder path: String
+    ) -> Bool {
+        guard let source else { return true }
+        do {
+            guard source.isCurrent else { throw OriginalFileChanged() }
+            try FileImportService.requireSeparateDestination(for: source.url, toFolder: path)
+            return true
+        } catch {
+            DispatchQueue.main.async { self.presentImportError(error, importing: [file]) }
+            return false
+        }
+    }
+
     /// Ends an import that Cancel stopped. VoiceOver hears so once for each
     /// press, from the first import to end after it: "Cancelling now..." was
     /// the last word, and nobody heard that it had stopped (B85). That end
@@ -792,7 +810,8 @@ extension LibraryViewModel {
         laterVolumes: [URL] = [],
         leftOutOf wholeArchive: String? = nil,
         asksAboutLockedBooks: Bool = true,
-        web: WebImportOrigin? = nil
+        web: WebImportOrigin? = nil,
+        sourceFolder: FileImportService.FolderSource? = nil
     ) {
         let request = importRequest(
             from: origin,
@@ -814,7 +833,7 @@ extension LibraryViewModel {
                     from: file, toFolder: folderPath, origin: origin, addingToReadingList: addingToReadingList,
                     applyingAfterImportingBehavior: applyingAfterImportingBehavior,
                     leftOutOf: isWhole ? url.lastPathComponent : nil,
-                    asksAboutLockedBooks: asksAboutLockedBooks
+                    asksAboutLockedBooks: asksAboutLockedBooks, sourceFolder: sourceFolder
                 )
             }
         }
@@ -822,6 +841,7 @@ extension LibraryViewModel {
             guard let self, self.mayStart(url.lastPathComponent) else { return }
             let didAccess = url.startAccessingSecurityScopedResource()
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+            guard self.stillChosen(url, in: sourceFolder, toFolder: folderPath) else { return }
             let request = request.importing(url)
             DispatchQueue.main.async { progress.showArchive(url.lastPathComponent) }
             do {
@@ -913,13 +933,15 @@ extension LibraryViewModel {
         addingToReadingList: Bool = false,
         applyingAfterImportingBehavior: Bool = true,
         asksAboutLockedBooks: Bool = true,
-        pageFile: URL? = nil
+        pageFile: URL? = nil,
+        chosenAsFolder: Bool = false,
+        sourceFolder: FileImportService.FolderSource? = nil
     ) {
         let request = importRequest(
             from: origin,
             opensAfterImport: openAfterImport,
             addingToReadingList: addingToReadingList,
-            appliesAfterImportingBehavior: applyingAfterImportingBehavior,
+            appliesAfterImportingBehavior: applyingAfterImportingBehavior && !chosenAsFolder,
             asksAboutLockedBooks: asksAboutLockedBooks
         )
         let queue = importOperationQueue
@@ -930,9 +952,18 @@ extension LibraryViewModel {
             guard let self, self.mayStart(url.lastPathComponent) else { return }
             let didAccess = url.startAccessingSecurityScopedResource()
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+            guard self.stillChosen(url, in: sourceFolder, toFolder: folderPath) else { return }
+            // The panel chose a folder. A file that took its name while the
+            // import waited was never chosen, even if it looks like a book.
+            if chosenAsFolder && !url.isFolder {
+                let error = CocoaError(.fileReadNoSuchFile, userInfo: [NSURLErrorKey: url])
+                DispatchQueue.main.async { self.presentImportError(error, importing: [url]) }
+                return
+            }
             // A folder of several books is imported as a batch (FR79).
-            if FolderContents.isFolder(url), self.importsFolderOfBooks(url, toFolder: folderPath, request: request.importing(url),
-                                                                       chapterNames: chapterNames, progress: progress) {
+            if chosenAsFolder || FolderContents.isFolder(url),
+               self.importsFolderOfBooks(url, toFolder: folderPath, request: request.importing(url),
+                                         chapterNames: chapterNames, progress: progress) {
                 return
             }
             let didAccessPages = pageFile?.startAccessingSecurityScopedResource() == true
@@ -998,9 +1029,14 @@ extension LibraryViewModel {
     ) -> Bool {
         let cancellation = request.batch
         do {
-            guard let found = try FileImportService.folderBooks(
+            guard let original = FileIdentity(of: url) else { throw CocoaError(.fileReadNoSuchFile) }
+            try FileImportService.requireSeparateDestination(for: url, toFolder: folderPath)
+            let scanned = try FileImportService.folderBooks(
                 in: url, looking: { DispatchQueue.main.async { progress.showFolder(url.lastPathComponent) } }
-            ) else { return false }
+            )
+            // A scan can take time even when it finds just one book.
+            guard FileIdentity(of: url) == original else { throw OriginalFileChanged() }
+            guard let found = scanned else { return false }
             // With no unpacked book to bring in there is nothing to ask: the
             // refusal is told alone, and the other files stay where they are.
             var everything = !found.unpacked.isEmpty
@@ -1015,8 +1051,11 @@ extension LibraryViewModel {
                 }
                 everything = choice == .everything
             }
+            // Neither a replacement folder nor its files were chosen, even
+            // if their names match the ones we asked about.
+            guard FileIdentity(of: url) == original else { throw OriginalFileChanged() }
+            try FileImportService.requireSeparateDestination(for: url, toFolder: folderPath)
             let books = found.batch(includingSingles: everything)
-            let archives = everything ? found.archives : []
             let existing = DispatchQueue.main.sync { self.archiveMatches }
             let result = FileImportService.importFolderBooks(
                 books,
@@ -1029,6 +1068,9 @@ extension LibraryViewModel {
                 isCancelled: cancellation.check,
                 chapterNames: chapterNames
             )
+            // A move during this batch also invalidates the archives
+            // waiting to be queued, which came from the same listing.
+            let archives = everything && found.source.isCurrent ? found.archives : []
             DispatchQueue.main.sync {
                 // A folder of archives alone has no batch to sum up.
                 if !books.books.isEmpty || !books.failures.isEmpty || archives.isEmpty {
@@ -1038,7 +1080,9 @@ extension LibraryViewModel {
                 }
                 // Queued before this import counts as over, when the iPhone
                 // may sweep its copy of the folder.
-                if !cancellation.isCancelled { self.importArchives(archives, toFolder: folderPath, request: request) }
+                if !cancellation.isCancelled {
+                    self.importArchives(archives, in: found.source, toFolder: folderPath, request: request)
+                }
             }
         } catch {
             DispatchQueue.main.async { self.presentImportError(error, importing: [url]) }
@@ -1048,20 +1092,23 @@ extension LibraryViewModel {
 
     /// Imports each of the archives of a folder by itself, as when it is
     /// chosen alone (FR79), and never offers to delete one.
-    private func importArchives(_ archives: [URL], toFolder folderPath: String, request: ImportRequest) {
+    private func importArchives(
+        _ archives: [URL], in source: FileImportService.FolderSource, toFolder folderPath: String, request: ImportRequest
+    ) {
         let sources = Self.bookSources(archives)
         for file in sources.books {
             if Self.importsAsArchive(file) {
                 importZipAsync(
                     from: file, toFolder: folderPath, origin: request.origin,
                     addingToReadingList: request.addsToReadingList, applyingAfterImportingBehavior: false,
-                    laterVolumes: sources.laterVolumes[file] ?? [], asksAboutLockedBooks: request.asksAboutLockedBooks
+                    laterVolumes: sources.laterVolumes[file] ?? [], asksAboutLockedBooks: request.asksAboutLockedBooks,
+                    sourceFolder: source
                 )
             } else {
                 importSingleFileAsync(
                     from: file, toFolder: folderPath, origin: request.origin,
                     addingToReadingList: request.addsToReadingList, applyingAfterImportingBehavior: false,
-                    asksAboutLockedBooks: request.asksAboutLockedBooks
+                    asksAboutLockedBooks: request.asksAboutLockedBooks, sourceFolder: source
                 )
             }
         }
@@ -1336,7 +1383,7 @@ extension LibraryViewModel {
         let unproven = result.skippedUnproven || lateDuplicates > 0 || !missing.isEmpty
         let foundNothing = result.foundNoNewBook && result.skippedDuplicates == 0
         // A folder is never deleted, and may hold files that are in no book.
-        let isFolder = FolderContents.isFolder(originalURL)
+        let isFolder = result.isFolder || FolderContents.isFolder(originalURL)
         let whole = !result.keepsOriginal && !foundNothing && !unproven && !isFolder
         let kept = endImport(
             of: [originalURL] + request.laterVolumes, wholeIn: whole ? Array(wholeIDs) : nil

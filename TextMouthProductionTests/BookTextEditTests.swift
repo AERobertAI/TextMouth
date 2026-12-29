@@ -490,19 +490,38 @@ final class BookTextEditTests: XCTestCase {
     }
 
     /// Rollback must not turn a later save back into the unedited book.
-    /// Arrange a replacement as the record goes away, with the very size
-    /// and nanosecond date our shorter file had.
+    /// Arrange a replacement and its index as the record goes away, with
+    /// the very size and nanosecond date our shorter file had.
     func testADroppedCommitLeavesASameStampSaveForTheEditor() async throws {
+        let changed = Self.twoChapters.replacingOccurrences(of: "dawn", with: "noon")
+        try await assertKeepsLaterSave(Data(changed.utf8))
+    }
+
+    /// A second writer can save the same shorter text and its own index.
+    /// These have the intended digest too, but belong to that other save.
+    func testADroppedCommitKeepsAnotherWritersIdenticalTextAndIndex() async throws {
+        try await assertKeepsLaterSave(Data(Self.twoChapters.utf8))
+    }
+
+    /// Refuse the record while another writer installs `later` and its index
+    /// with the modification date of the text that Edit Text shortened.
+    private func assertKeepsLaterSave(_ later: Data) async throws {
         let world = try makeIntegrationWorld("Edit Text Rollback")
         let book = try world.importBook(from: writeSource(named: "Freight.md", Self.escapedChapters))
         let cache = MarkdownCacheService.cacheURL(for: book)
-        let later = Data(Self.twoChapters.replacingOccurrences(of: "dawn", with: "noon").utf8)
+        let indexURL = TextMouthPaths.contentIndexPath(in: book.tmbDirectory)
+        let before = try XCTUnwrap(BookInfo.load(from: book.tmbDirectory).contentIndex)
         let matched = OSAllocatedUnfairLock(initialState: false)
         let original = refuseRecord(of: book) { url in
             guard let stamp = FileStamp(of: url) else { return }
             do {
                 try later.write(to: url, options: .atomic)
                 try setModificationTime(of: url, nanoseconds: stamp.modificationTimeNanoseconds)
+                var index = before
+                index.textCacheFingerprint?.cache = FileFingerprint(stamp: stamp, digest: FingerprintHasher.md5.digestOfData(later))
+                let encoder = JSONEncoder()
+                encoder.dateEncodingStrategy = .iso8601
+                try encoder.encode(index).write(to: indexURL, options: .atomic)
                 matched.withLock { $0 = FileStamp(of: url) == stamp }
             } catch { return }
         }
@@ -513,9 +532,108 @@ final class BookTextEditTests: XCTestCase {
         XCTAssertTrue(matched.withLock { $0 })
         XCTAssertEqual(try Data(contentsOf: cache), later)
         XCTAssertEqual(baseline.cache.digest, FingerprintHasher.md5.digestOfData(later))
+        let after = try XCTUnwrap(BookInfo.load(from: book.tmbDirectory).contentIndex)
+        XCTAssertEqual(after.textCacheFingerprint?.cache, baseline.cache)
         XCTAssertEqual(try recordedBook(like: book).textCacheFingerprint, book.textCacheFingerprint)
         XCTAssertTrue(keptCopies(of: book).isEmpty)
         XCTAssertFalse(RereadJournal.leftovers().contains { $0.record.bookID == book.id })
+    }
+
+    /// Begin the journal just as Edit Text is about to shorten the file.
+    /// Each test simulates a different interruption and finishes its journal.
+    private func beginShortening(_ book: Book) throws -> (RereadJournal, URL, URL, Data) {
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let index = TextMouthPaths.contentIndexPath(in: book.tmbDirectory)
+        let shorter = Data(Self.twoChapters.utf8)
+        let journal = try RereadJournal.begin(
+            for: book, text: PackageFileBeforeInstall(cache), index: PackageFileBeforeInstall(index),
+            batchDigest: FingerprintHasher.md5.digestOfData(shorter)
+        )
+        return (journal, cache, index, shorter)
+    }
+
+    /// A package can be occupied by another book, or the same library ID
+    /// can have a new source. Neither should receive an earlier book's text.
+    func testAnInterruptedEditLeavesAReplacementBookAlone() async throws {
+        let world = try makeIntegrationWorld("Edit Text Replacement")
+        let book = try world.importBook(from: writeSource(named: "Rates.md", Self.escapedChapters))
+        let (journal, cache, index, shorter) = try beginShortening(book)
+        defer { journal.finish() }
+        var record = try BookInfo.load(from: book.tmbDirectory)
+        record.metadata.bookID = UUID()
+        try record.save(to: book.tmbDirectory)
+        try shorter.write(to: cache, options: .atomic)
+        XCTAssertEqual(journal.recover(book, access: .live), .left)
+        XCTAssertEqual(try Data(contentsOf: cache), shorter)
+
+        // A different source may not have a reading text or an index yet.
+        var replacement = book
+        replacement.md5Hash = FingerprintHasher.md5.digestOfData(Data("Another source".utf8))
+        record.metadata.bookID = replacement.id
+        record.metadata.md5Hash = replacement.md5Hash
+        record.contentIndex = nil
+        try record.save(to: book.tmbDirectory)
+        try FileManager.default.removeItem(at: cache)
+        XCTAssertEqual(journal.recover(replacement, access: .live), .left)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cache.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: index.path))
+    }
+
+    /// A sync may install the same shorter spelling and its own index
+    /// during recovery. Even when the date stayed, leave both files alone.
+    func testAnInterruptedEditDoesNotUndoASaveDuringRecovery() async throws {
+        let world = try makeIntegrationWorld("Edit Text While Recovering")
+        let book = try world.importBook(from: writeSource(named: "Rates.md", Self.escapedChapters))
+        let (journal, cache, index, shorter) = try beginShortening(book)
+        defer { journal.finish() }
+        try shorter.write(to: cache, options: .atomic)
+        let stamp = try XCTUnwrap(FileStamp(of: cache))
+        let incoming = Data("Another reader's index".utf8)
+        let access = MaintenanceFileAccess(isDataless: { _ in false }, refusesRead: { url in
+            guard url == cache else { return false }
+            do {
+                try shorter.write(to: cache, options: .atomic)
+                try setModificationTime(of: cache, nanoseconds: stamp.modificationTimeNanoseconds)
+                try incoming.write(to: index, options: .atomic)
+            } catch { XCTFail(error.localizedDescription) }
+            return false
+        })
+        XCTAssertEqual(journal.recover(book, access: access), .left)
+        XCTAssertEqual(FileStamp(of: cache), stamp)
+        XCTAssertEqual(try Data(contentsOf: cache), shorter)
+        XCTAssertEqual(try Data(contentsOf: index), incoming)
+    }
+
+    /// Sync may have sent the shorter text already. Let the matching index,
+    /// then the record that commits it, each arrive while recovery reads it.
+    func testAnInterruptedEditKeepsAnIndexAndRecordArrivingDuringRecovery() async throws {
+        let world = try makeIntegrationWorld("Edit Text and Sync")
+        let book = try world.importBook(from: writeSource(named: "Rates.md", Self.escapedChapters))
+        let (journal, cache, index, shorter) = try beginShortening(book)
+        defer { journal.finish() }
+        try shorter.write(to: cache, options: .atomic)
+        var record = try BookInfo.load(from: book.tmbDirectory)
+        let fingerprint = try XCTUnwrap(FileFingerprint(of: cache, hasher: .md5))
+        record.state.textCacheFingerprint?.cache = fingerprint
+        record.contentIndex?.textCacheFingerprint?.cache = fingerprint
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let newIndex = try encoder.encode(XCTUnwrap(record.contentIndex))
+        let recordURL = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)
+
+        for (target, bytes) in [(index, newIndex), (recordURL, try record.encodedRecord())] {
+            let access = MaintenanceFileAccess(isDataless: { _ in false }, refusesRead: { url in
+                guard url == cache else { return false }
+                do { try bytes.write(to: target, options: .atomic) }
+                catch { XCTFail(error.localizedDescription) }
+                return false
+            })
+            XCTAssertEqual(journal.recover(book, access: access), .left)
+            XCTAssertEqual(try Data(contentsOf: cache), shorter)
+            XCTAssertEqual(try Data(contentsOf: index), newIndex)
+        }
+        XCTAssertEqual(journal.recover(book, access: .live), .whole)
+        XCTAssertEqual(try Data(contentsOf: cache), shorter)
     }
 
     /// A stop after the exchange leaves the batch journal. The ordinary

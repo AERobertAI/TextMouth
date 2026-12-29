@@ -3,6 +3,7 @@ import os
 import SwiftSoup
 import TextMouthBase
 import TextMouthParsers
+import TextMouthSearch
 
 /// Manages cached Markdown content files (content.md) inside .tmb packages.
 /// All non-audio book formats are converted to Markdown at import time and stored
@@ -109,6 +110,8 @@ enum MarkdownCacheService {
         private var previous: (text: PackageFileBeforeInstall, index: PackageFileBeforeInstall)?
         /// Our write, once it is in place: the stamp it left, and when it replaced an edit that travels by sync, if it did.
         private var written: (stamp: FileStamp?, droppedAt: Date?)?
+        /// Which file we installed, including its inode and status-change time.
+        private var textIdentity: ContentFileIdentity?
         /// What the book's Edit Text session, if one is open, knew of its files before our write.
         private var baseline: BookTextBaseline?
         private let access: MaintenanceFileAccess
@@ -194,6 +197,7 @@ enum MarkdownCacheService {
 
         /// Our text is `book`'s now. The sync drop waits until the record is durable.
         fileprivate func didWrite(_ stamp: FileStamp?, of book: Book, dropsEdit: Bool) {
+            textIdentity = previous.flatMap { ContentFileIdentity(of: $0.text.url) }
             written = (stamp, dropsEdit ? EditedTextTravel.time(in: book.tmbDirectory) : nil)
         }
 
@@ -214,8 +218,21 @@ enum MarkdownCacheService {
                     guard let bytes = try? SavedFile.readWithoutDownloading(previous.text.url) else { return }
                     if access.hasher.digestOfData(bytes) != digest { textStamp = nil }
                 }
+                // A refused commit may never have touched the index. Check
+                // which text it describes before undoing a journaled write.
+                let indexStamp: FileStamp?
+                if let journal {
+                    indexStamp = journal.writtenIndexStamp(at: previous.index.url, for: written.stamp)
+                } else {
+                    indexStamp = FileStamp(of: previous.index.url)
+                }
+                // Hashing a long text or reading its index can take time. A
+                // second writer may have saved even these same bytes and
+                // supplied their own index while we were checking them.
+                let ours = textIdentity != nil && ContentFileIdentity(of: previous.text.url) == textIdentity
+                if !ours { textStamp = nil }
                 PackageFileBeforeInstall.putBack(
-                    [(previous.text, textStamp), (previous.index, FileStamp(of: previous.index.url))],
+                    [(previous.text, textStamp), (previous.index, ours ? indexStamp : nil)],
                     of: book, after: "the cache update", logTag: RereadJournal.logTag // l10n: no (debug log)
                 )
                 if previous.text.isAsItWas {

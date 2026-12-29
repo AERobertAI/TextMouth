@@ -1647,7 +1647,9 @@ enum FileImportService {
         // It comes before the tracks: such a folder may hold audio, which is
         // the book's own.
         if let publication = PublicationFolder.detect(at: sourceURL), publication.bookFormat != nil {
-            return try importPublicationFolder(publication, at: sourceURL, toFolder: folderPath, observer: observer)
+            return try importPublicationFolder(
+                publication, at: sourceURL, checksum: checksum, toFolder: folderPath, observer: observer
+            )
         }
         // A folder of audio tracks that is no DAISY book imports as one
         // audiobook, as a ZIP of the same tracks does (FR17, Part B).
@@ -1872,13 +1874,14 @@ enum FileImportService {
     ///   file's import throws, such as the format's own sentence about a
     ///   damaged book. `ImportCancelled` when the import is cancelled.
     static func importPublicationFolder(
-        _ publication: PublicationFolder, at folder: URL, toFolder folderPath: String, observer: ImportStepObserver?
+        _ publication: PublicationFolder, at folder: URL, checksum expected: String? = nil,
+        toFolder folderPath: String, observer: ImportStepObserver?
     ) throws -> ImportedBook {
         var extraction: ArchiveExtractionDirectory?
         defer { extraction?.remove() }
         let (packed, checksum): (URL, String) = try ImportRun.perform(importing: folder.lastPathComponent, observer: observer) { run in
             try run.begin(.readingSource)
-            let checksum = try PublicationFolder.contentHash(of: folder, only: publication.members)
+            let checksum = try expected ?? PublicationFolder.contentHash(of: folder, only: publication.members)
             // Packing writes the book's file, which a failure names as copying
             // it into the library.
             try run.begin(.copying)
@@ -1892,6 +1895,12 @@ enum FileImportService {
             let packed = directory.directory.appendingPathComponent(publication.packedFileName(for: folder))
             try publication.pack(folder, into: packed) { bytes in
                 try requireRoom(forWriting: bytes, onVolumeOf: directory.directory)
+            }
+            // A chapter can change without changing the folder's date.
+            // Check the packed pages against the duplicate check, just as
+            // opening this book's package elsewhere will check them.
+            guard try PublicationFolder.contentHash(ofPackedFileAt: packed) == checksum else {
+                throw OriginalFileChanged()
             }
             return (packed, checksum)
         }
@@ -3405,6 +3414,8 @@ enum FileImportService {
     /// - Parameters:
     ///   - companionFiles: the files that the search of the archive found
     ///     to belong beside these books.
+    ///   - sourceFolder: the chosen folder for a folder batch, nil for
+    ///     files in an archive's private extraction.
     ///   - existingHashes: the checksums of the books the library holds; a
     ///     file known by one of them is skipped as a duplicate.
     ///   - existingBookIDs: the books the library lists; a package whose
@@ -3434,6 +3445,7 @@ enum FileImportService {
     static func importSupportedFiles(
         _ supportedFiles: [URL],
         companionFiles: [URL] = [],
+        sourceFolder: FolderSource? = nil,
         toFolder folderPath: String,
         existingHashes: Set<String> = [],
         existingBookIDs: Set<UUID> = [],
@@ -3533,13 +3545,24 @@ enum FileImportService {
             // book's bytes are read once for it.
             let package: Result<TMBImportSource, Error>?
             let hash: String?
-            if isTMBPackageFolder(fileURL) {
-                beganStep(.checkingPackage)
+            let sourceBeforeHash: OriginalFileStamp?
+            let isPackage = isTMBPackageFolder(fileURL)
+            beganStep(isPackage ? .checkingPackage : .readingSource)
+            // Keep the books already published and leave the contents of
+            // a replacement folder alone, even at the very same names.
+            if let sourceFolder, !sourceFolder.isCurrent {
+                failures.append(ZipImportFailure(
+                    fileName: sourceFolder.url.lastPathComponent, message: ImportFailure.reason(for: OriginalFileChanged())
+                ))
+                return result()
+            }
+            if isPackage {
+                sourceBeforeHash = nil
                 package = Result { try identifyTMBPackage(at: fileURL) }
                 hash = try? package?.get().md5Hash
             } else {
-                beganStep(.readingSource)
                 package = nil
+                sourceBeforeHash = OriginalFileStamp(of: fileURL)
                 hash = try? checksum(fileURL)
             }
             var isKnownChecksum = hash.map { seenHashes.contains($0) } ?? false
@@ -3585,6 +3608,14 @@ enum FileImportService {
                 var publication: ZipImportResult.Publication?
                 let observer: ImportStepObserver = { step, directory in
                     beganStep(step)
+                    // A changed file would take its predecessor's checksum
+                    // and hide a later copy of that book as a duplicate.
+                    if step == .copying || step == .publishing {
+                        guard sourceFolder?.isCurrent != false else { throw OriginalFileChanged() }
+                        if let sourceBeforeHash, OriginalFileStamp(of: fileURL)?.stillHoldsArchive(sourceBeforeHash) != true {
+                            throw OriginalFileChanged()
+                        }
+                    }
                     // Record only this archive's copies, before the directory
                     // is renamed and visible to another program.
                     if step == .publishing, let identity = FileIdentity(of: directory),
@@ -3805,6 +3836,22 @@ enum FileImportService {
             return "is inside the data directory, whose files an import never deletes" // l10n: no (debug log)
         }
         return nil
+    }
+
+    /// Import Folder leaves the chosen folder alone. A library on the same
+    /// disk can be in it, even through a link to an existing library folder.
+    static func requireSeparateDestination(for chosen: URL, toFolder path: String) throws {
+        let library = TextMouthPaths.libraryDir
+        let destination = path.isEmpty ? library : library.appendingPathComponent(path, isDirectory: true)
+        // Resolve the nearest existing parent, since the import may still
+        // have to make the last few folders.
+        var parent = destination
+        while parent.pathComponents.count > 1 && !parent.isFolder { parent.deleteLastPathComponent() }
+        let resolved = parent.resolvingSymlinksInPath()
+        if let source = FileIdentity(of: chosen),
+           source == FileIdentity(of: resolved) || lies(resolved, inside: chosen.resolvingSymlinksInPath()) {
+            throw FolderOperationConflict.destinationInsideFolder(folderPath: chosen.path, destinationPath: destination.path)
+        }
     }
 
     /// Whether `item` lies inside `folder`, somewhere below it, compared path

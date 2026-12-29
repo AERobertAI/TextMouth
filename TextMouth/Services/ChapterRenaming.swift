@@ -19,6 +19,8 @@ enum ChapterRenaming {
         let sections: [AudioSegment]
         /// The language it gives, or nil for a book made before it was kept.
         let language: String?
+        /// Which copy the listener asked us to hear or restore.
+        let sourceDigest: String
 
         /// The folder its sections' files are named from.
         var audioDirectory: URL { location.url.deletingLastPathComponent() }
@@ -44,7 +46,7 @@ enum ChapterRenaming {
               let sections = manifest.segments, !sections.isEmpty,
               let tracks = try? DatalessFiles.withoutDownloading({ try AudioBookParser.trackPaths(in: folder, scan: .package) }),
               !BookManifestEditSessions.hasTrackOnlyInCloud(tracks, of: book, isDataless: isDataless) else { return nil }
-        return Read(location: location, sections: sections, language: manifest.language)
+        return Read(location: location, sections: sections, language: manifest.language, sourceDigest: book.md5Hash)
     }
 
     /// What can be done for the book `read` describes, whose chapters are
@@ -84,28 +86,44 @@ enum ChapterRenaming {
     /// the book's arrangement, the one take of an edited manifest, which
     /// commits the new headings to the book's record. Runs on the manifest
     /// sessions' queue, as storage work.
-    /// - Returns: The edit for the library and the open readers, or nil when
-    ///   no name was left to change.
+    /// - Returns: The edit for the library and the open readers and the
+    ///   number of names written, or nil when no name was left to change.
     /// - Throws: why the manifest could not be written, or the take refused it.
     static func write(
         _ renamed: [AudioSegment],
         over read: Read,
         of book: Book,
         sessions: BookManifestEditSessions = .shared
-    ) throws -> BookManifestEdit? {
+    ) throws -> (edit: BookManifestEdit, count: Int)? {
         try sessions.boundary.perform(.contentAnalysis) { _ in
             let current = sessions.boundary.rebasedToCurrent(book)
+            // Replace Existing keeps the ID. Even the same track names and
+            // times can describe a new recording, and its record can arrive
+            // before its library row.
+            guard current.md5Hash == read.sourceDigest,
+                  current.ownStoredRecord()?.metadata.md5Hash == read.sourceDigest else { return nil }
             guard let location = AudioManifestLocation.find(in: current.bookFileURL) else {
                 throw CocoaError(.fileNoSuchFile)
             }
-            let written = try BookManifestFile.change(manifestAt: location, of: current.id, sessions: sessions) { object in
+            // A replacement can have the same numbered headings. Compare
+            // the audio as well, and hold this reading through the write.
+            let bytes = try Data(contentsOf: location.url)
+            guard let sections = (try? AudioManifest.decoded(from: bytes))?.segments,
+                  sections.elementsEqual(read.sections, by: { $0.clips == $1.clips }) else { return nil }
+            var count = 0
+            let written = try BookManifestFile.change(
+                manifestAt: location, of: current.id, sessions: sessions, ifStill: bytes
+            ) { object in
                 let key = AudioManifest.CodingKeys.segments.rawValue
                 guard var rows = object[key] as? [[String: Any]], rows.count == read.sections.count else { return }
+                // Even with the same displayed name, the book's own name
+                // or the clip the listener heard may have changed meanwhile.
                 for (index, (old, new)) in zip(read.sections, renamed).enumerated()
-                where old.title != new.title && rows[index]["title"] as? String == old.title {
+                where old.title != new.title && sections[index] == old {
                     rows[index]["title"] = new.title
                     rows[index]["bookTitle"] = new.bookTitle
                     rows[index]["heardTitle"] = new.heardTitle
+                    count += 1
                 }
                 object[key] = rows
             }
@@ -115,7 +133,7 @@ enum ChapterRenaming {
                 current, manifestAt: location, digest: FingerprintHasher.md5.digestOfData(data), owed: [], renamingSections: true
             ) {
             case .adopted(let edit):
-                return edit
+                return (edit, count)
             case .refused(let problem, _):
                 throw LibraryEditFailure(message: problem)
             case .unchanged, .inCloud, .missing:

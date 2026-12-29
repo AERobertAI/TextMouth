@@ -459,6 +459,10 @@ extension PictureDescriptionStore {
             // previous copy with a duplicate of the current file.
             let total = merged.record.pictures.count
             if merged.record.pictures == current?.pictures { return (0, false, total) }
+            // A long run may outlive the book or its source. A package
+            // holding a record must still name both before we touch either copy.
+            guard !MaintenanceFileAccess.hasItem(at: TextMouthPaths.bookInfoPath(in: package))
+                    || book.ownStoredRecord()?.metadata.md5Hash == book.md5Hash else { break }
             let keptCopy: Bool
             if earlier != nil, !SavedFile.canSwapItems(at: url) {
                 keptCopy = try writeReportingCopy(merged.record, into: package, keepingPrevious: true).keptPrevious

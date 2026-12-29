@@ -2127,6 +2127,56 @@ final class TranscriptTextTests: XCTestCase {
 
     // MARK: - Saved Places in Passages (FR113)
 
+    /// The look at a retimed chapter passes it over. Its title and shorter
+    /// recording must stay out of the text the listener can edit or export.
+    func testARefusedRenameLeavesTheTranscriptFileAlone() throws {
+        let world = try makeIntegrationWorld("A retimed chapter")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        try TranscriptStore.install(transcript, for: book)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let before = try Data(contentsOf: cache)
+        let location = try XCTUnwrap(AudioManifestLocation.find(in: book.bookFileURL))
+        let changed = try BookManifestFile.change(manifestAt: location, of: book.id) { object in
+            guard var rows = object["segments"] as? [[String: Any]], let first = rows.indices.first else { return }
+            rows[first]["title"] = "Other schedules"
+            rows[first]["endTime"] = 2
+            object["segments"] = rows
+        }
+        XCTAssertTrue(changed)
+
+        let found = BookManifestEditSessions.shared.look(at: book)
+
+        guard case .missing = found else { return XCTFail("\(found)") }
+        XCTAssertEqual(try Data(contentsOf: cache), before)
+    }
+
+    /// Naming a chapter while a reader rests in the second of two passages
+    /// at one time must keep the word on screen and in the next checkpoint.
+    func testRenamingAChapterKeepsTheWordInAnUnrecordedPassage() throws {
+        let world = try makeIntegrationWorld("Renaming a narrated chapter")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        let text = try TranscriptStore.install(transcript, for: book).text
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.close() }
+        let chart = TextPlace(chapter: 0, offset: 24, passage: TranscriptPassagePlace(entry: 3, offset: 8))
+        reader.navigateTo(chapterIndex: chart.chapter, characterOffset: chart.offset, passage: chart.passage)
+        let mark = try XCTUnwrap(chart.passageMark(in: text))
+
+        let read = try XCTUnwrap(ChapterRenaming.read(book))
+        var sections = read.sections
+        let first = try XCTUnwrap(sections.indices.first)
+        sections[first].title = "Ferry schedules"
+        let saved = try XCTUnwrap(try BookManifestEditSessions.shared.queue.sync {
+            try ChapterRenaming.write(sections, over: read, of: book)
+        })
+        reader.showRearrangedTracks(saved.edit)
+
+        XCTAssertEqual(reader.headings.first?.text, "Ferry schedules")
+        XCTAssertEqual(reader.cursorPlace, chart)
+        XCTAssertEqual(world.library.bookByID(book.id)?.readingPosition?.passage, mark)
+    }
+
     /// A book left in a passage that nobody recorded opens at the same word,
     /// with the date it was left. Once an earlier TextMouth has moved the
     /// place and kept what it didn't know, or the words are gone, only the
@@ -2170,6 +2220,34 @@ final class TranscriptTextTests: XCTestCase {
         let without = try opening(at: saved, 10)
         XCTAssertEqual(without.place, TextPlace(chapter: 0, offset: 24))
         XCTAssertEqual(without.saved?.passage, saved.passage)
+    }
+
+    /// A resting reader refreshes the transcript after another window saved
+    /// a different word at the same time. Its checkpoint must leave that
+    /// more recent word and date alone.
+    func testRefreshingAPassageKeepsAnotherReadersLaterWord() throws {
+        let world = try makeIntegrationWorld("Two places at one time")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        let text = try TranscriptStore.install(transcript, for: book).text
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.close() }
+        let here = TextPlace(chapter: 0, offset: 24, passage: TranscriptPassagePlace(entry: 3, offset: 4))
+        reader.navigateTo(chapterIndex: here.chapter, characterOffset: here.offset, passage: here.passage)
+        reader.savePosition()
+        var row = try XCTUnwrap(world.library.bookByID(book.id))
+        var later = try XCTUnwrap(row.readingPosition)
+        let there = TextPlace(chapter: 0, offset: 24, passage: TranscriptPassagePlace(entry: 3, offset: 8))
+        later.passage = try XCTUnwrap(there.passageMark(in: text))
+        later.lastUpdated += 60
+        row.readingPosition = later
+        XCTAssertTrue(world.replaceRow(with: row))
+
+        reader.showTranscript(text)
+        reader.savePosition()
+
+        XCTAssertEqual(reader.cursorPlace, here)
+        XCTAssertEqual(world.library.bookByID(book.id)?.readingPosition, later)
     }
 
     /// A reader at rest goes to the passage that another device stopped in,
