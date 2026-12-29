@@ -23,6 +23,30 @@ final class PhoneFeedInfoTests: XCTestCase {
 
     // MARK: - The Folder
 
+    /// Only a picker that closed on a feed sheet still open can say
+    /// what it made. A late answer must never replace a newer visit's.
+    func testNewFolderConfirmationBelongsToOneFeedSheetVisit() async {
+        let reply = PhoneFeedFolderReply()
+        let heard = AnnouncementCapture(includingResults: true)
+        defer { heard.stop() }
+
+        let old = reply.keep
+        old("Still choosing")
+        reply.close()
+        reply.pickerClosed()
+        reply.keep("Already queued")
+        reply.pickerClosed()
+        reply.close()
+
+        reply.keep("Selected")
+        old("Came back late")
+        reply.pickerClosed()
+        reply.pickerClosed()
+        let delivered = await eventually(timeout: 5) { heard.messages.contains("Selected") }
+        XCTAssertTrue(delivered)
+        XCTAssertEqual(heard.messages, ["Selected"])
+    }
+
     /// Add Feed and OPML need a level below the new folder. A feed can
     /// put its downloads there directly. Neither can nest inside a feed.
     func testNewFolderLeavesRoomForTheFeedsOwnFolder() async throws {

@@ -9,11 +9,11 @@ struct PhoneFeedFolderChoices: View {
     let picker: PhoneFolderPicker
     let options: [LibraryFolderOption]
     let selected: String
+    let reply: PhoneFeedFolderReply
     let onChoose: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var isMakingFolder = false
     @State private var didCreate = false
-    @State private var announcement: String?
 
     var body: some View {
         PhoneChoiceSheet(
@@ -23,7 +23,7 @@ struct PhoneFeedFolderChoices: View {
         )
         .sheet(isPresented: $isMakingFolder, onDismiss: folderSheetClosed) {
             let model = PhoneFolderSheetModel(
-                task: .newFolderInPicker(picker), library: library, ownerSaysAfterClosing: { announcement = $0 }
+                task: .newFolderInPicker(picker), library: library, ownerSaysAfterClosing: reply.keep
             )
             PhoneFolderSheet(model: model) { result in
                 guard case .createdFolder(let path) = result else { return }
@@ -34,12 +34,9 @@ struct PhoneFeedFolderChoices: View {
         }
     }
 
-    /// Close one sheet at a time. Let the picker's own dismissal return
-    /// to the row before saying which folder was made and selected.
+    /// Close one sheet at a time. Cancel leaves the picker open.
     private func folderSheetClosed() {
-        guard didCreate else { return }
-        dismiss()
-        if let announcement { PhoneTextRulesModel.sayOnceFocusIsBack([announcement]) }
+        if didCreate { dismiss() }
     }
 }
 
@@ -86,6 +83,7 @@ struct PhoneAddFeedSheet: View {
     @FocusState private var addressHasKeyboard: Bool
     /// Whether the list of places is showing.
     @State private var isChoosingFolder = false
+    @State private var folderReply = PhoneFeedFolderReply()
 
     /// Escape and the scrub follow the sheet's button, including while work is under way.
     private func leave() {
@@ -136,10 +134,11 @@ struct PhoneAddFeedSheet: View {
                 // The places are a list of the app's own, never a menu, which wouldn't return focus (the spec, "Choices").
                 .sheet(isPresented: $isChoosingFolder, onDismiss: {
                     PhoneListFocus.focus(PhoneAddFeedElement.folderRow, proxy: proxy, state: $focus)
+                    folderReply.pickerClosed()
                 }) {
                     PhoneFeedFolderChoices(
                         title: FeedWording.folderCaption, library: library, picker: .addFeed(feedFolders),
-                        options: places, selected: model.parentPath
+                        options: places, selected: model.parentPath, reply: folderReply
                     ) { path in
                         model.parentPath = path
                     }
@@ -149,6 +148,7 @@ struct PhoneAddFeedSheet: View {
             }
         }
         .phoneSheetEscape(perform: leave)
+        .onDisappear(perform: folderReply.close)
     }
 
     // MARK: - The Address

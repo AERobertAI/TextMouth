@@ -3,6 +3,34 @@ import Foundation
 
 // MARK: - What a Sheet Acts On, and What It Did
 
+/// The feed sheet stays under two sheets while a folder is made. Hold
+/// the confirmation until both close and focus returns to its folder row.
+@MainActor
+final class PhoneFeedFolderReply {
+    private let screen = SheetConfirmations()
+    private var pending: String?
+
+    /// Take the visit when opening New Folder, before the work starts.
+    var keep: @MainActor (String) -> Void {
+        { [weak self, current = screen.stillOpen] message in
+            if current() { self?.pending = message }
+        }
+    }
+
+    /// The picker closed. Cancel and a second dismissal have no reply.
+    func pickerClosed() {
+        guard let pending else { return }
+        self.pending = nil
+        screen.say(pending)
+    }
+
+    /// Leaving the feed sheet retires both a pending and a queued reply.
+    func close() {
+        pending = nil
+        screen.close()
+    }
+}
+
 /// A New Folder opened from a picker names that picker in its reply.
 /// Use the current feed folders whenever the parent list is consulted.
 enum PhoneFolderPicker {
