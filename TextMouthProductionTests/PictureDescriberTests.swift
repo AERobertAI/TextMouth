@@ -481,6 +481,16 @@ final class PictureDescriberTests: XCTestCase {
         }
     }
 
+    /// Chapters share the same picture limit as the saved reading text.
+    /// Even an unfinished opener spends one place before image parsing.
+    func testPictureLimitSpansChapters() throws {
+        var budget = PictureMarkdown.Budget()
+        let half = String(repeating: "![", count: PictureDescriptionRecord.maximumPictures / 2)
+        try budget.add(half)
+        try budget.add(half)
+        XCTAssertThrowsError(try budget.add("!["))
+    }
+
     /// The index for Edit Text names both appearances of one picture.
     /// A changed note, a broken marker, a code sample and the exact bytes
     /// of the rest of the text must survive, including its byte-order mark.

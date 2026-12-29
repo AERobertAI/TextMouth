@@ -106,15 +106,8 @@ package enum PictureMarkdown {
     /// Refuse an unbounded number of references before allocating an
     /// image, a key and a digest for each. Count even a malformed opener.
     package static func checkForDescriptions(_ text: String) throws {
-        try DocumentByteLimit.check(byteCount: Int64(text.utf8.count))
-        var count = 0, previous = UInt8(0)
-        for byte in text.utf8 {
-            if previous == Ascii.exclamation, byte == Ascii.openBracket {
-                count += 1
-                guard count <= PictureDescriptionRecord.maximumPictures else { throw CocoaError(.fileReadCorruptFile) }
-            }
-            previous = byte
-        }
+        var budget = Budget()
+        try budget.add(text)
     }
 
     /// Charge every occurrence before building the lines. A tiny book
@@ -122,12 +115,20 @@ package enum PictureMarkdown {
     /// order mark expands by less than three times when escaped.
     struct Budget {
         private var size: Int64 = 0
+        private var pictures = 0
 
         /// The whole book, including other chapters, shares one limit.
         mutating func add(_ text: String) throws {
-            try checkForDescriptions(text)
             size += Int64(text.utf8.count)
             try DocumentByteLimit.check(byteCount: size)
+            var previous = UInt8(0)
+            for byte in text.utf8 {
+                if previous == Ascii.exclamation, byte == Ascii.openBracket {
+                    pictures += 1
+                    guard pictures <= PictureDescriptionRecord.maximumPictures else { throw CocoaError(.fileReadCorruptFile) }
+                }
+                previous = byte
+            }
         }
 
         /// Include the marker, surrounding spaces and escaped wording.
