@@ -898,6 +898,9 @@ extension AudioEditSession {
             if let today, setsAside, !shared, today.file.checksum != audio.checksum || (today.original == nil && today.renderedCursor == nil) {
                 throw CocoaError(.fileReadUnknown)
             }
+            // Apply the same checks to the edits being displaced. A
+            // missing redo sound would prevent putting them back later.
+            let displaced = try (setsAside ? today : nil).map { try CheckedAudio($0, at: audio.path, in: package) }
             let repaired = try AudioEditPackage.bringBackTakes(back.takesInUse, inPackage: package, copyingBy: copy) {
                 if let today, setsAside {
                     // One copy of the same edits is enough, or each change of mind would add a row to Kept Copies.
@@ -914,6 +917,7 @@ extension AudioEditSession {
                 // Refuse it while bringBackTakes can still undo its work.
                 try requireCopy()
                 try audio.requireUnchanged()
+                try displaced?.requireUnchanged()
             }
             // Identical lists can still be missing a recording. Repair
             // just that file without changing any edit or marker IDs.
@@ -930,6 +934,38 @@ extension AudioEditSession {
         let checksum: String
         let takes: [String: String]
         let inputs: [URL: OriginalFileStamp]
+
+        /// Check all of the files needed in either direction, including
+        /// the original and the sounds of undone edits.
+        init(_ list: AudioEditList, at path: String, in package: URL) throws {
+            guard !AudioEditPackage.holdsLink(in: package) else { throw AudioEditError.fileOutsidePackage }
+            var inputs: [URL: OriginalFileStamp] = [:], takes: [String: String] = [:]
+            /// Keep the identity of the local file at this relative path.
+            func requireInput(_ name: String) throws {
+                guard let file = AudioEditPackage.url(of: name, in: package),
+                      AudioEditPackage.path(of: file, in: package) == name else { throw AudioEditError.fileOutsidePackage }
+                try AudioEditBase.requireOpenable(file, name: name)
+                guard let stamp = OriginalFileStamp(of: file) else { throw AudioEditError.unreadableAudio }
+                inputs[file] = stamp
+            }
+            try requireInput(path)
+            if let original = list.original {
+                guard AudioEditPackage.isOriginal(original.file) else { throw AudioEditError.fileOutsidePackage }
+                try requireInput(original.file)
+            }
+            for take in list.takesInUse {
+                guard AudioEditPackage.isTake(take) else { throw AudioEditError.fileOutsidePackage }
+                let copy = AudioEditPackage.setAsideCopy(ofTake: take)
+                let sound = FileIdentity(itemAt: package.appendingPathComponent(copy)) == nil ? take : copy
+                try requireInput(sound)
+                takes[take] = sound
+            }
+            guard let checksum = AudioEditPackage.knownChecksum(of: path, in: package) else { throw AudioEditError.unreadableAudio }
+            self.path = path
+            self.checksum = checksum
+            self.takes = takes
+            self.inputs = inputs
+        }
 
         /// Read the saved takes directly, without putting any back.
         func forPreview(_ list: AudioEditList) throws -> AudioEditList {
@@ -963,32 +999,7 @@ extension AudioEditSession {
             case .tracks(let tracks) where tracks.contains(where: { $0.path == list.audioFile }): path = list.audioFile
             default: throw AudioEditError.anotherFile
             }
-            let package = book.tmbDirectory
-            guard !AudioEditPackage.holdsLink(in: package) else { throw AudioEditError.fileOutsidePackage }
-            var inputs: [URL: OriginalFileStamp] = [:], takes: [String: String] = [:]
-            /// Every path in edits.json is untrusted, including an original
-            /// and a take that only a future redo will play.
-            func requireInput(_ name: String) throws {
-                guard let file = AudioEditPackage.url(of: name, in: package),
-                      AudioEditPackage.path(of: file, in: package) == name else { throw AudioEditError.fileOutsidePackage }
-                try AudioEditBase.requireOpenable(file, name: name)
-                guard let stamp = OriginalFileStamp(of: file) else { throw AudioEditError.unreadableAudio }
-                inputs[file] = stamp
-            }
-            try requireInput(path)
-            if let original = list.original {
-                guard AudioEditPackage.isOriginal(original.file) else { throw AudioEditError.fileOutsidePackage }
-                try requireInput(original.file)
-            }
-            for take in list.takesInUse {
-                guard AudioEditPackage.isTake(take) else { throw AudioEditError.fileOutsidePackage }
-                let copy = AudioEditPackage.setAsideCopy(ofTake: take)
-                let sound = FileIdentity(itemAt: package.appendingPathComponent(copy)) == nil ? take : copy
-                try requireInput(sound)
-                takes[take] = sound
-            }
-            guard let checksum = AudioEditPackage.knownChecksum(of: path, in: package) else { throw AudioEditError.unreadableAudio }
-            return CheckedAudio(path: path, checksum: checksum, takes: takes, inputs: inputs)
+            return try CheckedAudio(list, at: path, in: book.tmbDirectory)
         }
     }
 }

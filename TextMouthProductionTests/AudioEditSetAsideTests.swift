@@ -341,6 +341,22 @@ final class AudioEditSetAsideTests: XCTestCase {
         XCTAssertEqual(try files(in: fixture.package), before)
     }
 
+    /// Don't set aside a list that cannot be restored because the
+    /// recording for one of its redo steps is still missing.
+    func testPutBackWaitsForAMissingSoundOfTodaysEdits() async throws {
+        let started = try await startedOver(), fixture = started.fixture, package = started.package
+        try started.bringAudioBack()
+        let missing = try fixture.recordTake("waiting")
+        try fixture.changeEdits { list in XCTAssertNotNil(list.undo(at: Date())) }
+        try FileManager.default.removeItem(at: package.appendingPathComponent(missing))
+        let list = await OpenList(of: fixture), row = try XCTUnwrap(list.edits.first)
+        let before = try files(in: package)
+        let said = await list.answer(row, isDeleting: false)
+        XCTAssertNil(said)
+        XCTAssertEqual(list.model.problem, KeptCopyWording.soundIsMissing)
+        XCTAssertEqual(try files(in: package), before)
+    }
+
     /// A copy can play over its own original, yet the file in the book
     /// can be an unrelated replacement. It must never inherit those edits.
     func testAnOriginalCanBeHeardWithoutEditingAnUnrelatedReplacement() async throws {
