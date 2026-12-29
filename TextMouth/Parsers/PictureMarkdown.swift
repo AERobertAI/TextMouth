@@ -110,14 +110,19 @@ package enum PictureMarkdown {
         guard !images.isEmpty else { return [] }
         let bytes = Array(markdown.utf8)
         return images.enumerated().compactMap { order, image in
-            if let mark = marker(at: image.range.upperBound, in: bytes) {
-                let words = unescaped(Array(image.alternativeText.utf8)[...])
-                guard mark.readSource(ofText: words) != .edited else { return nil }
-            } else if image.hasAlternativeText {
-                return nil
-            }
+            guard mayDescribe(image, in: bytes) else { return nil }
             return (order, image.destination)
         }
+    }
+
+    /// An author or a listener always has the last word. Leave a damaged
+    /// marker in place too, even when the preceding image is silent.
+    private static func mayDescribe(_ image: Image, in bytes: [UInt8]) -> Bool {
+        let end = image.range.upperBound
+        guard let mark = marker(at: end, in: bytes) else {
+            return !image.hasAlternativeText && !bytes[end...].starts(with: MarkdownPictureMarker.prefix.utf8)
+        }
+        return mark.readSource(ofText: unescaped(Array(image.alternativeText.utf8)[...])) != .edited
     }
 
     /// The image whose `!` is at `start`, or nil when what follows is not
@@ -500,6 +505,29 @@ package enum PictureMarkdown {
         return writing(lines, at: images, in: markdown)
     }
 
+    /// Describe only references that survived Edit Text. The caller
+    /// verifies the saved text's digest before these numbers can be used.
+    /// Work in UTF-8 offsets, leaving chapter markers, spacing, escapes,
+    /// code and every other byte outside the replacements alone.
+    package static func weavingIntoEdit(
+        _ markdown: String, references: [Int: String], record: PictureDescriptionRecord
+    ) -> String {
+        guard !references.isEmpty else { return markdown }
+        let images = images(in: markdown), bytes = Array(markdown.utf8)
+        let descriptions = record.descriptionsByDigest
+        let lines = images.enumerated().map { number, image -> (words: String, marker: String)? in
+            guard let digest = references[number], let description = descriptions[digest],
+                  mayDescribe(image, in: bytes) else { return nil }
+            if let mark = marker(at: image.range.upperBound, in: bytes), mark.source == .machine {
+                // Replacing a source in the editor does not transfer the
+                // old description to the new picture.
+                guard digest.hasPrefix(mark.digest) else { return nil }
+            }
+            return line(of: description)
+        }
+        return writing(lines, at: images, in: markdown, replacingMarkers: true)
+    }
+
     /// `markdown`, a whole book as its reader wrote it, with a note at each
     /// picture its author gave no description: `words`, which says that there
     /// is one, or how many, and the marker that says it is no description
@@ -675,7 +703,8 @@ package enum PictureMarkdown {
     /// no picture keeps the mark of decoration; otherwise only one that gets
     /// words loses it.
     private static func writing(
-        _ lines: [(words: String, marker: String)?], at images: [Image], in markdown: String, isWholeBook: Bool = false
+        _ lines: [(words: String, marker: String)?], at images: [Image], in markdown: String,
+        isWholeBook: Bool = false, replacingMarkers: Bool = false
     ) -> String {
         let bytes = Array(markdown.utf8)
         let isRead = zip(images, lines).map { $0.hasAlternativeText || $1 != nil }
@@ -698,6 +727,9 @@ package enum PictureMarkdown {
             if marked > 0 { woven.append(Ascii.closeParenthesis) }
             woven += Array((lines[number]?.marker ?? "").utf8)
             copiedUpTo = image.range.upperBound
+            if replacingMarkers, let mark = marker(at: copiedUpTo, in: bytes) {
+                copiedUpTo += mark.markdown.utf8.count
+            }
         }
         woven += bytes[copiedUpTo...]
         return String(decoding: woven, as: UTF8.self)

@@ -458,6 +458,31 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertTrue(source.pictures(in: [(edited, "a/next")]).places.isEmpty)
     }
 
+    /// The index for Edit Text names both appearances of one picture.
+    /// A changed note, a broken marker, a code sample and the exact bytes
+    /// of the rest of the text must survive, including its byte-order mark.
+    func testWeavingAnEditReplacesOnlyTheUnchangedNotes() throws {
+        let source = RecordingSource()
+        let bytes = Data("chart".utf8)
+        source.files = ["chart": bytes]
+        let chart = PictureFixtures.machine(BookPicture.digest(of: bytes), "Two bars.")
+        let note = PictureMarkdown.notingUndescribed("![](<chart>)", words: { _ in "Not described." }).markdown
+        let changed = note.replacingOccurrences(of: "Not described", with: "My description")
+        let broken = "![](<chart>)<!-- picture: damaged -->"
+        let preface = "\u{feff}  Cafe\u{301}\t\r\n\(changed)\n\n\(broken)\n\n"
+        let tail = "\n\n\(changed)\n\n`![](<chart>)`\n\n![Author](<chart>)    \n"
+        let markdown = preface + note + " then ![](<chart>)" + tail
+        let list = source.pictures(in: [(markdown, "")], resolvingEdit: { $0 })
+        XCTAssertEqual(list.places.count, 1)
+        XCTAssertEqual(list.editedReferences.count, 2)
+        let record = PictureDescriptionRecord(pictures: [chart])
+        let result = PictureMarkdown.weavingIntoEdit(markdown, references: list.editedReferences, record: record)
+        let made = PictureMarkdown.weaving("![](<chart>)") { _ in chart }
+        let expected = preface + made + " then " + made + tail
+        XCTAssertEqual(Data(result.utf8), Data(expected.utf8))
+        XCTAssertEqual(PictureMarkdown.weavingIntoEdit(result, references: list.editedReferences, record: record), result)
+    }
+
     /// A run describes the pictures that have no description, keeps the
     /// ones described before, the user's own included, and drops the
     /// description of a picture the book no longer holds.

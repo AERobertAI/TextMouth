@@ -50,6 +50,9 @@ package typealias BookPictureText = (markdown: String, path: String)
 package struct BookPictureList: Sendable {
     package var places: [BookPicturePlace] = []
     package var missing = 0
+    /// In an edited text the same picture can remain at many different
+    /// places. Their numbers refer to that exact text, not to a reimport.
+    package var editedReferences: [Int: String] = [:]
 
     /// An empty list also represents a book without references.
     package init() {}
@@ -193,16 +196,21 @@ extension BookPictureSource {
 
     /// List only references present in the text. Count a broken local file
     /// once even when several chapters name it. Never follow external URLs.
-    package func pictures(in texts: [BookPictureText]) -> BookPictureList {
+    package func pictures(
+        in texts: [BookPictureText], resolvingEdit: ((_ source: String) -> String?)? = nil
+    ) -> BookPictureList {
         var result = BookPictureList()
         var seen = Set<String>()
         var digests: [String: String?] = [:]
         for (chapter, text) in texts.enumerated() {
             for (order, name) in PictureMarkdown.candidates(in: text.markdown) {
                 if Task.isCancelled || ImportCancellation.current?.isCancelled == true { return result }
-                guard let path = Self.path(ofPictureAt: name, inDocument: text.path),
-                      let digest = digest(atPath: path, known: &digests),
-                      seen.insert(digest).inserted else { continue }
+                let path: String?
+                if let resolvingEdit { path = resolvingEdit(name) }
+                else { path = Self.path(ofPictureAt: name, inDocument: text.path) }
+                guard let path, let digest = digest(atPath: path, known: &digests) else { continue }
+                if resolvingEdit != nil { result.editedReferences[order] = digest }
+                guard seen.insert(digest).inserted else { continue }
                 result.places.append(BookPicturePlace(digest: digest, chapter: chapter, order: order, path: path))
             }
         }

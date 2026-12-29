@@ -121,10 +121,14 @@ struct PictureDescriber: Sendable {
     func describing(
         _ places: [BookPicturePlace],
         beside existing: PictureDescriptionRecord?,
+        preservingOtherDescriptions: Bool = false,
         loadingEach load: (BookPicturePlace) -> BookPicture?,
         progress: @Sendable (_ done: Int, _ total: Int) -> Void = { _, _ in }
     ) async throws -> Outcome {
-        var record = (existing ?? PictureDescriptionRecord()).keeping(digests: Set(places.map(\.digest)))
+        var record = existing ?? PictureDescriptionRecord()
+        // A view of an edited text, or one with missing files, is not
+        // an inventory of the whole book. A later Redo may need these.
+        if !preservingOtherDescriptions { record = record.keeping(digests: Set(places.map(\.digest))) }
         record.app = .current
         // Replacing an earlier description in place preserves the order
         // of the record without searching the whole book for each one.
