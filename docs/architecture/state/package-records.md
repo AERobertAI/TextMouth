@@ -67,6 +67,7 @@ Analysis-owned fields.
 - Who may write it: LibraryPersistenceService.saveContentAnalysis merges a finished analysis into the book's latest durable state, on the metadata queue: the snapshot still waiting there, or else the record on disk.
   Only the analysis fields and the index change, and, when the caller passes one (textEncoding, which a re-read in another encoding does), the book's encoding and who decided it.
   A result is dropped, with one CONTENT_ANALYSIS_DROPPED log line, when that state describes other content: another MD5 hash, format, or file path, or another book's record.
+  So is one measured from another content.md than the record describes and the file holds (isOvertaken); a reader's queued save then keeps the place alone.
   A save that carries no index keeps the stored index and its fields, so neither kind of write undoes the other.
   The reader commits a fresh index of its own through LibraryViewModel.updateContentIndex.
 - How others observe it: a library row takes the committed fields and keeps its own reading state, settings, and metadata.

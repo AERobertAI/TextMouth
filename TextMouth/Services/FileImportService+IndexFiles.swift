@@ -39,6 +39,8 @@ extension FileImportService {
         case importAsFile
         /// Import the folder, as Import Folder… imports it.
         case importFolder(URL)
+        /// Import the book lying loose in the folder, its own files alone.
+        case importLooseBook(URL, PublicationFolder)
         /// The Mac found no book where the file stands.
         case refuseWithoutBook(IndexFileWithoutBookError)
         /// The iPhone, which has only the file, asks for its folder.
@@ -64,8 +66,8 @@ extension FileImportService {
         switch PublicationIndexFile.resolve(url) {
         case nil:
             return .importAsFile
-        case let .folder(folder, _)?:
-            return .importFolder(folder)
+        case let .folder(folder, book)?:
+            return book.members == nil ? .importFolder(folder) : .importLooseBook(folder, book)
         case let .refused(refusal)?:
             return .refuseWithoutBook(IndexFileWithoutBookError(fileName: url.lastPathComponent, refusal: refusal))
         }
@@ -98,6 +100,8 @@ extension FileImportService {
             return try importFileWithReport(from: url, checksum: nil, toFolder: folderPath, observer: observer, pageFile: pageFile)
         case .importFolder(let folder):
             return try importFileWithReport(from: folder, toFolder: folderPath, observer: observer)
+        case let .importLooseBook(folder, book):
+            return try importPublicationFolder(book, at: folder, toFolder: folderPath, observer: observer)
         case .refuseWithoutBook(let error):
             // The failure names the file, as any refused file's does.
             return try ImportRun.perform(importing: url.lastPathComponent, observer: observer) { _ in throw error }

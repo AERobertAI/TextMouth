@@ -308,6 +308,9 @@ final class BookExportModel: ObservableObject, Identifiable {
     /// What a speech export reaches: the synthesizer, the voices, the power
     /// assertion, the disks, and the folder its chapters are kept in.
     private let speechEnvironment: SpeechExportEnvironment
+    /// The reader's selection at the time the dialog opened. Library and
+    /// multiple-book exports never have one.
+    private let selectedText: String?
     /// The kinds the dialog offers: every kind on the Mac, and the iPhone's
     /// (`PhoneExportOffer.kinds`) on the iPhone.
     private let offeredKinds: Set<BookExportKind>
@@ -444,6 +447,7 @@ final class BookExportModel: ObservableObject, Identifiable {
         books: [Book],
         library: LibraryViewModel? = nil,
         fromReadingList: Bool = false,
+        selectedText: String? = nil,
         destination: URL? = nil,
         access: MaintenanceFileAccess = .live,
         writers: [any TextExportWriter] = TextExportWriters.all,
@@ -486,6 +490,7 @@ final class BookExportModel: ObservableObject, Identifiable {
             deepChapterPrompt = prompt
         }
         self.books = books
+        self.selectedText = books.count == 1 ? selectedText : nil
         self.checkSelection = checkSelection
         self.offeredKinds = offeredKinds ?? Set(BookExportKind.allCases)
         self.sharing = sharing
@@ -542,16 +547,21 @@ final class BookExportModel: ObservableObject, Identifiable {
         }
     }
 
-    /// The headings, as the reader parses them. A missing or unreadable
-    /// cache rules out spoken audio, so check it before asking for a voice.
-    private nonisolated static func speechHeadings(
-        at markdown: URL, for book: Book, access: MaintenanceFileAccess
-    ) -> [Heading]? {
+    /// Count the words while the book is open for its headings. Nothing
+    /// in the options needs to hold on to the book's text.
+    private nonisolated static func speechContents(
+        at markdown: URL, for book: Book, access: MaintenanceFileAccess, preparation: SpeechPreparationSettings, selectedText: String?
+    ) -> ([Heading], SpeechExportText.Measure)? {
         try? access.read(markdown) {
             let bytes = try Data(contentsOf: markdown)
-            return try BookExportService.readingContent(
+            let content = try BookExportService.readingContent(
                 fromMarkdown: bytes, at: markdown, title: book.title, tables: book.tableReading
-            ).allHeadings
+            )
+            let measure = try SpeechExportText.measure(
+                content, skipping: Set(book.skippedHeadingIDs ?? []), settings: preparation, bookTitle: book.title,
+                selectedText: selectedText
+            )
+            return (content.allHeadings, measure)
         }
     }
 
@@ -594,28 +604,32 @@ final class BookExportModel: ObservableObject, Identifiable {
         let layers = playbackLayers(book)
         let global = SpeechExportVoiceSettings.global(in: speechDefaults)
         let voiceInfo = speechEnvironment.voiceInfo
+        let preparation = SpeechPreparationSettings.current(substitutions: substitutionService, defaults: speechDefaults)
         let request = UUID()
         speechOptionsMaking = .making(request)
-        Task { [weak self, access] in
+        Task { [weak self, access, selectedText] in
             // Wait for the real answer, even for US English. A timeout
             // could put the wrong voice in an entire exported book.
-            let answer = await OffMainWork.run { () -> ([Heading], SpeechExportVoiceSettings, SpeechExportVoiceInfo?)? in
-                guard let headings = Self.speechHeadings(at: markdown, for: book, access: access) else { return nil }
+            let answer = await OffMainWork.run { () -> ([Heading], SpeechExportText.Measure, SpeechExportVoiceSettings, SpeechExportVoiceInfo?)? in
+                guard let (headings, measure) = Self.speechContents(
+                    at: markdown, for: book, access: access, preparation: preparation, selectedText: selectedText
+                ) else { return nil }
                 var chosen: SpeechExportVoiceInfo?
                 let settings = SpeechExportVoiceSettings.of(book, around: layers, global: global, isInstalled: { identifier in
                     chosen = voiceInfo(identifier)
                     return chosen != nil
                 })
-                return (headings, settings, chosen ?? settings.voiceIdentifier.flatMap(voiceInfo))
+                return (headings, measure, settings, chosen ?? settings.voiceIdentifier.flatMap(voiceInfo))
             }
             // A dialog listed again can already be waiting for another reply.
             guard let self, case .making(request) = speechOptionsMaking else { return }
-            guard let (headings, settings, voice) = answer else {
+            guard let (headings, measure, settings, voice) = answer else {
                 speechOptionsMaking = .unreadable
                 return
             }
             let options = SpeechExportOptionsState(
-                headings: headings, skippedHeadingIDs: Set(book.skippedHeadingIDs ?? []), voice: voice, settings: settings
+                headings: headings, skippedHeadingIDs: Set(book.skippedHeadingIDs ?? []), voice: voice, settings: settings,
+                measure: measure
             )
             // Before the options show, so that VoiceOver doesn't pass the line's place before the line is there.
             await tellOfKeptChapters(in: options, startingAsTheirs: true)
@@ -1123,6 +1137,7 @@ final class BookExportModel: ObservableObject, Identifiable {
             author: ExportBookDetails(book).author,
             format: choices.format,
             range: choices.range,
+            selectedText: options.usesSelection ? selectedText : nil,
             voice: SpeechExportVoiceSettings(
                 voiceIdentifier: options.voice?.identifier,
                 wordsPerMinute: choices.wordsPerMinute,
@@ -1360,17 +1375,18 @@ final class BookExportModel: ObservableObject, Identifiable {
         latest: SpeechExportProgress?,
         speechFormat: SpeechExportFormat?
     ) -> String {
-        var words = BookExportWording.finished(outcome, folderName: folderName)
+        var sentences = [BookExportWording.finished(outcome, folderName: folderName)]
         if case .ended(let kept, let total)? = latest,
            let keptWords = SpeechExportWording.kept(done: kept, total: total) {
-            words += " " + keptWords
+            sentences.append(keptWords)
         }
-        // An MP3 made of more chapters than it has chapters for says so.
-        if speechFormat == .mp3, case .ended(_, let chapters)? = latest, chapters > MP3Tag.maximumChapters,
+        // FLAC and PCM markers are reported by the audiobook exporter.
+        if speechFormat == .mp3, case .ended(_, let chapters)? = latest,
+           let note = SpeechExportWording.chapterLimit(format: .mp3, chapters: chapters),
            outcome.exported.contains(where: { $0.pathExtension == SpeechExportFormat.mp3.fileExtension }) {
-            words += " " + SpeechExportWording.mp3ChaptersKept(of: chapters)
+            sentences.append(note)
         }
-        return words
+        return SentenceWording.joined(sentences)
     }
 
     /// Shows how far the export is, while it is still under way: a report

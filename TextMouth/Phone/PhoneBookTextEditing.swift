@@ -101,12 +101,15 @@ final class PhoneBookTextEditing {
     /// Readies `book`'s text for the editor, as the Mac's Edit Text does
     /// before it opens content.md: waits for a removal of the book's
     /// download to end, reads the baseline once no re-read is under way,
-    /// reads the text, and begins the book's session.
+    /// reads the text, and begins the book's session. Without `shortening`,
+    /// the text stays as it is spelled, for unsaved changes typed into it.
     /// - Returns: What the editor shows, or why nothing opens, in the Mac's
     ///   words: an audiobook without a transcript, a text only in the cloud
     ///   (FR02) or not written yet, one being read again, one that can't be
     ///   read, or one larger than the editor takes.
-    func open(_ book: Book, in library: LibraryViewModel) async -> Result<PhoneFileEditorDocument, PhoneFileEditorRefusal> {
+    func open(
+        _ book: Book, in library: LibraryViewModel, shortening: Bool = true
+    ) async -> Result<PhoneFileEditorDocument, PhoneFileEditorRefusal> {
         let bookID = book.id
         // A removal of the book's download whose last look has said yes ends first (FR46), as on the Mac.
         await library.booksBeingFreed.waitUntilFreed([bookID])
@@ -120,7 +123,7 @@ final class PhoneBookTextEditing {
         await close(bookID)
         let sessions = library.textEditSessions
         let bytes: Data
-        switch await beginSession(for: book, in: library, sessions: sessions) {
+        switch await beginSession(for: book, in: library, sessions: sessions, shortening: shortening) {
         case .failure(let refusal):
             return .failure(refusal)
         case .success(let read):
@@ -167,18 +170,21 @@ final class PhoneBookTextEditing {
 
     /// Begins `book`'s session from the text its content.md holds now, and
     /// returns that text's bytes: the baseline is the library's
-    /// (`LibraryViewModel.textEditBaseline(of:access:)`), and the bytes read
+    /// (`LibraryViewModel.textEditBaseline`), and the bytes read
     /// after it must be the very bytes it fingerprinted, or both are read
     /// again, so the editor never shows one text while its session starts
     /// from another.
     private func beginSession(
         for book: Book,
         in library: LibraryViewModel,
-        sessions: BookTextEditSessions, forRestoration: Bool = false
+        sessions: BookTextEditSessions, forRestoration: Bool = false, shortening: Bool = false
     ) async -> Result<Data, PhoneFileEditorRefusal> {
+        // Only an opening may shorten. Put Back and a resumed Save compare
+        // against the package as it is, even for an identical kept copy.
+        let limit = shortening ? PhoneFileEditorLimits.largestTextBytes : nil
         for _ in 0..<Self.baselineTries {
             let baseline: BookTextBaseline
-            switch await library.textEditBaseline(of: book, access: sessions.access) {
+            switch await library.textEditBaseline(of: book, access: sessions.access, shortenUpTo: limit) {
             case .failure(let refusal):
                 return .failure(PhoneFileEditorRefusal(refusal.message))
             case .success(let read):

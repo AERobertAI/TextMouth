@@ -14,35 +14,40 @@ extension FileImportService {
         SystemChapterNameTranscriber()
     }
 
-    /// Names the chapters of the talking book `conversion` made, as the
-    /// import's own step (`ImportStep.namingChapters`), once the book's audio
-    /// is converted, and returns how that went: the converted manifest has its
-    /// generic chapter names replaced by the names `transcriber` hears in the
-    /// audio in `audioDirectory` (`ChapterNaming`). A nil `transcriber`
-    /// names nothing, and so does a book with no generic name, no language,
-    /// or no installed model for its language, all of which return nil.
+    /// Names the chapters of the talking book whose manifest is at
+    /// `manifestURL`, as the import's own step (`ImportStep.namingChapters`),
+    /// once the book's audio is converted, and returns how that went: the
+    /// manifest has its generic chapter names replaced by the names
+    /// `transcriber` hears in the audio in `audioDirectory` (`ChapterNaming`).
+    /// A nil `transcriber` names nothing, and so does a book with no generic
+    /// name, no language, or no installed model for its language, all of
+    /// which return nil.
     ///
     /// The reader's Cancel (`ImportCancellation`) during the step stops the
     /// naming alone, and so does the iPhone app's leaving the screen
     /// (`ChapterNamingStop`): the manifest keeps the book's own names, the
     /// book goes on to be imported, and the report says what stopped it.
     /// - Parameters:
+    ///   - language: the book's `dc:language`.
     ///   - run: the import under way, which the step is begun on.
     ///   - package: the staged package, which the step works on.
-    /// - Throws: what the import's step observer throws as the step begins.
+    /// - Throws: what the import's step observer throws as the step begins,
+    ///   or the manifest's file cannot be read or written.
     static func nameChapters(
-        of conversion: inout DAISYAudioConversion,
+        manifestAt manifestURL: URL,
+        language: String,
         audioDirectory: URL,
         by transcriber: (any ChapterNameTranscriber)?,
         run: inout ImportRun,
         in package: URL
     ) throws -> ChapterNamingReport? {
         guard let transcriber else { return nil }
+        var manifest = try AudioManifest.decoded(from: Data(contentsOf: manifestURL))
         let stop = ChapterNamingStop()
         let report = try stop.watching(ImportCancellation.current) {
             try ChapterNaming.name(
-                &conversion.manifest,
-                language: conversion.language,
+                &manifest,
+                language: language,
                 audioDirectory: audioDirectory,
                 by: transcriber,
                 stoppedBy: stop,
@@ -50,6 +55,9 @@ extension FileImportService {
             )
         }
         if let report {
+            if report.named > 0 {
+                try StoredJSON.encoder([.prettyPrinted, .sortedKeys]).encode(manifest).write(to: manifestURL)
+            }
             DiagnosticLog.event(.import, "CHAPTER_NAMING: named \(report.named) of \(report.heard) stopped=\(report.stopped.map { "\($0)" } ?? "no")") // l10n: no (debug log)
         }
         return report
@@ -60,7 +68,7 @@ extension FileImportService {
     /// during the naming stopped only the naming, and the book is kept, as
     /// the overlay's "Cancelling after this book" says: so `rest` runs as if
     /// Cancel had not been pressed, and a conversion of the book's audio
-    /// (`convertTracks`, which reads the same Cancel) goes on to the end.
+    /// goes on to the end.
     /// The books after it in the batch still read the Cancel, and are not
     /// imported.
     static func finishingImport<Outcome>(

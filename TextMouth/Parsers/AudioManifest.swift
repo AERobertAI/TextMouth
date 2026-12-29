@@ -13,6 +13,10 @@ import TextMouthBase
 /// (`AudioTrackPlan`); a manifest with `segments`, as the DAISY converter
 /// writes, plays stretches of its files as sections instead.
 package struct AudioManifest: Codable {
+    /// The language the narration is in, as the book it was made from writes
+    /// it ("en", "de-AT", "English"), so that a later naming of its chapters
+    /// knows it (FMT63). Written by the DAISY converter.
+    package var language: String?
     /// Custom title for the audio book
     package var title: String?
     /// Author/artist
@@ -49,6 +53,7 @@ package struct AudioManifest: Codable {
     package init(
         title: String? = nil,
         author: String? = nil,
+        language: String? = nil,
         series: String? = nil,
         seriesNumber: String? = nil,
         narrator: String? = nil,
@@ -60,6 +65,7 @@ package struct AudioManifest: Codable {
     ) {
         self.title = title
         self.author = author
+        self.language = language
         self.series = series
         self.seriesNumber = seriesNumber
         self.narrator = narrator
@@ -73,7 +79,7 @@ package struct AudioManifest: Codable {
     /// The keys of a manifest's object, as manifest.json spells them, in
     /// the order a problem lists them, the ones a person writes first.
     package enum CodingKeys: String, CodingKey, CaseIterable {
-        case title, author, series, seriesNumber, narrator, tracks, pauseBetweenTracksMs, order, chapters, segments
+        case title, author, language, series, seriesNumber, narrator, tracks, pauseBetweenTracksMs, order, chapters, segments
     }
 
     /// The book's title as the manifest gives it, or nil when it gives none
@@ -159,6 +165,7 @@ extension AudioManifest {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         title = try container.decodeIfPresent(String.self, forKey: .title)
         author = try container.decodeIfPresent(String.self, forKey: .author)
+        language = try? container.decodeIfPresent(String.self, forKey: .language)
         series = try? container.decodeIfPresent(String.self, forKey: .series)
         // A person may write the number as one, without quotation marks.
         seriesNumber = (try? container.decodeIfPresent(String.self, forKey: .seriesNumber))

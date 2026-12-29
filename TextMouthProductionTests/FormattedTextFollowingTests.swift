@@ -380,6 +380,40 @@ final class FormattedTextFollowingTests: XCTestCase {
         return found as? [String] ?? []
     }
 
+    /// Select All in the middle of a book exports the paragraph without
+    /// the inserted page number, a publisher's own page number, or either
+    /// page button. The page still offers both buttons and announces the
+    /// same page number, and nothing of it is styled another way afterwards.
+    func testExportingAWholePageLeavesOutItsNavigation() async throws {
+        let host = pagedHost()
+        defer { host.takeDown() }
+        guard await host.load(place(60)) else { return }
+        await host.script("""
+        const mark = document.createElement('i');
+        mark.setAttributeNS('http://www.idpf.org/2007/ops', 'epub:type', 'pagebreak');
+        mark.setAttribute('style', '-webkit-user-select: text !important;');
+        mark.textContent = '7';
+        document.body.append(mark);
+        window.getSelection().selectAllChildren(document.body);
+        """)
+        // Empty attributes also matter to the book's own style sheet.
+        let styles = "return Array.from(document.querySelectorAll('[style]'), (element) => element.getAttribute('style'))"
+        let before = await host.script(styles) as? [String]
+        XCTAssertEqual(before?.last, "-webkit-user-select: text !important;")
+        var replies: [String?] = []
+        host.coordinator.selectedTextForExport { replies.append($0) }
+        let received = await host.wait { replies.count == 1 }
+        XCTAssertTrue(received)
+        let text = try XCTUnwrap(replies.first ?? nil)
+        XCTAssertEqual(text.trimmingCharacters(in: .whitespacesAndNewlines), "The others stood at the rail.")
+        let buttons = await partButtons(in: host)
+        let words = await shownWords(in: host)
+        XCTAssertEqual(buttons, [true, true])
+        XCTAssertEqual(words, ["Page 2", "The others stood at the rail."])
+        let after = await host.script(styles) as? [String]
+        XCTAssertEqual(after, before, "Export changed the book's own rules for Copy")
+    }
+
     /// The page turns as speech crosses into it, and holds still while
     /// VoiceOver is in the text, as a chapter does.
     func testThePageTurnsWithTheSpeechUnlessVoiceOverIsInTheText() async throws {

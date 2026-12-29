@@ -1,6 +1,76 @@
 import SwiftUI
 import TextMouthExport
 
+extension ReaderViewModel {
+    /// AppKit and UIKit count UTF-16 units in the view's own string.
+    /// The same passage in the reader can spell an accent differently
+    /// and give a different word at that offset.
+    static func selectedPassage(_ selection: NSRange, in text: String?, showing visible: String) -> String? {
+        guard selection.location != NSNotFound, selection.length > 0,
+              let text, text == visible, let range = Range(selection, in: text) else { return nil }
+        return String(text[range])
+    }
+
+    /// Snapshot the selection before presenting the sheet. Only the
+    /// displayed text can provide it, and a web reply belongs to the
+    /// reader and book that requested it.
+    func selectionForExport(
+        showing mode: BookContentMode,
+        plain: () -> String?,
+        then present: @escaping @MainActor (String?) -> Void
+    ) {
+        guard !isAudioBook, !isLoading, mode != .hidden else { present(nil); return }
+        if mode == .plain { present(plain()); return }
+        guard let page = formattedText else { present(nil); return }
+        let id = book.id
+        page.selectedTextForExport { [weak self, weak page] text in
+            guard let self, !hasClosed, book.id == id else { return }
+            present(formattedText === page ? text : nil)
+        }
+    }
+}
+
+#if os(macOS)
+extension ReaderTextArea {
+    /// A text input client may adjust a proposed range. Accept just the
+    /// original extent, or let the Services requestor supply the selection.
+    static func exactInputSelection(of client: NSTextInputClient) -> String? {
+        let selection = client.selectedRange()
+        var actual = selection
+        guard selection.location != NSNotFound, selection.length > 0,
+              let words = client.attributedSubstring(forProposedRange: selection, actualRange: &actual)?.string,
+              actual == selection, words.utf16.count == selection.length else { return nil }
+        return words
+    }
+
+    /// The paused SwiftUI text can supply its selection as a text input
+    /// client or through AppKit's Services requestor. Use a pasteboard of
+    /// this call's own for the latter, leaving the user's clipboard alone.
+    /// Never offer text from another field in the window.
+    static func selectionForExport(from responder: NSResponder?, showing visible: String) -> String? {
+        guard let responder, !visible.isEmpty else { return nil }
+        if let view = responder as? NSTextView {
+            guard view.selectedRanges.count == 1 else { return nil }
+            return ReaderViewModel.selectedPassage(view.selectedRange(), in: view.string, showing: visible)
+        }
+        if let client = responder as? NSTextInputClient, let words = exactInputSelection(of: client), visible.contains(words) {
+            return words
+        }
+        // Services checks for the selector. A requestor may implement it
+        // without declaring conformance to NSServicesMenuRequestor.
+        guard let source = responder.validRequestor(forSendType: .string, returnType: nil) as? NSObject,
+              source.responds(to: #selector(NSServicesMenuRequestor.writeSelection(to:types:))) else {
+            return nil
+        }
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        guard (source as AnyObject).writeSelection?(to: board, types: [.string]) == true,
+              let words = board.string(forType: .string), !words.isEmpty, visible.contains(words) else { return nil }
+        return words
+    }
+}
+#endif
+
 extension View {
     /// Read the reader's weak host when the command arrives. SwiftUI can
     /// subscribe before the window attaches, and changing it draws no view.
@@ -67,6 +137,8 @@ struct ReaderBookCommandsSupport: ViewModifier {
     /// Which audiobooks a transcript is being attached to (FMT23), observed
     /// so Attach Transcript… is dimmed for the reader's book while one is.
     @ObservedObject private var attachments = TranscriptAttachments.shared
+    /// Observe a run starting or finishing, never its per-picture progress.
+    @ObservedObject private var pictureJobs = PictureDescriptionJobs.shared
 
     /// The commands of `viewModel`'s book, opening the Export dialog through
     /// `exportModel`, Move to Library…'s sheet through `moveToLibrary`
@@ -165,6 +237,7 @@ struct ReaderBookCommandsSupport: ViewModifier {
             .focusedSceneValue(\.canDeleteBookTranscript, hasTranscript)
             .focusedSceneValue(\.canEditBookAudio, AudioEditorLauncher.canEdit(viewModel.book))
             .focusedSceneValue(\.canDescribeBookPictures, LibraryViewModel.canDescribePictures(of: viewModel.book))
+            .focusedSceneValue(\.describingBookPictures, pictureJobs.cancellable[viewModel.book.id])
             // An episode or article in its feed moves into the library
             // (FR11, branch D); once it has, it is the library's own.
             .focusedSceneValue(\.canMoveBookToLibrary, viewModel.book.isFeedItem)
@@ -295,10 +368,23 @@ struct ReaderBookCommandsSupport: ViewModifier {
     /// it now, unless it is open already.
     private func openExport() {
         guard exportModel == nil else { return }
-        let library = viewModel.libraryViewModel
-        exportModel = BookExportModel(
-            books: [currentBook], library: library, fromReadingList: viewModel.isOpenedFromReadingList, sharing: .live
-        )
+        let mode = settings.bookContentMode.shown(forAudiobook: viewModel.isAudioBook)
+        viewModel.selectionForExport(showing: mode, plain: {
+            #if os(macOS)
+            guard !viewModel.isPlaybackActivelyAdvancing else { return nil }
+            return ReaderTextArea.selectionForExport(
+                from: viewModel.hostWindow?.firstResponder, showing: viewModel.displayVisibleTextWindow
+            )
+            #else
+            return nil
+            #endif
+        }) { words in
+            guard exportModel == nil else { return }
+            exportModel = BookExportModel(
+                books: [currentBook], library: viewModel.libraryViewModel, fromReadingList: viewModel.isOpenedFromReadingList,
+                selectedText: words, sharing: .live
+            )
+        }
     }
 }
 

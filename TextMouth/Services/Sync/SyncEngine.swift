@@ -215,6 +215,13 @@ actor SyncEngine {
 
     // MARK: Recording
 
+    /// Saves the baseline with the number of the library.json there now, by which a launch can tell an older one put back
+    /// from a backup (B120). While there is none, as after an index that is not to be used, the baseline keeps its number.
+    private func saveBaseline() throws {
+        if let number = local.indexNumber { baseline.indexNumber = number }
+        try local.saveBaseline(baseline)
+    }
+
     /// Stamps `changes`, writes them as the next outbox file, and puts them in the registers. The
     /// outbox file is written first, then the clock, registers, and (when asked) baseline, so a crash in
     /// between is found at the next start.
@@ -260,6 +267,11 @@ actor SyncEngine {
             if let key = pair.key.audioPlaceKey, pair.value["audioPlace"] != nil || registers.entries[key] != nil {
                 companions.append(SyncEntry(key: key, value: pair.value["audioPlace"] ?? .null, stamp: stamp, byHand: false))
             }
+            // Keep an older device's rename distinct from a move (FR113).
+            if let key = pair.key.passageKey,
+               let words = SyncKey.passageChange(for: pair.value, previous: registers.entries[key]?.value) {
+                companions.append(SyncEntry(key: key, value: words, stamp: stamp, byHand: false))
+            }
             // The same stamp as the backup, so this hint can never bring
             // back a removed book that the backup itself wouldn't.
             if case .book(let id, .content) = pair.key, let original = pair.value["audioImportHash"],
@@ -284,7 +296,7 @@ actor SyncEngine {
         try stopAfter?(.outboxWrite)
         try local.saveClock(clock)
         try local.saveRegisters(registers)
-        if updatingBaseline { try local.saveBaseline(baseline) }
+        if updatingBaseline { try saveBaseline() }
         return outgoing.count
     }
 
@@ -349,7 +361,7 @@ actor SyncEngine {
             // start, the lack of it would be taken for a person's change.
             if opening, measured != baseline {
                 baseline = measured
-                try local.saveBaseline(baseline)
+                try saveBaseline()
             }
         }
 
@@ -587,7 +599,7 @@ actor SyncEngine {
             baseline: &baseline, now: SyncProjection.of(library, contents: heldContents(), feeds: feeds),
             preserving: heldBookIDs
         )
-        try local.saveBaseline(baseline)
+        try saveBaseline()
     }
 
     /// Whether the launch hold of the feeds has yet to end (FR56): until a settle is given them.
@@ -871,7 +883,7 @@ actor SyncEngine {
         // local edits would advance the baseline past the record on disk.
         isMergeUnsaved = (!application.appliedKeys.isEmpty && application.appliedKeys.isDisjoint(with: keys))
             || application.appliedKeys.contains { $0.feedID != nil && !keys.contains($0) }
-        try local.saveBaseline(baseline)
+        try saveBaseline()
         // A host that deferred the folder change still holds the original
         // row. Publishing the fold now would forget it in the baseline.
         let marks = application.entriesToRecord.filter { key, _ in
@@ -890,14 +902,14 @@ actor SyncEngine {
         // any other unsaved part of a merge, or recording it as ours would advance the baseline anyway.
         guard saved else { isMergeUnsaved = true; return }
         baseline.absorbApplied(keys, from: registers)
-        try local.saveBaseline(baseline)
+        try saveBaseline()
     }
 
     /// Takes into the baseline what no person changed in `row`, whose files a sync has just turned from a text into a
     /// recording or back (`SyncProjection.absorbTurned`).
     func didTurn(_ row: Book) throws {
         baseline.absorbTurned(row) { registers.entries[$0] != nil }
-        try local.saveBaseline(baseline)
+        try saveBaseline()
     }
 
     /// Records `moved`: some of `places`, which the store has in the words of a book's text, as the recording here has them

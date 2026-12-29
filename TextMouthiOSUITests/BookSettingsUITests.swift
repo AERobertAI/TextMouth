@@ -167,6 +167,59 @@ final class BookSettingsUITests: TextMouthUITestCase {
         XCTAssertTrue(button(beginning: "Pier Notes", in: app).appears(within: Self.patience), "The row has the old title:\n\(app.debugDescription)")
     }
 
+    // MARK: - A Talking Book's Chapter Names (FMT63)
+
+    /// A talking book whose chapters are numbers has both buttons, the one
+    /// that puts the book's names back dimmed. The simulator has no speech
+    /// model, so naming says how to get one, changes nothing, and leaves the
+    /// sheet open with its button as before.
+    func testATalkingBooksChapterNamesButtons() throws {
+        // An archive may hold several books, so its import ends in the Library.
+        let app = try launch(sendingBookAt: numberedTalkingBook())
+        let row = button(beginning: "Harbor Soundings", in: app)
+        XCTAssertTrue(row.appears(within: Self.patience), "The book never came into the Library:\n\(app.debugDescription)")
+        row.tap()
+        waitForTheReader(in: app)
+        try openBookSettings(in: app)
+
+        let name = app.buttons["Name Chapters from the Speech"]
+        let restore = app.buttons["Use the Book’s Own Chapter Names"]
+        try scrollToTheRun(from: name, through: restore, in: app)
+        XCTAssertTrue(name.isEnabled, app.debugDescription)
+        XCTAssertFalse(restore.isEnabled, "There are no names to give back:\n\(app.debugDescription)")
+
+        name.tap()
+        let message = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "No speech model")).firstMatch
+        XCTAssertTrue(message.appears(within: Self.patience), "Nothing was said:\n\(app.debugDescription)")
+        XCTAssertTrue(app.navigationBars[Self.bookSettings].exists, "The sheet closed:\n\(app.debugDescription)")
+        XCTAssertTrue(name.appears(within: Self.patience), "The button kept another label:\n\(app.debugDescription)")
+        XCTAssertTrue(name.isEnabled, app.debugDescription)
+        closeSheet(titled: Self.bookSettings, with: "Done", in: app)
+    }
+
+    /// A DAISY 2.02 talking book in a ZIP, its two headings named only with
+    /// numbers, over a silent recording.
+    private func numberedTalkingBook() throws -> String {
+        let track = try writeSilentWAV(named: "reading.wav", seconds: 8)
+        let folder = URL(fileURLWithPath: track).deletingLastPathComponent()
+        let ncc = """
+        <html><head><title>Harbor Soundings</title><meta name="dc:title" content="Harbor Soundings"/>
+        <meta name="dc:language" content="en"/><meta name="ncc:multimediaType" content="audioNcc"/></head><body>
+        <h1><a href="reading.smil#one">1</a></h1>
+        <h1><a href="reading.smil#two">2</a></h1>
+        </body></html>
+        """
+        let smil = """
+        <smil><body><seq>
+        <par id="one"><audio src="reading.wav" clip-begin="npt=0s" clip-end="npt=4s"/></par>
+        <par id="two"><audio src="reading.wav" clip-begin="npt=4s" clip-end="npt=8s"/></par>
+        </seq></body></smil>
+        """
+        try Data(ncc.utf8).write(to: folder.appendingPathComponent("ncc.html"))
+        try Data(smil.utf8).write(to: folder.appendingPathComponent("reading.smil"))
+        return try writeZipToSend(ofFolder: folder, named: "Harbor Soundings.zip")
+    }
+
     // MARK: - At the Largest Text
 
     /// At the largest text size the sheet's words grow and none is cut: at its

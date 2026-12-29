@@ -289,10 +289,38 @@ final class DAISYPackageImportTests: XCTestCase {
         guard case .found(let transcript) = TranscriptStore.read(from: imported.book.tmbDirectory) else {
             return XCTFail("Missing the DAISY transcript")
         }
-        XCTAssertEqual(transcript.source, .daisyNarration)
+        var source = TranscriptSource.daisyNarration
+        source.passages = 1
+        XCTAssertEqual(transcript.source, source)
         let sentences = transcript.files.flatMap(\.sentences)
         XCTAssertEqual(sentences.map(\.text), ["The first crossing.", "The return."])
         XCTAssertEqual(sentences.map(\.startMilliseconds), [0, 1000])
+        XCTAssertEqual(transcript.passages?.map(\.text), ["Unrecorded."])
+        XCTAssertEqual(transcript.passages?.map(\.atMilliseconds), [1000])
+    }
+
+    /// The only text paired with this recording is a silent SMIL group.
+    /// It still has an exact boundary. It creates neither a caption nor a
+    /// Reading choice, since no words can replace the recorded chapters.
+    func testTalkingBookCanNameJustTheNoteBetweenRecordings() throws {
+        var entries = try Self.talkingBookEntries()
+        entries["content/timetables.smil"] = Data("""
+        <smil><body><seq>
+        <par id="s1"><audio src="timetables.wav" clipBegin="0s" clipEnd="1s"/></par>
+        <par><text src="timetables.xml#fee"/></par>
+        <par id="s2"><audio src="timetables.wav" clipBegin="1s" clipEnd="2s"/></par>
+        </seq></body></smil>
+        """.utf8)
+        entries["content/timetables.xml"] = Data("""
+        <dtbook><book><bodymatter><level1><p id="fee">Bicycles go free.</p></level1></bodymatter></book></dtbook>
+        """.utf8)
+        let imported = try FileImportService.importDAISYAudioZipWithReport(from: makeArchive(entries), toFolder: folderPath)
+        XCTAssertFalse(imported.mayDeleteOriginal)
+        let lookup = TranscriptStore.read(from: imported.book.tmbDirectory)
+        guard case .found(let transcript) = lookup else { return XCTFail("Missing the note") }
+        XCTAssertEqual(transcript.passages, [TranscriptFixtures.passage("Bicycles go free.", at: 1_000)])
+        XCTAssertTrue(transcript.files.flatMap(\.sentences).isEmpty)
+        XCTAssertFalse(TranscriptBookInfoModel.offersNarration(for: imported.book, lookup: lookup))
     }
 
     /// A DAISY 2.02 navigation heading also has a timed text target, but
@@ -1095,7 +1123,7 @@ final class DAISYPackageImportTests: XCTestCase {
     /// every book joins it in import order.
     @MainActor
     func testFoldersChosenWithImportDAISYFolderImportTheirBooks() throws {
-        let navigationFolder = try Fixtures.writeFolder(Fixtures.navigationBook, named: "Rope Splicing", in: sources)
+        let navigationFolder = try Fixtures.writeFolder(Fixtures.silentNavigationBook, named: "Rope Splicing", in: sources)
         let twoBooks = try Fixtures.writeFolder(Fixtures.twoBooksFolder, named: "Two Books", in: sources)
         let model = LibraryViewModel(initializeServices: false)
         model.library = Library()
@@ -1116,7 +1144,7 @@ final class DAISYPackageImportTests: XCTestCase {
         XCTAssertTrue(model.library.books.allSatisfy { $0.format == .daisy && $0.folderPath == folderPath })
         XCTAssertEqual(model.readingList.bookIDs, model.library.books.map(\.id))
         let navigationBook = try XCTUnwrap(model.library.books.first { $0.title == "Notes on Rope Splicing" })
-        XCTAssertEqual(try bookFiles(of: navigationBook), Fixtures.navigationBookFiles)
+        XCTAssertEqual(try bookFiles(of: navigationBook), Fixtures.silentNavigationBook.keys.sorted())
         XCTAssertTrue(FileManager.default.fileExists(atPath: navigationFolder.appendingPathComponent("ncc.html").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: twoBooks.appendingPathComponent("almanac.opf").path))
     }
@@ -1327,7 +1355,7 @@ final class DAISYPackageImportTests: XCTestCase {
     /// aloud: its SMIL file plays each of its two sections from one silent
     /// two-second WAVE file beside it, a second for each, so the book has
     /// audio as well as its DTBook text.
-    private static func talkingBookEntries() throws -> [String: Data] {
+    static func talkingBookEntries() throws -> [String: Data] {
         let smil = """
         <?xml version="1.0" encoding="UTF-8"?>
         <smil xmlns="http://www.w3.org/2001/SMIL20/"><body><seq>

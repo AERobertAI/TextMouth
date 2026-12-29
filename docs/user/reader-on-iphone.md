@@ -146,6 +146,8 @@ When the editor closes, VoiceOver's focus returns to where you opened it: Book A
 - VoiceOver passes, in order: the title, which names what you edit ("Text of" or "Manifest of" and the book's title, "Interface Text", or "Cleanup Rules"); Cancel; Save; a note, when there is one; and the text, a text field labeled "Text".
 - The text field types what you type: no autocorrection, no capitals of its own, and straight quotation marks and plain hyphens, since a manifest, the interface text, and the rules are JSON.
 - The book that plays is paused as the editor opens, and stays paused.
+- Edit Text… can [remove needless backslashes](editing-book-text.md#the-text-is-markdown) before showing a book's text.
+  If you save it unchanged, the editor closes without saying "Text updated".
 - The first time you edit a book's text, and the first time you edit a manifest, the note is the Mac's explanation of what the file holds and what saving does.
 - Save checks the text as the Mac checks a file you save.
   A text it takes closes the editor, and VoiceOver then says what the Mac says: "Text updated", "Manifest updated", or the count of your own lines in use.
@@ -238,7 +240,7 @@ Limits today:
   No other cell has extra words.
 
 ## Web links in formatted text
-<!-- id: iphone-formatted-text-links; keys: web link, mail link, Open, Cancel, Ask before opening web links, mail app, Copy Link, touch and hold; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextLinks.swift, TextMouth/Services/FormattedText/FormattedTextLinkPolicy.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Models/BookContentWording.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift; status: incomplete; issues: FU46 -->
+<!-- id: iphone-formatted-text-links; keys: web link, mail link, Open, Cancel, Ask before opening web links, mail app, Copy Link, touch and hold; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextLinks.swift, TextMouth/Services/FormattedText/FormattedTextLinkPolicy.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Models/BookContentWording.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift -->
 
 A link in a chapter to a web address (http or https) or to a mail address (mailto) is a link in the formatted text.
 In TextMouth's own page any other link stays its words; in a book's own pages a link to another place in the book moves the text there (see the next section).
@@ -256,9 +258,8 @@ A link changes nothing about the speech or the highlight.
   It covers the feed sheets too.
 - A link has no touch-and-hold menu, so it has no Copy Link: a double tap, which asks, is its one way out of the page.
 
-Limits today (FU46):
-- After Cancel, VoiceOver is back in the text but on the word before the link, not on the link, so you move to the link again to press it.
-- This was heard in the simulator, not yet on a phone.
+Limits today:
+- VoiceOver's return to the link after Cancel was heard in the simulator, not yet on a phone.
 
 ## A book's own pages in formatted text
 <!-- id: iphone-formatted-own; keys: book's own style, pictures, footnotes, Use the book's style, Return, Dark Mode, text size, pinch zoom; src: TextMouth/Views/Reader/FormattedTextLockdown.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift; status: incomplete; issues: FU55 -->

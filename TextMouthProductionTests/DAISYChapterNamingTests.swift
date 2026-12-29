@@ -279,6 +279,203 @@ final class DAISYChapterNamingTests: XCTestCase {
         XCTAssertEqual(sections.map(\.title), ["Ferry schedules", "The Winter Fleet", "Salt pans", "Chapter 4"])
     }
 
+    // MARK: - Afterwards (D3)
+
+    /// A book added without names is named from Book Settings, its headings
+    /// and record take the names heard, and the book's own names come back.
+    /// Its bookmarks and saved place stay where they were.
+    @MainActor
+    func testABookInTheLibraryIsNamedAndGivenItsOwnNamesBack() async throws {
+        let (library, book) = try await importToLibrary(audio: "a.wav")
+        let sections = { try XCTUnwrap(AudioManifest.read(inAudioFolder: book.bookFileURL)?.manifest.segments) }
+        XCTAssertEqual(try sections().map(\.title), Self.titles)
+        let places = try XCTUnwrap(library.bookByID(book.id)).relocatablePlaces
+        library.chapterNames = ScriptedChapterNames(script: Self.script)
+        var said: [String] = []
+        let model = ChapterNamesModel(book: book, library: library, announce: { said.append($0) })
+        await model.load()
+        XCTAssertEqual(model.offer, ChapterRenaming.Offer(canName: true, canRestore: false))
+
+        await model.name()
+
+        let named = ["Ferry schedules", "The Winter Fleet", "Salt pans", "Chapter 4"]
+        XCTAssertEqual(try sections().map(\.title), named)
+        XCTAssertEqual(try sections().map(\.bookTitle), ["Track 01", nil, "Track 03", nil])
+        XCTAssertEqual(headings(of: book, in: library), named)
+        XCTAssertEqual(said, [ImportProgressWording.chapterNaming(ChapterNamingReport(named: 2, heard: 3, stopped: nil))])
+        XCTAssertEqual(model.offer, ChapterRenaming.Offer(canName: true, canRestore: true), "Chapter 4 is still only a number")
+        XCTAssertFalse(model.isWorking)
+
+        await model.restore()
+
+        XCTAssertEqual(try sections().map(\.title), Self.titles)
+        XCTAssertEqual(try sections().map(\.bookTitle), [nil, nil, nil, nil])
+        XCTAssertEqual(headings(of: book, in: library), Self.titles)
+        XCTAssertEqual(said.last, BookSettingsWording.namesRestored)
+        XCTAssertEqual(try XCTUnwrap(library.bookByID(book.id)).relocatablePlaces, places)
+    }
+
+    /// Without the book's speech model nothing is named, and the button says
+    /// what to do. Cancel leaves every name as it was.
+    @MainActor
+    func testNamingAfterwardsNeedsTheModelAndCanBeCancelled() async throws {
+        let (library, book) = try await importToLibrary(audio: "a.wav")
+        library.chapterNames = ScriptedChapterNames(script: Self.script, installedLanguages: [])
+        var said: [String] = []
+        let model = ChapterNamesModel(book: book, library: library, announce: { said.append($0) })
+        await model.name()
+        XCTAssertEqual(said, [BookSettingsWording.noSpeechModel(languageName: TranscriptionWording.modelLanguageName(of: "en"))])
+
+        library.chapterNames = ScriptedChapterNames(script: Self.script) { key in
+            // Waits for the press to land, so that the naming surely reads it
+            // before the next chapter. The main actor is free: the test is
+            // suspended on the naming.
+            if key == "a.wav@0" { DispatchQueue.main.sync { MainActor.assumeIsolated { model.cancel() } } }
+        }
+        await model.name()
+
+        let sections = try XCTUnwrap(AudioManifest.read(inAudioFolder: book.bookFileURL)?.manifest.segments)
+        XCTAssertEqual(sections.map(\.title), Self.titles)
+    }
+
+    /// A name typed while another is heard stays, and the listener hears
+    /// the count actually written to the book.
+    @MainActor
+    func testNamingCountsOnlyTheNamesTheManifestTook() async throws {
+        let (library, book) = try await importToLibrary(audio: "a.wav")
+        let location = try XCTUnwrap(AudioManifestLocation.find(in: book.bookFileURL))
+        library.chapterNames = ScriptedChapterNames(script: Self.script) { key in
+            guard key == "a.wav@0" else { return }
+            do {
+                try BookManifestFile.change(manifestAt: location, of: book.id) { object in
+                    guard var rows = object["segments"] as? [[String: Any]], let first = rows.indices.first else { return }
+                    rows[first]["title"] = "The timetable"
+                    object["segments"] = rows
+                }
+            } catch { XCTFail(error.localizedDescription) }
+        }
+        var said: [String] = []
+        let model = ChapterNamesModel(book: book, library: library, announce: { said.append($0) })
+        await model.name()
+        XCTAssertEqual(headings(of: book, in: library).first, "The timetable")
+        XCTAssertEqual(said.last, ImportProgressWording.chapterNaming(ChapterNamingReport(named: 1, heard: 3, stopped: nil)))
+    }
+
+    /// Names that another device, or a person in manifest.json, gave a book's
+    /// sections are taken by the look at its manifest, the row's title kept.
+    @MainActor
+    func testALookTakesRenamedSections() async throws {
+        let (library, book) = try await importToLibrary(audio: "a.wav")
+        library.updateBook(id: book.id) { $0.title = "A title typed here" }
+        let location = try XCTUnwrap(AudioManifestLocation.find(in: book.bookFileURL))
+        try BookManifestFile.change(manifestAt: location, of: book.id) { object in
+            var rows = object["segments"] as? [[String: Any]] ?? []
+            rows[0]["title"] = "Ferry schedules"
+            object["segments"] = rows
+        }
+
+        let row = try XCTUnwrap(library.bookByID(book.id))
+        let found = BookManifestEditSessions.shared.look(at: row)
+
+        guard case .adopted(let edit) = found else { return XCTFail("\(found)") }
+        XCTAssertNil(edit.title)
+        XCTAssertEqual(edit.index.allHeadings.first?.text, "Ferry schedules")
+    }
+
+    /// Another copy corrected the original heading while the displayed
+    /// name stayed the same. Restoring from the first read must keep it.
+    @MainActor
+    func testRestoringNamesKeepsANewerOriginalUnderTheSameHeading() async throws {
+        let (_, book) = try await importToLibrary(audio: "a.wav")
+        let location = try XCTUnwrap(AudioManifestLocation.find(in: book.bookFileURL))
+        /// Change just the name kept beside the displayed heading.
+        func setOriginal(_ title: String) throws {
+            let changed = try BookManifestFile.change(manifestAt: location, of: book.id) { object in
+                guard var rows = object["segments"] as? [[String: Any]], let first = rows.indices.first else { return }
+                rows[first]["bookTitle"] = title
+                rows[first]["heardTitle"] = rows[first]["title"]
+                object["segments"] = rows
+            }
+            XCTAssertTrue(changed)
+        }
+        try setOriginal("First title")
+        let read = try XCTUnwrap(ChapterRenaming.read(book))
+        let restored = ChapterRenaming.restoringBookNames(read.sections)
+        try setOriginal("Corrected title")
+
+        let edit = try BookManifestEditSessions.shared.queue.sync {
+            try ChapterRenaming.write(restored, over: read, of: book)
+        }
+
+        XCTAssertNil(edit)
+        let saved = try XCTUnwrap(ChapterRenaming.read(book)?.sections.first)
+        XCTAssertEqual(saved.title, read.sections.first?.title)
+        XCTAssertEqual(saved.bookTitle, "Corrected title")
+    }
+
+    /// Replacement keeps the library ID. A recording with exactly the same
+    /// numbered chapters must not take the names heard in the first book.
+    @MainActor
+    func testNamingLeavesAReplacementWithTheSameChapterTimesAlone() async throws {
+        let (_, book) = try await importToLibrary(audio: "a.wav")
+        let read = try XCTUnwrap(ChapterRenaming.read(book))
+        var renamed = read.sections
+        let first = try XCTUnwrap(renamed.indices.first)
+        renamed[first].title = "Ferry schedules"
+        var replacement = book
+        replacement.md5Hash = FingerprintHasher.md5.digestOfData(Data("A different recording".utf8))
+        var record = try BookInfo.load(from: book.tmbDirectory)
+        record.metadata.md5Hash = replacement.md5Hash
+        try record.save(to: book.tmbDirectory)
+
+        // The package may arrive before the row, or both may have arrived.
+        for row in [book, replacement] {
+            let saved = try BookManifestEditSessions.shared.queue.sync {
+                try ChapterRenaming.write(renamed, over: read, of: row)
+            }
+            XCTAssertNil(saved)
+            XCTAssertEqual(ChapterRenaming.read(row)?.sections, read.sections)
+        }
+    }
+
+    /// A new heading with the old start can still cut off a listener's
+    /// place. The look must leave the six-second section in the record.
+    @MainActor
+    func testALookLeavesASectionShortenedAlongsideItsName() async throws {
+        let (library, book) = try await importToLibrary(audio: "a.wav")
+        let location = try XCTUnwrap(AudioManifestLocation.find(in: book.bookFileURL))
+        let row = try XCTUnwrap(library.bookByID(book.id))
+        let before = try XCTUnwrap(row.storedBookInfo()?.contentIndex?.restoredAudioSegments())
+        XCTAssertEqual(before.first?.endTime, 6)
+        let changed = try BookManifestFile.change(manifestAt: location, of: book.id) { object in
+            guard var rows = object["segments"] as? [[String: Any]], let first = rows.indices.first else { return }
+            rows[first]["title"] = "Ferry schedules"
+            rows[first]["endTime"] = 2
+            rows[first]["clips"] = nil
+            object["segments"] = rows
+        }
+        XCTAssertTrue(changed)
+
+        let found = BookManifestEditSessions.shared.look(at: row)
+
+        guard case .missing = found else { return XCTFail("\(found)") }
+        XCTAssertEqual(row.storedBookInfo()?.contentIndex?.restoredAudioSegments(), before)
+    }
+
+    /// Audio the app converts is converted first and then heard, the name
+    /// clips following their tracks.
+    func testConvertedAudioIsHeard() throws {
+        let names = ScriptedChapterNames(script: ["a.m4a@0": [TranscriptFixtures.sentence("Ferry schedules.", from: 0, to: 1500)]])
+        let archive = try makeTalkingBook(titles: Self.titles, language: "en", audio: "a.caf")
+
+        let imported = try importBook(archive, by: names)
+
+        let manifest = try XCTUnwrap(AudioManifest.read(inAudioFolder: imported.book.bookFileURL)?.manifest)
+        XCTAssertEqual(manifest.language, "en")
+        XCTAssertEqual(manifest.segments?.first?.title, "Ferry schedules")
+        XCTAssertEqual(manifest.segments?.first?.nameClip?.file, "a.m4a")
+    }
+
     // MARK: - Cancel
 
     /// A recognizer that does not answer within its time limit stops the
@@ -325,15 +522,14 @@ final class DAISYChapterNamingTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: imported.book.bookFileURL.path))
     }
 
-    /// Cancel pressed while the chapters are being named keeps the book even
-    /// when the import goes on to convert its audio: a CAF file, which the
-    /// recognizer hears as it is and the import converts, and whose
-    /// conversion reads the same Cancel. The conversion is not stopped, and
-    /// the book is imported with its own names and its converted audio.
+    /// Cancel pressed while the chapters are being named keeps a book whose
+    /// audio the import converted first: a CAF file, converted to M4A and
+    /// then heard. The book is imported with its own names and its converted
+    /// audio.
     func testCancelDuringTheNamingKeepsABookWhoseAudioIsConverted() throws {
         let cancellation = ImportCancellation()
         let names = ScriptedChapterNames(script: [:]) { key in
-            if key == "a.caf@0" { cancellation.cancel() }
+            if key == "a.m4a@0" { cancellation.cancel() }
         }
         let archive = try makeTalkingBook(titles: Self.titles, language: "en", audio: "a.caf")
 
@@ -376,6 +572,28 @@ final class DAISYChapterNamingTests: XCTestCase {
     }
 
     // MARK: - Fixtures
+
+    /// The talking book added to a library of its own with none of its
+    /// chapters named, as a book added before naming was. It waits without
+    /// holding the main actor, on which the import ends.
+    @MainActor
+    private func importToLibrary(audio: String) async throws -> (LibraryViewModel, Book) {
+        useAfterImportingBehavior(.keepOriginal)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library()
+        library.chapterNames = ScriptedChapterNames(script: [:], installedLanguages: [])
+        let archive = try makeTalkingBook(titles: Self.titles, language: "en", audio: audio)
+        library.importFiles(urls: [archive], toFolder: folderPath)
+        let hasEnded = await eventually(timeout: 60) { !library.library.books.isEmpty || library.showError }
+        XCTAssertTrue(hasEnded, "the import never finished")
+        return (library, try XCTUnwrap(library.library.books.first))
+    }
+
+    /// The headings the record of `book` holds.
+    @MainActor
+    private func headings(of book: Book, in library: LibraryViewModel) -> [String] {
+        library.bookByID(book.id)?.storedBookInfo()?.contentIndex?.allHeadings.map(\.text) ?? []
+    }
 
     /// Imports the talking book `archive` as the Mac's import does, hearing
     /// its chapters with `names`.

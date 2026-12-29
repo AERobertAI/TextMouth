@@ -11,7 +11,7 @@ The feature is described in [Picture descriptions](../architecture/state/picture
 - The classes are in the `pictures` area of `Scripts/test/areas.conf`.
   Run it with `python3 Scripts/test/run-area.py pictures`.
 - `PictureEvidenceTests`: the rules that turn Vision's observations into a kind and facts.
-- `PictureSentenceTests`: the model's instructions and prompt, and `PictureEvidenceCheck`, including a language it can't check.
+- `PictureSentenceTests`: the model's instructions and prompts, `PictureEvidenceCheck`, including a language it can't check, and what `PictureCaptionCheck` refuses (FR80).
   A scripted writer stands in for the model, so no test asks a real one.
 - `PictureMarkerTests`: the marker after a described picture, its check, and how `Chapter.pictures` and the parser read it.
 - `PictureDescriptionRecordTests`: descriptions.json and `PictureDescriptionStore`, damage included.
@@ -20,7 +20,7 @@ The feature is described in [Picture descriptions](../architecture/state/picture
 - `BookPictureCountTests`: Book Settings' Pictures row count and when it is omitted (FR62).
 - `PictureNoteTests` and `PictureNoteSpeechTests`: the sound before a description in direct speech, rendered speech, spoken export, and against a real voice's first word (FR64).
 - `DTBookPictureTests` and `TableCellPictureRereadTests`: DAISY 3 pictures and re-reading books for table-cell and undescribed pictures.
-- `PictureDescriberTests`: a run end to end with scripted evidence, the 1,000-picture limit, progress, edits made during a run, and the refusals.
+- `PictureDescriberTests`: a run end to end with scripted evidence, the 1,000-picture limit, progress, edits made during a run, captions and what stands in for a refused or slow one, Cancel, the iPhone's background, and the refusals.
 - `PictureVisionSmokeTests` runs the real Vision reader on pictures drawn by code (`DrawnPictures` in `PictureTestSupport`): a chart, a table, and a QR code.
   It asserts shapes, never exact labels, since Vision's results change with each OS.
 - Other classes cover the settings keys (`ConfigSyncTests`) and the reading text cache's layout 3 (`ReadingTextCacheTests`); include them on the [list](testing-github-list.md#an-agents-parts) when you touch those.

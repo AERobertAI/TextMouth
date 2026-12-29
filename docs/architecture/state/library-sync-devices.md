@@ -4,6 +4,7 @@
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 What puts a synced book's files on a device or takes them off: a package deleted in Finder, Replace Existing over a book that is away, a kept book, and Remove Download.
+Then an older library.json put back from a backup.
 Last, how the iPhone stays awake for the sync that sends its changes.
 A book whose files are away is a placeholder ([Library sync: books and rules](library-sync-store.md#placeholders-and-the-pointer)).
 
@@ -31,6 +32,23 @@ A folder left empty, or with nothing but the book's record and Finder's own hidd
   One whose disk is away still stops the edit.
 - On a restored iPhone the row of a book that another device has removed since gets no placeholder.
   Its removal names its file anew first (`takePackage`), since such a row names the app's old folder.
+
+## An older library.json
+<!-- id: library-sync-older-index; keys: B120, indexNumber, backup, Time Machine, LibraryLoadResult.older, IndexMemory; src: TextMouth/Models/Library.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/Sync/SyncLocalFiles.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift -->
+
+A library.json put back from a backup differs from the baseline, so the next recording would send its values as the listener's newest.
+`SyncEngine.saveBaseline` therefore notes the `indexNumber` that this process last read, wrote or tried to write.
+A write that failed counts too, since what is recorded after it is newer than the file.
+
+`LibraryPersistenceService.load` takes an index with a smaller number, or with none, for older (`.older`) and makes the library again:
+- the rows from the packages' records, as for an index that is gone; a package whose record can't be read keeps the copy's row;
+- the folders and the Reading List from the baseline (`SyncProjection.restoringArrangement(ofOlder:)`);
+- from the copy only what neither holds: sort settings, folders' listening options, feed items on the list, and [rows this TextMouth can't read](library-index.md#rows-this-textmouth-cannot-read).
+
+An index taken for older by mistake costs that rebuild, and what was changed in the folders and the Reading List since the last recording, normally in the last two seconds.
+No book, place or bookmark is lost.
+`load` doesn't save it: a save before launch's repair would clear the [checkpoint journal](library-index.md#who-may-write-the-library), so `loadLibraryIndex` saves after it.
+Neither a baseline without a number, from before 0.6.19, nor sync that is off, nor a library in a cloud folder makes an index older.
 
 ## A book replaced before its download
 <!-- id: library-sync-replaced-away; keys: B255, unheld, replacementVersion, learningFiles, listingFilesThatWaited, sync off; src: TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/DuplicateReplacement.swift, TextMouth/Models/Sync/SyncFormats.swift -->

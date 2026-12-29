@@ -401,6 +401,75 @@ final class SpeechChapterRendererTests: XCTestCase {
         assertNoFile(at: laterURL)
     }
 
+    /// Stop before the first buffer has no chapter file to delete. Nor
+    /// may a later buffer overwrite another file at the requested name.
+    func testAChapterCannotTakeANameThatWasAlreadyOccupied() throws {
+        let other = Data("Another recording".utf8)
+        let url = try makeChapterURL()
+        try other.write(to: url)
+        for stop in [true, false] {
+            let cancellation = BookExportCancellation()
+            if stop { cancellation.cancel() }
+            XCTAssertThrowsError(try Self.render(
+                ["Tickets are on sale."], with: FakeSpeechBufferSynthesizer(), to: url, cancellation: cancellation
+            )) { error in
+                if stop { XCTAssertTrue(error is CancellationError) }
+                else { XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists) }
+            }
+            XCTAssertEqual(try Data(contentsOf: url), other)
+        }
+    }
+
+    /// The first write may arrive after the original directory is gone.
+    /// Even an empty replacement cannot receive the chapter.
+    func testTheFirstBufferCannotWriteIntoAReplacementFolder() throws {
+        let sandbox = try makeSandboxDirectory("Preparing speech")
+        let folder = sandbox.appendingPathComponent("Chapters")
+        let moved = sandbox.appendingPathComponent("Earlier")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        let url = folder.appendingPathComponent("chapter.caf")
+        let fake = FakeSpeechBufferSynthesizer(beforeWrite: { _ in
+            do {
+                try FileManager.default.moveItem(at: folder, to: moved)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            } catch {
+                XCTFail("Could not replace the folder: \(error)")
+            }
+        })
+        XCTAssertThrowsError(try Self.render(["Tickets are on sale."], with: fake, to: url)) { error in
+            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+        }
+        assertNoFile(at: url)
+    }
+
+    /// A file can take the name while the writer is still open. Neither
+    /// finishing nor stopping can turn it into this job's chapter.
+    func testAReplacementDuringSpeechIsNeverKeptOrRemoved() throws {
+        let other = Data("Another recording".utf8)
+        for stop in [false, true] {
+            let url = try makeChapterURL()
+            let moved = url.appendingPathExtension("moved")
+            let cancellation = BookExportCancellation()
+            XCTAssertThrowsError(try Self.render(
+                ["Tickets are on sale.", "The office opens at nine."],
+                with: FakeSpeechBufferSynthesizer(), to: url, cancellation: cancellation
+            ) { _ in
+                guard !FileManager.default.fileExists(atPath: moved.path) else { return }
+                do {
+                    try FileManager.default.moveItem(at: url, to: moved)
+                    try other.write(to: url, options: .withoutOverwriting)
+                } catch {
+                    XCTFail("Could not replace the chapter file: \(error)")
+                }
+                if stop { cancellation.cancel() }
+            }) { error in
+                XCTAssertEqual(error is CancellationError, stop)
+            }
+            XCTAssertEqual(try Data(contentsOf: url), other)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: moved.path))
+        }
+    }
+
     /// A voice that makes no sound for any utterance fails the chapter, once
     /// every utterance was tried. That is how the Mac's voices make no sound:
     /// for text they can't speak they hand back one buffer of 256 frames of

@@ -226,7 +226,8 @@ enum OutsideTranscript {
     /// recognition makes a transcript; sentences of a path the plan does
     /// not list are passed over. The transcript names no recognizer and no
     /// language, was made by this build at `now`, in whole seconds, and
-    /// records `source`.
+    /// records `source`. A talking book may supply only `passages`, each
+    /// placed between the clips of the recording, with no timed captions.
     ///
     /// Every file's sentences are checked against its length before any
     /// file is read, so a transcript that cannot be used is refused without
@@ -234,7 +235,7 @@ enum OutsideTranscript {
     /// so this blocks: call it off the main thread.
     /// - Throws: `OutsideTranscriptError.runsPastTheEnd` for a file whose
     ///   sentences run past its end (`checkFits`), `.noText` when no file
-    ///   has a sentence, `TranscriptionError.unreadableFile` naming a file
+    ///   has a sentence and there are no passages, `TranscriptionError.unreadableFile` naming a file
     ///   that cannot be fingerprinted, and `OutsideTranscriptError.unusable`
     ///   for sentences whose times do not fit together
     ///   (`Transcript.validationFailure()`).
@@ -242,6 +243,7 @@ enum OutsideTranscript {
         sentencesByFile: [String: [TranscriptSentence]],
         plan: TranscriptionPlan,
         source: TranscriptSource,
+        passages: [TranscriptPassage] = [],
         now: Date = Date(),
         hasher: FingerprintHasher = .md5
     ) throws -> Transcript {
@@ -253,7 +255,8 @@ enum OutsideTranscript {
             try checkFits(fileSentences, durationMilliseconds: Transcript.milliseconds(file.duration))
             return fileSentences
         }
-        guard sentencesInOrder.contains(where: { !$0.isEmpty }) else { throw OutsideTranscriptError.noText }
+        guard sentencesInOrder.contains(where: { !$0.isEmpty })
+            || (source.knownOrigin == .narration && !passages.isEmpty) else { throw OutsideTranscriptError.noText }
         let files = try zip(plan.files, sentencesInOrder).map { file, fileSentences in
             guard let fingerprint = FileFingerprint(of: file.url, hasher: hasher, forTranscript: true) else {
                 throw TranscriptionError.unreadableFile(file: file.path, reason: TranscriptionError.unreadableAudioReason)
@@ -274,7 +277,7 @@ enum OutsideTranscript {
             // recognition stamps its transcripts.
             createdAt: Date(timeIntervalSince1970: now.timeIntervalSince1970.rounded(.down)),
             files: files,
-            source: source
+            source: source, passages: passages.isEmpty ? nil : passages
         )
         if let reason = transcript.validationFailure() {
             throw OutsideTranscriptError.unusable(reason)
@@ -290,7 +293,7 @@ enum OutsideTranscript {
     /// The sentences are checked against the length of the whole book
     /// first, then cut into its files (`split(_:across:)`), and the
     /// transcript is made from those as
-    /// `transcript(sentencesByFile:plan:source:now:hasher:)` makes it, which
+    /// `transcript(sentencesByFile:plan:source:passages:now:hasher:)` makes it, which
     /// says what is thrown.
     static func transcript(
         bookTimeline sentences: [TranscriptSentence],

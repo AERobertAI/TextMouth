@@ -156,6 +156,7 @@ struct PhoneExportSheet: View {
         books: [Book],
         library: LibraryViewModel,
         fromReadingList: Bool = false,
+        selectedText: String? = nil,
         beginHold: @escaping @MainActor (_ name: String) -> (@MainActor () -> Void),
         defaults: UserDefaults = TextMouthRuntime.current.preferences,
         session: PhoneExportSession = .shared,
@@ -166,7 +167,7 @@ struct PhoneExportSheet: View {
         // Made once, when the sheet first appears: the kept folder's bookmark is resolved on the main thread, which
         // every redraw of the screen behind the sheet would otherwise do again.
         _model = StateObject(wrappedValue: Self.makeModel(
-            books: books, library: library, fromReadingList: fromReadingList, beginHold: beginHold,
+            books: books, library: library, fromReadingList: fromReadingList, selectedText: selectedText, beginHold: beginHold,
             defaults: defaults, checkSelection: checkSelection, launchFolder: Self.launchFolder
         ))
     }
@@ -176,6 +177,7 @@ struct PhoneExportSheet: View {
         books: [Book],
         library: LibraryViewModel,
         fromReadingList: Bool,
+        selectedText: String? = nil,
         beginHold: @escaping @MainActor (_ name: String) -> (@MainActor () -> Void),
         defaults: UserDefaults,
         checkSelection: BookExportModel.SelectionCheck?,
@@ -186,6 +188,7 @@ struct PhoneExportSheet: View {
             books: books,
             library: library,
             fromReadingList: fromReadingList,
+            selectedText: selectedText,
             destination: folder?.url,
             deepChapterPrompting: .standard,
             offering: PhoneExportOffer.kinds,

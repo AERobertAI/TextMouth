@@ -560,7 +560,12 @@ final class PhoneFileEditorHub: ObservableObject {
     func perform(_ command: PhoneBookEditCommand, on book: Book, in library: LibraryViewModel, from origin: PhoneFileEditorOrigin) async {
         switch command {
         case .editText:
-            await open(from: origin) { await PhoneBookTextEditing.shared.open(book, in: library) }
+            await open(from: origin) {
+                // Unsaved changes were typed into the text as it was
+                // spelled then. Shortened, it would be called changed.
+                let hasDraft = await drafts?.draft(for: .bookText(book.id)) != nil
+                return await PhoneBookTextEditing.shared.open(book, in: library, shortening: !hasDraft)
+            }
         case .editManifest:
             await open(from: origin) { await PhoneBookManifestEditing.shared.open(book, in: library) }
         }

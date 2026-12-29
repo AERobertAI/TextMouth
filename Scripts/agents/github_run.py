@@ -1339,6 +1339,7 @@ def evaluate_mail(destination, run_id, request, added_names, *, already_kept=(),
 def check_added(cwd, tree, request, added):
     """Refuses, by a RemoteFailure or a ValueError, parts `added` to the list `request` that couldn't run with `tree`, the list's own
     commit or tree, or with their own version: as `send` checks the parts of a new list."""
+    shared_list.check_unit_candidates(added)
     check_bench(cwd, tree, added)
     # Only the added parts can lack a class now, but the list's own commit isn't known here, only its tree.
     unknown = unknown_classes(cwd, tree, request)
@@ -1787,6 +1788,10 @@ class Collector:
         # While a job still waits for a Mac, one may come. With no part at work there is none for the letter to list.
         if queued or not at_work:
             return
+        # A Mac without a part is between two: it takes its next one before a letter can reach it, and that may be the longest of all.
+        # The next look finds its mark and counts with it (TL121).
+        if not all(mac.part for mac in macs):
+            return
         # Not twice without a part finished that was neither done nor at work at the last time: else a day without free Macs would
         # end in runs of one part each.
         if ended and not done - set(ended["spent"]):
@@ -1866,6 +1871,7 @@ def check_list(cwd, parent, request):
     if not listed:
         raise RemoteFailure(f"the request has no {shared_list.LIST_KEY}")
     shared_list.job_count(request, listed)
+    shared_list.check_unit_candidates(listed)
     check_bench(cwd, parent, listed)
     unknown = unknown_classes(cwd, parent, request)
     if unknown:

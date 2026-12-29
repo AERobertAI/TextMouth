@@ -79,7 +79,7 @@ One VoiceOver window takes 19 to 31 seconds (49 with an earlier bench).
 Lists have run 386 parts in about 175 hours of GitHub's Macs.
 
 ## The request with a list
-<!-- id: shared-list-request; keys: list_jobs, kind, minutes, slice, speed, voiceover, mac-tests, practice; src: Scripts/agents/shared_list.py, Scripts/agents/plan_shards.py, Scripts/agents/dealt_classes.py, Scripts/agents/probes/machine-speed.swift -->
+<!-- id: shared-list-request; keys: list_jobs, kind, minutes, slice, speed, voiceover, mac-tests, practice; src: Scripts/agents/runner_mac_ui.py, Scripts/agents/shared_list.py, Scripts/agents/plan_shards.py, Scripts/agents/dealt_classes.py, Scripts/agents/probes/machine-speed.swift -->
 
 ```json
 {"list_jobs": 3,
@@ -92,7 +92,7 @@ Lists have run 386 parts in about 175 hours of GitHub's Macs.
 - `kind` says what runs:
   - `speed` measures how fast the Mac is, in about two minutes;
   - `voiceover` is one place of the VoiceOver bench, asked for by `voiceover_focus`, and needs a commit that has the bench;
-  - `mac-tests` is what `run-on-runner.py` does with a request (its first comment names the keys); naming classes and no area, it compiles [only the test files they need](testing-tools.md#run-only-some-tests), unless it says `"every_test_file": true`;
+  - `mac-tests` is what `run-on-runner.py` does with a request (keys in its first comment); classes without an area compile [only the test files they need](testing-tools.md#run-only-some-tests), unless it says `"every_test_file": true`; `mac_ui_classes` alone runs Mac interface tests;
   - `iphone-tests` builds the iPhone app and runs its tests, all with `{"ios_ui": true}`, or those that `ios_ui_classes` names;
   - `sound-restarts` measures whether repeated restarts of `coreaudiod` stop an iPhone simulator from booting (`runner_sound_restarts.py`, TL103);
   - `practice` only waits, and a list of nothing else runs on Linux, to try the list itself.
@@ -124,6 +124,8 @@ A `voiceover` part's request names the versions of the app to measure, and they 
 
 - A part is stopped at its own `minutes`, builds included.
   Give one that is the first to compile the iPhone app on its Mac 40 minutes more than its tests take.
+- A unit candidate's optimized build gets its part's `minutes` but for the last 60, and has taken 71.
+  So such a part needs 150 or more, best 210; `send` and `add` refuse a shorter one (TL22).
 - One test may take 2 minutes in a `mac-tests` part and 5 in an `iphone-tests` part, with all its loops (`TEST_SECONDS`).
   So split a test that measures many rounds into several.
 - What the tests print is in a Mac part's `run.log` and an iPhone part's `ios-ui.log`, which holds the unit tests' lines too; `ios.log` is the build.
@@ -206,6 +208,7 @@ Without `--do` it says what every Mac takes next, and changes nothing.
 - After it the sender mails nothing more to that run, and goes on collecting; parts added then wait for the next run.
   The list's folder says so before the letter is pushed, so a sender that is started again agrees, and `status` names what was left out.
 - A new run takes the first 20 parts that are missing, and the rest follow by mail or in the run after it.
+- To get a new run with all its Macs soon, give the run at work a short plan of small parts, and `add` the large ones again under new names.
 
 ## What to put on a list, and in which order
 <!-- id: shared-list-order; keys: merged tree, branch's part, whole suite, pairs, full compile, twin part; src: Scripts/agents/github_run.py, Scripts/ios/typecheck.py -->
@@ -213,6 +216,7 @@ Without `--do` it says what every Mac takes next, and changes nothing.
 - The merged tree comes before the branches: in the work on 0.6.13 it failed 11 tests after every branch had passed its own checks.
 - A branch's own part can fail in tests that another branch has cured since it was sent.
   Look at the merged tree before an agent hunts such a failure.
+- Changed classes that hold tests for GitHub's Macs only (`TestMachine.skipUnlessGitHubRunner`) come first, as a part of their own: on another Mac they skip, and a new one may never have run (TL120).
 - Compile the merged tree whole before its suite is sent, with `typecheck.py --tests` for both platforms.
   A quick check sees only files that a branch changed, and a test that no branch touched can call something that one of them renamed.
   Let the quick check of a version end before you add its part: a part keeps its version, and only [a new plan](#a-new-plan-for-a-run-at-work) takes it back.
@@ -256,11 +260,14 @@ At the end it collects once more and keeps `pending.json` for [another send](#co
 
 - A part that failed counts as done because a pass on a second try would hide the failure.
 - It stops after 12 runs, after two in a row that had a Mac and brought nothing, or when somebody cancelled a run.
+  Runs that never got a Mac count among the 12: then send what is left as a new list.
 - When GitHub has no Mac free, it cancels the run's jobs after 15 minutes ("The job was not acquired by Runner of type hosted even after multiple attempts").
   Nothing is wrong with the list then, and the sender asks again by itself.
 - When no job waits any more, some never got a Mac, and a new run with one Mac fewer than it asks for would finish all that is left 30 minutes sooner, the sender ends the run after the parts at work (TL112).
+  It waits while a Mac is between two parts, since that Mac may just be taking the longest one (TL121).
   It logs both times, mails that run nothing more, and doesn't do it again before a part that began later is done; a run whose scripts are older is left alone.
 - Each run's results are in a folder of their own, `run-1` and so on.
+  Leave them there until the list has ended: a part whose folder has gone counts as missing, and the next run does it again.
 - Called again with the same folder, it goes on where it stopped, and collects a run that is still going, also after a restart of the Mac.
 
 ## The logs and the recording

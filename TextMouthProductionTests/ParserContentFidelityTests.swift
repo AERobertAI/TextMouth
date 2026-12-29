@@ -728,6 +728,17 @@ final class ParserContentFidelityTests: XCTestCase {
         }
     }
 
+    /// String equality would miss a change of Unicode normalization. Preserve
+    /// the actual bytes on both sides of a run, even a mark on the space.
+    func testCollapsingWhitespacePreservesTheBytesBesideEachRun() {
+        let words = "e\u{301}\u{0}\u{B}\u{A0}本"
+        let raw = "\t\r\n" + String(repeating: words + " \u{C}\r\n\t\u{301}é", count: 500) + "\r\n "
+        let expected = " " + String(repeating: words + " \u{301}é", count: 500) + " "
+        for text in [raw, (raw as NSString) as String] {
+            XCTAssertTrue(HTMLReadingText.collapsingWhitespace(text).utf8.elementsEqual(expected.utf8))
+        }
+    }
+
     // MARK: - HTML Readings Agree
 
     /// Read an HTML source both ways TextMouth can, directly (HTMLParser) and

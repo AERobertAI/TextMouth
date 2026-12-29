@@ -226,7 +226,7 @@ Details: [Exporting books](exporting-books.md), [braille](exporting-braille.md),
 - A book's own files: the original file as it was imported, an audiobook's audio, and a recording's original take.
 - An audiobook's audio converted to M4A, M4B, Apple Lossless, FLAC, WAV, AIFF, CAF, or MP3, as one file with chapters or track by track.
 - A transcript: JSON and Markdown, any of the text writers above, WebVTT, and SubRip.
-- A text book spoken aloud: M4B, M4A, or MP3, with a chapter for each heading.
+- A text book, a range of headings or the words you select, spoken into one file in any of the [eight audio formats](exporting-spoken-audio.md#formats-and-chapters).
 - The audio editor saves AAC, MP3, Apple Lossless, FLAC, WAVE, AIFF, and CAF (see [Editing audio](editing-audio.md)).
 - Export writes no Kindle file.
 

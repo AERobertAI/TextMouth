@@ -41,7 +41,8 @@ enum TranscriptEditError: Error, Equatable {
 /// it in the edit and keeps its time in the audio; a sentence whose text
 /// changed drops its words' timings, which no longer fit it; a sentence the
 /// edit deleted is gone; and the transcript is marked edited by the user,
-/// with the date.
+/// with the date. A passage that no audio reads (FR113) is edited as a
+/// sentence is.
 enum TranscriptEditing {
     /// `transcript` with the edit `chapters` taken, content.md as the user
     /// saved it and parsed, laid over the book's audio index `audioIndex`
@@ -73,11 +74,16 @@ enum TranscriptEditing {
         var located: [[BookContentSentenceIndex]] = []
         for (chapter, sentences) in zip(chapters, placed) {
             let text = chapter.text as NSString
-            let ranges = TranscriptEditAlignment.ranges(
-                of: sentences.map(\.sentence.text),
+            // The opening passage can be the chapter title itself. Keep
+            // its checked range, aligning only the body against the edit.
+            let headings = headingRanges(in: chapter)
+            let sharesTitle = TranscriptTextBuilder.usesTitle(sentences.first?.sentence, title: chapter.headings.first?.text ?? "")
+            var ranges = TranscriptEditAlignment.ranges(
+                of: sentences.dropFirst(sharesTitle ? 1 : 0).map(\.sentence.text),
                 in: chapter.text,
-                excluding: headingRanges(in: chapter)
+                excluding: headings
             )
+            if sharesTitle { ranges.insert(headings.first, at: 0) }
             var chapterSentences: [BookContentSentenceIndex] = []
             for (sentence, range) in zip(sentences, ranges) {
                 let address = sentence.address
@@ -89,12 +95,16 @@ enum TranscriptEditing {
                 // two words: an edit's line or paragraph break inside it
                 // reads as one.
                 let words = text.substring(with: range).whitespaceCollapsed
-                edited.files[address.file].sentences[address.sentence].rewrite(as: words)
+                switch address {
+                case .recorded(let file, let number): edited.files[file].sentences[number].rewrite(as: words)
+                case .passage(let number): edited.passages?[number].text = words
+                }
                 chapterSentences.append(BookContentSentenceIndex(
                     characterOffset: range.location,
                     characterCount: range.length,
                     startMilliseconds: sentence.sentence.startMilliseconds,
-                    endMilliseconds: max(sentence.sentence.endMilliseconds, sentence.sentence.startMilliseconds)
+                    endMilliseconds: max(sentence.sentence.endMilliseconds, sentence.sentence.startMilliseconds),
+                    unrecorded: sentence.sentence.unrecorded
                 ))
             }
             located.append(chapterSentences)
@@ -102,9 +112,13 @@ enum TranscriptEditing {
         if !removed.isEmpty {
             for file in edited.files.indices {
                 edited.files[file].sentences = edited.files[file].sentences.enumerated()
-                    .filter { !removed.contains(TranscriptTextBuilder.SentenceAddress(file: file, sentence: $0.offset)) }
+                    .filter { !removed.contains(.recorded(file: file, sentence: $0.offset)) }
                     .map(\.element)
             }
+            let passages = (edited.passages ?? []).enumerated()
+                .filter { !removed.contains(.passage($0.offset)) }
+                .map(\.element)
+            edited.passages = passages.isEmpty ? nil : passages
         }
         edited.editedAt = editedAt
         return (edited, located)
@@ -140,7 +154,8 @@ enum TranscriptEditing {
                 (chapter.text as NSString).substring(with: range).whitespaceCollapsed
             }
             guard found == [expected] else { throw TranscriptEditError.headingChanged }
-            guard sentences.isEmpty else { continue }
+            let sharesTitle = TranscriptTextBuilder.usesTitle(sentences.first?.sentence, title: expected)
+            guard sentences.count == (sharesTitle ? 1 : 0) else { continue }
             // No sentence to take words: all that is left outside the heading
             // must be white space.
             if hasWordsOutside(ranges, in: chapter.text) { throw TranscriptEditError.wordsWithoutSentences }
@@ -325,6 +340,7 @@ extension TranscriptStore {
     static func installText(
         _ marked: Data, replacing previous: (bytes: Data, stamp: FileStamp)?, for book: Book,
         at destination: URL? = nil,
+        write: (Data, URL) throws -> Void = { try $0.write(to: $1, options: .withoutOverwriting) },
         flush: (URL) throws -> Void = SavedFile.flushToDisk,
         swap: (URL, URL) -> Int32? = SavedFile.swapItems
     ) throws -> FileStamp? {
@@ -342,7 +358,14 @@ extension TranscriptStore {
         // never a loose file that sync might publish as part of the book.
         let name = url.lastPathComponent + TextMouthPaths.keptTextCopyMarker + UUID().uuidString
         let staged = url.deletingLastPathComponent().appendingPathComponent(name)
-        try marked.write(to: staged, options: .withoutOverwriting)
+        do {
+            try write(marked, staged)
+        } catch {
+            // A full disk leaves what fit, and Kept Copies would list it.
+            // The name is new, so nobody else's file can be there.
+            try? FileManager.default.removeItem(at: staged)
+            throw error
+        }
         var moved = false
         var disposable: Data? = marked
         defer {

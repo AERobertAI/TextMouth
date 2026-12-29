@@ -54,36 +54,57 @@ final class SpeechExportOptionsTests: XCTestCase {
 
     // MARK: - An MP3's Chapters
 
-    /// An MP3 has chapters for its first 255 headings only. The options
+    /// An MP3 marks the first 255 chapters. The options
     /// count the headings the chosen range reads, its skipped ones left out,
     /// and while MP3 is chosen for more than 255, they say so under the
     /// Format pop-up; for 255 or fewer, or in M4B or M4A, they say nothing.
-    func testAnMP3OfMoreHeadingsThanItHasChaptersForSaysSo() {
+    func testAnMP3OfMoreHeadingsThanItHasChaptersForSaysSo() throws {
         let headings = manyHeadings(300)
         let state = makeState(headings)
         XCTAssertEqual(state.headingCount, 300)
-        XCTAssertNil(state.mp3ChapterNote, "the note showed for M4B")
+        XCTAssertNil(state.chapterLimitNote, "the note showed for M4B")
 
         state.format = .mp3
-        XCTAssertEqual(state.mp3ChapterNote, SpeechExportWording.mp3ChapterLimit(headings: 300))
+        XCTAssertEqual(state.chapterLimitNote, "MP3 marks the first 255 chapters out of 300. M4B marks them all.")
         state.format = .m4a
-        XCTAssertNil(state.mp3ChapterNote, "the note showed for M4A")
+        XCTAssertNil(state.chapterLimitNote, "the note showed for M4A")
 
         state.format = .mp3
-        state.setThrough(headings[254].id)
+        state.setThrough(try XCTUnwrap(headings.dropFirst(254).first).id)
         XCTAssertEqual(state.headingCount, 255)
-        XCTAssertNil(state.mp3ChapterNote, "the note showed for 255 headings")
-        state.setThrough(headings[255].id)
+        XCTAssertNil(state.chapterLimitNote, "the note showed for 255 headings")
+        state.setThrough(try XCTUnwrap(headings.dropFirst(255).first).id)
         XCTAssertEqual(state.headingCount, 256)
-        XCTAssertEqual(state.mp3ChapterNote, SpeechExportWording.mp3ChapterLimit(headings: 256))
-        state.setFrom(headings[1].id)
+        XCTAssertEqual(state.chapterLimitNote, "MP3 marks the first 255 chapters out of 256. M4B marks them all.")
+        state.setFrom(try XCTUnwrap(headings.dropFirst().first).id)
         XCTAssertEqual(state.headingCount, 255, "the range's own headings were not counted")
-        XCTAssertNil(state.mp3ChapterNote)
+        XCTAssertNil(state.chapterLimitNote)
 
         let skipping = makeState(headings, skipped: Set(headings.prefix(45).map(\.id)))
         skipping.format = .mp3
         XCTAssertEqual(skipping.headingCount, 255, "skipped headings were counted")
-        XCTAssertNil(skipping.mp3ChapterNote)
+        XCTAssertNil(skipping.chapterLimitNote)
+    }
+
+    /// Introductory text takes the first marker without adding a heading.
+    /// Starting at the first heading leaves exactly enough markers.
+    func testTheFormatLimitCountsAnOpeningChapterWithoutAHeading() throws {
+        for format in [SpeechExportFormat.mp3, .flac] {
+            let limit = try XCTUnwrap(format.mostChapters)
+            let headings = manyHeadings(limit)
+            let state = SpeechExportOptionsState(
+                headings: headings, skippedHeadingIDs: [], voice: moira,
+                settings: SpeechExportVoiceSettings(voiceIdentifier: moira.identifier, wordsPerMinute: 200, pitch: 1),
+                measure: SpeechExportText.Measure(wordCounts: Array(repeating: 1, count: limit + 1))
+            )
+            state.format = format
+            XCTAssertEqual(state.headingCount, limit)
+            let total = format == .mp3 ? "256" : "1,000"
+            XCTAssertEqual(state.chapterLimitNote, "\(format.title) marks the first \(limit) chapters out of \(total). M4B marks them all.")
+            XCTAssertNotEqual(state.chapterLimitNote, state.formatHint)
+            state.setFrom(try XCTUnwrap(headings.first).id)
+            XCTAssertNil(state.chapterLimitNote)
+        }
     }
 
     /// A range through a heading counts that heading's subheadings too, as
@@ -102,20 +123,21 @@ final class SpeechExportOptionsTests: XCTestCase {
     /// Every label, hint, value, item, and line of the options, and the
     /// words a file's name is made of, exactly.
     func testEveryWordOfTheOptions() {
+        XCTAssertEqual(SpeechExportWording.estimate(seconds: 3_612, bytes: 50_000_000), "About 1 hour of audio, 50 MB.")
+        XCTAssertEqual(SpeechExportWording.selectedText, "Selected text")
+        XCTAssertEqual(SpeechExportWording.selectedTextHint, "Exports only the text selected in the reader.")
         XCTAssertEqual(SpeechExportWording.formatLabel, "Format")
         XCTAssertEqual(
             SpeechExportWording.formatHint,
-            "Chooses the file format. M4B is an audiobook; M4A and MP3 play in more apps. M4B and M4A have a "
-                + "chapter for each heading; an MP3, for the first 255."
+            "Chooses the file format. M4B is an audiobook. M4A and MP3 play in more apps. MP3 marks up to 255 chapters."
         )
         XCTAssertEqual(
-            SpeechExportWording.mp3ChapterLimit(headings: 1_000),
-            "This range has 1,000 headings, but an MP3 has chapters for the first 255 only. Choose M4B for a "
-                + "chapter for each."
+            SpeechExportWording.chapterLimit(format: .mp3, chapters: 1_000),
+            "MP3 marks the first 255 chapters out of 1,000. M4B marks them all."
         )
         XCTAssertEqual(
-            SpeechExportWording.mp3ChaptersKept(of: 300),
-            "The MP3 has chapters for the first 255 of its 300 headings; export as M4B for a chapter for each."
+            SpeechExportWording.chapterLimit(format: .flac, chapters: 1_000),
+            "FLAC marks the first 999 chapters out of 1,000. M4B marks them all."
         )
         XCTAssertEqual(SpeechExportWording.fromLabel, "From")
         XCTAssertEqual(SpeechExportWording.fromHint, "Where the audio begins: the book's beginning, or a "
@@ -199,12 +221,95 @@ final class SpeechExportOptionsTests: XCTestCase {
 
     // MARK: - The State
 
+    /// Recompute both values for the selected part. The first two
+    /// headings are parent and child, and count as one range.
+    func testTheDurationAndFileSizeFollowTheRangeSpeedAndFormat() {
+        let state = SpeechExportOptionsState(
+            headings: headings, skippedHeadingIDs: [], voice: moira,
+            settings: SpeechExportVoiceSettings(voiceIdentifier: moira.identifier, wordsPerMinute: 200, pitch: 1),
+            measure: SpeechExportText.Measure(wordCounts: [200, 100, 100, 200])
+        )
+        XCTAssertEqual(state.estimate, SpeechExportWording.estimate(seconds: 181.5, bytes: 182 * 8_000))
+        state.setFrom(chapterOne.id)
+        state.setThrough(chapterOne.id)
+        XCTAssertEqual(state.estimate, SpeechExportWording.estimate(seconds: 60.5, bytes: 61 * 8_000))
+        state.wordsPerMinute = 400
+        state.format = .wav
+        XCTAssertEqual(state.estimate, SpeechExportWording.estimate(seconds: 30.5, bytes: 31 * 44_100))
+        state.format = .appleLossless
+        XCTAssertEqual(state.estimate, SpeechExportWording.estimate(seconds: 30.5, bytes: 31 * 30_870))
+    }
+
+    /// The opening and one heading are already recorded at 48 kHz.
+    /// A silent heading consumes no chapter. The two remaining headings
+    /// add one gap, and changing pitch starts the estimate over.
+    func testTheEstimateUsesOnlyMatchingRecordingsAndCountsEachGapOnce() {
+        let state = SpeechExportOptionsState(
+            headings: manyHeadings(5), skippedHeadingIDs: [], voice: moira,
+            settings: SpeechExportVoiceSettings(voiceIdentifier: moira.identifier, wordsPerMinute: 200, pitch: 1),
+            measure: SpeechExportText.Measure(wordCounts: [100, 0, 300, 100, 0, 100])
+        )
+        state.format = .wav
+        let note = SpeechExportNote(
+            bookID: UUID(), bookTitle: "Departures", range: .wholeBook, wordsPerMinute: 200, pitch: 1, format: .mp3, chapterCount: 4
+        )
+        let kept = SpeechExportKept(
+            key: "kept", note: note, recording: .init(chapters: 2, frames: 65 * 48_000, sampleRate: 48_000), byteCount: 6_240_000
+        )
+        state.keptChapters = .init(kept: kept, areAnotherBooks: false, range: .wholeBook, fit: true)
+        XCTAssertEqual(state.estimate, SpeechExportWording.estimate(seconds: 125.5, bytes: 126 * 96_000))
+        state.pitch = 1.1
+        XCTAssertEqual(state.estimate, SpeechExportWording.estimate(seconds: 181.5, bytes: 182 * 44_100))
+        state.pitch = 1
+        state.keptChapters = .init(kept: kept, areAnotherBooks: false, range: .wholeBook, fit: false)
+        XCTAssertEqual(state.estimate, SpeechExportWording.estimate(seconds: 181.5, bytes: 182 * 44_100))
+    }
+
+    /// A fully recorded passage needs just its measured time. A new
+    /// selection of the same length must still wait for a matching key.
+    func testARecordedSelectionUsesNoFurtherSpeechTime() {
+        let state = SpeechExportOptionsState(
+            headings: [], skippedHeadingIDs: [], voice: moira,
+            settings: SpeechExportVoiceSettings(voiceIdentifier: moira.identifier, wordsPerMinute: 200, pitch: 1),
+            measure: SpeechExportText.Measure(wordCounts: [1_000], selectedWords: 200)
+        )
+        state.usesSelection = true
+        state.format = .caf
+        let note = SpeechExportNote(
+            bookID: UUID(), bookTitle: "Departures", range: .selectedText, wordsPerMinute: 200, pitch: 1, format: .mp3, chapterCount: 1
+        )
+        let kept = SpeechExportKept(
+            key: "kept", note: note, recording: .init(chapters: 1, frames: 960_000, sampleRate: 24_000, channels: 2), byteCount: 3_840_000
+        )
+        state.keptChapters = .init(kept: kept, areAnotherBooks: false, range: .selectedText, fit: true)
+        XCTAssertEqual(state.estimate, SpeechExportWording.estimate(seconds: 40, bytes: 3_840_000))
+        state.wordsPerMinute = 400
+        XCTAssertEqual(state.estimate, SpeechExportWording.estimate(seconds: 30, bytes: 30 * 44_100))
+        state.wordsPerMinute = 200
+        state.keptChapters = .init(kept: kept, areAnotherBooks: false, range: .selectedText, fit: nil)
+        XCTAssertEqual(state.estimate, SpeechExportWording.estimate(seconds: 60, bytes: 60 * 44_100))
+    }
+
+    /// A long book gets the existing format refusal before Export is
+    /// pressed. Choosing CAF restores the estimate.
+    func testAnOversizedWAVIsExplainedInTheOptions() {
+        let state = SpeechExportOptionsState(
+            headings: [], skippedHeadingIDs: [], voice: moira,
+            settings: SpeechExportVoiceSettings(voiceIdentifier: moira.identifier, wordsPerMinute: 180, pitch: 1),
+            measure: SpeechExportText.Measure(wordCounts: [300_000])
+        )
+        state.format = .wav
+        XCTAssertEqual(state.estimate, AudioExportError.tooLarge(format: .wav, needed: 4_410_000_000).localizedDescription)
+        state.format = .caf
+        XCTAssertEqual(state.estimate, SpeechExportWording.estimate(seconds: 100_000, bytes: 4_410_000_000))
+    }
+
     /// The options start at M4B, the whole book, and the book's own speed
     /// and pitch, offering the formats a speech export can write unless
     /// others are given, the first of them chosen.
     func testTheOptionsStartAtM4BTheWholeBookAndTheBooksSpeedAndPitch() {
         let state = makeState()
-        XCTAssertEqual(state.formats, SpeechExportFormat.available)
+        XCTAssertEqual(state.formats, SpeechExportFormat.availableForSpeech)
         XCTAssertEqual(state.format, .m4b)
         XCTAssertNil(state.fromHeadingID)
         XCTAssertNil(state.throughHeadingID)
@@ -377,7 +482,8 @@ final class SpeechExportOptionsTests: XCTestCase {
             bookID: UUID(), bookTitle: "The Quayside Almanac", range: range, wordsPerMinute: 225, pitch: 1.2, format: .m4a, chapterCount: 12
         )
         state.keptChapters = SpeechExportOptionsState.KeptChapters(
-            kept: SpeechExportKept(key: "kept", note: note, spoken: spoken, byteCount: 310_000_000), areAnotherBooks: areAnotherBooks,
+            kept: SpeechExportKept(key: "kept", note: note, recording: .init(chapters: spoken), byteCount: 310_000_000),
+            areAnotherBooks: areAnotherBooks,
             range: compared ?? state.choices.range, fit: fit
         )
     }
@@ -760,6 +866,33 @@ final class SpeechExportOptionsTests: XCTestCase {
                 },
                 "\(controls.map(\.label))"
             )
+        }
+    }
+
+    /// VoiceOver can choose the selection and return to the same heading
+    /// range with the same checkbox. The From and To pop-ups go away only
+    /// while the selection takes their place.
+    func testSelectedTextIsACheckboxThatRestoresTheRange() throws {
+        let state = SpeechExportOptionsState(
+            headings: headings, skippedHeadingIDs: [], voice: moira,
+            settings: SpeechExportVoiceSettings(voiceIdentifier: moira.identifier, wordsPerMinute: 200, pitch: 1),
+            measure: SpeechExportText.Measure(wordCounts: [0, 200, 100, 100], selectedWords: 20)
+        )
+        state.setFrom(notes.id)
+        let range = state.choices.range
+        try withOptionsView(state, popUps: 3) { hosting in
+            for checked in [false, true] {
+                let box = try control(labelled: SpeechExportWording.selectedText, in: accessibleControls(in: hosting))
+                XCTAssertEqual(box.role, .checkBox)
+                XCTAssertEqual(box.hint, SpeechExportWording.selectedTextHint)
+                XCTAssertEqual((box.element.accessibilityValue() as? NSNumber)?.boolValue, checked)
+                XCTAssertTrue(box.element.accessibilityPerformPress())
+                XCTAssertTrue(waitUntil {
+                    hosting.layoutSubtreeIfNeeded()
+                    return self.clientPopUps(in: hosting).count == (checked ? 3 : 1)
+                })
+                XCTAssertEqual(state.choices.range, checked ? range : .selectedText)
+            }
         }
     }
 

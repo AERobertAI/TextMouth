@@ -409,7 +409,7 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         let package = try makePackage(in: sources)
         let file = sources.appendingPathComponent("Tools.txt")
         try Data("Use a number two screwdriver.".utf8).write(to: file)
-        let folder = try DAISYPackageFixtures.writeFolder(DAISYPackageFixtures.navigationBook, named: "Notes", in: sources)
+        let folder = try DAISYPackageFixtures.writeFolder(DAISYPackageFixtures.silentNavigationBook, named: "Notes", in: sources)
         let other = sources.appendingPathComponent("Parts.txt")
         try Data("Two countersunk screws.".utf8).write(to: other)
 

@@ -305,7 +305,7 @@ Not yet checked:
 - A DAISY audio book in a ZIP becomes one audiobook whose sections are its headings.
 - When the book marks the [printed pages](reads-pages-and-limits.md#pages-in-daisy-books), you can jump to a page in the recording by its number.
 - A section plays all of its heading's narration, even where it runs on into other audio files.
-- Words that the book times to its recording come with it as its transcript, since 0.6.14, and [your own voice can read them](reads-transcripts-and-feeds.md#narrator-or-text).
+- Words that the book times to its recording come with it as its transcript, since 0.6.14, and [your own voice can read them](reads-transcripts-and-feeds.md#narrator-or-text), as it reads [what the narrator left out](reads-transcripts-and-feeds.md#what-the-narrator-left-out).
   The navigation's headings alone are no transcript.
 - Audio files whose names differ only in capitals are all kept, and a time that names no place in a recording counts as its start.
 - Each section keeps the level of its heading, so a chapter under a part is a level below it in the Headings list.
@@ -323,7 +323,7 @@ Not yet checked:
     When the first sentences say no more than the number, or run past 12 words, the book's own name stays.
   - A Roman numeral alone, such as "IV", is a placeholder only beside the numerals before or after it in the book's list; a lone "C" or "Liv" is a name.
     A number in words alone ("Seven"), a year, a date, a time, and "No One" are names too, and stay.
-  - A book whose audio TextMouth converts as it imports, such as MP2, Ogg, or AC-3, is not named, and a chapter that can't be heard keeps its name.
+  - A book whose audio TextMouth converts as it imports, such as MP2, Ogg, or AC-3, is named after the conversion, and a chapter that can't be heard keeps its name.
   - When the recognizer gives no answer for a chapter in 30 seconds, TextMouth stops naming and keeps the names it has heard.
     That limit is a choice, not a measure: the slowest chapter measured took under a second.
   - The book's own name is kept beside the heard one (see [The audiobook manifest](audiobook-manifest.md#the-older-keys)).
@@ -337,5 +337,5 @@ Not yet checked:
 - On the iPhone, the naming also stops when TextMouth leaves the screen, because the phone was locked or another app came to the front.
   The book is still imported, with its own chapter names and none of the names heard, and VoiceOver tells you why naming stopped when you return to TextMouth.
   The naming does not start again when you come back to TextMouth.
-- A book imported before naming existed keeps its placeholders until it is imported again, and no command names them again yet.
+- A book imported before naming existed, or whose naming stopped, can be named later, and the book's own names can be put back ([in Book Settings](book-information.md#a-talking-books-chapter-names)).
 - A DAISY audiobook imported by an earlier version keeps one stretch of audio per section until it is imported again.

@@ -1060,6 +1060,29 @@ enum FormattedTextScript {
         return node instanceof Element ? node.closest('a[href]') : null;
       }
 
+      // The words selected in the page, without the page labels and the
+      // buttons among them, TextMouth's or the publisher's. They stay out
+      // only while this runs: kept out of every selection by a style sheet,
+      // they would be another page to VoiceOver and to Copy.
+      function selectedWords() {
+        const marks = document.querySelectorAll('[role~="doc-pagebreak"],[*|type~="pagebreak"],button');
+        // A publisher may already have set user-select, or have a rule
+        // that depends on whether the element has a style attribute.
+        const styles = Array.from(marks, (mark) => mark.getAttribute('style'));
+        try {
+          marks.forEach((mark) => mark.style?.setProperty('-webkit-user-select', 'none', 'important'));
+          return getSelection()?.toString() || '';
+        } finally {
+          marks.forEach((mark, index) => {
+            // Written first even where there was none: WebKit leaves an
+            // empty attribute in place of one that only a script's
+            // setProperty made.
+            mark.setAttribute('style', styles[index] ?? '');
+            if (styles[index] === null) { mark.removeAttribute('style'); }
+          });
+        }
+      }
+
       document.addEventListener('focusin', (event) => {
         const block = blockOf(event.target);
         post('focus', block);
@@ -1090,7 +1113,8 @@ enum FormattedTextScript {
 
       window.textmouth = {
         setup: setup, show: show, focusBlock: focusBlock, tellOfSwipes: tellOfSwipes, namePages: namePages, state: state,
-        prepare: prepare, setupAligned: setupAligned, goToAnchor: goToAnchor, focusLink: focusLink
+        prepare: prepare, setupAligned: setupAligned, goToAnchor: goToAnchor, focusLink: focusLink,
+        selectedWords: selectedWords
       };
     })();
     """# // l10n: no (a script)

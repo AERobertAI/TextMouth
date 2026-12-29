@@ -571,8 +571,12 @@ final class UnknownKeysTests: XCTestCase {
         let bareBookmark = Bookmark(number: 2, chapterIndex: 1, characterOffset: 4, dateCreated: Self.date)
         try assertWritesAsPlainStruct(bareBookmark, PlainBookmark.self)
         // A place in a recording names the file its time belongs to (B213),
-        // and the words it came from (B272).
+        // the words it came from (B272), and the passage it is in, where the
+        // narrator left one out (FR113).
         var inRecording = Self.barePosition()
+        inRecording.passage = TranscriptPassageMark(
+            chapter: inRecording.chapterIndex, cursor: inRecording.characterOffset, entry: 3, offset: 8, words: "digest"
+        )
         inRecording.audioPlace = AudioEditPlaces.Mark(
             file: .init(book: "import", track: "Disc 1/02.m4a", render: "edit"), at: inRecording.place, start: 40,
             text: .init(at: .init(chapter: 1, offset: 7), anchor: anchor, global: 93)
@@ -580,6 +584,7 @@ final class UnknownKeysTests: XCTestCase {
         try assertWritesAsPlainStruct(inRecording, PlainReadingPosition.self)
         var bookmarkInRecording = bareBookmark
         bookmarkInRecording.audioPlace = AudioEditPlaces.Mark(file: .init(book: "import"), at: bareBookmark.place)
+        bookmarkInRecording.passage = inRecording.passage
         try assertWritesAsPlainStruct(bookmarkInRecording, PlainBookmark.self)
         try assertWritesAsPlainStruct(try XCTUnwrap(book.skippedHeadings?.first), PlainSkippedHeading.self)
         try assertWritesAsPlainStruct(
@@ -599,9 +604,10 @@ final class UnknownKeysTests: XCTestCase {
             TranscriptNote(version: 1, locale: "en-GB", createdAt: Self.date), PlainTranscriptNote.self,
             codingKeys: TranscriptNote.keySchema
         )
-        try assertWritesAsPlainStruct(
-            try XCTUnwrap(note.source), PlainTranscriptSource.self, codingKeys: TranscriptSource.keySchema
-        )
+        var narration = try XCTUnwrap(note.source)
+        try assertWritesAsPlainStruct(narration, PlainTranscriptSource.self, codingKeys: TranscriptSource.keySchema)
+        narration.passages = 12
+        try assertWritesAsPlainStruct(narration, PlainTranscriptSource.self, codingKeys: TranscriptSource.keySchema)
         try assertWritesAsPlainStruct(
             TranscriptSource(origin: .podcast, format: .subRip), PlainTranscriptSource.self,
             codingKeys: TranscriptSource.keySchema
@@ -1446,6 +1452,7 @@ private struct PlainReadingPosition: Codable {
     var lastUpdated: Date
     var anchor: PlainTextAnchor?
     var audioPlace: AudioEditPlaces.Mark?
+    var passage: TranscriptPassageMark?
 }
 
 private struct PlainBookmark: Codable {
@@ -1457,6 +1464,7 @@ private struct PlainBookmark: Codable {
     var dateCreated: Date
     var anchor: PlainTextAnchor?
     var audioPlace: AudioEditPlaces.Mark?
+    var passage: TranscriptPassageMark?
 }
 
 private struct PlainSkippedHeading: Codable {
@@ -1500,6 +1508,7 @@ private struct PlainTranscriptSource: Codable {
     var format: String
     var fileName: String?
     var formats: [String]?
+    var passages: Int?
 }
 
 private struct PlainTranscriptNote: Codable {

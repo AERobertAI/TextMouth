@@ -98,6 +98,47 @@ final class SpeechExportTextTests: XCTestCase {
 
     // MARK: - Sections and ranges
 
+    /// Without headings one section can cover the entire book. Stop must
+    /// still have a chance to interrupt it between source chapters.
+    func testStopReachesTheMiddleOfASectionWithoutHeadings() {
+        let book = Self.content([Chapter(text: "One"), Chapter(text: "Two"), Chapter(text: "Three")])
+        var visits = 0
+        XCTAssertThrowsError(try SpeechExportText.sections(
+            of: book, range: .wholeBook, skippedHeadingIDs: [], settings: Self.asWritten, bookTitle: Self.bookTitle,
+            checkCancelled: {
+                visits += 1
+                if visits == 2 { throw CancellationError() }
+            }
+        )) { XCTAssertTrue($0 is CancellationError) }
+        XCTAssertEqual(visits, 2)
+    }
+
+    /// The estimates count the same words as the export, including the
+    /// opening and subheadings when chosen and excluding skipped text.
+    func testTheRangeEstimateCountsExactlyTheSpokenSections() throws {
+        let content = Self.ledger
+        let skipped = try headingID("Hinges", in: content)
+        let measure = try SpeechExportText.measure(content, skipping: [skipped], settings: Self.asWritten, bookTitle: Self.bookTitle)
+        for choice in try [
+            SpeechExportRange.wholeBook, range(through: "Locks", in: content),
+            range(from: "Locks", through: "Locks", in: content), range(from: "Repairs", in: content)
+        ] {
+            let headings = try XCTUnwrap(SpeechExportText.headingPlaces(of: choice, in: content.allHeadings))
+            let estimate = try XCTUnwrap(measure.count(headings, includingOpening: choice.fromHeadingID == nil))
+            let spoken = try sections(of: content, range: choice, skipping: ["Hinges"], spokenOnly: true)
+            XCTAssertEqual(estimate.words, spoken.reduce(0) { $0 + $1.wordCount })
+            XCTAssertEqual(estimate.chapters, spoken.count)
+            // A partial retry counts only sections after the kept audio.
+            for done in 0...spoken.count {
+                let left = try XCTUnwrap(measure.count(headings, includingOpening: choice.fromHeadingID == nil, after: done))
+                XCTAssertEqual(left.words, spoken.dropFirst(done).reduce(0) { $0 + $1.wordCount })
+                XCTAssertEqual(left.chapters, spoken.count - done)
+            }
+            XCTAssertNil(measure.count(headings, includingOpening: choice.fromHeadingID == nil, after: .max))
+        }
+        XCTAssertNil(measure.count(0..<Int.max, includingOpening: true))
+    }
+
     /// The whole book is the text before its first heading, under the
     /// book's title, then a section for each heading, in reading order, each
     /// ending where the next begins.

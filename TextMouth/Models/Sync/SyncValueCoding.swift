@@ -94,8 +94,10 @@ struct SyncBookmarkValue: Codable, Equatable, Sendable {
     var label: String
     var dateCreated: Date
     var anchor: TextAnchor?
-    /// Internal to the projection. SyncEngine splits it off before writing any change file.
+    /// Internal to the projection, as is `passage`. SyncEngine splits both off before writing any change file.
     var audioPlace: AudioEditPlaces.Mark?
+    /// The words of a passage that nobody recorded, which the bookmark's time can't name (FR113).
+    var passage: TranscriptPassageMark?
 
     /// The value of `bookmark`.
     init(_ bookmark: Bookmark) {
@@ -105,6 +107,7 @@ struct SyncBookmarkValue: Codable, Equatable, Sendable {
         dateCreated = bookmark.dateCreated
         anchor = bookmark.anchor
         audioPlace = bookmark.audioPlace?.at == bookmark.place ? bookmark.audioPlace : nil
+        if let words = bookmark.passage, words.belongs(toChapter: chapterIndex, cursor: characterOffset) { passage = words }
     }
 
     /// The bookmark this value makes, numbered `number`.
@@ -114,18 +117,37 @@ struct SyncBookmarkValue: Codable, Equatable, Sendable {
             label: label, dateCreated: dateCreated, anchor: anchor
         )
         mark.audioPlace = audioPlace
+        mark.passage = passage
         return mark
     }
 }
 
 extension SyncKey {
+    /// Beside a bookmark: the recording that its time is of (B213).
+    var audioPlaceKey: SyncKey? { companion("audioPlace") }
+
+    /// Beside a bookmark: the unrecorded words that its time can't name (FR113).
+    var passageKey: SyncKey? { companion("passage") }
+
+    /// A missing passage on an older device's rename is no change. A move
+    /// away from the time it names retires the mark, even on a device
+    /// that misses the move and later receives the original time again.
+    static func passageChange(for bookmark: JSONValue, previous: JSONValue?) -> JSONValue? {
+        if let passage = bookmark["passage"] { return passage }
+        guard let chapter = previous?["chapter"], let cursor = previous?["cursor"] else { return nil }
+        if bookmark["chapterIndex"] == chapter, bookmark["characterOffset"] == cursor, bookmark["anchor"] == nil {
+            return nil
+        }
+        return .null
+    }
+
     /// 0.6.11 compares every bookmark member except the text anchor. Use
     /// a value it preserves without applying or answering it. File it under
     /// the bookmark's own ID. A later deletion leaves a book value behind
     /// on older devices, where it could otherwise bring a removed book back.
-    var audioPlaceKey: SyncKey? {
+    private func companion(_ member: String) -> SyncKey? {
         guard case .bookmark(let book, let id) = self else { return nil }
-        return .bookValue(id, name: "audioPlace" + book.uuidString.replacingOccurrences(of: "-", with: "").lowercased())
+        return .bookValue(id, name: member + book.uuidString.replacingOccurrences(of: "-", with: "").lowercased())
     }
 
     /// An older version projects content through the fields it knows, so
@@ -136,14 +158,14 @@ extension SyncKey {
 
     /// Keep the old wire fields even in the baseline.
     func wireValue(_ value: JSONValue) -> JSONValue {
-        let name: String
+        let names: [String]
         switch self {
-        case .bookmark: name = "audioPlace"
-        case .book(_, .content): name = "audioImportHash"
+        case .bookmark: names = ["audioPlace", "passage"]
+        case .book(_, .content): names = ["audioImportHash"]
         default: return value
         }
-        guard case .object(var fields) = value, fields[name] != nil else { return value }
-        fields[name] = nil
+        guard case .object(var fields) = value else { return value }
+        for name in names { fields[name] = nil }
         return .object(fields)
     }
 }

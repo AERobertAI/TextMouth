@@ -1499,6 +1499,65 @@ final class MediaCommandPlaybackTests: XCTestCase {
 
     // MARK: - Two Windows, One Closed
 
+    /// The recording and the voice are one item for the media keys. They
+    /// yield together when another window starts, even if the paused voice
+    /// reports its end after that window took the controls.
+    func testMediaKeysFollowBothVoicesUntilAnotherWindowPlays() throws {
+        let system = MediaSystem()
+        let world = try makeIntegrationWorld("Media commands between passages")
+        let book = try world.makeSilentAudioBook(title: "Dock Fees", trackDurations: [30])
+        var transcript = try TranscriptFixtures.transcript(of: book, sentences: [
+            "01.wav": [
+                TranscriptFixtures.sentence("Two pounds.", from: 0, to: 15_000),
+                TranscriptFixtures.sentence("Three pounds.", from: 15_000, to: 30_000)
+            ]
+        ])
+        transcript.source = .narration
+        transcript.passages = [
+            TranscriptFixtures.passage("For a day.", at: 0),
+            TranscriptFixtures.passage("Overnight.", at: 15_000)
+        ]
+        try TranscriptStore.install(transcript, for: book)
+        let first = world.openReader(for: book, nowPlaying: system.coordinator, sleepTimer: SleepTimerService())
+        waitForReaderToLoad(first)
+        defer { first.stop() }
+        first.play()
+        let voice = first.speechService
+        let player = first.audioPlaybackService
+        XCTAssertEqual(voice.currentText, "For a day.")
+        assertToldSystem(system, that: first, plays: true, "Opening passage")
+        XCTAssertEqual(system.press(.pause), .success)
+        XCTAssertTrue(voice.isPaused)
+        assertToldSystem(system, that: first, plays: false, "Voice paused")
+        XCTAssertEqual(system.press(.play), .success)
+        try XCTUnwrap(voice.onUtteranceFinished)()
+        XCTAssertFalse(voice.isSpeaking)
+        XCTAssertTrue(player.isPlaying)
+        assertToldSystem(system, that: first, plays: true, "Recording")
+        XCTAssertEqual(system.press(.pause), .success)
+        XCTAssertTrue(player.isPaused)
+        XCTAssertEqual(system.press(.play), .success)
+        try XCTUnwrap(player.onPlaybackFinished)()
+        XCTAssertEqual(voice.currentText, "Overnight.")
+        XCTAssertFalse(player.isPlaying)
+        assertToldSystem(system, that: first, plays: true, "Second passage")
+
+        let ended = try XCTUnwrap(voice.onUtteranceFinished)
+        let second = openTextBook(titled: "Expenses", in: world, joining: system)
+        second.reader.nowPlayingService.focus()
+        second.reader.play()
+        reportWordSpoken(by: second)
+        XCTAssertTrue(voice.isPaused)
+        ended()
+        XCTAssertFalse(first.isPlaybackUnderWay)
+        XCTAssertFalse(player.isPlaying)
+        first.close()
+        ended()
+        assertToldSystem(system, that: second.reader, plays: true, "Other reader")
+        XCTAssertEqual(system.press(.pause), .success)
+        XCTAssertTrue(second.reader.speechService.isPaused)
+    }
+
     /// The listener opens another book's window and closes it again, while
     /// the first book plays. SwiftUI keeps the closed window's reader alive.
     /// The AirPods go on pausing and playing the first book.

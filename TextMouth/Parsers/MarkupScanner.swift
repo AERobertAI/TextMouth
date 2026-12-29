@@ -759,12 +759,8 @@ package struct MarkupScanner {
 
     /// The index of the next `byte` at or after `start`, or the end of the markup.
     private func index(of byte: UInt8, from start: Int) -> Int {
-        guard start < bytes.count else { return bytes.count }
-        return bytes.withUnsafeBufferPointer { buffer -> Int in
-            // The search stays inside the buffer: `start` is checked above.
-            guard let base = buffer.baseAddress,
-                  let found = memchr(base + start, Int32(byte), buffer.count - start) else { return buffer.count }
-            return base.distance(to: found.assumingMemoryBound(to: UInt8.self))
+        bytes.withUnsafeBufferPointer { buffer in
+            ByteSearch.firstIndex(of: byte, in: buffer, from: start) ?? buffer.count
         }
     }
 
@@ -837,6 +833,20 @@ package struct MarkupScanner {
     /// Passes over everything left, once the rest of the markup can hold no tag.
     package mutating func skipToEnd() {
         position = bytes.count
+    }
+
+    /// Step past a tag from a less-than sign in Markdown. TextMouth's
+    /// comments end at --> even if SwiftSoup would accept --!> too.
+    mutating func pastMarkdownMarkup(at open: Int) -> Int {
+        if bytes[open...].starts(with: "<!--".utf8) {
+            return min(bytes.count, indexOf("-->", from: open + 4) + 3)
+        }
+        // An unfinished tag such as a<b is prose. Remember how far
+        // the scan got so a<b<c<d cannot scan the rest of a book twice.
+        guard open >= position, case .some = markup(at: open) else { return open + 1 }
+        position = open
+        if case .finished = readMarkup() { return open + 1 }
+        return position
     }
 }
 

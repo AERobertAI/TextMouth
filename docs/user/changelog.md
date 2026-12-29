@@ -4,6 +4,63 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
+## 0.6.19 (December 29, 2026)
+
+Update TextMouth on every device together.
+Both apps are about 0.3 MB larger.
+
+### Listening
+
+- When a narrator leaves out printed paragraphs, such as a dedication or a footnote, your reading voice reads them where they stand, and then the recording goes on.
+  This works in audiobooks that bring their own text, such as DAISY books and EPUBs with a recording.
+  Your place and your bookmarks can be in those passages too.
+  To have them in a book you added earlier, import it again and choose Replace Existing.
+  Don't clean up such a book's transcript in an older TextMouth: it can lose these passages.
+- In Formatted Text, Go Back after a footnote's link always returns to that link.
+  Now and then it was the start of its paragraph.
+
+### Pictures
+
+- Describe Pictures can now say what a picture shows, such as "A bison stands in a snowy area with trees in the background."
+  It needs macOS 27 or iOS 27 with Apple Intelligence on, and nothing leaves your device.
+  In a book described earlier, choose Describe Pictures again: what the computer wrote is written anew where it gets better, and your own words stay.
+- Cancel Describing Pictures stops it and keeps what is described by then.
+  It stands in the command's place, in the Book menu on the Mac and in Book Actions on the iPhone.
+
+### Exporting
+
+- "Text as spoken audio" can export just the words you selected in the reader.
+  On the Mac, pause before you select words in Plain Text.
+- Before you begin, it tells you about how long the audio will play and how large the file will be.
+- It makes Apple Lossless, FLAC, WAV, AIFF and CAF files too, besides M4B, M4A and MP3.
+- The wait at the end is short now, since each finished chapter is written while the voice speaks the next one.
+- An export that goes on after an update of its voice no longer fails at the end.
+  If the update changed the form of the voice's sound, TextMouth speaks the finished chapters again.
+
+### Adding and editing books
+
+- Import Folder also takes a folder that holds several books, on the Mac and the iPhone.
+  Each unpacked book, DAISY book and folder of audio tracks in it comes in as a book of its own.
+  When single files lie beside them, a question asks first whether those come too.
+- A DAISY talking book kept as a folder comes in with its recording, as its ZIP does.
+  Until now you got only its text.
+- EPUBs are ready about a fifth sooner, when you add them and when an update reads them again.
+- Edit Text takes needless backslashes out of a text book that you never edited, so its punctuation is easy to read.
+  Your place and your bookmarks stay at their words.
+- In a DAISY talking book whose chapters are only numbered, "Name Chapters from the Speech" in Book Settings names them by what is said at their start.
+  Until now only an import did that.
+  "Use the Book's Own Chapter Names" puts the book's names back.
+- An import now also names the chapters of talking books in MP2, Ogg or AC-3.
+- When a file, a folder or a book was replaced at the very moment TextMouth worked on it, the new one could be taken for the old one.
+  In rare cases Delete After Import then deleted it, or a failed Edit Text or Describe Pictures wrote over it.
+  They now make sure first.
+
+### Library and sync
+
+- With sync on, an older library.json that you put back from a backup no longer undoes newer titles, reading speeds, folders or your Reading List, here or on your other devices.
+- An edit of a book's text that you saved while the same book was still loading could win over a newer edit from another device. It no longer does.
+- When the disk is full while TextMouth writes a book's text, no cut-off copy stays in Kept Copies.
+
 ## 0.6.18 (December 28, 2026)
 
 Update TextMouth on every device together.

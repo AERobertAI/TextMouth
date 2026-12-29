@@ -26,6 +26,8 @@ struct PhoneReaderView: View {
 
     /// The sheet open over the reader, if any.
     @State private var sheet: PhoneReaderSheet?
+    /// Snapshot for the Export sheet alone, scoped to the reader it came from.
+    @State private var exportSelection: (reader: ObjectIdentifier, text: String)?
     /// The control that opened it, which focus returns to when it closes.
     @State private var sheetOpener: PhoneReaderControl?
     /// The actual control that had focus before a keyboard-opened sheet.
@@ -353,7 +355,12 @@ struct PhoneReaderView: View {
             // Which transcript commands the menu offers follows whether the book has a transcript now.
             let isTranscribed = TranscribedBooks.shared.contains(reader.book.id)
             items += PhoneBookActionCommand.commands(for: reader.book, isTranscribed: isTranscribed).map { command in
-                UIAction(title: command.title, subtitle: keys.words(for: PhoneShortcuts.shortcut(for: command))) { _ in
+                // Capture this run as the menu opens. If it finishes
+                // meanwhile the old Cancel cannot start another run.
+                if command == .describePictures, let job = PictureDescriptionJobs.shared.cancellable[reader.book.id] {
+                    return UIAction(title: PictureWording.cancelCommand) { _ in job.cancel() }
+                }
+                return UIAction(title: command.title, subtitle: keys.words(for: PhoneShortcuts.shortcut(for: command))) { _ in
                     // On the next turn, once the menu has begun to close.
                     Task { @MainActor in await Self.perform(command, in: reader, model: model) }
                 }
@@ -413,7 +420,7 @@ struct PhoneReaderView: View {
                 // At low priority: it waits for whatever VoiceOver reads.
                 VoiceOverAnnouncer.announce(progress, priority: .low)
             }
-            VoiceOverAnnouncer.announce(said)
+            PictureDescriptionJobs.shared.whenActive { VoiceOverAnnouncer.announce(said) }
         case .moveToLibrary:
             PhoneFeedsHub.shared.moveFromReader(book, in: library)
         case .reloadFromWeb:
@@ -443,7 +450,25 @@ struct PhoneReaderView: View {
     private func openSheet(of item: PhoneReaderControl, from opener: PhoneReaderControl) {
         if item == .searchInBook, !model.openSearch() { return }
         sheetOpener = opener
-        sheet = item.sheet
+        presentReaderSheet(item.sheet)
+    }
+
+    /// The menu and the keyboard both ask before the sheet can take the
+    /// selection away. A late web reply must not replace another sheet.
+    private func presentReaderSheet(_ destination: PhoneReaderSheet?) {
+        guard destination == .export, let reader = session.reader else {
+            sheet = destination
+            return
+        }
+        let previous = sheet
+        reader.selectionForExport(showing: shownText, plain: {
+            let view = PhoneFocusRegistry.shared.view(for: .bookContent) as? PhoneBookTextView
+            return view?.selectionForExport(of: reader)
+        }) { words in
+            guard session.reader === reader, sheet == previous, bookIsShown else { return }
+            exportSelection = words.map { (ObjectIdentifier(reader), $0) }
+            sheet = destination
+        }
     }
 
     /// Whether the reader is the screen shown, under any sheets, and its
@@ -487,7 +512,7 @@ struct PhoneReaderView: View {
         if let asked = PhoneShortcuts.controls[command]?.sheet {
             switch ours?.answer(toKeyFor: asked) {
             case .closes: return { sheet = nil }
-            case .givesWay: return { if asked != .search || model.openSearch() { sheet = asked } }
+            case .givesWay: return { if asked != .search || model.openSearch() { presentReaderSheet(asked) } }
             case .stays, nil: return nil
             }
         }
@@ -513,7 +538,7 @@ struct PhoneReaderView: View {
                     if item == .searchInBook, !model.openSearch() { return }
                     keyboardOpener = PhoneShortcutReturn()
                     goTo = (isFromText: item == .goTo && reader.formattedText?.holdsListener == true, hasJumped: false)
-                    sheet = destination
+                    presentReaderSheet(destination)
                 }
             }
             return action(for: item)
@@ -697,6 +722,7 @@ struct PhoneReaderView: View {
             PhoneReaderSheetContent(
                 sheet: shown,
                 reader: reader,
+                selectedText: exportSelection?.reader == ObjectIdentifier(reader) ? exportSelection?.text : nil,
                 noteJumped: { [model] in
                     model.noteJumped()
                     goTo.hasJumped = shown == .goTo
@@ -714,6 +740,7 @@ struct PhoneReaderView: View {
     /// the screen (the Sleep Timer under Play, its timer turned off in the
     /// sheet: `PhoneReaderControl.focusTarget`).
     private func sheetClosed() {
+        if sheet != .export { exportSelection = nil }
         unitDirection = nil
         model.invalidate()
         model.placeDidMove?()

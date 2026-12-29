@@ -18,6 +18,7 @@ fails, and a busy machine does not skip them), and "no_warnings": true, which fa
 shows a Swift warning, by make check's rule (swift_warnings.py). xcodebuild reports a file's warnings only when it
 compiles that file, so a build from the cache refuses only the warnings of the files it compiled, and a build from
 nothing, "cold": true, every one. The reproducibility gate (check.yml) asks for both, from nothing.
+A request of a list's part may name the Mac's interface tests in "mac_ui_classes", alone (runner_mac_ui.py).
 A request sent by hand may carry "update_goldens": true (with "no_skips": true, and the class DocumentGoldenTests), which
 records the document goldens on the runner and prints them into run.log (runner_goldens.py extracts them on the Mac).
 A request sent by hand may carry "type_select_probe": true, which lets LibraryTypeSelectProbeTests run (it skips
@@ -79,6 +80,7 @@ import runner_diagnose  # noqa: E402
 import runner_settings  # noqa: E402
 import runner_size_trial  # noqa: E402
 import runner_voiceover_probe  # noqa: E402
+import runner_mac_ui  # noqa: E402
 import ios_ui_tests  # noqa: E402
 import shard  # noqa: E402
 import swift_warnings  # noqa: E402
@@ -228,6 +230,9 @@ def read_request(path):
     request.setdefault("areas", [])
     request.setdefault("classes", [])
     request.setdefault("full", False)
+    # The Mac's interface tests have a run of their own (runner_mac_ui.py), so they share no request with other tests.
+    if runner_mac_ui.classes_of(request) and (request["classes"] or request["areas"] or request["full"]):
+        raise ValueError(f'a request with "{runner_mac_ui.REQUEST_KEY}" names no other classes or areas')
     return ios_ui_tests.split_classes(request, ROOT)
 
 
@@ -252,14 +257,15 @@ def print_progress(log, finished):
 
 def classes_of(request):
     """The test classes a request names, in order and without repeats: its areas expanded by
-    run-area.py (which lists an area's classes, and every class for "all"), then its own classes.
-    The full suite is every class, whether or not the request names "all" beside it."""
+    run-area.py (which lists an area's classes, and every class for "all"), then its own classes,
+    or the Mac's interface classes in their place. The full suite is every class, whether or not the request
+    names "all" beside it."""
     names = test_command.area_names([testkit.ALL_AREA] if request.get("full") else request["areas"])
     listed = []
     if names:
         listed = subprocess.run(["python3", "-I", "Scripts/test/run-area.py", "--list", *names], cwd=ROOT,
                                 capture_output=True, text=True, check=True).stdout.split()
-    return list(dict.fromkeys(listed + list(request["classes"])))
+    return list(dict.fromkeys(listed + list(request["classes"]) + runner_mac_ui.classes_of(request)))
 
 
 def dealt(names, count):
@@ -277,7 +283,8 @@ def dealt(names, count):
 def sliced(request, number, count):
     """The request narrowed to shard `number` of `count` (1-based): only that shard's classes, never
     the full-suite flag. With a count of 1 the request is returned as it is."""
-    if count <= 1:
+    # The Mac's interface tests are not dealt: every shard of their request runs them.
+    if count <= 1 or runner_mac_ui.classes_of(request):
         return request
     mine = dealt(classes_of(request), count)[number - 1]
     return {**request, "areas": [], "classes": mine, "full": False, "shard": f"{number} of {count}"}
@@ -405,14 +412,18 @@ def run_tests(request, out, limit_minutes, derived):
     full suite, run-area.py's reading of the log the suite wrote. A cache failure before the tests can retry once."""
     started = time.monotonic()
     log = out / "run.log"
-    if not request["full"] and not request["classes"] and (request.get("shard") or not request["areas"]):
+    interface = runner_mac_ui.classes_of(request)
+    if not interface and not request["full"] and not request["classes"] and (request.get("shard") or not request["areas"]):
         # A shard dealt no classes (more shards than classes) has nothing to run, nor has a request that names only
         # the iPhone's interface tests (which the iPhone job runs).
         log.write_text("This shard was dealt no test classes.\n"
                        "Test Suite 'Selected tests' passed at (nothing to run).\n")
         return ("Executed 0 tests, with 0 tests skipped and 0 failures (0 unexpected) in 0.000 (0.000) seconds\n"
                 "PASSED in 0 seconds\n"), False
-    if request["full"]:
+    if interface:
+        command = ["python3", "-I", "-B", "Scripts/agents/runner_mac_ui.py", "--derived", str(derived),
+                   "--log", str(log), *interface]
+    elif request["full"]:
         command = test_command.full_suite_command(derived, out / "result.xcresult",
                                                   extra=runner_arguments(request, read_skips()))
     else:
@@ -569,7 +580,8 @@ def write_results(request, out, output, passed, seconds, left_out=0):
     _, executed, failures, errors, _ = test_results.summarize(output)
     failed = failures + errors
     wanted = "the full suite" if request["full"] else (
-        "areas " + (", ".join(request["areas"]) or "none") + "; classes " + (", ".join(request["classes"][:20]) or "none")
+        "areas " + (", ".join(request["areas"]) or "none") + "; classes "
+        + (", ".join((request["classes"] + runner_mac_ui.classes_of(request))[:20]) or "none")
         + (f" and {len(request['classes']) - 20} more" if len(request["classes"]) > 20 else ""))
     if request.get("shard"):
         wanted += f" (shard {request['shard']})"

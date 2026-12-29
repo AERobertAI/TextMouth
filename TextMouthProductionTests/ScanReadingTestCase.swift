@@ -57,23 +57,26 @@ class ScanReadingTestCase: CloudMaintenanceTestCase {
         try String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8)
     }
 
-    /// Adds the scan to a library folder, read as `words`, and gives it a
+    /// Adds the scan to a library folder, read as `pages`, and gives it a
     /// place of every kind: the reading position at "quay", bookmarks at
     /// "Monday" and "crane", and its last heading, Gates, skipped. Its record
     /// names the page reader `stamp`, or the one of now.
-    func makeScan(_ title: String = "Harbour Notice", stamped stamp: String? = PageReaderVersions.current(for: .pdf)) throws -> Book {
+    func makeScan(
+        _ title: String = "Harbour Notice", stamped stamp: String? = PageReaderVersions.current(for: .pdf),
+        pages: [String] = words
+    ) throws -> Book {
         let outline = PDFFixtures.outline([("Fares", 2), ("Gates", 3)])
         let pdf = try PDFFixtures.makePDF(
             for: self, pages: 4, named: "\(title) \(UUID().uuidString.prefix(8)).pdf", outline: outline
         ) { _, _ in }
-        recognize(Self.words)
+        recognize(pages)
         var book = try FileImportService.importFileWithReport(from: pdf).book
         let package = book.tmbDirectory, id = book.id
         addTeardownBlock {
             try? FileManager.default.removeItem(at: package)
             HeldTextReadings.remove(id)
         }
-        XCTAssertEqual(try text(of: book), markdown(Self.words))
+        XCTAssertEqual(try text(of: book), markdown(pages))
         book.pageReaderVersion = stamp
         let content = try MarkdownCacheService.loadFromCache(for: book)
         let offset = { try self.offset(of: $0, in: content) }

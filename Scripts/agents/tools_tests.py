@@ -33,12 +33,19 @@ import sys
 import time
 from pathlib import Path
 
+# python3 -I leaves this script's folder out of the search path.
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import time_limit  # noqa: E402
+
 # The folder of the tools tests, beside this script.
 TESTS = Path(__file__).resolve().parent / "tests"
 # How many files run at once. Five kept an 8 GB Mac usable beside a type-check; more gained little.
 JOBS = 5
 # How far a run lowers its own priority, which its processes take over: 0 is an app's, 20 the lowest.
 NICENESS = 10
+# How long one file may take, in seconds. The slowest takes half a minute by itself, and a few minutes on a busy Mac.
+FILE_SECONDS = 600
 # How much of a failed file's output is printed: its end, where unittest puts the failures.
 OUTPUT_CHARACTERS = 3000
 # How many of the slowest files the summary names.
@@ -70,10 +77,17 @@ def run_file(path):
 
     Returns its name, its exit status, how many tests ran, how many seconds it took, and its output."""
     began = time.monotonic()
-    done = subprocess.run(
-        [sys.executable, "-I", "-B", "-m", "unittest", "discover", "-s", str(path.parent), "-p", path.name],
-        capture_output=True, text=True, check=False)
-    output = done.stdout + done.stderr
+    try:
+        done = subprocess.run(
+            [sys.executable, "-I", "-B", "-m", "unittest", "discover", "-s", str(path.parent), "-p", path.name],
+            capture_output=True, check=False, timeout=FILE_SECONDS)
+        output, late = done.stdout + done.stderr, ""
+    except subprocess.TimeoutExpired as stopped:
+        # So also ends a file whose tests are done, when a program that one of them left behind holds its output (TL122).
+        output = (stopped.stdout or b"") + (stopped.stderr or b"")
+        late = f"\nStopped after {FILE_SECONDS} seconds: the file, or a program that it left behind, was still at work."
+        done = subprocess.CompletedProcess(stopped.cmd, time_limit.TIMED_OUT)
+    output = output.decode("utf-8", "replace") + late
     ran = re.search(r"^Ran (\d+) tests? in", output, re.MULTILINE)
     return path.name, done.returncode, int(ran.group(1)) if ran else 0, time.monotonic() - began, output
 

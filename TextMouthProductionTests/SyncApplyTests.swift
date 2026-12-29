@@ -1,6 +1,7 @@
 import XCTest
 @testable import TextMouth
 import TextMouthBase
+@testable import TextMouthParsers
 
 /// What a merged state does to a library (FR43): details, places, bookmarks,
 /// folders, removals, new books, and the reading list.
@@ -318,6 +319,56 @@ final class SyncApplyTests: XCTestCase {
         XCTAssertEqual(moved.library.books.first?.bookmarks.first?.characterOffset, 40)
         XCTAssertNil(moved.library.books.first?.bookmarks.first?.audioPlace)
         XCTAssertEqual(merge(.null, removingBook: true).booksToRemove, [book.id])
+    }
+
+    /// The words of an unrecorded passage travel beside a bookmark, as its recording does (FR113). They stay through a
+    /// rename by an older TextMouth, belong to one time alone, and reach a bookmark that an older version took without them.
+    func testAPassageTravelsBesideItsBookmark() throws {
+        let book = Fixtures.book(format: .audio, md5: "novel")
+        var bookmark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 24, label: "ferry")
+        bookmark.passage = TranscriptPassageMark(chapter: 0, cursor: 24, entry: 2, offset: 7, words: "digest")
+        let key = SyncKey.bookmark(book: book.id, id: bookmark.id)
+        let value = SyncValueCoding.json(SyncBookmarkValue(bookmark)), wire = key.wireValue(value)
+        XCTAssertNotNil(value["passage"])
+        XCTAssertNil(wire["passage"], "An extra member is a change to an older bookmark")
+        let beside = try XCTUnwrap(key.passageKey)
+        XCTAssertEqual(SyncKey(text: beside.text), beside)
+        XCTAssertNotEqual(beside, key.audioPlaceKey)
+        let words = Fixtures.entry(beside, SyncValueCoding.json(bookmark.passage), wall: 2)
+        /// The book's only bookmark once `saved`, an entry of `wall`, has met those words.
+        func received(_ saved: JSONValue, wall: Int64 = 2, in row: Book? = nil) throws -> Bookmark {
+            let result = apply([words, Fixtures.entry(key, saved, wall: wall)], to: Fixtures.library(books: [row ?? book]))
+            XCTAssertTrue(result.entriesToRecord.isEmpty)
+            let again = SyncMerge.apply(
+                Fixtures.registers([words, Fixtures.entry(key, saved, wall: wall)]), to: result.library, voices: nil
+            )
+            XCTAssertEqual(again.library, result.library)
+            return try XCTUnwrap(result.library.books.first?.bookmarks.first)
+        }
+        XCTAssertEqual(try received(wire).passage, bookmark.passage)
+
+        // An older TextMouth writes only the fields it knows.
+        var renamed = bookmark
+        renamed.label = "the ferrymen"
+        let later = try received(key.wireValue(SyncValueCoding.json(SyncBookmarkValue(renamed))), wall: 3)
+        XCTAssertEqual(later.label, "the ferrymen")
+        XCTAssertEqual(later.passage, bookmark.passage)
+        renamed.characterOffset = 40
+        let moved = try received(key.wireValue(SyncValueCoding.json(SyncBookmarkValue(renamed))), wall: 3)
+        XCTAssertEqual(moved.characterOffset, 40)
+        XCTAssertNil(moved.passage)
+
+        // This row was an older version's, which knew the bookmark by its time.
+        var updated = book, plain = bookmark
+        plain.passage = nil
+        updated.bookmarks = [plain]
+        XCTAssertEqual(try received(wire, in: updated).passage, bookmark.passage)
+
+        // Having or lacking them is no change to send, and neither is a mark that its own time has left behind.
+        let without = SyncValueCoding.json(SyncBookmarkValue(plain))
+        XCTAssertTrue(SyncValueCoding.isSame(value, without, for: key))
+        plain.passage = TranscriptPassageMark(chapter: 0, cursor: 25, entry: 2, offset: 7, words: "digest")
+        XCTAssertNil(SyncBookmarkValue(plain).passage)
     }
 
     // MARK: A text and its recording (B250)

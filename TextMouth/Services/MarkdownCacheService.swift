@@ -3,6 +3,7 @@ import os
 import SwiftSoup
 import TextMouthBase
 import TextMouthParsers
+import TextMouthSearch
 
 /// Manages cached Markdown content files (content.md) inside .tmb packages.
 /// All non-audio book formats are converted to Markdown at import time and stored
@@ -109,6 +110,8 @@ enum MarkdownCacheService {
         private var previous: (text: PackageFileBeforeInstall, index: PackageFileBeforeInstall)?
         /// Our write, once it is in place: the stamp it left, and when it replaced an edit that travels by sync, if it did.
         private var written: (stamp: FileStamp?, droppedAt: Date?)?
+        /// Which file we installed, including its inode and status-change time.
+        private var textIdentity: ContentFileIdentity?
         /// What the book's Edit Text session, if one is open, knew of its files before our write.
         private var baseline: BookTextBaseline?
         private let access: MaintenanceFileAccess
@@ -194,6 +197,7 @@ enum MarkdownCacheService {
 
         /// Our text is `book`'s now. The sync drop waits until the record is durable.
         fileprivate func didWrite(_ stamp: FileStamp?, of book: Book, dropsEdit: Bool) {
+            textIdentity = previous.flatMap { ContentFileIdentity(of: $0.text.url) }
             written = (stamp, dropsEdit ? EditedTextTravel.time(in: book.tmbDirectory) : nil)
         }
 
@@ -206,8 +210,29 @@ enum MarkdownCacheService {
                     EditedTextTravel.noteDropped(in: book.tmbDirectory, at: droppedAt)
                 }
             } else if let previous, let written {
+                // An editor can replace the file and preserve even a
+                // nanosecond stamp. Undo only the bytes we journaled.
+                var textStamp = written.stamp
+                if let digest = journal?.record.batchDigest, let stamp = textStamp,
+                   PackageFileBeforeInstall.regularFileStamp(previous.text.url) == stamp {
+                    guard let bytes = try? SavedFile.readWithoutDownloading(previous.text.url) else { return }
+                    if access.hasher.digestOfData(bytes) != digest { textStamp = nil }
+                }
+                // A refused commit may never have touched the index. Check
+                // which text it describes before undoing a journaled write.
+                let indexStamp: FileStamp?
+                if let journal {
+                    indexStamp = journal.writtenIndexStamp(at: previous.index.url, for: written.stamp)
+                } else {
+                    indexStamp = FileStamp(of: previous.index.url)
+                }
+                // Hashing a long text or reading its index can take time. A
+                // second writer may have saved even these same bytes and
+                // supplied their own index while we were checking them.
+                let ours = textIdentity != nil && ContentFileIdentity(of: previous.text.url) == textIdentity
+                if !ours { textStamp = nil }
                 PackageFileBeforeInstall.putBack(
-                    [(previous.text, written.stamp), (previous.index, FileStamp(of: previous.index.url))],
+                    [(previous.text, textStamp), (previous.index, ours ? indexStamp : nil)],
                     of: book, after: "the cache update", logTag: RereadJournal.logTag // l10n: no (debug log)
                 )
                 if previous.text.isAsItWas {
@@ -222,10 +247,61 @@ enum MarkdownCacheService {
                     // If the disk filled up or went away, then or as we wrote, leave the backup
                     // for launch recovery. A newer save by the editor supersedes the journal.
                     let current = FileStamp(of: previous.text.url)
-                    if written.stamp == nil || current == nil || current == written.stamp { return }
+                    if written.stamp == nil || current == nil || current == textStamp { return }
                 }
             }
             journal?.finish()
+        }
+    }
+
+    /// Shorten only text we wrote ourselves. The checked exchange protects
+    /// a save made during the comparison. The batch journal protects both
+    /// files through a failed commit or a stop before bookInfo.json is saved.
+    static func shortenForEditing(
+        _ book: Book, upTo limit: Int, sessions: BookTextEditSessions, access: MaintenanceFileAccess
+    ) -> ContentAnalysisSummary? {
+        let url = cacheURL(for: book)
+        guard BookTextEditSessions.canEditText(of: book, isTranscribed: false), book.editedText == nil,
+              !sessions.isEditing(book.id), access.fileInCloud(of: book, reading: [.record, .textCache]) == nil,
+              // A scan waiting for a decision is tied to the present digest.
+              !MaintenanceFileAccess.hasItem(at: HeldTextReadings.file(of: book.id)) else { return nil }
+        do {
+            let record = try access.read(TextMouthPaths.bookInfoPath(in: book.tmbDirectory)) {
+                try StoredBookRecord.read(from: book.tmbDirectory).info
+            }
+            guard record.metadata.bookID == book.id, record.state.editedText == nil,
+                  let old = record.state.textCacheFingerprint, let size = FileStamp(of: url)?.byteCount, size <= limit,
+                  let file = try access.read(url, { try PackageFileBeforeInstall(checkingTextAt: url).keptFile }),
+                  access.hasher.digestOfData(file.bytes) == old.cache.digest,
+                  let text = ContentMarkdown.exactText(of: file.bytes) else { return nil }
+            let shorter = MarkdownLiteral.forEditing(text, tables: record.metadata.tableReading) { difference in
+                DiagnosticLog.event(.storage, "TEXT_EDIT_KEPT: \(book.title): different \(difference)")
+            }
+            guard shorter.utf8.count < file.bytes.count else { return nil }
+
+            let bytes = Data(shorter.utf8), digest = access.hasher.digestOfData(bytes)
+            let batch = BatchWrite(access: access, leavesEditedText: true)
+            var saved = false, stopped = false
+            defer { if !stopped { batch.finish(book, committed: saved) } }
+            try batch.begin(book, cache: url, digest: digest)
+            try batch.checkForLateSave(of: book)
+            guard !sessions.isEditing(book.id), let stamp = try TranscriptStore.installText(bytes, replacing: file, for: book) else {
+                DiagnosticLog.event(.storage, "TEXT_EDIT_KEPT: \(book.title): text changed while opening")
+                return nil
+            }
+            batch.didWrite(stamp, of: book, dropsEdit: false)
+            stopped = RereadJournal.stops(at: .textWritten)
+            guard !stopped else { return nil }
+            let cache = FileFingerprint(stamp: stamp, digest: digest)
+            guard let committed = try LibraryPersistenceService.saveCacheSpelling(cache, of: book, replacing: old) else {
+                DiagnosticLog.event(.storage, "TEXT_EDIT_KEPT: \(book.title): record did not accept the new fingerprint")
+                return nil
+            }
+            saved = true
+            return ContentAnalysisSummary(committed: committed)
+        } catch {
+            DiagnosticLog.event(.storage, "TEXT_EDIT_KEPT: \(book.title): \(failureReason(error))")
+            return nil
         }
     }
 

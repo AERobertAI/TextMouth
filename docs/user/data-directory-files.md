@@ -17,6 +17,8 @@ It lists:
 - each location's sort (that of Feeds, and of a view of your own, under a key that begins with "/views/", as "/views/Feeds"),
 - and the reading list, with its order and options, as compact JSON, without line breaks.
 
+Its last value, `indexNumber`, counts the saves, so that TextMouth can tell [an older copy that you put back](syncing-your-library.md#restoring-an-older-library-index).
+
 ### When another Mac saves
 <!-- id: another-mac-saves; keys: conflict, changed index, backup, Show in Finder; src: TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/ConflictCopies.swift, TextMouth/ViewModels/LibraryViewModel+ConflictCopies.swift -->
 

@@ -39,6 +39,25 @@ final class ChapterTrackWriterTests: XCTestCase {
         }
     }
 
+    /// Refusing an occupied name before the packet copy must leave the
+    /// other file alone, including when the native writer cannot open it.
+    func testAPacketCopyNeverCleansUpAnOccupiedName() async throws {
+        let folder = try makeSandboxDirectory("chapter-track-occupied")
+        let file = folder.appendingPathComponent("speech.m4a")
+        let output = folder.appendingPathComponent("complete.m4a")
+        try writeSilence(to: file, codec: kAudioFormatMPEG4AAC, duration: 1)
+        let other = Data("Already here".utf8)
+        try other.write(to: output)
+        do {
+            let chapter = AudioRenderChapter(start: 0, duration: 1, title: "Platform 1")
+            try await ChapterTrackWriter.copy(file, with: [chapter], to: output)
+            XCTFail("The packet copy replaced an existing file")
+        } catch {
+            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+        }
+        XCTAssertEqual(try Data(contentsOf: output), other)
+    }
+
     /// A list that makes no chapter writes nothing, and a file of a kind the
     /// writer never opens is refused, with nothing written.
     func testNothingIsWrittenForNoChaptersOrAFileNeverOpened() async throws {

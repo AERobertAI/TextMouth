@@ -14,6 +14,10 @@ final class PhoneReaderCloudPhaseTests: XCTestCase {
     /// download state. Nothing asks the system to speak or fetch a file.
     @MainActor
     private struct ReaderFixture {
+        /// Never lets a load read. A new reader always begins to load its book, and one that came late found the file a test had
+        /// just put back: it opened the book, which rightly took the note away before the test looked for it (Q82).
+        private static let heldLoads = DispatchQueue(label: "PhoneReaderCloudPhaseTests.heldLoads", attributes: .initiallyInactive)
+
         let book: Book
         let center = NotificationCenter()
         let storage = FakeBookCloudStorage()
@@ -24,7 +28,7 @@ final class PhoneReaderCloudPhaseTests: XCTestCase {
             let reader = ReaderViewModel(
                 book: book, libraryViewModel: LibraryViewModel(initializeServices: false),
                 settingsViewModel: SettingsViewModel(initializeServices: false), notificationCenter: center,
-                cloud: ReaderCloudServices(storage: storage, states: states)
+                cloud: ReaderCloudServices(storage: storage, states: states), loadQueue: Self.heldLoads
             )
             reader.silenceSpeechForTesting()
             return reader

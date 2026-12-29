@@ -34,6 +34,8 @@ Any ordinary save writes it sooner, and writePendingIndexSoon() brings it forwar
 Until an index write holds every checkpoint, ReadingCheckpointJournal names the books whose records are ahead in reading-checkpoints.json, noting each before its record is written.
 And launch's repair gives each book it names its record's newer position and last-opened date (booksWithCheckpointsAhead() and adoptNewerRecordedPositions). flushPendingSave() writes a waiting snapshot before the app quits.
 The save queue writes changed [feed indexes](library-index-reading-feeds.md) first, then the library’s own books as compact JSON with sorted keys.
+Each write of library.json ends with the next `indexNumber` (`Library.IndexNumber`), by which sync tells [an older copy](library-sync-devices.md#an-older-libraryjson).
+The bytes are remembered and compared without it.
 `SavedFile.OnDiskMemory` remembers the bytes read or written in this directory.
 A save can skip an index that still exists and already holds those bytes.
 Success settles earlier failures and clears the journal once no newer snapshot or skipped feed needs it.

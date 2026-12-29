@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthParsers
 
 /// Per-folder sort configuration. Stored in library.json keyed by folder
 /// path, or by a category's reserved key (see `LibraryLocation`). A window
@@ -380,7 +381,42 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
     /// The keys of library.json. The feed shelf has none: it is never
     /// written there.
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case books, folders, folderSortSettings, readingList
+        case books, folders, folderSortSettings, readingList, indexNumber
+    }
+
+    /// The count of library.json's writes (B120), a member beside its sections. It belongs to a write, not to the
+    /// library: a save changes nothing a reader edits. This device's sync record holds the number of the index it was
+    /// made beside, so a copy put back from a backup is told by its smaller number, or by having none.
+    enum IndexNumber {
+        /// The member's name in a file. Inside a string its quotes would be escaped.
+        private static let name = Data("\"\(CodingKeys.indexNumber.rawValue)\"".utf8)
+
+        /// Even a damaged file at the integer limit must never wrap back to an older number or trap.
+        static func next(after number: Int64) -> Int64 {
+            number == .max ? .max : number + 1
+        }
+
+        /// `index`, encoded without a number, with `number` as its last member: a save encodes the library once.
+        static func added(_ number: Int64, to index: Data) -> Data {
+            index.dropLast() + Data(",".utf8) + name + Data(":\(number)}".utf8)
+        }
+
+        /// The number in `file`, a library.json or a sync record, and where its member stands; nil where there is none, or
+        /// none that a write could have given.
+        /// - Parameter order: Where to look first. An index has its number near the end, also where 0.6.11–0.6.17, which
+        ///   pass it through, put it by the alphabet. A sync record has it near the start.
+        static func find(in file: Data, _ order: Data.SearchOptions = .backwards) -> (number: Int64, member: Range<Data.Index>)? {
+            guard let name = file.range(of: Self.name, options: order) else { return nil }
+            let value = file[name.upperBound...].drop { ": ".utf8.contains($0) }.prefix { !",} \n".utf8.contains($0) }
+            guard let number = Int64(String(decoding: value, as: UTF8.self)), number > 0 else { return nil }
+            return (number, name.lowerBound..<value.endIndex)
+        }
+
+        /// `index` as the library was encoded for it, without the number and the comma before it.
+        static func removed(from index: Data) -> Data {
+            guard let member = find(in: index)?.member else { return index }
+            return index[..<member.lowerBound].dropLast() + index[member.upperBound...]
+        }
     }
 
     /// The names of library.json's sections that this version knows. Not
@@ -633,14 +669,16 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
     /// `characterOffset`, numbered after its others, with `label` and
     /// `anchor`, the words around its place (T06): nil for an audiobook's
     /// bookmark, whose place counts time, and for one made before the
-    /// book's text loaded.
+    /// book's text loaded. `passage` is the one a narrator left out that
+    /// such a place is in (FR113).
     mutating func addBookmark(
         bookID: UUID,
         chapterIndex: Int,
         characterOffset: Int,
         label: String = "",
         anchor: TextAnchor? = nil,
-        audioPlace: AudioEditPlaces.Mark? = nil
+        audioPlace: AudioEditPlaces.Mark? = nil,
+        passage: TranscriptPassageMark? = nil
     ) {
         guard let index = books.firstIndex(where: { $0.id == bookID }) else { return }
         let nextNumber = (books[index].bookmarks.map { $0.number }.max() ?? 0) + 1
@@ -652,6 +690,7 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
             anchor: anchor
         )
         bookmark.audioPlace = audioPlace
+        bookmark.passage = passage
         books[index].bookmarks.append(bookmark)
     }
 

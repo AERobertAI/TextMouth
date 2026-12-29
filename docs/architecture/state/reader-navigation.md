@@ -258,7 +258,7 @@ A reader still loading keeps the edit until its load ends.
   BookSearchWording.noTextToSearch names Transcribe Audio only for a book that offers it, and takes a reason the load found as proof that the book has a transcript, whatever TranscribedBooks has noted of it yet.
   The toolbar's Search button is there only while canSearchText holds.
   Both sheets call goToSearchResult(chapterIndex:characterOffset:inTranscript:), which sends transcript results to navigateToTranscriptSearchResult(chapterIndex:textOffset:).
-  That converts the text offset to an audio offset (TranscriptText.audioOffset(atTextOffset:inChapter:)) and jumps through navigatePreservingReturnPosition, honouring Auto-play on navigate (autoPlayIfEnabled()).
+  That converts the text offset to a cursor (`cursor(atTextOffset:chapterIndex:of:in:)`), which also names a passage nobody recorded, and jumps through navigatePreservingReturnPosition, honouring Auto-play on navigate (autoPlayIfEnabled()).
   It sets pendingJumpAnnouncement (BookSearchWording.movedTo(time:location:)), which the sheet's onDismiss speaks through announcePendingJump().
   The text book's counterpart is navigateToSearchResult.
   The key Library window handles `goBack` for its folders, and a reader takes it through `onWindowCommand`.

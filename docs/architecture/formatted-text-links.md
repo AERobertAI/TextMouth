@@ -6,7 +6,7 @@ Phase 4 of FR78 made a web link in a book's text a link of the page, and gave th
 What the person sees is in [Reader windows](../user/reader-windows.md#web-links-in-formatted-text), [The reader on the iPhone](../user/reader-on-iphone.md#web-links-in-formatted-text), and [Feed commands](../user/feed-commands.md#feed-settings-and-show-description-as-formatted-text).
 
 ## Web links
-<!-- id: formatted-text-links; keys: FormattedTextLinkPolicy, WebLinkOpener, linkQuestion, linkPressed, openAskedLink, mailto, linkfocus, VOPROBE formatted-links; src: TextMouth/Services/FormattedText/FormattedTextLinkPolicy.swift, TextMouth/Views/Reader/FormattedTextLinks.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Models/BookContentWording.swift, TextMouthProductionTests/FormattedTextLinkTests.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift; status: incomplete; issues: FU46 -->
+<!-- id: formatted-text-links; keys: FormattedTextLinkPolicy, WebLinkOpener, linkQuestion, linkPressed, openAskedLink, mailto, linkfocus, VOPROBE formatted-links; src: TextMouth/Services/FormattedText/FormattedTextLinkPolicy.swift, TextMouth/Views/Reader/FormattedTextLinks.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Models/BookContentWording.swift, TextMouthProductionTests/FormattedTextLinkTests.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift -->
 
 - `FormattedTextLinkPolicy.webLink(to:)` is the one rule of what a web link is: an `http` or `https` address with a host, or a `mailto` address with an `@` in its addressee.
   Every other destination is nil and stays text: none, a relative address, a file, a script, `data`, the app's own scheme, one with a control or format character, a host over 253 characters, an addressee over 254.
@@ -40,9 +40,10 @@ What the person sees is in [Reader windows](../user/reader-windows.md#web-links-
   - `VOPROBE formatted-links moveForward 1 0.79 s: spoke "Open example.com in your browser?"`, then `moveForward 2 0.56 s: spoke "Cancel Button"`;
   - after a double tap on Cancel, `question closed true, TextMouth in front true`.
 - After Cancel in the iPhone's question, `cancelLinkQuestion()` gives the page's focus back to the link while VoiceOver runs (`focus(.link)`, as Go Back does).
-  By itself VoiceOver came back to the words before the link: the run above says "Read" there.
+  By itself VoiceOver came back to the words before the link: the run above says "Read" there, and in 4 of 4 tries without this.
+  With it VoiceOver was on the link in 10 of 10, and said it within 0.3 seconds (GitHub's iPhone simulator, iOS 27.2).
   The page tells each pressed link's number (`link`), its place among the page's links, on TextMouth's own pages too; a load forgets it (`askedLink`).
-- Nobody has heard the Mac's links (FU46).
+- Nobody has heard the Mac's links.
   That a right click on a Mac link shows no menu is the check's reading of WebKit, not run.
 
 ## Links within the book
@@ -66,7 +67,7 @@ Phase 5: a link of a book's own document ([A book's own document](formatted-text
 - A press that finds no place says nothing.
 
 ## A text of its own
-<!-- id: formatted-text-notes; keys: FormattedNotes, FormattedNotesArea, showText, focusFirstBlock, isBookContent, descriptionNotes, FEED_NOTES_KEYS, show notes; src: TextMouth/Services/FormattedText/FormattedNotes.swift, TextMouth/Views/Reader/FormattedNotesArea.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedItemDescriptionSheet.swift, TextMouthProductionTests/FeedShowNotesFormattedTests.swift; status: incomplete; issues: FU46 -->
+<!-- id: formatted-text-notes; keys: FormattedNotes, FormattedNotesArea, showText, focusFirstBlock, isBookContent, descriptionNotes, FEED_NOTES_KEYS, show notes; src: TextMouth/Services/FormattedText/FormattedNotes.swift, TextMouth/Views/Reader/FormattedNotesArea.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedItemDescriptionSheet.swift, TextMouthProductionTests/FeedShowNotesFormattedTests.swift -->
 
 - A feed's description (Feed Settings) and an item's text (Show Description…) are shown by `FormattedNotesArea` on both apps, in place of the read-only text areas.
   It is the reader's web view and coordinator with no reader and no book.
@@ -82,7 +83,7 @@ Phase 5: a link of a book's own document ([A book's own document](formatted-text
 - The iPhone's notes are `PhoneFormattedTextView(isBookContent: false)`: the reader's watcher of where VoiceOver is, with no registration as Book content in `PhoneFocusRegistry` and no count of the book as read.
   Its `takeKeyboardFocus` asks for [VoiceOver to land on the web view](state/voiceover-landing.md#where-voiceover-lands).
   A landing on a paragraph inside the view counts, so the app leaves the paragraph alone.
-  A copy of the view without the watcher pulled VoiceOver back after the person had moved on; the check removed it, and no test can show that off a device (FU46).
+  A copy of the view without the watcher pulled VoiceOver back after the person had moved on; the check removed it, and no test can show that off a device.
 - Return and Escape in Show Description…, by the code: the sheet's Close is the default action, and Escape is a `SilentKeyEquivalent`.
   The app's key monitor leaves Return to the page while a link has focus (`pageTakesReturn`), so Return asks about the link, and presses Close anywhere else.
   A hosted test window is never key, so the tests assert the keys with the keyboard outside the text.

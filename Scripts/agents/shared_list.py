@@ -108,6 +108,9 @@ FIRST_BUILD_MINUTES = 10
 # (TL112). The estimate counts each part's most minutes, and the new run may get too few Macs as well, so a small gain isn't
 # worth giving up the Macs at hand.
 END_GAIN_MINUTES = 30
+# A unit candidate first builds the iPhone app and its tests with the release's settings, which took 71 minutes on a slow Mac. The
+# build gets the part's minutes but for the last UNIT_REST_MINUTES, which the simulator and the tests need (runner_list.py).
+UNIT_BUILD_MINUTES, UNIT_REST_MINUTES = 90, 60
 
 
 class ActiveMac(NamedTuple):
@@ -264,6 +267,16 @@ def check_voiceover(listed):
         if measurement is None or measurement.jobs("mac") != part.slice[1]:
             raise ValueError(f"{part.name}: its request must hold {bench.REQUEST_KEY}, and its slice be [I, N] of the N Mac jobs that "
                              "that asks for")
+
+
+def check_unit_candidates(listed):
+    """Raises ValueError when a unit candidate of `listed` has too few minutes for its own build: at 100 the build was cut off as it
+    began to link. Asked as parts are sent, and not in read_part, so that a list which holds such a part can still be read."""
+    least = UNIT_BUILD_MINUTES + UNIT_REST_MINUTES
+    for part in listed:
+        if part.request == {"candidate": "unit"} and part.minutes < least:
+            raise ValueError(f"{part.name}: a unit candidate needs {least} minutes or more, not {part.minutes}: its build gets all but "
+                             f"{UNIT_REST_MINUTES} of them, and may take {UNIT_BUILD_MINUTES}")
 
 
 def sentence(listed, jobs):

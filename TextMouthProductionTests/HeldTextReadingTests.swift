@@ -25,6 +25,31 @@ final class HeldTextReadingTests: ScanReadingTestCase {
         return try XCTUnwrap(asked)
     }
 
+    /// The choice between scan readings names the digest of the text it
+    /// was made against. An opening must not silently dispose of the choice.
+    func testEditTextWaitsForTheScanChoiceBeforeChangingPunctuation() async throws {
+        let pages = Self.words.map { $0 + #"\."# }
+        let book = try makeScan(pages: pages)
+        let model = await redone([book])
+        let asked = try await question(in: model)
+
+        let original = try await model.textEditBaseline(of: book, access: .live).get()
+        XCTAssertEqual(original.cache, book.textCacheFingerprint?.cache)
+        XCTAssertEqual(try text(of: book), markdown(pages))
+        let waiting = try await question(in: model)
+        XCTAssertEqual(waiting, asked)
+        let answer = await model.settle(asked, with: nil)
+        XCTAssertEqual(answer, .success(nil))
+
+        let opened = try await model.textEditBaseline(of: book, access: .live).get()
+        XCTAssertNotEqual(opened.cache.digest, original.cache.digest)
+        XCTAssertEqual(try text(of: book), markdown(Self.words.map { $0 + "." }))
+        let saved = try recordedBook(like: book)
+        XCTAssertEqual(saved.pageReaderVersion, book.pageReaderVersion)
+        XCTAssertEqual(saved.relocatablePlaces, book.relocatablePlaces)
+        try assertPlacesFollowTheirWords(in: saved)
+    }
+
     // MARK: The Three Choices
 
     /// Each choice gives the book its text, whole, with every place at its

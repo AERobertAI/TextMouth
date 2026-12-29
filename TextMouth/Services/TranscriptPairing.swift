@@ -211,7 +211,7 @@ enum TranscriptPairing: Sendable, Equatable {
     /// checked against its own track's length (`OutsideTranscript.checkFits`):
     /// one that cannot be read, or runs on past its track's end, is set aside
     /// with why. The files kept make one transcript
-    /// (`OutsideTranscript.transcript(sentencesByFile:plan:source:now:hasher:)`),
+    /// (`OutsideTranscript.transcript(sentencesByFile:plan:source:passages:now:hasher:)`),
     /// whose source names each file's format, in the order the tracks play,
     /// and its name when it is the only one kept.
     ///

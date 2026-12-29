@@ -99,13 +99,19 @@ struct SpeechExportRange: Codable, Equatable, Sendable {
     /// The `Heading.id` of the last heading read, whose section takes its
     /// subheadings with it; nil for the book's end.
     var throughHeadingID: String?
+    /// Only this flag goes in the note. The selected words belong to the
+    /// open reader and never to a saved range. Old notes have no flag.
+    var isSelection: Bool? = nil
 
     /// The whole book, from its beginning to its end.
     static let wholeBook = SpeechExportRange(fromHeadingID: nil, throughHeadingID: nil)
 
-    /// Whether this is the whole book: neither end names a heading.
+    /// The text selected when the reader opened Export.
+    static let selectedText = SpeechExportRange(fromHeadingID: nil, throughHeadingID: nil, isSelection: true)
+
+    /// Whether this is the whole book.
     var isWholeBook: Bool {
-        fromHeadingID == nil && throughHeadingID == nil
+        self == .wholeBook
     }
 }
 
@@ -149,6 +155,13 @@ struct SpeechExportSection: Equatable, Sendable {
     /// chapter's are (`Chapter.wordCount(of:)`).
     var wordCount: Int {
         pieces.reduce(0) { $0 + Chapter.wordCount(of: $1.text) }
+    }
+
+    /// What playback would read of this section, or nil if it skips all
+    /// the text. Count and render exactly the same pieces.
+    var speakable: Self? {
+        let reading = pieces.filter { ReaderViewModel.hasSpeakableText($0.text) }
+        return reading.isEmpty ? nil : Self(title: title, headingID: headingID, pieces: reading)
     }
 }
 
@@ -202,6 +215,94 @@ enum SpeechExportText {
         settings: SpeechPreparationSettings,
         bookTitle: String
     ) throws -> [SpeechExportSection] {
+        try mapSections(
+            of: content, range: range, skippedHeadingIDs: skippedHeadingIDs, settings: settings, bookTitle: bookTitle
+        ) { $0 }
+    }
+
+    /// The cumulative word and chapter counts after the opening and
+    /// after each heading, even an empty or skipped one. The dialog can
+    /// change speed and format without keeping or rereading any book text.
+    struct Measure: Sendable {
+        private let totals: [(words: Int, chapters: Int)]
+        /// The selected passage's prepared word count when it can be spoken.
+        let selectedWords: Int?
+
+        /// Count only nonempty sections as audio chapters.
+        init(wordCounts: [Int], selectedWords: Int? = nil) {
+            self.selectedWords = selectedWords
+            var sums = [(words: 0, chapters: 0)]
+            var words = 0
+            var chapters = 0
+            for count in wordCounts {
+                words += count
+                if count > 0 { chapters += 1 }
+                sums.append((words, chapters))
+            }
+            totals = sums
+        }
+
+        /// Count a range of headings. Only From the beginning includes
+        /// the opening, which occupies the first place in the sums.
+        func count(_ headings: Range<Int>, includingOpening: Bool, after recorded: Int = 0) -> (words: Int, chapters: Int)? {
+            guard headings.lowerBound >= 0, headings.upperBound < totals.count - 1 else { return nil }
+            var first = includingOpening ? 0 : headings.lowerBound + 1
+            let end = headings.upperBound + 1
+            guard recorded >= 0, recorded <= totals[end].chapters - totals[first].chapters else { return nil }
+            if recorded > 0 {
+                // Empty or skipped headings take no chapter. Find where
+                // the recorded prefix ends without walking the range on
+                // every slider step.
+                let wanted = totals[first].chapters + recorded
+                var high = end
+                while first < high {
+                    let middle = first + (high - first) / 2
+                    if totals[middle].chapters < wanted { first = middle + 1 }
+                    else { high = middle }
+                }
+            }
+            return (totals[end].words - totals[first].words, totals[end].chapters - totals[first].chapters)
+        }
+    }
+
+    /// Measure with the reader's substitutions and skipped headings.
+    /// Release each prepared section after counting it.
+    static func measure(
+        _ content: DocumentContent, skipping skipped: Set<String>, settings: SpeechPreparationSettings, bookTitle: String,
+        selectedText: String? = nil
+    ) throws -> Measure {
+        let counts = try mapSections(
+            of: content, range: .wholeBook, skippedHeadingIDs: skipped, settings: settings, bookTitle: bookTitle
+        ) { $0.speakable?.wordCount ?? 0 }
+        let selection = selectedText.flatMap { selectedSection($0, bookTitle: bookTitle, settings: settings) }
+        return Measure(wordCounts: counts, selectedWords: selection?.wordCount)
+    }
+
+    /// Read exactly what was selected as one chapter. These are displayed
+    /// words, already free of markup. The reader's speech settings apply,
+    /// but a heading outside the passage cannot hide any of its words.
+    static func selectedSection(
+        _ text: String, bookTitle: String, settings: SpeechPreparationSettings
+    ) -> SpeechExportSection? {
+        guard !text.isEmpty else { return nil }
+        let passage = DocumentContent(title: bookTitle, author: "", chapters: [Chapter(text: text)])
+        let speech = settings.inputs(forChapterAt: 0, of: passage, headings: [], skippedHeadingIDs: []).prepare()
+        return SpeechExportSection(
+            title: title(of: nil, bookTitle: bookTitle), headingID: nil, pieces: [.init(chapterIndex: 0, text: speech.text)]
+        ).speakable
+    }
+
+    /// Visit each section in reading order, keeping only the result that
+    /// the caller needs from it.
+    private static func mapSections<Value>(
+        of content: DocumentContent,
+        range: SpeechExportRange,
+        skippedHeadingIDs: Set<String>,
+        settings: SpeechPreparationSettings,
+        bookTitle: String,
+        checkCancelled: () throws -> Void = {},
+        transform: (SpeechExportSection) -> Value
+    ) throws -> [Value] {
         guard !content.chapters.isEmpty else { return [] }
         let headings = content.allHeadings
         var speech = SpeechCutter(
@@ -211,11 +312,11 @@ enum SpeechExportText {
             settings: settings
         )
         return try spans(of: range, in: content, headings: headings, bookTitle: bookTitle).map { span in
-            SpeechExportSection(
+            transform(SpeechExportSection(
                 title: span.title,
                 headingID: span.headingID,
-                pieces: speech.pieces(from: span.start, to: span.end)
-            )
+                pieces: try speech.pieces(from: span.start, to: span.end, checkCancelled: checkCancelled)
+            ))
         }
     }
 
@@ -232,19 +333,17 @@ enum SpeechExportText {
         range: SpeechExportRange,
         skippedHeadingIDs: Set<String>,
         settings: SpeechPreparationSettings,
-        bookTitle: String
+        bookTitle: String,
+        checkCancelled: () throws -> Void = {}
     ) throws -> [SpeechExportSection] {
-        try allSections(
+        try mapSections(
             of: content,
             range: range,
             skippedHeadingIDs: skippedHeadingIDs,
             settings: settings,
-            bookTitle: bookTitle
-        ).compactMap { section in
-            let speakable = section.pieces.filter { ReaderViewModel.hasSpeakableText($0.text) }
-            guard !speakable.isEmpty else { return nil }
-            return SpeechExportSection(title: section.title, headingID: section.headingID, pieces: speakable)
-        }
+            bookTitle: bookTitle,
+            checkCancelled: checkCancelled
+        ) { $0.speakable }.compactMap { $0 }
     }
 
     // MARK: Where Sections Begin and End
@@ -263,6 +362,7 @@ enum SpeechExportText {
     /// options count the chapters a range makes by them.
     /// - Throws: `Failure.headingNotFound` for a heading `headings` lacks.
     static func headingPlaces(of range: SpeechExportRange, in headings: [Heading]) throws -> Range<Int>? {
+        guard range.isSelection != true else { return nil }
         var first = 0
         if let id = range.fromHeadingID {
             guard let index = headings.firstIndex(where: { $0.id == id }) else { throw Failure.headingNotFound(id) }
@@ -397,12 +497,9 @@ enum SpeechExportText {
 
     /// The prepared speech of a book's chapters, cut into sections' pieces.
     ///
-    /// Each chapter is prepared the first time a section needs it, and kept
-    /// only while sections can still need it: sections come in reading
-    /// order, so once one begins in a later chapter, no section after it
-    /// needs an earlier one, and that speech is let go. Every chapter is
-    /// therefore prepared at most once for all the sections, and no more
-    /// chapters are held than the section being cut spans.
+    /// Each section starts where the preceding section ends. Only the
+    /// latest chapter can be needed by another section, even for a book
+    /// with no headings, where one section spans the entire book.
     private struct SpeechCutter {
         /// The book.
         let content: DocumentContent
@@ -412,9 +509,8 @@ enum SpeechExportText {
         let skippedHeadingIDs: Set<String>
         /// The settings each chapter is prepared with.
         let settings: SpeechPreparationSettings
-        /// The prepared speech of the chapters from the current section's
-        /// first on, by chapter index.
-        private var prepared: [Int: ReaderViewModel.ChapterSpeech] = [:]
+        /// The most recently prepared chapter, with its offset map.
+        private var prepared: ReaderViewModel.ChapterSpeech?
 
         /// A cutter that has prepared nothing yet.
         init(
@@ -435,13 +531,14 @@ enum SpeechExportText {
         /// chapter (from the speech's start in every other) to its end in
         /// the last (to the speech's end in every other). An `end` before
         /// `start` is taken as `start`, an empty section.
-        mutating func pieces(from start: Place, to end: Place) -> [SpeechExportSection.Piece] {
+        mutating func pieces(
+            from start: Place, to end: Place, checkCancelled: () throws -> Void
+        ) throws -> [SpeechExportSection.Piece] {
             let end = max(start, end)
-            // No later section needs a chapter before this one's first.
-            prepared = prepared.filter { $0.key >= start.chapterIndex }
-
             var pieces: [SpeechExportSection.Piece] = []
             for chapterIndex in start.chapterIndex...end.chapterIndex {
+                // A book without headings can be one long section.
+                try checkCancelled()
                 let speech = preparedSpeech(ofChapterAt: chapterIndex)
                 let lower = chapterIndex == start.chapterIndex ? Self.spokenOffset(of: start.offset, in: speech) : 0
                 let upper = chapterIndex == end.chapterIndex
@@ -458,14 +555,15 @@ enum SpeechExportText {
         /// Chapter `index`'s prepared speech, prepared now unless it is kept
         /// already.
         private mutating func preparedSpeech(ofChapterAt index: Int) -> ReaderViewModel.ChapterSpeech {
-            if let speech = prepared[index] { return speech }
+            if let prepared, prepared.inputs.chapterIndex == index { return prepared }
+            prepared = nil
             let speech = settings.inputs(
                 forChapterAt: index,
                 of: content,
                 headings: headings,
                 skippedHeadingIDs: skippedHeadingIDs
             ).prepare()
-            prepared[index] = speech
+            prepared = speech
             return speech
         }
 

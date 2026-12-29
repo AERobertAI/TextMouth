@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import os
 import TextMouthBase
@@ -34,24 +35,73 @@ struct PictureProgressPace: Sendable {
     }
 }
 
-/// The books whose pictures are being described now, so a second Describe
-/// Pictures on the same book is refused while the first runs.
+/// One job per book, including while its results are being saved. A
+/// menu captures its own task so an old Cancel cannot start a new run
+/// or cancel a later run of the same book.
 @MainActor
-final class PictureDescriptionJobs {
-    /// The app's one set.
+final class PictureDescriptionJobs: ObservableObject {
+    /// The app's jobs, shared by all readers.
     static let shared = PictureDescriptionJobs()
 
-    /// The IDs of the books being described.
+    /// Stop offering Cancel as soon as recognition has finished.
+    @Published private(set) var cancellable: [UUID: Task<String, Never>] = [:]
+    /// Keep refusing a second run through the save and text rewrite.
     private var bookIDs: Set<UUID> = []
+    /// Resume a long book's next batch in this app session. Leave the
+    /// on-disk and synced records free of device-specific retry state.
+    var nextPicture: [UUID: String] = [:]
+    /// The iPhone stops looking at pictures when it leaves the screen.
+    private var inBackground = false
+    private var endHold: (@MainActor () -> Void)?
+    private var pendingAnnouncements: [@MainActor () -> Void] = []
 
-    /// Marks `bookID` as being described; false when it already is.
-    func begin(_ bookID: UUID) -> Bool {
-        bookIDs.insert(bookID).inserted
+    /// Run the command and propagate cancellation from either its caller
+    /// or its menu. Nil means the book could not start a new run.
+    func run(_ bookID: UUID, work: @escaping @MainActor () async -> String) async -> String? {
+        guard !inBackground, bookIDs.insert(bookID).inserted else { return nil }
+        let task = Task { await work() }
+        cancellable[bookID] = task
+        defer {
+            finishedReading(bookID)
+            bookIDs.remove(bookID)
+            if bookIDs.isEmpty {
+                endHold?()
+                endHold = nil
+            }
+        }
+        return await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
     }
 
-    /// Marks `bookID` as no longer being described.
-    func end(_ bookID: UUID) {
-        bookIDs.remove(bookID)
+    /// The completed descriptions are saved even after cancellation.
+    func finishedReading(_ bookID: UUID) {
+        if cancellable[bookID] != nil { cancellable[bookID] = nil }
+    }
+
+    /// Stop recognition and give any partial save time to finish. Even
+    /// if several books are open, one hold covers all of their saves.
+    func enteredBackground(beginHold: () -> (@MainActor () -> Void)) {
+        inBackground = true
+        if !bookIDs.isEmpty, endHold == nil { endHold = beginHold() }
+        for task in cancellable.values { task.cancel() }
+    }
+
+    /// A listener returning to the app hears how far the command got.
+    func becameActive() {
+        inBackground = false
+        let pending = pendingAnnouncements
+        pendingAnnouncements.removeAll()
+        for announce in pending { announce() }
+    }
+
+    /// Defer only the final answer. Progress that is out of date is
+    /// never replayed on returning to the reader.
+    func whenActive(_ announce: @escaping @MainActor () -> Void) {
+        if inBackground { pendingAnnouncements.append(announce) }
+        else { announce() }
     }
 }
 
@@ -81,8 +131,8 @@ extension LibraryViewModel {
         book.supportsPictureDescriptions && !book.isLockedForDisplay
     }
 
-    /// Describes the pictures of `book` that have no description (Describe
-    /// Pictures…), on this device, and writes them into the book's text.
+    /// Describes pictures without author text and improves older machine
+    /// descriptions when possible. Writes the results into the book's text.
     ///
     /// The pictures without alternative text are found in the book's file
     /// and described beside the descriptions it has (`PictureDescriber`);
@@ -105,12 +155,22 @@ extension LibraryViewModel {
         // Refused in the words every command waits in while a book's text
         // is read again, and while a text extraction runs.
         if let busy = readingAgainRefusal() { return PictureWording.failed(busy) }
-        guard !isExtracting, PictureDescriptionJobs.shared.begin(book.id) else {
-            return PictureWording.failed(PictureWording.tryAgain)
+        guard !isExtracting else { return PictureWording.failed(PictureWording.tryAgain) }
+        let jobs = PictureDescriptionJobs.shared
+        let result = await jobs.run(book.id) {
+            await self.describeAndSavePictures(of: book, describer: describer, jobs: jobs, announce: announce)
         }
-        defer { PictureDescriptionJobs.shared.end(book.id) }
+        return result ?? PictureWording.failed(PictureWording.tryAgain)
+    }
 
-        let describer = describer ?? PictureDescriber.current(preferences: TextMouthRuntime.current.preferences)
+    /// The task the reader can cancel. Keep finished pictures even if
+    /// the listener leaves the screen or stops partway through the book.
+    private func describeAndSavePictures(
+        of book: Book, describer: PictureDescriber?, jobs: PictureDescriptionJobs,
+        announce: (@MainActor (String) -> Void)?
+    ) async -> String {
+        var describer = describer ?? PictureDescriber.current(preferences: TextMouthRuntime.current.preferences)
+        describer.resumeAt = jobs.nextPicture[book.id]
         let places: [BookPicturePlace]
         let existing: PictureDescriptionRecord?
         switch await Self.pictureDescriptionReadiness(of: book) {
@@ -124,26 +184,30 @@ extension LibraryViewModel {
         do {
             outcome = try await Self.describing(places, of: book, beside: existing, with: describer) { done, total in
                 guard let announce, pace.isDue() else { return }
-                Task { @MainActor in announce(PictureWording.progress(done: done, total: total)) }
+                Task { @MainActor in
+                    guard jobs.cancellable[book.id]?.isCancelled == false else { return }
+                    announce(PictureWording.progress(done: done, total: total))
+                }
             }
         } catch {
             return PictureWording.failed(error.localizedDescription)
         }
+        jobs.finishedReading(book.id)
         let record = outcome.record
         let changed = outcome.describedCount > 0 || record.pictures != (existing?.pictures ?? [])
-        // A book with no description, old or new, has nothing to write.
-        guard changed || !record.pictures.isEmpty else {
-            return PictureWording.finished(described: 0, left: outcome.leftCount, stop: outcome.recognitionStop)
-        }
+        // Never rewrite the record or the text for a cancellation before
+        // the first result, even if some pictures have since gone away.
+        let needsText = !(outcome.wasCancelled && outcome.describedCount == 0) && (changed || !record.pictures.isEmpty)
 
-        if changed {
+        var saved = (describedCount: 0, keptPrevious: false, total: 0)
+        if changed && needsText {
             // The record is written as storage work, in the package where
             // the book is now, before the text that is written from it,
             // and with what came in there while the run went on.
             do {
-                try await OffMainWork.runThrowing {
+                saved = try await OffMainWork.runThrowing {
                     let boundary = StorageBoundary.shared
-                    try boundary.perform(.textExtraction) { _ in
+                    return try boundary.perform(.textExtraction) { _ in
                         try PictureDescriptionStore.writeDescribed(
                             record, since: existing, for: boundary.rebasedToCurrent(book)
                         )
@@ -154,7 +218,16 @@ extension LibraryViewModel {
             }
             DiagnosticLog.event(
                 .storage,
-                "\(Self.picturesDescribedLogTag): \(book.title): \(outcome.describedCount) described, \(outcome.leftCount) left, \(record.pictures.count) in all"
+                "\(Self.picturesDescribedLogTag): \(book.title): \(saved.describedCount) described, \(outcome.leftCount) left, \(saved.total) in all"
+            )
+        }
+
+        // Remember the next picture only after a successful save or a
+        // batch with nothing to save, such as a page of tiny ornaments.
+        jobs.nextPicture[book.id] = outcome.nextPicture
+        guard needsText else {
+            return PictureWording.finished(
+                described: 0, left: outcome.leftCount, stop: outcome.recognitionStop, cancelled: outcome.wasCancelled
             )
         }
 
@@ -179,7 +252,8 @@ extension LibraryViewModel {
         // A run that ended early says how many pictures it left, or the
         // user would take a long book for described.
         return PictureWording.finished(
-            described: outcome.describedCount, left: outcome.leftCount, stop: outcome.recognitionStop
+            described: saved.describedCount, left: outcome.leftCount, stop: outcome.recognitionStop,
+            cancelled: outcome.wasCancelled, keptPrevious: saved.keptPrevious
         )
     }
 

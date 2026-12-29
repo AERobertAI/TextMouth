@@ -217,7 +217,7 @@ final class AudioExportTests: XCTestCase {
         XCTAssertEqual(outcome, AudioEditRenderer.Outcome(frames: 24_000, copiedSamples: false))
         XCTAssertEqual(progress.last, 1)
         XCTAssertEqual(
-            AudioEditRenderer.mp3EncoderSettings(for: sources.base),
+            AudioEditRenderer.mp3EncoderSettings(for: .make(.mp3, for: sources.base)),
             MP3EncoderSettings(sampleRate: 8_000, channels: 1, kilobitsPerSecond: 64)
         )
         XCTAssertEqual(try AVAudioFile(forReading: output).length, 24_000, "the MP3 does not last as long as the edits")
@@ -225,6 +225,76 @@ final class AudioExportTests: XCTestCase {
         XCTAssertEqual(content.title, "Canal Survey")
         XCTAssertEqual(content.author, "Ferry Office")
         XCTAssertEqual(content.chapters.map(\.title), ["Canal Survey", "Locks; Weirs = Water"])
+    }
+
+    /// Older Macs need a pass over the stored packets for a growing chapter
+    /// list. Exercise that path even on hosts that can write the titles last.
+    func testAddingMeasuredChaptersKeepsTheSoundAndTagsOnOlderMacs() async throws {
+        let (sources, folder) = try await makeSources(seconds: 3)
+        let output = folder.appendingPathComponent("Departures.m4a")
+        let reference = folder.appendingPathComponent("Without chapters.m4a")
+        let metadata = AudioRenderMetadata(title: "Departures", author: "Depot")
+        let settings = AudioRenderSettings.make(.alacM4A, for: sources.base)
+        let timeline = sources.base.timeline
+        // The source is a float ramp. Compare after both passes have
+        // converted it to the same integer depth.
+        _ = try await AudioEditRenderer.render(
+            timeline, sources: sources, to: reference, format: .alacM4A, metadata: metadata
+        )
+        let pieces = try await AudioEditRenderer.RenderInput(timeline, sources: sources, to: output, bookLimit: nil)
+        let written = try await AudioEditRenderer.writeGrowingAudio(
+            to: output, settings: settings, base: sources.base.url,
+            metadata: metadata, titleLocation: nil
+        ) { consume in
+            try await AudioEditRenderer.readStretches(
+                pieces, timelineRate: timeline.sampleRate, settings: settings, progress: nil, consume: consume
+            )
+            return [
+                AudioRenderChapter(start: 0, duration: 2, title: "Platform 1"),
+                AudioRenderChapter(start: 2, duration: 1, title: "Platform 2"),
+            ]
+        }
+        XCTAssertTrue(written)
+        let content = try await AudioBookParser.parse(url: output)
+        XCTAssertEqual(content.title, "Departures")
+        XCTAssertEqual(content.author, "Depot")
+        XCTAssertEqual(content.chapters.map(\.title), ["Platform 1", "Platform 2"])
+        let result = try await AudioEditBase.load(output, name: output.lastPathComponent)
+        XCTAssertEqual(result.frames, sources.base.frames)
+        XCTAssertEqual(result.chapters.map(\.frame), [0, 16_000])
+        XCTAssertEqual(try AudioTestFixtures.floatSamples(of: output), try AudioTestFixtures.floatSamples(of: reference))
+    }
+
+    /// A file can arrive while the first chapter is being encoded. Neither
+    /// a PCM marker write nor the older MPEG-4 packet copy may touch it.
+    func testGrowingAudioLeavesANameTakenDuringSpeechAlone() async throws {
+        let other = Data("Other recording".utf8)
+        for format in [AudioRenderFormat.pcmCAF, .alacM4A] {
+            let (sources, folder) = try await makeSources(seconds: 1)
+            let output = folder.appendingPathComponent("Departures.\(format.fileExtension)")
+            let settings = AudioRenderSettings.make(format, for: sources.base)
+            let timeline = sources.base.timeline
+            let pieces = try await AudioEditRenderer.RenderInput(timeline, sources: sources, to: output, bookLimit: nil)
+            let before = try Set(FileManager.default.contentsOfDirectory(atPath: folder.path))
+            do {
+                _ = try await AudioEditRenderer.writeGrowingAudio(
+                    to: output, settings: settings, base: sources.base.url,
+                    metadata: AudioRenderMetadata(title: "Departures", author: "Depot"), titleLocation: nil
+                ) { consume in
+                    try await AudioEditRenderer.readStretches(
+                        pieces, timelineRate: timeline.sampleRate, settings: settings, progress: nil, consume: consume
+                    )
+                    try other.write(to: output, options: .withoutOverwriting)
+                    return [AudioRenderChapter(start: 0, duration: 1, title: "Platform 1")]
+                }
+                XCTFail("Delivered a different file")
+            } catch {
+                XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+            }
+            XCTAssertEqual(try Data(contentsOf: output), other)
+            let after = try Set(FileManager.default.contentsOfDirectory(atPath: folder.path))
+            XCTAssertEqual(after, before.union([output.lastPathComponent]))
+        }
     }
 
     // MARK: - MP3 Through ffmpeg, Without LAME

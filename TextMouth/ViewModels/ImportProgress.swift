@@ -461,6 +461,12 @@ final class ImportProgress: ObservableObject {
         begin(ImportProgressState(message: ImportProgressWording.startingArchive), subject: name, at: now())
     }
 
+    /// Shows the folder named `name` being looked through for its books
+    /// (FR79), before any of them is imported.
+    func showFolder(_ name: String) {
+        begin(ImportProgressState(message: ImportProgressWording.lookingThroughFolder), subject: name, at: now())
+    }
+
     /// Shows the import of one book, named `name`, beginning now at `step`
     /// (FR10): a file, or an archive holding one book, at reading the file;
     /// a TextMouth package at checking it; New from Text's text at creating

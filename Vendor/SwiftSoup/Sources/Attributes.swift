@@ -168,8 +168,8 @@ public final class Attributes: NSCopying {
                 }
             }
         }
-        var touchedClass = false
-        var touchedId = false
+        // TextMouth (FU129): collect the attributes locally so didSet runs once.
+        var attributes = self.attributes
         attributes.reserveCapacity(attributes.count + pending.count)
         for pendingAttr in pending {
             if let nameBytes = pendingAttr.nameBytes {
@@ -195,13 +195,7 @@ public final class Attributes: NSCopying {
             if Attributes.containsAsciiUppercase(keyForIndex) {
                 hasUppercaseKeys = true
             }
-            let normalizedKey = Attributes.containsAsciiUppercase(keyForIndex) ? keyForIndex.lowercased() : keyForIndex
-            if equalsSlice(normalizedKey, UTF8Arrays.class_) {
-                touchedClass = true
-            }
-            if equalsSlice(normalizedKey, SwiftSoup.Element.idString) {
-                touchedId = true
-            }
+            // TextMouth (FU129): didSet invalidates class and id queries for every key.
             if let index = localIndex?[keyForIndex] {
                 attributes[index] = attribute
             } else if shouldIndex {
@@ -213,24 +207,14 @@ public final class Attributes: NSCopying {
                 attributes.append(attribute)
             }
         }
+        // TextMouth (FU129): didSet clears the old indexes. Install the new one afterwards.
+        self.attributes = attributes
         if let localIndex {
             keyIndex = localIndex
             keyIndexDirty = false
         } else {
             keyIndexDirty = true
         }
-        lowercasedKeyIndexDirty = true
-        lowercasedKeyIndex = nil
-        lowercasedKeysCache = nil
-        if touchedClass {
-            ownerElement?.markClassQueryIndexDirty()
-        }
-        if touchedId {
-            ownerElement?.markIdQueryIndexDirty()
-        }
-        ownerElement?.markAttributeQueryIndexDirty()
-        ownerElement?.markAttributeValueQueryIndexDirty()
-        ownerElement?.markSourceDirty()
         pendingAttributes?.removeAll(keepingCapacity: true)
     }
 

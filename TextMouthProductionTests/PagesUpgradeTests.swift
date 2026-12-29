@@ -1285,6 +1285,37 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertEqual(row.pageReaderVersion, Self.epubReader, "the row was not stamped")
     }
 
+    /// Edit Text shortens a book's Markdown before an editor opens it (V06).
+    /// The text can still be waiting to be compared: its file was in the
+    /// cloud at every launch, the run for its pages failed, or its stamp was
+    /// lost in an older TextMouth. Shortened, it is still the file's own
+    /// text, so nothing is kept as if the listener had changed it.
+    func testTextThatEditTextShortenedIsStillTheFilesOwn() async throws {
+        let world = try makeIntegrationWorld("Pages Upgrade Shortened")
+        let kinds: [(stamp: String?, withPages: Bool)] = [(nil, false), (Self.epubReader + "+failed-once", false), (nil, true)]
+        let fixtures = try kinds.map {
+            try makeBookBeforePages(sample: Self.epubSample, withPages: $0.withPages, stamp: $0.stamp, in: world)
+        }
+        world.library.library.books = fixtures.map(\.book)
+        for fixture in fixtures {
+            _ = try await world.library.textEditBaseline(of: fixture.book, access: .live).get()
+            let shortened = try Data(contentsOf: MarkdownCacheService.cacheURL(for: fixture.book))
+            XCTAssertLessThan(shortened.count, fixture.bytes.count, "nothing was shortened")
+        }
+
+        await runBatch(in: world)
+
+        for fixture in fixtures {
+            let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+            XCTAssertEqual(keptCopies(of: row), [], "a copy was kept of text nobody changed")
+            XCTAssertNil(row.editedText, "TextMouth's own text was taken for an edit")
+            XCTAssertEqual(row.pageReaderVersion, Self.epubReader, "the row was not stamped")
+            let content = try MarkdownCacheService.loadFromCache(for: row)
+            XCTAssertFalse(content.pages.isEmpty, "the book gained no pages")
+            assertPlaces(of: row, areAt: Self.epubPlaces, in: content)
+        }
+    }
+
     // MARK: - Books open in a reader (ST01)
 
     /// A book a reader has open, which the batch reads again for its pages,

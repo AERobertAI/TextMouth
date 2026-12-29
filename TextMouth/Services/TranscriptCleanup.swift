@@ -68,25 +68,36 @@ struct TranscriptCleanup: Sendable {
         }
     }
 
-    /// What cleaning up `transcript` changes: every sentence of every file
-    /// run through the rules, a sentence they changed rewritten.
+    /// Preview the rules on each recorded sentence and each passage of
+    /// printed text. A passage counts as one entry, as in the reading index.
     func preview(of transcript: Transcript) -> Preview {
         var rewritten = transcript
         var corrections = [Int](repeating: 0, count: rules.count)
         var examples = [[Example]](repeating: [], count: rules.count)
         var changedSentences = 0
+
+        /// Count each change once, with the same examples for either source.
+        func correction(of original: String) -> String? {
+            let result = cleaned(original)
+            guard result.text != original else { return nil }
+            changedSentences += 1
+            for rule in rules.indices {
+                corrections[rule] += result.corrections[rule]
+                examples[rule] = Array((examples[rule] + result.examples[rule]).prefix(Self.examplesPerRule))
+            }
+            return result.text
+        }
+
         for file in rewritten.files.indices {
             for sentence in rewritten.files[file].sentences.indices {
-                let original = rewritten.files[file].sentences[sentence].text
-                let result = cleaned(original)
-                guard result.text != original else { continue }
-                rewritten.files[file].sentences[sentence].rewrite(as: result.text)
-                changedSentences += 1
-                for rule in rules.indices {
-                    corrections[rule] += result.corrections[rule]
-                    examples[rule] = Array((examples[rule] + result.examples[rule]).prefix(Self.examplesPerRule))
+                if let text = correction(of: rewritten.files[file].sentences[sentence].text) {
+                    rewritten.files[file].sentences[sentence].rewrite(as: text)
                 }
             }
+        }
+        // No word times to discard here. Keep the kind and exact boundary.
+        for (index, passage) in (transcript.passages ?? []).enumerated() {
+            if let text = correction(of: passage.text) { rewritten.passages?[index].text = text }
         }
         let changes = rules.indices.filter { corrections[$0] > 0 }.map {
             RuleChanges(rule: rules[$0], corrections: corrections[$0], examples: examples[$0])

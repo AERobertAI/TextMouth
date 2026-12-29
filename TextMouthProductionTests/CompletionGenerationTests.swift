@@ -950,6 +950,53 @@ final class CompletionGenerationTests: XCTestCase {
         XCTAssertEqual(finishedCount, 0)
     }
 
+    /// The final word can end just as headphones disconnect, the listener
+    /// pauses or a second reader starts. The narrator must wait for Play,
+    /// even if the synthesizer reports the end twice.
+    func testADirectEndWaitsForResumeBeforeTheRecordingCanStart() {
+        let live = AVSpeechUtterance(string: "A note between clips.")
+        let speech = makeDirectSpeech(speaking: live)
+        defer { speech.stop() }
+        speech.isSpeaking = true
+        var ends = 0
+        speech.onUtteranceFinished = { ends += 1 }
+        let synth = speech._directSynthesizerForTesting
+        speech.speechSynthesizer(synth, didFinish: live)
+        speech.pause()
+        speech.speechSynthesizer(synth, didFinish: live)
+        handleQueuedCallbacks()
+        XCTAssertEqual(ends, 0)
+        XCTAssertTrue(speech.isPaused)
+
+        // A second pause can beat the queued end too.
+        XCTAssertTrue(speech.resume())
+        speech.pause()
+        handleQueuedCallbacks()
+        XCTAssertEqual(ends, 0)
+        XCTAssertTrue(speech.resume())
+        handleQueuedCallbacks()
+        XCTAssertEqual(ends, 1)
+        XCTAssertFalse(speech.isActive)
+    }
+
+    /// Stopping while a direct end waits cancels it, including
+    /// one already queued by Resume.
+    func testLeavingPausedSpeechCancelsItsPendingEnd() {
+        let live = AVSpeechUtterance(string: "The next clip must wait.")
+        let speech = makeDirectSpeech(speaking: live)
+        defer { speech.stop() }
+        speech.isSpeaking = true
+        var ends = 0
+        speech.onUtteranceFinished = { ends += 1 }
+        speech.pause()
+        speech.speechSynthesizer(speech._directSynthesizerForTesting, didFinish: live)
+        handleQueuedCallbacks()
+        XCTAssertTrue(speech.resume())
+        speech.stop()
+        handleQueuedCallbacks()
+        XCTAssertEqual(ends, 0)
+    }
+
     /// A word reported for the utterance speaking moves the cursor to the
     /// word's place in the whole text, counted from where that utterance
     /// starts. A word reported for another utterance, such as one a seek

@@ -99,6 +99,7 @@ Earlier versions of TextMouth kept the index inside bookInfo.json: TextMouth mov
 <!-- id: library-content-md-text-cache; keys: text cache, Markdown, rebuild, Redo Text Extraction; src: TextMouth/Services/MarkdownCacheService.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
 
 content.md: the text cache, the book's text as Markdown, so a text book opens without parsing its source again.
+This is the file [Edit Text](editing-book-text.md#the-text-is-markdown) opens and can shorten by removing backslashes.
 For the new table reading it begins with `<!-- TextMouth: table commas -->` and a blank line, and a second such line says that its tables have column names.
 TextMouth rebuilds it when the source file changes or when a newer version of TextMouth reads that format better, but these automatic rebuilds keep text you changed with Edit Text.
 Redo Text Extraction, a button in Storage settings on the Mac and the iPhone, rebuilds it on request for every text book (see [Editing a book's text](editing-book-text.md) for what it does to that text).
@@ -270,9 +271,11 @@ transcript.json: an audiobook's transcript, present once the book has been trans
 - the date,
 - the date of your last edit of it, once you have edited it,
 - its last cleanup, once it has been cleaned up (when, whose rules, their version and date, and how many corrections),
-- and, for each audio file, its fingerprint (its size, modification time, and digest) and every sentence heard in it, with each word's start and end in milliseconds and the recognizer's confidence.
+- for each audio file, its fingerprint (its size, modification time, and digest) and every sentence heard in it, with each word's start and end in milliseconds and the recognizer's confidence,
+- and, since 0.6.19, the passages that a narrator [left out](reads-transcripts-and-feeds.md#what-the-narrator-left-out), each with its place in the recording.
 
 TextMouth writes the book's content.md from it, a heading for each chapter and a paragraph for every few sentences.
+An unrecorded heading that opens a chapter with the chapter's own title appears once.
 Before each paragraph stands [a line with the time it starts at](editing-book-text.md#times-in-a-transcripts-text), which is never spoken.
 TextMouth writes content.md again from it when the book next opens if content.md is missing or holds text TextMouth didn't write or take, which it first keeps beside content.md as content.md.edited- followed by a date and time, or if a newer version of TextMouth writes it differently.
 The transcript itself changes only when the book is transcribed again, Edit Text takes an edit of its text, or a cleanup is applied or undone, and Delete Transcript deletes it.
@@ -287,7 +290,8 @@ descriptions.json: the descriptions the computer wrote for the book's pictures, 
 Each picture is found again by its bytes, so a rebuilt text keeps its descriptions.
 It travels with the package, as transcript.json does.
 The book's own file is never changed, and an author's description is never copied here.
-Describing a book again keeps the descriptions it replaced as descriptions.json.before-describing, and descriptions that can't be read are kept as descriptions.json.unreadable- followed by a date and time.
+When describing a book again replaces descriptions, the file from before is kept as descriptions.json.before-describing, one at a time.
+Descriptions that can't be read are kept as descriptions.json.unreadable- followed by a date and time.
 Sync carries neither copy.
 
 ## transcript.json.before-cleanup

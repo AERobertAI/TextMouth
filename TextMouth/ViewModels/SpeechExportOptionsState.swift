@@ -84,11 +84,18 @@ final class SpeechExportOptionsState: ObservableObject {
     /// headings share an ID (the same text and level at the same place),
     /// where the first stands.
     private let places: [String: Int]
+    /// Counts prepared off the main thread while reading the headings.
+    private let measure: SpeechExportText.Measure?
 
     // MARK: The Choices
 
     /// The format of the audio file: at first the first offered, M4B.
     @Published var format: SpeechExportFormat
+    /// The heading choices remain as they were if the listener switches
+    /// back after choosing the selected text.
+    @Published var usesSelection = false {
+        didSet { if usesSelection != oldValue { rangeChosen() } }
+    }
     /// The ID of the heading the spoken audio begins at, or nil for the
     /// book's beginning. Set with `setFrom(_:)`, which keeps the range in
     /// reading order.
@@ -137,12 +144,14 @@ final class SpeechExportOptionsState: ObservableObject {
         skippedHeadingIDs: Set<String>,
         voice: SpeechExportVoiceInfo?,
         settings: SpeechExportVoiceSettings,
-        formats: [SpeechExportFormat] = SpeechExportFormat.available
+        formats: [SpeechExportFormat] = SpeechExportFormat.availableForSpeech,
+        measure: SpeechExportText.Measure? = nil
     ) {
         self.headings = headings
         self.skippedHeadingIDs = skippedHeadingIDs
         self.voice = voice
         self.formats = formats
+        self.measure = measure
         // M4B, the audiobook, comes first; should a caller offer no formats,
         // it is still the format chosen.
         format = formats.first ?? .m4b
@@ -180,7 +189,8 @@ final class SpeechExportOptionsState: ObservableObject {
     /// range the book no longer has.
     func start(as note: SpeechExportNote) {
         if formats.contains(note.format) { format = note.format }
-        if has(note.range) {
+        usesSelection = note.range.isSelection == true && hasSelection
+        if !usesSelection && has(note.range) {
             setFrom(note.range.fromHeadingID ?? "")
             setThrough(note.range.throughHeadingID ?? "")
         }
@@ -195,6 +205,11 @@ final class SpeechExportOptionsState: ObservableObject {
     /// line saying so.
     var hasHeadings: Bool {
         !headings.isEmpty
+    }
+
+    /// Only a reader with a speakable selection offers the switch.
+    var hasSelection: Bool {
+        measure?.selectedWords != nil
     }
 
     /// The From pop-up's selection: the From heading's ID, or "" for the
@@ -213,7 +228,7 @@ final class SpeechExportOptionsState: ObservableObject {
     var choices: Choices {
         Choices(
             format: format,
-            range: SpeechExportRange(fromHeadingID: fromHeadingID, throughHeadingID: throughHeadingID),
+            range: usesSelection ? .selectedText : SpeechExportRange(fromHeadingID: fromHeadingID, throughHeadingID: throughHeadingID),
             wordsPerMinute: wordsPerMinute,
             pitch: pitch
         )
@@ -229,12 +244,54 @@ final class SpeechExportOptionsState: ObservableObject {
         return headings[places].filter { !skippedHeadingIDs.contains($0.id) }.count
     }
 
-    /// The line the options show under the Format pop-up while MP3 is
-    /// chosen for a range of more headings than an MP3 has chapters for;
-    /// nil otherwise.
-    var mp3ChapterNote: String? {
-        guard format == .mp3, headingCount > MP3Tag.maximumChapters else { return nil }
-        return SpeechExportWording.mp3ChapterLimit(headings: headingCount)
+    /// Count the speech still to make, including any introduction.
+    private func amount(after recorded: Int = 0) -> (words: Int, chapters: Int)? {
+        if usesSelection {
+            guard let words = measure?.selectedWords else { return nil }
+            return recorded == 0 ? (words, 1) : (0, 0)
+        }
+        guard let measure,
+              let range = try? SpeechExportText.headingPlaces(of: choices.range, in: headings) else { return nil }
+        return measure.count(range, includingOpening: fromHeadingID == nil, after: recorded)
+    }
+
+    /// Only chapters that would be used again have a known duration.
+    /// The format can change while the recorded speech stays the same.
+    private var matchingRecording: SpeechExportRecording? {
+        guard let saved = keptChapters, !saved.areAnotherBooks, saved.range == choices.range, saved.fit == true,
+              wordsPerMinute == saved.kept.note.wordsPerMinute, pitch == saved.kept.note.pitch else { return nil }
+        return saved.kept.recording
+    }
+
+    /// Duration and file size for this range, updated as each choice is
+    /// made. A format limit matters more than an estimate that cannot fit.
+    var estimate: String? {
+        let kept = matchingRecording ?? SpeechExportRecording()
+        guard let remaining = amount(after: kept.chapters), remaining.chapters > 0 || kept.chapters > 0 else { return nil }
+        let seconds = kept.seconds + SpeechExportSpace.seconds(
+            wordCount: remaining.words, wordsPerMinute: wordsPerMinute, chapters: remaining.chapters
+        )
+        let bytes = SpeechExportSpace.bytes(forSeconds: seconds, at: SpeechExportSpace.fileBytesPerSecond(format, recording: kept))
+        do {
+            try AudioExportJob.checkSize(bytes, of: format)
+        } catch {
+            return error.localizedDescription
+        }
+        return SpeechExportWording.estimate(seconds: seconds, bytes: bytes)
+    }
+
+    /// Keep the familiar advice for the original three choices and give
+    /// the audiobook exporter's advice for its other formats.
+    var formatHint: String {
+        switch format {
+        case .m4a, .m4b, .mp3: return SpeechExportWording.formatHint
+        case .appleLossless, .flac, .wav, .aiff, .caf: return AudioExportWording.hint(for: format)
+        }
+    }
+
+    /// Say before export if the format limits the number of chapter marks.
+    var chapterLimitNote: String? {
+        SpeechExportWording.chapterLimit(format: format, chapters: amount()?.chapters ?? headingCount)
     }
 
     /// The line the options begin with while chapters are kept (FR29): how many
@@ -266,7 +323,7 @@ final class SpeechExportOptionsState: ObservableObject {
             // Where not even their own range gives them again, no option does.
             return range == note.range || !has(note.range) ? SpeechExportWording.startsOverAsChanged : SpeechExportWording.startsOver
         }
-        guard wordsPerMinute == note.wordsPerMinute, pitch == note.pitch else { return SpeechExportWording.startsOver }
+        guard matchingRecording != nil else { return SpeechExportWording.startsOver }
         return chapters.kept.spoken < note.chapterCount
             ? SpeechExportWording.goesOn(fromChapter: chapters.kept.spoken + 1) : SpeechExportWording.onlyFileLeft
     }
@@ -347,6 +404,8 @@ final class SpeechExportOptionsState: ObservableObject {
         let stem = BookExportService.fileNameStem(for: bookTitle)
         let part: String
         switch (fromHeadingID, throughHeadingID) {
+        case _ where usesSelection:
+            part = SpeechExportWording.selectedText
         case (nil, nil):
             part = SpeechExportWording.wholeBookName
         case let (from?, through?) where from == through:

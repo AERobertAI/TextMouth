@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import XCTest
 @testable import TextMouth
@@ -168,6 +169,112 @@ final class ReaderVisibleTextWindowTests: XCTestCase {
 /// held a copy of its words that VoiceOver moved to (train 1202-0423).
 @MainActor
 final class ReaderTextAreaAccessibilityTests: XCTestCase {
+    /// A selection offered through the Services selectors without declaring
+    /// the optional protocol, as AppKit permits for a text responder.
+    private final class SelectionSource: NSResponder {
+        var words = "departure board"
+        private(set) var pasteboard: NSPasteboard.Name?
+
+        /// Supply only the string representation of this selection.
+        override func validRequestor(
+            forSendType sendType: NSPasteboard.PasteboardType?, returnType: NSPasteboard.PasteboardType?
+        ) -> Any? {
+            sendType == .string && returnType == nil ? self : nil
+        }
+
+        /// Refuse to touch the general pasteboard even if the code breaks.
+        @objc(writeSelectionToPasteboard:types:)
+        func writeWords(to board: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool {
+            pasteboard = board.name
+            guard board.name != .general, types == [.string] else { return false }
+            board.declareTypes(types, owner: nil)
+            return board.setString(words, forType: .string)
+        }
+    }
+
+    /// The SwiftUI host may supply the selection through AppKit Services.
+    /// No clipboard change is needed, and unrelated text stays out.
+    func testPlainSelectionFromServicesUsesItsOwnPasteboard() {
+        let responder = SelectionSource()
+        let passage = "The departure board shows three ferries."
+        XCTAssertEqual(ReaderTextArea.selectionForExport(from: responder, showing: passage), responder.words)
+        XCTAssertNotNil(responder.pasteboard)
+        XCTAssertNotEqual(responder.pasteboard, .general)
+        responder.words = "station clock"
+        XCTAssertNil(ReaderTextArea.selectionForExport(from: responder, showing: passage))
+    }
+
+    /// A caret or a selection in another field offers nothing. AppKit
+    /// counts UTF-16 units, including both halves of the emoji.
+    func testExportTakesThePlainSelectionOnlyFromTheShownPassage() throws {
+        let text = "First 🎟️ for the matinée, then supper."
+        let view = NSTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 100))
+        view.string = text
+        view.isEditable = false
+        view.isSelectable = true
+        view.setSelectedRange(NSRange(location: 0, length: 0))
+        XCTAssertNil(ReaderTextArea.selectionForExport(from: view, showing: text))
+        let passage = "🎟️ for the matinée"
+        let range = try XCTUnwrap(text.range(of: passage))
+        view.setSelectedRange(NSRange(range, in: text))
+        XCTAssertEqual(ReaderTextArea.selectionForExport(from: view, showing: text), passage)
+        XCTAssertNil(ReaderTextArea.selectionForExport(from: view, showing: "Elsewhere"))
+
+        let reader = ReaderTextFixtures.reader(showing: text)
+        defer { reader.close() }
+        reader.isLoading = false
+        var received: [String?] = []
+        for mode in [BookContentMode.plain, .hidden, .formatted] {
+            reader.selectionForExport(showing: mode, plain: { passage }) { received.append($0) }
+        }
+        XCTAssertEqual(received, [passage, nil, nil])
+    }
+
+    /// A composed accent and a combining accent compare equal but take
+    /// different numbers of UTF-16 units before the selected digit.
+    func testPlainSelectionUsesTheViewsSpellingOfAnAccent() throws {
+        let visible = "Café 12 is open."
+        let view = NSTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 100))
+        view.string = visible.decomposedStringWithCanonicalMapping
+        let digit = try XCTUnwrap(view.string.range(of: "1"))
+        view.setSelectedRange(NSRange(digit, in: view.string))
+        XCTAssertEqual(ReaderTextArea.selectionForExport(from: view, showing: visible), "1")
+    }
+
+    /// Simulate an input client adjusting just the requested selection.
+    /// Leave AppKit's own requests during setup alone.
+    private final class AdjustingInput: NSTextView {
+        var selectionResponse: (range: NSRange, words: String)?
+
+        /// Return the actual range independently of the words' length.
+        override func attributedSubstring(
+            forProposedRange range: NSRange, actualRange: NSRangePointer?
+        ) -> NSAttributedString? {
+            guard let selectionResponse, range == NSRange(location: 0, length: 1) else {
+                return super.attributedSubstring(forProposedRange: range, actualRange: actualRange)
+            }
+            actualRange?.pointee = selectionResponse.range
+            return NSAttributedString(string: selectionResponse.words)
+        }
+    }
+
+    /// Neither a shift by one digit nor an extra digit is the selection.
+    /// Check the exact response too, so refusing every reply cannot pass.
+    func testAnAdjustedInputReplyCannotAddWordsToTheSelection() {
+        let view = AdjustingInput(frame: NSRect(x: 0, y: 0, width: 300, height: 100))
+        view.string = "12"
+        let selected = NSRange(location: 0, length: 1)
+        view.setSelectedRange(selected)
+        view.selectionResponse = (selected, "1")
+        XCTAssertEqual(ReaderTextArea.exactInputSelection(of: view), "1")
+        view.selectionResponse = (NSRange(location: 1, length: 1), "2")
+        XCTAssertNil(ReaderTextArea.exactInputSelection(of: view))
+        view.selectionResponse = (NSRange(location: 0, length: 2), "12")
+        XCTAssertNil(ReaderTextArea.exactInputSelection(of: view))
+        view.selectionResponse = (selected, "12")
+        XCTAssertNil(ReaderTextArea.exactInputSelection(of: view))
+    }
+
     /// A long book reopened near its end, paused: the text's value is the
     /// window the reader shows, whole, and as long as its characters, and
     /// the scroll area holding it is the one element named "Book content".

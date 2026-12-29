@@ -1531,6 +1531,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// changed, when the book has no such chapter.
     private func showChapter(_ index: Int, at anchor: String?, from origin: LinkReturn) -> Bool {
         guard let chapter = reader?.chapter(index) else { return false }
+        // A press can arrive while the book's chapter map is being read.
+        // Take its number before loading a new page clears the old one's messages.
+        let origin = numbered(origin)
         lastScroll = now()
         load(chapter, index: index, window: window(of: chapter, index: index, around: 0))
         setLinkReturn(origin)
@@ -1554,6 +1557,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         call("return textmouth.goToAnchor(name)", ["name": name ?? ""]) { [weak self] result in // l10n: no (script)
             guard let self, generation == self.generation, let shown = self.shown,
                   let answer = (try? result.get()) as? [String: Any] else { return }
+            let origin = origin.map(self.numbered)
             // A page always has a start, which may not be the document's.
             let isFound = answer["found"] as? Bool == true // l10n: no (the script's answer)
             let at = name == nil ? 0 : answer["at"] as? Int // l10n: no (the script's answer)
@@ -1777,6 +1781,22 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
 
     // MARK: - The Script
 
+    /// Read the visible selection once, before Export moves to its sheet.
+    /// A navigation while WebKit answers makes the old page's reply stale.
+    /// Nothing is copied to the clipboard or sent from the page as it changes.
+    func selectedTextForExport(_ receive: @escaping @MainActor (String?) -> Void) {
+        guard isReady else { receive(nil); return }
+        let page = generation
+        call("return textmouth.selectedWords()", [:]) { [weak self] answer in // l10n: no (script)
+            guard let self, isReady, generation == page,
+                  let text = (try? answer.get()) as? String, !text.isEmpty else {
+                receive(nil)
+                return
+            }
+            receive(text)
+        }
+    }
+
     /// Calls `body`, a function body, in the script's world, with
     /// `arguments` as its variables. A call that fails is logged, since
     /// nothing else would show it.
@@ -1845,8 +1865,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             // Previous part (-1) or Next part (1).
             showPart(block < 0 ? .previous : .next)
         case "link": // l10n: no (a message's type)
-            // A link of the book's own document was pressed: its number.
-            pressedLink = (block, now())
+            notePressedLink(block)
         default:
             break
         }
@@ -1942,6 +1961,20 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
                 chapterIndex: $0.chapterIndex, offset: focusedBlockRange?.lowerBound ?? $0.window.lowerBound, link: pressed
             )
         }
+    }
+
+    /// Keep the number the page sent for a link of the book's own document.
+    func notePressedLink(_ number: Int) {
+        pressedLink = (number, now())
+    }
+
+    /// `origin` with its link's number, where that has come only since.
+    /// WebKit waits for the app's answer about a link to a place in the
+    /// same document, and such a question may overtake the page's messages,
+    /// the press among them. By the page's own next answer it has come.
+    private func numbered(_ origin: LinkReturn) -> LinkReturn {
+        guard origin.link == nil, let link = takePressedLink()?.link else { return origin }
+        return LinkReturn(chapterIndex: origin.chapterIndex, offset: origin.offset, link: link)
     }
 
     /// The person answered Cancel to the question about a web link, on the

@@ -436,6 +436,84 @@ private struct SyncHistory {
         }
     }
 
+    /// One random change such as a listener makes, or none where the library refuses it. `step` gives a new folder its ID,
+    /// so that a seed replays.
+    static func change(_ library: inout Library, step: Int, using random: inout SyncSeededGenerator) {
+        let book = F.id(Int.random(in: 1...6, using: &random)), folder = library.folders.randomElement(using: &random)
+        let name = ["A", "B", "C", "a"].randomElement(using: &random) ?? "A", isOn = Bool.random(using: &random)
+        let path = isOn ? library.folders.randomElement(using: &random)?.fullPath ?? "" : ""
+        let scope = isOn ? PlaybackScope(audio: PlaybackChoices(speed: Double(Int.random(in: 4...12, using: &random)) / 4)) : nil
+        switch Int.random(in: 0..<13, using: &random) {
+        case 0, 1:
+            guard let made = library.createFolder(name: name, parentPath: path) else { return }
+            library.folders = library.folders.map { $0.id == made.id ? made.withID(F.id(100 + step)) : $0 }
+        case 2: if let folder { library.renameFolder(id: folder.id, to: name) }
+        case 3: if let folder { library.moveFolder(id: folder.id, toParentPath: path) }
+        case 4: if let folder { library.removeFolder(id: folder.id) }
+        case 5:
+            library.folders = library.folders.map { row in
+                var row = row
+                if row.id == folder?.id { row.playbackScope = scope }
+                return row
+            }
+        case 6, 7: library.edit(book) { $0.folderPath = path }
+        case 8: library.removeBook(id: book)
+        case 9: if library.books.contains(where: { $0.id == book }) { library.readingList.append([book]) }
+        case 10: library.readingList.remove([book])
+        case 11: library.readingList.move(book, isOn ? .up : .down)
+        default:
+            library.readingList.removesFinished = isOn
+            library.readingList.playbackScope = scope
+        }
+    }
+
+    /// Two devices change folders, books and the Reading List, take what the other has, sometimes only a part of it, and
+    /// start again, in a random order. At some starts one finds a library.json of any earlier moment (B120), whose books are
+    /// read from their packages. That must change nothing in the library as it was, and send nothing. In the end both
+    /// devices have one library. Returns what went wrong first.
+    static func puttingBack(seed: UInt64, root: URL) async throws -> String? {
+        var random = SyncSeededGenerator(seed: seed)
+        let rows = (1...6).map { F.book(id: F.id($0)) }
+        let start = Library(books: rows, folders: [BookFolder(id: F.id(11), name: "A")], readingList: ReadingList(bookIDs: rows.map(\.id)))
+        var devices = try [1, 2].map { try Device($0, root: root, library: start, time: 100) }
+        for device in devices { try await device.engine.record(library: device.library) }
+        for row in rows { try await devices[0].engine.recordContent(F.content(of: row), for: row.id, joining: true) }
+        var earlier = [[start], [start]]
+        /// The keys of what syncs whose values are not the same in both libraries.
+        func differences(_ library: Library, _ other: Library) -> [String] {
+            let one = SyncProjection.of(library, contents: [:]).values, two = SyncProjection.of(other, contents: [:]).values
+            return Set(one.keys).union(two.keys).filter { one[$0] != two[$0] }.map(\.text).sorted()
+        }
+
+        for step in 1...40 {
+            let at = Int.random(in: 0...1, using: &random), time = TimeInterval(100 + step)
+            switch Int.random(in: 0..<8, using: &random) {
+            case 0..<5:
+                change(&devices[at].library, step: step, using: &random)
+                try await devices[at].record()
+            case 5, 6:
+                let isWhole = Bool.random(using: &random)
+                let sent = devices[1 - at].entries.sorted { $0.key.text < $1.key.text }
+                try await devices[at].receive(sent.filter { _ in isWhole || Bool.random(using: &random) }, time: time)
+            default:
+                guard var copy = earlier[at].randomElement(using: &random), let record = devices[at].files.recordedArrangement() else { continue }
+                copy.books = devices[at].library.books
+                let restored = record.restoringArrangement(ofOlder: copy), changes = differences(devices[at].library, restored)
+                if !changes.isEmpty { return "step \(step) changed \(changes)" }
+                devices[at].library = restored
+                try devices[at].reopen(time)
+                let sent = try await devices[at].engine.record(library: restored).recorded
+                if sent > 0 { return "step \(step) sent \(sent)" }
+            }
+            earlier[at].append(devices[at].library)
+        }
+        for round in 1...3 {
+            for at in 0...1 { try await devices[at].receive(devices[1 - at].entries, time: TimeInterval(1_000 * round + at)) }
+        }
+        let apart = differences(devices[0].library, devices[1].library)
+        return apart.isEmpty ? nil : "the devices differ in \(apart)"
+    }
+
     /// Pick independent optional events. Include a complete schedule to
     /// cover the conjunction of every cut even in a short run.
     static func events(seed: UInt64) -> [Event] {
@@ -479,6 +557,14 @@ extension SyncMergePropertyTests {
                 let minimal = await shortest(events, showing: problem)
                 return XCTFail("Seed \(seed) \(problem), shortest \(minimal.map(\.rawValue)), original \(events.map(\.rawValue))")
             }
+        }
+    }
+
+    /// An older library.json put back at any moment of any history changes nothing that syncs (B120).
+    func testAnOlderIndexInAnyHistory() async throws {
+        for seed in UInt64(1)...12 {
+            let root = try makeSandboxDirectory("sync-older-index-\(seed)")
+            if let problem = try await SyncHistory.puttingBack(seed: seed, root: root) { return XCTFail("Seed \(seed): \(problem)") }
         }
     }
 
@@ -1065,9 +1151,11 @@ extension SyncMergePropertyTests {
             var place = ReadingPosition(characterOffset: 620, globalCharacterOffset: 620)
             place.lastUpdated = Date(timeIntervalSince1970: 1_020)
             place.audioPlace = .init(file: cut.from, at: .init(chapter: 0, offset: 620))
+            place.passage = TranscriptPassageMark(chapter: 0, cursor: 620, entry: 5, offset: 2, words: "old position")
             row.readingPosition = place
             var mark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 160, label: "note", dateCreated: place.lastUpdated)
             mark.audioPlace = .init(file: cut.from, at: .init(chapter: 0, offset: 160))
+            mark.passage = TranscriptPassageMark(chapter: 0, cursor: 160, entry: 2, offset: 7, words: "old note")
             row.bookmarks = [mark]
         }
         try phone.reopen(1_025)
@@ -1085,6 +1173,10 @@ extension SyncMergePropertyTests {
         XCTAssertEqual(moved.readingPosition?.lastUpdated, Date(timeIntervalSince1970: 1_021))
         XCTAssertEqual(moved.bookmarks.first?.characterOffset, 100, "Inside a cut goes to the join")
         XCTAssertEqual(moved.bookmarks.first?.label, "note")
+        XCTAssertNil(moved.readingPosition?.passage)
+        XCTAssertNil(moved.bookmarks.first?.passage)
+        let passage = try XCTUnwrap(mark.key.passageKey)
+        XCTAssertEqual(Fixtures.registers(mac.entries).entries[passage]?.value, .null)
         // The corrected number must wait on the phone while it still plays the old file.
         try await phone.receive(mac.entries, time: 1_040)
         XCTAssertEqual(phone.library.books.first?.readingPosition?.characterOffset, 620)
@@ -1178,6 +1270,88 @@ extension SyncMergePropertyTests {
         XCTAssertEqual(mac.library.books.first?.readingPosition, position)
         try await phone.receive(mac.entries, time: 1_030)
         XCTAssertEqual(Fixtures.registers(phone.entries), sent)
+    }
+
+    /// The listener stops in a passage that nobody recorded (FR113), beside a note on it. Another device takes both word
+    /// for word. An earlier TextMouth there has only their time: it renames the note and listens on, and back on the phone
+    /// the note still names its words. It has them there too, once that TextMouth is updated and syncs.
+    func testANoteInAPassageComesBackFromAnOlderDevice() async throws {
+        let root = try makeSandboxDirectory("sync-passage")
+        var book = Fixtures.book(format: .audio, md5: "novel")
+        var phone = try SyncHistory.Device(1, root: root, library: Fixtures.library(books: [book]), time: 1_000)
+        var mac = try SyncHistory.Device(2, root: root, library: phone.library, time: 1_000)
+        let words = TranscriptPassageMark(chapter: 0, cursor: 24, entry: 2, offset: 7, words: "digest")
+        var position = ReadingPosition(characterOffset: 24)
+        position.lastUpdated = Date(timeIntervalSince1970: 950)
+        position.passage = words
+        var note = Bookmark(number: 1, chapterIndex: 0, characterOffset: 24, label: "Who rows?", dateCreated: position.lastUpdated)
+        note.passage = words
+        book.readingPosition = position
+        book.bookmarks = [note]
+        phone.library.books = [book]
+        try await phone.record()
+        let key = SyncKey.bookmark(book: book.id, id: note.id), beside = try XCTUnwrap(key.passageKey)
+        let sent = Fixtures.registers(phone.entries)
+        XCTAssertNil(sent.entries[key]?.value["passage"])
+        XCTAssertEqual(sent.entries[beside]?.value, SyncValueCoding.json(words))
+        XCTAssertEqual(sent.entries[beside]?.stamp, sent.entries[key]?.stamp)
+        try await mac.receive(phone.entries, time: 1_010)
+        XCTAssertEqual(mac.library.books.first?.readingPosition, position)
+        XCTAssertEqual(mac.library.books.first?.bookmarks, [note])
+        XCTAssertEqual(Fixtures.registers(mac.entries), sent, "Nothing to answer")
+
+        // The earlier version has the note without its words.
+        mac.library.edit(book.id) { row in
+            note.passage = nil
+            note.label = "Who is rowing?"
+            row.bookmarks = [note]
+            row.readingPosition = ReadingPosition(characterOffset: 300)
+            row.readingPosition?.lastUpdated = Date(timeIntervalSince1970: 1_020)
+        }
+        try mac.reopen(1_025)
+        try await mac.record()
+        let answer = Fixtures.registers(mac.entries)
+        XCTAssertEqual(answer.entries[beside], sent.entries[beside], "The words stay as the phone sent them")
+        try await phone.receive(mac.entries, time: 1_030)
+        try await mac.receive(phone.entries, time: 1_040)
+        for device in [phone, mac] {
+            let row = try XCTUnwrap(device.library.books.first)
+            XCTAssertEqual(row.bookmarks.map(\.label), ["Who is rowing?"])
+            XCTAssertEqual(row.bookmarks.first?.passage, words)
+            XCTAssertEqual(row.readingPosition?.characterOffset, 300)
+            XCTAssertNil(row.readingPosition?.passage)
+            XCTAssertEqual(Fixtures.registers(device.entries), answer, "Neither has anything to answer")
+        }
+    }
+
+    /// The other device misses a move and sees the bookmark only on
+    /// returning to its old tick. Its original passage is no longer
+    /// valid, even though the regular bookmark fields are identical.
+    func testSyncDoesNotRestoreAPassageAfterMovingAwayAndBack() async throws {
+        let root = try makeSandboxDirectory("sync-retired-passage")
+        var book = Fixtures.book(format: .audio, md5: "novel")
+        var phone = try SyncHistory.Device(1, root: root, library: Fixtures.library(books: [book]), time: 1_000)
+        var mac = try SyncHistory.Device(2, root: root, library: phone.library, time: 1_000)
+        var note = Bookmark(number: 1, chapterIndex: 0, characterOffset: 24, label: "Fare", dateCreated: Date(timeIntervalSince1970: 950))
+        note.passage = TranscriptPassageMark(chapter: 0, cursor: 24, entry: 2, offset: 7, words: "digest")
+        book.bookmarks = [note]
+        phone.library.books = [book]
+        try await phone.record()
+        try await mac.receive(phone.entries, time: 1_010)
+        XCTAssertEqual(mac.library.books.first?.bookmarks, [note])
+        for tick in [25, 24] {
+            note.characterOffset = tick
+            phone.library.edit(book.id) { $0.bookmarks = [note] }
+            try await phone.record()
+        }
+        let beside = try XCTUnwrap(SyncKey.bookmark(book: book.id, id: note.id).passageKey)
+        XCTAssertEqual(Fixtures.registers(phone.entries).entries[beside]?.value, .null)
+        try await mac.receive(phone.entries, time: 1_020)
+        XCTAssertNil(note.passage)
+        XCTAssertEqual(mac.library.books.first?.bookmarks, [note])
+        try await phone.receive(mac.entries, time: 1_030)
+        XCTAssertEqual(phone.library.books.first?.bookmarks, [note])
+        XCTAssertEqual(Fixtures.registers(mac.entries), Fixtures.registers(phone.entries))
     }
 
     /// Two devices can play the very same track under different chapter

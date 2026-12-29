@@ -170,6 +170,17 @@ class EndRunTests(remote_case.RemoteTestCase):
         self.assert_nothing_sent()
         self.assertEqual(self.said, [])
 
+    def test_a_mac_between_two_parts_takes_its_next_one_first(self):
+        # TL121: on December 28, 2026, a letter went out half a minute after a Mac had begun a part of 160 minutes that had no mark yet.
+        lost = ("completed", "failure", "")
+        self.jobs(("in_progress", None, "mac-2"), lost, lost, lost)
+        taken = ["claim-p01.1.1.1.1", "claim-p02.1.2.1.1"]
+        self.marks(*taken, "done-p02.1.2.1.1")
+        self.assert_nothing_sent()
+        self.marks(*taken, "done-p02.1.2.1.1", "claim-p03.1.2.1.1")
+        self.poll()
+        self.assertEqual(self.names(), ["p01", "p03"])
+
     def test_a_run_is_not_ended_again_before_a_part_that_began_later_is_done(self):
         self.poll()
         self.start_run(7002)

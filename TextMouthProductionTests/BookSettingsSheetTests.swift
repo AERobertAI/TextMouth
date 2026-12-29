@@ -177,8 +177,11 @@ final class BookSettingsSheetTests: XCTestCase {
             XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet?.contentView != nil }, "Book Settings never opened")
             let sheet = try XCTUnwrap(window.attachedSheet)
             let content = try XCTUnwrap(sheet.contentView)
+            // The mark is there a turn before the app has heard of it, and only then does the app know that VoiceOver should go back as the
+            // sheet closes. A test can press Done in between, as no listener could.
             XCTAssertTrue(waitUntil(timeout: 10) {
                 !self.accessibilityElements(labelled: "Done", in: content).isEmpty && VoiceOverLanding.markedElement(in: sheet) != nil
+                    && VoiceOverLanding.shared.arrivalCount(of: sheet) > 0
             }, "The voice has no mark")
             VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(VoiceOverLanding.markedElement(in: sheet) as? NSObject))
             asked = []

@@ -64,6 +64,9 @@ enum TextCacheUpdateQueue {
             let canOverlap = book.format == .epub && !isRepeatedPackage
                 && size.map { $0 <= maximumParallelEPUBBytes } == true
             let operation: @Sendable () -> Void = {
+                // A text Edit Text is shortening (V06) looks edited until its record follows, so that ends first.
+                // Waited for before the storage work, since an edit's check may itself wait for a move to end.
+                BookTextEditSessions.shared.queue.sync {}
                 StorageBoundary.shared.perform(.textExtraction) { _ in
                     update(StorageBoundary.shared.rebasedToCurrent(book))
                 }

@@ -91,7 +91,7 @@ Run these from the repository root:
 - `make set-version VERSION=0.2.0` sets a version you name, in the same way (see Versions, below).
 - `make resolve-packages` resolves the Swift packages exactly as Package.resolved pins them, and `make update-packages` resolves them again after a deliberate version change.
 - SwiftSoup 2.13.9 is not a Swift package: it is vendored in `Vendor/SwiftSoup`, and the static library targets SwiftSoup and SwiftSoup_iOS of project.yml compile it for each app.
-  `Scripts/vendor/swiftsoup/make_vendor.py` writes its sources from the release with attribute edits and seven statement fixes (`FIXES`, FU23; see `Vendor/SwiftSoup/README.md`, which also says how to upgrade it), and `Scripts/vendor/swiftsoup/test_make_vendor.py` runs in `make check-selftest`.
+  `Scripts/vendor/swiftsoup/make_vendor.py` writes its sources from the release with attribute edits and ten statement fixes (`FIXES`; see `Vendor/SwiftSoup/README.md`, which also says how to upgrade it), and `Scripts/vendor/swiftsoup/test_make_vendor.py` runs in `make check-selftest`.
 - swift-cmark 0.9.0 is vendored in `Vendor/swift-cmark`, which the CMarkGFM and CMarkGFM_iOS targets compile, and `Scripts/vendor/swiftcmark/make_vendor.py` writes (see [Third-party code](third-party-code.md#swift-cmark-the-markdown-parser)).
 - SwiftReadability is vendored too, in `Vendor/SwiftReadability`, and compiled inside the SwiftSoup module.
   `Scripts/vendor/swiftreadability/make_vendor.py` writes its sources and applies TextMouth's edits as a patch, `Scripts/vendor/swiftreadability/textmouth.patch`.

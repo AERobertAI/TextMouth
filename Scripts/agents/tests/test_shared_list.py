@@ -48,6 +48,18 @@ class RequestTests(unittest.TestCase):
         self.assertTrue(all(part.request == {"candidate": "interface"} for part in pieces))
         self.assertEqual([part.slice for part in pieces], [(i + 1, len(pieces)) for i in range(len(pieces))])
 
+    def test_a_unit_candidate_without_the_minutes_for_its_build_is_not_sent(self):
+        """Its list can still be read, since one that is under way may hold such a part."""
+        candidate = {"name": "units", "kind": "iphone-tests", "request": {"candidate": "unit"}}
+        for minutes, fits in ((100, False), (149, False), (150, True), (240, True)):
+            listed = shared_list.parts({"list": [{**candidate, "minutes": minutes}]})
+            with self.subTest(minutes=minutes):
+                if fits:
+                    shared_list.check_unit_candidates(listed)
+                else:
+                    with self.assertRaisesRegex(ValueError, "units: a unit candidate needs 150 minutes or more"):
+                        shared_list.check_unit_candidates(listed)
+
     def refused(self, request, words):
         """Checks that `request` is refused for a reason with `words` in it."""
         with self.subTest(request=request), self.assertRaisesRegex(ValueError, words):

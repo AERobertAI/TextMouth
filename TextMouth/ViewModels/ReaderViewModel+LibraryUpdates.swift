@@ -177,6 +177,7 @@ extension ReaderViewModel {
             stopWaitingForChapterDownload(because: "the book's package is moving") // l10n: no (debug-log reason)
         }
         stopWaitingOutChapterPause(because: "the book's package is moving") // l10n: no (debug-log reason)
+        stopTranscriptPlay()
         audioPlaybackService.stop()
     }
 

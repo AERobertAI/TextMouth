@@ -61,11 +61,10 @@ extension AudioEditRenderer {
         }
     }
 
-    /// The settings LAME encodes `base`'s edits with: the rate, channels, and
+    /// The settings LAME encodes with: the rate, channels, and
     /// bit rate the renderer chooses for MP3 (`AudioRenderSettings.make`):
     /// an MP3's own bit rate, or 64 kbit/s a channel for speech.
-    static func mp3EncoderSettings(for base: AudioEditBase) -> MP3EncoderSettings {
-        let settings = AudioRenderSettings.make(.mp3, for: base)
+    static func mp3EncoderSettings(for settings: AudioRenderSettings) -> MP3EncoderSettings {
         let bitRate = settings.bitRate ?? AudioRenderSettings.bitRatePerChannel * settings.channels
         return MP3EncoderSettings(
             sampleRate: Int(settings.sampleRate.rounded()),
@@ -90,27 +89,42 @@ extension AudioEditRenderer {
         progress: (@Sendable (Double) -> Void)?
     ) async throws -> Outcome {
         let settings = AudioRenderSettings.make(.mp3, for: sources.base)
+        let pieces = try await RenderInput(timeline, sources: sources, to: destination, bookLimit: shortfall)
+        try? FileManager.default.removeItem(at: destination)
+        try await writeMP3(
+            to: destination, settings: settings, metadata: metadata,
+            chapters: chapterList(of: timeline, leadingTitle: metadata.title)
+        ) { consume in
+            try await readStretches(
+                pieces, timelineRate: timeline.sampleRate, settings: settings, fillingUpTo: shortfall,
+                progress: progress, consume: consume
+            )
+            return nil
+        }
+        return Outcome(frames: timeline.length, copiedSamples: false)
+    }
+
+    /// One LAME encoder for the whole file, whether the source is an edit
+    /// timeline or speech. Only chapter times may still be unknown at open.
+    static func writeMP3(
+        to destination: URL,
+        settings: AudioRenderSettings,
+        metadata: AudioRenderMetadata,
+        chapters: [AudioRenderChapter],
+        feed: SampleFeed
+    ) async throws {
         let tag = MP3Tag(
             title: metadata.title,
             artist: metadata.author,
             details: metadata.details,
-            chapters: chapterList(of: timeline, leadingTitle: metadata.title),
+            chapters: chapters,
             cover: metadata.cover
         )
-        let pieces = try await RenderInput(timeline, sources: sources, to: destination, bookLimit: shortfall)
-        try? FileManager.default.removeItem(at: destination)
-        let encoder: MP3Encoder
-        do {
-            encoder = try MP3Encoder(writingTo: destination, settings: mp3EncoderSettings(for: sources.base), tag: tag)
-        } catch {
-            throw renderFailure(error)
-        }
         // The floats of one buffer, reused for the next.
         var samples: [Float] = []
         do {
-            try await readStretches(
-                pieces, timelineRate: timeline.sampleRate, settings: settings, fillingUpTo: shortfall, progress: progress
-            ) { sample in
+            let encoder = try MP3Encoder(writingTo: destination, settings: mp3EncoderSettings(for: settings), tag: tag)
+            let measured = try await feed { sample in
                 let count = try copySamples(
                     of: sample, channels: settings.channels, bytesPerSample: MemoryLayout<Float>.size, into: &samples, filler: 0
                 )
@@ -118,12 +132,12 @@ extension AudioEditRenderer {
                     try encoder.encode(interleaved: UnsafeBufferPointer(rebasing: $0[0..<count]))
                 }
             }
-            try encoder.finish()
+            try Task.checkCancellation()
+            try encoder.finish(chapters: measured)
         } catch {
             // The encoder removes the file it could not finish as it goes.
             throw renderFailure(error)
         }
-        return Outcome(frames: timeline.length, copiedSamples: false)
     }
 
     /// Copies the decoded, interleaved samples of `sample`, of `channels`

@@ -69,6 +69,40 @@ final class PublicationSemanticsTypeNamesTests: XCTestCase {
         XCTAssertEqual(PublicationSemantics.typeAttributeNames(in: page("<p xmlns:type=\"u\"></p>")), ["xmlns:type"])
     }
 
+    /// A colon in a style or a URL must not hide a later name. Even after
+    /// finding a name, a doubtful one must send the whole document back to
+    /// the attribute list. The last colon can have too few bytes after it.
+    func testTheSearchResumesInBytesAfterEveryColon() {
+        let prefix = "<p style='margin:0'>12:30 café</p><a href='https://example.org'>本</a>"
+        let markup = prefix + "<span ops:TyPe='pagebreak'/><a epub:type='noteref'>1</a>"
+        XCTAssertEqual(PublicationSemantics.typeAttributeNames(in: markup + ":ty:"), ["ops:type", "epub:type"])
+        XCTAssertNil(PublicationSemantics.typeAttributeNames(in: markup + "<p é:type='toc'>"))
+    }
+
+    /// A three- or four-byte scalar at the end of a long line can still
+    /// require the line-joining walk. Numeric references defer the decision
+    /// to the decoded document, even in entirely ASCII markup.
+    func testLineJoiningChecksTheLastScalarAndDecodedBreaks() {
+        let prefix = String(repeating: "À e\u{301} “—”\r\n", count: 200)
+        XCTAssertFalse(PublicationSemantics.ReadingFlow(source: prefix).mayJoinLines)
+        for suffix in ["。", "あ", "本", "\u{20000}"] {
+            XCTAssertTrue(PublicationSemantics.ReadingFlow(source: prefix + suffix).mayJoinLines)
+        }
+        XCTAssertFalse(PublicationSemantics.ReadingFlow(source: "本").mayJoinLines)
+        XCTAssertTrue(PublicationSemantics.ReadingFlow(source: "&NewLine;本").mayJoinLines)
+        XCTAssertTrue(PublicationSemantics.ReadingFlow(source: "&#x672C;&#10;").mayJoinLines)
+    }
+
+    /// The last possible start can be inside a failed match, after bytes
+    /// that are neither ASCII nor part of a name. Only ASCII case folds.
+    func testReadingFlowFindsTheLastPossibleMatch() {
+        let prefix = "é\u{0}本 "
+        XCTAssertTrue(PublicationSemantics.mayCarryHiddenAttribute(prefix + "hiddeHiDdEn"))
+        XCTAssertTrue(PublicationSemantics.mayCarryPageBreak(prefix + "pagebreaPaGeBrEaK"))
+        XCTAssertFalse(PublicationSemantics.mayCarryHiddenAttribute(prefix + "h\u{130}dden"))
+        XCTAssertFalse(PublicationSemantics.mayCarryPageBreak(prefix + "pagebrea\u{212A}"))
+    }
+
     /// Anything the scan cannot be sure of gives nil, so the list decides.
     func testMarkupItCannotBeSureOfGivesNoNames() {
         // Prose or a value with ":type" after a space or another character.

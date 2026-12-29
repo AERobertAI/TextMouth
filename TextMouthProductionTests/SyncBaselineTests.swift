@@ -82,6 +82,43 @@ final class SyncBaselineTests: XCTestCase {
         XCTAssertNil(baseline.values[.folder(folder.id, .name)])
     }
 
+    // MARK: - An older library.json (B120)
+
+    /// The folders and the Reading List of an older library.json become the last record's: a new name, though another folder
+    /// has the old one now, a speed switched off, a removal, the order. What doesn't sync stays: a folder's Listening
+    /// Options, its sort setting under the new name, and an episode's place on the list. So do the books.
+    func testAnOlderArrangementGivesWayToTheRecordAndKeepsWhatDoesNotSync() throws {
+        var earlier = BookFolder(name: "Before")
+        earlier.listeningOptions = ListeningOptions(continuation: .stop)
+        earlier.playbackScope = PlaybackScope(audio: PlaybackChoices(speed: 1.5))
+        let first = Fixtures.book(folderPath: "After"), second = Fixtures.book(folderPath: "Before")
+        var episode = Fixtures.book()
+        episode.feedLink = FeedBookLink(feedID: UUID(), itemID: "1")
+        let sort = FolderSortSetting(sortField: .author, sortAscending: false)
+        var latest = Fixtures.library(
+            books: [first, second, episode], folders: [BookFolder(id: earlier.id, name: "After"), BookFolder(name: "Before")]
+        )
+        latest.readingList = ReadingList(bookIDs: [second.id, first.id], continuation: .stop)
+        let baseline = recorded(latest)
+        var copy = latest
+        copy.folders = [earlier, BookFolder(name: "Removed")]
+        copy.folderSortSettings = ["Before": sort]
+        copy.readingList = ReadingList(bookIDs: [first.id, episode.id])
+
+        let restored = baseline.restoringArrangement(ofOlder: copy)
+        XCTAssertEqual(restored.books, copy.books)
+        XCTAssertEqual(Set(restored.folders.map(\.id)), Set(latest.folders.map(\.id)))
+        let folder = try XCTUnwrap(restored.folders.first { $0.id == earlier.id })
+        XCTAssertEqual(folder.name, "After")
+        XCTAssertNil(folder.playbackScope)
+        XCTAssertEqual(folder.listeningOptions, earlier.listeningOptions)
+        XCTAssertEqual(restored.folderSortSettings, ["After": sort])
+        XCTAssertEqual(Set(restored.readingList.bookIDs), [second.id, first.id, episode.id])
+        XCTAssertEqual(restored.readingList.bookIDs.filter { $0 != episode.id }, [second.id, first.id])
+        XCTAssertEqual(restored.readingList.continuation, .stop)
+        XCTAssertEqual(SyncMerge.changes(from: baseline, to: .of(restored, contents: [:]), atLaunch: false), [:])
+    }
+
     // MARK: - Item 3: missing at launch
 
     /// A book missing at launch is held back at every record until the first apply, and put back by it.

@@ -861,6 +861,9 @@ struct ZipImportResult {
     /// taken back into the library has no such list and must always stay.
     typealias Publication = (directory: FileIdentity, files: [String: BookExportService.ItemIdentity]?)
     var publications: [UUID: Publication] = [:]
+    /// Whether the batch came from a folder, which is never deleted, so
+    /// nothing says that its original was kept.
+    var isFolder = false
 
     /// The library may refuse a book long after its package was published.
     /// Keep anything that changed in the meantime, including a new file.
@@ -960,7 +963,9 @@ struct ZipImportResult {
             }
         }
         // The original's notice is a paragraph of its own.
-        if !names.isEmpty || !incompleteBooks.isEmpty || lacksSound || cancellation != nil {
+        if isFolder {
+            // A folder is never deleted: there is nothing to say of it.
+        } else if !names.isEmpty || !incompleteBooks.isEmpty || lacksSound || cancellation != nil {
             lines.append(Self.originalKeptSentence)
         } else if skippedUnproven {
             lines.append(Self.originalKeptUnprovenSentence)
@@ -1642,7 +1647,9 @@ enum FileImportService {
         // It comes before the tracks: such a folder may hold audio, which is
         // the book's own.
         if let publication = PublicationFolder.detect(at: sourceURL), publication.bookFormat != nil {
-            return try importPublicationFolder(publication, at: sourceURL, toFolder: folderPath, observer: observer)
+            return try importPublicationFolder(
+                publication, at: sourceURL, checksum: checksum, toFolder: folderPath, observer: observer
+            )
         }
         // A folder of audio tracks that is no DAISY book imports as one
         // audiobook, as a ZIP of the same tracks does (FR17, Part B).
@@ -1866,14 +1873,15 @@ enum FileImportService {
     ///   for the packed file or a packing that fails; or what the packed
     ///   file's import throws, such as the format's own sentence about a
     ///   damaged book. `ImportCancelled` when the import is cancelled.
-    private static func importPublicationFolder(
-        _ publication: PublicationFolder, at folder: URL, toFolder folderPath: String, observer: ImportStepObserver?
+    static func importPublicationFolder(
+        _ publication: PublicationFolder, at folder: URL, checksum expected: String? = nil,
+        toFolder folderPath: String, observer: ImportStepObserver?
     ) throws -> ImportedBook {
         var extraction: ArchiveExtractionDirectory?
         defer { extraction?.remove() }
         let (packed, checksum): (URL, String) = try ImportRun.perform(importing: folder.lastPathComponent, observer: observer) { run in
             try run.begin(.readingSource)
-            let checksum = try PublicationFolder.contentHash(of: folder)
+            let checksum = try expected ?? PublicationFolder.contentHash(of: folder, only: publication.members)
             // Packing writes the book's file, which a failure names as copying
             // it into the library.
             try run.begin(.copying)
@@ -1887,6 +1895,12 @@ enum FileImportService {
             let packed = directory.directory.appendingPathComponent(publication.packedFileName(for: folder))
             try publication.pack(folder, into: packed) { bytes in
                 try requireRoom(forWriting: bytes, onVolumeOf: directory.directory)
+            }
+            // A chapter can change without changing the folder's date.
+            // Check the packed pages against the duplicate check, just as
+            // opening this book's package elsewhere will check them.
+            guard try PublicationFolder.contentHash(ofPackedFileAt: packed) == checksum else {
+                throw OriginalFileChanged()
             }
             return (packed, checksum)
         }
@@ -2009,6 +2023,7 @@ enum FileImportService {
         // has, so the two are found duplicates of each other (FMT56).
         try package?.contentHash() ?? BardBraillePackage.contentHash(ofZipAt: source)
             ?? unpackedBookChecksum(of: source)
+            ?? audioFolderChecksum(of: source)
             ?? contentChecksum(of: source, format: BookFormat.detect(from: source))
     }
 
@@ -2018,6 +2033,28 @@ enum FileImportService {
     private static func unpackedBookChecksum(of source: URL) throws -> String? {
         guard let publication = PublicationFolder.detect(at: source), publication.bookFormat != nil else { return nil }
         return try PublicationFolder.contentHash(of: source)
+    }
+
+    /// The checksum of the audiobook the folder of tracks `source` makes,
+    /// as `importAudioFolderWithReport` records it; nil for anything else.
+    private static func audioFolderChecksum(of source: URL) throws -> String? {
+        guard FolderContents.isFolder(source), isFolderOfTracks(source) else { return nil }
+        return try folderHash(of: audioFolderPaths(in: source), in: source)
+    }
+
+    /// What the audiobook of the folder of tracks `folder` takes from it, by
+    /// relative path: its tracks and its manifest, or without one the cue
+    /// sheets and Audacity label files that arrange them (FMT24, FMT06,
+    /// `arrangeByCueSheets`).
+    static func audioFolderPaths(in folder: URL) throws -> [String] {
+        var paths = ownTrackPaths(try AudioBookParser.trackPaths(in: folder, scan: .importing), in: folder)
+        if let location = AudioManifestLocation.find(in: folder) {
+            paths.append(location.prefix + AudioManifest.fileName)
+        } else {
+            let lists = CueSheetArrangement.chapterLists(in: folder).map { AudioBookParser.relativeName(of: $0, in: folder) }
+            paths += ownTrackPaths(lists, in: folder)
+        }
+        return paths
     }
 
     // A book's checksums are `ContentChecksum`'s, below the app in
@@ -2294,33 +2331,66 @@ enum FileImportService {
     /// as one audiobook (`importAudioFolderWithReport`). A TextMouth
     /// package is never one. Neither is a folder with a DAISY book in a
     /// folder beneath it: such a folder is not itself a book, and its
-    /// tracks belong to the books beneath it.
+    /// tracks belong to the books beneath it. An unpacked book beneath it
+    /// changes nothing, and its files are no tracks of the folder's.
     static func isFolderOfTracks(_ linkOrFolder: URL) -> Bool {
         let source = resolvingLinkedFolder(linkOrFolder)
         guard source.pathExtension.lowercased() != "tmb", BookFormat.detect(from: source) == nil else { return false }
         guard source.isFolder else { return false }
-        // The folder is searched for DAISY books only once it is known to hold audio.
-        guard !((try? AudioBookParser.audioFiles(in: source, scan: .importing)) ?? []).isEmpty else { return false }
-        return !holdsDAISYBookBeneath(source)
+        // The folder is searched for DAISY books only once it is known to hold
+        // audio that is its own.
+        let tracks = (try? AudioBookParser.trackPaths(in: source, scan: .importing)) ?? []
+        guard !ownTrackPaths(tracks, in: source).isEmpty else { return false }
+        return !holdsBookBeneath(source, where: isDAISYBookFolder)
     }
 
-    /// Whether a folder inside `folder`, at any depth, holds a DAISY book at
-    /// its top level (`DAISYParser.isDAISYDirectory(url:)`). `folder`'s own
-    /// top level is not checked: `BookFormat.detect` has done that. Finder's
-    /// __MACOSX folder, hidden items, and symbolic links are passed over, as
-    /// `filesHeld(by:)` and the tracks' discovery pass over them. A link is
-    /// no folder to the enumerator, so it is never entered.
-    private static func holdsDAISYBookBeneath(_ folder: URL) -> Bool {
+    /// Whether `url` is a DAISY book's folder and no part of an unpacked book,
+    /// whose package folder has a package file too.
+    static func isDAISYBookFolder(_ url: URL) -> Bool {
+        DAISYParser.isDAISYDirectory(url: url) && PublicationFolder.detect(at: url) == nil
+    }
+
+    /// `paths`, files of `folder` by relative path, without those that belong
+    /// to an unpacked book kept in a folder beneath it (its narration, say).
+    private static func ownTrackPaths(_ paths: [String], in folder: URL) -> [String] {
+        // What each folder above a file claims of what it holds, asked once.
+        var claims: [String: (String) -> Bool] = [:]
+        return paths.filter { path in
+            let parts = path.split(separator: "/").map(String.init)
+            return !parts.indices.dropLast().contains { depth in
+                let above = parts[...depth].joined(separator: "/")
+                let claim = claims[above] ?? unpackedBookClaim(of: folder.appendingPathComponent(above))
+                claims[above] = claim
+                return claim(parts[depth + 1].lowercased())
+            }
+        }
+    }
+
+    /// Which of the names at the top of `folder`, in lowercase, are an unpacked
+    /// book's: all of them, or for a book lying loose there its own alone.
+    private static func unpackedBookClaim(of folder: URL) -> (String) -> Bool {
+        guard let book = PublicationFolder.detect(at: folder) else { return { _ in false } }
+        guard let loose = PublicationIndexFile.looseBook(book, at: folder) else { return { _ in true } }
+        return { loose.ownNames.contains($0) }
+    }
+
+    /// Whether a folder inside `folder`, at any depth, is a book's folder by
+    /// `isBook`. `folder`'s own top level is not checked. Finder's __MACOSX
+    /// folder, hidden items, symbolic links, and the inside of a package are
+    /// passed over, as `filesHeld(by:)` and the tracks' discovery pass over
+    /// them. A link is no folder to the enumerator, so it is never entered.
+    static func holdsBookBeneath(_ folder: URL, where isBook: (URL) -> Bool) -> Bool {
         let keys: Set<URLResourceKey> = [.isDirectoryKey]
         guard let enumerator = FileManager.default.enumerator(
             at: folder,
             includingPropertiesForKeys: Array(keys),
-            options: [.skipsHiddenFiles]
+            options: [.skipsHiddenFiles, .skipsPackageDescendants]
         ) else { return false }
         for case let item as URL in enumerator {
+            if ImportCancellation.current?.isCancelled == true { return false }
             let values = try? item.resourceValues(forKeys: keys)
             if enumerator.skipFinderMetadataFolder(item, isDirectory: values?.isDirectory) { continue }
-            if values?.isDirectory == true, DAISYParser.isDAISYDirectory(url: item) {
+            if values?.isDirectory == true, isBook(item) {
                 return true
             }
         }
@@ -2346,16 +2416,7 @@ enum FileImportService {
     ) throws -> ImportedBook {
         try ImportRun.perform(importing: folder.lastPathComponent, observer: observer) { run in
             try run.begin(.readingSource)
-            var paths = try AudioBookParser.trackPaths(in: folder, scan: .importing)
-            if let location = AudioManifestLocation.find(in: folder) {
-                paths.append(location.prefix + AudioManifest.fileName)
-            } else {
-                // Without a manifest, the folder's cue sheets and Audacity
-                // label files travel with its tracks, to arrange them (FMT24,
-                // FMT06, `arrangeByCueSheets`), and count in its checksum as
-                // a manifest does.
-                paths += CueSheetArrangement.chapterLists(in: folder).map { AudioBookParser.relativeName(of: $0, in: folder) }
-            }
+            let paths = try audioFolderPaths(in: folder)
             let hash = try folderHash(of: paths, in: folder)
             let (staging, bookID, dateAdded) = try beginStaging(
                 &run, title: folder.lastPathComponent, author: Book.unknownAuthor, folderPath: folderPath
@@ -3147,30 +3208,36 @@ enum FileImportService {
                     )
                 }
             )
-            // An archive inside that could not be searched is a failure too,
-            // so the original, the only complete copy of its books, is kept.
-            result = ZipImportResult(
-                books: imported.books,
-                failures: candidates.failures + imported.failures,
-                notices: imported.notices,
-                lacksSound: imported.lacksSound,
-                incompleteBooks: imported.incompleteBooks,
-                cancellation: imported.cancellation,
-                skippedDuplicates: imported.skippedDuplicates,
-                skippedLibraryHashes: imported.skippedLibraryHashes,
-                skippedBookIDs: imported.skippedBookIDs,
-                skippedUnproven: imported.skippedUnproven,
-                nonBookFiles: candidates.nonBookFiles,
-                tookOnlyPartOfABook: imported.tookOnlyPartOfABook,
-                lockedBookIDs: imported.lockedBookIDs,
-                publications: imported.publications
-            )
+            result = batchResult(imported, of: candidates)
         }
         if let cancellation = result.cancellation {
             ImportCancellation.log(shown.lastPathComponent, stopped: cancellation.logDetail)
         }
         DiagnosticLog.event(.import, result.logLine(archiveName: shown.lastPathComponent))
         return result
+    }
+
+    /// What a batch came to: what its books' imports did, with what the
+    /// search for them found it could not search and passed over. An archive
+    /// inside that could not be searched is a failure too, so the original,
+    /// the only complete copy of its books, is kept.
+    static func batchResult(_ imported: ZipImportResult, of candidates: ImportCandidates) -> ZipImportResult {
+        ZipImportResult(
+            books: imported.books,
+            failures: candidates.failures + imported.failures,
+            notices: imported.notices,
+            lacksSound: imported.lacksSound,
+            incompleteBooks: imported.incompleteBooks,
+            cancellation: imported.cancellation,
+            skippedDuplicates: imported.skippedDuplicates,
+            skippedLibraryHashes: imported.skippedLibraryHashes,
+            skippedBookIDs: imported.skippedBookIDs,
+            skippedUnproven: imported.skippedUnproven,
+            nonBookFiles: candidates.nonBookFiles,
+            tookOnlyPartOfABook: imported.tookOnlyPartOfABook,
+            lockedBookIDs: imported.lockedBookIDs,
+            publications: imported.publications
+        )
     }
 
     /// What extracting a ZIP batch's archives came to: the books found, or a
@@ -3272,6 +3339,14 @@ enum FileImportService {
                 extras.append(url)
             }
         }
+        settle(&found, extras: extras)
+        return found
+    }
+
+    /// What every search for a batch's books does last: pairs each audio file
+    /// with its transcript, notes the companions among `extras`, the files
+    /// that are no book, and puts the books and failures in path order.
+    static func settle(_ found: inout ImportCandidates, extras: [URL]) {
         // A mixed ZIP is imported file by file. Each audio file will find
         // its own transcript, exactly as when both were picked together.
         let sources = TranscriptPairing.bookSources(found.books)
@@ -3286,7 +3361,6 @@ enum FileImportService {
         found.companions += ArchiveCompanions.recognized(among: extras, beside: found.books)
         found.books.sortStably { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
         found.failures.sortStably { $0.fileName.localizedStandardCompare($1.fileName) == .orderedAscending }
-        return found
     }
 
     /// Whether the item at `url` is a TextMouth package: a folder named
@@ -3340,6 +3414,8 @@ enum FileImportService {
     /// - Parameters:
     ///   - companionFiles: the files that the search of the archive found
     ///     to belong beside these books.
+    ///   - sourceFolder: the chosen folder for a folder batch, nil for
+    ///     files in an archive's private extraction.
     ///   - existingHashes: the checksums of the books the library holds; a
     ///     file known by one of them is skipped as a duplicate.
     ///   - existingBookIDs: the books the library lists; a package whose
@@ -3369,6 +3445,7 @@ enum FileImportService {
     static func importSupportedFiles(
         _ supportedFiles: [URL],
         companionFiles: [URL] = [],
+        sourceFolder: FolderSource? = nil,
         toFolder folderPath: String,
         existingHashes: Set<String> = [],
         existingBookIDs: Set<UUID> = [],
@@ -3468,13 +3545,24 @@ enum FileImportService {
             // book's bytes are read once for it.
             let package: Result<TMBImportSource, Error>?
             let hash: String?
-            if isTMBPackageFolder(fileURL) {
-                beganStep(.checkingPackage)
+            let sourceBeforeHash: OriginalFileStamp?
+            let isPackage = isTMBPackageFolder(fileURL)
+            beganStep(isPackage ? .checkingPackage : .readingSource)
+            // Keep the books already published and leave the contents of
+            // a replacement folder alone, even at the very same names.
+            if let sourceFolder, !sourceFolder.isCurrent {
+                failures.append(ZipImportFailure(
+                    fileName: sourceFolder.url.lastPathComponent, message: ImportFailure.reason(for: OriginalFileChanged())
+                ))
+                return result()
+            }
+            if isPackage {
+                sourceBeforeHash = nil
                 package = Result { try identifyTMBPackage(at: fileURL) }
                 hash = try? package?.get().md5Hash
             } else {
-                beganStep(.readingSource)
                 package = nil
+                sourceBeforeHash = OriginalFileStamp(of: fileURL)
                 hash = try? checksum(fileURL)
             }
             var isKnownChecksum = hash.map { seenHashes.contains($0) } ?? false
@@ -3520,6 +3608,14 @@ enum FileImportService {
                 var publication: ZipImportResult.Publication?
                 let observer: ImportStepObserver = { step, directory in
                     beganStep(step)
+                    // A changed file would take its predecessor's checksum
+                    // and hide a later copy of that book as a duplicate.
+                    if step == .copying || step == .publishing {
+                        guard sourceFolder?.isCurrent != false else { throw OriginalFileChanged() }
+                        if let sourceBeforeHash, OriginalFileStamp(of: fileURL)?.stillHoldsArchive(sourceBeforeHash) != true {
+                            throw OriginalFileChanged()
+                        }
+                    }
                     // Record only this archive's copies, before the directory
                     // is renamed and visible to another program.
                     if step == .publishing, let identity = FileIdentity(of: directory),
@@ -3742,6 +3838,22 @@ enum FileImportService {
         return nil
     }
 
+    /// Import Folder leaves the chosen folder alone. A library on the same
+    /// disk can be in it, even through a link to an existing library folder.
+    static func requireSeparateDestination(for chosen: URL, toFolder path: String) throws {
+        let library = TextMouthPaths.libraryDir
+        let destination = path.isEmpty ? library : library.appendingPathComponent(path, isDirectory: true)
+        // Resolve the nearest existing parent, since the import may still
+        // have to make the last few folders.
+        var parent = destination
+        while parent.pathComponents.count > 1 && !parent.isFolder { parent.deleteLastPathComponent() }
+        let resolved = parent.resolvingSymlinksInPath()
+        if let source = FileIdentity(of: chosen),
+           source == FileIdentity(of: resolved) || lies(resolved, inside: chosen.resolvingSymlinksInPath()) {
+            throw FolderOperationConflict.destinationInsideFolder(folderPath: chosen.path, destinationPath: destination.path)
+        }
+    }
+
     /// Whether `item` lies inside `folder`, somewhere below it, compared path
     /// component by path component, so a folder whose name merely begins
     /// with `folder`'s (Library2 beside Library) is not taken for it, and
@@ -3820,16 +3932,85 @@ enum FileImportService {
     ) throws -> ImportedBook {
         // The archive as the reader knows it (FMT58).
         let shown = original ?? zipURL
-        return try ImportRun.perform(importing: shown.lastPathComponent, observer: observer) { run in
-            try run.begin(.readingSource)
+        return try importTalkingBook(shown: shown, toFolder: folderPath, observer: observer, chapterNames: chapterNames, web: web) {
             let hash = try md5Hash(of: zipURL)
             let archive = try ArchiveExtractor.open(zipURL)
             let provider = try ArchiveFileProvider(wholeArchive: archive, holdingToDeclaredSizes: true)
             // Keep the same checked listing for the names, budget, audio
             // and leftovers. Only conversion is held to the sizes budgeted.
             let source = provider.outsideBudget
+            return TalkingBookContent(
+                md5Hash: hash, provider: provider, listing: source, metadataURL: zipURL, fallbackTitle: nil,
+                makeRoom: { try ArchiveBudget().admit(provider.inspection, extractingInto: $0) },
+                leftovers: { daisyArchiveLeftovers(of: source, archiveName: shown.lastPathComponent) }
+            )
+        }
+    }
+
+    /// Imports the talking book kept in a folder that `inventory` lists
+    /// (FR79), as its ZIP imports: the same conversion of its audio, with its
+    /// names, headings, and pages. It is known by the inventory's checksum, as
+    /// the folder is however it is imported, and only the book's own files
+    /// are read. The folder is never changed or offered for deletion.
+    static func importTalkingBookFolder(
+        _ inventory: DAISYPackageInventory,
+        at folder: URL,
+        toFolder folderPath: String = "",
+        observer: ImportStepObserver? = nil,
+        chapterNames: (any ChapterNameTranscriber)? = nil
+    ) throws -> ImportedBook {
+        var imported = try importTalkingBook(
+            shown: folder, toFolder: folderPath, observer: observer, chapterNames: chapterNames, web: nil
+        ) {
+            let provider = ListedFileProvider(inventory: inventory)
+            return TalkingBookContent(
+                md5Hash: try inventory.contentHash(), provider: provider, listing: provider,
+                metadataURL: inventory.entryURL, fallbackTitle: inventory.untitledName,
+                makeRoom: { directory in
+                    let bytes = inventory.files.reduce(Int64(0)) { $0.clampedPlus(Int64($1.size)) }
+                    try requireRoom(forWriting: bytes, onVolumeOf: directory)
+                },
+                leftovers: { nil }
+            )
+        }
+        imported.isFromFolder = true
+        return imported
+    }
+
+    /// Where a talking book's files are read from: an archive or a folder.
+    private struct TalkingBookContent {
+        /// The checksum the book is known by.
+        let md5Hash: String
+        /// The files the audio is converted from.
+        let provider: DAISYFileProvider
+        /// The files the book's names are read from.
+        let listing: DAISYFileProvider
+        /// The file or archive the metadata is read for.
+        let metadataURL: URL
+        /// The title when the book gives none.
+        let fallbackTitle: String?
+        /// Refuses a book there is no room to convert into the directory.
+        let makeRoom: (URL) throws -> Void
+        /// What the source holds besides the book; nil when nothing is told of it.
+        let leftovers: () -> ArchiveLeftovers?
+    }
+
+    /// The steps of every talking book's import, from an archive or a folder.
+    private static func importTalkingBook(
+        shown: URL,
+        toFolder folderPath: String,
+        observer: ImportStepObserver?,
+        chapterNames: (any ChapterNameTranscriber)?,
+        web: WebImportOrigin?,
+        content: () throws -> TalkingBookContent
+    ) throws -> ImportedBook {
+        try ImportRun.perform(importing: shown.lastPathComponent, observer: observer) { run in
+            try run.begin(.readingSource)
+            let content = try content()
+            let hash = content.md5Hash
+            let provider = content.provider
             let metadata = try ImportedFileMetadata.readForImport(
-                from: zipURL, format: .daisy, fallbackTitle: nil, daisyProvider: source
+                from: content.metadataURL, format: .daisy, fallbackTitle: content.fallbackTitle, daisyProvider: content.listing
             )
             let (staging, bookID, dateAdded) = try beginStaging(
                 &run, title: metadata.title, author: metadata.author, folderPath: folderPath
@@ -3838,10 +4019,10 @@ enum FileImportService {
 
             try run.begin(.convertingAudio, in: staging.directory)
             let audioDirectory = try makeAudioDirectory(in: staging)
-            try ArchiveBudget().admit(provider.inspection, extractingInto: audioDirectory)
+            try content.makeRoom(audioDirectory)
             // DAISY 2.02 books are navigated by ncc.html, DAISY 3 by an OPF.
             let isDAISY202 = DAISYParser.nccPath(in: provider.listFiles()) != nil
-            var conversion = try DAISYAudioConverter.convert(
+            let conversion = try DAISYAudioConverter.convert(
                 from: provider,
                 version: isDAISY202 ? .daisy202 : .daisy3,
                 toDirectory: audioDirectory
@@ -3849,13 +4030,11 @@ enum FileImportService {
             // Cancel pressed while the audio converted stops the import here;
             // one pressed during the naming that follows stops only that.
             try ImportCancellation.throwIfCancelled()
-            let chapterNaming = try nameChapters(
-                of: &conversion, audioDirectory: audioDirectory, by: chapterNames, run: &run, in: staging.directory
-            )
             let encoder = StoredJSON.encoder([.prettyPrinted, .sortedKeys])
-            try encoder.encode(conversion.manifest).write(to: audioDirectory.appendingPathComponent("manifest.json"))
+            let manifestURL = audioDirectory.appendingPathComponent(AudioManifest.fileName)
+            try encoder.encode(conversion.manifest).write(to: manifestURL)
 
-            let staged = stagedAudioBook(
+            var staged = stagedAudioBook(
                 id: bookID,
                 title: metadata.title,
                 author: metadata.author,
@@ -3866,6 +4045,17 @@ enum FileImportService {
                 dateAdded: dateAdded,
                 staging: staging,
                 source: shown, web: web
+            )
+            // Audio the app converts (MP2, Ogg) is converted before the
+            // naming, so its chapters are heard too. The publishing below
+            // finds nothing left to convert.
+            run.audioNotice = joinedNotices(run.audioNotice, try convertImportedAudio(
+                of: &staged, in: staging, keepingOriginals: keepsOriginalsOfConvertedAudio(feedLink: nil), run: &run
+            ))
+            // The manifest as the conversion left it, naming the converted files.
+            let chapterNaming = try nameChapters(
+                manifestAt: manifestURL, language: conversion.language, audioDirectory: audioDirectory,
+                by: chapterNames, run: &run, in: staging.directory
             )
             var importedTimedText = false
             var imported = try finishingImport(afterNaming: chapterNaming) {
@@ -3882,10 +4072,11 @@ enum FileImportService {
             // archive, which is then their only copy, so it is never
             // deleted. An audio-only talking book in an archive of its own
             // leaves nothing behind, so the preference stands.
-            var leftovers = daisyArchiveLeftovers(of: source, archiveName: shown.lastPathComponent)
-            leftovers.importedTimedText = importedTimedText
-            imported.tookOnlyPartOfOriginal = !leftovers.isEmpty
-            imported.archiveLeftovers = leftovers
+            if var leftovers = content.leftovers() {
+                leftovers.importedTimedText = importedTimedText
+                imported.tookOnlyPartOfOriginal = !leftovers.isEmpty
+                imported.archiveLeftovers = leftovers
+            }
             imported.chapterNaming = chapterNaming
             imported.isFromWeb = web != nil
             return imported
@@ -4012,7 +4203,7 @@ enum FileImportService {
     /// Whether the file at `path` is of a kind that a DAISY book consists of,
     /// a web page or audio: for a book whose folder or archive was copied
     /// whole, where nothing says which files are its own.
-    private static func isDAISYBooksKind(of path: String) -> Bool {
+    static func isDAISYBooksKind(of path: String) -> Bool {
         [.html, .audio].contains(formatByName(of: path))
     }
 
@@ -5533,8 +5724,7 @@ enum FileImportService {
 
     /// Where `book`'s package belongs in the library folder `libraryDir`, as its row says.
     private static func packagePlace(of book: Book, in libraryDir: URL) -> URL {
-        libraryDir.appendingPathComponent(book.folderPath, isDirectory: true)
-            .appendingPathComponent(book.tmbDirectoryName, isDirectory: true)
+        TextMouthPaths.tmbPath(folderPath: book.folderPath, tmbName: book.tmbDirectoryName, in: libraryDir)
     }
 
     /// When the record in the package at `url` was last written, in
@@ -5638,12 +5828,15 @@ enum FileImportService {
         // the record holds included, its text cache's fingerprints too. A
         // package in the Library folder is a library book, whatever feed its
         // record names (FR11).
-        let book = Book(
+        var book = Book(
             record: info,
             filePath: bookFile.path,
             folderPath: folderPath,
             tmbDirectoryName: url.lastPathComponent
         ).placedInLibraryFolder()
+        // The walk can spell the way to the library otherwise than every other
+        // row does, past a link or as /private/var for /var.
+        book.filePath = packagePlace(of: book, in: libraryDir).appendingPathComponent(fileName).path
         return (book, info.metadata.folderPath)
     }
 

@@ -50,10 +50,15 @@ final class CollectionAnswer<Value: Sendable>: Sendable {
     }
 }
 
+/// What a folder's question imports.
+enum FolderChoice: Sendable {
+    case unpackedBooks, everything
+}
+
 // MARK: - The Question on Screen
 
-/// The question an archive being imported asks, while its import waits for
-/// the answer (FR65, FR66). One collection's questions share one `id`, so
+/// The question an archive or folder being imported asks, while its import
+/// waits for the answer (FR65, FR66, FR79). One collection's questions share one `id`, so
 /// its panel stays up from one attempt to the next, and from its password
 /// to the question of its size.
 struct CollectionQuestion: Identifiable {
@@ -64,6 +69,9 @@ struct CollectionQuestion: Identifiable {
         /// How to import a large archive, with what it unpacks to and the
         /// answer its contents point to.
         case large(unpackedSize: Int64, suggested: LargeCollectionHandling, CollectionAnswer<LargeCollectionHandling>)
+        /// What to import of a folder that holds single files beside its
+        /// unpacked books, with the number of each.
+        case folder(books: Int, files: Int, CollectionAnswer<FolderChoice>)
     }
 
     let id: UUID
@@ -77,6 +85,7 @@ struct CollectionQuestion: Identifiable {
         switch kind {
         case .password(let state, _): state.failure ?? ProtectionWording.heading(title: name)
         case .large: CollectionWording.largeHeading
+        case .folder: CollectionWording.folderHeading
         }
     }
 }
@@ -113,6 +122,14 @@ final class LibraryCollectionQuestions: CollectionQuestions {
     ) -> LargeCollectionHandling? {
         ask { [id] library, answer in
             library.askLargeCollection(id: id, name: name, unpackedSize: unpackedSize, suggested: suggested, answer: answer)
+        }
+    }
+
+    /// Asks what to import of the folder `name`, which holds `books` unpacked
+    /// books and `files` single files (FR79); nil when cancelled.
+    func folder(_ name: String, books: Int, files: Int) -> FolderChoice? {
+        ask { [id] library, answer in
+            library.askFolder(id: id, name: name, books: books, files: files, answer: answer)
         }
     }
 
@@ -190,6 +207,13 @@ extension LibraryViewModel {
         if wasReady { announceCollectionQuestion() }
     }
 
+    /// Asks what to import of the folder `name` (FR79).
+    func askFolder(id: UUID, name: String, books: Int, files: Int, answer: CollectionAnswer<FolderChoice>) {
+        let wasReady = mayPresentImportSheet(.password)
+        collectionQuestion = CollectionQuestion(id: id, name: name, kind: .folder(books: books, files: files, answer))
+        if wasReady { announceCollectionQuestion() }
+    }
+
     /// Speak only the current prompt, never a cancelled or hidden one.
     func announceCollectionQuestion() {
         guard let question = collectionQuestion, importPasswordRequest == nil else { return }
@@ -203,7 +227,14 @@ extension LibraryViewModel {
         answer.give(handling)
     }
 
-    /// Cancel, in either question: the archive's import ends, adding
+    /// The person's answer to the folder's question.
+    func answerFolder(_ choice: FolderChoice) {
+        guard let question = collectionQuestion, case .folder(_, _, let answer) = question.kind else { return }
+        closeCollectionQuestion()
+        answer.give(choice)
+    }
+
+    /// Cancel, in any question: the archive's import ends, adding
     /// nothing, even while the password typed is being tried.
     func cancelCollectionQuestion() {
         guard let question = collectionQuestion else { return }
@@ -211,6 +242,7 @@ extension LibraryViewModel {
         switch question.kind {
         case .password(_, let answer): answer.cancel()
         case .large(_, _, let answer): answer.cancel()
+        case .folder(_, _, let answer): answer.cancel()
         }
     }
 
@@ -251,30 +283,58 @@ struct CollectionQuestionPanel: View {
                 onCancel: { libraryViewModel.cancelCollectionQuestion() }
             )
         case .large(let size, let suggested, _):
-            LargeCollectionPanel(
-                name: question.name,
-                unpackedSize: size,
-                suggested: suggested,
-                onChoose: { libraryViewModel.answerLargeCollection($0) },
+            TwoAnswerPanel(
+                heading: CollectionWording.largeHeading,
+                question: CollectionWording.largeQuestion(name: question.name, size: size),
+                identifier: "largeCollection",
+                answers: [
+                    .init(label: CollectionWording.separateBooks, identifier: "separateBooks",
+                          isDefault: suggested == .separateBooks) { libraryViewModel.answerLargeCollection(.separateBooks) },
+                    .init(label: CollectionWording.oneAudiobook, identifier: "oneAudiobook",
+                          isDefault: suggested == .oneAudiobook) { libraryViewModel.answerLargeCollection(.oneAudiobook) },
+                ],
+                onCancel: { libraryViewModel.cancelCollectionQuestion() }
+            )
+        case .folder(let books, let files, _):
+            TwoAnswerPanel(
+                heading: CollectionWording.folderHeading,
+                question: CollectionWording.folderQuestion(name: question.name, books: books, files: files),
+                identifier: "folderOfBooks",
+                answers: [
+                    .init(label: CollectionWording.onlyUnpackedBooks, identifier: "unpackedBooks",
+                          isDefault: true) { libraryViewModel.answerFolder(.unpackedBooks) },
+                    .init(label: CollectionWording.importEverything, identifier: "everything",
+                          isDefault: false) { libraryViewModel.answerFolder(.everything) },
+                ],
                 onCancel: { libraryViewModel.cancelCollectionQuestion() }
             )
         }
     }
 }
 
-/// The question a RAR archive too large for a stand-in asks (FR66): its
-/// heading, the question with its size, and the answers Separate Books and
-/// One Audiobook, with Cancel. The answer its contents point to is the
-/// default (Return); Cancel is Escape. In the order VoiceOver meets them,
-/// and nothing depends on colour.
-struct LargeCollectionPanel: View {
-    let name: String
-    let unpackedSize: Int64
-    let suggested: LargeCollectionHandling
-    let onChoose: (LargeCollectionHandling) -> Void
+/// A question with two answers and Cancel: a RAR archive too large for a
+/// stand-in asks one (FR66), and a folder of books with single files another
+/// (FR79). The suggested answer is the default (Return); Cancel is Escape. In
+/// the order VoiceOver meets them, and nothing depends on colour.
+struct TwoAnswerPanel: View {
+    /// One answer's button.
+    struct Answer: Identifiable {
+        let label: String
+        /// Its part of the button's accessibility identifier.
+        let identifier: String
+        let isDefault: Bool
+        let choose: () -> Void
+        var id: String { identifier }
+    }
+
+    let heading: String
+    let question: String
+    /// The first part of the buttons' accessibility identifiers.
+    let identifier: String
+    let answers: [Answer]
     let onCancel: () -> Void
 
-    /// Give the entire question room to grow, including a long archive name.
+    /// Give the entire question room to grow, including a long name.
     var body: some View {
         #if os(iOS)
         ScrollView { panel }
@@ -289,10 +349,10 @@ struct LargeCollectionPanel: View {
     /// wrap across the full width. Keep the Mac's horizontal row.
     private var panel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(CollectionWording.largeHeading)
+            Text(heading)
                 .font(.title2)
                 .accessibilityAddTraits(.isHeader)
-            Text(CollectionWording.largeQuestion(name: name, size: unpackedSize))
+            Text(question)
             #if os(iOS)
             buttons
             #else
@@ -310,15 +370,11 @@ struct LargeCollectionPanel: View {
             #else
             .keyboardShortcut(.cancelAction)
             #endif
-            .accessibilityIdentifier("largeCollection.cancel")
-        answer(.separateBooks, CollectionWording.separateBooks, identifier: "largeCollection.separateBooks")
-        answer(.oneAudiobook, CollectionWording.oneAudiobook, identifier: "largeCollection.oneAudiobook")
-    }
-
-    /// The button that answers `handling`, the default when it is the one suggested.
-    private func answer(_ handling: LargeCollectionHandling, _ label: String, identifier: String) -> some View {
-        Button(label) { onChoose(handling) }
-            .keyboardShortcut(handling == suggested ? .defaultAction : nil)
-            .accessibilityIdentifier(identifier)
+            .accessibilityIdentifier("\(identifier).cancel")
+        ForEach(answers) { answer in
+            Button(answer.label, action: answer.choose)
+                .keyboardShortcut(answer.isDefault ? .defaultAction : nil)
+                .accessibilityIdentifier("\(identifier).\(answer.identifier)")
+        }
     }
 }

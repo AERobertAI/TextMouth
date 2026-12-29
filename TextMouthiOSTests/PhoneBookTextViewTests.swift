@@ -27,49 +27,63 @@ final class PhoneBookTextViewTests: XCTestCase {
         "Boat \(1_000 + second) is back in the \(place)"
     }
 
-    /// A transcript of the sentences, naming `place`, whose text has the digest `digest`.
-    private func transcript(place: String = "harbour", digest: String = "first") -> TranscriptText {
+    /// A transcript of the sentences, naming `place`, whose text has the digest `digest`. Nobody recorded the words of
+    /// the sentences in `unrecorded` (FR113). Those sentences share a time.
+    private func transcript(
+        place: String = "harbour", digest: String = "first", unrecorded: ClosedRange<Int>? = nil
+    ) -> TranscriptText {
         var text = ""
         let sentences = (0..<Self.sentenceCount).map { second in
             let words = sentence(second, place: place)
+            let printed = unrecorded.flatMap { $0.contains(second) ? $0.lowerBound : nil }
             defer { text += words + " " }
             return BookContentSentenceIndex(
                 characterOffset: text.utf16.count, characterCount: words.utf16.count,
-                startMilliseconds: second * 1_000, endMilliseconds: (second + 1) * 1_000
+                startMilliseconds: (printed ?? second) * 1_000, endMilliseconds: (printed ?? (second + 1)) * 1_000,
+                unrecorded: printed == nil ? nil : .text
             )
         }
         let chapters = [Chapter(title: "Harbour Survey", text: text)]
         let reading = BookContentIndex.build(fromChapters: chapters, format: .markdown)
         let file = FileFingerprint(stamp: FileStamp(byteCount: 1, modificationTimeNanoseconds: 1), digest: digest)
+        // Only a publisher's transcript offers the voice a turn.
+        var note = TranscriptNote(version: 1, locale: "en-US", createdAt: Date(timeIntervalSince1970: 1_790_000_000))
+        if let unrecorded {
+            note.source = .narration
+            note.source?.passages = unrecorded.count
+        }
         return TranscriptText(chapters: chapters, index: BookContentTranscriptIndex(
             version: BookContentTranscriptIndex.currentVersion,
-            transcript: TranscriptNote(version: 1, locale: "en-US", createdAt: Date(timeIntervalSince1970: 1_790_000_000)),
+            transcript: note,
             textCacheFingerprint: TextCacheFingerprint(source: file, cache: file),
             audioFiles: [],
             totalWordCount: reading.totalWordCount,
             totalCharacterCount: reading.totalCharacterCount,
-            chapters: [BookContentTranscriptChapterIndex(text: reading.chapters[0], sentences: sentences)]
+            chapters: reading.chapters.map { BookContentTranscriptChapterIndex(text: $0, sentences: sentences) }
         ))
     }
 
-    /// Book content over a stopped audiobook of one chapter, three seconds in, with the transcript and no file to play.
-    private func makeView() -> (view: PhoneBookTextView, reader: ReaderViewModel) {
+    /// Book content over plain text or a stopped audiobook with a transcript.
+    private func makeView(plain: String? = nil) -> (view: PhoneBookTextView, reader: ReaderViewModel) {
         let book = Book(
-            title: "Harbour Survey", format: .audio, filePath: "/Users/reader/Harbour Survey.wav", md5Hash: UUID().uuidString
+            title: "Harbour Survey", format: plain == nil ? .audio : .txt,
+            filePath: plain == nil ? "/Users/reader/Harbour Survey.wav" : "/Users/reader/Harbour Survey.txt", md5Hash: UUID().uuidString
         )
         let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: [book])
         let reader = ReaderViewModel(
             book: book, libraryViewModel: library, settingsViewModel: SettingsViewModel(initializeServices: false),
+            nowPlaying: NowPlayingService(installsSystemIntegrations: false),
             sleepTimer: SleepTimerService(userDefaults: makeSandboxedPreferences("BookContent"), registry: SleepTimerRegistry())
         )
+        reader.silenceSpeechForTesting()
         // An audiobook's own chapters hold only spaces, which stand for its time.
         let silence = String(repeating: " ", count: Self.sentenceCount * Self.unitsPerSecond)
-        var content = DocumentContent(title: book.title, author: book.author, chapters: [Chapter(title: book.title, text: silence)])
-        content.transcript = transcript()
+        var content = DocumentContent(title: book.title, author: book.author, chapters: [Chapter(title: book.title, text: plain ?? silence)])
+        if plain == nil { content.transcript = transcript() }
         reader.content = content
         reader.isLoading = false
-        reader.currentCharacterOffset = 3 * Self.unitsPerSecond
+        reader.currentCharacterOffset = plain == nil ? 3 * Self.unitsPerSecond : 0
         let model = PhoneReaderModel(
             currentReader: { reader }, readers: Empty().eraseToAnyPublisher(),
             playOrPause: {}, play: { [weak self] in self?.plays += 1 },
@@ -85,6 +99,37 @@ final class PhoneBookTextViewTests: XCTestCase {
             self?.model = nil
         }
         return (view, reader)
+    }
+
+    /// A real UIKit selection supplies just the highlighted words and a
+    /// caret supplies nothing. Opening Export does not move that selection.
+    func testExportUsesThePlainTextSelection() throws {
+        let passage = "the 8:15 ferry ⛴️"
+        let (view, reader) = makeView(plain: "Take \(passage) home.")
+        XCTAssertNil(view.selectionForExport(of: reader))
+        let range = try XCTUnwrap(view.text.range(of: passage))
+        let selected = NSRange(range, in: view.text)
+        view.selectedRange = selected
+        var snapshot: String?
+        reader.selectionForExport(showing: .plain, plain: { view.selectionForExport(of: reader) }) { snapshot = $0 }
+        XCTAssertEqual(snapshot, passage)
+        XCTAssertEqual(view.selectedRange, selected)
+        view.selectedRange = NSRange(location: selected.location, length: 0)
+        XCTAssertNil(view.selectionForExport(of: reader))
+    }
+
+    /// UIKit counts the selection in its own copy of the text. A combining
+    /// accent there must never shift a selection to the following digit.
+    func testExportUsesTheSpellingInTheTextView() throws {
+        let visible = "Café 12 is open."
+        let (view, reader) = makeView(plain: visible)
+        view.text = visible.decomposedStringWithCanonicalMapping
+        let text = try XCTUnwrap(view.text)
+        view.selectedRange = NSRange(try XCTUnwrap(text.range(of: "1")), in: text)
+        XCTAssertEqual(view.selectionForExport(of: reader), "1")
+        view.text = "Another passage"
+        view.selectedRange = NSRange(location: 0, length: 1)
+        XCTAssertNil(view.selectionForExport(of: reader))
     }
 
     /// Gives `reader` the transcript `text`, or none, and tells `view` as the session does a turn of the main queue
@@ -164,6 +209,63 @@ final class PhoneBookTextViewTests: XCTestCase {
 
         XCTAssertEqual(reader.currentCharacterOffset, 7 * Self.unitsPerSecond)
         XCTAssertEqual(plays, 1)
+    }
+
+    /// Listen from Here in words that nobody recorded starts with them, though their time alone means the words after
+    /// them.
+    func testListenFromHereStartsWithWordsThatNobodyRecorded() throws {
+        let (view, reader) = makeView()
+        replaceTranscript(of: reader, with: transcript(digest: "second", unrecorded: 7...7), in: view)
+
+        try listen(from: 7, in: view)
+
+        XCTAssertEqual(reader.cursorPlace, TextPlace(
+            chapter: 0, offset: 7 * Self.unitsPerSecond, passage: TranscriptPassagePlace(entry: 7, offset: 0)
+        ))
+        XCTAssertEqual(plays, 1)
+    }
+
+    /// Two choices under the VoiceOver cursor have the same recording time.
+    /// Go Back has to move the text between them even with no change of time.
+    func testListenAndGoBackDistinguishTwoParagraphsAtTheSameTime() throws {
+        let (view, reader) = makeView()
+        replaceTranscript(of: reader, with: transcript(digest: "second", unrecorded: 7...8), in: view)
+        try listen(from: 7, in: view)
+        let first = reader.cursorPlace
+        try listen(from: 8, in: view)
+        XCTAssertEqual(reader.currentCharacterOffset, 7 * Self.unitsPerSecond)
+        XCTAssertEqual(reader.passageCursor, .init(entry: 8, offset: 0))
+        XCTAssertEqual(plays, 2)
+        try XCTUnwrap(model).returnToPreviousPlace()
+        XCTAssertEqual(reader.cursorPlace, first)
+        assertBegins(view, with: sentence(7))
+        XCTAssertEqual(plays, 2)
+    }
+
+    /// A call interrupts the voice just as it would finish the second note.
+    /// The recording must stay stopped even if Play arrives during the call.
+    func testACallWhileListeningToAPrintedNoteKeepsItsPlace() throws {
+        let (view, reader) = makeView()
+        replaceTranscript(of: reader, with: transcript(digest: "second", unrecorded: 7...8), in: view)
+        try listen(from: 8, in: view)
+        let place = reader.cursorPlace
+        XCTAssertEqual(place.passage, .init(entry: 8, offset: 0))
+        XCTAssertEqual(try XCTUnwrap(reader.narrationSpeech).text, sentence(8))
+        reader.playAudioChapter()
+        let late = try XCTUnwrap(reader.speechService.onUtteranceFinished)
+        XCTAssertTrue(reader.speechService.isSpeaking)
+
+        reader.phoneHooks.audioMayStart = { false }
+        reader.pauseForAudioInterruption()
+        late()
+        reader.playOrResume()
+        XCTAssertTrue(reader.speechService.isPaused)
+        XCTAssertTrue(reader.restartPlaybackBackendOnNextResume)
+        XCTAssertNil(reader.audioPlaybackService.loadedURL)
+        XCTAssertEqual(reader.cursorPlace, place)
+        reader.stop()
+        late()
+        XCTAssertFalse(reader.isPlaybackUnderWay)
     }
 
     /// While VoiceOver is in a transcript that has been replaced, by one whose sentences are a letter shorter, its places

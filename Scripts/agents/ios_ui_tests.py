@@ -178,8 +178,9 @@ NAMES_ONLY = {
     "NarrationTranscriptTests.swift": ("ReaderViewModel",),
     # AVMetadataItem's names of iTunes tags, which the conversion of an audio file writes; nothing is played.
     "OwnAudioImportTests.swift": ("AVFoundation",),
-    # A stopped reader held in memory, over a book without a file; what it would play is the test's own counter.
-    "PhoneBookTextViewTests.swift": ("ReaderViewModel",),
+    # A stopped reader held in memory, over a book without a file, whose speech is handed to nothing; what it would play is
+    # the test's own counter. One test starts it in a note the narrator left out: a call must keep the place (FR113).
+    "PhoneBookTextViewTests.swift": ("ReaderViewModel", "playAudioChapter", "playOrResume"),
     # The name of a source file, which the test reads as text.
     "PhoneLaunchRequestTests.swift": ("PhoneAppModel",),
     # The Library screen's model for a list of thousands of books (FU28): its sounds go to SilentSoundEffectPlayer, and it opens no book.

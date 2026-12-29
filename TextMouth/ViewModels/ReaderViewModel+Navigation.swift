@@ -265,7 +265,7 @@ extension ReaderViewModel {
         // which itself leaves the finished state, and a replay, behind.
         let wasFinished = hasFinishedBook
         let wasReplayingFinishedEnd = replaysFinishedEnd
-        let before = (chapter: currentChapterIndex, offset: currentCharacterOffset)
+        let before = cursorPlace
         switch unit {
         case .sentence:
             if forward { nextSentence() } else { previousSentence() }
@@ -304,8 +304,7 @@ extension ReaderViewModel {
         }
         // The finished book plays again from where a backward skip landed,
         // while nothing else plays.
-        guard wasFinished, !forward,
-              before != (chapter: currentChapterIndex, offset: currentCharacterOffset) else { return }
+        guard wasFinished, !forward, before != cursorPlace else { return }
         guard nowPlayingService.isActiveOwner else {
             // Another reader is the active owner, as the one playing is:
             // this book's cursor has moved, as any stopped reader's does,
@@ -324,11 +323,7 @@ extension ReaderViewModel {
     /// (`jump(to:)`).
     func nextSubheading() {
         guard content != nil else { return }
-        jump(to: Self.nextHeading(
-            in: headings.filter { $0.level >= 2 },
-            chapterIndex: currentChapterIndex,
-            characterOffset: currentCharacterOffset
-        ))
+        jump(to: headingToMoveOnTo(in: headings.filter { $0.level >= 2 }))
     }
 
     /// Jump to the previous subheading (level >= 2) before the current
@@ -352,10 +347,7 @@ extension ReaderViewModel {
     private func jump(to heading: Heading?) {
         guard let heading else { return }
         let placeBefore = placeInText
-        navigatePreservingReturnPosition(
-            chapterIndex: heading.chapterIndex,
-            characterOffset: heading.characterOffset
-        )
+        goToPlace(of: heading)
         takeVoiceOverAlong(from: placeBefore, toHeading: true)
         let words = Self.headingAnnouncement(arrivingAt: heading, in: headings)
         if let formattedText, formattedText.isReadAtOnce, Self.headingsSharingPlace(with: heading, in: headings).count == 1 {
@@ -363,6 +355,18 @@ extension ReaderViewModel {
         } else {
             announceToVoiceOver(words)
         }
+    }
+
+    /// Goes to where `heading` begins, and keeps the place it leaves for Go
+    /// Back. A narrated book's first heading begins after the words that the
+    /// book has before it and nobody recorded, such as a title page's
+    /// (FR113), though the audiobook begins with them.
+    private func goToPlace(of heading: Heading) {
+        navigatePreservingReturnPosition(
+            chapterIndex: heading.chapterIndex,
+            characterOffset: heading.characterOffset,
+            passage: content?.transcript?.headingPlace(inChapter: heading.chapterIndex)
+        )
     }
 
     /// What VoiceOver hears on arriving at `heading`, one of `headings`, by a
@@ -492,7 +496,7 @@ extension ReaderViewModel {
         within window: TimeInterval,
         before find: (_ place: TextPlace, _ graceZone: Int) -> Target?
     ) -> Target? {
-        let place = TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset)
+        let place = cursorPlace
         if let last = lastJump, last.place == place || Date().timeIntervalSince(last.time) < window,
            let target = find(last.place, 0) {
             return target
@@ -507,10 +511,29 @@ extension ReaderViewModel {
             Self.previousHeading(
                 in: headings,
                 chapterIndex: place.chapter,
-                characterOffset: place.offset,
+                characterOffset: offsetAmongHeadings(place),
                 graceZone: graceZone
             )
         }
+    }
+
+    /// The one of `headings` that a move forward goes to from the cursor.
+    private func headingToMoveOnTo(in headings: [Heading]) -> Heading? {
+        Self.nextHeading(
+            in: headings, chapterIndex: currentChapterIndex, characterOffset: offsetAmongHeadings(cursorPlace)
+        )
+    }
+
+    /// How far `place` is into its chapter, as headings count it. A narrated
+    /// book's passages without a recording (FR113) can share the time of the
+    /// heading that the chapter begins with: there the letters between them
+    /// count, back from the heading in front matter, and on from it in the
+    /// words under it.
+    private func offsetAmongHeadings(_ place: TextPlace) -> Int {
+        guard place.offset == 0, let transcript = content?.transcript else { return place.offset }
+        let heading = transcript.headingPlace(inChapter: place.chapter)
+        return transcript.textOffset(atAudioOffset: 0, passage: place.passage, inChapter: place.chapter)
+            - transcript.textOffset(atAudioOffset: 0, passage: heading, inChapter: place.chapter)
     }
 
     /// Jump backward by sentence or paragraph, whose start `startOf` finds,
@@ -777,7 +800,8 @@ extension ReaderViewModel {
     }
 
     /// Skip by a specific number of characters (used for audio book time-based skipping).
-    /// For audio books, 10 characters = 1 second.
+    /// For audio books, 10 characters = 1 second. Passages that the voice
+    /// reads in a narrated book count too (`place(skipping:from:in:ticksPerCharacter:)`).
     func skipCharacters(count: Int) {
         guard let content = content,
               currentChapterIndex < content.chapters.count else { return }
@@ -785,29 +809,29 @@ extension ReaderViewModel {
         // sleep timer waits for ends, ends the timer (finding #787).
         defer { endSleepTimerIfMoveReachedHeadingEnd() }
 
-        let place = Self.normalizedPlace(
-            chapterIndex: currentChapterIndex, offset: currentCharacterOffset.clampedPlus(count), in: content
-        )
-        moveAudioCursor(to: place.chapter, offset: place.offset)
+        moveAudioCursor(to: Self.place(
+            skipping: count, from: cursorPlace, in: content, ticksPerCharacter: narrationTicksPerCharacter
+        ))
         savePosition()
     }
 
     /// A jump and a time skip both seek in recording ticks. A live voice
     /// restarts at the destination sentence. A paused one waits for Play.
-    private func moveAudioCursor(to chapter: Int, offset: Int) {
-        let changesChapter = chapter != currentChapterIndex
+    /// A chapter whose passages the voice reads in turn with the recording
+    /// (FR113) starts afresh too: the recording may have to end elsewhere.
+    private func moveAudioCursor(to place: TextPlace) {
+        let changesChapter = place.chapter != currentChapterIndex
         let wasPlaying = usesAudioPlayer
             ? audioPlaybackService.isPlaying && !audioPlaybackService.isPaused
             : speechService.isSpeaking && !speechService.isPaused
-        if changesChapter || transcriptPlay != nil {
+        if changesChapter || transcriptPlay != nil || takesPassageTurns {
             stopTranscriptPlay()
             audioPlaybackService.stop()
             discardLookAhead()
-            currentChapterIndex = chapter
-            currentCharacterOffset = offset
+            cursorPlace = place
             if wasPlaying { playAudioChapter() }
         } else {
-            currentCharacterOffset = offset
+            cursorPlace = place
             audioPlaybackService.seek(to: cursorSeekTime)
         }
     }
@@ -817,7 +841,7 @@ extension ReaderViewModel {
     /// goes on to the next place.
     func nextHeading() {
         guard content != nil else { return }
-        jump(to: headingAfterCursor)
+        jump(to: headingToMoveOnTo(in: headings))
     }
 
     /// Jump to the previous heading before the current position, of any
@@ -829,10 +853,7 @@ extension ReaderViewModel {
 
     /// Navigate to a specific heading (from table of contents), saving current position for return.
     func navigateToHeading(_ heading: Heading) {
-        navigatePreservingReturnPosition(
-            chapterIndex: heading.chapterIndex,
-            characterOffset: heading.characterOffset
-        )
+        goToPlace(of: heading)
         autoPlayIfEnabled()
     }
 
@@ -852,7 +873,10 @@ extension ReaderViewModel {
     /// for another chapter, and the announcement's end then had nothing to
     /// resume, leaving the book silent; with Auto-play on navigate, the
     /// play that follows the jump only ended the announcement (REV12).
-    func navigateTo(chapterIndex: Int, characterOffset: Int) {
+    ///
+    /// `passage` names the words to go to where an audiobook's time isn't
+    /// enough (`TextPlace.passage`).
+    func navigateTo(chapterIndex: Int, characterOffset: Int, passage: TranscriptPassagePlace? = nil) {
         guard let content = content, !content.chapters.isEmpty else { return }
         cancelWhereAmIIfActive()
         defer { endSleepTimerIfMoveReachedHeadingEnd() }
@@ -871,19 +895,24 @@ extension ReaderViewModel {
             chapterIndex: chapterIndex,
             characterOffset: characterOffset
         )
-        let chapterIndex = clampedPosition.chapterIndex
-        let characterOffset = clampedPosition.characterOffset
+        // A chapter the book doesn't have has none of the words named either.
+        let place = TextPlace(
+            chapter: clampedPosition.chapterIndex, offset: clampedPosition.characterOffset,
+            passage: clampedPosition.chapterIndex == chapterIndex ? passage : nil
+        )
+        let chapterIndex = place.chapter
+        let characterOffset = place.offset
         // The next move back may count from here (`targetOfMoveBack(within:before:)`).
         // Timed as the jump is done: a long chapter's speech takes a moment
         // to start.
-        defer { lastJump = (TextPlace(chapter: chapterIndex, offset: characterOffset), Date()) }
+        defer { lastJump = (place, Date()) }
 
         if isAudioBook {
             // During the pause between two chapters nothing plays, so a jump
             // moves only the cursor, and the chapter waiting out the pause
             // starts from wherever the jump went once the pause is over
             // (`startCursorChapter(afterPause:)`).
-            moveAudioCursor(to: chapterIndex, offset: characterOffset)
+            moveAudioCursor(to: place)
             savePosition()
             return
         }

@@ -223,7 +223,8 @@ final class PhoneExportSpeechTests: XCTestCase {
             bookID: UUID(), bookTitle: "Routes", range: .wholeBook, wordsPerMinute: 200, pitch: 1, format: .m4b, chapterCount: 12
         )
         state.keptChapters = SpeechExportOptionsState.KeptChapters(
-            kept: SpeechExportKept(key: "kept", note: note, spoken: 5, byteCount: 310_000_000), areAnotherBooks: false, range: .wholeBook, fit: true
+            kept: SpeechExportKept(key: "kept", note: note, recording: .init(chapters: 5), byteCount: 310_000_000),
+            areAnotherBooks: false, range: .wholeBook, fit: true
         )
 
         let rows = PhoneExportOffer.speechRows(state)
@@ -272,17 +273,59 @@ final class PhoneExportSpeechTests: XCTestCase {
         XCTAssertFalse(rows.contains { $0.label == "From" || $0.label == "To" })
     }
 
+    /// Selected text replaces the heading choices while on. A change of
+    /// length keeps the identity of the estimate row for VoiceOver.
+    func testSelectingAPassageLeavesTheEstimateInItsPlace() throws {
+        let state = SpeechExportOptionsState(
+            headings: makeState().headings, skippedHeadingIDs: [], voice: moira,
+            settings: SpeechExportVoiceSettings(voiceIdentifier: moira.identifier, wordsPerMinute: 200, pitch: 1),
+            measure: SpeechExportText.Measure(wordCounts: [0, 200, 100, 100], selectedWords: 20)
+        )
+        let before = PhoneExportOffer.speechRows(state)
+        let initial = try XCTUnwrap(row(.estimate, in: before))
+        XCTAssertEqual(row(.selectedText, in: before)?.hint, SpeechExportWording.selectedTextHint)
+        state.usesSelection = true
+        let after = PhoneExportOffer.speechRows(state)
+        let selected = try XCTUnwrap(row(.estimate, in: after))
+        XCTAssertEqual(selected.id, initial.id)
+        XCTAssertNotEqual(selected.label, initial.label)
+        XCTAssertEqual(selected.label, SpeechExportWording.estimate(seconds: 6, bytes: 48_000))
+        XCTAssertNil(row(.choice(.from), in: after))
+        XCTAssertNil(row(.choice(.through), in: after))
+        state.usesSelection = false
+        XCTAssertEqual(PhoneExportOffer.speechRows(state), before)
+    }
+
+    /// The phone offers every format and describes the selected one.
+    /// With more than 999 headings FLAC's limit is a row of its own.
+    func testTheNewSpeechFormatsAndTheirHints() {
+        let headings = (0..<1_000).map { Heading(level: 1, text: "Heading \($0)", chapterIndex: $0, characterOffset: 0) }
+        let state = makeState(headings: headings)
+        XCTAssertEqual(state.formats, [.m4b, .m4a, .mp3, .appleLossless, .flac, .wav, .aiff, .caf])
+        for format in [SpeechExportFormat.appleLossless, .flac, .wav, .aiff, .caf] {
+            state.format = format
+            let rows = PhoneExportOffer.speechRows(state)
+            XCTAssertEqual(rows.first?.value, format.title)
+            XCTAssertEqual(rows.first?.hint, AudioExportWording.hint(for: format))
+            if format == .flac {
+                XCTAssertEqual(rows.dropFirst().first?.control, .note)
+                XCTAssertEqual(rows.dropFirst().first?.label, "FLAC marks the first 999 chapters out of 1,000. M4B marks them all.")
+            }
+        }
+    }
+
     /// MP3 for more headings than an MP3 has chapters for says so right after the Format row, as on the Mac.
     func testTheMP3NoteFollowsTheFormatRow() {
         let headings = (0..<300).map { Heading(level: 1, text: "Heading \($0 + 1)", chapterIndex: $0, characterOffset: 0) }
         let state = makeState(headings: headings)
-        XCTAssertFalse(PhoneExportOffer.speechRows(state).contains { $0.label == SpeechExportWording.mp3ChapterLimit(headings: 300) })
+        let warning = "MP3 marks the first 255 chapters out of 300. M4B marks them all."
+        XCTAssertFalse(PhoneExportOffer.speechRows(state).contains { $0.label == warning })
 
         state.format = .mp3
 
         let rows = PhoneExportOffer.speechRows(state)
         XCTAssertEqual(rows.dropFirst().first?.control, .note)
-        XCTAssertEqual(rows.dropFirst().first?.label, SpeechExportWording.mp3ChapterLimit(headings: 300))
+        XCTAssertEqual(rows.dropFirst().first?.label, warning)
     }
 
     /// A voice that cannot be recorded, or none at all, is the refusal's own sentence in the voice line, in the

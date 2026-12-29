@@ -230,27 +230,37 @@ final class PublicationIndexFileTests: XCTestCase {
     // MARK: - A Book Among Other Files
 
     /// A book unzipped into a folder that holds other files too, as an
-    /// archive unzipped into Downloads leaves one, is refused by each of its
-    /// index files, naming the folder and the first other name: importing
+    /// archive unzipped into Downloads leaves one, comes in limited to its own
+    /// files when they are certain, as Import Folder brings it in; importing
     /// the folder would pack every file in it into the book.
-    func testABookAmongOtherFilesIsRefused() throws {
-        let openDocument = Fixtures.openDocument(mediaType: "application/vnd.oasis.opendocument.text", content: "<office:document-content/>")
-        let examples: [(name: String, files: [String: String], indexFiles: [String])] = [
-            ("EPUB", Fixtures.epub(), ["META-INF/container.xml", "OEBPS/content.opf"]),
-            ("EPUB at the top", Fixtures.epub(packageAtTop: true), ["META-INF/container.xml", "content.opf"]),
-            ("Word", Fixtures.wordDocument, ["[Content_Types].xml"]),
-            ("OpenDocument", openDocument, ["META-INF/manifest.xml"]),
-            ("eBraille", eBrailleFiles, ["index.html", "package.opf"]),
+    func testABookAmongOtherFilesIsLimitedToItsOwn() throws {
+        let otherFiles = ["Tax Return.pdf": "%PDF-1.7", "Photos/beach.jpg": "not a photograph"]
+        let downloads = try writeFolder(Fixtures.epub().merging(otherFiles) { kept, _ in kept }, named: "Certain/Downloads")
+
+        let found = try XCTUnwrap(book(PublicationIndexFile.resolve(file("OEBPS/content.opf", in: downloads))))
+
+        XCTAssertEqual(found.kind, .epub)
+        let resolution = PublicationIndexFile.resolve(file("META-INF/container.xml", in: downloads))
+        guard case let .folder(_, limited)? = resolution else { return XCTFail("\(String(describing: resolution))") }
+        XCTAssertEqual(limited.members, ["mimetype", "META-INF/container.xml", "OEBPS/content.opf", "OEBPS/ch1.xhtml"])
+    }
+
+    /// Where the book's own files are not certain, each of its index files is
+    /// refused, naming the folder and the first other name.
+    func testABookAmongOtherFilesIsRefusedWhenItsOwnAreUnsure() throws {
+        var missingChapter = Fixtures.epub()
+        missingChapter["OEBPS/ch1.xhtml"] = nil
+        let examples: [(name: String, files: [String: String], indexFile: String)] = [
+            ("EPUB missing a file", missingChapter, "META-INF/container.xml"),
+            ("Word", Fixtures.wordDocument, "[Content_Types].xml"),
         ]
         let otherFiles = ["Tax Return.pdf": "%PDF-1.7", "Photos/beach.jpg": "not a photograph"]
         for example in examples {
             let downloads = try writeFolder(example.files.merging(otherFiles) { kept, _ in kept }, named: "\(example.name)/Downloads")
-            for path in example.indexFiles {
-                XCTAssertEqual(
-                    PublicationIndexFile.resolve(file(path, in: downloads)),
-                    .refused(.holdsOtherFiles(folder: "Downloads", example: "Photos")), "\(example.name): \(path)"
-                )
-            }
+            XCTAssertEqual(
+                PublicationIndexFile.resolve(file(example.indexFile, in: downloads)),
+                .refused(.holdsOtherFiles(folder: "Downloads", example: "Photos")), example.name
+            )
         }
     }
 

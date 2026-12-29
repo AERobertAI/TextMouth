@@ -384,13 +384,15 @@ final class InterfaceTextShippedPackTests: XCTestCase {
     /// TextMouth is the tests' when the host comes to the front (the user's request of November 22, 2026). The tests run
     /// the Debug configuration, whose TEXTMOUTH_TEST_DISPLAY_NAME the build phase "Pack interface text" passes to
     /// `pack.py`, which writes it into each `InfoPlist.strings`; the bundle's own `CFBundleDisplayName` stays
-    /// "TextMouth", the file's name, as Launch Services needs for a localized name to show. `make check` holds a Release
-    /// app to its own name, and so does this test when it runs on a release candidate.
+    /// "TextMouth", the file's name, as Launch Services needs for a localized name to show. A Release app's tables name
+    /// nothing, which `make check` looks after, and so does this test when it runs on a release candidate.
     func testATestBuildIsNamedTextMouthTestInEveryLanguage() throws {
         #if DEBUG
         let name = "TextMouth Test"
+        let nameInTables: String? = name
         #else
         let name = "TextMouth"
+        let nameInTables: String? = nil
         #endif
         let host = try shipped()
         XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String, name,
@@ -399,8 +401,8 @@ final class InterfaceTextShippedPackTests: XCTestCase {
                        "the Info.plist's own name stays the bundle file's, which a localized name needs")
         for language in host.languages {
             let table = resources.appendingPathComponent("\(language).lproj/InfoPlist.strings")
-            let entries = NSDictionary(contentsOf: table) as? [String: String]
-            XCTAssertEqual(entries?["CFBundleDisplayName"], name, "\(language).lproj/InfoPlist.strings")
+            let entries = try XCTUnwrap(NSDictionary(contentsOf: table) as? [String: String], "\(language).lproj/InfoPlist.strings")
+            XCTAssertEqual(entries["CFBundleDisplayName"], nameInTables, "\(language).lproj/InfoPlist.strings")
         }
     }
 

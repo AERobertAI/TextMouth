@@ -54,13 +54,29 @@ extension LibraryViewModel {
     /// - Returns: The baseline, or the words that say why the text can't be
     ///   edited now: it is being read again (`readingAgainRefusal(of:)`), or
     ///   it can't be read (`BookTextEditWording.cannotBegin`).
-    func textEditBaseline(of book: Book, access: MaintenanceFileAccess) async -> Result<BookTextBaseline, BookTextEditStartRefusal> {
+    func textEditBaseline(
+        of book: Book, access: MaintenanceFileAccess, shortenUpTo limit: Int? = .max
+    ) async -> Result<BookTextBaseline, BookTextEditStartRefusal> {
         while true {
             if let refusal = readingAgainRefusal(of: book.id) {
                 return .failure(BookTextEditStartRefusal(message: refusal))
             }
             let begun = textRereads.begun
-            switch await OffMainWork.run({ BookTextEditSessions.baseline(of: book, access: access) }) {
+            // Serialize the write and read with other openings and saves.
+            // An overlapping opening must not take a file we then roll back.
+            let sessions = textEditSessions, boundary = sessions.boundary
+            let current = isExtracting || textRereads.scansBeingRead[book.id] != nil ? nil : bookByID(book.id)
+            let (summary, result) = await OffMainWork.run(on: sessions.queue) {
+                boundary.perform(.textExtraction) { _ in
+                    var summary: ContentAnalysisSummary?
+                    if let limit, let current, current.tmbDirectoryName == book.tmbDirectoryName {
+                        summary = MarkdownCacheService.shortenForEditing(boundary.rebasedToCurrent(current), upTo: limit, sessions: sessions, access: access)
+                    }
+                    return (summary, BookTextEditSessions.baseline(of: boundary.rebasedToCurrent(book), access: access))
+                }
+            }
+            applyTextCacheUpdate(.summaryOnly(summary), atOnce: true)
+            switch result {
             case .failure(let failure):
                 return .failure(BookTextEditStartRefusal(message: BookTextEditWording.cannotBegin(failure, bookTitle: book.title)))
             case .success(let baseline) where begun == textRereads.begun:

@@ -234,6 +234,40 @@ final class ChapterNamingStepTests: XCTestCase {
         XCTAssertEqual(names.heard.entries, Self.everyChapterHeard)
     }
 
+    // MARK: - Afterwards (D3)
+
+    /// Putting the book's own names back leaves a name typed over a heard one,
+    /// and takes a name whose heard form was not kept.
+    func testPuttingTheNamesBackLeavesATypedName() throws {
+        var sections = try XCTUnwrap(ChapterNamingFixtures.manifest().segments)
+        for index in [0, 1, 2] { sections[index].bookTitle = "Track 0\(index + 1)" }
+        sections[0].heardTitle = sections[0].title
+        sections[1].title = "Typed by hand"
+        sections[1].heardTitle = "Heard"
+
+        let restored = ChapterRenaming.restoringBookNames(sections)
+
+        XCTAssertEqual(restored.map(\.title), ["Track 01", "Typed by hand", "Track 03", "Chapter 4"])
+        XCTAssertEqual(restored.map(\.bookTitle), [nil, "Track 02", nil, nil])
+    }
+
+    /// A section of a book added before name clips were kept is heard at its
+    /// own start, only when asked afterwards; a section already named is not
+    /// heard again.
+    func testLaterNamingHearsSectionsWithoutNameClips() throws {
+        let section = try XCTUnwrap(AudioSegment(title: "Track 01", clips: [AudioClip(file: "a.wav", startTime: 0, endTime: 60)]))
+        var named = section
+        named.bookTitle = "Track 02"
+        let folder = FileManager.default.temporaryDirectory
+
+        for (fromSectionStarts, expected) in [(false, [Int]()), (true, [0])] {
+            XCTAssertEqual(
+                ChapterNaming.candidates(in: [section, named], language: "en", audioDirectory: folder, fromSectionStarts: fromSectionStarts),
+                expected
+            )
+        }
+    }
+
     // MARK: - The Library's Import
 
     /// The library's import of an archive, which the iPhone's Add to Library
@@ -319,17 +353,20 @@ final class ChapterNamingStepTests: XCTestCase {
         by names: ScriptedChapterNames,
         observer: ImportStepObserver? = nil
     ) throws -> (report: ChapterNamingReport?, manifest: AudioManifest) {
-        var conversion = DAISYAudioConversion(manifest: try ChapterNamingFixtures.manifest(), language: "en")
         // The stand-in opens nothing: the folder is only where the import
         // would have put the book's audio.
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("ChapterNaming-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
+        let manifestURL = folder.appendingPathComponent(AudioManifest.fileName)
+        try JSONEncoder().encode(ChapterNamingFixtures.manifest()).write(to: manifestURL)
         let report = try ImportRun.perform(importing: "Harbor Soundings.zip", observer: observer) { run in
-            try FileImportService.nameChapters(of: &conversion, audioDirectory: folder, by: names, run: &run, in: folder)
+            try FileImportService.nameChapters(
+                manifestAt: manifestURL, language: "en", audioDirectory: folder, by: names, run: &run, in: folder
+            )
         }
-        return (report, conversion.manifest)
+        return (report, try AudioManifest.decoded(from: Data(contentsOf: manifestURL)))
     }
 }
 

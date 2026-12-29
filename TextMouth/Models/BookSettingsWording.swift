@@ -231,4 +231,50 @@ enum BookSettingsWording {
         // Translators: Announcement after a text book's own voice, speed and pitch were removed, so it uses the settings for every book.
         InterfaceText.line("bookSettings.resetDone", "Using global voice, speed, and pitch settings")
     }
+
+    // MARK: A talking book's chapter names (FMT63)
+
+    /// The button that names a talking book's placeholder chapters from what
+    /// is spoken in them.
+    static var nameChaptersTitle: String {
+        // Translators: Button in Book Settings for an audiobook whose chapters are named only with numbers: names each from what the narrator says at its start. Title case.
+        InterfaceText.line("bookSettings.nameChapters", "Name Chapters from the Speech")
+    }
+
+    /// The hint of that button.
+    static var nameChaptersHint: String {
+        // Translators: Hint of the button that names an audiobook's chapters from what the narrator says.
+        InterfaceText.line("bookSettings.nameChaptersHint", "Listens to the start of each chapter named only with a number, and names it from what is said. Nothing plays aloud.")
+    }
+
+    /// The button that puts the book's own chapter names back.
+    static var restoreNamesTitle: String {
+        // Translators: Button in Book Settings that replaces the chapter names heard in an audiobook's speech with the names the book itself had. Title case.
+        InterfaceText.line("bookSettings.restoreNames", "Use the Book’s Own Chapter Names")
+    }
+
+    /// The hint of that button.
+    static var restoreNamesHint: String {
+        // Translators: Hint of the button that puts an audiobook's own chapter names back.
+        InterfaceText.line("bookSettings.restoreNamesHint", "Puts back the names the book had. A name typed since stays.")
+    }
+
+    /// Said once the book's own names are back.
+    static var namesRestored: String {
+        // Translators: VoiceOver announcement once an audiobook's own chapter names are back.
+        InterfaceText.line("bookSettings.namesRestored", "The book’s own chapter names are back.")
+    }
+
+    /// Said, and shown, when no speech model for the book's language is on
+    /// this device: nothing is downloaded from here.
+    static func noSpeechModel(languageName: String) -> String {
+        // Translators: Shown and announced when the chapters of an audiobook can't be named because the speech model for its language is not installed. %@ is the language's name, such as "English".
+        InterfaceText.line("bookSettings.noSpeechModel", "No speech model for \(languageName) is installed. Download it with Transcribe Audio, then try again.")
+    }
+
+    /// Said, and shown, when the names could not be saved. `reason` is why.
+    static func namesNotSaved(_ reason: String) -> String {
+        // Translators: Shown and announced when new chapter names could not be saved. %@ is why, a sentence from the system or the app.
+        InterfaceText.line("bookSettings.namesNotSaved", "The chapter names could not be saved. \(reason)")
+    }
 }

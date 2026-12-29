@@ -633,7 +633,14 @@ package enum DAISYParser {
     /// folder of books, each in a folder of its own, is not itself a book,
     /// and neither is a folder whose files merely include one (TODO I02).
     package static func isDAISYDirectory(url: URL) -> Bool {
-        !packageEntryPoints(in: url).isEmpty
+        !bookEntryPoints(in: url).isEmpty
+    }
+
+    /// `packageEntryPoints(in:)` without a book's details kept beside its
+    /// file, such as Calibre's metadata.opf
+    /// (`PublicationFolder.isDetailsRecord(_:)`, FR79).
+    package static func bookEntryPoints(in url: URL) -> [URL] {
+        packageEntryPoints(in: url).filter { !PublicationFolder.isDetailsRecord($0) }
     }
 
     // MARK: - File Access Abstraction

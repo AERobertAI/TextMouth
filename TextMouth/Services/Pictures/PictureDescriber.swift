@@ -3,11 +3,9 @@ import Foundation
 import TextMouthBase
 import TextMouthParsers
 
-/// Describes a book's pictures: for each one, the facts found in it
-/// (`PictureEvidenceReader`), the language model's sentence where the
-/// device has a model (`PictureSentenceWriter`), held to those facts
-/// (`PictureEvidenceCheck`), and TextMouth's own words for everything else
-/// (`PictureDescriptionText`).
+/// Describes a book's pictures. An opening can come from the picture
+/// (`PictureCaptionCheck`), the facts alone (`PictureEvidenceCheck`), or
+/// TextMouth's own template. Vision's findings always follow it.
 ///
 /// Everything runs on the device. It describes only on request, never at
 /// import: the sentence takes seconds a picture. It is a value whose parts
@@ -29,6 +27,11 @@ struct PictureDescriber: Sendable {
     /// The most pictures one run describes: `maximumPicturesPerRun`,
     /// unless a test states a smaller limit.
     var picturesPerRun = PictureDescriber.maximumPicturesPerRun
+    /// Give an image and its fallback one budget between progress
+    /// announcements. Tests can exercise the limit without a long wait.
+    var captionTimeLimit: Duration = .seconds(30)
+    /// Where to continue a long book after a batch or an interruption.
+    var resumeAt: String?
 
     /// The most pictures one run describes: a book with more is described
     /// in several runs, each of which the user asks for, so no run goes on
@@ -39,6 +42,10 @@ struct PictureDescriber: Sendable {
     /// smaller one is a rule, a bullet, or a spacer, which reads as nothing
     /// today and goes on doing so.
     static let smallestDescribedSide = 32
+
+    /// At most four MiB of opaque pixels beside the model. Vision reads
+    /// the larger page first so it can still find small lettering.
+    static let maximumCaptionSide = 1_024
 
     /// The operating system's name and version, as "macOS 26.3.1".
     static var systemName: String {
@@ -69,6 +76,8 @@ struct PictureDescriber: Sendable {
         var record: PictureDescriptionRecord
         /// How many pictures were described in this run.
         var describedCount: Int
+        /// Digest of the next picture to try, if a batch stopped short.
+        var nextPicture: String?
         /// How many pictures were left for another run: past the limit, not
         /// reached before the run was cancelled, or not read because text
         /// recognition stopped (B252).
@@ -82,8 +91,10 @@ struct PictureDescriber: Sendable {
     /// Describes the pictures at `places`, a book's pictures that have no
     /// alternative text, beside the descriptions it already has.
     ///
-    /// A picture already described is left as it is, whether the computer
-    /// described it or the user changed its words; a description of a
+    /// A device that can see pictures tries to improve older machine
+    /// descriptions after the pictures that have none. Only a checked
+    /// caption replaces one. A person's words and a caption already made
+    /// are always left as they are. A description of a
     /// picture the book no longer holds is dropped, since it has no place
     /// to be read at. A picture that cannot be loaded or decoded, or is too
     /// small to be more than decoration, gets no description and reads as
@@ -112,34 +123,64 @@ struct PictureDescriber: Sendable {
     ) async throws -> Outcome {
         var record = (existing ?? PictureDescriptionRecord()).keeping(digests: Set(places.map(\.digest)))
         record.app = .current
-        // The digests already described, as a set: asking the record for
-        // each picture would read its whole list each time.
-        let alreadyDescribed = Set(record.pictures.map(\.digest))
-        let waiting = places.filter { !alreadyDescribed.contains($0.digest) }
+        // Replacing an earlier description in place preserves the order
+        // of the record without searching the whole book for each one.
+        var positions: [String: Int] = [:]
+        for index in record.pictures.indices { positions[record.pictures[index].digest] = index }
+        var candidates = places.filter { positions[$0.digest] == nil }
+        if !positions.isEmpty, availableWriter?.canCaption == true {
+            candidates += places.filter { place in
+                guard let index = positions[place.digest] else { return false }
+                let old = record.pictures[index]
+                return old.source == .machine && old.tier != .caption
+            }
+        }
+        // A batch of undecodable pictures or tiny decorations leaves
+        // no record, just as refused upgrades leave the old one intact.
+        // Resume past either. If the next picture has gone, start afresh.
+        let start = resumeAt.flatMap { digest in candidates.firstIndex { $0.digest == digest } }
+        let waiting = candidates[(start ?? candidates.startIndex)...]
         let batch = waiting.prefix(max(0, picturesPerRun))
         var described = 0
         var reached = 0
         var unread = 0
+        var firstUnread: String?
         var stops = TextRecognitionStops()
         for place in batch {
             guard !Task.isCancelled, !stops.isSettled else { break }
             progress(reached, batch.count)
             do {
-                if let picture = load(place), let description = try await description(of: picture) {
-                    // A waiting picture has no description, and each place
-                    // names another picture, so this one is new to the record.
-                    record.pictures.append(description)
+                let index = positions[place.digest]
+                let old = index.map { record.pictures[$0] }
+                if let picture = load(place), picture.digest == place.digest,
+                   let description = try await description(of: picture, improving: old) {
+                    if let index {
+                        record.pictures[index] = description
+                    } else {
+                        record.pictures.append(description)
+                    }
                     described += 1
-                    if description.evidence?.textLines.isEmpty == false { stops.wordsWereRead() }
+                    // Only newly recognized text can tell us OCR recovered.
+                    if old?.evidence == nil, description.evidence?.textLines.isEmpty == false { stops.wordsWereRead() }
+                } else if Task.isCancelled {
+                    break
                 }
+            } catch where Task.isCancelled {
+                // Recognition can fail while the phone backgrounds.
+                // Keep completed pictures and retry the interrupted one.
+                break
             } catch where PDFTextRecognitionError.isStop(error) {
                 stops.pageFailed()
+                // Unlike decoration, a failed recognition needs another try.
+                firstUnread = firstUnread ?? place.digest
                 unread += 1
             }
             reached += 1
         }
         return Outcome(
-            record: record, describedCount: described, leftCount: waiting.count - reached + unread,
+            record: record, describedCount: described,
+            nextPicture: firstUnread ?? waiting.dropFirst(reached).first?.digest,
+            leftCount: waiting.count - reached + unread,
             wasCancelled: !stops.isSettled && reached < batch.count, recognitionStop: stops.stop
         )
     }
@@ -152,23 +193,36 @@ struct PictureDescriber: Sendable {
     ///   cannot run on this device at all, `.stopped` when it stopped
     ///   working in this run of the app.
     func description(of picture: BookPicture) async throws -> PictureDescription? {
-        guard let evidence = try await evidence(inPicture: picture.bytes) else { return nil }
-        let written = await sentence(for: evidence, picture: picture)
-        let text = PictureDescriptionText.description(of: evidence, opening: written?.sentence)
-        return PictureDescription(
-            digest: picture.digest, chapter: picture.chapter, order: picture.order, source: .machine,
-            mark: text.isEmpty ? PictureWording.noDescription : PictureWording.machineMark,
-            text: text,
-            language: written?.language ?? language,
-            tier: written?.tier ?? .facts,
-            engine: written == nil ? "Vision" : "Vision, FoundationModels", // l10n: no (a record's field)
-            system: system,
-            createdAt: Date(timeIntervalSince1970: now().timeIntervalSince1970.rounded(.down)),
-            evidence: evidence
-        )
+        try await description(of: picture, improving: nil)
     }
 
-    /// The facts in the picture `bytes` hold, decoded within the limits
+    /// A refused or interrupted upgrade leaves the entire old entry
+    /// intact, including the language, date and original findings.
+    private func description(of picture: BookPicture, improving old: PictureDescription?) async throws -> PictureDescription? {
+        guard !Task.isCancelled, let (evidence, image) = try await read(picture.bytes, previous: old?.evidence) else { return nil }
+        let written = await sentence(for: evidence, image: image, captionOnly: old != nil)
+        guard !Task.isCancelled, old == nil || written?.tier == .caption else { return nil }
+        // The listener may change languages while a long book is being
+        // described. Keep the mark and findings in the requested language.
+        return InterfaceLanguage.$scopedLanguage.withValue(InterfaceLanguage.resolve(language)) {
+            let text = PictureDescriptionText.description(
+                of: evidence, opening: written?.sentence, isCaption: written?.tier == .caption
+            )
+            return PictureDescription(
+                digest: picture.digest, chapter: picture.chapter, order: picture.order, source: .machine,
+                mark: text.isEmpty ? PictureWording.noDescription : PictureWording.machineMark,
+                text: text, language: language,
+                tier: written?.tier ?? .facts,
+                engine: written == nil ? "Vision" : "Vision, FoundationModels", // l10n: no (a record's field)
+                system: system,
+                createdAt: Date(timeIntervalSince1970: now().timeIntervalSince1970.rounded(.down)),
+                evidence: evidence
+            )
+        }
+    }
+
+    /// Vision's facts and, for a writer that takes one, a small image.
+    /// The picture is decoded within the limits
     /// every picture from a book is decoded within (`PageImageDecoding`)
     /// and flattened onto white; read again on black when nothing was found
     /// in a picture with transparency, where white would hide light print.
@@ -176,17 +230,36 @@ struct PictureDescriber: Sendable {
     /// describe, and for one recognition failed on.
     /// - Throws: `PDFTextRecognitionError.unavailable` or `.stopped`, which
     ///   say nothing of this picture.
-    func evidence(inPicture bytes: Data) async throws -> PictureEvidence? {
+    private func read(_ bytes: Data, previous: PictureEvidence?) async throws -> (PictureEvidence, CGImage?)? {
         guard let source = try? PageImageSource(data: bytes), let index = source.pageIndexes.first,
               let decoded = try? source.decodedPage(at: index),
-              min(decoded.image.width, decoded.image.height) >= Self.smallestDescribedSide,
-              let onWhite = try? decoded.flattened(onto: .white) else { return nil }
+              min(decoded.image.width, decoded.image.height) >= Self.smallestDescribedSide else { return nil }
+        // The digest names these exact bytes. Save another recognition
+        // pass and keep the original transcription. The record does not
+        // tell us which backing revealed it, so keep both shades visible.
+        if let previous {
+            let background: DecodedPage.Background = decoded.hasAlpha ? .neutral : .white
+            return (previous, try? decoded.flattened(onto: background, maximumSide: Self.maximumCaptionSide))
+        }
+        guard let onWhite = try? decoded.flattened(onto: .white) else { return nil }
         do {
-            let evidence = try await evidenceReader.evidence(in: onWhite)
-            guard evidence.saysNothing, decoded.hasAlpha, let onBlack = try? decoded.flattened(onto: .black) else {
-                return evidence
+            var evidence = try await evidenceReader.evidence(in: onWhite)
+            var background = DecodedPage.Background.white
+            var image = onWhite
+            if evidence.saysNothing, decoded.hasAlpha, !Task.isCancelled, let onBlack = try? decoded.flattened(onto: .black) {
+                evidence = try await evidenceReader.evidence(in: onBlack)
+                // An empty second reading gives black no preference
+                // over white. Black would erase a dark line drawing.
+                background = evidence.saysNothing ? .neutral : .black
+                image = onBlack
             }
-            return try await evidenceReader.evidence(in: onBlack)
+            // Let the large buffers go before the model loads. A failed
+            // reduction still leaves the facts for the ordinary description.
+            guard !Task.isCancelled, availableWriter?.canCaption == true else { return (evidence, nil) }
+            if background == .neutral || max(image.width, image.height) > Self.maximumCaptionSide {
+                return (evidence, try? decoded.flattened(onto: background, maximumSide: Self.maximumCaptionSide))
+            }
+            return (evidence, image)
         } catch {
             switch error as? PDFTextRecognitionError {
             // No picture would be read now, so this one is not passed over.
@@ -196,55 +269,59 @@ struct PictureDescriber: Sendable {
         }
     }
 
-    /// A sentence the model wrote and the facts bear out.
-    struct WrittenSentence: Equatable, Sendable {
+    /// The checked opening and how it was made.
+    private struct WrittenSentence: Sendable {
         var sentence: String
-        var language: String
         var tier: PictureDescriptionTier
     }
 
-    /// The model's sentence about a picture with `evidence`, or nil when
-    /// the template writes the opening instead: there is no writer, the
-    /// model is unavailable, the facts say nothing (the model is never
-    /// asked to describe nothing), it gave no sentence, or its sentence
-    /// fails the evidence check.
-    ///
-    /// The sentence is asked for in the interface language, and only when
-    /// its words can be held to the facts there
-    /// (`PictureEvidenceCheck.checksWords(in:)`, English for now) and the
-    /// model writes that language. In any other language the model is
-    /// never asked: a sentence that cannot be checked could name what the
-    /// picture does not show, to a reader who cannot check it, and an
-    /// English sentence would stand among words of another language.
-    ///
-    /// On a system whose model takes pictures, its caption of the picture
-    /// itself is asked for first (`PictureSentenceWriter.caption`); every
-    /// writer answers unavailable today, so the sentence from the facts
-    /// follows.
-    func sentence(for evidence: PictureEvidence, picture: BookPicture) async -> WrittenSentence? {
-        guard let sentenceWriter, sentenceWriter.unavailability == nil, !evidence.saysNothing,
-              PictureEvidenceCheck.checksWords(in: language), sentenceWriter.writes(language: language) else {
-            return nil
+    /// Both kinds of request require a ready model that writes the
+    /// interface language. An unsupported language keeps its own template.
+    private var availableWriter: (any PictureSentenceWriter)? {
+        guard let sentenceWriter, sentenceWriter.unavailability == nil, sentenceWriter.writes(language: language) else { return nil }
+        return sentenceWriter
+    }
+
+    /// Stop a slow image request, including any text fallback, without
+    /// abandoning a session to run beside the next picture. Ending the
+    /// group waits for the writer to acknowledge cancellation. The
+    /// text-only path keeps its original timing.
+    private func sentence(for evidence: PictureEvidence, image: CGImage?, captionOnly: Bool) async -> WrittenSentence? {
+        guard let image else {
+            guard !captionOnly else { return nil }
+            return await opening(for: evidence, image: nil, captionOnly: false)
         }
-        let request = PictureSentenceRequest(evidence: evidence, language: language, userInstructions: userInstructions)
-        let caption = await sentenceWriter.caption(ofPicture: picture.bytes, for: request)
-        if let sentence = checked(caption, against: evidence, language: language) {
-            return WrittenSentence(sentence: sentence, language: language, tier: .caption)
-        }
-        let outcome = await sentenceWriter.sentence(for: request)
-        return checked(outcome, against: evidence, language: language).map {
-            WrittenSentence(sentence: $0, language: language, tier: .sentence)
+        return await withTaskGroup(of: WrittenSentence?.self) { group in
+            group.addTask { await opening(for: evidence, image: image, captionOnly: captionOnly) }
+            group.addTask {
+                try? await Task.sleep(for: captionTimeLimit)
+                return nil
+            }
+            let result = await group.next() ?? nil
+            group.cancelAll()
+            return result
         }
     }
 
-    /// The sentence `outcome` holds, cleaned, when it passes the evidence
-    /// check; nil for every other outcome.
-    private func checked(
-        _ outcome: PictureSentenceOutcome, against evidence: PictureEvidence, language: String
-    ) -> String? {
-        guard case .sentence(let raw) = outcome else { return nil }
+    /// Prefer a caption when its thumbnail is available. If the model
+    /// refuses it, the ordinary sentence from the facts can still stand.
+    private func opening(for evidence: PictureEvidence, image: CGImage?, captionOnly: Bool) async -> WrittenSentence? {
+        guard !Task.isCancelled, let writer = availableWriter else { return nil }
+        let request = PictureSentenceRequest(evidence: evidence, language: language, userInstructions: userInstructions)
+        // Even if Vision found nothing, the image is evidence in its own
+        // right. The caption check does not require an English word list.
+        if let image, writer.canCaption, case .sentence(let raw) = await writer.caption(ofPicture: image, for: request),
+           !Task.isCancelled, let caption = PictureCaptionCheck.checked(raw, against: evidence, language: language) {
+            return WrittenSentence(sentence: caption, tier: .caption)
+        }
+
+        // The text-only model must still be held to the vocabulary of the
+        // facts, which TextMouth can do only in English.
+        guard !captionOnly, !Task.isCancelled, !evidence.saysNothing, PictureEvidenceCheck.checksWords(in: language),
+              case .sentence(let raw) = await writer.sentence(for: request) else { return nil }
         let sentence = PictureEvidenceCheck.cleaned(raw)
-        return PictureEvidenceCheck.failure(of: sentence, against: evidence, language: language) == nil ? sentence : nil
+        guard PictureEvidenceCheck.failure(of: sentence, against: evidence, language: language) == nil else { return nil }
+        return WrittenSentence(sentence: sentence, tier: .sentence)
     }
 }
 
@@ -291,20 +368,47 @@ extension PictureDescriptionRecord {
     /// A run reads the record as it starts and writes its own minutes
     /// later. In between the user can edit a description here
     /// (`takeEdits(in:at:)`), and another device's descriptions can come by
-    /// sync. So a description that the run only found and kept is as
-    /// `current` has it, and one that the run wrote gives way to the
-    /// user's words. The description of a picture that this record hasn't
+    /// sync. A person's words take precedence on either device, then a
+    /// caption made from the picture itself. Between two edits or two
+    /// captions, the one now in the package stands. For older machine
+    /// descriptions the run takes what arrived unless it wrote a new one.
+    /// The description of a picture that this record hasn't
     /// got is added, unless the run found it there: it left that one out,
     /// since the book no longer holds the picture.
-    func takingChanges(in current: PictureDescriptionRecord, since existing: PictureDescriptionRecord?) -> PictureDescriptionRecord {
-        let found = existing?.descriptionsByDigest ?? [:], now = current.descriptionsByDigest, own = descriptionsByDigest
+    /// - Returns: The merged record, how many of this run's descriptions
+    ///   it adds and whether any of them replaces a description on disk.
+    func takingChanges(
+        in current: PictureDescriptionRecord, since existing: PictureDescriptionRecord?
+    ) -> (record: Self, describedCount: Int, replacedEarlierDescription: Bool) {
+        let found = existing?.descriptionsByDigest ?? [:], now = current.descriptionsByDigest
+        var described = 0
+        var replaced = false
         var merged = self
         merged.pictures = pictures.map { description in
-            guard let current = now[description.digest] else { return description }
-            return current.isEdited || found[description.digest] == description ? current : description
+            let made = found[description.digest] != description
+            let other = now[description.digest]
+            if let other {
+                // An edited caption still has the caption tier. Check who
+                // wrote the words before comparing how they were generated.
+                if other.source != .machine { return other }
+                if description.source == .machine {
+                    if other.tier == .caption { return other }
+                    if !made && description.tier != .caption { return other }
+                }
+            }
+            // A simultaneous edit can displace a caption. Conversely,
+            // the first description may have arrived during this run.
+            if made && other != description {
+                described += 1
+                if other != nil { replaced = true }
+            }
+            return description
         }
-        merged.pictures += current.pictures.filter { own[$0.digest] == nil && found[$0.digest] == nil }
-        return merged
+        if !current.pictures.isEmpty {
+            let own = Set(pictures.map(\.digest))
+            merged.pictures += current.pictures.filter { !own.contains($0.digest) && found[$0.digest] == nil }
+        }
+        return (merged, described, replaced)
     }
 }
 
@@ -322,37 +426,58 @@ extension PictureDescriptionStore {
     /// the sync's (`StoreFetch.install`).
     /// - Parameter swap: Exchanges two files. A test has a file come in
     ///   just before.
+    /// - Returns: How many new descriptions the save installed, whether
+    ///   it kept any they replaced and how many are now in the record.
     /// - Throws: `LibraryEditFailure` where the descriptions there can't be
     ///   read now, or a later TextMouth wrote them, since those are never
     ///   written over, and where others came each time; else what writing
     ///   throws.
+    @discardableResult
     static func writeDescribed(
         _ record: PictureDescriptionRecord, since existing: PictureDescriptionRecord?, for book: Book,
         swap: (URL, URL) -> Int32? = SavedFile.swapItems
-    ) throws {
+    ) throws -> (describedCount: Int, keptPrevious: Bool, total: Int) {
         let package = book.tmbDirectory, url = TextMouthPaths.pictureDescriptionsPath(in: package)
         // Another file came in each time round, which can't go on for ever.
         for _ in 1...5 {
-            let before = PackageFileBeforeInstall(url)
-            guard before.isKept else { break }
-            // A free name takes the record as it is.
-            guard let earlier = before.keptFile else {
-                if try TranscriptStore.installText(encoded(record), replacing: nil, for: book, at: url) != nil { return }
-                continue
+            // The exchange acts on the name itself. Refuse a link
+            // before its target's contents could replace the backup.
+            guard let before = try? PackageFileBeforeInstall(checkingTextAt: url) else { break }
+            let earlier = before.keptFile
+            var current: PictureDescriptionRecord?
+            if let earlier {
+                switch read(from: package, using: { _ in earlier.bytes }) {
+                case .found(let record): current = record
+                case .unsupportedVersion: throw LibraryEditFailure(message: PictureWording.newerVersion)
+                // An unusable one is preserved beside itself by now.
+                case .missing, .inCloud, .unusable: break
+                }
             }
-            var merged = record
-            switch read(from: package, using: { _ in earlier.bytes }) {
-            case .found(let current): merged = record.takingChanges(in: current, since: existing)
-            case .unsupportedVersion: throw LibraryEditFailure(message: PictureWording.newerVersion)
-            // An unusable one is preserved beside itself by now.
-            case .missing, .inCloud, .unusable: break
+            let merged = record.takingChanges(in: current ?? PictureDescriptionRecord(), since: existing)
+            // If an edit or a caption arrived for every picture we
+            // worked on, a redundant exchange would replace the only
+            // previous copy with a duplicate of the current file.
+            let total = merged.record.pictures.count
+            if merged.record.pictures == current?.pictures { return (0, false, total) }
+            // A long run may outlive the book or its source. A package
+            // holding a record must still name both before we touch either copy.
+            guard !MaintenanceFileAccess.hasItem(at: TextMouthPaths.bookInfoPath(in: package))
+                    || book.ownStoredRecord()?.metadata.md5Hash == book.md5Hash else { break }
+            let keptCopy: Bool
+            if earlier != nil, !SavedFile.canSwapItems(at: url) {
+                keptCopy = try writeReportingCopy(merged.record, into: package, keepingPrevious: true).keptPrevious
+            } else {
+                // Keep the previous copy intact if the findings cannot
+                // be encoded, just as writeReportingCopy does.
+                let bytes = try encoded(merged.record)
+                if let earlier {
+                    try SavedFile.write(earlier.bytes, to: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package))
+                }
+                // A free name takes the file only if it is still free.
+                guard try TranscriptStore.installText(bytes, replacing: earlier, for: book, at: url, swap: swap) != nil else { continue }
+                keptCopy = earlier != nil
             }
-            guard SavedFile.canSwapItems(at: url) else {
-                try write(merged, into: package, keepingPrevious: true)
-                return
-            }
-            try SavedFile.write(earlier.bytes, to: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package))
-            if try TranscriptStore.installText(encoded(merged), replacing: earlier, for: book, at: url, swap: swap) != nil { return }
+            return (merged.describedCount, merged.replacedEarlierDescription && keptCopy, total)
         }
         throw LibraryEditFailure(message: PictureWording.tryAgain)
     }

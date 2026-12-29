@@ -331,16 +331,18 @@ final class OnDiskContractTests: XCTestCase {
         XCTAssertEqual(Self.propertyNames(of: config), expected, Self.unset("a setting"))
     }
 
-    /// The keys of library.json's four sections and of a library row, written
+    /// The keys of library.json's four sections, its local save number and a library row, written
     /// with every field set but the feed link, which a library's own book
     /// never carries (a feed item's row lives in its feed's index).
     func testALibraryRowHoldsExactlyTheseKeys() throws {
         var book = Self.bookWithEveryFieldSet()
         book.feedLink = nil
-        let file = try Self.object(from: LibraryPersistenceService.encodedIndex(Library(books: [book])))
+        let index = try LibraryPersistenceService.encodedIndex(Library(books: [book]))
+        let file = try Self.object(from: Library.IndexNumber.added(7, to: index))
+        XCTAssertEqual(file["indexNumber"] as? Int, 7)
         XCTAssertEqual(
             Set(file.keys),
-            ["books", "folders", "folderSortSettings", "readingList"],
+            ["books", "folders", "folderSortSettings", "readingList", "indexNumber"],
             Self.because("a library.json section", "an older TextMouth drops a new section at its next write")
         )
         let rows = try XCTUnwrap(file["books"] as? [[String: Any]])
@@ -500,6 +502,24 @@ final class OnDiskContractTests: XCTestCase {
             ["before", "after", "fraction", "measuredIn", "version"],
             Self.because("a text anchor's key", Self.keyForces)
         )
+    }
+
+    /// The keys that say which passage a position or a bookmark is in, where
+    /// a narrator left one out (FR113). A TextMouth older than the key keeps
+    /// it as an unknown key (V04) and goes by the place's time alone.
+    func testAPlaceInAPassageHoldsExactlyTheseKeys() throws {
+        let why = "a place in a passage without a recording opens at the recorded words after it"
+        let mark = TranscriptPassageMark(chapter: 1, cursor: 24, entry: 3, offset: 8, words: "digest")
+        var position = ReadingPosition(chapterIndex: 1, characterOffset: 24)
+        position.passage = mark
+        var bookmark = Bookmark(number: 1, chapterIndex: 1, characterOffset: 24)
+        bookmark.passage = mark
+        for record in [try JSONEncoder().encode(position), try JSONEncoder().encode(bookmark)] {
+            let passage = try XCTUnwrap(try Self.object(from: record)["passage"] as? [String: Any], Self.because("the key", why))
+            XCTAssertEqual(
+                Set(passage.keys), ["chapter", "cursor", "entry", "offset", "words"], Self.because("a passage's key", why)
+            )
+        }
     }
 
     /// The keys of the removal marker Remove from Library Only writes into a
