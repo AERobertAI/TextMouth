@@ -144,6 +144,51 @@ final class SealedBookTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: original), words)
     }
 
+    /// Send actual files through the manifest, download them to a second
+    /// package and follow the per-book switch across a later sync.
+    @MainActor
+    func testSyncCarriesTheWrapperAndTheSealedReading() async throws {
+        let book = try makeBook()
+        let wrapped = try BookProtection.apply(.protect(password), to: book).book
+        let package = book.tmbDirectory
+        let source = book.bookFileURL
+        try UnlockedSources.unlock(fileAt: source, format: wrapped.format, password: password)
+        do {
+            defer { UnlockedSources.release(source) }
+            _ = try BookContentAnalysisService.load(book: wrapped)
+        }
+        // These stale plaintext files, however named, must not travel.
+        for name in ["content.md", "descriptions.json", "transcript.json", "old notes.txt"] {
+            try SavedFile.write(words, to: package.appendingPathComponent(name))
+        }
+        let sandbox = try makeSandboxDirectory("WrapperSync")
+        let folder = SyncFolder(root: sandbox.appendingPathComponent("Cloud"), access: PlainSyncFolderAccess(bookmark: Data()))
+        let backup = StoreBackup(folder: folder, storeID: UUID(), staging: sandbox.appendingPathComponent("Send"))
+        let sent = try backup.back(up: package, bookID: book.id, source: source.lastPathComponent)
+        try backup.markUploaded(package: package, bookID: book.id, result: sent)
+        let paths = [SealedText.name, source.lastPathComponent, TextMouthPaths.bookInfoFileName]
+        XCTAssertEqual(sent.manifest.files.map(\.path), paths.sorted())
+        XCTAssertEqual(sent.manifest.contentPath, source.lastPathComponent)
+        let pointer = StoreFetch.placeholderPointer(storeID: backup.storeID, manifestName: sent.manifestName,
+                                                    manifest: sent.manifest)
+        let peer = sandbox.appendingPathComponent("Arrived.tmb", isDirectory: true)
+        try FileManager.default.createDirectory(at: peer, withIntermediateDirectories: true)
+        try wrapped.makeBookInfo().save(to: peer)
+        try StoreFetch.write(pointer, in: peer)
+        let fetch = StoreFetch(folder: folder, storeID: backup.storeID, staging: sandbox.appendingPathComponent("Receive"))
+        try await fetch.fetch(package: peer)
+        let arrived = peer.appendingPathComponent(source.lastPathComponent)
+        try SealedFile.unlock(arrived, password: password).read(arrived) { _ in }
+        let cache = peer.appendingPathComponent(SealedText.name)
+        XCTAssertEqual(try Data(contentsOf: cache), try Data(contentsOf: package.appendingPathComponent(SealedText.name)))
+        try SealedText.setEnabled(false, for: wrapped)
+        let changed = try backup.back(up: package, bookID: book.id, source: source.lastPathComponent)
+        XCTAssertNotEqual(sent.manifestName, changed.manifestName)
+        _ = try await fetch.update(package: peer, to: changed.manifestName, takesDerivedText: false)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cache.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: peer.appendingPathComponent(SealedText.optOut).path))
+    }
+
     /// A normal book also opens directly from the source with caching off.
     /// A stop after exchange can leave the previous extension on the row.
     func testNoReadingCopyAndAnOldIndex() throws {
