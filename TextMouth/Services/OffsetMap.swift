@@ -25,6 +25,8 @@ struct OffsetMap: Equatable {
     /// the marks before pictures' descriptions (`PictureNoteMark`), so that
     /// speech started at a description starts with its mark.
     var mapsBeforeInsertions = false
+    /// Ordered start/end pairs. Every position inside a pair belongs to its start in both texts.
+    var mapsWholeSpans = false
 
     /// An identity map — no offset changes.
     static let identity = OffsetMap(points: [])
@@ -36,13 +38,14 @@ struct OffsetMap: Equatable {
     /// target + delta = source
     func toSource(_ targetOffset: Int) -> Int {
         guard !points.isEmpty else { return targetOffset }
-        return targetOffset + deltaForTargetOffset(targetOffset)
+        return mapped(targetOffset, fromSource: false)
     }
 
     /// Convert a source-text offset to the corresponding target-text offset.
     /// target = source - delta  (we search for the right delta by walking source positions)
     func toTarget(_ sourceOffset: Int) -> Int {
         guard !points.isEmpty else { return sourceOffset }
+        if mapsWholeSpans { return mapped(sourceOffset, fromSource: true) }
         // `points` are sorted by target position, not by source position.
         // Source-side breakpoints can move backward when mixed insertions
         // and deletions occur, so this path intentionally remains linear
@@ -60,27 +63,35 @@ struct OffsetMap: Equatable {
         return max(0, sourceOffset - delta)
     }
 
-    private func deltaForTargetOffset(_ targetOffset: Int) -> Int {
+    /// Find the last boundary at or before this offset. Whole spans are
+    /// ordered in both texts, including a shared end and start.
+    private func mapped(_ offset: Int, fromSource: Bool) -> Int {
         var low = 0
         var high = points.count
 
         while low < high {
             let mid = low + (high - low) / 2
-            if points[mid].targetPos <= targetOffset {
+            let point = points[mid]
+            if point.targetPos + (fromSource ? point.cumulativeDelta : 0) <= offset {
                 low = mid + 1
             } else {
                 high = mid
             }
         }
 
-        guard low > 0 else { return 0 }
-        return points[low - 1].cumulativeDelta
+        guard low > 0 else { return offset }
+        let point = points[low - 1]
+        if mapsWholeSpans, low % 2 == 1 {
+            return point.targetPos + (fromSource ? 0 : point.cumulativeDelta)
+        }
+        return fromSource ? offset - point.cumulativeDelta : offset + point.cumulativeDelta
     }
 
     // MARK: - Equatable (synthesized for tuples)
 
     static func == (lhs: OffsetMap, rhs: OffsetMap) -> Bool {
         guard lhs.points.count == rhs.points.count,
+              lhs.mapsWholeSpans == rhs.mapsWholeSpans,
               lhs.mapsBeforeInsertions == rhs.mapsBeforeInsertions else { return false }
         for (l, r) in zip(lhs.points, rhs.points) {
             if l.targetPos != r.targetPos || l.cumulativeDelta != r.cumulativeDelta {

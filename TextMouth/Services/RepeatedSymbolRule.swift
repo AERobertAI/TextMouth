@@ -316,10 +316,12 @@ struct SpanReplacementMap {
     private(set) var points: [(targetPos: Int, cumulativeDelta: Int)] = []
     /// Source offset minus target offset after the last replacement.
     private var delta = 0
+    /// Equations resume at the start of the entire replacement.
+    var mapsWholeSpans = false
 
     /// The finished map.
     var offsetMap: OffsetMap {
-        OffsetMap(points: points)
+        OffsetMap(points: points, mapsWholeSpans: mapsWholeSpans)
     }
 
     /// Records that `sourceRange` of the source text is replaced by
@@ -329,7 +331,10 @@ struct SpanReplacementMap {
         let sourceStart = sourceRange.lowerBound
         let sourceLength = sourceRange.count
         let targetStart = sourceStart - delta
-        if length < sourceLength {
+        if mapsWholeSpans {
+            addPoint(target: targetStart, source: sourceStart)
+            addPoint(target: targetStart + length, source: sourceRange.upperBound)
+        } else if length < sourceLength {
             foldLongerSource(
                 sourceStart: sourceStart,
                 sourceLength: sourceLength,
@@ -344,7 +349,7 @@ struct SpanReplacementMap {
                 targetLength: length
             )
         }
-        // Equal lengths map one to one, with no breakpoint at all.
+        // Ordinary runs of equal length need no breakpoints.
         delta += sourceLength - length
     }
 

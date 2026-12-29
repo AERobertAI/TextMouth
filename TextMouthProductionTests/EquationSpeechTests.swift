@@ -1,9 +1,11 @@
 import XCTest
+@testable import TextMouth
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// Test the actual saved form. A converter can change a fence, accent,
 /// invisible sign or script as it builds the chapter.
+@MainActor
 final class EquationSpeechTests: XCTestCase {
     /// Keep the interface deliberately different from the language requested.
     private func check(
@@ -242,5 +244,143 @@ final class EquationSpeechTests: XCTestCase {
         ] {
             XCTAssertNil(EquationSpeech.words(Data(xml.utf8), language: "en"), String(xml.prefix(100)))
         }
+    }
+
+    // MARK: - The chapter the reader hands the voice
+
+    /// A fraction and a slash have identical readings and different structures.
+    private var fraction: Equation {
+        Equation.token("a", "mi").over(.token("b", "mi"), hasBar: true)
+    }
+
+    /// Use the chapter's own offsets. This helper starts no voice or audio service.
+    private func inputs(
+        _ chapter: Chapter, language: String? = "en-US", skipping: Set<String> = [], pictures: PictureReading = .all,
+        pauses: Double = 0, substitutions: SubstitutionPass = .none
+    ) -> ChapterSpeechInputs {
+        ChapterSpeechInputs(
+            chapterIndex: 0, text: chapter.text, equations: chapter.equations, language: language,
+            chapterHeadings: chapter.headings, bookSkippedHeadingIDs: skipping, pictures: chapter.pictures,
+            pictureReading: pictures, notesPictures: true, repeatedSymbolRule: .standard,
+            punctuationPauseLevel: pauses, substitutions: substitutions
+        )
+    }
+
+    /// Check every offset of each replacement, including their common boundary,
+    /// the end of the book and non-BMP prose before the pair.
+    func testResumeAndFollowNeverLeaveTheCurrentEquation() throws {
+        let power = Equation.token("x", "mi").scripts(lower: nil, upper: .token("2", "mn"))
+        for prefix in ["", "📝 Note "] {
+            let chapter = try MarkdownDocParser.parseChapter(markdown: prefix + fraction.markdown + power.markdown)
+            let speech = inputs(chapter).prepare()
+            XCTAssertEqual(chapter.text, prefix + "a/bx²")
+            XCTAssertEqual(speech.text, prefix + "a over b x squared")
+            var source = prefix.utf16.count, target = source
+            for (signs, words) in [("a/b", "a over b "), ("x²", "x squared")] {
+                for offset in 0..<signs.utf16.count { XCTAssertEqual(speech.offsetMap.toModified(source + offset), target) }
+                for offset in 0..<words.utf16.count { XCTAssertEqual(speech.offsetMap.toOriginal(target + offset), source) }
+                source += signs.utf16.count
+                target += words.utf16.count
+                XCTAssertEqual(speech.offsetMap.toModified(source), target)
+                XCTAssertEqual(speech.offsetMap.toOriginal(target), source)
+            }
+        }
+    }
+
+    /// A slash without a marker, an edited reading, a broken comment, and an
+    /// unsupported or missing voice all leave the signs alone.
+    func testTheStructureAndTheVoiceMustBothBeKnown() throws {
+        let chapter = try MarkdownDocParser.parseChapter(markdown: "a/b z/b\(fraction.marker) a/b<!-- math: !!! --> \(fraction.markdown)")
+        XCTAssertEqual(inputs(chapter, language: "fr-CA").prepare().text, "a/b z/b a/b a sur b")
+        XCTAssertEqual(inputs(chapter, language: "fr-CA"), inputs(chapter, language: "fr-FR"))
+        for voice in ["is-IS", nil] {
+            let speech = inputs(chapter, language: voice).prepare()
+            XCTAssertEqual(speech.text, chapter.text)
+            XCTAssertFalse(speech.offsetMap.hasChanges)
+        }
+    }
+
+    /// A heading, a list and a table all go through the Markdown walk.
+    /// Excluding either a whole section or just a picture shifts every later mark.
+    func testOmissionsAndTheSoundBeforeAPicture() throws {
+        let math = fraction.markdown
+        let markdown = """
+        # Ratios \(math)
+
+        - One \(math)
+        - Two
+
+        # Omit
+
+        Lost \(math)
+
+        # Results
+
+        | Ratio | Count |
+        | --- | --- |
+        | \(math) | 2 |
+
+        \(math) ![A bar chart](chart.png) \(math)
+        """
+        let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, includeNavigationHeadings: true)
+        let skipped = try XCTUnwrap(chapter.headings.first { $0.text == "Omit" })
+        let place = try XCTUnwrap(chapter.pictures.first?.characterOffset)
+        let marked = inputs(chapter, skipping: [skipped.id]).prepare()
+        XCTAssertEqual(chapter.equations.count, 6)
+        XCTAssertTrue(marked.text.hasPrefix("Ratios a over b"))
+        XCTAssertTrue(marked.text.contains("One a over b"))
+        XCTAssertFalse(marked.text.contains("Lost"))
+        XCTAssertEqual(marked.text.components(separatedBy: "a over b").count - 1, 5)
+        let note = String(PictureNoteMark.character)
+        XCTAssertTrue(marked.text.hasSuffix("a over b \(note)A bar chart a over b"))
+        let target = try XCTUnwrap(marked.text.range(of: note)?.lowerBound.utf16Offset(in: marked.text))
+        XCTAssertEqual(marked.offsetMap.toModified(place), target)
+        XCTAssertEqual(marked.offsetMap.toOriginal(target), place)
+        let silent = inputs(chapter, skipping: [skipped.id], pictures: .none).prepare()
+        XCTAssertFalse(silent.text.contains("chart"))
+        XCTAssertFalse(silent.text.contains(note))
+        XCTAssertTrue(silent.text.hasSuffix("a over b"))
+        XCTAssertEqual(silent.offsetMap.toModified(chapter.text.utf16.count), silent.text.utf16.count)
+    }
+
+    /// A removed equation cannot use a matching unmarked reading at the deletion.
+    func testDeletingTheReadingAlsoDeletesItsMark() throws {
+        var chapter = try MarkdownDocParser.parseChapter(markdown: "a/b" + fraction.markdown)
+        let hidden = Heading(level: 2, text: "Hidden", characterOffset: 3)
+        chapter.headings = [hidden]
+        XCTAssertEqual(inputs(chapter, skipping: [hidden.id]).prepare().text, "a/b")
+    }
+
+    /// Punctuation inside the generated fraction and outside it gets the
+    /// same pause. A rule can change both the prose and the spoken sign.
+    func testPausesAndSubstitutionsStillApply() throws {
+        let value = try XCTUnwrap(EquationXML.equation(in: Data(
+            "<math><mfrac><mrow><mi>x</mi><mo>+</mo><mn>1</mn></mrow><mi>y</mi></mfrac></math>".utf8
+        )))
+        let chapter = try MarkdownDocParser.parseChapter(markdown: "Add, \(value.markdown). Now plus.")
+        let rules = TextSubstitutionService(rules: [SubstitutionRule(pattern: "plus", replacement: "added to")])
+        let speech = inputs(chapter, pauses: 2, substitutions: rules.substitutionPass).prepare()
+        XCTAssertEqual(speech.text, "Add,, fraction x added to 1,, over y,, end fraction.. Now added to.")
+        let start = try XCTUnwrap(speech.text.range(of: "fraction")?.lowerBound.utf16Offset(in: speech.text))
+        let inside = try XCTUnwrap(speech.text.range(of: "added to")?.lowerBound.utf16Offset(in: speech.text))
+        XCTAssertEqual(speech.offsetMap.toModified(7), start)
+        XCTAssertEqual(speech.offsetMap.toOriginal(inside), "Add, ".utf16.count)
+    }
+
+    /// A voice change in an ordinary book cannot change even the number
+    /// of transformation stages, or discard the retained look-ahead.
+    func testTheVoiceIsAbsentFromAPlainChaptersCacheKey() {
+        let chapter = Chapter(text: "a/b x². Read this.")
+        let english = inputs(chapter), french = inputs(chapter, language: "fr-FR")
+        let speech = english.prepare()
+        XCTAssertNil(english.language)
+        XCTAssertEqual(english, french)
+        XCTAssertEqual(speech.text, chapter.text)
+        XCTAssertEqual(speech.offsetMap, french.prepare().offsetMap)
+        XCTAssertEqual(speech.offsetMap.stages.count, 3)
+        var cache = ChapterSpeechCache()
+        cache.lookAheadSpeech = speech
+        XCTAssertEqual(cache.speech(for: french)?.text, chapter.text)
+        XCTAssertEqual(cache.misses, 0)
     }
 }

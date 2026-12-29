@@ -4,22 +4,15 @@ import TextMouthParsers
 
 // MARK: - Inputs
 
-/// Everything one chapter's speech is prepared from, as values: the
-/// chapter's text, the sections of it that are skipped, the pictures'
-/// words the Pictures setting leaves unspoken and those a sound comes
-/// before, how runs of a repeated symbol are read, the punctuation pause level, and the substitution rules.
-///
-/// Preparing speech reads nothing else, so speech prepared from equal inputs
-/// is the same speech, and a reader uses what it prepared again for as long
-/// as the inputs stay the same (`ChapterSpeechCache`). Being values, the
-/// inputs can also be carried off the main actor, where a long chapter is
-/// prepared. The voice is not among them: it shapes the audio rendered from
-/// the speech, which its render signature covers, not the speech itself.
+/// All inputs to speech preparation, including off the main actor. A voice
+/// changes the text only through its language, and only for equations.
 struct ChapterSpeechInputs: Equatable, Sendable {
     /// The chapter's index in its book.
     let chapterIndex: Int
     /// The chapter's text, as the book holds it.
     let text: String
+    let equations: [EquationMark]
+    let language: String?
     /// The chapter's headings while any of its sections is skipped, and
     /// otherwise none: without a skipped section they shape nothing, so a
     /// section skipped in another chapter leaves these inputs as they were.
@@ -41,14 +34,12 @@ struct ChapterSpeechInputs: Equatable, Sendable {
     /// The substitution rules in force.
     let substitutions: SubstitutionPass
 
-    /// The inputs of chapter `chapterIndex`, whose text is `text` and whose
-    /// headings are `chapterHeadings`, in a book whose skipped headings are
-    /// `bookSkippedHeadingIDs`. `pictures` are the chapter's pictures, of
-    /// which `pictureReading` says whose words are spoken, and
-    /// `notesPictures` whether a short sound comes before them.
+    /// Keep only settings that can change this chapter's speech.
     init(
         chapterIndex: Int,
         text: String,
+        equations: [EquationMark] = [],
+        language: String? = nil,
         chapterHeadings: [Heading],
         bookSkippedHeadingIDs: Set<String>,
         pictures: [PictureLine] = [],
@@ -61,6 +52,8 @@ struct ChapterSpeechInputs: Equatable, Sendable {
         let skipped = bookSkippedHeadingIDs.intersection(chapterHeadings.lazy.map(\.id))
         self.chapterIndex = chapterIndex
         self.text = text
+        self.equations = equations
+        self.language = equations.isEmpty ? nil : language.flatMap(InterfaceLanguage.carriedLanguage)
         self.headings = skipped.isEmpty ? [] : chapterHeadings
         self.skippedHeadingIDs = skipped
         self.silentPictureRanges = PictureLineFilter.silentRanges(of: pictures, under: pictureReading)
@@ -78,33 +71,59 @@ struct ChapterSpeechInputs: Equatable, Sendable {
         text.utf16Length > SpeechRenderCoordinator.maximumTextLength
     }
 
-    /// The chapter's speech: skipped sections and unspoken pictures' words
-    /// removed, runs of a repeated symbol rewritten, punctuation pauses
-    /// added, the substitution rules applied, then a mark put before each
-    /// description that a sound comes before, with the map through every
-    /// stage.
-    ///
-    /// Repeated symbols are rewritten before the pauses are added: the pause
-    /// marks are periods and commas, which would lengthen runs of those
-    /// symbols, and the substitution rules then see the counts.
-    ///
-    /// Pure: it reads nothing but these inputs, so it may run on any thread.
+    /// Replace only intact readings. Walk the deletions alongside the
+    /// comments so an omitted reading cannot match an earlier copy.
+    static func speakingEquations(
+        in text: String, marks: [EquationMark], language: String?, filter: OffsetMap = .identity
+    ) -> (String, OffsetMap) {
+        guard let language, !marks.isEmpty else { return (text, .identity) }
+        var map = SpanReplacementMap(), cache: [String: (reading: String, words: String)] = [:]
+        map.mapsWholeSpans = true
+        var cuts = filter.points[...], delta = 0, boundary = 0
+        var output = "", cursor = text.startIndex, copied = 0
+        for mark in marks {
+            while let cut = cuts.first, cut.targetPos + delta < mark.end {
+                delta = cut.cumulativeDelta
+                boundary = cut.targetPos
+                cuts = cuts.dropFirst()
+            }
+            guard mark.end > delta + max(boundary, copied), mark.payload.utf8.count <= Equation.maximumPayloadBytes else { continue }
+            let end = mark.end - delta
+            guard let stop = text.utf16.index(cursor, offsetBy: end - copied, limitedBy: text.endIndex)?.samePosition(in: text),
+                  let spoken = cache[mark.payload] ?? Data(base64Encoded: mark.payload).flatMap({ EquationSpeech.words($0, language: language) })
+            else { continue }
+            cache[mark.payload] = spoken
+            let start = end - spoken.reading.utf16.count
+            guard start >= boundary, EquationMark.matches(spoken.reading, before: text[cursor..<stop].utf8),
+                  let first = text.utf8.index(stop, offsetBy: -spoken.reading.utf8.count).samePosition(in: text) else { continue }
+            output += text[cursor..<first]
+            let next = text[stop...].first
+            let words = RepeatedSymbolRule.padded(spoken.words, after: output.last, before: next?.isPunctuation == true ? nil : next)
+            output += words
+            map.replace(sourceRange: start..<end, withLength: words.utf16.count)
+            cursor = stop
+            copied = end
+        }
+        return copied == 0 ? (text, .identity) : (output + text[cursor...], map.offsetMap)
+    }
+
+    /// Apply omissions, equation words, symbol counts, pauses, substitutions
+    /// and picture sounds in order. Pause marks must not add to symbol runs.
     func prepare() -> ReaderViewModel.ChapterSpeech {
-        // Each stage reports how it shifted character offsets; composing the
-        // stages converts between original chapter text and spoken text.
-        // One removal takes out the skipped sections and the pictures'
-        // words that are not spoken, so the two never disagree about a
-        // picture that stands inside a skipped section.
+        // Remove overlapping omissions just once, including a skipped picture.
         let excluded = SkippedSectionFilter.excludedRanges(
             textLength: text.utf16Length,
             headings: headings,
             skippedIDs: skippedHeadingIDs
         ) + silentPictureRanges
         let (filteredText, filterMap) = SkippedSectionFilter.removing(excluded, from: text)
-        let (symbolText, symbolMap) = repeatedSymbolRule.apply(to: filteredText)
+        let (words, equationMap) = Self.speakingEquations(in: filteredText, marks: equations, language: language, filter: filterMap)
+        let (symbolText, symbolMap) = repeatedSymbolRule.apply(to: words)
         let (pausedText, pauseMap) = ReaderViewModel.applyPunctuationPauses(symbolText, level: punctuationPauseLevel)
         let substituted = substitutions.transform(pausedText)
-        let earlierStages = ComposedOffsetMap(stages: [filterMap, symbolMap, pauseMap])
+        var stages = [filterMap, symbolMap, pauseMap]
+        if equationMap.hasChanges { stages.insert(equationMap, at: 1) }
+        let earlierStages = ComposedOffsetMap(stages: stages)
         let marks = notedPicturePlaces
             .filter { place in !excluded.contains { $0.contains(place) } }
             .map { substituted.toModifiedOffset(earlierStages.toModified($0)) }
@@ -122,6 +141,7 @@ struct ChapterSpeechInputs: Equatable, Sendable {
     /// other characters, at other offsets.
     static func == (lhs: ChapterSpeechInputs, rhs: ChapterSpeechInputs) -> Bool {
         lhs.chapterIndex == rhs.chapterIndex
+            && lhs.language == rhs.language && lhs.equations == rhs.equations
             && lhs.punctuationPauseLevel == rhs.punctuationPauseLevel
             && lhs.repeatedSymbolRule == rhs.repeatedSymbolRule
             && lhs.skippedHeadingIDs == rhs.skippedHeadingIDs

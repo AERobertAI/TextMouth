@@ -476,7 +476,7 @@ package struct Equation: Equatable, Sendable {
 extension Equation {
     private static let linePrefix = "<!-- math " // l10n: no (Markdown marker syntax)
     /// Each three bytes of XML occupy four Base64 characters, padding included.
-    static let maximumPayloadBytes = (EquationReader.maximumBytes + 2) / 3 * 4
+    package static let maximumPayloadBytes = (EquationReader.maximumBytes + 2) / 3 * 4
 
     /// Give each distinct MathML payload one line at the end of the book.
     /// Only fresh readings come here. An edit owns its spelling and numbers.

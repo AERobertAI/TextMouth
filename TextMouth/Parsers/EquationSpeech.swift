@@ -241,15 +241,15 @@ private enum EquationSpeechWording {
         // Translators: Spoken math. End of a group
         case .sign("}"): InterfaceText.line("equationSpeech.closeBrace", "close brace", language: language)
         // Translators: Spoken math. Trigonometric function
-        case .sign("sin"): InterfaceText.line("equationSpeech.sine", "sine", language: language)
+        case .sign("sin"): InterfaceText.line("equationSpeech.sine", "sine", language: language) // l10n: no (MathML name)
         // Translators: Spoken math. Trigonometric function
-        case .sign("cos"): InterfaceText.line("equationSpeech.cosine", "cosine", language: language)
+        case .sign("cos"): InterfaceText.line("equationSpeech.cosine", "cosine", language: language) // l10n: no (MathML name)
         // Translators: Spoken math. Trigonometric function
-        case .sign("tan"): InterfaceText.line("equationSpeech.tangent", "tangent", language: language)
+        case .sign("tan"): InterfaceText.line("equationSpeech.tangent", "tangent", language: language) // l10n: no (MathML name)
         // Translators: Spoken math. Logarithm
-        case .sign("log"): InterfaceText.line("equationSpeech.logarithm", "log", language: language)
+        case .sign("log"): InterfaceText.line("equationSpeech.logarithm", "log", language: language) // l10n: no (MathML name)
         // Translators: Spoken math. Logarithm to base e
-        case .sign("ln"): InterfaceText.line("equationSpeech.naturalLog", "natural log", language: language)
+        case .sign("ln"): InterfaceText.line("equationSpeech.naturalLog", "natural log", language: language) // l10n: no (MathML name)
         // Translators: Spoken math. Summation
         case .sign("∑"): InterfaceText.line("equationSpeech.sum", "sum", language: language)
         // Translators: Spoken math. Product over an index
@@ -257,7 +257,7 @@ private enum EquationSpeechWording {
         // Translators: Spoken math. Integration
         case .sign("∫"): InterfaceText.line("equationSpeech.integral", "integral", language: language)
         // Translators: Spoken math. Limit without bounds
-        case .sign("lim"): InterfaceText.line("equationSpeech.limit", "limit", language: language)
+        case .sign("lim"): InterfaceText.line("equationSpeech.limit", "limit", language: language) // l10n: no (MathML name)
         // Translators: Spoken math. Simple fraction. %1$@ numerator, %2$@ denominator.
         case .simple(let a, let b): InterfaceText.line("equationSpeech.simple", "\(a) over \(b)", language: language)
         // Translators: Spoken math. Grouped fraction. %1$@ numerator, %2$@ denominator.
