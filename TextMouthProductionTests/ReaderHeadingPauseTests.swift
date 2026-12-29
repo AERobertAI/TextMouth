@@ -254,6 +254,8 @@ final class ReaderHeadingPauseTests: XCTestCase {
             .init(url: file, start: 0, end: 1),
             .init(url: file, start: 1, end: 2.05)
         ]))
+        XCTAssertFalse(service.loadClip(-1, of: chain))
+        XCTAssertFalse(service.loadClip(Int.max, of: chain))
         XCTAssertTrue(service.loadClip(0, of: chain))
         let item = try XCTUnwrap(service._playerItemForTesting)
         XCTAssertFalse(item.forwardPlaybackEndTime.isValid)
@@ -313,6 +315,40 @@ final class ReaderHeadingPauseTests: XCTestCase {
         XCTAssertEqual(reader.currentHeadingPosition.heading?.text, "Fares")
         XCTAssertEqual(reader.speechService.currentText, "Fares\nShow a ticket.")
         XCTAssertTrue(reader.readingStatsService.hasActiveSession)
+    }
+
+    /// The wait can finish during Where Am I? without speaking over it or
+    /// routing a text chapter through the audiobook player.
+    func testWhereAmIHoldsTheNextSpokenHeadingThroughItsEndSound() throws {
+        let reader = try waitingReader()
+        let end = WhereAmIEndSoundClock(holdingFor: reader)
+        reader.whereAmI()
+        XCTAssertTrue(reader.isWhereAmISpeaking)
+        try XCTUnwrap(reader.chapterStartAfterPause).perform()
+        XCTAssertTrue(reader.isChapterHeldByWhereAmI)
+        XCTAssertTrue(reader.isPlaybackUnderWay)
+        XCTAssertFalse(reader.speechService.isSpeaking)
+        reader.whereAmIAnnouncementFinished()
+        XCTAssertTrue(reader.isWhereAmIEndSoundPlaying)
+        XCTAssertEqual(reader.currentChapterIndex, 0)
+        end.passEndSound()
+        XCTAssertFalse(reader.isChapterHeldByWhereAmI)
+        XCTAssertFalse(reader.isWaitingOutChapterPause)
+        XCTAssertEqual(reader.currentChapterIndex, 1)
+        XCTAssertEqual(reader.speechService.currentText, "Fares\nShow a ticket.")
+    }
+
+    /// Closing the window must leave no start for a late callback to revive.
+    func testClosingDuringASpeechWaitCancelsTheStart() throws {
+        let reader = try waitingReader()
+        let wait = try XCTUnwrap(reader.chapterStartAfterPause)
+        reader.close()
+        XCTAssertTrue(wait.isCancelled)
+        wait.perform()
+        XCTAssertFalse(reader.speechService.isSpeaking)
+        XCTAssertNil(reader.chapterStartAfterPause)
+        XCTAssertNil(reader.headingAfterPause)
+        XCTAssertFalse(reader.readingStatsService.hasActiveSession)
     }
 
     /// A toggle sent through the remote command center pauses a silent
