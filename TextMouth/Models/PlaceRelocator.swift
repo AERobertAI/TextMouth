@@ -28,7 +28,9 @@ import TextMouthParsers
 ///    there, held within that text as the reader opens a saved place
 ///    (`TextPlace.opening`: a chapter past the last at the last chapter's
 ///    start, or at the end only when its offset in the whole book was at
-///    the end), and its words are read there.
+///    the end), and its words are read there. On a PDF, a place inside
+///    a heading follows the same words of that heading when its label
+///    and level identify it uniquely on the same page (T10).
 /// 3. **The diff.** The old text's words are lined up with the new text's by
 ///    a patience diff (`PatienceDiff`) over fine words (`FineWords`), once
 ///    for the whole book, and the place is carried across:
@@ -145,10 +147,9 @@ struct PlaceRelocator: Sendable {
         /// Carried across by the diff of the old text with the new, for
         /// `DiffEvidence`.
         case movedByTheDiff(DiffEvidence)
-        /// The diff could not decide, and the saved words found it for
-        /// certain in the new text, by `TextAnchorFinder.Evidence` (its saved
-        /// words, or for a skipped heading the one heading of its level with
-        /// its label).
+        /// Its words found it for certain, by `TextAnchorFinder.Evidence`.
+        /// A skipped heading or a place in a PDF title can follow the one
+        /// heading of its level with that label.
         case foundBySavedWords(TextAnchorFinder.Evidence)
         /// Carried to the same place in its own cell of a table whose text
         /// begins, or stops, naming its columns (FR58, FR25, `TableCellMap`).
@@ -260,6 +261,8 @@ struct PlaceRelocator: Sendable {
     let oldHeadings: [Heading]
     /// The new text's headings, in order.
     let newHeadings: [Heading]
+    /// Physical pages when a PDF is read over its old text (T10).
+    private let pdfPages: (old: BookPages, new: BookPages)?
     /// For each old word, the index of the new word the diff lines it up
     /// with, or -1 (`PatienceDiff`).
     private let partners: [Int]
@@ -284,7 +287,11 @@ struct PlaceRelocator: Sendable {
     /// its words on the first search. The two lists of headings go
     /// together: a skipped heading is found in the old text's, and judged
     /// another section by them, before it may name one of the new text's.
-    init(old: BookWords, new: BookWords, oldHeadings: [Heading], newHeadings: [Heading]) {
+    init(
+        old: BookWords, new: BookWords, oldHeadings: [Heading], newHeadings: [Heading],
+        pdfPages: (old: BookPages, new: BookPages)? = nil
+    ) {
+        self.pdfPages = pdfPages
         let alignment = PatienceDiff.alignment(of: old.keys, in: new.keys)
         let partners = alignment.partners
         var sources = [Int](repeating: -1, count: new.count)
@@ -327,6 +334,7 @@ struct PlaceRelocator: Sendable {
         // Rules 2 and 3: the old text, then the diff.
         var unsure: Unsure?
         if let start = words.readInOldText ?? placeInOldText(of: words.anchor, savedAt: saved) {
+            if let title = matchingPDFTitle(at: start) { return title }
             switch carry(from: start, anchor: words.anchor) {
             case .placed(let result):
                 return standsAnywhere && result.place == saved ? Result(place: saved, finding: .unchanged) : result
@@ -338,6 +346,33 @@ struct PlaceRelocator: Sendable {
         }
         // Rules 4 and 5: the saved words, then a guess.
         return bySavedWords(words.anchor, savedAt: saved, unsure: unsure)
+    }
+
+    /// An outline used to put a page's headings together before the
+    /// paragraphs that repeated them. Once each title stands only in its
+    /// section the diff can take the whole list for a deletion. Carry a
+    /// place within a title by its exact text, level and physical page.
+    private func matchingPDFTitle(at start: TextPlace) -> Result? {
+        guard let pages = pdfPages, pages.old.count == pages.new.count,
+              let page = pages.old.index(ofPageAtChapter: start.chapter, offset: start.offset),
+              pages.old.breaks[page].label == pages.new.breaks[page].label,
+              let title = HeadingPosition(in: oldHeadings, chapterIndex: start.chapter, characterOffset: start.offset).heading,
+              title.chapterIndex == start.chapter, start.offset - title.characterOffset < title.text.utf16.count
+        else { return nil }
+
+        /// A repeated title on another page is harmless. Two here are ambiguous.
+        func onlyTitle(in headings: [Heading], on pages: BookPages) -> Heading? {
+            let matches = headings.filter {
+                $0.level == title.level && $0.text == title.text
+                    && pages.index(ofPageAtChapter: $0.chapterIndex, offset: $0.characterOffset) == page
+            }
+            return matches.count == 1 ? matches.first : nil
+        }
+        guard onlyTitle(in: oldHeadings, on: pages.old) == title,
+              let next = onlyTitle(in: newHeadings, on: pages.new),
+              next.text.utf16.elementsEqual(title.text.utf16) else { return nil }
+        let place = TextPlace(chapter: next.chapterIndex, offset: next.characterOffset + (start.offset - title.characterOffset))
+        return Result(place: place, finding: .foundBySavedWords(.onlyHeadingWithItsLabel))
     }
 
     /// A place's saved words as the relocator reads them: its anchor as
@@ -1269,7 +1304,8 @@ extension PlaceRelocator {
                 old: BookWords(content: oldContent),
                 new: newWords,
                 oldHeadings: oldContent.allHeadings,
-                newHeadings: newHeadings
+                newHeadings: newHeadings,
+                pdfPages: new.contentIndex.format == .pdf ? (oldContent.pages, new.pages) : nil
             ).relocate(places)
         }
         // Every place stands: each is unchanged at its saved place.

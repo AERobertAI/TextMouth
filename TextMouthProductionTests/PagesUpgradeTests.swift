@@ -568,6 +568,42 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertTrue(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live).isEmpty)
     }
 
+    /// The former outline put all three headings at the top of the page
+    /// and read their words again below. A place on a heading belongs to
+    /// that same heading, even when its old neighbours have all changed.
+    func testPrintedPDFUpgradeKeepsPlacesInTheOutlineOnTheirTitles() async throws {
+        let world = try makeIntegrationWorld("Printed titles")
+        let titles = ["Orders by mail", "Collecting a parcel", "Returns and refunds"]
+        let paragraphs = [
+            "Allow ten days for delivery.", "Give your order number at the desk.",
+            "Keep the packaging until you have tried the goods."
+        ]
+        let lines = zip(titles, paragraphs).flatMap { [$0, $1] }
+        let outline = PDFFixtures.outline(titles.map { ($0, 0) })
+        let file = try PDFFixtures.makePDF(for: self, named: "Post.pdf", outline: outline) { context, _ in
+            for (row, line) in lines.enumerated() {
+                PDFFixtures.drawText(line, size: 12, at: CGPoint(x: 60, y: 710 - 28 * row), in: context)
+            }
+        }
+        let places = FixturePlaces(position: "parcel", bookmark: "Returns and refunds", skippedHeading: nil)
+        let fixture = try makeBookBeforePages(
+            file: file, places: places, withPages: true,
+            changingText: { _ in
+                let headings = titles.map { "# " + $0 }
+                return (["<!-- page: 1 -->"] + headings + lines).joined(separator: "\n\n")
+            },
+            stamp: "1.1.0", in: world
+        )
+        await runBatch(in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+        let content = try MarkdownCacheService.loadFromCache(for: row)
+        XCTAssertEqual(content.allHeadings.map(\.text), titles)
+        XCTAssertNotEqual(row.readingPosition?.characterOffset, fixture.book.readingPosition?.characterOffset)
+        XCTAssertNotEqual(row.bookmarks.first?.characterOffset, fixture.book.bookmarks.first?.characterOffset)
+        assertPlaces(of: row, areAt: places, in: content)
+    }
+
     /// A recognized page rules out a change to a different, printed page.
     /// Plain text with nothing to repair is also left byte for byte in place.
     func testPrintedPDFUpgradeLeavesScansAndUnchangedTextInPlace() async throws {

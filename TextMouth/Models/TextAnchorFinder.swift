@@ -81,8 +81,9 @@ struct TextAnchorFinder: Sendable {
         case savedWords(score: Int)
         /// It was at the end of the book, and stays at the end (P07).
         case endOfBook
-        /// A skipped heading's heading found as the one heading of its level
-        /// with its label, where the diff of the old text with the new
+        /// A place inside a PDF title unique at its level on that page
+        /// in both texts, or a skipped heading found as the one heading
+        /// of its level with its label, where the diff of the old text with the new
         /// proves it the same section (`PlaceRelocator.relocate(_:)`, rule
         /// 4): only a rebuild finds a heading so. With no old text, a label
         /// alone is no proof (`findHeading`).
