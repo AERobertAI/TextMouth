@@ -316,6 +316,20 @@ final class EquationTests: XCTestCase {
         XCTAssertEqual(try read("<mn>2</mn><mo>&#x2062;</mo><mi>x</mi>").reading, "2 × x")
     }
 
+    /// Word can set the whole base or denominator in one run. Keep the
+    /// coefficient with its variable, whether or not a font changes.
+    func testCoefficientInOneWordRunHasTheSameScopeAsTwo() throws {
+        let two = "<m:r><m:t>2</m:t></m:r>"
+        let math = try read("<msup><mrow><mn>2</mn><mi>x</mi></mrow><mn>2</mn></msup>")
+        for base in ["<m:r><m:t>2x</m:t></m:r>", two + "<m:r><m:t>x</m:t></m:r>"] {
+            let power = try read("<m:sSup><m:e>\(base)</m:e><m:sup>\(two)</m:sup></m:sSup>", office: true)
+            let ratio = try read("<m:f><m:num>\(two)</m:num><m:den>\(base)</m:den></m:f>", office: true)
+            XCTAssertEqual(power.reading, "(2x)²")
+            XCTAssertEqual(power.mathML, math.mathML)
+            XCTAssertEqual(ratio.reading, "2/(2x)")
+        }
+    }
+
     /// Wrap a sample as the root of an XML part.
     private func read(_ body: String, office: Bool = false) throws -> Equation {
         let xml = office
@@ -451,6 +465,9 @@ final class EquationTests: XCTestCase {
         let samples = [
             ("<msup>\(squared)<mn>2</mn></msup>", "(x²)²"),
             ("<msup><mrow><mo>−</mo><mn>3</mn></mrow><mn>2</mn></msup>", "(−3)²"),
+            ("<msup><mn>−3</mn><mn>2</mn></msup>", "(−3)²"),
+            ("<msup><mn>-3.5</mn><mn>2</mn></msup>", "(-3.5)²"),
+            ("<mfrac><mn>1</mn><mtext>a+b</mtext></mfrac>", "1/(a+b)"),
             ("<mfrac><mfrac>\(sum)\(sum)</mfrac><mi>x</mi></mfrac>", "((a + b)/(a + b))/x"),
             ("<mfrac>\(squared)<mi>x</mi></mfrac>", "x²/x"),
             ("<mi>f</mi><mspace/><mi>x</mi><mtext> if </mtext><mi>y</mi>", "f x if y"),

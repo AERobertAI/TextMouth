@@ -68,8 +68,12 @@ package struct Equation: Equatable, Sendable {
     /// A token. The tag is a constant of this reader, never the source's name.
     static func token(_ text: String, _ tag: String = "mo") -> Self {
         let line = tag == "mo" ? invisible[text] ?? text : text
+        // A single token can still contain a signed number or several
+        // terms. A power of −3 must read (−3)² however the author split it.
+        let compound = line.contains(where: \.isWhitespace)
+            || (line.count > 1 && line.contains { operators.contains($0) || $0 == "/" })
         return Self(reading: line, content: "<\(tag)>\(XMLEscaping.text(text))</\(tag)>",
-                    form: line.contains(where: \.isWhitespace) ? .expression : .atom)
+                    form: compound ? .expression : .atom)
     }
 
     /// MathML's invisible application, times, comma and plus operators.
@@ -81,8 +85,7 @@ package struct Equation: Equatable, Sendable {
     static func tokens(_ text: String) -> [Self] {
         var parts: [Self] = []
         var word = ""
-        // Only explicit mathematical signs separate runs. In particular a
-        // decimal point and an apostrophe belong to their number or symbol.
+        // A decimal point and an apostrophe stay with their number or symbol.
         func finishWord() {
             guard !word.isEmpty else { return }
             let kind = word.first?.isNumber == true ? "mn" : word.contains(" ") ? "mtext" : "mi"
@@ -93,7 +96,12 @@ package struct Equation: Equatable, Sendable {
             if operators.contains(letter) || "()[]{};,|\u{2061}\u{2062}\u{2063}\u{2064}".contains(letter) {
                 finishWord()
                 parts.append(token(String(letter)))
-            } else { word.append(letter) }
+            } else {
+                // Separate a coefficient from its variable. Both factors
+                // belong to the base in (2x)², even inside a single m:t.
+                if letter.isLetter && word.first?.isNumber == true { finishWord() }
+                word.append(letter)
+            }
         }
         finishWord()
         return parts
