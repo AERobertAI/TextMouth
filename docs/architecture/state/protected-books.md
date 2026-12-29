@@ -24,18 +24,19 @@ Both kinds use the same reader, password questions and encrypted notes (see [Boo
 - DRM is not a password and is refused where each format is read.
 
 ## Finding a protected book
-<!-- id: protected-books-detection; keys: ProtectionDetector, central directory, isLocked, isLockedForDisplay, caches; src: TextMouth/Archives/EncryptedArchive.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Models/Book+Protection.swift, TextMouth/Archives/ZipCentralDirectory.swift -->
+<!-- id: protected-books-detection; keys: ProtectionDetector, central directory, isLocked, isLockedForDisplay, caches; src: TextMouth/Archives/EncryptedArchive.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Models/Book+Protection.swift, TextMouth/Archives/ZipCentralDirectory.swift, TextMouthProductionTests/UnlockedSourcesTests.swift -->
 
-- A record keeps no marker and no secret: `ProtectionDetector` looks at the file (a ZIP's central directory, a PDF's lock, a compound file's encrypted-package stream), so an older TextMouth reads every record as before.
+- A book record holds neither the password nor a lock flag.
+  `ProtectionDetector` checks the file itself, including a ZIP's central directory, a PDF's lock or a compound file's encrypted-package stream.
 - The ZIP password scan checks for Cancel at entry boundaries about every 256 KiB of the central directory, and before each further megabyte of a search for the end record.
   `EPUBParser` clears the cancellation flag for this scan so an EPUB finishes as promised.
   An eBraille book uses the same scan but has its own cancellation checks.
 - `ProtectionDetector` checks for a TextMouth file before dispatching on format, including when a row still names the original.
   `ProtectionLooks.json` keeps the answer by path, size, date, file number and format.
   A TextMouth file keeps the older ZIP answer with a separate `sealed` flag.
-  A list reads the kept answer (`Book.isLockedForDisplay`) and never waits on a file; a background pass at launch (`lookForProtectedBooks`) fills it in and redraws the list.
-- A file only in the cloud is never looked at, since any read downloads it; the reader asks again once it is here.
-- Every filter that looks at a book asks its cheap questions first and the protection question last.
+  A list reads the kept answer (`Book.isLockedForDisplay`) while a background pass at launch (`lookForProtectedBooks`) fills it in and redraws the list.
+- The reader waits for a cloud file to arrive before checking it.
+  [Search Library](search-library.md#texts-from-the-cloud-on-request) and [Terminal](../terminal.md) can also withhold saved words by the exact wrapper name while the file is away.
 
 ## Unlocking
 <!-- id: protected-books-unlock; keys: UnlockedSources, UnlockBookPanel, remember, CredentialStore, wrong password; src: TextMouth/Parsers/UnlockedSources.swift, TextMouth/ViewModels/ReaderViewModel+Unlock.swift, TextMouth/Views/Protection/UnlockBookPanel.swift, TextMouth/Services/Protection/CredentialStore.swift -->
@@ -67,7 +68,7 @@ Both kinds use the same reader, password questions and encrypted notes (see [Boo
   Wiping a byte buffer cannot erase separate copies, including the Swift strings a field holds.
 
 ## Adding a protected book
-<!-- id: protected-books-import; keys: Import Locked, import question, publishLockedBook, waitingProtectedImports, waitingReaders; src: TextMouth/Services/FileImportService+Protected.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift -->
+<!-- id: protected-books-import; keys: Import Locked, import question, publishLockedBook, waitingProtectedImports, waitingReaders; src: TextMouth/Services/FileImportService+Protected.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift, TextMouthProductionTests/ProtectedImportTests.swift -->
 
 - A protected book chosen by itself is asked about before it is added (`ImportPasswordRequest.Moment.beforeAdding`), in a panel with Unlock and Import Locked.
   Of several files, a folder or an archive, the protected books come in locked, and one question about all of them follows when no import and no other import question is left (`askAboutLockedArrivals()`).
@@ -103,7 +104,7 @@ A ZIP, RAR, 7z, or tar archive of books or tracks (a collection) is made ready b
 - Cancel at any question, or while a typed password is tried, ends the import without a word (`CollectionImportDeclined`).
 
 ## Giving a book a password
-<!-- id: protected-books-setting; keys: Protect with Password, Change Password, BookPasswordRequest, BookPasswordPanel, Current password, Keychain; src: TextMouth/Models/Book+Protection.swift, TextMouth/Views/Protection/BookPasswordPanel.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift, TextMouth/Services/Protection/CredentialStore.swift -->
+<!-- id: protected-books-setting; keys: Protect with Password, Change Password, BookPasswordRequest, BookPasswordPanel, Current password, Keychain; src: TextMouth/Models/Book+Protection.swift, TextMouth/Views/Protection/BookPasswordPanel.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift, TextMouth/Services/Protection/CredentialStore.swift, TextMouthiOSUITests/ProtectBookUITests.swift -->
 
 `BookPasswordRequest` fixes the selection at the command.
 `protectionRefusal` checks for an audiobook, shared package, active work, pending scan, missing download or unsuitable file before the sheet offers a field.
@@ -170,7 +171,7 @@ An earlier copy still belongs to its earlier password.
    `supersedes` also checks late record retries after the journal has gone.
 
 ## The encrypted reading and notes
-<!-- id: protected-books-sealed-text; keys: .reading.sealed, .without-sealed-text, SealedText, LZFSE, bookmark, readingKey, HKDF, equations; src: TextMouth/Services/Protection/SealedText.swift, TextMouth/Services/ReadingTextCache.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Services/Protection/BookProtection.swift, TextMouth/ViewModels/LibraryViewModel+Bookmarks.swift, TextMouth/Services/ImportScratchSpace.swift -->
+<!-- id: protected-books-sealed-text; keys: .reading.sealed, .without-sealed-text, SealedText, LZFSE, bookmark, readingKey, HKDF, equations; src: TextMouth/Services/Protection/SealedText.swift, TextMouth/Services/ReadingTextCache.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Services/Protection/BookProtection.swift, TextMouth/ViewModels/LibraryViewModel+Bookmarks.swift, TextMouth/Services/ImportScratchSpace.swift, TextMouthProductionTests/SealedTextTests.swift, TextMouthProductionTests/PhoneBookmarksModelTests.swift -->
 
 The reading key comes from HKDF-SHA256 over the file key.
 For a native password, `UnlockedSources` derives it only after the document opens, using the encrypted source's SHA-256 digest as salt.
