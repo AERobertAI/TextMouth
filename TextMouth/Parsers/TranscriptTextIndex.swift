@@ -359,13 +359,10 @@ package final class TranscriptText: Sendable {
     package init(chapters: [Chapter], index: BookContentTranscriptIndex) {
         self.chapters = chapters
         self.index = index
-        if index.transcript.source?.passages != nil {
-            recordingDigest = Self.recordingDigest(of: index.audioFiles)
-            stops = index.chapters.map { Self.passageRanges(among: $0.sentences) }
-        } else {
-            recordingDigest = ""
-            stops = []
-        }
+        // A cut sentence can need a named place even in a recording
+        // with no omitted passages. Only the latter stop the player.
+        recordingDigest = Self.recordingDigest(of: index.audioFiles)
+        stops = index.transcript.source?.passages == nil ? [] : index.chapters.map { Self.passageRanges(among: $0.sentences) }
     }
 
     /// Make the runs once, while loading the immutable text. A heading
@@ -548,7 +545,7 @@ package final class TranscriptText: Sendable {
 
     /// The words that a cursor at `audioOffset` has to name, so that it
     /// means the place `offset` in chapter `chapterIndex`'s text: those of
-    /// the passage holding the place, or of the sentence after a passage
+    /// a passage or cut sentence, or the first words following it
     /// where the time alone means other words. Nil when the time is enough.
     package func passage(
         atTextOffset offset: Int, heardAt audioOffset: Int, inChapter chapterIndex: Int
@@ -557,12 +554,17 @@ package final class TranscriptText: Sendable {
         guard !sentences.isEmpty else { return nil }
         let entry = min(Self.entry(atTextOffset: offset, among: sentences), sentences.count - 1)
         let words = sentences[entry]
-        if words.unrecorded != nil {
+        if words.unrecorded != nil || words.startMilliseconds == words.endMilliseconds {
             let inside = max(offset, words.characterOffset) - words.characterOffset
             return TranscriptPassagePlace(entry: entry, offset: min(inside, words.characterCount))
         }
-        guard entry > 0, sentences[entry - 1].unrecorded != nil,
-              sentence(atAudioOffset: audioOffset, inChapter: chapterIndex) != words else { return nil }
+        guard entry > 0 else { return nil }
+        // Text starts with the cut words at zero unless the listener
+        // chose the sentence that still has its recording.
+        let previous = sentences[entry - 1]
+        guard (previous.endMilliseconds == 0 && words.startMilliseconds == 0)
+                || (previous.unrecorded != nil && sentence(atAudioOffset: audioOffset, inChapter: chapterIndex) != words)
+        else { return nil }
         return TranscriptPassagePlace(entry: entry, offset: 0)
     }
 

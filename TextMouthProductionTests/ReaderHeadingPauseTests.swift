@@ -385,11 +385,43 @@ final class ReaderHeadingPauseTests: XCTestCase {
         reader.prefersNarrationText = true
         reader.currentChapterIndex = 1
         XCTAssertFalse(reader.isSilentSection(1))
-        let entries = try XCTUnwrap(reader.content?.transcript?.index.chapter(1)?.sentences)
+        let text = try XCTUnwrap(reader.content?.transcript)
+        let entries = try XCTUnwrap(text.index.chapter(1)?.sentences)
+        XCTAssertEqual(entries.count, 2)
+        let first = try XCTUnwrap(entries.first?.characterOffset)
+        let second = try XCTUnwrap(entries.last?.characterOffset)
+        XCTAssertEqual(reader.narrationSpeech?.offset, first)
+
+        // A note in the first sentence must never be offered for
+        // removal when the listener goes to a word in the second.
+        var note = Bookmark(number: 2, chapterIndex: 1, characterOffset: 0, label: "Fare")
+        note.passage = try XCTUnwrap(text.mark(atTextOffset: first + 4, heardAt: 0, inChapter: 1))
+        reader.bookmarks = [note]
+        reader.passageCursor = try XCTUnwrap(text.passage(atTextOffset: second + 9, heardAt: 0, inChapter: 1))
+        XCTAssertEqual(reader.narrationSpeech?.offset, second + 9)
+        XCTAssertNil(reader.bookmarkAtCursor)
+        reader.cursorPlace = note.textPlace(in: text)
+        XCTAssertEqual(reader.narrationSpeech?.offset, first + 4)
+        XCTAssertEqual(reader.bookmarkAtCursor?.id, note.id)
+    }
+
+    /// A cut at the start and the first surviving sentence share zero.
+    /// Choosing that recording's words must pass over the cut text.
+    func testChoosingTheWordsAfterACutOpeningSkipsOnlyTheCutText() throws {
+        let reader = try readerWithCutSection()
+        var cut = TranscriptFixtures.sentence("Weekdays.", from: 1_000, to: 1_000)
+        cut.silentChapter = 2
+        let next = TranscriptFixtures.sentence("Doors open at six.", from: 1_000, to: 2_000)
+        try addText(to: reader, sentences: [cut, next])
+        reader.prefersNarrationText = true
+        reader.currentChapterIndex = 2
+        let text = try XCTUnwrap(reader.content?.transcript)
+        let entries = try XCTUnwrap(text.index.chapter(2)?.sentences)
         XCTAssertEqual(entries.count, 2)
         XCTAssertEqual(reader.narrationSpeech?.offset, entries.first?.characterOffset)
-        reader.passageCursor = .init(entry: 1, offset: 0)
-        XCTAssertEqual(reader.narrationSpeech?.offset, entries.last?.characterOffset)
+        let surviving = try XCTUnwrap(entries.last?.characterOffset)
+        reader.passageCursor = try XCTUnwrap(text.passage(atTextOffset: surviving, heardAt: 0, inChapter: 2))
+        XCTAssertEqual(reader.narrationSpeech?.offset, surviving)
     }
 
     /// The voice still has a turn between the two recorded sections,

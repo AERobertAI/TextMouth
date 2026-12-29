@@ -243,16 +243,17 @@ extension AudioEditPlaces.Sections {
         let after = TranscriptText.recordingDigest(of: updated.audioFiles)
         var mapped: [Int: [Int: Passage]] = [:]
         for (chapter, entries) in was.enumerated() {
-            var followsPassage = false
+            var followsJoin = false
             for (number, item) in entries.enumerated() {
                 let words = item.sentence
-                // The first recorded words after the passage can share
+                // The first recorded words after a passage or cut can share
                 // its time, and a cursor can name those words too.
-                defer { followsPassage = words.unrecorded != nil }
+                let atJoin = words.startMilliseconds == words.endMilliseconds
+                defer { followsJoin = atJoin }
                 guard let target = targets[item.address] else { throw AudioEditError.sectionTiming }
                 let next = now[target.chapter][target.entry].sentence
                 guard words.text == next.text, words.unrecorded == next.unrecorded else { throw AudioEditError.sectionTiming }
-                guard words.unrecorded != nil || followsPassage else { continue }
+                guard atJoin || followsJoin else { continue }
                 let last = max(0, current.chapters[target.chapter].characterCount - 1)
                 let cursor = min(last, AudioBookParser.characterOffset(forTime: Transcript.seconds(next.startMilliseconds)))
                 let prior = TranscriptText.identity(of: words.text, kind: words.unrecorded, at: words.startMilliseconds, recording: before)
