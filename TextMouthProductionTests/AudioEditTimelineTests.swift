@@ -160,6 +160,30 @@ final class AudioEditTimelineTests: XCTestCase {
         XCTAssertEqual(clip.endTime, 0.2)
     }
 
+    /// A book gives its headings' times in milliseconds, which fall between
+    /// two samples at most rates. A cut or a paste at a heading's mark must
+    /// not leave half a sample of the section, or put the new sound before it.
+    func testAnEditAtAHeadingBetweenTwoSamplesIsAtThatHeading() throws {
+        for rate in [11_025.0, 22_050, 44_100] {
+            for ms in 4_000..<4_020 {
+                let start = Double(ms) / 1000, end = Double(ms + 2_345) / 1000
+                let section = AudioClip(file: "a", startTime: start, endTime: end)
+                var cut = AudioEditTimeline(sampleRate: rate, baseFrames: Int64(rate) * 30)
+                cut.sectionClock = .init(duration: 30)
+                var paste = cut
+                try cut.applyRearranging(.cut(.init(start: start, end: end)))
+                XCTAssertEqual(try cut.sectionClock?.clip(section).empty, true, "\(start) at \(rate) Hz")
+
+                try paste.applyRearranging(.insertSilence(at: start, duration: 1))
+                let clock = try XCTUnwrap(paste.sectionClock)
+                let before = try clock.clip(.init(file: "a", startTime: 1, endTime: start)), after = try clock.clip(section)
+                XCTAssertEqual(before.endTime, start, accuracy: 1 / rate, "\(start) at \(rate) Hz")
+                XCTAssertEqual(after.startTime, before.endTime, "\(start) at \(rate) Hz")
+                XCTAssertEqual(after.endTime, end + 1, accuracy: 1 / rate, "\(start) at \(rate) Hz")
+            }
+        }
+    }
+
     /// Trims close to a point even at the end. An append belongs only
     /// to the remaining playing section, never to the silent one.
     func testAppendingAfterATrimExtendsOnlyPlayingSections() throws {

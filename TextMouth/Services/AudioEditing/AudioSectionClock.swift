@@ -2,11 +2,15 @@ import Foundation
 import TextMouthParsers
 
 extension AudioTimeRange {
-    /// The same sample can be timed by adding clip lengths or subtracting
-    /// a cut. Use one edge when the results differ by under a nanosecond.
+    /// Times this close are one edge. A book gives its headings and words
+    /// in milliseconds, which mostly fall between two samples, and an edit
+    /// begins and ends on one: up to half a sample away, 0.1 ms at 5 kHz.
+    static let sameEdge = 1e-4
+
+    /// `time`, or the edge of this range that it names.
     func snapped(_ time: Double) -> Double {
-        if abs(time - start) < 1e-9 { return start }
-        if abs(time - end) < 1e-9 { return end }
+        if abs(time - start) < Self.sameEdge { return start }
+        if abs(time - end) < Self.sameEdge { return end }
         return time
     }
 
@@ -48,11 +52,11 @@ struct AudioSectionClock: Codable, Hashable, Sendable {
             if let gaps {
                 // Thousands of sentences can cross thousands of silences.
                 guard let i = TranscriptText.lastIndex(in: gaps, where: {
-                    (undo ? $0.join : $0.start) <= time + 1e-9
+                    (undo ? $0.join : $0.start) <= time + AudioTimeRange.sameEdge
                 }) else { return time }
                 let gap = gaps[i]
                 let excess = time - (undo ? gap.join : gap.end)
-                return (undo ? gap.end : gap.join) + (excess > 1e-9 ? excess : 0)
+                return (undo ? gap.end : gap.join) + (excess > AudioTimeRange.sameEdge ? excess : 0)
             }
             let (from, to) = undo ? (new, old) : (old, new)
             let time = from.snapped(time)
@@ -70,9 +74,7 @@ struct AudioSectionClock: Codable, Hashable, Sendable {
                 return to.start + (time - from.start) * to.duration / from.duration
             }
             let closed = time <= from.start ? time : from.start + max(0, time - from.end)
-            // A round trip through seconds can miss the same sample by a
-            // fraction of a nanosecond at a join.
-            if abs(closed - to.start) < 1e-9 {
+            if abs(closed - to.start) < AudioTimeRange.sameEdge {
                 return follows || (anchor == .sectionEnd && append && !undo) ? to.end : to.start
             }
             return closed < to.start ? closed : closed + to.duration
