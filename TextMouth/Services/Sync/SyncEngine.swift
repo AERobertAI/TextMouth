@@ -456,7 +456,7 @@ actor SyncEngine {
         let askedNow = Set(ordered.map(\.key).filter { $0 == $0.rowPresence && changes[$0] == .null })
             .subtracting(requested.keys.filter { !confirmedKeys.contains($0) })
         requested.merge(followingItsRow(askedNow), uniquingKeysWith: { _, now in now })
-        let recorded = try append(ordered.map { key, value in
+        let recorded = try append(ordered.map { [baseline] key, value in
             let answers = replaced(key)
             // A first record after an upgrade discovers marks older than the sync itself.
             let oldEpisode = openingFeeds && key.episode != nil && baseline.values[key] == nil

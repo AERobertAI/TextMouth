@@ -713,6 +713,35 @@ final class SyncFeedTests: XCTestCase {
 /// Mac's subscription reaches the iPhone with its folder and settings, and a
 /// setting the iPhone changes comes back. No network and no iCloud.
 final class SyncFeedTwoDeviceTests: XCTestCase {
+    /// Feeds may load after the library. An upgrade that already recorded the
+    /// subscription still dates each newly discovered mark at the original event.
+    func testFirstEpisodeRecordAfterUpgradeUsesTheSavedDates() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("episode-upgrade"))
+        let folder = BookFolder(name: "Show")
+        let show = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.com/show")), folderID: folder.id,
+                        subscribedDate: Date(timeIntervalSince1970: 1))
+        var item = FeedItem(id: "episode", title: "Test", firstSeen: show.subscribedDate)
+        item.playedDate = Date(timeIntervalSince1970: 81)
+        let record = FeedRecord(feed: show, items: [item])
+        var library = SyncTestFixtures.library(folders: [folder])
+        try await world.mac.engine.record(library: library, feeds: [record.feed])
+        try world.restart(\.mac)
+        var book = SyncTestFixtures.book()
+        book.feedLink = FeedBookLink(feedID: show.id, itemID: item.id)
+        book.readingPosition = ReadingPosition(characterOffset: 200)
+        book.readingPosition?.lastUpdated = Date(timeIntervalSince1970: 80)
+        library.books = [book]
+        let before = try await world.mac.engine.record(library: library)
+        XCTAssertEqual(before.recorded, 0)
+        let ready = try await world.mac.engine.record(library: library, feeds: [record.feed], feedRecords: [show.id: record])
+        XCTAssertEqual(ready.recorded, 2)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        let entries = world.mac.files.loadRegisters().entries
+        let key = SyncEpisode(feedID: show.id, itemID: item.id)
+        XCTAssertEqual(entries[.feedItem(key, .position)]?.stamp.wall, 80_000)
+        XCTAssertEqual(entries[.feedItem(key, .played)]?.stamp.wall, 81_000)
+    }
+
     /// A subscription made on the Mac reaches the iPhone, and the iPhone's change of it reaches the Mac.
     func testAFeedAndItsSettingTravelBothWays() async throws {
         let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("feed-two-devices"))
