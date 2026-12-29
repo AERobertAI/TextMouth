@@ -331,6 +331,27 @@ final class EquationXML: OfficeXMLReader {
     override func characters(_ text: String) { reader.characters(text) }
 }
 
+extension Equation {
+    /// An original page's selection starts with prose, then repeats
+    /// (MathML, WebKit's literal text, following prose). Keep the exact
+    /// words selected if a formula exceeds the standalone reader's limits.
+    package static func readingOfSelection(_ pieces: [String]) -> String? {
+        var parts = pieces.makeIterator()
+        guard var text = parts.next() else { return nil }
+        while let source = parts.next() {
+            guard let literal = parts.next(), let following = parts.next() else { return nil }
+            if source.utf8.count <= EquationReader.maximumBytes,
+               let equation = EquationXML.equation(in: Data(source.utf8)) {
+                text += equation.reading
+            } else {
+                text += literal
+            }
+            text += following
+        }
+        return text
+    }
+}
+
 extension MarkdownNode {
     /// Only the exact reading just before its comment is an equation. A
     /// deleted line, stale marker or damaged payload leaves ordinary text.

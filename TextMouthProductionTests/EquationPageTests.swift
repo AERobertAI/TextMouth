@@ -89,6 +89,37 @@ final class EquationPageTests: XCTestCase {
         XCTAssertEqual(words, ["Use a/b now.", "se a/b no", "b", "same", ""])
     }
 
+    /// A publisher's page lacks the comment and may lack alttext too.
+    /// Use the actual selected element, leaving the book's DOM alone.
+    func testSelectionOnAnOriginalPageKeepsTheFraction() async throws {
+        let view = FormattedTextPage(rules: await FormattedTextLockdown.ruleList.value)
+        defer { view.takeDown() }
+        let source = "<p>Use <math><mfrac><mi>a</mi><mi>b</mi></mfrac></math> now.</p>"
+        guard await view.load(source) else { return XCTFail("WebKit could not load the publisher's page") }
+        let reply = await view.script("""
+            const page = textmouth.prepare({style:true, css:'', name:'Ratios', picture:'', footnote:''});
+            let length = 0;
+            page.texts.forEach((text, i) => {
+              if (i && page.blocks[i - 1] !== page.blocks[i]) { length++; }
+              length += text.length;
+            });
+            if (!textmouth.setupAligned([0,3,0,3], [0,0,12], length, false, [-1,-1], {}).ok) { return null; }
+            const p = document.querySelector('p');
+            const selection = getSelection();
+            if (!p || !selection) { return null; }
+            selection.setBaseAndExtent(p.firstChild, 0, p.lastChild, 5);
+            const original = p.innerHTML;
+            const result = textmouth.selectedWords();
+            return p.innerHTML === original && selection.focusOffset === 5 ? result : null;
+            """)
+        if let pieces = reply as? [String] {
+            XCTAssertEqual(Equation.readingOfSelection(pieces), "Use a/b now.")
+        } else {
+            // If WebKit already supplied the bar, its selection suffices.
+            XCTAssertEqual(reply as? String, "Use a/b now.")
+        }
+    }
+
     /// Setup would refuse this block if it counted MathML text nodes.
     /// Selecting the slash selects the whole fraction, and the following
     /// word stays where it was. Math remains native and unhidden.

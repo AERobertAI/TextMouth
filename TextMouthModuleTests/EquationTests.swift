@@ -5,6 +5,18 @@ import XCTest
 /// element mapping and MathML 3 chapter 3. Check the text and the rewritten
 /// MathML independently so an accidental flattening cannot pass unnoticed.
 final class EquationTests: XCTestCase {
+    /// A broken second equation keeps exactly its selected text. A
+    /// truncated response cannot donate only part of a selection.
+    func testReadingSelectedMathInThePublishersText() {
+        let half = "<math><mfrac><mn>1</mn><mn>2</mn></mfrac></math>"
+        let pieces = ["Mix ", half, "12", " with ", "<math>", "x", "."]
+        XCTAssertEqual(Equation.readingOfSelection(pieces), "Mix 1/2 with x.")
+        let huge = "<math><mi>" + String(repeating: "y", count: EquationReader.maximumBytes) + "</mi></math>"
+        XCTAssertEqual(Equation.readingOfSelection(["", huge, "selected", "."]), "selected.")
+        XCTAssertNil(Equation.readingOfSelection(Array(pieces.dropLast())))
+        XCTAssertNil(Equation.readingOfSelection([]))
+    }
+
     /// A one-time library check must see a real element, including a
     /// prefixed one, without mistaking prose or Word properties for math.
     func testOnlyActualMathStartsRequestAReading() throws {

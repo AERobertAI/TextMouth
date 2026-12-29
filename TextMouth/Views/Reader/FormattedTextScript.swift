@@ -1080,7 +1080,7 @@ enum FormattedTextScript {
       // A native fraction has no slash in its text nodes. For a selection
       // containing a complete formula, use the generated page's text map.
       // Its nodes already leave out page numbers and silent note marks.
-      // Leave the publisher's page and ordinary selections to WebKit.
+      // A publisher's page needs the source check below instead.
       function selectedReading(selection) {
         if (aligned || selection?.rangeCount !== 1 || selection.isCollapsed || !document.querySelector('math')) {
           return null;
@@ -1120,6 +1120,39 @@ enum FormattedTextScript {
         return usedMath ? pieces.join('') : null;
       }
 
+      // A publisher's math has no entry in the generated page's map.
+      // Hand the reader just the complete formulas, interleaved with
+      // the selected prose. Never substitute hidden or unselected text
+      // when WebKit's visible selection and the nodes disagree.
+      function publisherSelection(selection, words) {
+        if (!words || selection.rangeCount !== 1 || !document.querySelector('math')) { return words; }
+        const rest = selection.getRangeAt(0).cloneRange();
+        const pieces = [];
+        const serializer = new XMLSerializer();
+        let checked = 0;
+        for (const math of document.querySelectorAll('math')) {
+          if (!rest.intersectsNode(math)) { continue; }
+          // Bound separate XML parses even on a page of tiny formulas.
+          // The book's page already has a two megabyte limit.
+          if (pieces.length >= 3 * 128) { return words; }
+          // Moving a boundary past the other one collapses this copy.
+          // Thus a cut inside a fraction fails the whole-text check.
+          const before = rest.cloneRange();
+          before.setEndBefore(math);
+          const prefix = before.toString();
+          const literal = math.textContent;
+          if (!literal || !words.startsWith(prefix, checked)) { return words; }
+          checked += prefix.length;
+          if (!words.startsWith(literal, checked)) { return words; }
+          checked += literal.length;
+          pieces.push(prefix, serializer.serializeToString(math), literal);
+          rest.setStartAfter(math);
+        }
+        if (!pieces.length || rest.toString() !== words.slice(checked)) { return words; }
+        pieces.push(words.slice(checked));
+        return pieces;
+      }
+
       // The words selected in the page, without page labels, buttons
       // and the silent numbers of Markdown notes. They stay out
       // only while this runs: kept out of every selection by a style sheet,
@@ -1134,7 +1167,9 @@ enum FormattedTextScript {
         const styles = Array.from(marks, (mark) => mark.getAttribute('style'));
         try {
           marks.forEach((mark) => mark.style?.setProperty('-webkit-user-select', 'none', 'important'));
-          return getSelection()?.toString() || '';
+          const selection = getSelection();
+          const words = selection?.toString() || '';
+          return aligned ? publisherSelection(selection, words) : words;
         } finally {
           marks.forEach((mark, index) => {
             // Written first even where there was none: WebKit leaves an
