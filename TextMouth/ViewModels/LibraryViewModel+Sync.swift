@@ -783,6 +783,15 @@ extension LibraryViewModel: SyncLibraryHost {
         if outcome.changedContent, let updated = bookByID(bookID) { lookForProtectedBooks(among: [updated]) }
     }
 
+    /// The library's index, and the records of books and feeds, whose last write failed.
+    var syncUnsavedRecords: SyncUnsavedRecords {
+        let failures = PersistenceFailureCenter.shared.unsavedFailures().map(\.key)
+        return SyncUnsavedRecords(
+            index: failures.contains(.libraryIndex),
+            books: Set(failures.compactMap { if case .book(let id) = $0 { id } else { nil } }), feeds: feeds.store.unsavedFeedIDs
+        )
+    }
+
     /// Drains the queue of the library's saves, off the main thread. False while the library can't be written.
     func syncSaveRows() async -> Bool {
         await OffMainWork.run {

@@ -489,6 +489,19 @@ final class SyncLibraryHostTests: XCTestCase {
         XCTAssertEqual(saved.books.first { $0.id == book.id }?.md5Hash, content.md5Hash)
     }
 
+    /// The sync is told which files couldn't be written, as the next start finds something older in them (B120, B379).
+    func testTheSyncIsToldWhatCouldNotBeSaved() {
+        let center = cleanSharedFailureCenter()
+        let model = LibraryViewModel(initializeServices: false)
+        XCTAssertEqual(model.syncUnsavedRecords, SyncUnsavedRecords())
+        let book = UUID(), full = CocoaError(.fileWriteOutOfSpace)
+        center.recordFailure(.bookRecord(bookID: book, title: "Tides"), path: "bookInfo.json", error: full)
+        XCTAssertEqual(model.syncUnsavedRecords, SyncUnsavedRecords(books: [book]))
+        center.recordFailure(.statistics, path: "reading_stats.json", error: full)
+        center.recordFailure(.libraryIndex, path: "library.json", error: full)
+        XCTAssertEqual(model.syncUnsavedRecords, SyncUnsavedRecords(index: true, books: [book]))
+    }
+
     /// Two devices changed the book's file at once (B161): the listener hears it once, and whose file is in use, both where
     /// this device's stays the book, which changes nothing of the row, and where the other's takes its place, which the row
     /// then opens. An ordinary update says nothing.

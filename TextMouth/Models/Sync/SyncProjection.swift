@@ -302,13 +302,33 @@ struct SyncFolderIndex: Sendable {
     func id(atPath path: String) -> UUID? { idByPath[path] }
 }
 
+/// What could not be saved, by what the next start finds instead (B120, B379).
+struct SyncUnsavedRecords: Equatable, Sendable {
+    /// Whether the library's index couldn't be: library.json, or a feed's own, which has its episodes' places and bookmarks.
+    var index = false
+    /// The books and the feeds whose own records couldn't be.
+    var books: Set<UUID> = [], feeds: Set<UUID> = []
+
+    /// Whether the next start finds the old value under `key`. It doesn't use a library.json that is behind: a book is then
+    /// where its package is and as the record there has it, and the folders and the Reading List are as the sync's own
+    /// record has them (`SyncProjection.restoringArrangement(ofOlder:)`).
+    func holds(_ key: SyncKey) -> Bool {
+        switch key {
+        case .readingList, .book(_, .presence), .book(_, .folder): false
+        default:
+            if let book = key.companionBook ?? key.bookID { index && books.contains(book) }
+            else { index && key.episode != nil || key.subscription.map(feeds.contains) == true }
+        }
+    }
+}
+
 /// The library's syncing values, key by key: the projection of a library
 /// (`of(_:contents:)`), and the baseline, the projection as last recorded or
 /// applied, which the changes are measured from.
 ///
 /// A baseline is kept only through `absorb(_:)` (what this device recorded),
 /// `absorbApplied(_:from:)` (what an apply took from the winners) and
-/// `absorbUnsaved(in:removed:)` (what of it could not be saved, but is in memory):
+/// `absorbUnsaved(in:removed:unsaved:)` (what of it could not be saved, but is in memory):
 /// removals are forgotten, hand edits noted, and each book's place on the
 /// reading list kept as its order key. The values cannot be set from outside,
 /// so a caller cannot keep one wrongly. A baseline is saved and read as
@@ -358,7 +378,7 @@ struct SyncProjection: Equatable, Sendable {
     }
     /// What a merge that could not be saved brought to a baseline, until the library is looked at for it (`absorbUnsaved`).
     private var brought: [SyncKey: Known] = [:]
-    /// What the library's file, or a feed's record, still has where the library is ahead of it (`saved`).
+    /// What the next start still finds where the library is ahead of its files (`saved`, `SyncUnsavedRecords`).
     private var onDisk: [SyncKey: Known] = [:]
 
     /// A new baseline needs all three options to recognize its next
@@ -497,8 +517,8 @@ struct SyncProjection: Equatable, Sendable {
     }
 
     /// Notes what a merge brought under `keys`, which did not land, mostly because the library or a feed's record could not
-    /// be saved. The library can have it all the same, in memory: the next record looks (`absorbUnsaved(in:removed:)`). A list of
-    /// rules never has, as it is written before it is used, and while it is being edited no look could tell.
+    /// be saved. The library can have it all the same, in memory: the next record looks (`absorbUnsaved(in:removed:unsaved:)`).
+    /// A list of rules never has, as it is written before it is used, and while it is being edited no look could tell.
     mutating func noteUnsaved(_ keys: Set<SyncKey>, from winners: SyncRegisters, own: [SyncKey: JSONValue] = [:]) {
         guard !keys.isEmpty else { return }
         var merged = self
@@ -511,9 +531,14 @@ struct SyncProjection: Equatable, Sendable {
     /// Takes what a merge brought that could not be saved, as far as the library, `now`, doesn't say otherwise. So it is no
     /// change made here, whatever the other devices say by the time it is saved, and the listener's change of it is one
     /// (B379). What `now` has otherwise never reached the library, or the listener has changed it already.
-    /// - Parameter removed: The books the listener removed here. One that the merge brought had reached the library.
-    mutating func absorbUnsaved(in now: SyncProjection, removed: Set<UUID>) {
-        guard !brought.isEmpty else { return }
+    /// - Parameters:
+    ///   - removed: The books the listener removed here. One that the merge brought had reached the library.
+    ///   - unsaved: What still can't be saved.
+    /// - Returns: Whether the file of this baseline has to be written again.
+    mutating func absorbUnsaved(in now: SyncProjection, removed: Set<UUID>, unsaved: SyncUnsavedRecords) -> Bool {
+        let behind = onDisk.count
+        noteSaved(besides: unsaved)
+        guard !brought.isEmpty else { return onDisk.count != behind }
         var others = Set(SyncMerge.changes(from: taking(brought), to: now, atLaunch: false).keys)
         others.subtract(removed.map { .book($0, .presence) })
         // A bookmark goes with the recording it is of, and the reading list goes whole: its keys only say what comes first.
@@ -523,18 +548,30 @@ struct SyncProjection: Equatable, Sendable {
         for (key, known) in brought where !others.contains(key) {
             // Nothing counts of a row that is here, or gone, against the merge.
             if let row = key.rowPresence ?? key.subscription.map({ .feed($0, .presence) }), others.contains(row) { continue }
-            if onDisk[key] == nil { onDisk[key] = self[key] }
+            keepOnDisk([key], of: unsaved)
             self[key] = known
         }
         brought = [:]
+        return true
     }
 
-    /// Notes that the files have all that the library holds, but for the records of `unsaved` feeds.
-    mutating func noteSaved(besides unsaved: Set<UUID>) {
-        onDisk = onDisk.keepingEntries { $0.key.subscription.map(unsaved.contains) == true }
+    /// Notes what the next start finds under `keys`, which are about to change in this baseline, and beside its bookmarks,
+    /// where `unsaved` has them.
+    mutating func keepOnDisk(_ keys: some Sequence<SyncKey>, of unsaved: SyncUnsavedRecords) {
+        guard unsaved != SyncUnsavedRecords() else { return }
+        for key in keys {
+            for held in [key, key.audioPlaceKey].compactMap({ $0 }) where onDisk[held] == nil && unsaved.holds(held) {
+                onDisk[held] = self[held]
+            }
+        }
     }
 
-    /// This baseline as its file says it, which the next start holds against the library's file: what is in memory alone
+    /// Notes that the files have all that the library holds, but for what `unsaved` has.
+    mutating func noteSaved(besides unsaved: SyncUnsavedRecords) {
+        onDisk = onDisk.keepingEntries { unsaved.holds($0.key) }
+    }
+
+    /// This baseline as its file says it, which the next start holds against the library it finds: what is in memory alone
     /// is not in it. Taken for known there, its lack would be sent as the listener's change.
     var saved: SyncProjection {
         var saved = taking(onDisk)
