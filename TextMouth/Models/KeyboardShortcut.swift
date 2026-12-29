@@ -1428,7 +1428,10 @@ struct KeyBinding: Codable, Equatable, Hashable {
     }
 
     /// Human-readable display string, such as "⌘I", or "⌘I twice" for a
-    /// double press.
+    /// double press. In right-to-left interfaces, wraps the keycap chord in
+    /// Left-to-Right Isolate (U+2066...U+2069) so neutral modifier and arrow
+    /// symbols (⌃⌥⇧⌘←→[) keep their left-to-right order instead of reversing
+    /// or mirroring, while any localized "twice" phrase still flows naturally.
     var displayString: String {
         var parts: [String] = []
         if control { parts.append("\u{2303}") }      // ⌃
@@ -1436,7 +1439,9 @@ struct KeyBinding: Codable, Equatable, Hashable {
         if shift { parts.append("\u{21E7}") }         // ⇧
         if command { parts.append("\u{2318}") }       // ⌘
         parts.append(keyDisplayName)
-        return withTwice(parts.joined())
+        let chord = parts.joined()
+        let shown = InterfaceLanguage.current.isRightToLeft ? "\u{2066}\(chord)\u{2069}" : chord
+        return withTwice(shown)
     }
 
     /// The binding in words, as VoiceOver speaks it and a braille display

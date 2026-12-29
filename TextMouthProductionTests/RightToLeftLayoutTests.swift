@@ -107,4 +107,30 @@ final class RightToLeftLayoutTests: XCTestCase {
         ltr.keyDown(with: try keyDownEvent(keyCode: 123))
         XCTAssertEqual(ltr.doubleValue, 1.0, accuracy: 0.0001)
     }
+
+    // MARK: - Keyboard Shortcut Text
+
+    /// Shortcut display strings keep neutral modifier and arrow symbols in
+    /// left-to-right order inside right-to-left interfaces via LRI/PDI, while
+    /// English stays unchanged.
+    func testKeyBindingDisplayStringIsolatesChordInRTL() {
+        let arrow = KeyBinding(key: "rightArrow", command: true)
+        let bracket = KeyBinding(key: "[", command: true)
+        let full = KeyBinding(key: "b", command: true, option: true, shift: true, control: true)
+        let doublePress = KeyBinding(key: "i", command: true, isDoublePress: true)
+
+        XCTAssertEqual(arrow.displayString, "\u{2318}\u{2192}")
+        XCTAssertEqual(bracket.displayString, "\u{2318}[")
+        XCTAssertEqual(full.displayString, "\u{2303}\u{2325}\u{21E7}\u{2318}B")
+        XCTAssertEqual(doublePress.displayString, "\u{2318}I twice")
+
+        for language in ["ar", "he", "fa", "ur"] {
+            InterfaceLanguage.$scopedLanguage.withValue(language) {
+                XCTAssertEqual(arrow.displayString, "\u{2066}\u{2318}\u{2192}\u{2069}", language)
+                XCTAssertEqual(bracket.displayString, "\u{2066}\u{2318}[\u{2069}", language)
+                XCTAssertEqual(full.displayString, "\u{2066}\u{2303}\u{2325}\u{21E7}\u{2318}B\u{2069}", language)
+                XCTAssertTrue(doublePress.displayString.contains("\u{2066}\u{2318}I\u{2069}"), "\(language): \(doublePress.displayString)")
+            }
+        }
+    }
 }
