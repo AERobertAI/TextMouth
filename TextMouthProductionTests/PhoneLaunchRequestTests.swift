@@ -68,6 +68,15 @@ final class PhoneLaunchRequestTests: XCTestCase {
         XCTAssertNil(PhoneLaunchRequest.opmlFile(["TEXTMOUTH_UI_TEST": "1", key: ""]))
     }
 
+    /// Paste in a test without an address must never ask for the real clipboard.
+    func testTheSandboxAlwaysGetsItsOwnClipboard() {
+        let key = "TEXTMOUTH_UI_WEB_CLIPBOARD"
+        let address = "books.example/issues"
+        XCTAssertNil(PhoneLaunchRequest.webClipboard([key: address]))
+        XCTAssertEqual(PhoneLaunchRequest.webClipboard(["TEXTMOUTH_UI_TEST": "1"]), "")
+        XCTAssertEqual(PhoneLaunchRequest.webClipboard(["TEXTMOUTH_UI_TEST": "1", key: address]), address)
+    }
+
     /// A missing speech model is scripted only for a launch that asked for a sandbox and set the variable to exactly
     /// "missing" (DR27): no launch of a person's ever meets the stand-in.
     func testOnlyASandboxedLaunchScriptsAMissingSpeechModel() {

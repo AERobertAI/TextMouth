@@ -74,6 +74,7 @@ final class AddFromURLModel: ObservableObject, Identifiable {
         library: LibraryViewModel,
         folderPath: String,
         addsToReadingList: Bool = false,
+        address: URL? = nil,
         origin: ImportOrigin? = nil,
         network: FeedNetwork = .app,
         notePause: Duration = .seconds(1),
@@ -82,6 +83,8 @@ final class AddFromURLModel: ObservableObject, Identifiable {
         self.library = library
         self.folderPath = folderPath
         self.addsToReadingList = addsToReadingList
+        // A paste or drop fills the field. Only Add starts the fetch.
+        self.address = address?.absoluteString ?? ""
         self.origin = origin
         self.network = network
         self.notePause = notePause
@@ -222,7 +225,8 @@ struct AddFromURLSheetBehaviour: ViewModifier {
     func body(content: Content) -> some View {
         content
             .clearingFailure($model.failureMessage, whenChanged: model.address)
-            .onChange(of: model.address) { _, _ in
+            // A paste or drop can fill the field before the sheet appears.
+            .onChange(of: model.address, initial: !model.address.isEmpty) { _, _ in
                 model.addressChanged()
             }
             .onChange(of: model.isAdded) { _, added in
@@ -384,14 +388,10 @@ struct LibraryAddFromURLSupport: ViewModifier {
     /// open stays as it is.
     private func open(with address: URL? = nil) {
         guard model == nil else { return }
-        let shown = AddFromURLModel(
+        model = AddFromURLModel(
             library: library, folderPath: folderPath, addsToReadingList: addsToReadingList,
-            origin: ImportOrigin(window: hostWindow)
+            address: address, origin: ImportOrigin(window: hostWindow)
         )
-        if let address {
-            shown.address = address.absoluteString
-        }
-        model = shown
     }
 
     /// `content` taking a web address dragged onto the Library window or
@@ -404,7 +404,7 @@ struct LibraryAddFromURLSupport: ViewModifier {
         content
             .onDrop(of: [.url], delegate: WebAddressDrop { open(with: $0) }) // lint-ok: the keyboard's ways are Edit > Paste here and Library > Add from URL…
             .onPasteCommand(of: [.url, .utf8PlainText, .plainText]) { providers in
-                WebAddressDrop.loadAddress(from: providers) { open(with: $0) }
+                WebAddressDrop.loadAddress(from: providers, then: { open(with: $0) })
             }
         #else
         content
@@ -412,8 +412,7 @@ struct LibraryAddFromURLSupport: ViewModifier {
     }
 }
 
-#if os(macOS)
-/// Takes a web address dragged onto a Library window (FR69): a link from a
+/// Takes a web address dragged onto the Library (FR69): a link from a
 /// browser, or an address from its address bar. A file's URL is refused, so
 /// dragging a file here stays what it was.
 struct WebAddressDrop: DropDelegate {
@@ -435,11 +434,16 @@ struct WebAddressDrop: DropDelegate {
     /// (`WebAddressKind.address(inPastedText:)`).
     /// - Returns: whether a provider was asked.
     @discardableResult
-    static func loadAddress(from providers: [NSItemProvider], then take: @escaping @MainActor (URL) -> Void) -> Bool {
+    static func loadAddress(
+        from providers: [NSItemProvider], onFailure: @escaping @MainActor () -> Void = {},
+        then take: @escaping @MainActor (URL) -> Void
+    ) -> Bool {
         /// Hands `text` on when it names a web address.
         @Sendable func offer(_ text: String?) {
-            guard let address = text.flatMap(WebAddressKind.address(inPastedText:)) else { return }
-            Task { @MainActor in take(address) }
+            let address = text.flatMap(WebAddressKind.address(inPastedText:))
+            Task { @MainActor in
+                if let address { take(address) } else { onFailure() }
+            }
         }
         if let provider = providers.first(where: { $0.canLoadObject(ofClass: URL.self) }) {
             _ = provider.loadObject(ofClass: URL.self) { url, _ in offer(url?.absoluteString) }
@@ -449,7 +453,7 @@ struct WebAddressDrop: DropDelegate {
             _ = provider.loadObject(ofClass: String.self) { text, _ in offer(text) }
             return true
         }
+        offer(nil)
         return false
     }
 }
-#endif

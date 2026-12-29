@@ -365,6 +365,27 @@ final class PhoneShortcutKeysTests: XCTestCase {
         XCTAssertNotNil(ShortcutAction.newFolder.refusal(of: PhoneShortcuts.settings))
     }
 
+    /// UIKit asks whether Paste is possible before any press. Only the press
+    /// may ask for a web address, and a sheet keeps its own Paste.
+    func testOnlyPasteInTheFrontLibraryAsksForAnAddress() throws {
+        var requests = 0
+        var commands = screen(.library, [])
+        commands.pasteAddress = { requests += 1 }
+        let window = try windowTakingKeys(of: commands)
+        let paste = #selector(MagicTapWindow.paste(_:))
+        XCTAssertTrue(window.canPerformAction(paste, withSender: nil))
+        XCTAssertEqual(requests, 0)
+        window.paste(nil)
+        XCTAssertEqual(requests, 1)
+
+        let host = try XCTUnwrap(window.shortcutHosts.anyObject)
+        XCTAssertTrue(host.press(PhoneShortcuts.help, at: 1))
+        XCTAssertTrue(waitUntil(within: 20) { !host.belongsToFrontScreen })
+        XCTAssertFalse(window.canPerformAction(paste, withSender: nil))
+        window.paste(nil)
+        XCTAssertEqual(requests, 1)
+    }
+
     /// Progress can begin or end without rebuilding the Library's shortcut host. Only a live card on the front
     /// screen answers Command-Period, including the physical period key on another keyboard layout.
     func testCommandPeriodReachesOnlyAnActiveLibraryCardInFront() throws {

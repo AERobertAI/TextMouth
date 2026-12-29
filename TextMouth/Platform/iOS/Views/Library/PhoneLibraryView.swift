@@ -1,6 +1,7 @@
 import Combine
 import SwiftUI
 import TextMouthBase
+import UniformTypeIdentifiers
 
 /// Where VoiceOver's focus is sent on a Library screen: a row, or one of the
 /// screen's own controls.
@@ -267,6 +268,7 @@ struct PhoneLibraryView: View {
                 arrive()
             }
         }
+        .onDrop(of: [.url], delegate: webAddressDrop) // lint-ok: Paste Web Address is also a menu, rotor and keyboard action.
         .searchable(
             text: $searchText,
             placement: .navigationBarDrawer(displayMode: .always),
@@ -627,7 +629,13 @@ struct PhoneLibraryView: View {
             .accessibilityIdentifier(PhoneLibraryFocus.newFolder.barIdentifier)
         }
         sortButton
-        Button {
+        // A tap still opens Add to Library. Keep Paste off the main path
+        // and in the same place for the long press and the Actions rotor.
+        Menu {
+            Button(AddFromURLWording.pasteAddress, action: pasteWebAddress)
+        } label: {
+            Label(AddToLibraryWording.buttonTitle, systemImage: "plus")
+        } primaryAction: {
             // Only a folder screen has a folder path. The Reading List
             // imports at Library Root and adds the books to the list (FU64).
             PhoneImportCopier.shared.showAddToLibrary(at: rows.location) {
@@ -635,14 +643,33 @@ struct PhoneLibraryView: View {
                 guard PhoneRoute.showsLibrary(at: routeFolder, on: model.path) else { return }
                 returnToBar(.addToLibrary)
             }
-        } label: {
-            // The Mac's own Label, its plus and its title (`LibraryView`).
-            Label(AddToLibraryWording.buttonTitle, systemImage: "plus")
         }
         .accessibilityLabel(AddToLibraryWording.buttonLabel)
         .accessibilityHint(PhoneRowWording.addToLibraryHint)
         .accessibilityFocused($focus, equals: .addToLibrary)
         .accessibilityIdentifier(PhoneLibraryFocus.addToLibrary.barIdentifier)
+        .voiceOverActions([VoiceOverAction(AddFromURLWording.pasteAddress, perform: pasteWebAddress)])
+    }
+
+    /// Keep the address with the list it was dropped or pasted onto. A
+    /// provider may finish after a move to another folder or an import question.
+    private var webAddressDrop: WebAddressDrop {
+        let location = rows.location
+        return WebAddressDrop { address in
+            guard rows.location == location, rows.editSelection == nil, libraryInFront else { return }
+            endTyping()
+            PhoneAddFromURLHub.shared.offer(address, in: library, at: location)
+        }
+    }
+
+    /// Only the listener's Paste asks for the clipboard. A refusal to
+    /// share it and a paste of ordinary text both leave the Library alone.
+    private func pasteWebAddress() {
+        guard rows.editSelection == nil, libraryInFront else { return }
+        let drop = webAddressDrop
+        WebAddressDrop.loadAddress(from: PhoneAddFromURLHub.clipboard(), onFailure: {
+            if libraryInFront { PhoneAnnouncer.say(AddFromURLWording.noAddressPasted) }
+        }, then: drop.take)
     }
 
     /// Both modes sort the same list and return focus to the same button.
@@ -1192,19 +1219,27 @@ struct PhoneLibraryView: View {
 
     // MARK: - Commands
 
+    /// Whether the list can open a sheet. The toolbar can still be used
+    /// while filtering titles, but the field keeps its own keyboard commands.
+    private var libraryInFront: Bool {
+        PhoneRoute.showsLibrary(at: routeFolder, on: model.path)
+            && sheet == nil && alert == nil && !library.showError
+            && PhoneImportCopier.shared.addToLibraryFolder == nil && PhoneImportCopier.shared.question == nil
+            && !model.indexRecoverySheet.isPresented(in: library)
+    }
+
     /// Only the current list, with no field, sheet or question in front.
     private var libraryShortcuts: PhoneShortcuts {
         PhoneShortcuts(kind: .library, actions: PhoneShortcuts.library, available: {
-            PhoneRoute.showsLibrary(at: routeFolder, on: model.path)
-                && !searchFieldFocused && sheet == nil && alert == nil && !library.showError
-                && PhoneImportCopier.shared.addToLibraryFolder == nil && PhoneImportCopier.shared.question == nil
-                && !model.indexRecoverySheet.isPresented(in: library)
+            libraryInFront && !searchFieldFocused
         }, target: { .library(keyboardRow, rows.editSelection, rows.buildCount) }, typeTitle: typeTitle,
            endTyping: endTyping, presentingSheet: {
                sheet != nil || PhoneImportCopier.shared.addToLibraryFolder != nil
            }, inSheet: { _ in
                .overLibrary(library) { PhoneRoute.showsLibrary(at: routeFolder, on: model.path) }
-           }, openSettings: { model.path.append(.settings) }, cancelProgress: cancelProgress, handler: libraryHandler)
+           }, openSettings: { model.path.append(.settings) },
+           pasteAddress: rows.editSelection == nil ? pasteWebAddress : nil,
+           cancelProgress: cancelProgress, handler: libraryHandler)
     }
 
     /// Cancel of the card that Command-Period is for now, in the cards' order, as in the Mac's Library, or nil while

@@ -141,6 +141,13 @@ enum PhoneLaunchRequest {
         return URL(fileURLWithPath: path)
     }
 
+    /// A paste in the test sandbox always uses a private clipboard, empty
+    /// unless the test supplied text. Nil leaves the system clipboard in use.
+    static func webClipboard(_ environment: [String: String]) -> String? {
+        guard runsInSandbox(environment) else { return nil }
+        return environment["TEXTMOUTH_UI_WEB_CLIPBOARD"] ?? ""
+    }
+
     /// What `environment` gives `variable`, for a launch that asked for a sandbox; none when it is empty.
     private static func sandboxText(_ variable: String, _ environment: [String: String]) -> String? {
         guard runsInSandbox(environment), let text = environment[variable], !text.isEmpty else { return nil }

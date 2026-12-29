@@ -46,6 +46,8 @@ struct PhoneShortcuts {
     /// What Settings' key does on this screen (FR123), or nil where it has
     /// none, as in a sheet.
     var openSettings: Handler? = nil
+    /// UIKit's standard Paste, only on the Library list outside Edit Mode.
+    var pasteAddress: Handler? = nil
     /// Cancel of the import or conversion card, or nil while neither shows work. Ask at the press, even if the card has
     /// scrolled away.
     var cancelProgress: (@MainActor () -> Handler?)? = nil

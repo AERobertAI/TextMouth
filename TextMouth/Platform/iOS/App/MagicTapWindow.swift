@@ -100,9 +100,24 @@ final class MagicTapWindow: UIWindow {
     /// Command-Return is its own while a sheet with a Save is in front.
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         switch action {
+        case #selector(paste(_:)): pasteInFront != nil
         case #selector(pressStopKey(_:)): stopInFront != nil
         case #selector(pressSaveKey(_:)): saveInFront != nil
         default: super.canPerformAction(action, withSender: sender)
+        }
+    }
+
+    /// Use the responder chain on iOS 26 too. Only the actual Paste
+    /// command may read the clipboard, never a question about availability.
+    override func paste(_ sender: Any?) {
+        pasteInFront?()
+    }
+
+    /// Leave Paste to any field, editor, menu or sheet over the Library.
+    private var pasteInFront: PhoneShortcuts.Handler? {
+        guard !menuInFront else { return nil }
+        return answeringHosts.firstResult { host in
+            host.belongsToFrontScreen ? host.shortcuts?.pasteAddress : nil
         }
     }
 
