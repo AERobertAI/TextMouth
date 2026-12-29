@@ -820,7 +820,10 @@ actor SyncEngine {
         // The iPhone going to the background and the Mac quitting only send (section 7).
         guard readsOthers else { return result }
 
-        let reader = SyncReader(folder: folder, ownDeviceID: outbox.device.deviceID, limits: limits)
+        let reader = SyncReader(
+            folder: folder, ownDeviceID: outbox.device.deviceID, limits: limits,
+            looksForEpisodes: registers.entries.keys.contains { $0.feedID != nil }
+        )
         let read = try await reader.read(after: cursors)
         try stopAfter?(.read)
         result.read = read

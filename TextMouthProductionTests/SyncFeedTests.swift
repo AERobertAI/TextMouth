@@ -1414,6 +1414,36 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         XCTAssertEqual(entries[.feedItem(key, .played)]?.stamp.wall, 81_000)
     }
 
+    /// The Mac gets this TextMouth first and sends every place. The iPhone's earlier one reads those files and leaves the
+    /// episodes out. Updated, the iPhone must have the place before its listener starts the episode at the beginning.
+    func testAnIPhoneUpdatedLaterStillGetsThePlacesTheMacSentBefore() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("episode-updated-later"))
+        let folder = BookFolder(name: "Show")
+        let show = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.com/later")), folderID: folder.id,
+                        subscribedDate: Date(timeIntervalSince1970: 1))
+        var row = SyncTestFixtures.book(format: .audio)
+        row.feedLink = FeedBookLink(feedID: show.id, itemID: "guid:one")
+        row.readingPosition = ReadingPosition(characterOffset: 900)
+        try await world.mac.engine.record(library: SyncTestFixtures.library(books: [row], folders: [folder]), feeds: [show])
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        let before = SyncTestFixtures.library(folders: [folder])
+        try await world.phone.engine.record(library: before, feeds: [show])
+        _ = try await world.phone.engine.exchange(in: world.folder)
+
+        // What 0.6.19 leaves on the iPhone: the cursors past the Mac's files, and no entry of an episode.
+        let files = world.phone.files
+        let known = files.loadRegisters()
+        let episode = SyncEpisode(feedID: show.id, itemID: "guid:one")
+        XCTAssertNotNil(known.entries[.feedItem(episode, .position)])
+        try files.saveRegisters(SyncRegisters(entries: known.entries.filter { $0.key.episode == nil }, throughSeq: known.throughSeq))
+        try files.saveCursors(SyncCursors(merged: files.loadCursors().merged))
+        try world.restart(\.phone)
+        try await world.phone.engine.record(library: before, feeds: [show])
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        let waiting = await world.phone.engine.waitingEpisodes()
+        XCTAssertEqual(waiting[episode]?.position?.characterOffset, 900)
+    }
+
     /// The feed store can load after the library's first record, for a listener without a single feed too. The Mac's clock
     /// was ahead when it saved the place and is right again, so what is read now has an earlier date, and still goes out.
     func testFeedsLoadingAfterTheLibraryHoldBackNothingOfABook() async throws {
