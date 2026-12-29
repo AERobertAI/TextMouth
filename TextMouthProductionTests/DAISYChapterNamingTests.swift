@@ -359,6 +359,30 @@ final class DAISYChapterNamingTests: XCTestCase {
         XCTAssertEqual(edit.index.allHeadings.first?.text, "Ferry schedules")
     }
 
+    /// A new heading with the old start can still cut off a listener's
+    /// place. The look must leave the six-second section in the record.
+    @MainActor
+    func testALookLeavesASectionShortenedAlongsideItsName() async throws {
+        let (library, book) = try await importToLibrary(audio: "a.wav")
+        let location = try XCTUnwrap(AudioManifestLocation.find(in: book.bookFileURL))
+        let row = try XCTUnwrap(library.bookByID(book.id))
+        let before = try XCTUnwrap(row.storedBookInfo()?.contentIndex?.restoredAudioSegments())
+        XCTAssertEqual(before.first?.endTime, 6)
+        let changed = try BookManifestFile.change(manifestAt: location, of: book.id) { object in
+            guard var rows = object["segments"] as? [[String: Any]], let first = rows.indices.first else { return }
+            rows[first]["title"] = "Ferry schedules"
+            rows[first]["endTime"] = 2
+            rows[first]["clips"] = nil
+            object["segments"] = rows
+        }
+        XCTAssertTrue(changed)
+
+        let found = BookManifestEditSessions.shared.look(at: row)
+
+        guard case .missing = found else { return XCTFail("\(found)") }
+        XCTAssertEqual(row.storedBookInfo()?.contentIndex?.restoredAudioSegments(), before)
+    }
+
     /// Audio the app converts is converted first and then heard, the name
     /// clips following their tracks.
     func testConvertedAudioIsHeard() throws {

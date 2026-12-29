@@ -1272,6 +1272,13 @@ final class BookManifestEditSessions: Sendable {
         guard index.audioLayout == (renamingSections ? .segmented : .multiFile) else {
             return refuse(BookManifestEditWording.sectionsGiven)
         }
+        // Compare the measured clips, including their ends. An open end in
+        // the manifest stands for the file's duration. A shorter clip can
+        // strand a place or shift it onto other words even at the same start.
+        if renamingSections, let previous = book.storedBookInfo()?.contentIndex?.restoredAudioSegments(),
+           index.restoredAudioSegments()?.map(\.clips) != previous.map(\.clips) {
+            return .missing
+        }
         // The book's places follow their tracks, committed with the
         // analysis, or not at all.
         let moved = renamingSections ? nil : movedPlaces(of: book, to: index)
