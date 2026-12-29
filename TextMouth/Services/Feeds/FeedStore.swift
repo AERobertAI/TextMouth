@@ -536,10 +536,25 @@ final class FeedStore: ObservableObject {
     /// Publish only a changed item. Its feed's address and folder stay the same,
     /// so neither the subscription lookup nor the other items need comparing.
     func updateItem(_ itemID: FeedItem.ID, of feedID: UUID, _ change: (inout FeedItem) -> Void) {
-        guard let index = records[feedID]?.index(of: itemID),
-              let before = records[feedID]?.items[index] else { return }
+        guard let (index, before) = itemForChange(itemID, of: feedID) else { return }
         var item = before
         change(&item)
+        publishItem(item, replacing: before, at: index, id: itemID, of: feedID)
+    }
+
+    /// Look up the item and position together, without retaining the whole
+    /// record across the edit. Share the lookup across all change closures.
+    @inline(never)
+    private func itemForChange(_ itemID: FeedItem.ID, of feedID: UUID) -> (Int, FeedItem)? {
+        guard let record = records[feedID], let index = record.index(of: itemID) else { return nil }
+        return (index, record.items[index])
+    }
+
+    /// Every item edit uses the same checks before publication and writing.
+    @inline(never)
+    private func publishItem(
+        _ item: FeedItem, replacing before: FeedItem, at index: Int, id itemID: FeedItem.ID, of feedID: UUID
+    ) {
         // The closure can call back into the store. Never replace a different row.
         guard item != before, records[feedID]?.items.indices.contains(index) == true,
               records[feedID]?.items[index].id == itemID else { return }

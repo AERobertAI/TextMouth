@@ -245,6 +245,28 @@ final class FeedRecordTests: XCTestCase {
         XCTAssertNil(store.record(of: record.feed.id))
     }
 
+    /// If a refresh moved another item into the old slot during a change,
+    /// only the refresh may reach the list and the saved record.
+    func testAnItemEditCannotOverwriteAReorderedRecord() async throws {
+        let folder = try makeSandboxDirectory("ReorderedFeed")
+        let writes = LockedValue(0)
+        let store = Self.countingStore(in: folder, writes: writes)
+        let record = Self.record(itemCount: 2)
+        let first = try XCTUnwrap(record.items.first)
+        store.add(record)
+        store.updateItem(first.id, of: record.feed.id) { item in
+            item.playedDate = Date(timeIntervalSince1970: 1_800_000_000)
+            store.update(record.feed.id) { $0.items.reverse() }
+        }
+        await store.flush()
+        let file = FeedPaths.recordFile(of: record.feed.id, in: folder)
+        let saved = try FeedRecordCoding.decoder().decode(FeedRecord.self, from: Data(contentsOf: file))
+        let expected = Array(record.items.reversed())
+        XCTAssertEqual(store.record(of: record.feed.id)?.items, expected)
+        XCTAssertEqual(saved.items, expected)
+        XCTAssertEqual(writes.value, 2)
+    }
+
     /// A queued write owns the record as it was when submitted, even if
     /// the caller edits a copy before the write queue drains.
     func testQueuedWriteKeepsTheSubmittedFeedAndItems() async throws {
