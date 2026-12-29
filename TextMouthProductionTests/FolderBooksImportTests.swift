@@ -233,6 +233,22 @@ final class FolderBooksImportTests: XCTestCase {
         XCTAssertEqual(result.books.map(\.format.rawValue).sorted(), ["audio", "epub"])
     }
 
+    /// Audio inside an unpacked book is that book's, never a track of the
+    /// folder above it.
+    func testAnUnpackedBooksOwnAudioIsNoTrackOfTheFolder() throws {
+        let narrated = DAISY.entries(
+            Publications.epub().merging(["OEBPS/audio/one.mp3": "stand-in audio"]) { first, _ in first },
+            inFolder: "Notes"
+        )
+        let folder = try writeFolder(narrated, named: "Night Ferries")
+        XCTAssertFalse(FileImportService.isFolderOfTracks(folder), "no track of its own")
+
+        try writeTracks(["Disc 1/01.wav"], in: folder)
+
+        XCTAssertTrue(FileImportService.isFolderOfTracks(folder))
+        XCTAssertEqual(try FileImportService.audioFolderPaths(in: folder), ["Disc 1/01.wav"])
+    }
+
     /// A folder's closing words never say that an original was kept.
     func testAFoldersSummaryNeverSaysAnOriginalWasKept() {
         var result = ZipImportResult(books: [], failures: [ZipImportFailure(fileName: "A", message: "No.")])

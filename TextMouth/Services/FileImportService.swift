@@ -2038,11 +2038,12 @@ enum FileImportService {
     /// sheets and Audacity label files that arrange them (FMT24, FMT06,
     /// `arrangeByCueSheets`).
     static func audioFolderPaths(in folder: URL) throws -> [String] {
-        var paths = try AudioBookParser.trackPaths(in: folder, scan: .importing)
+        var paths = ownTrackPaths(try AudioBookParser.trackPaths(in: folder, scan: .importing), in: folder)
         if let location = AudioManifestLocation.find(in: folder) {
             paths.append(location.prefix + AudioManifest.fileName)
         } else {
-            paths += CueSheetArrangement.chapterLists(in: folder).map { AudioBookParser.relativeName(of: $0, in: folder) }
+            let lists = CueSheetArrangement.chapterLists(in: folder).map { AudioBookParser.relativeName(of: $0, in: folder) }
+            paths += ownTrackPaths(lists, in: folder)
         }
         return paths
     }
@@ -2321,14 +2322,47 @@ enum FileImportService {
     /// as one audiobook (`importAudioFolderWithReport`). A TextMouth
     /// package is never one. Neither is a folder with a DAISY book in a
     /// folder beneath it: such a folder is not itself a book, and its
-    /// tracks belong to the books beneath it.
+    /// tracks belong to the books beneath it. An unpacked book beneath it
+    /// changes nothing, and its files are no tracks of the folder's.
     static func isFolderOfTracks(_ linkOrFolder: URL) -> Bool {
         let source = resolvingLinkedFolder(linkOrFolder)
         guard source.pathExtension.lowercased() != "tmb", BookFormat.detect(from: source) == nil else { return false }
         guard source.isFolder else { return false }
-        // The folder is searched for DAISY books only once it is known to hold audio.
-        guard !((try? AudioBookParser.audioFiles(in: source, scan: .importing)) ?? []).isEmpty else { return false }
-        return !holdsBookBeneath(source, where: DAISYParser.isDAISYDirectory(url:))
+        // The folder is searched for DAISY books only once it is known to hold
+        // audio that is its own.
+        let tracks = (try? AudioBookParser.trackPaths(in: source, scan: .importing)) ?? []
+        guard !ownTrackPaths(tracks, in: source).isEmpty else { return false }
+        return !holdsBookBeneath(source, where: isDAISYBookFolder)
+    }
+
+    /// Whether `url` is a DAISY book's folder and no part of an unpacked book,
+    /// whose package folder has a package file too.
+    static func isDAISYBookFolder(_ url: URL) -> Bool {
+        DAISYParser.isDAISYDirectory(url: url) && PublicationFolder.detect(at: url) == nil
+    }
+
+    /// `paths`, files of `folder` by relative path, without those that belong
+    /// to an unpacked book kept in a folder beneath it (its narration, say).
+    private static func ownTrackPaths(_ paths: [String], in folder: URL) -> [String] {
+        // What each folder above a file claims of what it holds, asked once.
+        var claims: [String: (String) -> Bool] = [:]
+        return paths.filter { path in
+            let parts = path.split(separator: "/").map(String.init)
+            return !parts.indices.dropLast().contains { depth in
+                let above = parts[...depth].joined(separator: "/")
+                let claim = claims[above] ?? unpackedBookClaim(of: folder.appendingPathComponent(above))
+                claims[above] = claim
+                return claim(parts[depth + 1].lowercased())
+            }
+        }
+    }
+
+    /// Which of the names at the top of `folder`, in lowercase, are an unpacked
+    /// book's: all of them, or for a book lying loose there its own alone.
+    private static func unpackedBookClaim(of folder: URL) -> (String) -> Bool {
+        guard let book = PublicationFolder.detect(at: folder) else { return { _ in false } }
+        guard let loose = PublicationIndexFile.looseBook(book, at: folder) else { return { _ in true } }
+        return { loose.ownNames.contains($0) }
     }
 
     /// Whether a folder inside `folder`, at any depth, is a book's folder by
