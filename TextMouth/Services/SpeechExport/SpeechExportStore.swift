@@ -354,7 +354,7 @@ struct SpeechExportStore: Sendable {
     static func kept(in root: URL) -> SpeechExportKept? {
         guard BookExportService.ItemIdentity(ofItemAt: root)?.kind == S_IFDIR else { return nil }
         let keys = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
-        return keys.lazy.compactMap { SpeechExportStore(root: root, key: $0).kept }.first
+        return keys.firstResult { SpeechExportStore(root: root, key: $0).kept }
     }
 
     /// This export's chapters with their note, as `kept(in:)` says.

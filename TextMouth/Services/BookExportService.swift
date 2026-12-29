@@ -572,7 +572,7 @@ enum BookExportService {
             kind: kind,
             folderName: nil,
             files: files,
-            fileInCloud: files.lazy.compactMap { access.itemInCloud($0.source.url) }.first
+            fileInCloud: files.firstResult { access.itemInCloud($0.source.url) }
         )
     }
 
@@ -645,7 +645,7 @@ enum BookExportService {
             kind: .audio,
             folderName: stem,
             files: files,
-            fileInCloud: files.lazy.compactMap { access.itemInCloud($0.source.url) }.first,
+            fileInCloud: files.firstResult { access.itemInCloud($0.source.url) },
             audioSource: source
         )
     }
@@ -999,7 +999,7 @@ enum BookExportService {
             kind: .originalAudio,
             folderName: name,
             files: files,
-            fileInCloud: files.lazy.compactMap { access.itemInCloud($0.source.url) }.first
+            fileInCloud: files.firstResult { access.itemInCloud($0.source.url) }
         )
     }
 
@@ -1050,7 +1050,7 @@ enum BookExportService {
             kind: .originalFile,
             folderName: name,
             files: files,
-            fileInCloud: files.lazy.compactMap { access.itemInCloud($0.source.url) }.first
+            fileInCloud: files.firstResult { access.itemInCloud($0.source.url) }
         )
     }
 
