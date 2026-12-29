@@ -83,6 +83,11 @@ final class EquationTests: XCTestCase {
             XCTAssertTrue(Equation.storedText(from: sample).utf8.elementsEqual(sample.utf8))
             XCTAssertTrue(Equation.workingText(from: sample).utf8.elementsEqual(sample.utf8))
         }
+        // Raw chapters leave the book's own comments visible as written.
+        let author = "See <!-- math: fractions --> and <!-- math 1: \(other) -->."
+        XCTAssertEqual(RawChapterLines.readingText(of: author), author)
+        let damaged = "<!-- math: incomplete -->Still here."
+        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: damaged).text, "Still here.")
         let source = comments + (try read("<mi>y</mi>")).markdown
         assertRoundTrip(source)
     }

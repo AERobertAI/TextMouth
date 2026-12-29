@@ -353,14 +353,19 @@ extension Equation {
     /// Leave an author's similar comment alone. The bounded XML reader
     /// still rebuilds each equation and checks the reading at its mark.
     private static func isMathPayload(_ payload: String) -> Bool {
-        payload.utf8.count <= maximumPayloadBytes
-            && Data(base64Encoded: payload)?.starts(with: "<math".utf8) == true
+        Data(base64Encoded: payload)?.starts(with: "<math".utf8) == true
     }
 
-    /// Even a chapter kept as raw lines must leave both comments silent.
-    /// Ask the same reader before discarding a possible definition line.
-    static func isComment(_ comment: String) -> Bool {
-        comment.hasPrefix(markerPrefix) || (comment.hasPrefix(linePrefix) && workingText(from: comment).isEmpty)
+    /// Raw chapters keep the author's other comments. At the start of an
+    /// HTML block even a damaged mark must let the words after it through.
+    static func isComment(_ comment: String, leading: Bool = false) -> Bool {
+        let line = comment.hasPrefix(linePrefix)
+        guard line || comment.hasPrefix(markerPrefix) else { return false }
+        if leading && !line { return true }
+        return replacingComments(in: comment, lines: line) { _, value in
+            if !line, !value.isEmpty, value.utf8.allSatisfy(Ascii.isDigit) { return "" }
+            return isMathPayload(value) ? "" : nil
+        }.isEmpty
     }
 
     /// Scan only '<' bytes until the exact prefix occurs. The field ends
@@ -384,13 +389,14 @@ extension Equation {
                 if lines {
                     guard start == 0 || bytes[start - 1] == lf else { continue }
                     let digits = bytes[value...].prefix(while: Ascii.isDigit)
-                    guard let key = Int(String(decoding: digits, as: UTF8.self)), key > 0,
+                    guard digits.count <= String(Int.max).utf8.count,
+                          let key = Int(String(decoding: digits, as: UTF8.self)), key > 0,
                           bytes[digits.endIndex...].starts(with: ": ".utf8) else { continue }
                     number = key
                     value = digits.endIndex + 2
                 }
                 guard let space = ByteSearch.firstIndex(of: UInt8(ascii: " "), in: bytes, from: value),
-                      bytes[space...].starts(with: suffix.utf8),
+                      space - value <= maximumPayloadBytes, bytes[space...].starts(with: suffix.utf8),
                       let replacement = replace(number, String(decoding: bytes[value..<space], as: UTF8.self)) else { continue }
                 next = space + suffix.utf8.count
                 var keep = start

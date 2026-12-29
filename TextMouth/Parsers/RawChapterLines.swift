@@ -17,7 +17,7 @@ import Foundation
 ///   of the spaces and tabs at its ends and joined to the next by a line feed
 ///   (a hard break in every writer), so a book whose source lines were
 ///   hard-wrapped does not come out one paragraph per line.
-/// - A **marker** is a complete navigation, picture or transcript time
+/// - A **marker** is a complete navigation, picture, equation or transcript time
 ///   comment, found anywhere in a line, and is no words. A comment that is no marker of
 ///   TextMouth's stays as words, as written: a comment ends at its first
 ///   `-->`, as in CommonMark, so the scan is one pass.
