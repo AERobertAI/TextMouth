@@ -21,10 +21,11 @@ final class FormattedTextTreeMacUITests: XCTestCase {
     /// How long a launch by a file has to show a window: five of them must fit into the time one test may take.
     static let launchPatience: TimeInterval = 30
 
-    /// Opens the sample book as Finder does, which imports it and shows its reader, as formatted text, and checks what
-    /// the web view's tree holds. (File, Open Book… would only add it to the library.)
+    /// Opens the sample book as Finder does, which imports it and shows its reader, has the reader show formatted text,
+    /// and checks what the web view's tree holds. (File, Open Book… would only add it to the library.)
     func testTheTreeHoldsTheBooksParts() throws {
-        let app = try launch(arguments: ["-bookContentMode", "formatted"], opening: URL(fileURLWithPath: FormattedTreeSample.path))
+        let app = try launch(opening: URL(fileURLWithPath: FormattedTreeSample.path))
+        showFormattedText(in: app)
         let web = app.webViews.firstMatch
         XCTAssertTrue(web.waitForExistence(timeout: Self.patience), "No web view:\n\(app.debugDescription)")
         let first = web.staticTexts.firstMatch
@@ -54,20 +55,27 @@ final class FormattedTextTreeMacUITests: XCTestCase {
         XCTAssertTrue(windowless.isEmpty, "No window for \(windowless.count) of 5 launches:\n\(windowless.joined(separator: "\n"))")
     }
 
-    /// Launches the app the script names with `arguments`, or by opening `file`, tracing its debug log, without
-    /// what was open last time. Skips unless the script's variables are set.
-    private func launch(arguments: [String] = [], opening file: URL? = nil) throws -> XCUIApplication {
+    /// Chooses View > Show Text As > Formatted Text, as a listener would, once the menu offers it: the reader's window is in
+    /// front then. (As a launch argument the choice didn't reach the app, which XCTest launched by the file.)
+    private func showFormattedText(in app: XCUIApplication) {
+        XCTAssertTrue(app.windows["Book: FormattedTreeSample"].waitForExistence(timeout: Self.patience), "No reader:\n\(app.debugDescription)")
+        app.menuBars.menuBarItems["View"].click()
+        let choices = app.menuBars.menuItems["Show Text As"]
+        XCTAssertTrue(choices.waitForExistence(timeout: 10), "No Show Text As in the View menu:\n\(app.debugDescription)")
+        choices.click()
+        app.menuBars.menuItems["Formatted Text"].click()
+    }
+
+    /// Launches the app the script names by opening `file`, tracing its debug log, without what was open last time.
+    /// Skips unless the script's variables are set.
+    private func launch(opening file: URL) throws -> XCUIApplication {
         let environment = ProcessInfo.processInfo.environment
         try XCTSkipUnless(environment[Self.allowedVariable] == "1", "Only runner_mac_ui.py runs this, on a GitHub runner.")
         let path = try XCTUnwrap(environment[Self.appVariable], "The script names the app in \(Self.appVariable)")
         let app = XCUIApplication(url: URL(fileURLWithPath: path))
         app.launchEnvironment = ["TEXTMOUTH_TRACE_LOG": "1"]
-        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"] + arguments
-        if let file {
-            app.open(file)
-        } else {
-            app.launch()
-        }
+        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"]
+        app.open(file)
         return app
     }
 }
