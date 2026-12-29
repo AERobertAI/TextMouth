@@ -443,7 +443,7 @@ package enum UnlockedSources {
         // Do not bind a reading or note to an edition that arrived
         // between the password check and the source digest.
         guard let stamp, let now = OriginalFileStamp(of: url), stamp.stillHoldsArchive(now) else { throw UnlockFailure.readFailed }
-        entries.withLock { all in
+        entries.withLock { [sourceDigest] all in
             let path = key(url)
             all[path] = Entry(held: held, holders: (all[path]?.holders ?? 0) + 1, stamp: stamp,
                               sourceDigest: sourceDigest, readingKey: readingKey)
