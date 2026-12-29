@@ -2478,8 +2478,8 @@ extension ReaderViewModel {
             let next = self.currentChapterIndex + 1
             guard self.content?.chapters.indices.contains(next) == true, !self.stopsAtChapterEnd,
                   !self.prefersNarrationText, !self.takesPassageTurns, !self.takesPassageTurns(inChapter: next) else { return false }
-            self.savePosition()
             self.cursorPlace = TextPlace(chapter: next, offset: 0)
+            self.savePosition()
             self.listenForAudioEnd(of: self.beginChapterPlay())
             self.setRecordingBoundary()
             return true

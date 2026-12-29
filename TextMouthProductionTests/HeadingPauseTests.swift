@@ -31,6 +31,48 @@ final class HeadingPauseTests: XCTestCase {
         XCTAssertEqual(ChapterPauses.none.pause(afterChapter: 0, headingPause: 0), 0)
     }
 
+    /// Cross three marks with no player or audio session. Each checkpoint
+    /// belongs to the chapter just entered and listening time runs on.
+    func testConsecutiveMarksKeepTheNewPlaceAndOneListeningSession() throws {
+        let shelf = try LibraryIndexSandbox.capture()
+        defer { shelf.restore() }
+        let announcements = AnnouncementCapture()
+        defer { announcements.stop() }
+        var book = Book(title: "Fares", format: .audio, filePath: "/nowhere/guide.m4b", md5Hash: UUID().uuidString)
+        book.localHeadingPause = 0
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let reader = stoppedAudioReader(for: book, in: library)
+        let stats = reader.readingStatsService
+        let previous = stats.stats
+        defer {
+            reader.close()
+            stats.endSession(bookID: book.id)
+            stats.stats = previous
+            stats.save()
+        }
+        let lengths = [10, 8, 3, 12]
+        let chapters = lengths.map { Chapter(text: String(repeating: " ", count: 10 * $0)) }
+        reader.content = DocumentContent(title: book.title, author: "", chapters: chapters)
+        reader.isLoading = false
+        let cross = try XCTUnwrap(reader.audioPlaybackService.onChapterMark)
+        let start = Date()
+        stats.startSession(bookID: book.id, at: start)
+        var elapsed = 0
+        for (index, seconds) in lengths.dropLast().enumerated() {
+            elapsed += seconds
+            XCTAssertTrue(cross())
+            XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: index + 1, offset: 0))
+            let saved = try XCTUnwrap(library.bookByID(book.id)?.readingPosition)
+            XCTAssertEqual(saved.chapterIndex, index + 1)
+            XCTAssertEqual(saved.characterOffset, 0)
+            XCTAssertTrue(stats.hasActiveSession)
+            let total = stats.allTimeListeningTime(at: start.addingTimeInterval(Double(elapsed)))
+            XCTAssertEqual(total - previous.totalListeningSeconds, Double(elapsed), accuracy: 0.001)
+        }
+        XCTAssertFalse(cross())
+    }
+
     /// A group of titles can straddle spine files. Sharing a place or a
     /// blank line also gives the listener one pause.
     func testAdjacentTitlesShareAPauseUntilSomeBodyTextIntervenes() throws {
