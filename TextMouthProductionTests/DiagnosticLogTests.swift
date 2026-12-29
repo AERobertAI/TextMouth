@@ -158,10 +158,17 @@ final class DiagnosticLogTests: XCTestCase {
         let harness = GateHarness()
         harness.isTracing = true
         let bookID = UUID()
-        DiagnosticLog.$protectedBookID.withValue(bookID) {
-            harness.gate.record(.event, .storage, "Folder/Diary.tmb/Diary.txt", in: .debug)
-            harness.gate.record(.trace, .playback, "Words from the chapter", in: .speechTransitions)
+        var built = 0
+        /// Stand in for a parser formatting an error with private content.
+        func message(_ text: String) -> String {
+            built += 1
+            return text
         }
+        DiagnosticLog.$protectedBookID.withValue(bookID) {
+            harness.gate.record(.event, .storage, message("Folder/Diary.tmb/Diary.txt"), in: .debug)
+            harness.gate.record(.trace, .playback, message("Words from the chapter"), in: .speechTransitions)
+        }
+        XCTAssertEqual(built, 0)
         XCTAssertEqual(harness.lines, [Line("PROTECTED_BOOK: book \(bookID.logTag) storage", .debug)])
         XCTAssertTrue(harness.echoes.isEmpty)
         harness.gate.record(.event, .storage, "Finished", in: .debug)
