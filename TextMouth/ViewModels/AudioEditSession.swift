@@ -818,3 +818,102 @@ final class AudioEditSession: ObservableObject {
         }
     }
 }
+
+// MARK: - Edits That Were Set Aside
+
+/// What Kept Copies does with what starting over set aside (FR127, `AudioEditSetAside`): it plays it, and puts edits back.
+/// The caller holds a use of the book meanwhile, so that no sync takes the package half changed.
+extension AudioEditSession {
+    /// What putting edits back came to.
+    enum PutBackOutcome: Equatable, Sendable {
+        /// They are the edits of their track again. `setAside` says whether others were there, which now are set aside in turn.
+        case done(setAside: Bool)
+        /// The track has these very edits already.
+        case unchanged
+    }
+
+    /// The sound of `list`, edits of `book` that were set aside, over its audio as it is now.
+    /// - Throws: `AudioEditError.editDoesNotFit` where that isn't the audio they were made in, and the errors of `open`.
+    static func preview(
+        ofSetAside list: AudioEditList, in book: Book, makeProcessor: AudioEditProcessorFactory
+    ) async throws -> AudioEditComposition {
+        let (path, checksum) = try await audioNow(for: list, in: book)
+        return try await preview(of: list.goingOn(in: path, holding: checksum), in: book, makeProcessor: makeProcessor)
+    }
+
+    /// The sound of `list` over the audio it names. One without edits gives a sound that was set aside by itself. The takes
+    /// that `list` uses are played from where they were set aside.
+    static func preview(of list: AudioEditList, in book: Book, makeProcessor: AudioEditProcessorFactory) async throws -> AudioEditComposition {
+        let place = AudioBookPlace(book: book), package = place.package
+        let found = await OffMainWork.run {
+            list.movingTakes { take in
+                let copy = AudioEditPackage.setAsideCopy(ofTake: take)
+                return FileManager.default.fileExists(atPath: package.appendingPathComponent(copy).path) ? copy : take
+            }
+        }
+        let base = try await loadBase(of: found, place: place)
+        _ = try await checksumOfBase(of: found, place: place)
+        let sources = AudioEditComposition.Sources(base: base, package: package, scratch: try AudioEditScratch.folder(for: book.id))
+        let timeline = try await Self.timeline(of: found, over: base, processor: makeProcessor(sources))
+        return try await AudioEditComposition.make(timeline, sources: sources)
+    }
+
+    /// Makes `list`, edits of `book` that were set aside, the edits of their track in the editor again. The book's audio stays
+    /// as it is until they are saved, and the copy they come from stays with its sounds.
+    ///
+    /// The edits must first prove to fit, or the editor would ask to start over again. The rest is one locked change of the
+    /// history: their sounds are copied back, whole; edits that are there now are set aside in turn; then the history is
+    /// replaced in one step. So a stop leaves either today's edits or these, and a sound goes only when it has a copy.
+    /// - Parameters:
+    ///   - requireCopy: Throws when the copy isn't the one that the listener chose any more. Asked within the change.
+    ///   - copy: Copies a sound; a test can stop it part way.
+    /// - Throws: Why the edits can't be put back, with nothing changed.
+    static func putBack(
+        _ list: AudioEditList, in book: Book, makeProcessor: AudioEditProcessorFactory,
+        requiring requireCopy: @escaping @Sendable () throws -> Void,
+        copyingBy copy: @escaping @Sendable (URL, URL) throws -> Void = { try FileManager.default.copyItem(at: $0, to: $1) }
+    ) async throws -> PutBackOutcome {
+        let (path, checksum) = try await audioNow(for: list, in: book)
+        defer { AudioEditScratch.remove(for: book.id) }
+        _ = try await preview(of: list.goingOn(in: path, holding: checksum), in: book, makeProcessor: makeProcessor)
+        let place = AudioBookPlace(book: book)
+        return try await changeHistory(place: place) { history in
+            try requireCopy()
+            let package = place.package, today = history.list(for: path)
+            // The note of a save that was cut short is all that the next launch can finish it by (B260).
+            guard today?.unfinishedSave == nil else { throw CocoaError(.fileWriteUnknown) }
+            let back = list.goingOn(in: path, holding: checksum, over: today)
+            if let today, today.isSameState(as: back) { return .unchanged }
+            let setsAside = today?.hasEdits == true
+            try AudioEditPackage.bringBackTakes(back.takesInUse, inPackage: package, copyingBy: copy) {
+                guard let today, setsAside else { return }
+                // One copy of the same edits is enough, or each change of mind would add a row to Kept Copies.
+                let isKept = AudioEditSetAside.copies(in: package, before: history).contains { $0.list?.isSameState(as: today) == true }
+                if isKept {
+                    try AudioEditPackage.keepTakes(today.takesNamed, inPackage: package, copyingBy: copy)
+                } else {
+                    _ = try AudioEditPackage.keepSetAside(today, inPackage: package)
+                }
+            }
+            history.setList(back)
+            DiagnosticLog.event(.storage, "AUDIO_EDITS_FILE: \(back.entries.count) edit(s) put back from a copy; others set aside: \(setsAside)")
+            return .done(setAside: setsAside)
+        }
+    }
+
+    /// The audio file of `book` that `list`, edits set aside, goes on over: its path inside the package, and the checksum of its
+    /// bytes.
+    /// - Throws: `AudioEditError.audioInCloud` while a track is still to be downloaded, `.missingAudio` where this one is gone,
+    ///   or `.unreadableAudio`.
+    private static func audioNow(for list: AudioEditList, in book: Book) async throws -> (path: String, checksum: String) {
+        // The file of a book of one can have another name by now, as after a conversion.
+        let path = list.audioFile.contains("/") ? list.audioFile : book.fileInPackage
+        return try await OffMainWork.runThrowing {
+            try LibraryViewModel.requireWholeAudio(of: book)
+            guard let file = AudioEditPackage.url(of: path, in: book.tmbDirectory) else { throw AudioEditError.fileOutsidePackage }
+            try AudioEditBase.requireOpenable(file, name: path)
+            guard let checksum = AudioEditPackage.knownChecksum(of: path, in: book.tmbDirectory) else { throw AudioEditError.unreadableAudio }
+            return (path, checksum)
+        }
+    }
+}
