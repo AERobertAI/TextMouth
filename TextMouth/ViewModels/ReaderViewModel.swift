@@ -1829,7 +1829,9 @@ final class ReaderViewModel: ObservableObject {
             }
             manifestLook = found
         }
-        let cacheOutdated = !format.isAudio
+        // A protected book deliberately has no plain cache version.
+        // SealedText authenticates its own reader and format versions.
+        let cacheOutdated = !format.isAudio && !book.isPasswordProtected
             && MarkdownCacheService.isCacheOutdated(stored: book.cacheFormatVersion)
         let analysis = try fromSavedText
             ? BookContentAnalysisService.loadSavedText(of: book, readingTexts: readingTexts)

@@ -34,7 +34,7 @@ final class ProtectedBookReaderTests: XCTestCase {
     /// with it (a main-actor setUp is not available to a main-actor class).
     /// - Parameter hasPackage: Whether the book has a package in the test's
     ///   library, for its records: only then may its file be rewritten.
-    private func prepare(hasPackage: Bool = false) throws {
+    private func prepare(hasPackage: Bool = false, initiallyLocked: Bool = true) throws {
         restoreStore = CredentialStores.use(store)
         addTeardownBlock { @MainActor [weak self] in self?.restoreStore?() }
         folder = try makeSandboxDirectory("ProtectedBookReaderTests")
@@ -43,7 +43,11 @@ final class ProtectedBookReaderTests: XCTestCase {
         }
         let url = folder.appendingPathComponent("Sluice Notes.pdf")
         let document = try XCTUnwrap(PDFDocument(url: open))
-        XCTAssertTrue(document.write(to: url, withOptions: [.userPasswordOption: "secret", .ownerPasswordOption: "owner"]))
+        if initiallyLocked {
+            XCTAssertTrue(document.write(to: url, withOptions: [.userPasswordOption: "secret", .ownerPasswordOption: "owner"]))
+        } else {
+            try FileManager.default.copyItem(at: open, to: url)
+        }
         let package = hasPackage ? "Sluice Notes-\(UUID().uuidString).tmb" : ""
         book = Book(title: "Sluice Notes", format: .pdf, filePath: url.path, md5Hash: "hash-\(UUID().uuidString)", tmbDirectoryName: package)
         if hasPackage {
@@ -249,6 +253,56 @@ final class ProtectedBookReaderTests: XCTestCase {
         XCTAssertTrue(spoken.contains(ProtectionWording.unlocked), "\(spoken)")
     }
 
+    /// The reader's ordinary cache version is empty for a protected
+    /// book. It must still use the reading sealed by the current parser.
+    func testReaderUsesTheCurrentSealedReadingWithoutMarkdown() throws {
+        try prepare(hasPackage: true)
+        SealedText.preference.write(true, to: TextMouthRuntime.current.preferences)
+        let source = book.bookFileURL
+        try UnlockedSources.unlock(fileAt: source, format: .pdf, password: Secret("secret"))
+        do {
+            defer { UnlockedSources.release(source) }
+            let chapter = Chapter(title: "Paddle", text: "The lift rod is on the left.")
+            _ = SealedText.load(book, regenerate: false) {
+                DocumentContent(title: book.title, author: book.author, chapters: [chapter])
+            }
+        }
+        let url = folder.appendingPathComponent(SealedText.name)
+        let sealed = try Data(contentsOf: url)
+        XCTAssertNil(book.cacheFormatVersion)
+        let reader = openWithRememberedPassword()
+        XCTAssertTrue(reader.content?.chapters.first?.text.contains("lift rod") == true)
+        XCTAssertEqual(try Data(contentsOf: url), sealed)
+        XCTAssertFalse(MarkdownCacheService.cacheExists(for: book))
+    }
+
+    /// Both open windows follow a password set in the Library. Closing
+    /// one cannot release the other's hold or start a second unlock.
+    func testProtectingAnOpenBookKeepsBothReadersUnlocked() async throws {
+        try prepare(hasPackage: true, initiallyLocked: false)
+        let library = makeLibrary()
+        let first = makeReader(in: library)
+        wait(for: first, "first reader") { $0.content != nil }
+        let second = makeReader(in: library)
+        wait(for: second, "second reader") { $0.content != nil }
+        LibraryPersistenceService.flushPendingSave()
+        let result = await library.setPassword(
+            of: book.id, changing: false, current: nil, password: Secret("pressure dial"), remember: false
+        )
+        XCTAssertTrue(result.succeeded, result.message ?? "")
+        let current = try XCTUnwrap(library.bookByID(book.id))
+        for reader in [first, second] {
+            XCTAssertTrue(reader.canRemovePassword)
+            XCTAssertEqual(reader.book.md5Hash, current.md5Hash)
+            XCTAssertNil(reader.unlockPrompt)
+            XCTAssertNotNil(reader.content)
+        }
+        first.close()
+        XCTAssertFalse(current.isLocked)
+        second.close()
+        XCTAssertTrue(current.isLocked)
+    }
+
     /// With Remember off, the password is not kept.
     func testRememberOffKeepsNothing() {
         XCTAssertNoThrow(try prepare())
@@ -293,7 +347,10 @@ final class ProtectedBookReaderTests: XCTestCase {
         wait(for: reader, "the prompt") { $0.unlockPrompt != nil }
         reader.submitUnlock(UnlockChoice(password: Secret("secret"), remember: true, removePassword: true))
         wait(for: reader, "the book") { $0.content != nil }
-        XCTAssertEqual(try listing(), listingAtStart, "the same one file, and no copy")
+        // An ordinary PDF may already have its reading cache after it
+        // loads. The package must contain no other unprotected copy.
+        let caches = [PackageFileNames.contentMarkdownFileName, PackageFileNames.contentIndexFileName]
+        XCTAssertEqual(try listing().filter { !caches.contains($0) }, listingAtStart)
         XCTAssertNil(ProtectionDetector.scheme(ofFileAt: book.bookFileURL, format: .pdf))
         XCTAssertFalse(book.isPasswordProtected)
         CredentialStores.waitForWrites()
