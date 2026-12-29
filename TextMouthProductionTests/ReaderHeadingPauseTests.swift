@@ -242,22 +242,52 @@ final class ReaderHeadingPauseTests: XCTestCase {
 
     /// Three sections of a track after a cut removed the middle one.
     /// The recording need never be loaded to test what follows its end.
-    private func readerWithCutSection() throws -> ReaderViewModel {
-        let reader = try reader()
+    private func readerWithCutSection(
+        _ titles: [String] = ["Fares"], followedByRecording: Bool = true, initialPause: Double = 5
+    ) throws -> ReaderViewModel {
+        let reader = try reader(initialPause: initialPause)
         let empty = AudioClip(file: "a.wav", startTime: 1, endTime: 1, empty: true)
-        let sections = [
-            AudioSegment(title: "Opening", file: "a.wav", startTime: 0, endTime: 1),
-            try XCTUnwrap(AudioSegment(title: "Fares", clips: [empty])),
-            AudioSegment(title: "Timetable", file: "a.wav", startTime: 1, endTime: 2)
-        ]
+        var sections = [AudioSegment(title: "Opening", file: "a.wav", startTime: 0, endTime: 1)]
+        for title in titles { sections.append(try XCTUnwrap(AudioSegment(title: title, clips: [empty]))) }
+        if followedByRecording {
+            sections.append(AudioSegment(title: "Timetable", file: "a.wav", startTime: 1, endTime: 2))
+        }
         let chapters = sections.enumerated().map { i, section in
-            Chapter(title: section.title, text: String(repeating: " ", count: i == 1 ? 1 : 10),
+            Chapter(title: section.title, text: String(repeating: " ", count: section.clips.first?.empty == true ? 1 : 10),
                     headings: AudioBookParser.headings(of: section, chapterIndex: i))
         }
         let index = BookContentIndex.build(fromChapters: chapters, format: .audio, audioSegments: sections)
         reader.content = DocumentContent(title: reader.book.title, author: "", chapters: chapters, contentIndex: index)
         reader.audioSegments = sections
         return reader
+    }
+
+    /// Sequential navigation chooses the same heading as playback.
+    /// Explicit navigation can still reach text and notes at the join.
+    func testHeadingCommandsPassOverTwoCutSections() throws {
+        let reader = try readerWithCutSection(["Fares", "Tickets"])
+        XCTAssertEqual(reader.headingAfterPlaybackStart?.chapterIndex, 3)
+        reader.nextHeading()
+        XCTAssertEqual(reader.currentChapterIndex, 3)
+        reader.previousHeading()
+        XCTAssertEqual(reader.currentChapterIndex, 0)
+        reader.navigateTo(chapterIndex: 1, characterOffset: 0)
+        XCTAssertEqual(reader.currentChapterIndex, 1)
+        reader.nextHeading()
+        XCTAssertEqual(reader.currentChapterIndex, 3)
+    }
+
+    /// A passage in the first of two cut sections keeps that section
+    /// in both directions, but leaves its silent neighbor out.
+    func testHeadingCommandsKeepACutSectionWithAPassage() throws {
+        let reader = try readerWithCutSection(["Fares", "Tickets"])
+        try addText(to: reader, passages: [TranscriptFixtures.passage("Children travel free.", chapter: 1, at: 1_000)])
+        reader.nextHeading()
+        XCTAssertEqual(reader.currentChapterIndex, 1)
+        reader.nextHeading()
+        XCTAssertEqual(reader.currentChapterIndex, 3)
+        reader.previousHeading()
+        XCTAssertEqual(reader.currentChapterIndex, 1)
     }
 
     /// The only wait is the one before the next audible section. Hold
@@ -332,6 +362,7 @@ final class ReaderHeadingPauseTests: XCTestCase {
     func testEndOfHeadingStopsBeforeTheSectionAfterACut() throws {
         let reader = try readerWithCutSection()
         reader.startSleepTimer(duration: .endOfHeading)
+        XCTAssertEqual(reader.sleepTimerNextHeading?.chapterIndex, 2)
         reader.audioPlaybackService.onPlaybackFinished?()
         XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 2, offset: 0))
         XCTAssertFalse(reader.isPlaybackUnderWay)
