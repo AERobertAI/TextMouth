@@ -80,6 +80,20 @@ enum ArchiveExtractor {
         progress: ((ArchiveExtractionProgress) -> Void)? = nil
     ) throws {
         let archive = try open(url)
+        try extract(archive: archive, into: directory, budget: budget, nestedArchive: nestedArchive,
+                    isCancelled: isCancelled, progress: progress)
+    }
+
+    /// Keep the same open archive throughout a caller's name checks and
+    /// extraction, even if the source is replaced between the two.
+    static func extract(
+        archive: Archive,
+        into directory: URL,
+        budget: ArchiveBudget,
+        nestedArchive: String? = nil,
+        isCancelled: ImportCancellationCheck = { false },
+        progress: ((ArchiveExtractionProgress) -> Void)? = nil
+    ) throws {
         let inspection = ArchiveInspection(of: archive)
         try ArchiveListing.refuseShortListing(holding: inspection.entryCount, of: archive) { file, reason in
             FileImportError.damagedFile(file: file, reason: reason)

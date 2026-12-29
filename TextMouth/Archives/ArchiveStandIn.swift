@@ -332,6 +332,11 @@ package enum ArchiveStandIn {
 
             /// The file at `url` as it is now; nil when it cannot be read.
             package init?(of url: URL) {
+                #if os(macOS)
+                // A short-lived command cannot wait for the cache timer.
+                // A nil source unlinks the stand-in as soon as it opens.
+                if TextMouthRuntime.isTerminalCommand { return nil }
+                #endif
                 guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path),
                       let size = (attributes[.size] as? NSNumber)?.int64Value,
                       let modified = attributes[.modificationDate] as? Date else { return nil }
