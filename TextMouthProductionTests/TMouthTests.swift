@@ -1,7 +1,9 @@
 import Foundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Exercise the same dispatcher and streams as Terminal, entirely in process.
 final class TMouthTests: XCTestCase {
@@ -14,9 +16,9 @@ final class TMouthTests: XCTestCase {
     }
 
     /// No process-wide redirection. Several calls may use the same fixture.
-    private func call(_ arguments: [String]) -> Result {
+    private func call(_ arguments: [String], password: @escaping () -> Secret? = { nil }) -> Result {
         var result = Result()
-        let command = TMouth(output: { result.bytes.append($0) }, diagnostic: { result.error += $0 })
+        let command = TMouth(output: { result.bytes.append($0) }, diagnostic: { result.error += $0 }, password: password)
         let status = command.run(arguments)
         result.status = status
         return result
@@ -69,5 +71,99 @@ final class TMouthTests: XCTestCase {
         let french = InterfaceLanguage.$scopedLanguage.withValue("fr") { call(["--help"]) }
         XCTAssertNotEqual(french.text, help.text)
         XCTAssertEqual(try TMouth.Request(["read", "--", "-file"]).words, ["-file"])
+    }
+
+    /// A refusal never leaves part of a book or a second message behind.
+    private func refused(_ result: Result, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertNotEqual(result.status, 0, file: file, line: line)
+        XCTAssertTrue(result.bytes.isEmpty, file: file, line: line)
+        XCTAssertEqual(result.error.split(separator: "\n").count, 1, file: file, line: line)
+        XCTAssertTrue(result.error.hasSuffix("\n"), file: file, line: line)
+        XCTAssertFalse(result.error.contains("\u{1b}"), file: file, line: line)
+    }
+
+    /// Compare a real two-chapter EPUB with the page-list reader's fixture.
+    func testChapterSelectionAndHeadingsInTextAndJSON() throws {
+        let url = try copyOfFormatSample("epub3-pages/page-list.epub")
+        let first = call(["read", "--chapter", "1", url.path])
+        XCTAssertEqual(first.status, 0, first.error)
+        XCTAssertTrue(first.text.contains("First Delivery"), first.text)
+        XCTAssertTrue(first.text.contains("The crate came in"))
+        XCTAssertFalse(first.text.contains("The second crate held"))
+        let second = call(["read", url.path, "--chapter", "2"])
+        XCTAssertTrue(second.text.contains("The second crate held"), second.error)
+        let list = call(["read", url.path, "--headings"])
+        XCTAssertTrue(list.text.contains("1. #"), list.text)
+        XCTAssertFalse(list.text.contains("The crate came in"))
+        let info = call(["info", url.path])
+        XCTAssertTrue(info.text.contains("Pages: 7\n"), info.text)
+        XCTAssertTrue(info.text.hasSuffix(list.text))
+        let arabic = InterfaceLanguage.$scopedLanguage.withValue("ar") { call(["info", "--json", url.path]) }
+        let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: arabic.bytes) as? [String: Any])
+        XCTAssertEqual(object["pages"] as? Int, 7)
+        XCTAssertEqual(object["format"] as? String, BookFormat.epub.rawValue)
+        XCTAssertTrue(object["duration"] is NSNull)
+        XCTAssertFalse(try XCTUnwrap(object["headings"] as? [[String: Any]]).isEmpty)
+        for n in ["0", "-1", "3", "1.2", "999999999999999999999"] {
+            refused(call(["read", url.path, "--chapter", n]))
+        }
+    }
+
+    /// Offsets are UTF-16. Keep the original graphemes, and do not let
+    /// escape sequences in a file change how Terminal presents the rest.
+    func testMarkedReadingAndBrailleFriendlyLines() throws {
+        let raw = "A 🧭 and e\u{301}\n"
+        let chapter = Chapter(text: raw + "Notes\n", headings: [
+            Heading(level: 2, text: "Notes", characterOffset: raw.utf16.count)
+        ])
+        XCTAssertEqual(TMouth.marked(chapter), raw + "## Notes\n")
+        let url = try TextPipelineFixtures.writeText("# Route\n\nWalk **west**.\n\n## At the bend\n\nTurn left.", named: "Trip.md", for: self)
+        let result = call(["read", url.path])
+        XCTAssertTrue(result.text.hasPrefix("# Route\n"), result.text)
+        XCTAssertTrue(result.text.contains("Walk west."))
+        XCTAssertTrue(result.text.contains("## At the bend"))
+        XCTAssertEqual(result.error, "")
+        let hostile = TMouth.field("⠋⠁\t\u{1b}[31m\nbell\u{07}\u{009b}\u{2028}x")
+        XCTAssertEqual(hostile, "⠋⠁  [31m bell   x")
+        for line in call(["info", url.path]).text.split(separator: "\n") {
+            XCTAssertFalse(line.contains("\t") || line.contains("  ") || line.contains("\u{1b}"))
+        }
+    }
+
+    /// No actual terminal or password source is used by these tests.
+    func testOnlyATerminalMaySupplyThePasswordAndTheUnlockIsReleased() throws {
+        let file = try copyOfFormatSample("protected/libreoffice-aes-sha256.odt")
+        let pipe = Pipe()
+        XCTAssertNil(TMouth.terminalPassword(input: pipe.fileHandleForReading.fileDescriptor))
+        XCTAssertEqual(TMouth.passwordFlags & RPP_REQUIRE_TTY, RPP_REQUIRE_TTY)
+        XCTAssertEqual(TMouth.passwordFlags & (RPP_STDIN | RPP_ECHO_ON), 0)
+        let locked = call(["read", file.path])
+        refused(locked)
+        XCTAssertTrue(locked.error.contains("Terminal"))
+        let wrong = call(["read", file.path]) { Secret("incorrect") }
+        refused(wrong)
+        XCTAssertFalse(wrong.error.contains("incorrect"))
+        let opened = call(["read", file.path]) { Secret("password") }
+        XCTAssertEqual(opened.status, 0, opened.error)
+        XCTAssertTrue(opened.text.contains("secret"))
+        XCTAssertFalse(UnlockedSources.isUnlocked(file))
+        XCTAssertNil(ProtectionDetector.keptScheme(ofFileAt: file))
+        refused(call(["info", file.path, "--password", "password"]) { XCTFail("Unexpected prompt"); return nil })
+    }
+
+    /// Bind the same small limit an import test binds. Never manufacture a
+    /// giant file, open a device, or return headings from a broken archive.
+    func testDamagedEmptyAndOversizedFilesFailBeforeOutput() throws {
+        let damaged = try TextPipelineFixtures.writeText("broken", named: "Book.epub", for: self)
+        let empty = try TextPipelineFixtures.writeText("", named: "Empty.txt", for: self)
+        let text = try copyOfFormatSample("txt-pages/form-feeds.txt")
+        for command in ["read", "info"] {
+            refused(call([command, damaged.path]))
+            refused(call([command, empty.path]))
+            refused(call([command, text.deletingLastPathComponent().path]))
+            let result = DocumentByteLimit.$current.withValue(12) { call([command, text.path]) }
+            refused(result)
+            XCTAssertTrue(result.error.contains("12"), result.error)
+        }
     }
 }

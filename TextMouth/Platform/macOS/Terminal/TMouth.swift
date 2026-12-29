@@ -1,11 +1,14 @@
 import Foundation
+import TextMouthArchives
 import TextMouthBase
+import TextMouthParsers
 
 /// One invocation. Tests supply their own streams and call run in the host,
 /// without starting another app or changing the host's file descriptors.
 struct TMouth {
     var output: (Data) throws -> Void = { try FileHandle.standardOutput.write(contentsOf: $0) }
     var diagnostic: (String) -> Void = { try? FileHandle.standardError.write(contentsOf: Data($0.utf8)) }
+    var password: () -> Secret? = { terminalPassword() }
 
     /// Only a complete, checked request reaches a reader or writer.
     func run(_ arguments: [String]) -> Int32 {
@@ -15,6 +18,15 @@ struct TMouth {
             case "help":
                 try request.check(0)
                 try line(TMouthWording.help)
+                try line(TMouthWording.read)
+                try line("tmouth read FILE [--chapter N] [--headings]") // l10n: no (shell syntax)
+                try line(TMouthWording.info)
+                try line("tmouth info FILE [--json]") // l10n: no (shell syntax)
+            case "read":
+                try read(request)
+            case "info":
+                let file = try request.single(["--json"])
+                try show(try book(at: URL(fileURLWithPath: file)).info, json: request.json)
             default: throw Failure.usage
             }
             return 0
@@ -26,7 +38,15 @@ struct TMouth {
     /// Keep errors to one sentence. Never echo arbitrary arguments (which
     /// might include a password), parser diagnostics or system error details.
     func report(_ error: Error) -> Int32 {
-        let failure = error as? Failure ?? .failed
+        let failure: Failure
+        switch error {
+        case let known as Failure: failure = known
+        case let large as DocumentTooLargeError: failure = Failure(message: large.localizedDescription)
+        case UnlockFailure.wrongPassword: failure = Failure(message: TMouthWording.wrong)
+        case UnlockFailure.unsupported: failure = Failure(message: ProtectionWording.unsupported)
+        case FileImportError.noTextToRead: failure = Failure(message: error.localizedDescription)
+        default: failure = .failed
+        }
         diagnostic(Self.field(failure.message) + "\n")
         return failure.status
     }
@@ -45,6 +65,7 @@ struct TMouth {
         let command: String
         let words: [String]
         let options: [String: String]
+        var json: Bool { options["--json"] != nil }
 
         /// Options go on either side of a command. Nothing consumes stdin.
         init(_ arguments: [String]) throws {
@@ -74,6 +95,13 @@ struct TMouth {
             guard words.count == count, words.allSatisfy({ !$0.isEmpty }),
                   options.keys.allSatisfy({ $0 == "--data-dir" || allowed.contains($0) }) else { throw Failure.usage }
         }
+
+        /// Most commands need exactly one file name or book identifier.
+        func single(_ allowed: Set<String>) throws -> String {
+            try check(1, allowed)
+            guard let name = words.first else { throw Failure.usage }
+            return name
+        }
     }
 
     /// Write UTF-8 with a final newline even when output goes to a pipe.
@@ -83,8 +111,41 @@ struct TMouth {
 
     /// Embedded line breaks and terminal control sequences in an untrusted
     /// title or file name must never move the cursor or start another field.
-    static func field(_ text: String) -> String {
-        text.components(separatedBy: CharacterSet.controlCharacters.union(.newlines)).joined(separator: " ")
+    static func field(_ text: String, lines: Bool = false) -> String {
+        // Keep script joiners and combining marks, including in braille
+        // transcriptions. Only C0, DEL, C1 and line separators need handling.
+        var clean = ""
+        clean.reserveCapacity(text.utf8.count)
+        for scalar in text.unicodeScalars {
+            switch scalar.value {
+            case 10 where lines: clean.append("\n")
+            case 0...31, 127...159, 0x2028, 0x2029: clean.append(" ")
+            default: clean.unicodeScalars.append(scalar)
+            }
+        }
+        return clean
+    }
+
+    /// One well-formed UTF-8 document per invocation, even for many rows.
+    func json(_ object: Any) throws {
+        var bytes = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])
+        bytes.append(10)
+        try output(bytes)
+    }
+
+    /// readpassphrase uses the controlling terminal with echo disabled.
+    static let passwordFlags = RPP_REQUIRE_TTY | RPP_ECHO_OFF
+
+    /// Never read a secret from arguments, a pipe, or a redirected prompt.
+    /// readpassphrase also restores echo if interrupted by a signal.
+    static func terminalPassword(input: Int32 = STDIN_FILENO, errors: Int32 = STDERR_FILENO) -> Secret? {
+        guard isatty(input) == 1, isatty(errors) == 1 else { return nil }
+        let count = 4096
+        var buffer = [CChar](repeating: 0, count: count)
+        defer { _ = memset_s(&buffer, count, 0, count) }
+        guard readpassphrase(ProtectionWording.passwordLabel + ": ", &buffer, count, passwordFlags) != nil,
+              let end = buffer.firstIndex(of: 0), end > 0, end < count - 1 else { return nil }
+        return Secret(bytes: buffer.prefix(end).map(UInt8.init(bitPattern:)))
     }
 }
 
@@ -103,5 +164,35 @@ enum TMouthWording {
     static var help: String {
         // Translators: Introduction to Terminal help.
         InterfaceText.line("tmouth.help", "TextMouth commands for Terminal")
+    }
+
+    static var read: String {
+        // Translators: Terminal help for read and --headings.
+        InterfaceText.line("tmouth.read", "Read a file or list its headings.")
+    }
+
+    static var info: String {
+        // Translators: Terminal help for info.
+        InterfaceText.line("tmouth.info", "Show book details.")
+    }
+
+    static var unreadable: String {
+        // Translators: Terminal file error.
+        InterfaceText.line("tmouth.unreadable", "TextMouth could not read this file.")
+    }
+
+    static var password: String {
+        // Translators: No terminal for a password prompt.
+        InterfaceText.line("tmouth.password", "Run this command in Terminal to enter the password.")
+    }
+
+    static var wrong: String {
+        // Translators: Terminal password error.
+        InterfaceText.line("tmouth.wrong", "The password did not open this file.")
+    }
+
+    static var chapter: String {
+        // Translators: Chapter number outside this book.
+        InterfaceText.line("tmouth.chapter", "Choose a chapter number in this book, starting at 1.")
     }
 }

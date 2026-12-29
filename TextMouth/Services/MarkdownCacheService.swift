@@ -1473,6 +1473,33 @@ enum MarkdownCacheService {
         return ExtractedCache(markdown: markdown, guessedEncoding: guessedEncoding)
     }
 
+    #if os(macOS)
+    /// The import's first reading of a standalone file. Start at the file
+    /// reader, below the part that consults a package and writes a cache.
+    /// Never offer a partial extraction as a successful conversion.
+    static func standaloneText(at url: URL, format: BookFormat) throws -> (markdown: String, names: ImportedFileMetadata) {
+        let braille = format == .braille ? FileImportService.brailleReading(ofImported: url) : nil
+        var names = try ImportedFileMetadata.readForImport(
+            from: url, format: format, fallbackTitle: nil, brailleReading: braille.map { ($0.table, $0.fileCode) }
+        )
+        let preferences = TextMouthRuntime.current.preferences
+        let tables = TableExtraction(reading: SpreadsheetPreferences.tableReading(ofNew: format, in: preferences) ?? .commas)
+        let margins = DocumentPreferences.marginReading(ofNew: format, in: preferences) ?? .neither
+        let read = try MarginReading.$current.withValue(margins) {
+            try TableExtraction.$current.withValue(tables) {
+                try extractCache(from: url, format: format, brailleTable: braille?.table, brailleTableVersion: nil,
+                                 brailleFileCode: braille?.fileCode, encodingPolicy: .guess, includesPages: true)
+            }
+        }
+        guard read.report.isComplete else { throw CocoaError(.fileReadCorruptFile) }
+        if let title = read.title?.nonBlank { names.title = title }
+        if let author = read.author?.nonBlank { names.author = author }
+        let text = format == .markdown || format == .epub ? read.markdown
+            : PictureMarkdown.notingUndescribed(read.markdown, words: pictureNotes(includesPages: true)).markdown
+        return (tables.marked(text, mayContainPipeTables: format == .markdown || format == .docx, isMarkdownFile: format == .markdown), names)
+    }
+    #endif
+
     /// Use the direct EPUB parser's navigation recovery as the cache source.
     /// Chapter markers preserve boundaries; heading annotations preserve TOC
     /// labels and offsets without inserting any extra text into the book.

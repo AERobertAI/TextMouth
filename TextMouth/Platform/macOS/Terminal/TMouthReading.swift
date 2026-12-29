@@ -1,0 +1,168 @@
+import Foundation
+import TextMouthArchives
+import TextMouthBase
+import TextMouthExport
+import TextMouthParsers
+
+extension TMouth {
+    /// Common to standalone files and saved library records. A missing
+    /// measurement stays unknown, distinct from a count of zero.
+    struct Info {
+        var title: String
+        var author: String
+        var format: BookFormat
+        var language: String?
+        var headings: [Heading]
+        var pages: Int?
+        var pictures: Int?
+        var duration: String?
+    }
+
+    /// The writer needs the original markup, the reader its spoken text.
+    /// Audio has headings and a duration but no text to synthesize.
+    struct Reading {
+        let info: Info
+        var chapters: [Chapter] = []
+        var markdown: String?
+    }
+
+    /// Refuse devices, sockets, pipes and empty files before any reader
+    /// tries to sniff their contents. Size a link by its target.
+    static func regularFile(_ file: URL) throws {
+        let values = try file.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard values.isRegularFile == true, (values.fileSize ?? 0) > 0 else { throw Failure(message: TMouthWording.unreadable) }
+    }
+
+    /// Use the importer's file checks, including a Kindle voucher beside
+    /// the book. Unlock exclusively in memory and release even on failure.
+    func book(at url: URL) throws -> Reading {
+        do {
+            try Self.regularFile(url)
+            guard let detected = BookFormat.detect(from: url) else { throw Failure(message: TMouthWording.unreadable) }
+            let format = BookFormat.promotingEBraille(detected, at: url)
+            if format.isAudio { return try audio(at: url) }
+            if format.usesTextFileDecoder { _ = try DocumentByteLimit.size(ofFileAt: url) }
+            try FileImportService.refuseProtectedKindleBook(at: url, format: format)
+            return try ProtectionDetector.$standalone.withValue(true) {
+                let locked = ProtectionDetector.scheme(ofFileAt: url, format: format) != nil
+                if locked {
+                    guard var secret = password() else { throw Failure(message: TMouthWording.password) }
+                    defer { secret.wipe() }
+                    try UnlockedSources.unlock(fileAt: url, format: format, password: secret)
+                }
+                defer { if locked { UnlockedSources.release(url) } }
+                let (markdown, names) = try MarkdownCacheService.standaloneText(at: url, format: format)
+                try DocumentByteLimit.check(byteCount: Int64(markdown.utf8.count))
+                let content = try ContentMarkdown.parseMultiChapterMarkdownRefusing(
+                    markdown, bookTitle: names.title, bookAuthor: names.author
+                )
+                guard content.chapters.contains(where: \.holdsText) else { throw FileImportError.noTextToRead }
+                let info = Info(title: names.title, author: names.author, format: format, language: names.language,
+                                headings: content.allHeadings, pages: content.pages.count,
+                                pictures: PictureMarkdown.count(in: markdown, wordless: []).all)
+                return Reading(info: info, chapters: content.chapters, markdown: markdown)
+            }
+        } catch let known as Failure { throw known }
+        catch let large as DocumentTooLargeError { throw large }
+        catch let locked as UnlockFailure { throw locked }
+        catch FileImportError.noTextToRead { throw FileImportError.noTextToRead }
+        catch { throw Failure(message: TMouthWording.unreadable) }
+    }
+
+    /// Use the app's guarded tag and chapter readers, including the Ogg
+    /// header reader and the bundled helper. No player or conversion job.
+    private func audio(at url: URL) throws -> Reading {
+        try AsyncBridge.waitForResult(reading: url, timeLimit: AsyncBridge.audioAnalysisTimeLimit) {
+            let tags = await AudioPlaybackService.extractFullMetadata(from: url)
+            guard !tags.duration.isEmpty else { throw Failure(message: TMouthWording.unreadable) }
+            let title = tags.title.nonBlank ?? url.deletingPathExtension().lastPathComponent
+            let markers = await AudioFileMetadata.chapters(of: url)
+            var headings = markers.enumerated().map { number, marker in
+                Heading(level: 1, text: marker.title, chapterIndex: number)
+            }
+            if headings.isEmpty { headings = [Heading(level: 1, text: title)] }
+            return Reading(info: Info(title: title, author: tags.artist.nonBlank ?? Book.unknownAuthor,
+                                      format: .audio, headings: headings, pages: 0, pictures: 0, duration: tags.duration))
+        }
+    }
+
+    /// Chapter numbers start at one, both in the output and after --chapter.
+    func read(_ request: Request) throws {
+        let path = try request.single(["--chapter", "--headings"])
+        let wanted = try request.options["--chapter"].map { value in
+            guard let number = Int(value), number > 0 else { throw Failure(message: TMouthWording.chapter) }
+            return number - 1
+        }
+        let source = try book(at: URL(fileURLWithPath: path))
+        let count = source.info.format.isAudio ? source.info.headings.count : source.chapters.count
+        if let wanted, wanted >= count { throw Failure(message: TMouthWording.chapter) }
+        if request.options["--headings"] != nil {
+            try headings(source.info.headings.filter { wanted == nil || $0.chapterIndex == wanted })
+            return
+        }
+        guard !source.chapters.isEmpty else { throw FileImportError.noTextToRead }
+        for (number, chapter) in source.chapters.enumerated() where wanted == nil || number == wanted {
+            if wanted == nil, number > 0 { try line("") }
+            try line(Self.field(Self.marked(chapter), lines: true))
+        }
+    }
+
+    /// Mark headings in place, walking the reader's UTF-16 offsets once.
+    /// Navigation-only entries get their own line instead of replacing text.
+    static func marked(_ chapter: Chapter) -> String {
+        let text = chapter.text
+        var cursor = text.startIndex
+        var offset = 0
+        var result = ""
+        for heading in chapter.headings {
+            guard heading.characterOffset >= offset,
+                  let index = text.utf16.index(cursor, offsetBy: heading.characterOffset - offset, limitedBy: text.endIndex),
+                  let start = index.samePosition(in: text) else { continue }
+            result += text[cursor..<start]
+            if !result.isEmpty, !result.hasSuffix("\n") { result += "\n" }
+            result += marker(heading)
+            if !text[start...].hasPrefix(heading.text) { result += field(heading.text) + "\n" }
+            offset = heading.characterOffset
+            cursor = start
+        }
+        result += text[cursor...]
+        return result
+    }
+
+    /// A level outside the display range must never size an allocation.
+    private static func marker(_ heading: Heading) -> String {
+        String(repeating: "#", count: min(6, max(1, heading.level))) + " "
+    }
+
+    /// Give the chapter first so a listener can use it in the next command.
+    private func headings(_ entries: [Heading]) throws {
+        for heading in entries {
+            try line("\(heading.chapterIndex + 1). " + Self.marker(heading) + Self.field(heading.text))
+        }
+    }
+
+    /// Localize field names only in the human-readable form. Preserve
+    /// nulls in JSON so a missing field never means a measured zero.
+    func show(_ info: Info, json: Bool) throws {
+        let author = Book.isUnknownAuthor(info.author) ? nil : info.author
+        if json {
+            let headings: [[String: Any]] = info.headings.map {
+                ["chapter": $0.chapterIndex + 1, "level": $0.level, "offset": $0.characterOffset, "text": $0.text]
+            }
+            try self.json(["title": info.title, "author": author as Any, "format": info.format.rawValue,
+                           "language": info.language as Any, "duration": info.duration as Any, "pages": info.pages as Any,
+                           "pictures": info.pictures as Any, "headings": headings] as [String: Any])
+            return
+        }
+        let unknown = Book.displayAuthor(Book.unknownAuthor)
+        let labels = MetadataEditorWording.self
+        let fields = [(labels.titleField, info.title), (labels.authorField, author ?? unknown),
+                      (labels.formatRow, info.format.displayName), (labels.languageRow, info.language ?? unknown),
+                      (BookExportWording.pagesHeading, info.pages.map(String.init) ?? unknown),
+                      (PictureWording.countRow, info.pictures.map(String.init) ?? unknown),
+                      (labels.durationRow, info.duration ?? unknown),
+                      (BookExportWording.name(of: .headings), String(info.headings.count))]
+        for (key, value) in fields { try line(key + ": " + Self.field(value)) }
+        try headings(info.headings)
+    }
+}

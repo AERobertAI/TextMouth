@@ -2178,7 +2178,7 @@ enum FileImportService {
     /// nothing stands beside it, so the refusal is made here, on the source
     /// (an `.azw` that holds KFX is one, as Kindle's apps name KFX books).
     /// - Throws: `MOBIError.copyProtected`.
-    private static func refuseProtectedKindleBook(at source: URL, format: BookFormat) throws {
+    static func refuseProtectedKindleBook(at source: URL, format: BookFormat) throws {
         var holdsKFX = format == .kfx
         if format == .mobi, let kind = try? KFXSignature.kind(ofFileAt: source) {
             holdsKFX = kind == .container || kind == .protected
