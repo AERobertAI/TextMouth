@@ -128,6 +128,37 @@ package final class EntryFirstFileProvider: DAISYFileProvider {
     }
 }
 
+/// Lists only the files a DAISY book's own inventory names, the entry file
+/// first, and reads them as the provider it wraps does (FR79): the audio of a
+/// talking book kept in a folder is converted from the book's files alone,
+/// never from what else its folder holds.
+package final class ListedFileProvider: DAISYFileProvider {
+    /// The book's files, by their paths inside its folder, entry file first.
+    private let paths: [String]
+    /// The provider that reads them.
+    private let inner: DAISYFileProvider
+
+    /// Lists the files of `inventory`, read from its folder.
+    package init(inventory: DAISYPackageInventory) {
+        self.paths = [inventory.entryPath] + inventory.paths.filter { $0 != inventory.entryPath }
+        self.inner = DirectoryFileProvider(baseURL: inventory.root)
+    }
+
+    /// The book's files.
+    package func listFiles() -> [String] { paths }
+
+    /// The file at `path`, as the folder's provider reads it.
+    package func readFile(at path: String) throws -> Data { try inner.readFile(at: path) }
+
+    /// Copy the file at `path` as the folder's provider copies it.
+    package func copyFile(at path: String, to destination: URL) throws {
+        try inner.copyFile(at: path, to: destination)
+    }
+
+    /// The size of the file at `path`.
+    package func byteCount(of path: String) -> Int64? { inner.byteCount(of: path) }
+}
+
 // MARK: - Package Errors
 
 /// Why a DAISY book kept as loose files cannot be imported with its files
@@ -457,12 +488,23 @@ package struct DAISYPackageInventory {
         // hold everything that search would see.
         // A BARD braille book's package lists BRF volumes, no DTBook, and the
         // reader reads those and nothing else (`BardBraillePackage`, FMT56).
+        // A talking book with no DTBook is its recording, which the SMIL
+        // files the manifest lists play (FR79): the manifest names it whole.
         guard BardBraillePackage.isPackageName(entryPath)
-                || package.manifest.values.contains(where: { $0.mediaType.contains("dtbook") }) else {
+                || package.manifest.values.contains(where: { $0.mediaType.contains("dtbook") || $0.mediaType.hasPrefix("audio/") }) else {
             return "the manifest of “\(entryPath)” lists no DTBook content file" // l10n: no (a parser's damage reason)
         }
         for href in package.manifest.values.map(\.href).sortedStably() {
-            try collector.add(href, in: entryPath)
+            // What a SMIL file plays or shows is the book's too, also when
+            // the manifest leaves it out, or a talking book would lose its
+            // recording (FR79). A SMIL file that can't be read adds nothing.
+            guard let path = try collector.add(href, in: entryPath), path.lowercased().hasSuffix(".smil"),
+                  let smil = collector.source(of: path),
+                  let named = try ImportCancellation.attempt({ try referencesOfSMIL(at: smil, named: path) })
+            else { continue }
+            for reference in named.text + named.audio {
+                try collector.add(reference, in: path)
+            }
         }
         return nil
     }
@@ -508,24 +550,21 @@ package struct DAISYPackageInventory {
         for smilPath in smilPaths {
             // A missing SMIL file is passed over, as the reader passes it over.
             guard let smil = collector.source(of: smilPath) else { continue }
-            let smilData = try DirectoryFileProvider.contents(ofFileAt: smil, named: smilPath)
-            let textReferences: [String]
-            let audioClips: [DAISYAudioClip]
+            let named: (text: [String], audio: [String])
             do {
-                textReferences = try DAISYSMILParser(data: smilData, file: smilPath).parseTextReferences()
-                audioClips = try DAISYAudioSMILParser(data: smilData, file: smilPath).parse()
+                named = try referencesOfSMIL(at: smil, named: smilPath)
             } catch let cancelled as ImportCancelled {
                 throw cancelled
             } catch {
                 return error.localizedDescription
             }
-            for reference in textReferences {
+            for reference in named.text {
                 if let path = try collector.add(reference, in: smilPath), seenText.insert(path).inserted {
                     textPaths.append(path)
                 }
             }
-            for clip in audioClips {
-                try collector.add(clip.file, in: smilPath)
+            for reference in named.audio {
+                try collector.add(reference, in: smilPath)
             }
         }
 
@@ -541,6 +580,14 @@ package struct DAISYPackageInventory {
             try collectStyleSheetsAndImages(in: document, of: textPath, into: &collector)
         }
         return nil
+    }
+
+    /// The text and audio references of the SMIL file at `url`, the book's
+    /// file `path`.
+    private static func referencesOfSMIL(at url: URL, named path: String) throws -> (text: [String], audio: [String]) {
+        let data = try DirectoryFileProvider.contents(ofFileAt: url, named: path)
+        return (try DAISYSMILParser(data: data, file: path).parseTextReferences(),
+                try DAISYAudioSMILParser(data: data, file: path).parse().map(\.file))
     }
 
     /// Adds the style sheets and images the HTML document `document`, the

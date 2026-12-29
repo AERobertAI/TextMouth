@@ -924,10 +924,17 @@ extension LibraryViewModel {
         )
         let queue = importOperationQueue
         let progress = importProgress
+        // Read here, on the main actor, for the import queue.
+        let chapterNames = self.chapterNames
         enqueueImport { [weak self] in
             guard let self, self.mayStart(url.lastPathComponent) else { return }
             let didAccess = url.startAccessingSecurityScopedResource()
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+            // A folder of several books is imported as a batch (FR79).
+            if FolderContents.isFolder(url), self.importsFolderOfBooks(url, toFolder: folderPath, request: request.importing(url),
+                                                                       chapterNames: chapterNames, progress: progress) {
+                return
+            }
             let didAccessPages = pageFile?.startAccessingSecurityScopedResource() == true
             defer { if didAccessPages { pageFile?.stopAccessingSecurityScopedResource() } }
             // Inspect a folder's books together off the main thread, keeping
@@ -947,7 +954,11 @@ extension LibraryViewModel {
                 do {
                     let observer = progress.observeBook(source.lastPathComponent, then: queue.stepObserver)
                     let imported: ImportedBook
-                    if asksIfIndexFile {
+                    if FolderContents.isFolder(source) {
+                        imported = try FileImportService.importFolderItem(
+                            from: source, toFolder: folderPath, observer: observer, chapterNames: chapterNames
+                        )
+                    } else if asksIfIndexFile {
                         imported = try FileImportService.importChosenFile(from: source, toFolder: folderPath, observer: observer,
                                                                          pageFile: source == url ? pageFile : nil)
                     } else {
@@ -972,6 +983,86 @@ extension LibraryViewModel {
                         title: allLoose ? ImportProgressWording.nothingImportedTitle : ImportProgressWording.someFilesNotImportedTitle
                     )
                 }
+            }
+        }
+    }
+
+    /// Looks through the folder `url` for books of their own (FR79), on the
+    /// import queue, asking about its single files when it has any, and
+    /// imports them as a batch, ending as a ZIP archive's batch ends, then
+    /// its archives each by itself; false when the folder is imported as one
+    /// item.
+    nonisolated private func importsFolderOfBooks(
+        _ url: URL, toFolder folderPath: String, request: ImportRequest, chapterNames: any ChapterNameTranscriber,
+        progress: ImportProgress
+    ) -> Bool {
+        let cancellation = request.batch
+        do {
+            guard let found = try FileImportService.folderBooks(
+                in: url, looking: { DispatchQueue.main.async { progress.showFolder(url.lastPathComponent) } }
+            ) else { return false }
+            // With no unpacked book to bring in there is nothing to ask: the
+            // refusal is told alone, and the other files stay where they are.
+            var everything = !found.unpacked.isEmpty
+            let singles = found.singleFileCount
+            if everything, singles > 0 {
+                let questions = LibraryCollectionQuestions(library: self, cancellation: cancellation)
+                guard let choice = questions.folder(url.lastPathComponent, books: found.unpacked.count, files: singles) else {
+                    // Cancelled as an archive's question is.
+                    ImportCancellation.log(url.lastPathComponent, stopped: "at its question")
+                    DispatchQueue.main.sync { self.endCancelledImport() }
+                    return true
+                }
+                everything = choice == .everything
+            }
+            let books = found.batch(includingSingles: everything)
+            let archives = everything ? found.archives : []
+            let existing = DispatchQueue.main.sync { self.archiveMatches }
+            let result = FileImportService.importFolderBooks(
+                books,
+                of: found,
+                toFolder: folderPath,
+                existingHashes: existing.hashes,
+                existingBookIDs: existing.ids,
+                match: { self.lookForFile(withChecksum: $0) },
+                progress: { report in DispatchQueue.main.async { progress.receive(report) } },
+                isCancelled: cancellation.check,
+                chapterNames: chapterNames
+            )
+            DispatchQueue.main.sync {
+                // A folder of archives alone has no batch to sum up.
+                if !books.books.isEmpty || !books.failures.isEmpty || archives.isEmpty {
+                    self.completeZIPImport(result, originalURL: url, folderPath: folderPath, request: request)
+                } else {
+                    self.endImport(of: [url], wholeIn: nil)
+                }
+                // Queued before this import counts as over, when the iPhone
+                // may sweep its copy of the folder.
+                if !cancellation.isCancelled { self.importArchives(archives, toFolder: folderPath, request: request) }
+            }
+        } catch {
+            DispatchQueue.main.async { self.presentImportError(error, importing: [url]) }
+        }
+        return true
+    }
+
+    /// Imports each of the archives of a folder by itself, as when it is
+    /// chosen alone (FR79), and never offers to delete one.
+    private func importArchives(_ archives: [URL], toFolder folderPath: String, request: ImportRequest) {
+        let sources = Self.bookSources(archives)
+        for file in sources.books {
+            if Self.importsAsArchive(file) {
+                importZipAsync(
+                    from: file, toFolder: folderPath, origin: request.origin,
+                    addingToReadingList: request.addsToReadingList, applyingAfterImportingBehavior: false,
+                    laterVolumes: sources.laterVolumes[file] ?? [], asksAboutLockedBooks: request.asksAboutLockedBooks
+                )
+            } else {
+                importSingleFileAsync(
+                    from: file, toFolder: folderPath, origin: request.origin,
+                    addingToReadingList: request.addsToReadingList, applyingAfterImportingBehavior: false,
+                    asksAboutLockedBooks: request.asksAboutLockedBooks
+                )
             }
         }
     }
@@ -1244,12 +1335,14 @@ extension LibraryViewModel {
         }
         let unproven = result.skippedUnproven || lateDuplicates > 0 || !missing.isEmpty
         let foundNothing = result.foundNoNewBook && result.skippedDuplicates == 0
-        let whole = !result.keepsOriginal && !foundNothing && !unproven
+        // A folder is never deleted, and may hold files that are in no book.
+        let isFolder = FolderContents.isFolder(originalURL)
+        let whole = !result.keepsOriginal && !foundNothing && !unproven && !isFolder
         let kept = endImport(
             of: [originalURL] + request.laterVolumes, wholeIn: whole ? Array(wholeIDs) : nil
         )
         // VoiceOver counts only the books that joined.
-        let progressResult = ZipImportResult(
+        var progressResult = ZipImportResult(
             books: acceptedBooks, failures: result.failures,
             notices: result.notices.filter { acceptedIDs.contains($0.bookID) }, lacksSound: result.lacksSound,
             incompleteBooks: result.incompleteBooks, cancellation: result.cancellation,
@@ -1257,6 +1350,7 @@ extension LibraryViewModel {
             skippedUnproven: unproven && (mayLetOriginalGo(request) || !kept.isEmpty),
             nonBookFiles: result.nonBookFiles
         )
+        progressResult.isFolder = isFolder
         progressResult.notices.forEach { $0.log() }
         var end = importProgress.endHoldingAnnouncement(.batch(progressResult))
         // Count only accepted books in the alert too. A matching book
@@ -1286,7 +1380,8 @@ extension LibraryViewModel {
         archiveReport?(originalURL, progressResult)
         let isAskedAboutAFolder = acceptedBooks.count > 1 && !request.isCancelled
         if isAskedAboutAFolder {
-            let batch = ImportDecision.ZipBatch(archiveURL: originalURL, books: acceptedBooks, folderPath: folderPath)
+            var batch = ImportDecision.ZipBatch(archiveURL: originalURL, books: acceptedBooks, folderPath: folderPath)
+            batch.isFolder = isFolder
             let question = ImportDecision(kind: .zipFolder(batch), request: request)
             ask(question)
             // An alert still reports a partial import even after withdrawal.

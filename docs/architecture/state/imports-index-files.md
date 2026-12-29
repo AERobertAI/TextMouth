@@ -66,6 +66,6 @@ Importing a folder packs every file in it, so choosing one file of a book unzipp
 - The harmless names are the checker's reading of Books' folders, not a measure.
 - The listing file is read up to `listingReadLimit` (4 MiB), against 64 KB for a marker, since a package document lists every file of its book.
   4 MiB, tens of thousands of files, is a reading and not a measure.
-- Import Folder… does not apply the rule, so a book among other files imports through it, all of them packed.
+- Import Folder… does not apply the rule: it packs a loose book's own files alone ([A folder of several books](imports-folders.md#a-folder-of-several-books)).
   Names inside a listed folder are not checked.
 - A symbolic link at the top counts as another file, and `FolderContents` skips links.
