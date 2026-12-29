@@ -21,6 +21,31 @@ final class AudioEditSaveTests: XCTestCase {
 
     // MARK: - Saving
 
+    /// Cancellation must reach the save across the dispatch queue. Neither the
+    /// sound nor the clock it plays against may move until both can be installed.
+    func testInterruptedSectionSaveLeavesTheBookAndPendingCutIntact() async throws {
+        let (model, book, package) = try sectionBook()
+        let track = book.bookFileURL.appendingPathComponent("a.wav")
+        let manifest = book.bookFileURL.appendingPathComponent(AudioManifest.fileName)
+        let session = try await AudioEditSession.open(bookID: book.id, audioFile: "audio/a.wav", in: model)
+        defer { session.close() }
+        try await session.perform(.cut(AudioTimeRange(start: 0.25, end: 0.75)))
+        let urls = [track, manifest, AudioEditPackage.historyURL(in: package)]
+        let before = try urls.map { try Data(contentsOf: $0) }
+
+        // Cancel this save only, before it can leave the main actor.
+        let saving = Task { @MainActor in try await session.save() }
+        saving.cancel()
+        do {
+            _ = try await saving.value
+            XCTFail("The cancelled save replaced the book")
+        } catch is CancellationError {}
+        XCTAssertEqual(try urls.map { try Data(contentsOf: $0) }, before)
+        XCTAssertEqual(model.bookByID(book.id)?.md5Hash, book.md5Hash)
+        XCTAssertTrue(session.hasUnsavedEdits)
+        XCTAssertTrue(session.canUndo)
+    }
+
     /// A cut saved into a WAVE book removes exactly its samples from the
     /// book's file, keeps the original first, and gives the library the new
     /// length and fingerprint; undoing it and saving again puts every sample
@@ -518,6 +543,19 @@ final class AudioEditSaveTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// Three distinct tones make a section's identity testable without playback.
+    private func sectionBook() throws -> (LibraryViewModel, Book, URL) {
+        let fixture = try makeLibraryBook(named: "audio", frames: 0, writer: .folder)
+        let folder = fixture.1.bookFileURL
+        let tones = [220.0, 330, 440].map { ToneWriting.Tone(seconds: 1, frequency: $0, amplitude: 0.5) }
+        try ToneWriting.writeWAVE(tones, to: folder.appendingPathComponent("a.wav"), sampleRate: Self.rate)
+        let sections = [0.0, 1, 2].map {
+            AudioSegment(title: "Stop \(Int($0) + 1)", file: "a.wav", startTime: $0, endTime: $0 + 1)
+        }
+        try BookManifestFile.encoded(AudioManifest(segments: sections)).write(to: folder.appendingPathComponent(AudioManifest.fileName))
+        return fixture
+    }
 
     /// Opens an editing session of the file `audioFile` of `book`, the
     /// book's own when nil, has `work` use it, and closes it.

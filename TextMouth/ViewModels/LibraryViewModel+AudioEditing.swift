@@ -169,6 +169,7 @@ extension LibraryViewModel {
         audioFile: String? = nil,
         timeRoute: AudioEditorTimeMap.Route? = nil,
         now: Date = Date(),
+        cancellation: ImportCancellation? = nil,
         progress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> AudioEditSaveOutcome {
         // A removal of the book's download whose last look has said yes ends first (FR46): no render writes into a
@@ -209,7 +210,8 @@ extension LibraryViewModel {
                         makeProcessor: makeProcessor,
                         ffmpeg: engine.ffmpeg,
                         mayReplace: { !activity.isOpenInReader(bookID) },
-                        move: timeRoute.map { AudioEditPlaces.Move(of: book, along: $0) }
+                        move: timeRoute.map { AudioEditPlaces.Move(of: book, along: $0) },
+                        cancellation: cancellation
                     ),
                     readsLayout: readsLayout,
                     now: now,

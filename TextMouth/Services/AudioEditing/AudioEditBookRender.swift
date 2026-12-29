@@ -62,6 +62,14 @@ enum AudioEditBookRender {
         /// How the book's places are to follow the sound, for the note of the
         /// save; nil when that isn't known.
         var move: AudioEditPlaces.Move?
+        /// Cancellation follows the caller across the storage queue and async bridge.
+        var cancellation: ImportCancellation?
+
+        /// Stop before any irrevocable change. Once installed, finish the record.
+        func checkCancellation() throws {
+            try Task.checkCancellation()
+            if cancellation?.isCancelled == true { throw CancellationError() }
+        }
     }
 
     /// What a render did.
@@ -106,6 +114,7 @@ enum AudioEditBookRender {
         now: Date = Date(),
         progress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> Result {
+        try request.checkCancellation()
         let package = request.package
         guard let bookFileURL = AudioEditPackage.url(of: request.audioFile, in: package) else {
             throw AudioEditError.fileOutsidePackage
@@ -228,7 +237,10 @@ enum AudioEditBookRender {
             guard request.mayReplace() else { throw AudioEditError.bookIsOpen }
             do {
                 try SavedFile.flushAllToDisk(at: staged)
+                try request.checkCancellation()
                 try SavedFile.moveReplacing(staged, destination)
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {
                 throw AudioEditError.renderFailed(error.logSummary)
             }
