@@ -1126,6 +1126,26 @@ final class SealedBookTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: outside), words)
     }
 
+    /// A password given while a scan was still being read: the text that
+    /// reading ends with stays out of the protected package, and one that
+    /// reached it between the look and the write goes again. A text that
+    /// this write did not make stays, as a draft from another device would.
+    func testTextReadWhileTheBookWasProtectedIsNotWritten() throws {
+        let book = try makeBook()
+        XCTAssertNoThrow(try MarkdownCacheService.refuseTextOfBookProtectedMeanwhile(book))
+        let wrapped = try BookProtection.apply(.protect(password), to: book).book
+        XCTAssertEqual(wrapped.protectionScheme, .sealed)
+        // The reader of the plain file still holds the row it began with.
+        XCTAssertThrowsError(try MarkdownCacheService.refuseTextOfBookProtectedMeanwhile(book)) { XCTAssertTrue($0 is BookLockedError) }
+        let text = MarkdownCacheService.cacheURL(for: book)
+        try SavedFile.write(words, to: text)
+        let another = FileStamp(byteCount: 1, modificationTimeNanoseconds: 1)
+        XCTAssertThrowsError(try MarkdownCacheService.refuseTextOfBookProtectedMeanwhile(book, written: another))
+        XCTAssertEqual(try Data(contentsOf: text), words)
+        XCTAssertThrowsError(try MarkdownCacheService.refuseTextOfBookProtectedMeanwhile(book, written: FileStamp(of: text)))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: text.path))
+    }
+
     /// The preflight explains each refusal before a person types anything.
     @MainActor
     func testProtectionRefusals() async throws {
