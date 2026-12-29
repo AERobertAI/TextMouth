@@ -648,6 +648,39 @@ final class AudioSectionSaveTests: XCTestCase {
         XCTAssertEqual(text.map { $0.sentences.map(\.text) }, [["Receipts."], ["Tickets."]])
     }
 
+    /// Between two saves the audio can be transcribed again, the transcript
+    /// deleted, or another recording's left behind. A save takes the words
+    /// there are, and nothing about them stops it.
+    func testAnyChangeOfTheTranscriptLeavesTheNextSaveFree() async throws {
+        let (model, book, package) = try sectionBook()
+        /// Removes a tenth of a second of sound.
+        func cut() async throws {
+            try await withSession(of: book, audioFile: "audio/a.wav", in: model) { session in
+                try await session.perform(.cut(.init(start: 0.5, end: 0.6)))
+                try await session.save()
+            }
+        }
+        /// When each sentence starts now.
+        func starts() throws -> [Int] {
+            guard case .found(let words) = TranscriptStore.read(from: package) else { throw AudioEditError.sectionTiming }
+            return try XCTUnwrap(words.files.first).sentences.map(\.startMilliseconds)
+        }
+        try attach([("Fares.", 0, 400), ("Tickets.", 1000, 1900)], to: book, in: package)
+        try await cut()
+        XCTAssertEqual(try starts(), [0, 900])
+        try attach([("Tickets.", 950, 1700)], to: book, in: package)
+        try await cut()
+        XCTAssertEqual(try starts(), [850])
+        try TranscriptStore.delete(for: XCTUnwrap(model.bookByID(book.id)))
+        try await cut()
+        XCTAssertEqual(TranscriptStore.read(from: package), .missing)
+        let other = try attach([("Tickets.", 950, 1700)], to: book, in: package, ofItsRecording: false)
+        try await cut()
+        XCTAssertEqual(TranscriptStore.read(from: package), .found(other))
+        XCTAssertNil(book.storedBookInfo()?.contentIndex?.transcript)
+        XCTAssertEqual(try AudioEditorTracks.of(book), .tracks([.init(path: "audio/a.wav", title: "a")]))
+    }
+
     /// A moved phrase can cross a section boundary. The bookmark goes
     /// to the same note in the recording, including after reopening.
     func testMovingSoundIntoAnotherSectionMovesItsBookmarkAndPosition() async throws {
@@ -739,6 +772,25 @@ final class AudioSectionSaveTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// Saves `sentences`, each with its start and end in milliseconds, as a
+    /// transcript of the book's one file, or of another recording.
+    @discardableResult
+    private func attach(
+        _ sentences: [(text: String, start: Int, end: Int)], to book: Book, in package: URL, ofItsRecording: Bool = true
+    ) throws -> Transcript {
+        var words = TranscriptFixtures.transcript([
+            ("a.wav", 3000, sentences.map { TranscriptFixtures.sentence($0.text, from: $0.start, to: $0.end) })
+        ])
+        if ofItsRecording {
+            let track = book.bookFileURL.appendingPathComponent("a.wav")
+            var file = try XCTUnwrap(words.files.first)
+            file.fingerprint = try XCTUnwrap(FileFingerprint(of: track, hasher: .md5, forTranscript: true))
+            words.files = [file]
+        }
+        try TranscriptStore.write(words, into: package)
+        return words
+    }
 
     /// Read the single channel without pitch adjustment.
     private func measured(_ url: URL) async throws -> [Float] {

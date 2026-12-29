@@ -221,7 +221,7 @@ final class AudioEditTimelineTests: XCTestCase {
         let clock = try XCTUnwrap(timeline.sectionClock)
         XCTAssertEqual([4.0, 6, 8, 11, 12, 29].map { clock.time($0) }, [4, 5, 6, 8, 9, 26])
         let change = try XCTUnwrap(clock.steps.first)
-        XCTAssertEqual(change.map(9, .sound, undo: true), 12)
+        XCTAssertEqual(change.inverse.map(9, .sound), 12)
         do {
             try await timeline.apply(.filter(chain: "atempo=2", range: nil), processor: HalvingProcessor())
             XCTFail("An unmeasured speed change was accepted.")
@@ -629,9 +629,84 @@ final class AudioEditTimelineTests: XCTestCase {
         var undo = AudioSectionEdit(previous: change.next, clock: first.clock)
         let back = try undo.transcript(moved, over: audio, file: "a", renamed: "a", duration: 2, fingerprint: .ofNoFile)
         XCTAssertEqual(back.files.first?.sentences, input.files.first?.sentences)
-        // Before the transcription there is no proof of the same words.
-        var unknown = AudioSectionEdit(previous: change.next, clock: .init(duration: 3))
-        XCTAssertThrowsError(try unknown.transcript(moved, over: audio, file: "a", renamed: "a", duration: 3, fingerprint: .ofNoFile))
+        // Undoing the edit older than the words takes them along.
+        var original = AudioSectionEdit(previous: change.next, clock: .init(duration: 3))
+        let whole = try original.transcript(moved, over: audio, file: "a", renamed: "a", duration: 3, fingerprint: .ofNoFile)
+        XCTAssertEqual(whole.files.first?.sentences.first?.startMilliseconds, 2000)
+        XCTAssertEqual(whole.files.first?.sentences.first?.endMilliseconds, 2500)
+    }
+
+    /// Between two saves the listener can delete a sentence, correct one,
+    /// or transcribe the audio again. The next save takes today's words.
+    func testWordsChangedSinceTheLastSaveFollowTheNextEdit() throws {
+        let segment = AudioSegment(title: "Log", file: "a", startTime: 0, endTime: 0)
+        let audio = BookContentIndex.build(fromChapters: [Chapter(title: "Log", text: " ")],
+                                           format: .audio, audioSegments: [segment])
+        let input = TranscriptFixtures.transcript([("a", 10_000, [
+            TranscriptFixtures.sentence("Barnacles", from: 1000, to: 2000),
+            TranscriptFixtures.sentence("Rope", from: 3000, to: 4000),
+            TranscriptFixtures.sentence("Tar and pitch", from: 5000, to: 6500)
+        ])])
+        /// The next save's words, with the edits made so far.
+        func save(_ words: Transcript, _ timeline: AudioEditTimeline, after previous: AudioSectionHistory?) throws
+            -> (words: Transcript, history: AudioSectionHistory) {
+            var edit = AudioSectionEdit(previous: previous, clock: try XCTUnwrap(timeline.sectionClock))
+            let words = try edit.transcript(words, over: audio, file: "a", renamed: "a",
+                                            duration: timeline.duration, fingerprint: .ofNoFile)
+            return (words, edit.next)
+        }
+        /// The start and end of every sentence.
+        func times(_ transcript: Transcript) -> [[Int]] {
+            transcript.files[0].sentences.map { [$0.startMilliseconds, $0.endMilliseconds] }
+        }
+        var timeline = makeTimeline(seconds: 10)
+        timeline.sectionClock = .init(duration: 10)
+        let untouched = timeline
+        // Cut the second sentence. It stays, without a sound of its own.
+        try timeline.applyRearranging(.cut(.init(start: 3, end: 4)))
+        let first = try save(input, timeline, after: nil)
+        XCTAssertEqual(times(first.words), [[1000, 2000], [3000, 3000], [4000, 5500]])
+
+        // One deleted and one corrected: the others still know their times.
+        var changed = first.words
+        changed.files[0].sentences.remove(at: 0)
+        changed.files[0].sentences[1].text = "Tar, pitch"
+        changed.files[0].sentences[1].words = []
+        try timeline.applyRearranging(.trimStart(to: 1))
+        let second = try save(changed, timeline, after: first.history)
+        XCTAssertEqual(times(second.words), [[2000, 2000], [3000, 4500]])
+        let back = try save(second.words, untouched, after: second.history)
+        XCTAssertEqual(times(back.words), [[3000, 4000], [5000, 6500]])
+        XCTAssertEqual(back.words.files[0].sentences.map(\.text), ["Rope", "Tar, pitch"])
+
+        // Heard again after both edits: nothing known describes these.
+        let again = TranscriptFixtures.transcript([("a", 8000, [TranscriptFixtures.sentence("Tar", from: 3100, to: 4400)])])
+        try timeline.applyRearranging(.insertSilence(at: 0, duration: 0.5))
+        let third = try save(again, timeline, after: second.history)
+        XCTAssertEqual(times(third.words), [[3600, 4900]])
+        XCTAssertEqual(third.history.textStart, 2)
+        XCTAssertEqual(times(try save(third.words, untouched, after: third.history).words), [[5100, 6400]])
+    }
+
+    /// A word cut out of a phrase stays between its neighbors when the
+    /// whole phrase moves afterwards.
+    func testACutWordMovesWithItsPhrase() throws {
+        let segment = AudioSegment(title: "Log", file: "a", startTime: 0, endTime: 0)
+        let audio = BookContentIndex.build(fromChapters: [Chapter(title: "Log", text: " ")],
+                                           format: .audio, audioSegments: [segment])
+        let input = TranscriptFixtures.transcript([("a", 10_000, [
+            TranscriptFixtures.sentence("Bring the wet rope", from: 0, to: 4000)
+        ])])
+        var timeline = makeTimeline(seconds: 10)
+        timeline.sectionClock = .init(duration: 10)
+        try timeline.applyRearranging(.cut(.init(start: 2, end: 4)))
+        try timeline.applyRearranging(.move(.init(start: 0, end: 2), to: 5))
+        var edit = AudioSectionEdit(previous: nil, clock: try XCTUnwrap(timeline.sectionClock))
+        let moved = try edit.transcript(input, over: audio, file: "a", renamed: "a", duration: 8, fingerprint: .ofNoFile)
+        let phrase = try XCTUnwrap(moved.files.first?.sentences.first)
+        XCTAssertEqual([phrase.startMilliseconds, phrase.endMilliseconds], [3000, 5000])
+        XCTAssertEqual(phrase.words.map(\.startMilliseconds), [3000, 4000, 5000, 5000])
+        XCTAssertEqual(phrase.words.map(\.endMilliseconds), [4000, 5000, 5000, 5000])
     }
 
     /// One file recurs in a section spanning two files. Its two names,

@@ -254,9 +254,9 @@ enum AudioEditPlaces {
                                     destination = (restored.chapter, prior)
                                 }
                             } else {
-                                let span = reverse ? step.new : step.old
-                                if step.old.start != step.new.start, span.plays(sample) { carried = true }
-                                sample = step.map(sample, .sound, undo: reverse)
+                                let change = reverse ? step.inverse : step
+                                if change.old.start != change.new.start, change.old.plays(sample) { carried = true }
+                                sample = change.map(sample, .sound)
                             }
                         }
                     }

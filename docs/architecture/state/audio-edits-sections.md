@@ -26,8 +26,10 @@ Playback, heading commands and the sleep timer pass over a silent section unless
 <!-- id: audio-section-places; keys: transcript, SMIL, FR113, original, bookmark, places.json, sync; src: TextMouth/Models/AudioEditPlaces.swift, TextMouth/Services/AudioEditing/AudioSectionEdit.swift, TextMouth/Services/AudioEditing/AudioSectionSave.swift, TextMouth/Services/AudioEditing/AudioEditPackage.swift, TextMouth/Services/TranscriptTextBuilder.swift, TextMouth/Parsers/Transcript.swift, TextMouthProductionTests/AudioEditTimelineTests.swift, TextMouth/Parsers/TranscriptTextIndex.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift -->
 
 The original's record in `audioEdits/edits.json` keeps the timings needed to recover a whole cut and expires with the sound.
-A transcript added later starts with the edits already saved when it arrived.
-Save checks that the new reading text still places every old sentence, including corrections and passages without a recording.
+`AudioSectionHistory.timing` finds them for the words of today, from which the listener can have deleted or corrected some.
+A transcript made later starts with the edits already saved when it arrived, and an undo that goes further back takes it along.
+A transcript of another recording stays as it is, as after a save of any other audiobook.
+Save checks that the new reading text still places every sentence.
 A cut sentence keeps its words at the join.
 A move that splits a phrase or hides its words in a gap stops the save.
 

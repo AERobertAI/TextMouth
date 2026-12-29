@@ -46,38 +46,40 @@ struct AudioSectionClock: Codable, Hashable, Sendable {
         var append = false
         var gaps: [Gap]? = nil
 
-        /// Follow a time through this change. Going back is for a place
-        /// saved on an earlier rendering, when its edit has been undone.
-        func map(_ time: Double, _ anchor: Anchor, undo: Bool = false) -> Double {
+        /// The way back, for a place or words that were saved on the later
+        /// recording when this change is undone.
+        var inverse: Step {
+            Step(old: new, new: old, gaps: gaps?.map { Gap(start: $0.join, end: $0.join, join: $0.end) })
+        }
+
+        /// Follow a time through this change.
+        func map(_ time: Double, _ anchor: Anchor) -> Double {
             if let gaps {
                 // Thousands of sentences can cross thousands of silences.
-                guard let i = TranscriptText.lastIndex(in: gaps, where: {
-                    (undo ? $0.join : $0.start) <= time + AudioTimeRange.sameEdge
-                }) else { return time }
-                let gap = gaps[i]
-                let excess = time - (undo ? gap.join : gap.end)
-                return (undo ? gap.end : gap.join) + (excess > AudioTimeRange.sameEdge ? excess : 0)
+                guard let i = TranscriptText.lastIndex(in: gaps, where: { $0.start <= time + AudioTimeRange.sameEdge })
+                else { return time }
+                let excess = time - gaps[i].end
+                return gaps[i].join + (excess > AudioTimeRange.sameEdge ? excess : 0)
             }
-            let (from, to) = undo ? (new, old) : (old, new)
-            let time = from.snapped(time)
+            let time = old.snapped(time)
             let follows = anchor == .sound
             // A moved word goes with the sound. Section edges close over
             // the cut and open at the destination, keeping reading order.
-            if from.start != to.start {
-                if (follows && time >= from.start && time < from.end)
-                    || (anchor == .soundEnd && time > from.start && time <= from.end) {
-                    return to.start + (time - from.start)
+            if old.start != new.start {
+                if (follows && time >= old.start && time < old.end)
+                    || (anchor == .soundEnd && time > old.start && time <= old.end) {
+                    return new.start + (time - old.start)
                 }
-            } else if from.duration > 0 {
-                if time <= from.start { return time }
-                if time >= from.end { return to.end + (time - from.end) }
-                return to.start + (time - from.start) * to.duration / from.duration
+            } else if old.duration > 0 {
+                if time <= old.start { return time }
+                if time >= old.end { return new.end + (time - old.end) }
+                return new.start + (time - old.start) * new.duration / old.duration
             }
-            let closed = time <= from.start ? time : from.start + max(0, time - from.end)
-            if abs(closed - to.start) < AudioTimeRange.sameEdge {
-                return follows || (anchor == .sectionEnd && append && !undo) ? to.end : to.start
+            let closed = time <= old.start ? time : old.start + max(0, time - old.end)
+            if abs(closed - new.start) < AudioTimeRange.sameEdge {
+                return follows || (anchor == .sectionEnd && append) ? new.end : new.start
             }
-            return closed < to.start ? closed : closed + to.duration
+            return closed < new.start ? closed : closed + new.duration
         }
     }
 
@@ -110,6 +112,17 @@ struct AudioSectionClock: Codable, Hashable, Sendable {
         }
         return (start, end)
     }
+
+    /// Whole milliseconds, a start and an end for each sentence or word.
+    func speech(_ times: [Int]) throws -> [Int] {
+        try stride(from: 0, to: times.count - 1, by: 2).flatMap {
+            let timed = try speech(from: Transcript.seconds(times[$0]), to: Transcript.seconds(times[$0 + 1]))
+            return [Transcript.milliseconds(timed.start), Transcript.milliseconds(timed.end)]
+        }
+    }
+
+    /// Where a passage without sound of its own stands after the edits.
+    func passage(_ time: Int) -> Int { Transcript.milliseconds(self.time(Transcript.seconds(time))) }
 
     /// Fit an open or slightly overlong end before mapping. Never turn
     /// the join left by a cut back into an open clip on a later append.

@@ -99,35 +99,34 @@ final class AudioSectionSave {
     }
 
     /// Verify the old transcript against the live audio before assigning
-    /// the new fingerprint. Rebuild the text and its searchable layer.
+    /// the new fingerprint. Rebuild the text and its searchable layer. A
+    /// transcript of another recording isn't shown, and stays as it is.
     private func retimeText(
         of book: Book, track: AudioEditPlaces.Track, duration: Double, edit: inout AudioSectionEdit,
         index: inout BookContentIndex, route: inout AudioEditPlaces.Sections
     ) throws {
-        switch TranscriptStore.read(from: stage.directory) {
-        case .missing:
-            guard oldText == nil, edit.previous?.textStart == nil else { throw AudioEditError.sectionTiming }
-        case .found(let transcript):
-            let live = stage.published(book)
-            let old = live.bookFileURL.appendingPathComponent(track.before)
-            let new = book.bookFileURL.appendingPathComponent(track.after)
-            guard case .current = TranscriptTextLoader.audioCheck(
-                of: transcript.audioFiles, for: live, audioIndex: previous, isDataless: DatalessFiles.isDataless, hasher: .md5
-            ), let file = transcript.files.first(where: { $0.path == track.before }),
-               FileFingerprint(of: old, hasher: .md5, forTranscript: true)?.fitsTranscript(of: file.fingerprint) == true,
-               let fingerprint = FileFingerprint(of: new, hasher: .md5, forTranscript: true)
-            else { throw AudioEditError.sectionTiming }
-            let updated = try edit.transcript(transcript, over: previous, file: track.before, renamed: track.after,
-                                              duration: duration, fingerprint: fingerprint)
-            let data = try TranscriptStore.write(updated, into: stage.directory)
-            index.transcript = try TranscriptTextLoader.writeText(
-                of: updated, sourceDigest: FingerprintHasher.md5.digestOfData(data), for: book, over: index,
-                replacing: oldText?.textCacheFingerprint.cache.digest, previous: transcript, hasher: .md5
-            ).layer
-            guard index.transcript?.validationFailure(against: index) == nil else { throw AudioEditError.sectionTiming }
-            try route.keepWords(from: transcript, reading: edit.reading, to: updated, over: index)
-        default: throw AudioEditError.sectionTiming
-        }
+        let found = TranscriptStore.read(from: stage.directory)
+        // A later version's words would lose their recording here.
+        if case .unsupportedVersion = found { throw AudioEditError.sectionTiming }
+        let live = stage.published(book)
+        guard case .found(let transcript) = found, case .current = TranscriptTextLoader.audioCheck(
+            of: transcript.audioFiles, for: live, audioIndex: previous, isDataless: DatalessFiles.isDataless, hasher: .md5
+        ), let file = transcript.files.first(where: { $0.path == track.before }),
+           FileFingerprint(of: live.bookFileURL.appendingPathComponent(track.before), hasher: .md5, forTranscript: true)?
+               .fitsTranscript(of: file.fingerprint) == true
+        else { return }
+        guard let fingerprint = FileFingerprint(
+            of: book.bookFileURL.appendingPathComponent(track.after), hasher: .md5, forTranscript: true
+        ) else { throw AudioEditError.sectionTiming }
+        let updated = try edit.transcript(transcript, over: previous, file: track.before, renamed: track.after,
+                                          duration: duration, fingerprint: fingerprint)
+        let data = try TranscriptStore.write(updated, into: stage.directory)
+        index.transcript = try TranscriptTextLoader.writeText(
+            of: updated, sourceDigest: FingerprintHasher.md5.digestOfData(data), for: book, over: index,
+            replacing: oldText?.textCacheFingerprint.cache.digest, previous: transcript, hasher: .md5
+        ).layer
+        guard index.transcript?.validationFailure(against: index) == nil else { throw AudioEditError.sectionTiming }
+        try route.keepWords(from: transcript, reading: edit.reading, to: updated, over: index)
     }
 
     /// Complete the recoverable save note and persist the route in the

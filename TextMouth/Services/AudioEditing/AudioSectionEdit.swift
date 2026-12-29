@@ -165,6 +165,33 @@ struct AudioSectionEdit {
     }
 }
 
+extension AudioSectionHistory {
+    /// This history with the times of `sentences` and `passages` alone, the
+    /// words of the file today: the listener can have corrected some since
+    /// the last save, or deleted them. Nil when they are other words, as
+    /// after transcribing again, or when there were none then.
+    func timing(_ sentences: [TranscriptSentence], _ passages: [Int]) -> AudioSectionHistory? {
+        guard let textStart, (0...clock.steps.count).contains(textStart) else { return nil }
+        var since = clock
+        since.steps.removeFirst(textStart)
+        var found = self
+        (found.sentences, found.passages) = ([], [])
+        var saved = self.sentences[...], places = self.passages[...]
+        for sentence in sentences {
+            guard let i = saved.firstIndex(where: { (try? AudioSectionEdit.project(sentence, from: $0, by: since)) == sentence })
+            else { return nil }
+            found.sentences.append(saved[i])
+            saved = saved[(i + 1)...]
+        }
+        for passage in passages {
+            guard let i = places.firstIndex(where: { since.passage($0) == passage }) else { return nil }
+            found.passages.append(places[i])
+            places = places[(i + 1)...]
+        }
+        return found
+    }
+}
+
 extension AudioSectionEdit {
     /// Keep all narrated words and unrecorded passages. Only the file
     /// being replaced receives a new clock, name and fingerprint.
@@ -176,17 +203,6 @@ extension AudioSectionEdit {
               let sections = audio.restoredAudioSegments() else { throw AudioEditError.sectionTiming }
         var transcript = input
         var track = input.files[f]
-        // A transcription made after an earlier save describes the
-        // edited recording. Do not apply its first cuts a second time,
-        // or guess where those words were on a different cut.
-        let start = previous?.textStart ?? previous?.clock.steps.count ?? 0
-        var prior = previous?.textStart == nil ? nil : previous
-        var clock = next.clock
-        guard start >= 0, start <= (previous?.clock.steps.count ?? 0),
-              clock.steps.starts(with: (previous?.clock.steps ?? []).prefix(start)) else { throw AudioEditError.sectionTiming }
-        clock.steps.removeFirst(start)
-        prior?.clock.steps.removeFirst(start)
-        next.textStart = start
         reading = TranscriptTextBuilder.placedSentences(of: input, over: audio, bookFileName: file)
         var locations: [Int: (chapter: Int, entry: Int)] = [:]
         for (chapter, sentences) in reading.enumerated() {
@@ -194,19 +210,17 @@ extension AudioSectionEdit {
                 if case let .recorded(number, i) = item.address, number == f { locations[i] = (chapter, entry) }
             }
         }
+        // FR113 addresses a particular use of a clip, including when
+        // two uses of the same recording carry different passages.
+        let passages = try (input.passages ?? []).enumerated().filter { _, passage in
+            guard sections.indices.contains(passage.chapter),
+                  sections[passage.chapter].clips.indices.contains(passage.clip) else { throw AudioEditError.sectionTiming }
+            return sections[passage.chapter].clips[passage.clip].file == file
+        }
+        let clock = try startWords(track.sentences, passages.map(\.element.atMilliseconds)) { locations[$0]?.chapter }
+
         var projected: [(sentence: TranscriptSentence, source: AudioSectionHistory.Sentence, oldIndex: Int)] = []
-        for (i, sentence) in track.sentences.enumerated() {
-            let source: AudioSectionHistory.Sentence
-            if let prior {
-                guard prior.sentences.indices.contains(i) else { throw AudioEditError.sectionTiming }
-                source = prior.sentences[i]
-                guard try Self.project(sentence, from: source, by: prior.clock) == sentence
-                else { throw AudioEditError.sectionTiming }
-            } else {
-                let times = [sentence.startMilliseconds, sentence.endMilliseconds]
-                    + sentence.words.flatMap { [$0.startMilliseconds, $0.endMilliseconds] }
-                source = .init(ordinal: i, chapter: locations[i]?.chapter, times: times)
-            }
+        for (i, (sentence, source)) in zip(track.sentences, next.sentences).enumerated() {
             projected.append((try Self.project(sentence, from: source, by: clock), source, i))
         }
         projected.sort {
@@ -224,33 +238,51 @@ extension AudioSectionEdit {
         track.fingerprint = fingerprint
         track.durationMilliseconds = Transcript.milliseconds(duration)
         transcript.files[f] = track
-
-        // FR113 addresses a particular use of a clip, including when
-        // two uses of the same recording carry different passages.
-        for (i, passage) in (input.passages ?? []).enumerated() {
-            guard sections.indices.contains(passage.chapter),
-                  sections[passage.chapter].clips.indices.contains(passage.clip) else { throw AudioEditError.sectionTiming }
-            guard sections[passage.chapter].clips[passage.clip].file == file else { continue }
-            var source = passage.atMilliseconds
-            if let prior {
-                let index = next.passages.count
-                guard prior.passages.indices.contains(index) else { throw AudioEditError.sectionTiming }
-                source = prior.passages[index]
-                guard Transcript.milliseconds(prior.clock.time(Transcript.seconds(source))) == passage.atMilliseconds
-                else { throw AudioEditError.sectionTiming }
-            }
-            next.passages.append(source)
-            transcript.passages?[i].atMilliseconds = Transcript.milliseconds(clock.time(Transcript.seconds(source)))
+        for ((i, _), source) in zip(passages, next.passages) {
+            transcript.passages?[i].atMilliseconds = clock.passage(source)
         }
-        guard transcript.validationFailure() == nil,
-              prior == nil || (prior?.sentences.count == projected.count && prior?.passages.count == next.passages.count)
-        else { throw AudioEditError.sectionTiming }
+        guard transcript.validationFailure() == nil else { throw AudioEditError.sectionTiming }
         return transcript
+    }
+
+    /// Gives `next` the times of today's words before this save's edits, and
+    /// returns those edits. The words of the last save still have their
+    /// first times. Any others describe the recording as that save left it,
+    /// so nothing cut before is cut again, and an undo that goes back
+    /// further than they do takes them along.
+    private mutating func startWords(
+        _ sentences: [TranscriptSentence], _ passages: [Int], chapter: (Int) -> Int?
+    ) throws -> AudioSectionClock {
+        let before = previous?.clock.steps ?? []
+        if let known = previous?.timing(sentences, passages) {
+            (next.textStart, next.sentences, next.passages) = (known.textStart, known.sentences, known.passages)
+        } else {
+            next.textStart = before.count
+            next.sentences = sentences.enumerated().map { i, sentence in
+                .init(ordinal: i, chapter: chapter(i), times: [sentence.startMilliseconds, sentence.endMilliseconds]
+                    + sentence.words.flatMap { [$0.startMilliseconds, $0.endMilliseconds] })
+            }
+            next.passages = passages
+        }
+        let start = next.textStart ?? 0
+        let shared = zip(before.prefix(start), next.clock.steps).prefix { $0 == $1 }.count
+        if shared < start {
+            var back = next.clock
+            back.steps = before[shared..<start].reversed().map(\.inverse)
+            next.sentences = try next.sentences.map {
+                .init(ordinal: $0.ordinal, chapter: $0.chapter, times: try back.speech($0.times))
+            }
+            next.passages = next.passages.map(back.passage)
+        }
+        next.textStart = shared
+        var clock = next.clock
+        clock.steps.removeFirst(shared)
+        return clock
     }
 
     /// A whole sentence may move. A move that splits a phrase across
     /// distant parts of a file cannot be represented by its one interval.
-    private static func project(
+    fileprivate static func project(
         _ live: TranscriptSentence, from source: AudioSectionHistory.Sentence, by clock: AudioSectionClock
     ) throws -> TranscriptSentence {
         var sentence = live
@@ -258,25 +290,18 @@ extension AudioSectionEdit {
         // the sentence, and every word that still has a time.
         guard source.times.count >= 2, sentence.words.isEmpty || source.times.count == 2 + 2 * sentence.words.count
         else { throw AudioEditError.sectionTiming }
-        /// Two adjacent timestamps bound the sentence or one of its words.
-        func mapped(_ index: Int) throws -> (Int, Int) {
-            let timed = try clock.speech(
-                from: Transcript.seconds(source.times[index]), to: Transcript.seconds(source.times[index + 1])
-            )
-            return (Transcript.milliseconds(timed.start), Transcript.milliseconds(timed.end))
-        }
-        (sentence.startMilliseconds, sentence.endMilliseconds) = try mapped(0)
-        sentence.silentChapter = sentence.startMilliseconds == sentence.endMilliseconds ? source.chapter : nil
-        for i in sentence.words.indices {
-            var times = try mapped(2 + 2 * i)
-            if times.0 == times.1 {
-                // Pasting at a cut can push the first surviving word
-                // past the join. Keep the cut text in its own sentence.
-                let join = min(sentence.endMilliseconds, max(sentence.startMilliseconds, times.0))
-                times = (join, join)
-            }
-            sentence.words[i].startMilliseconds = times.0
-            sentence.words[i].endMilliseconds = times.1
+        let times = try clock.speech(sentence.words.isEmpty ? Array(source.times.prefix(2)) : source.times)
+        (sentence.startMilliseconds, sentence.endMilliseconds) = (times[0], times[1])
+        sentence.silentChapter = times[0] == times[1] ? source.chapter : nil
+        // A cut word waits at the word after it, or at the sentence's end.
+        // Its own join can be anywhere once the rest of them have moved.
+        var following = times[1]
+        for i in sentence.words.indices.reversed() {
+            let (start, end) = (times[2 + 2 * i], times[3 + 2 * i])
+            let waits = start == end && !clock.steps.isEmpty
+            sentence.words[i].startMilliseconds = waits ? following : start
+            sentence.words[i].endMilliseconds = waits ? following : end
+            following = sentence.words[i].startMilliseconds
         }
         return sentence
     }
