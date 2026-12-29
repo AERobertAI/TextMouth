@@ -18,6 +18,9 @@ final class FormattedTextTreeMacUITests: XCTestCase {
     /// How long the app has to show its window and the page.
     static let patience: TimeInterval = 60
 
+    /// How long a launch by a file has to show a window: five of them must fit into the time one test may take.
+    static let launchPatience: TimeInterval = 30
+
     /// Opens the sample book with File, Open Book, as formatted text, and checks what the web view's tree holds.
     func testTheTreeHoldsTheBooksParts() throws {
         let app = try launch(arguments: ["-bookContentMode", "formatted"])
@@ -42,13 +45,23 @@ final class FormattedTextTreeMacUITests: XCTestCase {
         FormattedTreeSample.assertHoldsTheBook(elements)
     }
 
-    /// A book opened while TextMouth isn't running, as from Finder, shows a window. The book is one of the
-    /// repository's, not the tree's, so the two tests import nothing twice.
+    /// A book opened while TextMouth isn't running, as from Finder, shows a window, each time: the first launch finds an
+    /// empty library, the later ones a library with books and windows that must not come back. The books are the
+    /// repository's, not the tree's, so the two tests import nothing twice; the first comes again at the end, as a book
+    /// that the library has already.
     func testABookOpenedWhileNotRunningShowsAWindow() throws {
-        let book = URL(fileURLWithPath: FormattedTreeSample.path).deletingLastPathComponent()
-            .appendingPathComponent("alice.epub")
-        let app = try launch(opening: book)
-        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: Self.patience), "No window:\n\(app.debugDescription)")
+        let folder = URL(fileURLWithPath: FormattedTreeSample.path).deletingLastPathComponent()
+        var windowless: [String] = []
+        for name in ["alice.epub", "pride.txt", "frankenstein.html", "alice.docx", "alice.epub"] {
+            let app = try launch(opening: folder.appendingPathComponent(name))
+            let began = Date()
+            let came = app.windows.firstMatch.waitForExistence(timeout: Self.launchPatience)
+            // Each launch leaves its line in the log, so that a slow window is seen as well as a missing one.
+            print("LAUNCH_BY_FILE \(name): \(came ? "a window" : "NO WINDOW") after \(Date().timeIntervalSince(began)) s")
+            if !came { windowless.append("\(name):\n\(app.debugDescription)") }
+            app.terminate()
+        }
+        XCTAssertTrue(windowless.isEmpty, "No window for \(windowless.count) of 5 launches:\n\(windowless.joined(separator: "\n"))")
     }
 
     /// Launches the app the script names with `arguments`, or by opening `file`, tracing its debug log, without
