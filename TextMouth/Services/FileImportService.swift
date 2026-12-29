@@ -787,7 +787,7 @@ struct ImportedBookNotice: Equatable {
     /// each may be part of another.
     private var namings: [Range<String.Index>] {
         [name, title, (name as NSString).deletingPathExtension]
-            .sorted { $0.count > $1.count }
+            .sortedStably { $0.count > $1.count }
             .map(places(of:))
             .first { !$0.isEmpty } ?? []
     }

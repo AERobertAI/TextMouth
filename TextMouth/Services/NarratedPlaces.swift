@@ -263,7 +263,7 @@ enum NarratedPlaces {
     /// Sort a chapter's marks by their new place, breaking ties by where
     /// they were originally saved, then by their order in the list.
     private static func ordered(_ indices: [Int], of marks: [Bookmark], offset: (Int) -> Int) -> [Int] {
-        indices.sorted {
+        indices.sortedStably {
             (offset($0), marks[$0].chapterIndex, marks[$0].characterOffset, $0)
                 < (offset($1), marks[$1].chapterIndex, marks[$1].characterOffset, $1)
         }

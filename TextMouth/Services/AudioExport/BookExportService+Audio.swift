@@ -33,7 +33,7 @@ extension BookExportService {
             // of the path to the recording inside it.
             if offered.book.fileLocation == fresh.book.fileLocation {
                 items += offered.items.filter(followsAudio)
-                items.sort { $0.kind.order < $1.kind.order }
+                items.sortStably { $0.kind.order < $1.kind.order }
             } else {
                 let error = AudioExportError.changedSource(fresh.book.title)
                 failures.append(BookExportFailure(name: original.suggestedName, error: error))

@@ -394,13 +394,15 @@ final class FFmpegHelperStreamTests: XCTestCase {
     }
 
     /// Tags are kept by their keys in lowercase, the first in key order of
-    /// two that differ only in case; a value is cut at 4 KB, never inside a
+    /// two that differ only in case and in file order for an exact tie.
+    /// A value is cut at 4 KB, never inside a
     /// character; and a value that is empty, or holds U+FFFD (text that was
     /// not UTF-8), is missing (the TODO's FU-FFMPEG items).
     func testTagsAreLowercasedCutAndNoiseIsMissing() {
         let long = String(repeating: "é", count: 3_000)
         let tags = FFmpegReport.tags(from: [
-            ("Title", "First"), ("TITLE", "Second"), ("artist", "Bad \u{FFFD} bytes"), ("album", ""), ("comment", long),
+            ("Title", "First"), ("TITLE", "Second"), ("TITLE", "Third"),
+            ("artist", "Bad \u{FFFD} bytes"), ("album", ""), ("comment", long),
         ])
         XCTAssertEqual(tags["title"], "Second")
         XCTAssertNil(tags["artist"])

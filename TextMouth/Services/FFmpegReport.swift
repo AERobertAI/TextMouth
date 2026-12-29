@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 import TextMouthParsers
 private import TextMouthFFmpegProtocol
 
@@ -199,7 +200,7 @@ struct FFmpegReport: Equatable, Sendable {
     /// named by it would read as noise.
     static func tags(from pairs: [(String, String)]) -> [String: String] {
         var tags: [String: String] = [:]
-        for (key, value) in pairs.sorted(by: { $0.0 < $1.0 }) {
+        for (key, value) in pairs.sortedStably(by: { $0.0 < $1.0 }) {
             let lowered = key.lowercased()
             guard tags[lowered] == nil, !value.isEmpty, !value.unicodeScalars.contains("\u{FFFD}") else { continue }
             tags[lowered] = cut(value, toBytes: maximumTagBytes)
@@ -325,7 +326,7 @@ struct FFmpegReport: Equatable, Sendable {
         let delay = matroskaDelay
         let ordered = chapters
             .filter { $0.start.isFinite && $0.start >= 0 && (delay == 0 || ($0.end ?? .infinity) > delay) }
-            .sorted { $0.start < $1.start }
+            .sortedStably { $0.start < $1.start }
         // Several marks can precede the first sample, even without end
         // times. Only the chapter in progress there should move to zero.
         let firstSoundChapter = ordered.last { $0.start <= delay }?.start ?? 0
