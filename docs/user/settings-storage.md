@@ -51,13 +51,14 @@ The count joins the books of library.json to those of the feeds' indexes, and th
 <!-- id: storage-retry-rebuild; keys: Retry Saving, Rebuild Directory, Library Maintenance, unsaved changes; src: TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift, TextMouth/Services/PersistenceFailureCenter.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
 
 When a save fails, Storage Directory on the Mac and Library Maintenance on the iPhone say which changes are unsaved and why.
-Choose Retry Saving to try all the outstanding saves again, even after dismissing the notice in the Library.
+When a save can be tried again, choose Retry Saving, even after dismissing the notice in the Library.
 VoiceOver says which changes were saved or what still needs attention.
 
 Rebuild Directory, which VoiceOver calls "Rebuild TextMouth directory", is in the same place.
 It asks before restoring the library's folders, moving older books into packages and finding books missing from the list.
 Books and reading positions are kept, and copies in Recently Deleted stay there.
 VoiceOver says what the rebuild is waiting for, then the number of books in the library or what went wrong.
+On the iPhone you can leave Settings and come back to read the result.
 
 ## Audio Editing storage
 <!-- id: audio-editing-storage; keys: original audio, recordingOriginalPolicy, recordingOriginalDays, useInstalledFFmpeg, filter presets, Filter Presets; src: TextMouth/Platform/iOS/Views/Settings/PhoneAudioEditingSettings.swift, TextMouth/Views/Settings/AudioEditingSettingsSection.swift, TextMouth/Views/Settings/AudioFilterPresetsView.swift, TextMouth/Models/AudioEditWording.swift -->
