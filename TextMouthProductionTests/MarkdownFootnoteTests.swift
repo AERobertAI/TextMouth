@@ -29,6 +29,23 @@ final class MarkdownFootnoteTests: XCTestCase {
                        "Before, after.\n\nFirst line and second.\n\nThird line.")
     }
 
+    /// The reader, the heading list and the export agree on the same
+    /// wrapped line even with a mark either side of the break.
+    func testNotesLeaveWrappedWordsTogether() throws {
+        for (first, last) in [("售票窗口每天上午八点", "开始营业"), ("切符を購入するためには", "窓口までお越しください")] {
+            let words = first + last
+            for breakWithMark in ["[^a]\n", "\n[^a]"] {
+                let source = first + breakWithMark + last + "\n===\n\n[^a]: Times vary."
+                let read = try MarkdownDocParser.parseChapter(markdown: source)
+                XCTAssertEqual(read.text, words + "\n\nTimes vary.")
+                XCTAssertEqual(read.headings.first?.text, words)
+                let exported = try ExportDocumentWalker.document(fromMarkdown: source, book: ExportBookDetails(title: "Tickets"))
+                let markdown = try MarkdownExportWriter.markdown(of: exported)
+                XCTAssertTrue(markdown.contains(words), markdown)
+            }
+        }
+    }
+
     /// A definition can come first. Labels, even digits, don't dictate
     /// numbers. A second mark goes to the same words, which appear once.
     func testOrderOfTheFileAndRepeatedMarks() throws {

@@ -352,6 +352,8 @@ private struct Walk {
     /// many the text has: what `pictures` finds a chapter's picture by.
     var chapter = 0
     var chapterCount = 1
+    /// Silent marks that a wrapped line looks past while this chapter is read.
+    var chapterNotes: MarkdownFootnotes?
     /// Whether what is being walked can hold a picture: a picture's own words
     /// can't.
     var canHoldPictures = true
@@ -413,6 +415,8 @@ private struct Walk {
             // Every writer can keep the note's words as a numbered item.
             // The reader's empty links add neither a run nor a web address.
             let notes = try prepared ?? MarkdownFootnotes(content, limits: limits)
+            chapterNotes = notes
+            defer { chapterNotes = nil }
             walked = try MarkdownTree.read(notes.markdown, within: limits) { document in
                 try self.blocks(in: document, nesting: 0, listDepth: 0)
             }
@@ -927,7 +931,7 @@ private struct Walk {
                 }
                 break // its alternative text, in the style it is in; never its source
             case .softBreak:
-                if child.isReadAsSpace { made.append(Self.styled(" ", like: style)) }
+                if child.isReadAsSpace(skipping: chapterNotes) { made.append(Self.styled(" ", like: style)) }
                 continue
             case .lineBreak:
                 made.append(Self.styled("\n", like: style))

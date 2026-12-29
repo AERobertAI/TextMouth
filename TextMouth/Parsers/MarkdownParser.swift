@@ -382,7 +382,7 @@ private struct PlainTextExtractor {
         case .softBreak:
             // A wrapped Markdown source line is a space in the spoken
             // paragraph, but not inside Chinese or Japanese.
-            if node.isReadAsSpace { append(" ", isBookText: true) }
+            if node.isReadAsSpace(skipping: notes) { append(" ", isBookText: true) }
         case .lineBreak:
             // Explicit Markdown hard breaks retain a newline.
             append("\n", isBookText: true)
@@ -727,7 +727,8 @@ private struct PlainTextExtractor {
         // refused whole, so the label is never seen, and making a label
         // never goes deeper than the walk did. Nothing else adds to
         // `headings` meanwhile, so their order is the order of reading.
-        headings.append((heading.headingLevel, exceededDepth ? "" : Self.visibleLabel(of: heading), offset))
+        let label = exceededDepth ? "" : visibleLabel(of: heading)
+        headings.append((heading.headingLevel, label, offset))
         append("\n\n")
     }
 
@@ -738,7 +739,7 @@ private struct PlainTextExtractor {
     /// heading IDs built from them hold; that includes a label whose literal
     /// text merely spells "<!--", which is not trimmed of characters such as
     /// U+200B at its ends.
-    private static func visibleLabel(of heading: MarkdownNode) -> String {
+    private func visibleLabel(of heading: MarkdownNode) -> String {
         let label = plainText(ofChildrenOf: heading, style: .plain)
         guard label.contains("<!--") else { return label }
         let visible = plainText(ofChildrenOf: heading, style: .withoutComments)
@@ -757,7 +758,7 @@ private struct PlainTextExtractor {
 
     /// The plain text of `node`'s children, joined, as swift-markdown's
     /// `InlineContainer.plainText` joined them.
-    private static func plainText(ofChildrenOf node: MarkdownNode, style: LabelStyle) -> String {
+    private func plainText(ofChildrenOf node: MarkdownNode, style: LabelStyle) -> String {
         var text = ""
         for child in node.children {
             text += plainText(of: child, style: style)
@@ -772,14 +773,14 @@ private struct PlainTextExtractor {
     /// emphasis, strong text, a link, an image, and inline attributes as what
     /// they hold; and struck-through text as what it holds between tildes.
     /// A block, which a heading never holds, has none.
-    private static func plainText(of node: MarkdownNode, style: LabelStyle) -> String {
+    private func plainText(of node: MarkdownNode, style: LabelStyle) -> String {
         switch node.kind {
         case .text:
             return node.literal
         case .inlineCode:
             return "`\(node.literal)`"
         case .softBreak:
-            return node.isReadAsSpace ? " " : ""
+            return node.isReadAsSpace(skipping: notes) ? " " : ""
         case .lineBreak:
             return "\n"
         case .inlineHTML:
