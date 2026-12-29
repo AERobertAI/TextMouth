@@ -67,7 +67,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 
 When TextMouth reads aloud or exports spoken audio, an English voice says "a minus three" for `a − 3`.
 TextMouth uses the voice's language and leaves the signs as written if the language is unknown or you've edited the equation.
-On screen, in braille and in a text export, the equation keeps its signs on one line.
+In Plain Text and in text and braille exports, the equation keeps its signs on one line.
 
 For example, a half is `1/2`, the square root of x plus one is `√(x + 1)` and the cube root of x is `√[3](x)`.
 The parentheses in `(a + b)/(c + d)` tell you which terms go together.
@@ -81,7 +81,9 @@ The written words in a sum such as `∑ from i = 1 to n` take the language of th
 
 If TextMouth can't make out a MathML equation, it uses the author's alternative text when there is one.
 An equation saved only as a picture follows the Pictures read setting.
-In [Formatted Text](reader-windows.md#what-the-formatted-text-shows-of-the-books-structure), try exploring a fraction's numerator and denominator with VoiceOver.
+[Formatted Text](reader-windows.md#what-the-formatted-text-shows-of-the-books-structure) shows it as in print, and with VoiceOver you can explore its parts, such as a fraction's numerator and denominator.
+On the Mac, the line on a braille display then shows only the equation's letters.
+Press VO-Shift-Down Arrow on the equation to go into it, and the display shows a fraction such as a/b whole.
 You can [keep the parts of an equation in an EPUB or HTML file](exporting-books.md#where-the-text-comes-from).
 
 For a book already in your library, TextMouth checks for equations when it updates the book's text.
