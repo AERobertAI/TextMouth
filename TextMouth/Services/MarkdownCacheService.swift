@@ -1179,18 +1179,21 @@ enum MarkdownCacheService {
     /// Load DocumentContent from the cached content.md file.
     /// Parses chapter markers and runs each chapter through the Markdown parser
     /// to produce plain text + headings for TTS consumption.
+    /// Only the launch pass capturing old places still counts a note's mark.
     static func loadFromCache(
         for book: Book,
-        contentIndex: BookContentIndex? = nil
+        contentIndex: BookContentIndex? = nil,
+        readsFootnotes: Bool = true
     ) throws -> DocumentContent {
         let url = cacheURL(for: book)
         let markdown = try cacheText(from: Data(contentsOf: url), at: url, tables: book.tableReading)
 
-        return parseMultiChapterMarkdown(
+        return ContentMarkdown.parseMultiChapterMarkdown(
             markdown,
             bookTitle: book.title,
             bookAuthor: book.author,
-            contentIndex: contentIndex
+            contentIndex: contentIndex,
+            readsFootnotes: readsFootnotes
         )
     }
 

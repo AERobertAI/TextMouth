@@ -269,6 +269,23 @@ final class TableCellPictureRereadTests: XCTestCase {
         XCTAssertNil(PageReaderVersions.changeToldByText(of: book))
     }
 
+    /// Before the launch moves places saved without their words it must
+    /// recover those words at the offsets that still counted the brackets.
+    func testOlderMarkdownPlacesTakeTheirWordsBeforeTheMarksFallSilent() throws {
+        let empty = try makeEmptyBook(format: .markdown, file: "tickets.md", tables: nil)
+        let text = "Printed[^a] tickets required.\n\n[^a]: Bring two copies of the receipt."
+        try Data(text.utf8).write(to: empty.bookFileURL)
+        var book = try reading(empty, as: text, byReader: nil, position: "tickets", bookmark: "two copies")
+        let places = book.relocatablePlaces
+        book.readingPosition?.anchor = nil
+        for index in book.bookmarks.indices { book.bookmarks[index].anchor = nil }
+        guard case .captured(let words) = LibraryViewModel.readTextForAnchors(of: book, access: .live) else {
+            return XCTFail("Could not read the text for the places")
+        }
+        XCTAssertEqual(book.adoptCapturedAnchors(words).count, 2)
+        XCTAssertEqual(book.relocatablePlaces, places)
+    }
+
     /// The older reading counts the brackets. On both apps the position
     /// beyond the mark, a bookmark inside the note and a skipped heading
     /// follow their words. Even an edited copy keeps the exact same file.
