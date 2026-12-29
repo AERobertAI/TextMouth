@@ -91,6 +91,32 @@ final class FolderBooksImportTests: XCTestCase {
         XCTAssertEqual(second.skippedDuplicates, 2)
     }
 
+    /// A replacement during copying must not take the original book's
+    /// checksum and make the still readable second copy disappear.
+    func testAChangedFileDoesNotHideTheNextBookAsADuplicate() throws {
+        let words = "The west berth is free until seven."
+        let shelf = try writeFolder(
+            DAISY.entries(Publications.epub(), inFolder: "Almanac")
+                .merging(["1.txt": words, "2.txt": words]) { first, _ in first }, named: "Shelf"
+        )
+        let found = try XCTUnwrap(look(through: shelf))
+        let first = shelf.appendingPathComponent("1.txt")
+        let replacement = Data("A different book.".utf8)
+        let result = FileImportService.importFolderBooks(
+            found.batch(includingSingles: true), of: found, toFolder: folderPath, progress: { event in
+                guard case .importingBook(_, _, "1.txt", .copying) = event else { return }
+                do { try replacement.write(to: first, options: .atomic) }
+                catch { XCTFail(error.localizedDescription) }
+            }
+        )
+        XCTAssertEqual(try Data(contentsOf: first), replacement)
+        XCTAssertEqual(result.failures.map(\.fileName), ["1.txt"])
+        XCTAssertEqual(result.skippedDuplicates, 0)
+        let text = try XCTUnwrap(result.books.first { $0.format == .txt })
+        XCTAssertEqual(try Data(contentsOf: text.bookFileURL), Data(words.utf8))
+        XCTAssertEqual(text.md5Hash, try FileImportService.md5Hash(of: text.bookFileURL))
+    }
+
     /// Writes a silent WAVE file at each of `paths` in `folder`.
     private func writeTracks(_ paths: [String], in folder: URL) throws {
         for path in paths {

@@ -3533,13 +3533,16 @@ enum FileImportService {
             // book's bytes are read once for it.
             let package: Result<TMBImportSource, Error>?
             let hash: String?
+            let sourceBeforeHash: OriginalFileStamp?
             if isTMBPackageFolder(fileURL) {
                 beganStep(.checkingPackage)
+                sourceBeforeHash = nil
                 package = Result { try identifyTMBPackage(at: fileURL) }
                 hash = try? package?.get().md5Hash
             } else {
                 beganStep(.readingSource)
                 package = nil
+                sourceBeforeHash = OriginalFileStamp(of: fileURL)
                 hash = try? checksum(fileURL)
             }
             var isKnownChecksum = hash.map { seenHashes.contains($0) } ?? false
@@ -3585,6 +3588,12 @@ enum FileImportService {
                 var publication: ZipImportResult.Publication?
                 let observer: ImportStepObserver = { step, directory in
                     beganStep(step)
+                    // A changed file would take its predecessor's checksum
+                    // and hide a later copy of that book as a duplicate.
+                    if let sourceBeforeHash, step == .copying || step == .publishing {
+                        guard OriginalFileStamp(of: fileURL)?.stillHoldsArchive(sourceBeforeHash) == true
+                        else { throw OriginalFileChanged() }
+                    }
                     // Record only this archive's copies, before the directory
                     // is renamed and visible to another program.
                     if step == .publishing, let identity = FileIdentity(of: directory),
