@@ -149,8 +149,9 @@ struct KeptCopiesSheet: View {
     /// Runs `command` on `model`'s copies, and has VoiceOver say what it came to. A failure is said as the sheet shows it,
     /// and the list is looked at again, since a copy may have changed or gone.
     ///
-    /// Every command here follows a question or a folder panel, and a deletion is over before that has closed. VoiceOver's
-    /// landing back in the list would cut off words said at once (REV11 F6), so they wait for it, as the iPhone's do.
+    /// Every command here but Play follows a question or a folder panel, and a deletion is over before that has closed.
+    /// VoiceOver's landing back in the list would cut off words said at once (REV11 F6), so they wait for it, as the iPhone's
+    /// do.
     /// - Parameter confirm: Says a success its own way: an export's only while the list is open, a deletion's once VoiceOver
     ///   has gone on (`goOn(from:while:)`).
     /// - Returns: The work, for a test to wait for.

@@ -135,7 +135,7 @@ final class AudioEditSetAsideTests: XCTestCase {
         let question = try XCTUnwrap(list.model.question)
         XCTAssertEqual(question.title, edits.label)
         XCTAssertEqual(question.message, "Put these edits back in Edit Audio? TextMouth will keep a copy of any edits you have there now. "
-            + "The book won’t sound different until you save in Edit Audio.")
+            + "The book won't sound different until you save in Edit Audio.")
         XCTAssertEqual(question.answer, "Put Back")
 
         let said = await list.answer(edits, isDeleting: false)
