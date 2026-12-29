@@ -54,6 +54,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lock_tickets  # noqa: E402
 import part_archive  # noqa: E402
+import runner_program  # noqa: E402
 import shared_list  # noqa: E402
 
 # The public repository, and the one branch anything is ever pushed to.
@@ -1263,11 +1264,29 @@ def dealt(cwd, source, asked):
     return json.loads(said.stdout)
 
 
+def check_programs(cwd, source, listed):
+    """Refuses list parts whose "program" file is not a regular file in the part's version, or in `source`."""
+    missing = []
+    for part in listed:
+        program = runner_program.program_of(part.request)
+        if not program:
+            continue
+        version = part.version or source
+        result = call(["git", "ls-tree", "-z", version, "--", program], cwd=cwd)
+        if result.returncode != 0:
+            raise RemoteFailure(f"git ls-tree failed: {(result.stderr or result.stdout).strip()[:300]}")
+        if not any(entry.startswith(("100644 blob ", "100755 blob ")) and entry.split("\t", 1)[1] == program
+                   for entry in nul_split(result.stdout)):
+            missing.append(f"{part.name}: {version[:9]} has no program {program}")
+    if missing:
+        raise RemoteFailure("; ".join(missing))
+
+
 def check_dealt(cwd, source, listed):
     """Refuses parts among `listed` that would run no test with their own version, or else with `source`, a commit or tree, or an
     iPhone part whose tests can't end within that version's runner limits. An older version whose scripts lack what the limit check
     needs is let through, with a line on stderr saying so."""
-    asked = [part for part in listed if part.kind in shared_list.WITH_CLASSES]
+    asked = [part for part in listed if part.kind in shared_list.WITH_CLASSES and not runner_program.program_of(part.request)]
     answers, empty_refused, limit_refused = {}, [], []
     for version in {part.version or source for part in asked}:
         answers.update(dealt(cwd, version, [part for part in asked if (part.version or source) == version]))
@@ -1341,6 +1360,7 @@ def check_added(cwd, tree, request, added):
     commit or tree, or with their own version: as `send` checks the parts of a new list."""
     shared_list.check_unit_candidates(added)
     check_bench(cwd, tree, added)
+    check_programs(cwd, tree, added)
     # Only the added parts can lack a class now, but the list's own commit isn't known here, only its tree.
     unknown = unknown_classes(cwd, tree, request)
     if unknown:
@@ -1871,12 +1891,7 @@ def check_list(cwd, parent, request):
     if not listed:
         raise RemoteFailure(f"the request has no {shared_list.LIST_KEY}")
     shared_list.job_count(request, listed)
-    shared_list.check_unit_candidates(listed)
-    check_bench(cwd, parent, listed)
-    unknown = unknown_classes(cwd, parent, request)
-    if unknown:
-        raise RemoteFailure(f"no such test class: {', '.join(unknown)}")
-    check_dealt(cwd, parent, listed)
+    check_added(cwd, parent, request, listed)
 
 
 def run_list(cwd, parent, request, destination, message, progress=list_progress):

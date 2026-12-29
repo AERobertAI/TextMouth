@@ -175,6 +175,10 @@ def read_part(entry):
         allowed = {"mac-tests": ("mac",), "iphone-tests": ("unit", "interface")}
         if len(request) != 1 or choice not in allowed.get(kind, ()) or (choice != "interface" and share != [1, 1]):
             raise ValueError(f"{name}: a candidate needs the whole Mac or iPhone unit suite, or a share of the interface suite")
+    if "program" in request:
+        import runner_program
+        if problem := runner_program.part_problem(name, kind, request):
+            raise ValueError(problem)
     version = entry.get("version", "")
     if "version" in entry and not (isinstance(version, str) and re.fullmatch(r"[0-9a-f]{40}", version)):
         raise ValueError(f"{name}: version must be a commit's whole number, not {version!r}")
