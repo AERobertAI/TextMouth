@@ -125,6 +125,10 @@ final class EquationSpeechTests: XCTestCase {
         try check(over(partial + "<mi>f</mi>", partial + x), "partial f over partial x")
         try check(over("<msup>\(d)\(two)</msup>\(y)", "\(d)<msup>\(x)\(two)</msup>"), "d squared y over d x squared")
         try check(over("<msup>\(partial)\(two)</msup>\(y)", partial + x + partial + y), "partial squared y over partial x partial y")
+        try check(
+            over("<msup>\(partial)\(two)</msup><mi>f</mi>", partial + x + partial + y),
+            "partial squared f over partial x partial y"
+        )
         let italic = "<mi>ⅆ</mi><mo>&#x2062;</mo>"
         try check(over(italic + y, italic + x), "d y over d x")
         try check(over("<mi>data</mi>", d + x), "fraction data, over d x, end fraction")
@@ -380,6 +384,21 @@ final class EquationSpeechTests: XCTestCase {
         let damaged = [Int.min, 1, 5, Int.max].map { EquationMark(end: $0, payload: fraction.payload) }
         let (spoken, _) = ChapterSpeechInputs.expandingEquations(in: "📝a/b", marks: damaged, language: "en")
         XCTAssertEqual(spoken, "📝 a over b")
+    }
+
+    /// Swift compares these spellings as equal, yet their UTF-16 lengths
+    /// differ. A later intact equation must keep its own place.
+    func testAChangeInUnicodeSpellingBreaksOnlyItsOwnMark() throws {
+        let saved = Equation.token("é", "mi").over(.token("x", "mi"), hasBar: true)
+        let edited = "e\u{301}/x"
+        XCTAssertEqual(saved.reading, edited)
+        XCTAssertNotEqual(saved.reading.utf16.count, edited.utf16.count)
+        let text = edited + " " + saved.reading
+        let marks = [edited.utf16.count, text.utf16.count].map { EquationMark(end: $0, payload: saved.payload) }
+        let (spoken, map) = ChapterSpeechInputs.expandingEquations(in: text, marks: marks, language: "en")
+        XCTAssertTrue(spoken.utf8.elementsEqual((edited + " é over x").utf8))
+        XCTAssertEqual(map.toTarget(edited.utf16.count), edited.utf16.count)
+        XCTAssertEqual(map.toSource(spoken.utf16.count - 1), edited.utf16.count + 1)
     }
 
     /// A heading, a list and a table all go through the Markdown walk.
