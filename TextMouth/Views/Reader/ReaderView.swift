@@ -674,27 +674,36 @@ struct ReaderTextArea: View {
         #endif
     }
 
-    /// The reading direction of the book's plain text: right-to-left when the
-    /// book's declared language is RTL, or when an untagged passage opens with
-    /// an RTL letter; left-to-right otherwise, independent of the interface
-    /// language so an Arabic book in an English interface and an English book
-    /// in an Arabic interface both align and punctuate naturally.
-    static func bookLayoutDirection(language: String?, text: String) -> LayoutDirection {
-        let isRTL = language.map(ExportTextDirection.isRightToLeft)
-            ?? ExportTextDirection.opensFromTheRight(text)
-        return isRTL ? .rightToLeft : .leftToRight
+    /// The reading direction of `viewModel`'s currently displayed chapter:
+    /// right-to-left when the book's declared language is RTL, or when an
+    /// untagged chapter opens with an RTL letter; left-to-right otherwise,
+    /// independent of the interface language and of where the visible text
+    /// window currently sits inside the chapter.
+    static func bookLayoutDirection(for viewModel: ReaderViewModel) -> LayoutDirection {
+        let chapterText: String
+        if let content = viewModel.content, content.chapters.indices.contains(viewModel.displayChapterIndex) {
+            chapterText = content.transcript?.chapterText(viewModel.displayChapterIndex)
+                ?? content.chapters[viewModel.displayChapterIndex].text
+        } else {
+            chapterText = viewModel.displayVisibleTextWindow
+        }
+        return bookLayoutDirection(language: ExportBookDetails(viewModel.book).knownLanguage, chapterText: chapterText)
+    }
+
+    /// The reading direction of a chapter in `language` (nil when untagged)
+    /// whose whole text is `chapterText`.
+    static func bookLayoutDirection(language: String?, chapterText: String) -> LayoutDirection {
+        ExportTextDirection.isRightToLeft(language: language, chapterText: chapterText) ? .rightToLeft : .leftToRight
     }
 
     /// The window of text around the current position, laid out across the
     /// area's width in the book's own reading direction.
     private var visibleText: some View {
-        let text = viewModel.displayVisibleTextWindow
-        let direction = Self.bookLayoutDirection(language: ExportBookDetails(viewModel.book).knownLanguage, text: text)
-        return Text(text)
+        Text(viewModel.displayVisibleTextWindow)
             .font(.body)
             .padding()
             .frame(maxWidth: .infinity, alignment: .leading)
-            .environment(\.layoutDirection, direction)
+            .environment(\.layoutDirection, Self.bookLayoutDirection(for: viewModel))
     }
 }
 

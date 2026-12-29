@@ -3,6 +3,7 @@ import SwiftUI
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
+@testable import TextMouthExport
 @testable import TextMouthParsers
 @testable import TextMouthSearch
 
@@ -219,15 +220,37 @@ final class RightToLeftLayoutTests: XCTestCase {
 
     // MARK: - Plain Text and ReadOnlyTextArea Direction
 
-    /// Mac plain text follows the book's reading direction (Arabic/Hebrew -> RTL,
-    /// English -> LTR) regardless of the interface language.
+    /// Mac plain text and Formatted Text share the same chapter-direction rule
+    /// (`ExportTextDirection.isRightToLeft(language:chapterText:)`) regardless
+    /// of the interface language.
     func testReaderTextAreaBookLayoutDirectionFollowsBookLanguageAndText() {
-        XCTAssertEqual(ReaderTextArea.bookLayoutDirection(language: "ar", text: "1. Chapter"), .rightToLeft)
-        XCTAssertEqual(ReaderTextArea.bookLayoutDirection(language: "he", text: "1. Chapter"), .rightToLeft)
-        XCTAssertEqual(ReaderTextArea.bookLayoutDirection(language: nil, text: "مرحبا بالعالم."), .rightToLeft)
-        XCTAssertEqual(ReaderTextArea.bookLayoutDirection(language: nil, text: "שלום עולם."), .rightToLeft)
-        XCTAssertEqual(ReaderTextArea.bookLayoutDirection(language: "en", text: "مرحبا"), .leftToRight)
-        XCTAssertEqual(ReaderTextArea.bookLayoutDirection(language: nil, text: "Hello world."), .leftToRight)
+        XCTAssertTrue(ExportTextDirection.isRightToLeft(language: "ar", chapterText: "1. Chapter"))
+        XCTAssertFalse(ExportTextDirection.isRightToLeft(language: "en", chapterText: "مرحبا"))
+        XCTAssertEqual(ReaderTextArea.bookLayoutDirection(language: "ar", chapterText: "1. Chapter"), .rightToLeft)
+        XCTAssertEqual(ReaderTextArea.bookLayoutDirection(language: "he", chapterText: "1. Chapter"), .rightToLeft)
+        XCTAssertEqual(ReaderTextArea.bookLayoutDirection(language: nil, chapterText: "مرحبا بالعالم."), .rightToLeft)
+        XCTAssertEqual(ReaderTextArea.bookLayoutDirection(language: nil, chapterText: "שלום עולם."), .rightToLeft)
+        XCTAssertEqual(ReaderTextArea.bookLayoutDirection(language: "en", chapterText: "مرحبا"), .leftToRight)
+        XCTAssertEqual(ReaderTextArea.bookLayoutDirection(language: nil, chapterText: "Hello world."), .leftToRight)
+    }
+
+    /// An untagged chapter that opens in English stays left-to-right even when
+    /// the reader's moving text window begins inside an Arabic quotation.
+    func testReaderTextAreaKeepsChapterDirectionWhenWindowOpensWithArabicQuote() {
+        let englishLead = "Opening in English.\n\n" + String(repeating: "English paragraph text here.\n\n", count: 800)
+        let arabicQuote = String(repeating: "مرحبا بالعالم في هذا الاقتباس.\n\n", count: 800)
+        let chapterText = englishLead + arabicQuote
+        let reader = ReaderTextFixtures.reader(showing: chapterText)
+        defer { reader.close() }
+
+        let offsetInsideArabic = chapterText.utf16.count - 500
+        reader.refreshPlaybackUI(chapterIndex: 0, offset: offsetInsideArabic, forceVisibleTextRefresh: true)
+
+        XCTAssertTrue(
+            ExportTextDirection.opensFromTheRight(reader.displayVisibleTextWindow),
+            "Expected visible window to begin inside the Arabic quotation: \(reader.displayVisibleTextWindow.prefix(60))"
+        )
+        XCTAssertEqual(ReaderTextArea.bookLayoutDirection(for: reader), .leftToRight)
     }
 
     /// Hosting `ReadOnlyTextArea` in RTL propagates layout direction to both

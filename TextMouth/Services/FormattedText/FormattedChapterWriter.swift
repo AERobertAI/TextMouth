@@ -262,8 +262,7 @@ enum FormattedChapterWriter {
             self.labels = labels
             bookLang = language.map(FormattedChapterWriter.lang) ?? ""
             appLang = language == nil ? "" : FormattedChapterWriter.lang(labels.language)
-            isBookRightToLeft = language.map(ExportTextDirection.isRightToLeft)
-                ?? ExportTextDirection.opensFromTheRight(chapter.text)
+            isBookRightToLeft = ExportTextDirection.isRightToLeft(language: language, chapterText: chapter.text)
             let isAppRightToLeft = ExportTextDirection.isRightToLeft(language: labels.language)
             appDir = isAppRightToLeft == isBookRightToLeft
                 ? ""
