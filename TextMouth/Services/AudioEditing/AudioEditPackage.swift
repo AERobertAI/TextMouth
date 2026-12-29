@@ -282,13 +282,15 @@ enum AudioEditPackage {
     ///
     /// On failure undo only our additions, and only after securing a copy
     /// among the sounds set aside. A provider can have moved either one.
+    /// - Returns: Whether a live sound had to be put back.
     /// - Parameter copy: Makes each copy; a test can stop it part way.
     /// - Throws: `AudioEditError.missingAudio` for a take that is in neither folder, the copy's error, or that of `next`.
+    @discardableResult
     static func bringBackTakes(
         _ takes: Set<String>, inPackage package: URL,
         copyingBy copy: (URL, URL) throws -> Void = { try FileManager.default.copyItem(at: $0, to: $1) },
         then next: () throws -> Void
-    ) throws {
+    ) throws -> Bool {
         var brought: [String: OriginalFileStamp] = [:]
         do {
             for take in takes {
@@ -297,6 +299,7 @@ enum AudioEditPackage {
                 }
             }
             try next()
+            return !brought.isEmpty
         } catch {
             // Undo only our own additions. A writer may have replaced one
             // already. Sync has never been told of these temporary copies.

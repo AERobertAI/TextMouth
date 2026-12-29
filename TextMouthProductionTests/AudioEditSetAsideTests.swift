@@ -225,6 +225,30 @@ final class AudioEditSetAsideTests: XCTestCase {
         XCTAssertEqual(try files(in: package), before)
     }
 
+    /// Matching edits can still be missing their live sound after a
+    /// partial restore. A repeat Put Back repairs it without new edits.
+    func testPuttingBackTheSameEditsRepairsAMissingSound() async throws {
+        let started = try await startedOver(), fixture = started.fixture, package = started.package
+        try started.bringAudioBack()
+        let list = await OpenList(of: fixture), row = try XCTUnwrap(list.edits.first)
+        let first = await list.answer(row, isDeleting: false)
+        XCTAssertNotNil(first, list.model.problem ?? "")
+        let before = try files(in: package), live = package.appendingPathComponent(started.take)
+        try FileManager.default.removeItem(at: live)
+        let repaired = await list.answer(row, isDeleting: false)
+        XCTAssertEqual(repaired, KeptCopyWording.putBack(.done(setAside: false)))
+        XCTAssertEqual(try files(in: package), before)
+
+        // If a later recording took the name, never claim the edits
+        // are already the same or replace the new recording.
+        let replacement = Data("another take".utf8)
+        try replacement.write(to: live)
+        let refused = await list.answer(row, isDeleting: false)
+        XCTAssertNil(refused)
+        XCTAssertEqual(try Data(contentsOf: live), replacement)
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(started.kept)), started.sound)
+    }
+
     /// Whatever stops a Put Back on its way, every sound stays, and so do the edits in the editor: while a sound is copied, as
     /// today's own are put aside, and as the history is written. The next try does it all.
     func testAPutBackThatFailsLosesNothing() async throws {

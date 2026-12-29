@@ -892,13 +892,13 @@ extension AudioEditSession {
                 throw AudioEditError.anotherFile
             }
             let back = list.goingOn(in: audio.path, holding: audio.checksum, over: today)
-            if let today, today.isSameState(as: back) { return .unchanged }
-            let setsAside = today?.hasEdits == true || today?.original != nil || today?.lastRenderedAt != nil
+            let same = today?.isSameState(as: back) == true
+            let setsAside = !same && (today?.hasEdits == true || today?.original != nil || today?.lastRenderedAt != nil)
             // Don't strand an older list that has no proven way back.
             if let today, setsAside, !shared, today.file.checksum != audio.checksum || (today.original == nil && today.renderedCursor == nil) {
                 throw CocoaError(.fileReadUnknown)
             }
-            try AudioEditPackage.bringBackTakes(back.takesInUse, inPackage: package, copyingBy: copy) {
+            let repaired = try AudioEditPackage.bringBackTakes(back.takesInUse, inPackage: package, copyingBy: copy) {
                 if let today, setsAside {
                     // One copy of the same edits is enough, or each change of mind would add a row to Kept Copies.
                     let isKept = try AudioEditSetAside.copies(in: package, before: history).contains {
@@ -915,6 +915,9 @@ extension AudioEditSession {
                 try requireCopy()
                 try audio.requireUnchanged()
             }
+            // Identical lists can still be missing a recording. Repair
+            // just that file without changing any edit or marker IDs.
+            if same { return repaired ? .done(setAside: false) : .unchanged }
             history.setList(back)
             DiagnosticLog.event(.storage, "AUDIO_EDITS_FILE: \(back.entries.count) edit(s) put back from a copy; others set aside: \(setsAside)")
             return .done(setAside: setsAside)
