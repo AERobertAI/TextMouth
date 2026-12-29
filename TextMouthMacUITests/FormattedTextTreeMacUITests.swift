@@ -25,7 +25,8 @@ final class FormattedTextTreeMacUITests: XCTestCase {
     /// and checks what the web view's tree holds. (File, Open Book… would only add it to the library.)
     func testTheTreeHoldsTheBooksParts() throws {
         let app = try launch(opening: URL(fileURLWithPath: FormattedTreeSample.path))
-        showFormattedText(in: app)
+        waitForReader(of: FormattedTreeSample.title, in: app)
+        pressSwitchKey(in: app)
         let web = app.webViews.firstMatch
         XCTAssertTrue(web.waitForExistence(timeout: Self.patience), "No web view:\n\(app.debugDescription)")
         let first = web.staticTexts.firstMatch
@@ -55,15 +56,55 @@ final class FormattedTextTreeMacUITests: XCTestCase {
         XCTAssertTrue(windowless.isEmpty, "No window for \(windowless.count) of 5 launches:\n\(windowless.joined(separator: "\n"))")
     }
 
-    /// Chooses View > Show Text As > Formatted Text, as a listener would, once the menu offers it: the reader's window is in
-    /// front then. (As a launch argument the choice didn't reach the app, which XCTest launched by the file.)
-    private func showFormattedText(in app: XCUIApplication) {
-        XCTAssertTrue(app.windows["Book: FormattedTreeSample"].waitForExistence(timeout: Self.patience), "No reader:\n\(app.debugDescription)")
-        app.menuBars.menuBarItems["View"].click()
-        let choices = app.menuBars.menuItems["Show Text As"]
-        XCTAssertTrue(choices.waitForExistence(timeout: 10), "No Show Text As in the View menu:\n\(app.debugDescription)")
-        choices.click()
-        app.menuBars.menuItems["Formatted Text"].click()
+    /// View > Show Text As chooses how the text shows, by the menu's own keys, as a VoiceOver user goes through it, and by the
+    /// pointer. Each way chooses Formatted Text from Plain Text. One that fails doesn't stop the other, and its line in the log
+    /// says what came of it.
+    func testTheViewMenuChoosesHowTheTextShows() throws {
+        // A book of its own: opened again, the tree's would bring up the question about a duplicate.
+        let book = URL(fileURLWithPath: FormattedTreeSample.path).deletingLastPathComponent().appendingPathComponent("sample.md")
+        let app = try launch(opening: book)
+        waitForReader(of: "sample", in: app)
+        choose("the menu's keys", in: app) {
+            app.menuBars.menuBarItems["View"].click()
+            // Show Text As is the menu's first item, and Formatted Text its submenu's.
+            app.typeKey(.downArrow, modifierFlags: [])
+            app.typeKey(.rightArrow, modifierFlags: [])
+            app.typeKey(.return, modifierFlags: [])
+        }
+        choose("the pointer", in: app) {
+            app.menuBars.menuBarItems["View"].click()
+            // The pointer resting on an item opens its submenu. A click there left both menus open and chose nothing.
+            app.menuBars.menuItems["Show Text As"].hover()
+            app.menuBars.menuItems["Formatted Text"].click()
+        }
+    }
+
+    /// Makes the choice of Formatted Text with `choice`, called `way` in the log, checks that the page comes, and leaves the
+    /// reader in Plain Text for the next.
+    private func choose(_ way: String, in app: XCUIApplication, by choice: () -> Void) {
+        let page = app.webViews.firstMatch
+        choice()
+        let came = page.waitForExistence(timeout: 20)
+        print("SHOW_TEXT_AS by \(way): \(came ? "the page came" : "NO PAGE")")
+        XCTAssertTrue(came, "No page by \(way):\n\(app.debugDescription)")
+        guard came else {
+            // A menu that is still open would take the next key: one Escape for the submenu, one for the menu.
+            app.typeKey(.escape, modifierFlags: [])
+            return app.typeKey(.escape, modifierFlags: [])
+        }
+        pressSwitchKey(in: app)
+        XCTAssertTrue(page.waitForNonExistence(timeout: 20), "The page stays after \(way) and Option-Command-R:\n\(app.debugDescription)")
+    }
+
+    /// Waits until the reader of the book called `title` shows.
+    private func waitForReader(of title: String, in app: XCUIApplication) {
+        XCTAssertTrue(app.windows["Book: \(title)"].waitForExistence(timeout: Self.patience), "No reader:\n\(app.debugDescription)")
+    }
+
+    /// Presses Option-Command-R, which switches between plain and formatted text. (As a launch argument the choice didn't
+    /// reach the app, which XCTest launched by the file.)
+    private func pressSwitchKey(in app: XCUIApplication) {
+        app.typeKey("r", modifierFlags: [.option, .command])
     }
 
     /// Launches the app the script names by opening `file`, tracing its debug log, without what was open last time.
