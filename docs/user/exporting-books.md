@@ -292,13 +292,11 @@ The document's properties hold the book's title, its author when the library has
   One that isn't whole is removed, and the export says "The document could not be written.", with the reason where the system gives one: a full disk, or the system's own words.
 
 ### Word 97-2003 (.doc)
-<!-- id: export-word-97-2003; keys: doc, navigation pane, outline levels, compound file, lists, tables; src: TextMouth/Export/WordDocExportWriter.swift, TextMouth/Parsers/CompoundFileWriter.swift, TextMouth/Views/Export/TextExportWriter.swift -->
+<!-- id: export-word-97-2003; keys: doc, navigation pane, outline levels; src: TextMouth/Export/WordDocExportWriter.swift, TextMouth/Parsers/CompoundFileWriter.swift, TextMouth/Views/Export/TextExportWriter.swift -->
 
-TextMouth writes Word 97-2003 (.doc) itself, on both the Mac and the iPhone, from the same walk of the book that Word (.docx) uses.
-Each heading uses Word's built-in "Heading 1" to "Heading 9" style at its outline level, so Word's navigation pane and screen readers list it.
-It holds bold, italic, code font, block quotes, thematic breaks, right-to-left text, and every Unicode character in one piece.
-It writes native Word lists with the book's numbers, native Word tables with their header row (tab-separated paragraphs past 63 columns), and the book's title and author in the document's summary properties.
-Against Word (.docx), it leaves out clickable link addresses (keeping the links' words) and the book's language tag.
+TextMouth writes Word 97-2003 (.doc) itself on both Mac and iPhone from Word (.docx)'s shared walk.
+Headings use "Heading 1" to "Heading 9" styles with outline levels; body text keeps bold, italic, code font, quotes, lines, RTL, full Unicode, native lists and tables (tabs past 63 columns), and title/author summary properties.
+Unlike .docx, it drops link addresses (keeping their text) and the language tag.
 
 ### How an EPUB is made
 <!-- id: export-epub-how-made; keys: EPUB 3 writer, walk of content.md, chapters and pages; src: TextMouth/Export/EPUBExportWriter.swift, TextMouth/Export/EPUBPackageBuilder.swift -->
