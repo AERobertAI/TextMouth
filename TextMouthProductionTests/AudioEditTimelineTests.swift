@@ -636,6 +636,44 @@ final class AudioEditTimelineTests: XCTestCase {
         XCTAssertEqual(whole.files.first?.sentences.first?.endMilliseconds, 2500)
     }
 
+    /// A recognized sentence begins with the pause before it, often still
+    /// under the heading before, or between two clips. When its section is
+    /// cut, its words stay there, wherever the cut sound was by then. Words
+    /// that no section plays stay out of the text.
+    func testWordsStayUnderACutHeading() throws {
+        let sections = [
+            AudioSegment(title: "Tickets", file: "a", startTime: 0, endTime: 1),
+            AudioSegment(title: "Harbor", file: "a", startTime: 1, endTime: 2),
+            AudioSegment(title: "Fares", file: "a", startTime: 2.4, endTime: 3)
+        ]
+        /// The index of these sections in the book.
+        func index(of sections: [AudioSegment]) -> BookContentIndex {
+            BookContentIndex.build(fromChapters: sections.map { Chapter(title: $0.title, text: " ") }, format: .audio, audioSegments: sections)
+        }
+        let input = TranscriptFixtures.transcript([("a", 3000, [
+            TranscriptFixtures.sentence("Tickets.", from: 100, to: 700),
+            TranscriptFixtures.sentence("Harbor.", from: 700, to: 1800),
+            TranscriptFixtures.sentence("Turn the tape.", from: 2000, to: 2200),
+            TranscriptFixtures.sentence("Fares.", from: 2200, to: 2700),
+            TranscriptFixtures.sentence("One each.", from: 2700, to: 3000)
+        ])])
+        let edits: [([AudioEdit], fares: [String])] = [
+            ([.cut(.init(start: 2, end: 2.7)), .cut(.init(start: 1, end: 2))], ["Fares.", "One each."]),
+            ([.move(.init(start: 2.7, end: 3), to: 0), .trimStart(to: 0.3)], ["One each.", "Fares."])
+        ]
+        for (list, fares) in edits {
+            var timeline = makeTimeline(seconds: 3)
+            timeline.sectionClock = .init(duration: 3)
+            for edit in list { try timeline.applyRearranging(edit) }
+            var edit = AudioSectionEdit(previous: nil, clock: try XCTUnwrap(timeline.sectionClock))
+            let now = index(of: try edit.sections(sections, file: "a"))
+            let words = try edit.transcript(input, over: index(of: sections), file: "a", renamed: "a",
+                                            duration: timeline.duration, fingerprint: .ofNoFile)
+            let shown = TranscriptTextBuilder.chapters(of: words, over: now, bookFileName: "")
+            XCTAssertEqual(shown.map { $0.sentences.map(\.text) }, [["Tickets."], ["Harbor."], fares])
+        }
+    }
+
     /// Between two saves the listener can delete a sentence, correct one,
     /// or transcribe the audio again. The next save takes today's words.
     func testWordsChangedSinceTheLastSaveFollowTheNextEdit() throws {

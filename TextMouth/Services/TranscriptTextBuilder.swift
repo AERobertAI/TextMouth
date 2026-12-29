@@ -175,10 +175,10 @@ enum TranscriptTextBuilder {
         let start = sentence.startMilliseconds
         let end = sentence.endMilliseconds
         if start == end, let chapter = sentence.silentChapter {
-            // A fully cut sentence can stand at a clip's exclusive end.
-            if let kept = stretches.first(where: {
-                $0.chapter == chapter && $0.fileStart <= start && ($0.fileEnd ?? Int.max) >= start
-            }) { return kept }
+            // A fully cut sentence can stand at a clip's exclusive end, or
+            // away from its section where its sound was moved first.
+            let own = stretches.filter { $0.chapter == chapter }
+            return own.first { $0.fileStart <= start && ($0.fileEnd ?? Int.max) >= start } ?? own.first
         }
         guard end > start else { return stretches.first { $0.plays(start) } }
         var chapterOverlaps: [Int: Int] = [:]
