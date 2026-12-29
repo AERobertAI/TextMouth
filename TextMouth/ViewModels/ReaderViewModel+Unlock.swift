@@ -11,6 +11,15 @@ extension ReaderViewModel {
     /// stays unlocked here once that window closes.
     func mustUnlockFirst() -> Bool {
         if !holdsUnlockedBook && !hasClosed { holdsUnlockedBook = UnlockedSources.hold(book.bookFileURL) }
+        if holdsUnlockedBook {
+            libraryViewModel.protectEarlierNotes(of: book.id)
+            let record = libraryViewModel.bookByID(book.id) ?? book
+            book.bookmarks = record.bookmarks
+            bookmarks = record.readerBookmarks
+            if zip(book.bookmarks, bookmarks).contains(where: { $0.hasSealedWords && $1.label.isEmpty && $1.anchor == nil }) {
+                announceToVoiceOver(ProtectionWording.notesFailed)
+            }
+        }
         return !holdsUnlockedBook && book.isLocked
     }
 

@@ -456,7 +456,8 @@ extension LibraryViewModel {
                         }
                         _ = try BookProtection.checkedPackage(of: book)
                         var plain = book
-                        if let key = UnlockedSources.readingKey(for: file) {
+                        if book.bookmarks.contains(where: \.hasSealedWords) {
+                            guard let key = UnlockedSources.readingKey(for: file) else { throw UnlockFailure.damaged }
                             plain.bookmarks = try book.bookmarks.map { try $0.opened(using: key) }
                         }
                         let digest = try ProtectionRemoval.removePassword(fromFileAt: file, format: book.format)

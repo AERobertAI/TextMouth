@@ -171,6 +171,17 @@ extension Bookmark {
     }
 
     private static let prefix = "\u{1e}TM1:"  // l10n: no (encrypted bookmark record identifier)
+    /// Only an authenticated note may be shown or replace this value.
+    var hasSealedWords: Bool { label.hasPrefix(Self.prefix) }
+
+    /// The place is still usable when its words are unavailable.
+    var withoutWords: Bookmark {
+        var result = self
+        result.label = ""
+        result.anchor = nil
+        return result
+    }
+
     /// A note copied from a different bookmark must fail authentication.
     private var context: Data { Data(("TextMouth.Bookmark.1." + id.uuidString).utf8) }
 
@@ -189,7 +200,7 @@ extension Bookmark {
     /// Records made before encrypted notes have no marker. Never turn a
     /// damaged note into an empty one when removing a password.
     func opened(using key: SymmetricKey) throws -> Bookmark {
-        guard label.hasPrefix(Self.prefix) else { return self }
+        guard hasSealedWords else { return self }
         guard let bytes = Data(base64Encoded: String(label.dropFirst(Self.prefix.count))) else { throw UnlockFailure.damaged }
         let data = try AES.GCM.open(AES.GCM.SealedBox(combined: bytes), using: key, authenticating: context)
         let words = try JSONDecoder().decode(Words.self, from: data)
@@ -197,5 +208,18 @@ extension Bookmark {
         result.label = words.label
         result.anchor = words.anchor
         return result
+    }
+}
+
+extension Book {
+    /// A view of the notes for an open reader. Keep the record in the
+    /// library, every copy used for saving, and the sync projection sealed.
+    /// An unreadable note stays in the record even if the key is missing.
+    var readerBookmarks: [Bookmark] {
+        guard bookmarks.contains(where: \.hasSealedWords) || (!bookmarks.isEmpty && isProtectedForDisplay) else {
+            return bookmarks
+        }
+        guard let key = UnlockedSources.readingKey(for: bookFileURL) else { return bookmarks.map(\.withoutWords) }
+        return bookmarks.map { (try? $0.opened(using: key)) ?? $0.withoutWords }
     }
 }

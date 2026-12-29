@@ -1038,7 +1038,7 @@ final class ReaderViewModel: ObservableObject {
         self.loadQueue = loadQueue ?? .global(qos: .userInitiated)
         self.nextBookDelay = nextBookDelay
         self.libraryJumpRequests = libraryJumpRequests ?? .shared
-        self.bookmarks = book.bookmarks
+        self.bookmarks = book.readerBookmarks
 
         // A timer held for this book is this reader's to take, or to release
         // on every way it can fail, for as long as it is open: the library's

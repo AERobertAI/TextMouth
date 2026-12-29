@@ -7,6 +7,12 @@ import TextMouthExport
 /// display shows a control's name with its role, and VoiceOver speaks each
 /// outcome in one sentence.
 enum ProtectionWording {
+    /// Never overwrite a note whose authentication failed.
+    static var notesFailed: String {
+        // Translators: Error reading or saving protected notes.
+        InterfaceText.line("protection.notesFailed", "TextMouth can’t access this book’s notes. The saved notes are unchanged.")
+    }
+
     static var protect: String {
         // Translators: Command and button for a new password.
         InterfaceText.line("protection.protect", "Protect with Password")

@@ -247,6 +247,72 @@ final class SealedBookTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: book.bookFileURL), words)
     }
 
+    /// The published row, package record and a delayed checkpoint from a
+    /// former reader must never carry the new note or surrounding words.
+    @MainActor
+    func testNotesStaySealedAcrossEditsClosingAndRemoval() throws {
+        let original = try makeBook()
+        let book = try BookProtection.apply(.protect(password), to: original).book
+        let library = LibraryViewModel()
+        library.library = Library(books: [book])
+        library.textRereads = TextRereads()
+        try UnlockedSources.unlock(fileAt: book.bookFileURL, format: book.format, password: password)
+        var hasKey = true
+        defer { if hasKey { UnlockedSources.release(book.bookFileURL) } }
+        let anchor = TextAnchor(before: "clearance", after: "is narrow", fraction: 0.5)
+        let note = "Measure the runners twice"
+        library.addBookmark(bookID: book.id, chapterIndex: 0, characterOffset: 7, label: note, anchor: anchor)
+        let mark = try XCTUnwrap(library.bookmarksForBook(book.id).first)
+        XCTAssertEqual(mark.label, note)
+        let renamed = "Use the shorter bolts"
+        library.updateBookmarkLabel(bookID: book.id, bookmark: mark, label: renamed)
+        let earlier = try XCTUnwrap(library.bookByID(book.id)?.bookmarks.first)
+        XCTAssertTrue(earlier.hasSealedWords)
+        XCTAssertNil(earlier.anchor)
+        library.addBookmark(bookID: book.id, chapterIndex: 0, characterOffset: 29, label: "Check the stop")
+        let later = try XCTUnwrap(library.bookByID(book.id)?.bookmarks.first)
+        XCTAssertEqual(earlier, later, "Another note must not change this one's sync value")
+        library.persistReadingPosition(bookID: book.id, position: .init(characterOffset: 7, anchor: anchor))
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+        let saved = try XCTUnwrap(library.bookByID(book.id))
+        XCTAssertNil(saved.readingPosition?.anchor)
+        let record = try BookInfo.load(from: book.tmbDirectory)
+        let row = try JSONEncoder().encode(saved)
+        let savedBytes = try JSONEncoder().encode(record)
+        for word in [note, renamed, "clearance", "is narrow", "Check the stop"] {
+            XCTAssertNil(row.range(of: Data(word.utf8)))
+            XCTAssertNil(savedBytes.range(of: Data(word.utf8)))
+        }
+        let visible = try XCTUnwrap(library.bookmarksForBook(book.id).first)
+        XCTAssertEqual(visible.label, renamed)
+        XCTAssertEqual(visible.anchor, anchor)
+        let opened = try XCTUnwrap(UnlockedSources.sealedFile(for: book.bookFileURL))
+        UnlockedSources.release(book.bookFileURL)
+        hasKey = false
+        XCTAssertEqual(library.bookmarksForBook(book.id).first?.label, "")
+        XCTAssertEqual(library.bookmarksForBook(book.id).first?.characterOffset, 7)
+        let plain = try BookProtection.apply(.remove(opened), to: saved).book
+        XCTAssertEqual(plain.bookmarks.first, visible)
+    }
+
+    /// Copying a label to a different number's UUID cannot substitute a
+    /// note. A failed removal leaves the book and the bad record intact.
+    func testMovingASealedLabelCannotDiscardTheBookOrItsNotes() throws {
+        var book = try makeBook()
+        book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 9, label: "Use a spacer")]
+        try book.makeBookInfo().save(to: book.tmbDirectory)
+        let result = try BookProtection.apply(.protect(password), to: book)
+        let held = try XCTUnwrap(result.file)
+        var wrong = result.book
+        let first = try XCTUnwrap(wrong.bookmarks.first)
+        let other = Bookmark(number: 2, chapterIndex: 0, characterOffset: 13, label: first.label)
+        wrong.bookmarks.append(other)
+        XCTAssertThrowsError(try other.opened(using: held.readingKey))
+        XCTAssertThrowsError(try BookProtection.apply(.remove(held), to: wrong))
+        XCTAssertEqual(try ContentChecksum.contentChecksum(of: book.bookFileURL, format: .comic), result.book.md5Hash)
+        XCTAssertEqual(try first.opened(using: held.readingKey).label, "Use a spacer")
+    }
+
     /// Directory entries supplied by another device are untrusted, even
     /// after their envelope has been authenticated.
     func testAnUnsafeNameCannotEscapeTheStagingDirectory() throws {

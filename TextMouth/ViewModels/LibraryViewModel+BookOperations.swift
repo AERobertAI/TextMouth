@@ -849,6 +849,9 @@ extension LibraryViewModel {
     ///   one, passes false and keeps the date
     ///   (`Library.updateReadingPosition(bookID:position:markingOpened:)`).
     func persistReadingPosition(bookID: UUID, position: ReadingPosition, markingOpened: Bool = true) {
+        // A delayed checkpoint may still describe the former plain file.
+        var position = position
+        if position.anchor != nil, bookByID(bookID)?.isProtectedForDisplay == true { position.anchor = nil }
         library.updateReadingPosition(bookID: bookID, position: position, markingOpened: markingOpened)
         guard let book = bookByID(bookID) else { return }
         guard !book.tmbDirectoryName.isEmpty else {

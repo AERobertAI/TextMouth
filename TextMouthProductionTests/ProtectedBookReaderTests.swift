@@ -125,6 +125,30 @@ final class ProtectedBookReaderTests: XCTestCase {
 
     // MARK: - The Prompt
 
+    /// A native PDF can already have notes made by an older TextMouth.
+    /// The key is available on first unlock even with text copies off.
+    func testAnOldNoteAndAnEditRemainReadableOnlyWhileOpen() throws {
+        try prepare(hasPackage: true)
+        let initial = "Mind the trip lever"
+        book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 3, label: initial)]
+        try book.makeBookInfo().save(to: book.tmbDirectory)
+        let library = makeLibrary()
+        let reader = openWithRememberedPassword(in: library)
+        let old = try XCTUnwrap(reader.bookmarks.first)
+        XCTAssertEqual(old.label, initial)
+        XCTAssertTrue(try XCTUnwrap(library.bookByID(book.id)?.bookmarks.first).hasSealedWords)
+        let replacement = "Mind the release lever"
+        reader.updateBookmarkLabel(old, label: replacement)
+        XCTAssertEqual(reader.bookmarks.first?.label, replacement)
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+        let info = try BookInfo.load(from: book.tmbDirectory)
+        XCTAssertTrue(try XCTUnwrap(info.bookmarks.first).hasSealedWords)
+        reader.close()
+        XCTAssertEqual(library.bookmarksForBook(book.id).first?.label, "")
+        let another = openWithRememberedPassword(in: library)
+        XCTAssertEqual(another.bookmarks.first?.label, replacement)
+    }
+
     /// A locked book shows the password panel, not the book, and reads nothing.
     func testALockedBookAsksForItsPassword() {
         XCTAssertNoThrow(try prepare())
