@@ -122,10 +122,11 @@ package struct KFXPictures: BookPictureSource {
 
     /// Check the containers and their headers once per pass. Only a
     /// call to a stored closure copies a picture's actual bytes.
-    package init(at url: URL) throws {
+    package init(at url: URL, maximumFiles: Int = PictureDescriptionRecord.maximumPictures) throws {
         var links: [String: String] = [:]
         var files: [String: () -> Data?] = [:]
         var budget = 200_000
+        var indexBytes: Int64 = 0
 
         /// A resource and its raw file may live in different containers.
         /// Prefer the main file's entries as the text reader does.
@@ -140,12 +141,20 @@ package struct KFXPictures: BookPictureSource {
             for fragment in resources {
                 guard let fields = fragment.value.structValue, let raw = fields[165]?.stringValue else { continue }
                 let name = fields[175]?.stringValue ?? fragment.name
-                if links[name] == nil { links[name] = raw }
+                guard links[name] == nil else { continue }
+                indexBytes += Int64(name.utf8.count + raw.utf8.count)
+                try DocumentByteLimit.check(byteCount: indexBytes)
+                links[name] = raw
             }
             for entity in container.entities where entity.type == 417 {
                 let name = container.symbols.name(of: entity.id)
                 guard files[name] == nil, let range = try? container.payload(of: entity).range,
                       range.count <= EPUBPictures.maximumPictureBytes else { continue }
+                // Raw media have no Ion values. Bound the retained
+                // closures and names across the set independently.
+                guard files.count < maximumFiles else { throw CocoaError(.fileReadCorruptFile) }
+                indexBytes += Int64(name.utf8.count)
+                try DocumentByteLimit.check(byteCount: indexBytes)
                 files[name] = { read(range) }
             }
         }

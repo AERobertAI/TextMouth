@@ -168,6 +168,22 @@ final class PictureFormatTests: XCTestCase {
         }
     }
 
+    /// Raw KFX media do not spend the Ion value budget. Their index
+    /// still has one limit across all containers, including unused files.
+    func testKFXRawPictureLimitSpansTheSet() throws {
+        var parts: [String: Data] = [:]
+        for name in ["one", "two"] {
+            var builder = KFXContainerBuilder()
+            builder.localSymbols.append(name)
+            builder.addResource(name: name, [1])
+            parts[name + ".kfx"] = Data(builder.build())
+        }
+        let zip = try makeTemporaryZip(prefix: "RawMedia", entries: parts)
+        defer { try? FileManager.default.removeItem(at: zip) }
+        XCTAssertNoThrow(try KFXPictures(at: zip, maximumFiles: 2))
+        XCTAssertThrowsError(try KFXPictures(at: zip, maximumFiles: 1))
+    }
+
     /// Both kinds of talking book store pictures relative to their own
     /// content file, one folder below the package entry point.
     @MainActor
