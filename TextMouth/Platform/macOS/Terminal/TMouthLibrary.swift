@@ -129,7 +129,7 @@ extension TMouth {
                 index = record.contentIndex
             }
             var info = Info(title: book.title, author: book.author, format: book.format, language: book.epubLanguage, headings: [])
-            if let folder, let reading = try reading(of: book, in: folder) { info = reading.info }
+            if let folder, let reading = try reading(of: book, in: folder) { info = try reading.details() }
             let needsIndex = info.pages == nil || book.format.isAudio
             if let folder, index == nil, needsIndex,
                let data = try bytes(TextMouthPaths.contentIndexPath(in: folder)) {

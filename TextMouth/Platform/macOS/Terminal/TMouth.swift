@@ -46,7 +46,7 @@ struct TMouth {
                 let name = try request.single(["--json"])
                 let file = URL(fileURLWithPath: name)
                 if FileIdentity(itemAt: file) != nil {
-                    try show(try book(at: file).info, json: request.json)
+                    try show(try book(at: file).details(), json: request.json)
                 } else {
                     try library(request, name: name)
                 }

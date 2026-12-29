@@ -33,9 +33,27 @@ extension TMouth {
             try DocumentByteLimit.check(byteCount: Int64(markdown.utf8.count))
             let content = try ContentMarkdown.parseMultiChapterMarkdownRefusing(markdown, bookTitle: title, bookAuthor: author)
             let info = Info(title: title, author: author, format: format, language: language,
-                            headings: content.allHeadings, pages: content.pages.count,
-                            pictures: PictureMarkdown.count(in: markdown, wordless: []).all)
+                            headings: content.allHeadings, pages: content.pages.count)
             return Reading(info: info, chapters: content.chapters, markdown: markdown)
+        }
+
+        /// Count pictures only for info. Search need not scan every book
+        /// twice. In converted text one note may stand for several images.
+        func details() throws -> Info {
+            guard let markdown else { return info }
+            var result = info
+            if info.format == .markdown, markdown.contains("![") {
+                // A Markdown author's own image syntax need not match
+                // the converter's. Count even an image with no words,
+                // skipping examples in code without following any link.
+                let parsed = try MarkdownDocParser.parseChapterWithStructure(markdown: markdown)
+                var count = 0
+                for case .open(.image) in parsed.structure.events { count += 1 }
+                result.pictures = count
+            } else {
+                result.pictures = PictureMarkdown.count(in: markdown, wordless: []).all
+            }
+            return result
         }
     }
 

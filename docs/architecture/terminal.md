@@ -47,6 +47,9 @@ Package paths come from that root and the library row, ignoring old absolute sou
 `DatalessFiles.withoutDownloading` leaves unavailable cloud files alone.
 A matching `bookInfo.json` can already hold a bookmark that the next index save will include.
 Text headings and pages come from `content.md`, audio headings and printed pages from the saved content index.
+Only `info` counts pictures.
+In a Markdown book it counts the image elements, including those without alternative text, and ignores examples in code.
+In converted text the app's own markers tell how many pictures a single note represents.
 
 Search uses `BookSearchEngine` on each book's saved reading text.
 The app's library-wide search can prepare and remove search caches.

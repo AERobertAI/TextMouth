@@ -139,6 +139,24 @@ final class TMouthTests: XCTestCase {
         }
     }
 
+    /// Ordinary Markdown uses more image forms than the converter emits.
+    /// A missing description still counts. Code is just the author's text.
+    func testMarkdownPicturesIncludeSilentImagesAndExcludeExamplesInCode() throws {
+        let text = """
+        # Receipts
+
+        ![Duplicate](copy.jpg) and ![](<second copy.png>)
+
+        Example syntax: `![A third](example.jpg)`
+        """
+        let url = try TextPipelineFixtures.writeText(text, named: "Receipts.md", for: self)
+        let details = call(["info", url.path, "--json"])
+        XCTAssertEqual(details.status, 0, details.error)
+        let value = try XCTUnwrap(try JSONSerialization.jsonObject(with: details.bytes) as? [String: Any])
+        XCTAssertEqual(value["pictures"] as? Int, 2)
+        XCTAssertTrue(call(["info", url.path]).text.contains("Pictures: 2\n"))
+    }
+
     /// Offsets are UTF-16. Keep the original graphemes, and do not let
     /// escape sequences in a file change how Terminal presents the rest.
     func testMarkedReadingAndBrailleFriendlyLines() throws {
