@@ -52,22 +52,25 @@ package struct ChapterPauses: Equatable, Sendable {
                 && headings[i].characterOffset == headings[i + 1].characterOffset
         }
         guard !empty(at: index) else { return false }
-        // Look through empty and skipped sections to the last one heard.
-        var first = index
-        while first > 0, empty(at: first - 1) || skipped.contains(headings[first - 1].id) { first -= 1 }
-        guard first > 0 else { return true }
-        let previous = headings[first - 1], next = headings[first]
-        guard previous.chapterIndex <= next.chapterIndex, content.chapters.indices.contains(previous.chapterIndex),
-              content.chapters.indices.contains(next.chapterIndex) else { return false }
-        for i in previous.chapterIndex...next.chapterIndex {
-            let text = content.chapters[i].text
-            let start = i == previous.chapterIndex ? text.index(atUTF16Offset: previous.characterOffset) : text.startIndex
-            let end = i == next.chapterIndex ? text.index(atUTF16Offset: next.characterOffset) : text.endIndex
-            guard start < end else { continue }
-            let words = text[start..<end].lazy.filter { !$0.isWhitespace }
-            let title = i == previous.chapterIndex ? previous.text : ""
-            if !words.isEmpty && !words.elementsEqual(title.lazy.filter { !$0.isWhitespace }) { return true }
+        // A skip ends with its chapter. A later chapter can have body
+        // text before its first heading, or no headings at all.
+        for k in (0..<index).reversed() where !empty(at: k) {
+            let previous = headings[k], next = headings[k + 1]
+            guard previous.chapterIndex <= next.chapterIndex, content.chapters.indices.contains(previous.chapterIndex),
+                  content.chapters.indices.contains(next.chapterIndex) else { return false }
+            let skip = skipped.contains(previous.id)
+            for i in previous.chapterIndex...next.chapterIndex {
+                if skip && i == previous.chapterIndex { continue }
+                let text = content.chapters[i].text
+                let start = i == previous.chapterIndex ? text.index(atUTF16Offset: previous.characterOffset) : text.startIndex
+                let end = i == next.chapterIndex ? text.index(atUTF16Offset: next.characterOffset) : text.endIndex
+                guard start < end else { continue }
+                let words = text[start..<end].lazy.filter { !$0.isWhitespace }
+                let title = i == previous.chapterIndex ? previous.text : ""
+                if !words.isEmpty && !words.elementsEqual(title.lazy.filter { !$0.isWhitespace }) { return true }
+            }
+            if !skip { return false }
         }
-        return false
+        return true
     }
 }

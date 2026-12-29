@@ -62,6 +62,24 @@ final class HeadingPauseTests: XCTestCase {
         XCTAssertEqual(sections.dropFirst().map(\.pauseBefore), [1.75, 1.75])
     }
 
+    /// Skipping a section ends at the end of its chapter. Words before
+    /// the first heading of the following chapter still separate titles.
+    func testASkipDoesNotHideBodyTextInTheFollowingChapter() throws {
+        let first = try headingPauseChapter("Part Two\nNotes\nSkipped.", ["Part Two", "Notes"])
+        for lead in ["", "This part needs a ticket.\n"] {
+            let content = try DocumentContent(title: "Tickets", author: "", chapters: [
+                first, headingPauseChapter(lead + "Fares\nPay here.", ["Fares"])
+            ])
+            let headings = content.allHeadings
+            let notes = try XCTUnwrap(headings.first { $0.text == "Notes" })
+            let fares = try XCTUnwrap(headings.firstIndex { $0.text == "Fares" })
+            XCTAssertEqual(
+                ChapterPauses.beginsGroup(at: fares, among: headings, in: content, skipping: [notes.id]),
+                !lead.isEmpty
+            )
+        }
+    }
+
     /// Export includes one pause for a run of headings. Its estimates start
     /// at the chosen range and leave out the gaps in chapters already saved.
     func testExportAndItsEstimateApplyTheSamePauses() throws {
