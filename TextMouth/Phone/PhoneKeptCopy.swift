@@ -230,12 +230,15 @@ struct PhoneKeptCopy: Identifiable, Sendable {
     /// Unlink just the row's files, never a directory tree or the active file.
     /// - Parameter isAwaitingVersion: As in `list(of:isAwaitingVersion:)`, asked again just now.
     /// - Throws: An `AudioEditSetAside.Hold` where an edit may need the sound by now, or why the file stayed.
-    func delete(in package: URL, preserving source: URL, isAwaitingVersion: Bool = false) throws {
+    func delete(
+        in package: URL, preserving source: URL, isAwaitingVersion: Bool = false, lease: AudioEditActivity.Lease? = nil
+    ) throws {
         guard audio != nil else { return try remove(in: package, preserving: source) }
         // The lock covers the dependency scan as well as the unlink. Do
         // not use update here, since it can settle a save or retire takes.
         try DatalessFiles.withoutDownloading {
             try AudioEditHistoryStore.writing(in: package, bookFile: source.lastPathComponent) {
+                try lease?.requireOnlyUse()
                 try check(in: package)
                 if case .sound = audio, let hold = AudioEditSetAside.hold(on: path, in: package, isAwaitingVersion: isAwaitingVersion) {
                     throw hold

@@ -261,7 +261,7 @@ enum AudioEditSetAside {
     }
 
     /// Whether files of the package at `package`, or a newer version of it, are on their way from the sync folder.
-    private static func isArriving(_ package: URL) -> Bool {
+    static func isArriving(_ package: URL) -> Bool {
         // A stopped sync can still have a newer history in transit. A
         // damaged or later pointer can't tell us which files are missing.
         guard let pointer = StoreFetch.storedPointer(in: package) else {

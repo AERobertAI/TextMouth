@@ -681,6 +681,39 @@ final class AudioEditSetAsideTests: XCTestCase {
         XCTAssertEqual(history.list(for: file)?.entries.count, 2)
     }
 
+    /// The question was answered while the book was free. Another
+    /// window can begin editing before the sync answers its own query.
+    func testAnEditorOpeningDuringTheSyncCheckStopsBothChanges() async throws {
+        let started = try await startedOver(), fixture = started.fixture
+        try started.bringAudioBack()
+        let list = await OpenList(of: fixture), row = try XCTUnwrap(list.edits.first)
+        let activity = fixture.library.audioEditActivity, before = try files(in: fixture.package)
+        for deleting in [true, false] {
+            var editor: AudioEditActivity.Lease?
+            list.model.awaitsVersion = { id in
+                editor = activity.lease(id)
+                return false
+            }
+            let said = await list.answer(row, isDeleting: deleting)
+            XCTAssertNotNil(editor)
+            editor?.end()
+            XCTAssertNil(said)
+            XCTAssertEqual(try files(in: fixture.package), before)
+        }
+    }
+
+    /// Putting edits back while an incoming list is still in transit
+    /// would let two different edits claim the same file.
+    func testPutBackWaitsForAnIncomingHistory() async throws {
+        let started = try await startedOver(), list = await OpenList(of: started.fixture)
+        try started.bringAudioBack()
+        let row = try XCTUnwrap(list.edits.first), before = try files(in: started.package)
+        list.model.awaitsVersion = { _ in true }
+        let said = await list.answer(row, isDeleting: false)
+        XCTAssertNil(said)
+        XCTAssertEqual(try files(in: started.package), before)
+    }
+
     /// The sync leaves a book alone that is in use. So it is in use before the first of its files changes until after the last, in
     /// a Put Back and in a deletion.
     func testTheSyncLeavesTheBookAloneWhileItsCopiesChange() async throws {

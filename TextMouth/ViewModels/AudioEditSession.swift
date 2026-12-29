@@ -868,6 +868,7 @@ extension AudioEditSession {
         requiring requireCopy: @escaping @Sendable () throws -> Void,
         copyingBy copy: @escaping @Sendable (URL, URL) throws -> Void = { try FileManager.default.copyItem(at: $0, to: $1) }
     ) async throws -> PutBackOutcome {
+        try await OffMainWork.runThrowing { try requireCopy() }
         let audio = try await audioNow(for: list, in: book)
         defer { AudioEditScratch.remove(for: book.id) }
         _ = try await preview(of: audio.forPreview(list), in: book, makeProcessor: makeProcessor)

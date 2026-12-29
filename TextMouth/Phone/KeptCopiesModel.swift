@@ -108,19 +108,31 @@ final class KeptCopiesModel: ObservableObject {
         defer { lease?.end() }
         return await working {
             let copy = request.copy
+            let isAwaitingVersion = copy.audio == nil ? false : await awaitsVersion(book.id)
+            // While waiting, the row can have moved, the book can have
+            // changed, or sync can have begun sending deletions.
+            guard let now = library.bookByID(book.id), now.tmbDirectory == current.tmbDirectory,
+                  now.filePath == current.filePath, now.format == current.format else { throw CocoaError(.fileNoSuchFile) }
             var said: String?
             if request.isDeleting {
-                let isAwaitingVersion = await awaitsVersion(book.id)
+                if copy.audio != nil, !request.isSynced, copy.travels, SyncCenter.shared.maySendRemovals(from: library) {
+                    throw Refusal(message: Words.unavailable)
+                }
                 try await OffMainWork.runThrowing {
                     try StorageBoundary.shared.perform(copy.audio == nil ? .contentAnalysis : .audioEditing) { _ in
-                        try copy.delete(in: current.tmbDirectory, preserving: current.bookFileURL, isAwaitingVersion: isAwaitingVersion)
+                        try copy.delete(in: current.tmbDirectory, preserving: current.bookFileURL, isAwaitingVersion: isAwaitingVersion, lease: lease)
                     }
                 }
                 said = LibraryViewsSettingsWording.deleted(name: copy.label)
             } else if let edits = copy.audio?.edits {
+                guard !isAwaitingVersion else { throw Refusal(message: Words.unavailable) }
                 said = try await Words.putBack(AudioEditSession.putBack(
                     edits, in: current, makeProcessor: library.audioEditProcessorFactory(),
-                    requiring: { try copy.check(in: current.tmbDirectory) }
+                    requiring: {
+                        try lease?.requireOnlyUse()
+                        try copy.check(in: current.tmbDirectory)
+                        if AudioEditSetAside.isArriving(current.tmbDirectory) { throw CocoaError(.fileReadUnknown) }
+                    }
                 ))
             } else {
                 // The Mac's Edit Text can have the text open in another app. What was saved there is taken first, and
