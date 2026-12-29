@@ -64,8 +64,8 @@ struct FeedItem: Codable, Equatable, Identifiable, Sendable {
     /// When the item's last download arrived, by which the
     /// delete-after-played rule knows one the listener asked for after the
     /// item had played (B215); nil for a download made before that was noted.
-    /// Another device's played mark that finds a download still to be heard
-    /// here moves the date behind itself (FR56).
+    /// Of one still to be heard here it lies behind the played mark that
+    /// another device made (`dateUnheardDownload(at:)`, FR56).
     var downloadedDate: Date?
     /// When the item played to the end (an article: was read to the end), or
     /// was marked played; nil while unplayed.
@@ -375,6 +375,14 @@ extension FeedItem {
         guard state.bookID != nil, downloadOrigin != .window else { return false }
         guard let playedDate else { return true }
         return downloadedDate.map { $0 > playedDate } ?? false
+    }
+
+    /// Dates the download here, which has just arrived or which another
+    /// device's played mark finds still to be heard, at `now`, but behind
+    /// that mark: the clock of the device that made it can be ahead of this
+    /// one's, and the delete-after-played rule would then take the download.
+    mutating func dateUnheardDownload(at now: Date) {
+        downloadedDate = max(now, playedDate?.addingTimeInterval(1) ?? now)
     }
 
     /// Whether the item's last download failed when the newest-N rule asked

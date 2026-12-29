@@ -4,7 +4,7 @@
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 What puts a synced book's files on a device or takes them off: a package deleted in Finder, Replace Existing over a book that is away, a kept book, and Remove Download.
-Then an older library.json put back from a backup.
+Then an older library.json put back from a backup, and a merge that can't be saved.
 Last, how the iPhone stays awake for the sync that sends its changes.
 A book whose files are away is a placeholder ([Library sync: books and rules](library-sync-store.md#placeholders-and-the-pointer)).
 
@@ -86,6 +86,16 @@ An index taken for older by mistake costs that rebuild, and what was changed in 
 No book, place or bookmark is lost.
 `load` doesn't save it: a save before launch's repair would clear the [checkpoint journal](library-index.md#who-may-write-the-library), so `loadLibraryIndex` saves after it.
 Neither a baseline without a number, from before 0.6.19, nor sync that is off, nor a library in a cloud folder makes an index older.
+
+## A merge that can't be saved
+<!-- id: library-sync-unsaved; keys: B379, didApply, noteUnsaved, absorbUnsaved, noteSaved, unsavedFeedIDs, full disk, failed save; src: TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift -->
+
+When the library or a feed's record can't be saved after a merge, as on a full disk, the merged rows stay in memory and their keys wait for the next sync.
+From then on the baseline in memory goes with the library in memory, and `baseline.json` with the files, which the next start reads (`SyncProjection.saved`).
+`SyncEngine.didApply` notes what the merge brought, and the next recording takes into the baseline what the library has of it (`absorbUnsaved(in:)`).
+So none of it goes out as a change made here, whatever the other devices say by then, but a change the listener makes of it does.
+Only a change back to what the file has, made in the seconds before that recording, is not seen: the next sync brings the merged value again.
+Once a merge lands, all of the library is saved, and the two baselines are one again (`noteSaved(besides:)`), but for a feed whose record still waits.
 
 ## A book replaced before its download
 <!-- id: library-sync-replaced-away; keys: B255, unheld, replacementVersion, learningFiles, listingFilesThatWaited, sync off; src: TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/DuplicateReplacement.swift, TextMouth/Models/Sync/SyncFormats.swift -->

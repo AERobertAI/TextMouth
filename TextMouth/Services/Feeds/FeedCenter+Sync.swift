@@ -96,9 +96,7 @@ extension FeedCenter {
                 guard item.deletedDate == nil, item.playedDate == edit.wasPlayed else { refuse(.played, of: item.id); continue }
                 record.items[index].playedDate = date
                 // It played on another device alone: a download here that was still to be heard still is.
-                if let date, item.hasUnheardDownload {
-                    record.items[index].downloadedDate = max(environment.now(), date.addingTimeInterval(1))
-                }
+                if date != nil, item.hasUnheardDownload { record.items[index].dateUnheardDownload(at: environment.now()) }
                 if let id = item.state.linkedBookID {
                     if date == nil { unheard.append(id) } else { heard.append(id) }
                 }

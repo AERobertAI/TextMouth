@@ -274,7 +274,7 @@ The feed downloads' progress (FR10's feed half): what each Library window's feed
   A sweep (requestSweep()) runs at launch, after each refresh, when an item plays to its end or is marked played, and whenever the books open in readers change, as when a reader closes.
   It deletes the file of each download played at least feedDeleteDownloadsDaysAfterPlayed days ago, or the feed's own number (0 at once, -1 never), for good, with dataless files left in the cloud.
   One the listener asked for after the item had played (downloadedDate) isn't due until it plays anew (B215).
-  Nor is one still to be heard here (`hasUnheardDownload`) when another device's played mark lands: `applyEpisodeMarks` moves its downloadedDate behind the mark (FR56).
+  Nor is one still to be heard here (`hasUnheardDownload`) when another device played the item, before the download arrived or after: `dateUnheardDownload(at:)` dates it behind that mark, whose clock can be ahead (FR56).
   It keeps the package, with an article's content.md in it (FeedItemPackage.staysWithoutTheFile(_:)), while it holds the listener's state, in the order the feed items entry gives ([Feed items](library-index-reading-feeds.md)).
   It deletes under these limits:
   - A book in `FeedLibraryHost.feedBooksInUse` waits for the next pass.
