@@ -82,6 +82,14 @@ struct BookExportPictureLoss: Equatable, Sendable {
         if case .pictures(let pictures) = missing { count = pictures.count }
         else { count = references }
     }
+
+    /// The whole-book sentences tell the listener why nothing was
+    /// available. Keep their count in the log as for individual files.
+    var logDescription: String {
+        if case .pictures = missing { return missing.logDescription }
+        guard let count else { return missing.logDescription }
+        return "\(missing.logDescription) (\(count) picture(s))" // l10n: no (debug log)
+    }
 }
 
 // MARK: - Finding the Pictures
@@ -385,12 +393,13 @@ final class BookExportPictures {
     /// query, or the folders leading to a file outside the book.
     private static func loss(of source: String, because logReason: String) -> BookExportPictureLoss.Picture {
         let name: String
-        if source.prefix(5).lowercased() == "data:" {
+        let trimmed = source.drop(while: { $0.isWhitespace })
+        if trimmed.prefix(5).lowercased() == "data:" {
             name = ""
         } else if let reference = KindlePictures.Reference(source) {
             name = reference.name
         } else {
-            let path = source.drop(while: { $0 == "#" }).prefix { $0 != "?" && $0 != "#" }
+            let path = trimmed.drop(while: { $0 == "#" }).prefix { $0 != "?" && $0 != "#" }
             name = (String(path) as NSString).lastPathComponent
         }
         return BookExportPictureLoss.Picture(

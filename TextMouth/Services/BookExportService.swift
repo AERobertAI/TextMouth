@@ -2353,7 +2353,7 @@ enum BookExportService {
             DiagnosticLog.event(.storage, "BOOK_EXPORT_FAILED: \(failure.name): \(failure.logReason)")
         }
         for loss in outcome.pictureLosses {
-            DiagnosticLog.event(.storage, "BOOK_EXPORT_PICTURES: \(loss.fileName): \(loss.missing.logDescription)")
+            DiagnosticLog.event(.storage, "BOOK_EXPORT_PICTURES: \(loss.fileName): \(loss.logDescription)")
         }
         for loss in outcome.chapterLosses {
             DiagnosticLog.event(.storage, "BOOK_EXPORT_CHAPTERS: \(loss.fileName): \(loss.kept) of \(loss.total) written")

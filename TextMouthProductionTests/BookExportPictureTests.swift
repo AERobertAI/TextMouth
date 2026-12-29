@@ -345,12 +345,12 @@ final class BookExportPictureTests: XCTestCase {
         }
         for address in [
             "https://example.org/far.png?query=private", "file:///near.png", "//near.png",
-            "../../near.png", "%2e%2e/%2e%2e/near.png", "data:image/png;base64,AAAA"
+            "../../near.png", "%2e%2e/%2e%2e/near.png", "data:image/png;base64,AAAA", "  DATA:image/png;base64,private"
         ] {
             XCTAssertNil(pictures.picture(at: place(address)), address)
         }
         let missing = try XCTUnwrap(pictures.missing)
-        XCTAssertEqual(names(in: missing)?.count, 6, missing.logDescription)
+        XCTAssertEqual(names(in: missing)?.count, 7, missing.logDescription)
         XCTAssertFalse(missing.logDescription.contains("private"))
         XCTAssertFalse(missing.logDescription.contains("AAAA"))
     }
@@ -874,6 +874,7 @@ final class BookExportPictureTests: XCTestCase {
         let outcome = try XCTUnwrap(exported)
         XCTAssertEqual(outcome.pictureLosses.map(\.missing), [.allInCloud])
         XCTAssertEqual(outcome.pictureLosses.first?.count, 2)
+        XCTAssertTrue(outcome.pictureLosses.first?.logDescription.contains("2 picture(s)") == true)
         XCTAssertEqual(BookExportWording.picturesLeftOut(outcome.pictureLosses), [warning])
         XCTAssertEqual(attempts.withLock { $0 }, 0)
     }
