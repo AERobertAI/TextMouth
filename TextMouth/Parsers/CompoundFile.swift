@@ -162,7 +162,7 @@ package struct CompoundFile: Sendable {
         /// The first sector of its chain: of the mini stream for a small stream.
         fileprivate let startSector: Int
         /// The declared size in bytes.
-        fileprivate let size: Int
+        let size: Int
     }
 
     // MARK: Stored State

@@ -415,6 +415,209 @@ final class PictureDescriberTests: XCTestCase {
 
     // MARK: - A Book's Pictures
 
+    /// A source that records every read, including a failed one. Its
+    /// payload can change between listing and the turn of a picture.
+    private final class RecordingSource: BookPictureSource {
+        var files = [String: Data]()
+        var reads: [String] = []
+
+        /// The fixture uses archive-relative references.
+        static func path(ofPictureAt source: String, inDocument documentPath: String) -> String? {
+            EPUBPictures.path(ofPictureAt: source, inDocument: documentPath)
+        }
+
+        /// Count failed reads as well as successful ones.
+        func bytes(atPath path: String) -> Data? {
+            reads.append(path)
+            return files[path]
+        }
+    }
+
+    /// Only a data URL in the text supplies its own bytes. A local ID
+    /// with the same spelling still names the binary held by the book.
+    func testInlineAddressesStayDistinctFromLocalPictureNames() throws {
+        var source = FictionBookPictures()
+        let name = "data:image/png;base64,AQ=="
+        let text = "![](<#\(name)>) and ![](<\(name)>)"
+        XCTAssertEqual(source.pictures(in: [(text, "")]).missing, 1)
+        source.files.append("Ag==")
+        source.files.finish(name)
+        let listed = source.pictures(in: [(text, "")])
+        XCTAssertEqual(listed.places.compactMap { source.picture(at: $0)?.bytes }, [Data([2]), Data([1])])
+        let local = PictureFixtures.machine(BookPicture.digest(of: Data([2])), "A platform.")
+        let inline = PictureFixtures.machine(BookPicture.digest(of: Data([1])), "A chart.")
+        let record = PictureDescriptionRecord(pictures: [local, inline])
+        let woven = try source.weaving(record, into: [(text, "")])
+        let expected = PictureMarkdown.weaving(text) { $0 == name ? inline : local }
+        XCTAssertEqual(woven.markdown, [expected])
+    }
+
+    /// A saved text includes notes and machine captions, unlike a fresh
+    /// conversion. Neither author text nor a changed note is a candidate.
+    func testListingFromStoredTextReadsEachFileOnceAndVerifiesItAgain() throws {
+        let source = RecordingSource()
+        let data = Data("one".utf8)
+        source.files = ["a/plan": data, "b/repeat": data]
+        let first = PictureMarkdown.notingUndescribed(
+            "![By hand](<author>) ![](<plan>) and ![](<gone>)", words: { _ in "No words." }
+        ).markdown
+        let edited = first.replacingOccurrences(of: "No words", with: "My label")
+        let listed = source.pictures(in: [
+            (first, "a/first"), (edited, "a/next"),
+            ("![](<repeat>) ![](<../a/gone>) ![](<https://example.org/image>)", "b/second"),
+        ])
+        XCTAssertEqual(listed.missing, 1)
+        XCTAssertEqual(source.reads, ["a/plan", "a/gone", "b/repeat"])
+        XCTAssertEqual(listed.places.map(\.digest), [BookPicture.digest(of: data)])
+        let place = try XCTUnwrap(listed.places.first)
+        XCTAssertEqual(place.order, 1)
+        XCTAssertEqual(source.picture(at: place)?.bytes, data)
+        source.files[place.path] = Data("replacement".utf8)
+        XCTAssertNil(source.picture(at: place))
+        XCTAssertTrue(source.pictures(in: [(edited, "a/next")]).places.isEmpty)
+    }
+
+    /// An image's bytes are digested once, but its caption can be
+    /// repeated across many chapters or an edit. Stop before expanding
+    /// more than the book's whole text allowance.
+    func testRepeatedCaptionsHaveOneTextLimit() throws {
+        let source = RecordingSource()
+        let image = Data("chart".utf8)
+        source.files = ["chart": image]
+        let digest = BookPicture.digest(of: image)
+        let line = PictureFixtures.machine(digest, String(repeating: "x", count: 100))
+        let record = PictureDescriptionRecord(pictures: [line])
+        let chapter = "![](<chart>)"
+        let book: [BookPictureText] = Array(repeating: (chapter, ""), count: 20)
+        let references = Dictionary(uniqueKeysWithValues: book.indices.map { ($0, digest) })
+        try DocumentByteLimit.$current.withValue(1_024) {
+            XCTAssertThrowsError(try source.weaving(record, into: book)) { XCTAssertTrue($0 is DocumentTooLargeError) }
+            XCTAssertEqual(source.reads, ["chart"])
+            XCTAssertThrowsError(try PictureMarkdown.weavingIntoEdit(
+                String(repeating: chapter, count: book.count), references: references, record: record
+            )) { XCTAssertTrue($0 is DocumentTooLargeError) }
+            XCTAssertTrue(try source.weaving(record, into: [(chapter, "")]).wroteAny)
+        }
+    }
+
+    /// Chapters share the same picture limit as the saved reading text.
+    /// Even an unfinished opener spends one place before image parsing.
+    func testPictureLimitSpansChapters() throws {
+        var budget = PictureMarkdown.Budget()
+        let half = String(repeating: "![", count: PictureDescriptionRecord.maximumPictures / 2)
+        try budget.add(half)
+        try budget.add(half)
+        XCTAssertThrowsError(try budget.add("!["))
+    }
+
+    /// The index for Edit Text names both appearances of one picture.
+    /// A changed note, a broken marker, a code sample and the exact bytes
+    /// of the rest of the text must survive, including its byte-order mark.
+    func testWeavingAnEditReplacesOnlyTheUnchangedNotes() throws {
+        let source = RecordingSource()
+        let bytes = Data("chart".utf8)
+        source.files = ["chart": bytes]
+        let chart = PictureFixtures.machine(BookPicture.digest(of: bytes), "Two bars.")
+        let note = PictureMarkdown.notingUndescribed("![](<chart>)", words: { _ in "Not described." }).markdown
+        let changed = note.replacingOccurrences(of: "Not described", with: "My description")
+        let broken = "![](<chart>)<!-- picture: damaged -->"
+        let preface = "\u{feff}  Cafe\u{301}\t\r\n\(changed)\n\n\(broken)\n\n"
+        let tail = "\n\n\(changed)\n\n`![](<chart>)`\n\n![Author](<chart>)    \n"
+        let markdown = preface + note + " then ![](<chart>)" + tail
+        let list = source.pictures(in: [(markdown, "")], resolvingEdit: { $0 })
+        XCTAssertEqual(list.places.count, 1)
+        XCTAssertEqual(list.editedReferences.count, 2)
+        let record = PictureDescriptionRecord(pictures: [chart])
+        let result = try PictureMarkdown.weavingIntoEdit(markdown, references: list.editedReferences, record: record)
+        let made = PictureMarkdown.weaving("![](<chart>)") { _ in chart }
+        let expected = preface + made + " then " + made + tail
+        XCTAssertEqual(Data(result.utf8), Data(expected.utf8))
+        XCTAssertEqual(try PictureMarkdown.weavingIntoEdit(result, references: list.editedReferences, record: record), result)
+    }
+
+    /// Changing only a captioned picture's address keeps the old words.
+    /// Never promise or save a caption the writer cannot put there.
+    func testChangingOnlyTheAddressOfACaptionKeepsTheEdit() throws {
+        let source = RecordingSource()
+        let old = Data("map".utf8), new = Data("chart".utf8)
+        source.files = ["map": old, "chart": new]
+        let caption = PictureFixtures.machine(BookPicture.digest(of: old), "Two platforms.")
+        let original = PictureMarkdown.weaving("![](<map>)") { _ in caption }
+        let edited = original.replacingOccurrences(of: "<map>", with: "<chart>")
+        let changed = source.pictures(in: [(edited, "")], resolvingEdit: { $0 })
+        XCTAssertTrue(changed.places.isEmpty)
+        XCTAssertTrue(changed.editedReferences.isEmpty)
+        let both = source.pictures(in: [(edited + " then ![](<chart>)", "")], resolvingEdit: { $0 })
+        XCTAssertEqual(both.places.map(\.order), [1])
+        XCTAssertEqual(both.editedReferences, [1: BookPicture.digest(of: new)])
+        let same = source.pictures(in: [(original, "")], resolvingEdit: { $0 })
+        XCTAssertEqual(same.editedReferences, [0: caption.digest])
+    }
+
+    /// The check on a machine caption ignores spacing and Unicode
+    /// composition. Adding another caption must keep even those edits.
+    func testAnotherCaptionLeavesAnEditedSpellingAlone() throws {
+        let caption = PictureFixtures.machine("ca", "Café station")
+        let record = PictureDescriptionRecord(pictures: [caption])
+        let plain = "![](<plan>)"
+        let original = PictureMarkdown.weaving(plain) { _ in caption }
+        let edited = original.replacingOccurrences(of: "Café station", with: "Cafe\u{301}\t  station")
+        XCTAssertFalse(original.utf8.elementsEqual(edited.utf8))
+        let result = try PictureMarkdown.weavingIntoEdit(
+            edited + "\n\n" + plain, references: [0: caption.digest, 1: caption.digest], record: record
+        )
+        XCTAssertEqual(Data(result.utf8), Data((edited + "\n\n" + original).utf8))
+    }
+
+    /// The writer copies runs directly from the original UTF-8. One
+    /// ends inside a grapheme, at the ')' before a combining mark.
+    func testWeavingKeepsAnInlineAddressAtAScalarBoundary() throws {
+        let name = "data:image/png;base64," + String(repeating: "QUJD", count: 32_000)
+        let before = "\u{feff}A\u{301}\r\n\r\n"
+        let after = "\u{301}\r\n\tZ\n"
+        let original = before + "![](<" + name + ">)" + after
+        let caption = PictureFixtures.machine("ca", "Two platforms.")
+        let woven = PictureMarkdown.weaving(original) { $0 == name ? caption : nil }
+        let edited = try PictureMarkdown.weavingIntoEdit(
+            original, references: [0: caption.digest], record: PictureDescriptionRecord(pictures: [caption])
+        )
+        XCTAssertFalse(original.utf8.elementsEqual(woven.utf8))
+        XCTAssertTrue(woven.utf8.elementsEqual(edited.utf8))
+        XCTAssertEqual(PictureMarkdown.images(in: edited).first?.destination, name)
+        XCTAssertTrue(PictureMarkdown.unweaving(edited).utf8.elementsEqual(original.utf8))
+    }
+
+    /// The old note covers a group. A description at either end, or
+    /// between two missing files, must leave the right notes beside it.
+    func testAnEditedGroupStillNamesTheUnresolvedPictures() throws {
+        let description = PictureFixtures.machine("ca", "The entrance.")
+        let files = ["![](<a>)", "![](<b>)", "![](<c>)"]
+        let record = PictureDescriptionRecord(pictures: [description])
+        let words: (Int) -> String = { "Still missing \($0)." }
+        let noted = PictureMarkdown.notingUndescribed(files.joined(separator: " "), words: words).markdown
+        XCTAssertTrue(noted.contains("Still missing 3"))
+        for (index, file) in files.enumerated() {
+            let result = try PictureMarkdown.weavingIntoEdit(
+                noted, references: [index: description.digest], record: record, words: words
+            )
+            let count = PictureMarkdown.count(in: result, wordless: [])
+            XCTAssertEqual(count.all, 3, file)
+            XCTAssertEqual(count.undescribed, 2, file)
+            XCTAssertEqual(result.components(separatedBy: "Still missing").count - 1, index == 1 ? 2 : 1)
+            XCTAssertEqual(PictureMarkdown.unweaving(result), files.joined(separator: " "))
+        }
+        let changed = noted.replacingOccurrences(of: "Still missing", with: "My own note")
+        let kept = try PictureMarkdown.weavingIntoEdit(changed, references: [1: description.digest], record: record, words: words)
+        XCTAssertTrue(kept.contains("My own note 3"))
+        XCTAssertEqual(Data(kept.utf8), Data(changed.utf8))
+        XCTAssertEqual(PictureMarkdown.count(in: kept, wordless: []).all, 3)
+        XCTAssertEqual(PictureMarkdown.candidates(in: changed + " ![](<d>)").map(\.destination), ["d"])
+        // An edit that puts words between the first and second pictures
+        // ends the group, even if its old marker still names three.
+        let divided = changed.replacingOccurrences(of: "![](<b>)", with: "Next ![](<b>)")
+        XCTAssertEqual(PictureMarkdown.candidates(in: divided).map(\.destination), ["b", "c"])
+    }
+
     /// A run describes the pictures that have no description, keeps the
     /// ones described before, the user's own included, and drops the
     /// description of a picture the book no longer holds.
@@ -469,6 +672,7 @@ final class PictureDescriberTests: XCTestCase {
 
         XCTAssertEqual(run.readBeforeEachLoad, [0, 1, 1], "each picture is loaded after the one before it was read")
         XCTAssertEqual(outcome.describedCount, 2)
+        XCTAssertEqual(outcome.unreadableCount, 1)
         XCTAssertEqual(outcome.leftCount, 0, "a picture that could not be loaded was reached")
         XCTAssertEqual(outcome.record.pictures.map(\.digest), [pictures[0].digest, pictures[2].digest])
     }
@@ -920,6 +1124,12 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertThrowsError(try PictureDescriptionStore.writeDescribed(
             PictureDescriptionRecord(pictures: [bad]), since: current, for: book
         )) { XCTAssertTrue($0 is EncodingError) }
+        // A record can encode perfectly and still exceed the reader's
+        // limits. Validate the result that includes the other device's file.
+        let long = PictureFixtures.machine("b2", String(repeating: "a", count: PictureDescription.maximumTextLength + 1))
+        XCTAssertThrowsError(try PictureDescriptionStore.writeDescribed(
+            PictureDescriptionRecord(pictures: [long]), since: nil, for: book
+        )) { XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteUnknown) }
         XCTAssertEqual(try Data(contentsOf: TextMouthPaths.pictureDescriptionsPath(in: package)), saved)
         XCTAssertEqual(try Data(contentsOf: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package)), previous)
     }
@@ -1226,23 +1436,9 @@ final class PictureDescriberTests: XCTestCase {
         return (url, chart)
     }
 
-    /// A book in a new package in the test library holding the EPUB at
-    /// `url`, as an import leaves it before its cache is written.
+    /// The EPUB fixtures all use the same package layout as the other readers.
     private func makeBook(holding url: URL) throws -> Book {
-        try TextMouthPaths.ensureDirectoryStructure()
-        let name = "PictureDescriber-\(UUID().uuidString).tmb"
-        let package = TextMouthPaths.tmbPath(folderPath: "", tmbName: name)
-        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: package) }
-        let file = package.appendingPathComponent("Pictures.epub")
-        try FileManager.default.copyItem(at: url, to: file)
-        return Book(
-            title: "Described Fixture \(UUID().uuidString)",
-            format: .epub,
-            filePath: file.path,
-            md5Hash: try FileImportService.md5Hash(of: file),
-            tmbDirectoryName: name
-        )
+        try makePictureBook(holding: url, format: .epub, suffix: "epub")
     }
 
     /// The text of `book`'s content.md.
@@ -1352,15 +1548,43 @@ final class PictureDescriberTests: XCTestCase {
     func testDescribePicturesNeedsASupportedBookInItsOwnPackage() throws {
         let epub = try makeEPUB()
         let book = try makeBook(holding: epub.url)
-        var markdown = book
-        markdown.format = .markdown
+        var plain = book
+        plain.format = .txt
         var loose = book
         loose.tmbDirectoryName = ""
 
         XCTAssertTrue(LibraryViewModel.canDescribePictures(of: book))
-        XCTAssertFalse(LibraryViewModel.canDescribePictures(of: markdown))
+        XCTAssertFalse(LibraryViewModel.canDescribePictures(of: plain))
         XCTAssertFalse(LibraryViewModel.canDescribePictures(of: loose))
-        XCTAssertEqual(PictureWording.unsupportedFormat, "TextMouth describes pictures in EPUB and FictionBook files.")
+        XCTAssertEqual(PictureWording.unsupportedFormat, "TextMouth can’t describe pictures in this kind of book.")
+    }
+
+    /// Missing files and formats ImageIO cannot read have their own
+    /// spoken count. Neither another batch nor an internet fetch will help.
+    @MainActor
+    func testTheCommandCountsMissingAndUnsupportedPicturesWithoutSavingFiles() async throws {
+        let url = try writePictureEPUB(chapters: [
+            """
+            <h1>Plan</h1><p>Entrance.</p>
+            <p><img src="../images/missing.png"/></p><p><img src="../images/drawing.svg"/></p>
+            <p><img src="../images/rule.png"/></p><p><img src="https://example.org/outside"/></p>
+            """,
+        ], pictures: [
+            "drawing.svg": Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"/>"#.utf8),
+            "rule.png": try DrawnPictures.plainPNG(width: 120, height: 3),
+        ])
+        var book = try makeBook(holding: url)
+        XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let reader = ScriptedEvidenceReader.finding(PictureFixtures.chart)
+        let files = try FileManager.default.contentsOfDirectory(atPath: book.tmbDirectory.path).sorted()
+        let before = try cachedMarkdown(of: book)
+        let report = await library.describePictures(of: book, describer: PictureFixtures.describer(reader: reader))
+        XCTAssertEqual(report, "Pictures described: 0. Pictures that couldn’t be described: 2.")
+        XCTAssertEqual(reader.askedCount, 0)
+        XCTAssertEqual(try cachedMarkdown(of: book), before)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: book.tmbDirectory.path).sorted(), files)
     }
 
     /// Sync supplies the chart's first description while its caption

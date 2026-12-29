@@ -47,8 +47,8 @@ package final class SevenZipArchive {
     // MARK: - Opening
 
     /// Opens the archive in the file at `url`, and lists it.
-    package convenience init(fileAt url: URL, password: String? = nil) throws {
-        try self.init(volume: Self.reading { try ArchiveFileVolume(url: url) }, password: password)
+    package convenience init(fileAt url: URL, password: String? = nil, limits: ArchiveReaderLimits = .standard) throws {
+        try self.init(volume: Self.reading { try ArchiveFileVolume(url: url) }, password: password, limits: limits)
     }
 
     /// Opens the archive in `volume`, and lists it.

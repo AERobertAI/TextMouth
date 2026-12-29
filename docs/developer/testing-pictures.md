@@ -4,7 +4,7 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## Picture descriptions
-<!-- id: picture-description-tests; keys: FR42, FR62, FR64, pictures area, PictureTestSupport, DrawnPictures, PictureNoteTests, UndescribedPictureTests; src: Scripts/test/areas.conf, TextMouthProductionTests/PictureTestSupport.swift, TextMouthProductionTests/PictureDescriberTests.swift, TextMouthProductionTests/PictureVisionSmokeTests.swift, TextMouthModuleTests/PictureEvidenceTests.swift, TextMouthProductionTests/PictureSentenceTests.swift, TextMouthProductionTests/PictureMarkerTests.swift, TextMouthProductionTests/PictureReadingTests.swift, TextMouthProductionTests/PictureDescriptionRecordTests.swift, TextMouthModuleTests/UndescribedPictureTests.swift, TextMouthProductionTests/BookPictureCountTests.swift, TextMouthProductionTests/PictureNoteTests.swift, TextMouthProductionTests/PictureNoteSpeechTests.swift, TextMouthProductionTests/DTBookPictureTests.swift, TextMouthProductionTests/TableCellPictureRereadTests.swift -->
+<!-- id: picture-description-tests; keys: FR42, FR62, FR64, pictures area, PictureTestSupport, DrawnPictures, PictureNoteTests, UndescribedPictureTests; src: Scripts/test/areas.conf, TextMouthProductionTests/PictureTestSupport.swift, TextMouthProductionTests/PictureFormatTests.swift, TextMouthProductionTests/PictureDescriberTests.swift, TextMouthProductionTests/PictureVisionSmokeTests.swift, TextMouthModuleTests/PictureEvidenceTests.swift, TextMouthProductionTests/PictureSentenceTests.swift, TextMouthProductionTests/PictureMarkerTests.swift, TextMouthProductionTests/PictureReadingTests.swift, TextMouthProductionTests/PictureDescriptionRecordTests.swift, TextMouthModuleTests/UndescribedPictureTests.swift, TextMouthProductionTests/BookPictureCountTests.swift, TextMouthProductionTests/PictureNoteTests.swift, TextMouthProductionTests/PictureNoteSpeechTests.swift, TextMouthProductionTests/DTBookPictureTests.swift, TextMouthProductionTests/TableCellPictureRereadTests.swift -->
 
 The feature is described in [Picture descriptions](../architecture/state/picture-descriptions.md).
 
@@ -21,6 +21,8 @@ The feature is described in [Picture descriptions](../architecture/state/picture
 - `PictureNoteTests` and `PictureNoteSpeechTests`: the sound before a description in direct speech, rendered speech, spoken export, and against a real voice's first word (FR64).
 - `DTBookPictureTests` and `TableCellPictureRereadTests`: DAISY 3 pictures and re-reading books for table-cell and undescribed pictures.
 - `PictureDescriberTests`: a run end to end with scripted evidence, the 1,000-picture limit, progress, edits made during a run, captions and what stands in for a refused or slow one, Cancel, the iPhone's background, and the refusals.
+- `PictureFormatTests` runs the command on books made by the tests, checking where the words land and that no extracted picture file remains in the package.
+  It checks a saved edit byte for byte, its sync history, a later save, a protected book and a page whose words are found only on a later reading.
 - `PictureVisionSmokeTests` runs the real Vision reader on pictures drawn by code (`DrawnPictures` in `PictureTestSupport`): a chart, a table, and a QR code.
   It asserts shapes, never exact labels, since Vision's results change with each OS.
 - Other classes cover the settings keys (`ConfigSyncTests`) and the reading text cache's layout 3 (`ReadingTextCacheTests`); include them on the [list](testing-github-list.md#an-agents-parts) when you touch those.

@@ -222,23 +222,26 @@ package enum PageImageText {
     /// The text of each page in `markdown`, a content.md that `markdown(of:includesPages:)`
     /// or a PDF's reader (`PDFTextParser`) wrote with its pages: what stands
     /// under each page's marker, as it is written there, and empty for a page
-    /// without text.
-    package static func pageTexts(in markdown: String) -> [String] {
-        pageLines(in: markdown).map { $0.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// without text. For recognition comparisons, omit the captions the
+    /// listener asked for after the earlier recognition.
+    package static func pageTexts(in markdown: String, includingPictures: Bool = true) -> [String] {
+        pageLines(in: markdown, includingPictures: includingPictures).map {
+            $0.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        }
     }
 
     /// A PDF marker and each page body end with one blank line. Remove
     /// just those separators so a retained page keeps the extra newline
     /// before an outline heading, exactly as a fresh reading writes it.
     static func pdfPageTexts(in markdown: String) -> [String] {
-        pageLines(in: markdown).map { lines in
+        pageLines(in: markdown, includingPictures: false).map { lines in
             let body = lines.dropFirst(lines.first == "" ? 1 : 0)
             return body.dropLast(body.last == "" ? 1 : 0).joined(separator: "\n")
         }
     }
 
     /// The lines between successive markers, including their blank lines.
-    private static func pageLines(in markdown: String) -> [[Substring]] {
+    private static func pageLines(in markdown: String, includingPictures: Bool) -> [[Substring]] {
         let chapters = ContentMarkdown.splitChapters(markdown).map(\.content)
         var pages: [[Substring]] = []
         // A book of one page has no chapters.
@@ -246,11 +249,97 @@ package enum PageImageText {
             for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
                 if MarkdownPageMarker.decode(String(line)) != nil {
                     pages.append([])
-                } else if !pages.isEmpty {
-                    pages[pages.count - 1].append(line)
+                } else if let index = pages.indices.last {
+                    // Undo exactly the blank line and picture that
+                    // namingPictures inserts after the page marker.
+                    if !includingPictures, pages[index].count == 1, pages[index].first?.isEmpty == true,
+                       PictureMarkdown.isPagePicture(line) {
+                        pages[index].removeLast()
+                    } else {
+                        pages[index].append(line)
+                    }
                 }
             }
         }
         return pages
+    }
+}
+
+/// Books whose pictures have positions on pages rather than names in
+/// their text. Preserve every line the first reading found, including
+/// pages without chapters of their own.
+package protocol PagePictureSource: BookPictureSource {
+    /// The number of page markers that correspond to this file.
+    var pageCount: Int { get }
+
+    /// The picture keys in reading order on one page, numbered from one.
+    func names(onPage number: Int, hasText: Bool) -> [String]
+}
+
+extension PagePictureSource {
+    /// A reference is local to these pages. Never open an outside address.
+    package static func path(ofPictureAt source: String, inDocument documentPath: String) -> String? {
+        source.hasPrefix("#page-") ? source : nil
+    }
+
+    /// Insert references immediately under existing page markers, only
+    /// on request. A different page count cannot be matched safely.
+    package func namingPictures(in markdown: String) throws -> String {
+        guard pageCount <= MarkdownPageMarker.maximumPagesPerBook else { throw PageImageError.tooManyPages(pageCount) }
+        try DocumentByteLimit.check(byteCount: Int64(markdown.utf8.count))
+        // Hold one position and two flags per current page. A long run
+        // of blank lines must not allocate an array of substrings.
+        var result = "", copied = markdown.startIndex, insertion = copied, start = copied
+        var page = 0, count = 0
+        var hasText = false, named = false
+
+        /// Copy up to this page's marker only if a picture belongs here.
+        func finishPage() throws {
+            guard page > 0, !named else { return }
+            try ImportCancellation.throwIfCancelled()
+            let names = autoreleasepool { self.names(onPage: page, hasText: hasText) }
+            guard !names.isEmpty else { return }
+            count += names.count
+            guard count <= PictureDescriptionRecord.maximumPictures else { throw CocoaError(.fileReadCorruptFile) }
+            result += markdown[copied..<insertion]
+            copied = insertion
+            for name in names { result += "\n\n" + PictureMarkdown.image("", source: name) }
+            try DocumentByteLimit.check(byteCount: Int64(result.utf8.count))
+        }
+
+        while start < markdown.endIndex {
+            let end = markdown[start...].firstIndex(of: "\n") ?? markdown.endIndex
+            let line = markdown[start..<end]
+            start = end == markdown.endIndex ? end : markdown.index(after: end)
+            if line.hasPrefix(MarkdownPageMarker.prefix), MarkdownPageMarker.decode(String(line)) != nil {
+                try finishPage()
+                page += 1
+                guard page <= pageCount else { throw PageImageError.cannotDecode }
+                insertion = end
+                hasText = false
+                named = false
+            } else if ContentMarkdown.isChapterMarker(line) {
+                // A one-page transcript can begin with a chapter title.
+                if page == 0, !hasText { insertion = start }
+            } else {
+                if !hasText { hasText = line.contains { !$0.isWhitespace } }
+                if !named { named = line.contains("](<#page-") }
+            }
+        }
+        // An older single sheet has exactly one possible location. A
+        // book with several sheets must have all its page markers.
+        let unmarked = page == 0
+        if unmarked, pageCount == 1, !named {
+            copied = insertion
+            result = String(markdown[..<insertion]) + MarkdownPageMarker(label: "1", ordinal: 1).markdown
+            page = 1
+        }
+        guard page == pageCount else { throw PageImageError.cannotDecode }
+        try finishPage()
+        if count == 0 { return markdown }
+        if unmarked { result += "\n\n" }
+        result += markdown[copied...]
+        try DocumentByteLimit.check(byteCount: Int64(result.utf8.count))
+        return result
     }
 }

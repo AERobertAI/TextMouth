@@ -118,8 +118,8 @@ package enum FictionBookParser {
 /// The encoded picture data is bounded by the same 64 MB document limit
 /// as the text. Decode only the picture being looked up, by its local ID.
 package struct FictionBookPictures: BookPictureSource {
-    /// The base64 text of each top-level binary, with XML whitespace removed.
-    var encoded: [String: Data] = [:]
+    /// Only the top-level binaries belong to this document.
+    var files = XMLPictureFiles()
 
     /// An XLink fragment names a binary in the book. A file name or URL
     /// before the fragment names another document and is never followed.
@@ -128,8 +128,36 @@ package struct FictionBookPictures: BookPictureSource {
         return String(source.dropFirst()).removingPercentEncoding
     }
 
-    /// An empty value also stands for a duplicate, ambiguous ID.
+    /// Decode only the picture the caller wants.
     package func bytes(atPath path: String) -> Data? {
+        files.bytes(atPath: path)
+    }
+}
+
+/// The XML readers already limit the whole document. Keep each named
+/// binary encoded until it is asked for, even when split across CDATA.
+struct XMLPictureFiles {
+    private var encoded: [String: Data] = [:]
+    private var current = Data()
+
+    /// Leave invalid characters in place so the strict decoder rejects
+    /// them. Only XML's four whitespace characters may be left out.
+    mutating func append(_ text: String) {
+        for byte in text.utf8 where byte != 9 && byte != 10 && byte != 13 && byte != 32 {
+            current.append(byte)
+        }
+    }
+
+    /// Repeated IDs are ambiguous, even if one copy is unreadable. Keep
+    /// the index bounded for documents full of tiny empty elements.
+    mutating func finish(_ id: String) {
+        if encoded[id] != nil { encoded[id] = Data() }
+        else if encoded.count < 65_536 { encoded[id] = current }
+        current = Data()
+    }
+
+    /// An empty value also stands for a duplicate, ambiguous ID.
+    func bytes(atPath path: String) -> Data? {
         guard let text = encoded[path], !text.isEmpty,
               let bytes = Data(base64Encoded: text), !bytes.isEmpty else { return nil }
         return bytes

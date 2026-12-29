@@ -288,7 +288,9 @@ package final class ODPContentReader: ODTXMLReader {
             describing = shapes.isEmpty ? nil : name
         case "draw:image" where !shapes.isEmpty, "draw:object" where !shapes.isEmpty, "draw:object-ole" where !shapes.isEmpty:
             // An object comes before the picture that stands in for it.
-            shapes[shapes.count - 1].picture = shapes[shapes.count - 1].picture ?? attributes["xlink:href"] ?? ""
+            if let last = shapes.indices.last, shapes[last].picture == nil {
+                shapes[last].picture = pictureName(name, attributes: attributes)
+            }
         case "draw:plugin" where !shapes.isEmpty:
             shapes[shapes.count - 1].isRecording = true
         case "table:table":

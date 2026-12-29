@@ -252,14 +252,16 @@ package enum OwnArchives {
     /// tar archive by its first bytes, and anything else as a RAR archive,
     /// whose reader also finds a signature behind a self-extracting program.
     /// - Throws: the reader's own error (`RARError`, `SevenZipError`, `TarError`).
-    package static func open(at url: URL, password: String? = nil) throws -> any OwnArchive {
+    package static func open(
+        at url: URL, password: String? = nil, limits: ArchiveReaderLimits = .standard
+    ) throws -> any OwnArchive {
         switch kind(ofFileAt: url) {
-        case .sevenZip: return try SevenZipArchive(fileAt: url, password: password)
-        case .tar: return try TarArchive(fileAt: url)
+        case .sevenZip: return try SevenZipArchive(fileAt: url, password: password, limits: limits)
+        case .tar: return try TarArchive(fileAt: url, limits: limits)
         case .rar, nil:
             let volumes = RARFileVolumes(first: url)
             do {
-                return try RARArchive(volumes: volumes, password: password)
+                return try RARArchive(volumes: volumes, password: password, limits: limits)
             } catch RARError.missingVolume {
                 // Say which one, where the names tell.
                 throw volumes.missingName.map(RARError.missingVolumeNamed) ?? RARError.missingVolume

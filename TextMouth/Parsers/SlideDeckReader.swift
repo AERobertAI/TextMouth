@@ -112,6 +112,16 @@ package enum SlideDeckReader {
         return .flatDocument(try DocumentByteLimit.contents(of: url))
     }
 
+    /// The same first bytes as the slide reader distinguish a legacy
+    /// presentation from an unlocked or ordinary ZIP package.
+    package static func pictures(at url: URL) throws -> any BookPictureSource {
+        if !UnlockedSources.isUnlocked(url),
+           try leadingBytes(of: url, count: CompoundFile.signature.count).elementsEqual(CompoundFile.signature) {
+            return try OfficeArtPictures(at: url, slides: true)
+        }
+        return try OfficePictures(at: url, format: .slides)
+    }
+
     /// The ZIP package at `url`, of either format: opened as any package,
     /// with no media type asked of it, since its kind is not yet known.
     private static func package(at url: URL) throws -> ODTDocumentReader.Package {
