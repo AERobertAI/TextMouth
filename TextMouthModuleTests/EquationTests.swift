@@ -444,7 +444,25 @@ final class EquationTests: XCTestCase {
         XCTAssertEqual(actual.reading, "cos α + cos β = 2")
         XCTAssertEqual(actual, try read(math))
         XCTAssertEqual(EquationXML.equation(in: Data(actual.mathML.utf8)), actual)
-        XCTAssertEqual(try read("<mn>2</mn><mo>&#x2062;</mo><mi>x</mi>").reading, "2 × x")
+    }
+
+    /// A sign that MathML names but print doesn't show reads as print
+    /// does, and as the same formula from Word. The markup keeps it.
+    func testImpliedSignsReadAsPrintShowsThem() throws {
+        let times = "<mo>&#x2062;</mo>", of = "<mo>&#x2061;</mo>"
+        for (source, reading) in [
+            ("<mn>4</mn>\(times)<mi>a</mi>\(times)<mi>c</mi>", "4ac"),
+            ("<mn>2</mn>\(times)<mn>3</mn>", "2 × 3"),
+            ("<mn>2</mn>\(times)<mfrac><mn>1</mn><mn>3</mn></mfrac>", "2 × 1/3"),
+            ("<mi>y</mi>\(times)<mfrac><mn>1</mn><mn>3</mn></mfrac>\(times)<mi>x</mi>", "y(1/3)x"),
+            ("<msup><mrow><mn>2</mn>\(times)<mi>x</mi></mrow><mn>2</mn></msup>", "(2x)²"),
+            ("<mi>f</mi>\(of)<mrow><mo>(</mo><mi>x</mi><mo>)</mo></mrow>", "f(x)"),
+            ("<mi>sin</mi>\(of)<mi>x</mi>", "sin x")
+        ] {
+            let value = try read(source)
+            XCTAssertEqual(value.reading, reading, source)
+            XCTAssertTrue(value.mathML.contains(source.contains(times) ? "<mo>\u{2062}</mo>" : "<mo>\u{2061}</mo>"), value.mathML)
+        }
     }
 
     /// Word can set the whole base or denominator in one run. Keep the
@@ -487,7 +505,7 @@ final class EquationTests: XCTestCase {
             ("<m:rad><m:radPr><m:degHide m:val=\"1\"/></m:radPr><m:deg/><m:e><m:r><m:t>x+1</m:t></m:r></m:e></m:rad>",
              "<msqrt><mi>x</mi><mo>+</mo><mn>1</mn></msqrt>", "√(x + 1)", "msqrt"),
             ("<m:rad><m:deg><m:r><m:t>3</m:t></m:r></m:deg><m:e>\(x)</m:e></m:rad>",
-             "<mroot><mi>x</mi><mn>3</mn></mroot>", "³√(x)", "mroot"),
+             "<mroot><mi>x</mi><mn>3</mn></mroot>", "√[3](x)", "mroot"),
             ("<m:nary><m:naryPr><m:chr m:val=\"∑\"/></m:naryPr><m:sub><m:r><m:t>i=1</m:t></m:r></m:sub><m:sup><m:r><m:t>n</m:t></m:r></m:sup><m:e/></m:nary>",
              "<munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></munderover>",
              "∑ from i = 1 to n", "munderover"),
@@ -497,7 +515,7 @@ final class EquationTests: XCTestCase {
              "<mfenced open=\"[\" close=\"]\"><mi>x</mi><mn>2</mn></mfenced>", "[x, 2]", "mrow"),
             ("<m:m><m:mr><m:e>\(x)</m:e><m:e>\(two)</m:e></m:mr><m:mr><m:e>\(two)</m:e><m:e>\(x)</m:e></m:mr></m:m>",
              "<mtable><mtr><mtd><mi>x</mi></mtd><mtd><mn>2</mn></mtd></mtr><mtr><mtd><mn>2</mn></mtd><mtd><mi>x</mi></mtd></mtr></mtable>",
-             "[x, 2; 2, x]", "mtable")
+             "x, 2; 2, x", "mtable")
         ]
         for (office, math, expected, tag) in samples {
             for equation in [try read(office, office: true), try read(math)] {
@@ -540,7 +558,7 @@ final class EquationTests: XCTestCase {
             ("<m:acc>\(base)</m:acc>", "x\u{302}"),
             ("<m:bar>\(base)</m:bar>", "x\u{305}"),
             ("<m:bar><m:barPr><m:pos/></m:barPr>\(base)</m:bar>", "x\u{332}"),
-            ("<m:groupChr>\(base)</m:groupChr>", "x_(⏟)")
+            ("<m:groupChr>\(base)</m:groupChr>", "x_⏟")
         ] {
             let value = try read(source, office: true)
             XCTAssertEqual(value.reading, expected, source)
@@ -556,7 +574,7 @@ final class EquationTests: XCTestCase {
             <m:num><m:r><m:t>n</m:t></m:r></m:num><m:den><m:r><m:t>k</m:t></m:r></m:den></m:f>
             """
         let stack = try read(office, office: true)
-        XCTAssertEqual(stack.reading, "[n; k]")
+        XCTAssertEqual(stack.reading, "n; k")
         XCTAssertTrue(stack.mathML.contains("<mfrac linethickness=\"0\">"))
         XCTAssertEqual(EquationXML.equation(in: Data(stack.mathML.utf8)), stack)
         for thickness in ["0", "0pt", "0.0em"] {
@@ -596,19 +614,28 @@ final class EquationTests: XCTestCase {
         }
     }
 
-    /// A script is unambiguous in full even when Unicode has only part.
-    func testTermsAndFallbackNotation() throws {
+    /// Digits, primes and the degree sign have small forms that voices and
+    /// braille displays give back. Everything else is written as in LaTeX:
+    /// most voices say nothing for a small letter or minus sign.
+    func testOnlyDigitsAndPrimesTakeSmallForms() throws {
         let samples = [
             ("<msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><msup><mi>y</mi><mn>2</mn></msup><mo>=</mo><msup><mi>r</mi><mn>2</mn></msup>", "x² + y² = r²"),
             ("<mfrac><mn>1</mn><mn>2</mn></mfrac>", "1/2"),
             ("<msub><mi>H</mi><mn>2</mn></msub><mi>O</mi>", "H₂O"),
-            ("<msup><mi>a</mi><mrow><mo>−</mo><mn>12</mn></mrow></msup>", "a⁻¹²"),
-            ("<msup><mi>x</mi><mi>α</mi></msup>", "x^(α)"),
+            ("<msup><mi>a</mi><mrow><mo>−</mo><mn>12</mn></mrow></msup>", "a^(−12)"),
+            ("<msup><mi>x</mi><mi>α</mi></msup>", "x^α"),
             ("<msup><mi>x</mi><mtext>in air</mtext></msup>", "x^(in air)"),
             ("<msub><mi>x</mi><mtext>1 2</mtext></msub>", "x_(1 2)"),
-            ("<msup><mi>x</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msup>", "xⁿ⁺¹"),
-            ("<msub><mi>A</mi><mi>Q</mi></msub>", "A_(Q)"),
-            ("<msub><mo>∑</mo><mi>i</mi></msub>", "∑ᵢ"),
+            ("<msup><mi>x</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msup>", "x^(n + 1)"),
+            ("<msub><mi>A</mi><mi>Q</mi></msub>", "A_Q"),
+            ("<msubsup><mi>x</mi><mi>i</mi><mn>2</mn></msubsup>", "x_i^2"),
+            ("<msubsup><mi>x</mi><mn>1</mn><mi>n</mi></msubsup>", "x₁^n"),
+            ("<msup><mi>x</mi><mi>n</mi></msup><mi>y</mi>", "x^n y"),
+            ("<msup><mi>f</mi><mo>′</mo></msup><mo>(</mo><mi>x</mi><mo>)</mo>", "f′(x)"),
+            ("<msup><msub><mi>x</mi><mn>1</mn></msub><mo>′</mo></msup>", "x₁′"),
+            ("<msup><mn>90</mn><mo>∘</mo></msup>", "90°"),
+            ("<msup><mi>Ca</mi><mrow><mn>2</mn><mo>+</mo></mrow></msup>", "Ca^(2+)"),
+            ("<msub><mo>∑</mo><mi>i</mi></msub>", "∑_i"),
             ("<mover><mi>v</mi><mo>→</mo></mover>", "v⃗"),
             ("<mrow><mi>a</mi><mo>&lt;</mo><mi>b</mi></mrow>", "a < b"),
             ("<semantics><mi>π</mi><annotation encoding=\"StarMath 5.0\">%pi</annotation></semantics>", "π"),
@@ -618,16 +645,100 @@ final class EquationTests: XCTestCase {
         }
     }
 
-    /// These are exact script forms of the source letter in Unicode.
-    /// Greek alpha has none. Its Latin lookalike must never replace it.
-    func testLatinGreekAndCyrillicScriptLetters() throws {
-        for (tag, source, expected) in [
-            ("msup", "CFSQq", "ꟲꟳ꟱ꟴ𐞥"), ("msup", "βθ", "ᵝᶿ"), ("msub", "ρφ", "ᵨᵩ"),
-            ("msup", "аб", "𞀰𞀱"), ("msub", "аб", "𞁑𞁒"), ("msup", "βα", "^(βα)")
+    /// LaTeX sets the indices of an isotope, and those of a chemical
+    /// formula, beside an empty base. Phantoms can keep room for them. The
+    /// index must never join the number before it.
+    func testIndicesBesideAnEmptyBase() throws {
+        let carbon = "<msubsup><mrow/><mn>6</mn><mn>14</mn></msubsup><mi>C</mi>"
+        let neutron = "<mmultiscripts><mi>n</mi><mprescripts/><mn>0</mn><mn>1</mn></mmultiscripts>"
+        let phantom = "<mpadded width=\"0\"><mphantom><mi>A</mi></mphantom></mpadded>"
+        for (source, reading) in [
+            (carbon, "¹⁴₆C"),
+            ("<mn>2</mn>\(carbon)", "2 ¹⁴₆C"),
+            ("<mn>3</mn>\(neutron)", "3 ¹₀n"),
+            ("<mi>B</mi>\(neutron)", "B ¹₀n"),
+            ("<mi>H</mi><msub><mrow>\(phantom)</mrow><mn>2</mn></msub><mi>O</mi>", "H₂O"),
+            ("<msubsup><mrow/><mrow>\(phantom)</mrow><mrow>\(phantom)</mrow></msubsup><mi>U</mi>", "U"),
+            ("<mmultiscripts><mi>X</mi><mprescripts/><mi>Z</mi><mi>A</mi></mmultiscripts>", "^A_Z X")
         ] {
-            let value = try read("<\(tag)><mi>z</mi><mi>\(source)</mi></\(tag)>")
-            XCTAssertEqual(value.reading, "z" + expected, source)
+            let value = try read(source)
+            XCTAssertEqual(value.reading, reading, source)
+            XCTAssertEqual(EquationXML.equation(in: Data(value.mathML.utf8))?.reading, reading, source)
         }
+    }
+
+    /// Print sets a gap before a function's name and a large operator. A
+    /// fraction after either needs its own parentheses: sin(θ/2) is not
+    /// (sin θ)/2, and from 0 to 1 1/x would sound like one and one xth.
+    func testFunctionsAndLargeOperatorsStandApart() throws {
+        let sine = "<mi>sin</mi><mo>&#x2061;</mo>"
+        let sum = "<munderover><mo>∑</mo><mi>i</mi><mi>n</mi></munderover>"
+        for (source, reading) in [
+            ("<mi>i</mi>\(sine)<mi>x</mi>", "i sin x"),
+            ("<mn>2</mn>\(sine)<mi>x</mi><mi>cos</mi><mi>x</mi>", "2 sin x cos x"),
+            ("<msup><mi>sin</mi><mn>2</mn></msup><mi>x</mi>", "sin² x"),
+            ("\(sine)<mfrac><mi>θ</mi><mn>2</mn></mfrac>", "sin(θ/2)"),
+            ("\(sine)<mo>−</mo><mi>x</mi>", "sin −x"),
+            ("<mfrac><mn>1</mn><mn>2</mn></mfrac>\(sum)<mi>x</mi>", "(1/2) ∑ from i to n x"),
+            ("\(sum)<mfrac><mn>1</mn><mi>i</mi></mfrac>", "∑ from i to n (1/i)")
+        ] {
+            XCTAssertEqual(try read(source).reading, reading, source)
+        }
+        let word = try read("""
+            <m:r><m:t>r</m:t></m:r><m:func><m:fName><m:r><m:t>cos</m:t></m:r></m:fName><m:e><m:r><m:t>φ</m:t></m:r></m:e></m:func>
+            """, office: true)
+        XCTAssertEqual(word.reading, "r cos φ")
+        XCTAssertEqual(try read("<m:r><m:t>4ac</m:t></m:r>", office: true).reading, "4ac")
+    }
+
+    /// Relations and arrows have a gap on both sides, whatever block of
+    /// Unicode they come from. A sign at the start of a term has none, not
+    /// even after a comma, a bar or a space of the layout.
+    func testSignsHaveOneOrTwoOperands() throws {
+        for (source, reading) in [
+            ("X∼N", "X ∼ N"), ("A⊆B", "A ⊆ B"), ("A⇌B", "A ⇌ B"), ("a⟹b", "a ⟹ b"), ("f:X→Y", "f : X → Y"),
+            ("x⩽y", "x ⩽ y"), ("x=±y", "x = ±y"), ("(a,−b)", "(a, −b)"), ("|−x|−y", "|−x| − y"), ("a+⋯+b", "a + ⋯ + b")
+        ] {
+            let tokens = source.map { $0.isLetter ? "<mi>\($0)</mi>" : "<mo>\($0)</mo>" }
+            XCTAssertEqual(try read(tokens.joined()).reading, reading, source)
+        }
+        XCTAssertEqual(try read("<mi>a</mi><mo>:=</mo><mi>b</mi>").reading, "a := b")
+        XCTAssertEqual(try read("<mo>(</mo><mspace width=\"0.2em\"/><mo>−</mo><mi>x</mi><mspace/><mo>)</mo>").reading, "(−x)")
+        XCTAssertEqual(try read("<mi>f</mi><mspace width=\"-0.1em\"/><mi>x</mi>").reading, "fx")
+    }
+
+    /// A matrix takes the fences in its row and has brackets of its own
+    /// only beside other terms. LaTeX and Word also align equations in a
+    /// table, which must sound like lines rather than like cells.
+    func testMatricesCasesAndAlignedEquations() throws {
+        /// One table from rows of cells.
+        func table(_ rows: [[String]]) -> String {
+            "<mtable>" + rows.map { "<mtr>" + $0.map { "<mtd>\($0)</mtd>" }.joined() + "</mtr>" }.joined() + "</mtable>"
+        }
+        let one = "<mn>1</mn>", zero = "<mn>0</mn>", x = "<mi>x</mi>", equals = "<mo>=</mo>"
+        let unit = table([[one, zero], [zero, "<mo>−</mo>\(one)"]])
+        for (source, reading) in [
+            ("<mo>(</mo>\(unit)<mo>)</mo>", "(1, 0; 0, −1)"),
+            ("<mo>|</mo>\(unit)<mo>|</mo>", "|1, 0; 0, −1|"),
+            ("<mi>A</mi>\(equals)\(unit)", "A = [1, 0; 0, −1]"),
+            ("<mo>(</mo>\(unit)<mo>+</mo>\(x)<mo>)</mo>", "([1, 0; 0, −1] + x)"),
+            ("<mo>(</mo><mfrac linethickness=\"0\"><mi>n</mi><mi>k</mi></mfrac><mo>)</mo>", "(n; k)"),
+            ("\(x)\(equals)<mrow><mo>{</mo>\(table([[zero + "<mo>,</mo>", "<mtext>if </mtext>\(x)"], [one, "<mtext>else</mtext>"]]))</mrow>",
+             "x = {0, if x; 1, else"),
+            (table([[x, "\(equals)\(one)<mo>,</mo>"], ["", "\(equals)\(zero)"]]), "x = 1; = 0"),
+            (table([[x, "", one], [one, "", x]]), "x, 1; 1, x"),
+            (table([["", "\(x)\(equals)\(one)"], ["", "\(x)\(equals)\(zero)"]]), "x = 1; x = 0"),
+            (table([[one, ""], ["", one]]), "1, ; , 1")
+        ] {
+            let value = try read(source)
+            XCTAssertEqual(value.reading, reading, source)
+            XCTAssertEqual(EquationXML.equation(in: Data(value.mathML.utf8))?.reading, reading, source)
+        }
+        // Word marks the places that align with ampersands.
+        let word = try read("""
+            <m:eqArr><m:e><m:r><m:t>x&amp;=1</m:t></m:r></m:e><m:e><m:r><m:t>y&amp;=2</m:t></m:r></m:e></m:eqArr>
+            """, office: true)
+        XCTAssertEqual(word.reading, "x = 1; y = 2")
     }
 
     /// Parentheses belong to the operand. Two nested powers must never
@@ -660,7 +771,7 @@ final class EquationTests: XCTestCase {
         let half = "<mfrac><mn>1</mn><mn>2</mn></mfrac>"
         for (source, reading) in [
             ("<mn>2</mn>\(half)", "2 1/2"),
-            ("<mn>2</mn><mo>&#x2064;</mo>\(half)", "2 + 1/2"),
+            ("<mn>2</mn><mo>&#x2064;</mo>\(half)", "2 1/2"),
             ("\(half)<mi>x</mi>", "(1/2)x"),
             ("<mi>y</mi>\(half)", "y(1/2)"),
             ("\(half)\(half)", "(1/2)(1/2)"),

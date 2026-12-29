@@ -97,6 +97,9 @@ The file is never handed to the speech engine as SSML, since AVSpeechUtterance(s
 The source markup never goes straight to a page.
 Word can give a whole term in one run, so an exponent on `2x` needs parentheses, just as it does on a MathML row holding 2 and x separately.
 An invisible function application parts the name from the argument, and a fraction with no bar is a stack.
+Only digits, primes and the degree sign become raised or lowered characters, as most voices leave out the others (FR83).
+A table takes the fences beside it in its row.
+If a cell after the first begins with a relation, the table holds aligned equations and the cells of each line run on.
 Only the words between an operator and its two limits need translating, at import.
 
 The stack stops at 48 levels and the work at 2,048 nodes, including the tokens cut from Word runs.

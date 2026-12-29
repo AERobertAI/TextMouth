@@ -79,6 +79,8 @@ final class EquationReader {
                width.utf8.count <= 32, width.wholeMatch(of: /\s*(?:0+(?:\.0+)?|\.0+)(?:[a-zA-Z]+|%)?\s*/) != nil {
                 // Keep the same property as Office's m:fPr/m:type.
                 frame.options["type"] = "noBar"
+            } else if name == "mspace", let width = attribute("width"), width.utf8.count <= 32 {
+                frame.options["width"] = width
             } else if name == "mfenced" {
                 for key in ["open", "close", "separators"] {
                     if let value = attribute(key), value.utf8.count <= 128 {
@@ -113,7 +115,10 @@ final class EquationReader {
             if office, let parent = stack.indices.last, frame.name == "t" || frame.name == "r" {
                 if frame.flag("vanish") || frame.flag("webHidden") { return nil }
                 if frame.name == "t" {
-                    let tokens = Equation.tokens(HTMLReadingText.collapsingWhitespace(frame.text))
+                    // In an array of equations Word marks where the lines
+                    // align with an ampersand that nobody sees.
+                    let words = stack.contains { $0.name == "eqArr" } ? frame.text.replacingOccurrences(of: "&", with: "") : frame.text
+                    let tokens = Equation.tokens(HTMLReadingText.collapsingWhitespace(words))
                     nodes += tokens.count
                     guard nodes <= Self.maximumNodes else { exceeded = true; return nil }
                     stack[parent].parts.append(contentsOf: tokens)
@@ -158,7 +163,7 @@ final class EquationReader {
                 for attribute in element.getAttributes()?.asList() ?? [] {
                     let key = attribute.getKey().lowercased()
                     switch ParserUtilities.stripNamespacePrefix(key) {
-                    case "alttext", "open", "close", "separators", "linethickness":
+                    case "alttext", "open", "close", "separators", "linethickness", "width":
                         attributes[key] = attribute.getValue()
                     default: break
                     }
@@ -193,9 +198,11 @@ final class EquationReader {
         }
 
         /// Missing operands can change the value even when their wrapper
-        /// is present. Only Office's explicitly optional slots may be empty.
-        func hasOperands(_ count: Int) -> Bool {
-            parts.count == count && parts.allSatisfy { !$0.reading.allSatisfy(\.isWhitespace) }
+        /// is present. Only Office's explicitly optional slots may be
+        /// empty, and the base of an index: LaTeX sets those before a
+        /// symbol, as in ¹⁴C, and those of a formula beside an empty one.
+        func hasOperands(_ count: Int, besidesBase: Bool = false) -> Bool {
+            parts.count == count && !parts.dropFirst(besidesBase ? 1 : 0).contains(where: \.isBlank)
         }
 
         /// Map both vocabularies to the same constructors. The argument
@@ -207,7 +214,8 @@ final class EquationReader {
             // In a text run the spaces on either side of a word (or a
             // space alone) separate it from adjacent mathematical tokens.
             case "mtext": return .token(HTMLReadingText.collapsingWhitespace(text), "mtext")
-            case "mspace": return .token(" ", "mtext")
+            // A negative space draws two signs closer together.
+            case "mspace": return options["width"]?.hasPrefix("-") == true ? .row([]) : .token(" ", "mtext")
             case "f", "mfrac":
                 guard hasOperands(2) else { return nil }
                 return parts[0].over(parts[1], hasBar: options["type"] != "noBar")
@@ -216,16 +224,19 @@ final class EquationReader {
                 return base.root(degree: parts.count > 1 && !flag("degHide") ? parts.first : nil)
             case "msqrt":
                 let base = Equation.row(parts)
-                return base.reading.allSatisfy(\.isWhitespace) ? nil : base.root(degree: nil)
+                return base.isBlank ? nil : base.root(degree: nil)
             case "mroot": return hasOperands(2) ? parts[0].root(degree: parts[1]) : nil
             case "sSup", "msup", "sSub", "msub", "limLow", "limUpp", "munder", "mover":
-                guard hasOperands(2) else { return nil }
                 let below = name == "sSub" || name == "msub" || name == "limLow" || name == "munder"
                 let limit = name == "mover" || name == "munder" || name.hasPrefix("lim")
+                // Phantoms on all sides only keep room for an isotope's indices.
+                if parts.count == 2, parts.allSatisfy(\.isBlank) { return .row([]) }
+                guard hasOperands(2, besidesBase: !limit) else { return nil }
                 if limit, let accented = parts[0].accent(parts[1], below: below) { return accented }
                 return parts[0].scripts(lower: below ? parts[1] : nil, upper: below ? nil : parts[1], limits: limit)
             case "msubsup", "sSubSup", "munderover":
-                guard hasOperands(3) else { return nil }
+                if parts.count == 3, parts.allSatisfy(\.isBlank) { return .row([]) }
+                guard hasOperands(3, besidesBase: name != "munderover") else { return nil }
                 return parts[0].scripts(lower: parts[1], upper: parts[2], limits: name == "munderover")
             case "sPre":
                 guard parts.count == 3 else { return nil }
@@ -269,7 +280,9 @@ final class EquationReader {
                 // MathML uses the invisible function application operator
                 // for the boundary Word marks with m:fName and m:e.
                 guard hasOperands(2) else { return .row(parts) }
-                return .row([parts[0], .token("\u{2061}"), parts[1]])
+                var function = Equation.row([parts[0], .token("\u{2061}"), parts[1]])
+                function.opensWithName = true
+                return function
             case "oMath", "math", "r", "num", "den", "e", "sub", "sup", "lim", "deg", "fName",
                  "box", "borderBox", "mrow", "mstyle", "mpadded", "menclose", "merror":
                 break
