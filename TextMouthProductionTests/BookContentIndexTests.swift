@@ -98,6 +98,27 @@ final class BookContentIndexTests: XCTestCase {
         XCTAssertEqual(original.summary?.fields.totalWordCount, 14)
     }
 
+    /// A reader taking an edit can change its own chapter and keep the
+    /// committed text and its index intact for a second reader.
+    func testAnAdoptedEditKeepsItsOwnChaptersAndIndex() {
+        let book = Book(title: "Train times", format: .txt, filePath: "/times.txt", md5Hash: "times")
+        var content = DocumentContent(
+            title: book.title, author: "", chapters: [Chapter(title: "Weekdays", text: "five past", headings: [])]
+        )
+        let edit = BookTextEdit(committed: book, text: .document(content))
+        let adopted = BookTextEditCheck.adopted(edit)
+        let settlement = BookTextEditSettlement.readTaken(edit)
+        content.chapters.removeAll()
+        guard case .adopted(let first) = adopted, case .document(var changed) = first.text,
+              case .readTaken(let second) = settlement, case .document(let kept) = second.text else {
+            return XCTFail("Both readers should get the adopted document")
+        }
+        changed.chapters.removeAll()
+        XCTAssertTrue(changed.chapters.isEmpty)
+        XCTAssertEqual(kept.chapters.first?.text, "five past")
+        XCTAssertEqual(kept.contentIndex.totalWordCount, 2)
+    }
+
     /// An index keeps its fingerprints and its transcript boxed (R08).
     /// Changing a copy's, one field deep inside, by a call that is handed
     /// them, or whole, leaves the original's as they were.
