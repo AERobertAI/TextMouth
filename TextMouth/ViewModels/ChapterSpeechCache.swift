@@ -13,19 +13,13 @@ struct ChapterSpeechInputs: Equatable, Sendable {
     let text: String
     let equations: [EquationMark]
     let language: String?
-    /// The chapter's headings while any of its sections is skipped, and
-    /// otherwise none: without a skipped section they shape nothing, so a
-    /// section skipped in another chapter leaves these inputs as they were.
+    /// Only a skip in this chapter makes its headings part of the cache key.
     let headings: [Heading]
     /// The IDs of the chapter's skipped headings.
     let skippedHeadingIDs: Set<String>
-    /// The places of the pictures' words that are not spoken, as UTF-16
-    /// ranges of the text (`PictureLineFilter.silentRanges`): none while
-    /// every description is read.
+    /// UTF-16 ranges of descriptions omitted along with skipped sections.
     let silentPictureRanges: [Range<Int>]
-    /// Where the pictures' words begin that a short sound comes before, as
-    /// UTF-16 offsets of the text (`PictureNoteMark.places`): none while the
-    /// sound is off.
+    /// UTF-16 offsets where a sound precedes a description.
     let notedPicturePlaces: [Int]
     /// How runs of a repeated symbol are read.
     let repeatedSymbolRule: RepeatedSymbolRule
@@ -81,6 +75,7 @@ struct ChapterSpeechInputs: Equatable, Sendable {
         map.mapsWholeSpans = true
         var cuts = filter.points[...], delta = 0, boundary = 0
         var output = "", cursor = text.startIndex, copied = 0
+        let length = text.utf16.count
         for mark in marks {
             while let cut = cuts.first, cut.targetPos + delta < mark.end {
                 delta = cut.cumulativeDelta
@@ -89,7 +84,7 @@ struct ChapterSpeechInputs: Equatable, Sendable {
             }
             guard mark.end > delta + max(boundary, copied), mark.payload.utf8.count <= Equation.maximumPayloadBytes else { continue }
             let end = mark.end - delta
-            guard let stop = text.utf16.index(cursor, offsetBy: end - copied, limitedBy: text.endIndex)?.samePosition(in: text),
+            guard end <= length, let stop = text.utf16.index(cursor, offsetBy: end - copied, limitedBy: text.endIndex)?.samePosition(in: text),
                   let spoken = cache[mark.payload] ?? Data(base64Encoded: mark.payload).flatMap({ EquationSpeech.words($0, language: language) })
             else { continue }
             cache[mark.payload] = spoken
@@ -128,11 +123,11 @@ struct ChapterSpeechInputs: Equatable, Sendable {
             .filter { place in !excluded.contains { $0.contains(place) } }
             .map { substituted.toModifiedOffset(earlierStages.toModified($0)) }
         let transformation = PictureNoteMark.marking(substituted, at: marks)
-        return ReaderViewModel.ChapterSpeech(
-            inputs: self,
-            transformation: transformation,
-            offsetMap: ComposedOffsetMap(stages: earlierStages.stages + transformation.offsetMap.stages)
-        )
+        stages += transformation.offsetMap.stages
+        if equationMap.hasChanges, pauseMap.hasChanges || substituted.offsetMap.hasChanges {
+            stages.append(equationMap.anchors(through: [symbolMap, pauseMap] + transformation.offsetMap.stages))
+        }
+        return ReaderViewModel.ChapterSpeech(inputs: self, transformation: transformation, offsetMap: ComposedOffsetMap(stages: stages))
     }
 
     /// Whether two sets of inputs are the same. The texts must be the same

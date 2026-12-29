@@ -134,13 +134,9 @@ extension ReaderViewModel {
         }
     }
 
-    /// Applies the voice, speed, and pitch set for this book as they are now,
-    /// and the global ones for those that are not, as a reader must when they
-    /// change under it: the settings its record held, taken as the book
-    /// opened (`takeNewerRecordedState(_:)`, risk 2), which may clear one the
-    /// reader opened with, a place's (`followPlaybackPlaces(_:)`), and a
-    /// Reset. An audiobook takes its speed and pitch as the reader takes them
-    /// when it opens.
+    /// A newer book record, a folder change or Reset can remove a local
+    /// choice. Restore each global default it uncovers, including the voice
+    /// that reads gaps in an audiobook.
     func applySpeechSettingsOfTheBook() {
         if isAudioBook {
             applyAudioSettingsOfTheBook()

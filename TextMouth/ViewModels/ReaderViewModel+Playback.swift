@@ -1853,17 +1853,9 @@ extension ReaderViewModel {
         }
     }
 
-    /// Run one chapter through the playback text pipeline (`ChapterSpeechInputs.prepare()`).
-    /// Speaking a chapter and pre-rendering the next one both use this, so
-    /// look-ahead audio always matches what playback would speak. Every
-    /// setting is read as the chapter is asked for, so a change applies from
-    /// the next chapter spoken.
-    ///
-    /// A chapter is prepared once while everything it is prepared from stays
-    /// the same, and its speech is used again until any of it changes
-    /// (PERF02).
-    ///
-    /// - Returns: Nil when no content is loaded or the index is out of range.
+    /// Playback and look-ahead share a chapter prepared with the current settings
+    /// (PERF02), including the voice's language for equations. A missing
+    /// chapter has no speech.
     func preparedSpeech(forChapterAt chapterIndex: Int) -> ChapterSpeech? {
         speechInputs(forChapterAt: chapterIndex).map { preparedSpeech(for: $0) }
     }

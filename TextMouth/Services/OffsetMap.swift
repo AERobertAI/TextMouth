@@ -63,6 +63,16 @@ struct OffsetMap: Equatable {
         return max(0, sourceOffset - delta)
     }
 
+    /// Pin whole spans again after later replacements. A longer final word
+    /// could otherwise map past its equation before we undo the substitution.
+    /// These stages record nonoverlapping edits in source order.
+    func anchors(through ordered: [OffsetMap]) -> Self {
+        let edges = points.map { point in
+            (ordered.reduce(point.targetPos) { $1.mapped($0, fromSource: true) }, 0)
+        }
+        return OffsetMap(points: edges, mapsWholeSpans: true)
+    }
+
     /// Find the last boundary at or before this offset. Whole spans are
     /// ordered in both texts, including a shared end and start.
     private func mapped(_ offset: Int, fromSource: Bool) -> Int {
@@ -72,7 +82,8 @@ struct OffsetMap: Equatable {
         while low < high {
             let mid = low + (high - low) / 2
             let point = points[mid]
-            if point.targetPos + (fromSource ? point.cumulativeDelta : 0) <= offset {
+            let edge = point.targetPos + (fromSource ? point.cumulativeDelta : 0)
+            if edge < offset || (edge == offset && !(fromSource && mapsBeforeInsertions)) {
                 low = mid + 1
             } else {
                 high = mid

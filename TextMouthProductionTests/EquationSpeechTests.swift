@@ -306,6 +306,9 @@ final class EquationSpeechTests: XCTestCase {
             XCTAssertEqual(speech.text, chapter.text)
             XCTAssertFalse(speech.offsetMap.hasChanges)
         }
+        let damaged = [Int.min, 1, 5, Int.max].map { EquationMark(end: $0, payload: fraction.payload) }
+        let (spoken, _) = ChapterSpeechInputs.speakingEquations(in: "📝a/b", marks: damaged, language: "en")
+        XCTAssertEqual(spoken, "📝 a over b")
     }
 
     /// A heading, a list and a table all go through the Markdown walk.
@@ -373,6 +376,24 @@ final class EquationSpeechTests: XCTestCase {
         let inside = try XCTUnwrap(speech.text.range(of: "added to")?.lowerBound.utf16Offset(in: speech.text))
         XCTAssertEqual(speech.offsetMap.toModified(7), start)
         XCTAssertEqual(speech.offsetMap.toOriginal(inside), "Add, ".utf16.count)
+    }
+
+    /// A lengthening substitution has only an end breakpoint. Its extra
+    /// words must still follow the equation until the very last character.
+    func testTheLastSubstitutedWordCannotEscapeTheEquation() throws {
+        let square = Equation.token("x", "mi").scripts(lower: nil, upper: .token("2", "mn"))
+        let chapter = try MarkdownDocParser.parseChapter(markdown: "See \(square.markdown) again.")
+        let rules = TextSubstitutionService(rules: [
+            SubstitutionRule(pattern: "squared", replacement: "multiplied by itself"),
+            SubstitutionRule(pattern: "itself", replacement: "its own value"),
+        ])
+        let speech = inputs(chapter, substitutions: rules.substitutionPass).prepare()
+        XCTAssertEqual(speech.text, "See x multiplied by its own value again.")
+        let end = "See x multiplied by its own value".utf16.count
+        for offset in 4..<end { XCTAssertEqual(speech.offsetMap.toOriginal(offset), 4) }
+        XCTAssertEqual(speech.offsetMap.toOriginal(end), 6)
+        XCTAssertEqual(speech.offsetMap.toModified(6), end)
+        XCTAssertEqual(speech.offsetMap.toModified(7), end + 1)
     }
 
     /// A voice change in an ordinary book cannot change even the number
