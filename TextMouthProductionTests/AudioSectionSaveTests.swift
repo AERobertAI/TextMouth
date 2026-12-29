@@ -305,6 +305,24 @@ final class AudioSectionSaveTests: XCTestCase {
         XCTAssertEqual(manifest.segments?.map(\.endTime), [1, 2, 3])
     }
 
+    /// A finished book keeps that state when the last chapter loses
+    /// all its recording, then again when the listener puts it back.
+    func testFinishedPositionStaysAtTheEndOfACutFinalSection() async throws {
+        let (model, book, _) = try sectionBook()
+        let row = try XCTUnwrap(model.library.books.firstIndex { $0.id == book.id })
+        model.library.books[row].readingPosition = ReadingPosition(chapterIndex: 2, characterOffset: 10, globalCharacterOffset: 30)
+        try await withSession(of: book, audioFile: "audio/a.wav", in: model) { session in
+            try await session.perform(.trimEnd(at: 2))
+            let shorter = try await session.save()
+            XCTAssertEqual(shorter.book.readingPosition?.globalCharacterOffset, 21)
+            XCTAssertTrue(shorter.book.restsAtEnd)
+            try await session.undo()
+            let restored = try await session.save()
+            XCTAssertEqual(restored.book.readingPosition?.globalCharacterOffset, 30)
+            XCTAssertTrue(restored.book.restsAtEnd)
+        }
+    }
+
     /// A real take pasted at a join belongs to the next section. Gain
     /// changes its amplitude without changing any of its sample positions.
     func testPastingAtAJoinAndChangingGainKeepSectionTiming() async throws {

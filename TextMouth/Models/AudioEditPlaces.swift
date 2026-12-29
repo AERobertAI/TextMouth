@@ -125,6 +125,9 @@ enum AudioEditPlaces {
 
         let book: String
         let undo, make: [AudioSectionClock.Step]
+        /// The finished position is one past the last playable tick.
+        /// A late sync only has this route and the new index.
+        let previousEnd: Place?
         private var uses: [Int: [Use]] = [:]
         /// Only passage identities, never copies of the listener's words.
         struct Passage: Codable, Hashable, Sendable {
@@ -139,6 +142,7 @@ enum AudioEditPlaces {
             from old: AudioSectionClock?, to new: AudioSectionClock
         ) throws {
             self.book = book
+            previousEnd = previous.chapters.last.map { Place(chapter: $0.chapterIndex, offset: $0.characterCount) }
             let prior = old?.steps ?? []
             let shared = zip(prior, new.steps).prefix(while: { $0.0 == $0.1 }).count
             undo = Array(prior.dropFirst(shared).reversed())
@@ -369,11 +373,17 @@ enum AudioEditPlaces {
             var chapter = mark.at.chapter
             var sectionTime = savedTime
             var trace = Sections.Trace()
+            var atEnd = false
             while !holds(file) {
                 guard seen.insert(file).inserted, let change = following[file] else { return nil }
                 if index.audioLayout == .segmented {
                     guard let sections = change.sections else { return nil }
-                    if let prior = passage, prior.belongs(toChapter: chapter, cursor: characters(sectionTime)),
+                    if seen.count == 1 { atEnd = sections.previousEnd == mark.at }
+                    if atEnd {
+                        // Stay finished through each save, including a
+                        // cut leaving only the last heading's placeholder.
+                        passage = nil
+                    } else if let prior = passage, prior.belongs(toChapter: chapter, cursor: characters(sectionTime)),
                        let entry = sections.passages?[chapter]?[prior.entry], prior.words == entry.old {
                         passage = entry.new
                         passage?.offset = prior.offset
@@ -400,8 +410,8 @@ enum AudioEditPlaces {
             if index.audioLayout == .segmented {
                 guard !seen.isEmpty else { return mark }
                 guard index.chapters.indices.contains(chapter) else { return nil }
-                let last = max(0, index.chapters[chapter].characterCount - 1)
-                at = Place(chapter: chapter, offset: min(characters(sectionTime), last))
+                let count = index.chapters[chapter].characterCount
+                at = Place(chapter: chapter, offset: atEnd ? count : min(characters(sectionTime), max(0, count - 1)))
             } else if let track = file.track {
                 guard let chapter = chapters[track], index.chapters.indices.contains(chapter) else { return nil }
                 // A mere rearrangement leaves even a position at the end alone.

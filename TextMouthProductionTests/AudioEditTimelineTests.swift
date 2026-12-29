@@ -229,7 +229,8 @@ final class AudioEditTimelineTests: XCTestCase {
         let history = try JSONDecoder().decode([AudioEditPlaces.Change].self, from: bytes)
         let old = AudioEditPlaces.Edition(book: "initial", index: previous)
         let downloaded = AudioEditPlaces.Edition(book: "edited", index: current, changes: history)
-        for (was, now) in [(5, 5), (15, 10), (35, 25), (45, 35), (65, 55), (95, 75)] {
+        // The last tick and the saved end of the book travel separately.
+        for (was, now) in [(5, 5), (15, 10), (35, 25), (45, 35), (65, 55), (95, 75), (99, 79), (100, 80)] {
             let mark = try XCTUnwrap(old.mark(at: .init(chapter: 0, offset: was)))
             let moved = try XCTUnwrap(downloaded.moved(mark))
             XCTAssertEqual(moved.at, .init(chapter: 0, offset: now))
