@@ -356,7 +356,8 @@ private extension WordDocExportWriter {
 
         // MARK: Property Blobs (PAPX / CHPX)
 
-        /// Builds a paragraph property blob (`istd` + `grpprl`), or empty for plain Normal.
+        /// Builds a paragraph property blob (`istd` + `grpprl`); plain `Normal` carries `istd = 0`
+        /// so readers such as Apple's `textutil` apply `Normal`'s style properties like Word does.
         private mutating func paragraphBlob(
             style: Int,
             indent: Int = 0,
@@ -385,7 +386,6 @@ private extension WordDocExportWriter {
                 sprms.appendLittleEndian(Sprm.bottomBorder)
                 sprms += [4, 1, 0, 1] // 0.5pt single auto-color border, 1pt space
             }
-            guard style != 0 || !sprms.isEmpty else { return [] }
             return makePapxBlob(style: style, sprms: sprms)
         }
 
