@@ -533,12 +533,17 @@ final class TMouthTests: XCTestCase {
         _ = try plan.seal(data.package, to: wrapped, password: Secret("receipt"))
         _ = try FileManager.default.replaceItemAt(source, withItemAt: wrapped)
         let prefix = ["--data-dir", data.root.path]
-        XCTAssertEqual(call(prefix + ["search", "coil of cable", "--json"]).text, "[]\n")
-        let info = call(prefix + ["info", data.row.id.uuidString, "--json"])
-        XCTAssertEqual(info.status, 0, info.error)
-        XCTAssertTrue(info.text.contains(data.row.title))
-        XCTAssertFalse(info.text.contains("Check the invoice"))
-        XCTAssertFalse(info.text.contains("coil of cable"))
+        // Every ordering of the record and source must give only
+        // public information, even when the previous reading remains.
+        func checkSavedWordsAreHidden() {
+            XCTAssertEqual(call(prefix + ["search", "coil of cable", "--json"]).text, "[]\n")
+            let info = call(prefix + ["info", data.row.id.uuidString, "--json"])
+            XCTAssertEqual(info.status, 0, info.error)
+            XCTAssertTrue(info.text.contains(data.row.title))
+            XCTAssertFalse(info.text.contains("Check the invoice"))
+            XCTAssertFalse(info.text.contains("coil of cable"))
+        }
+        checkSavedWordsAreHidden()
         refused(call(["read", source.path]))
         refused(call(["read", source.path]) { Secret("wrong") })
         let read = call(["read", source.path]) { Secret("receipt") }
@@ -546,6 +551,19 @@ final class TMouthTests: XCTestCase {
         XCTAssertTrue(read.text.contains("coil of cable"))
         XCTAssertFalse(UnlockedSources.isUnlocked(source))
         XCTAssertNil(ProtectionDetector.keptScheme(ofFileAt: source))
+
+        // A copy of the package can be ahead of the record or missing
+        // the large file. In both cases the earlier text is still here.
+        let name = SealedFile.libraryName(for: local.id, format: local.format)
+        let current = data.package.appendingPathComponent(name)
+        try FileManager.default.moveItem(at: source, to: current)
+        checkSavedWordsAreHidden()
+        var record = try StoredBookRecord.read(from: data.package).info
+        record.metadata.originalFileName = name
+        record.metadata.format = .comic
+        try record.saveRecord(to: data.package)
+        try FileManager.default.moveItem(at: current, to: data.root.appendingPathComponent("Offline.cbz"))
+        checkSavedWordsAreHidden()
     }
 
     /// Inspect the saved record and reading text using either title or ID.

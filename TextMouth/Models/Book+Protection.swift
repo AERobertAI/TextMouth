@@ -36,10 +36,8 @@ extension Book {
     /// reading format here for reader versions and for spoken information.
     var originalReadingFormat: BookFormat {
         guard isKnownWrapper else { return format }
-        let base = bookFileURL.deletingPathExtension()
-        if bookFileURL.pathExtension == "cbz", let reading = BookFormat(rawValue: base.pathExtension),
-           !reading.isAudio { return reading }
-        return BookFormat.format(forExtension: bookFileURL.pathExtension.lowercased()) ?? format
+        return SealedFile.libraryFormat(of: bookFileURL)
+            ?? BookFormat.format(forExtension: bookFileURL.pathExtension.lowercased()) ?? format
     }
 
     /// A queued diagnostic may outlive its reader. Use the detector's

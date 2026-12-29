@@ -27,6 +27,17 @@ package struct SealedFile: Sendable {
         "\(id.uuidString).\(format.rawValue).cbz"
     }
 
+    /// A verified wrapper may have been renamed. With no file to check,
+    /// only the exact name belonging to this library row can tell a
+    /// search to leave its earlier saved text alone.
+    package static func libraryFormat(of file: URL, for id: UUID? = nil) -> BookFormat? {
+        guard file.pathExtension == "cbz",
+              let format = BookFormat(rawValue: file.deletingPathExtension().pathExtension),
+              !format.isAudio else { return nil }
+        if let id, file.lastPathComponent != libraryName(for: id, format: format) { return nil }
+        return format
+    }
+
     /// A different key for the reader's side files. The raw file key is used
     /// only for this file's numbered chunks, never for a second stream.
     package var readingKey: SymmetricKey {

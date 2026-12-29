@@ -39,12 +39,20 @@ package struct LibrarySearchBook: Sendable, Identifiable, Equatable {
     /// A folder or a ZIP can have a reader its extension does not name.
     package var ownFormat: BookFormat?
 
+    /// Even with the source offline, the wrapper's exact name gives
+    /// the listener the reason the saved text cannot be searched.
+    fileprivate var knownToBeProtected: Bool {
+        guard let source = ownFileURL, !isAudiobook else { return false }
+        if ownFormat == .comic, SealedFile.libraryFormat(of: source, for: id) != nil { return true }
+        return ProtectionDetector.keptScheme(ofFileAt: source) != nil || UnlockedSources.isUnlocked(source)
+    }
+
     /// A stale content.md or a downloaded search copy cannot speak for a
     /// protected file, even when another window has its key. Ask only on
     /// a search worker, never while building the Library's rows.
     fileprivate var excludesText: Bool {
         guard let source = ownFileURL, !isAudiobook else { return false }
-        if ProtectionDetector.keptScheme(ofFileAt: source) != nil || UnlockedSources.isUnlocked(source) { return true }
+        if knownToBeProtected { return true }
         guard let format = ownFormat ?? BookFormat.format(forExtension: source.pathExtension) else {
             return DatalessFiles.withoutDownloading { SealedFile.recognizes(source) }
         }
@@ -400,8 +408,7 @@ fileprivate struct BookReader: Sendable {
         case .withoutText:
             // A password is why a protected book has none; said apart (FU10).
             // The kept answer only: the file is never read here.
-            let isLocked = book.ownFileURL.flatMap { ProtectionDetector.keptScheme(ofFileAt: $0) } != nil
-            return BookRead(state: isLocked ? .locked : .withoutText)
+            return BookRead(state: book.knownToBeProtected ? .locked : .withoutText)
         case .stored(let file, let storedKey):
             if let read = searchStored(file, of: book, order: order, buffer: &buffer, isCancelled: isCancelled) {
                 var stored = read

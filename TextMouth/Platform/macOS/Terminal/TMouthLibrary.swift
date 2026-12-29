@@ -128,7 +128,14 @@ extension TMouth {
             let name = recorded.isEmpty ? row.bookFileURL.lastPathComponent : recorded
             guard !name.contains("/"), !name.contains("\0"), name != ".", name != ".." else { throw Failure.failed }
             let source = folder.appendingPathComponent(name)
-            guard try exists(source), !source.isFolder else { return false }
+            guard try exists(source) else {
+                // The wrapper can be offline, or have reached this
+                // package before either the index or the record.
+                if format == .comic, SealedFile.libraryFormat(of: source, for: row.id) != nil { return true }
+                let replacement = SealedFile.libraryName(for: row.id, format: format)
+                return try exists(folder.appendingPathComponent(replacement))
+            }
+            guard !source.isFolder else { return false }
             if DatalessFiles.isDataless(source) { return true }
             guard try source.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { throw Failure.failed }
             return ProtectionDetector.scheme(ofFileAt: source, format: format) != nil
