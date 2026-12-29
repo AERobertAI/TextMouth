@@ -220,6 +220,28 @@ final class TMouthTests: XCTestCase {
         }
     }
 
+    /// Finder presents an RTFD as one document. An unpacked publication
+    /// reads like its original file and never receives the packed copy.
+    func testStandalonePackagesUseImportReadersWithoutChangingTheirFiles() throws {
+        let rich = try copyOfFormatSample("rtfd/headings.rtfd")
+        let headings = call(["read", rich.path, "--headings"])
+        XCTAssertTrue(headings.text.contains("Harbour Notes"), headings.error)
+        XCTAssertTrue(headings.text.contains("Morning Tides"), headings.text)
+        let file = try copyOfFormatSample("epub3-pages/page-list.epub")
+        let folder = try TextPipelineFixtures.temporaryFolder(for: self).appendingPathComponent("Book")
+        let result = call(["archive", "extract", file.path, "--out", folder.path])
+        XCTAssertEqual(result.status, 0, result.error)
+        let page = folder.appendingPathComponent("OEBPS/ch1.xhtml")
+        let original = try Data(contentsOf: page)
+        let unpacked = call(["read", folder.path])
+        XCTAssertEqual(unpacked.status, 0, unpacked.error)
+        XCTAssertEqual(unpacked.text, call(["read", file.path]).text)
+        let info = call(["info", folder.path, "--json"])
+        XCTAssertTrue(info.text.contains("Crates and Pages"), info.error)
+        refused(call(["convert", folder.path, "--to", "html", "--force", "--out", page.path]))
+        XCTAssertEqual(try Data(contentsOf: page), original)
+    }
+
     /// Exercise every advertised text writer. An EPUB written in Terminal
     /// comes back through the reader with the words and headings intact.
     func testConvertsWithTheAppsWritersWithoutPrintingTheFile() throws {
@@ -426,6 +448,11 @@ final class TMouthTests: XCTestCase {
         }
         XCTAssertEqual(try Data(contentsOf: index), before)
         XCTAssertFalse(FileManager.default.fileExists(atPath: data.root.appendingPathComponent("New.md").path))
+        // A missing root could be an offline location. Its own name
+        // cannot be taken by a new file either.
+        let missing = folder.appendingPathComponent("Other")
+        refused(call(["convert", data.file.path, "--data-dir", missing.path, "--to", "md", "--out", missing.path]))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: missing.path))
     }
 
     /// The ZIP reader, PPMd in 7z, a tar stream and single compressed

@@ -34,6 +34,8 @@ They omit the `tmouth.` IDs from device and simulator packs.
 <!-- id: terminal-data; keys: read, info, list, search, bookmarks, data directory, password, staging; src: TextMouth/Platform/macOS/Terminal/TMouthReading.swift, TextMouth/Platform/macOS/Terminal/TMouthLibrary.swift, TextMouth/Platform/macOS/Terminal/TMouthWriting.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Base/TextMouthRuntime.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Parsers/WorkingFolder.swift, TextMouth/Archives/ArchiveStandIn.swift -->
 
 `MarkdownCacheService.standaloneText` calls the same extraction as import below the code that saves a cache.
+An unpacked publication goes through `FileImportService.packPublication` in a temporary folder, with the importer's size and checksum checks.
+The RTFD, BARD and DAISY readers accept their folders directly.
 `TextMouthRuntime.readsStandaloneFile` scopes the read from format detection onward.
 It keeps protection checks out of the saved answers, braille scratch files out of the source folder and temporary archives out of the minute-long reuse cache.
 Passwords come from `readpassphrase` with echo off and a terminal required.

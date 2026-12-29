@@ -28,6 +28,8 @@ The command leaves an existing `tmouth` alone, so check where it points before y
 The examples use files in Terminal's current folder.
 Put quotes around a name with spaces.
 For a name beginning with a hyphen, put `./` before it.
+For a book kept unpacked, such as an EPUB or a DAISY book, give the name of its folder.
+You can also give the name of an RTFD document.
 
 ```sh
 tmouth read "Crates and Pages.epub"
@@ -61,7 +63,7 @@ Each prints the path it saved.
 `tmouth --help` lists the formats available in this copy of TextMouth.
 The writers use their starting options in [Export](exporting-books.md).
 
-Choose a name in an existing folder outside the library and book packages.
+Choose a name in an existing folder outside the library, the original book's folder if it is unpacked, and book packages.
 Use `--force` only when you mean to replace an existing output file.
 Even then, the input and links are off limits.
 

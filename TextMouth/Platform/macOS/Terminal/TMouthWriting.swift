@@ -21,13 +21,17 @@ extension TMouth.Request {
 
     /// Resolve the parent even if the leaf does not exist. Never write
     /// through a link into a library or a standalone book package.
-    func destination(default name: URL) throws -> URL {
+    func destination(default name: URL, protecting source: URL? = nil) throws -> URL {
         let named = options["--out"].map { URL(fileURLWithPath: $0) } ?? name
         let parent = named.deletingLastPathComponent().resolvingSymlinksInPath()
         let target = parent.appendingPathComponent(named.lastPathComponent, isDirectory: false)
-        let roots = [libraryRoot, Self.configuredRoot, TextMouthPaths.defaultRoot]
+        var roots = [libraryRoot, Self.configuredRoot, TextMouthPaths.defaultRoot]
+        if let source, source.isFolder { roots.append(source) }
         guard parent.isFolder, !["", ".", "..", "/"].contains(named.lastPathComponent),
-              roots.allSatisfy({ FileImportService.reasonToKeepOriginal(at: target, dataDirectory: $0) == nil })
+              roots.allSatisfy({
+                  target.path.lowercased() != $0.resolvingSymlinksInPath().path.lowercased()
+                      && FileImportService.reasonToKeepOriginal(at: target, dataDirectory: $0) == nil
+              })
         else { throw TMouth.Failure(message: TMouthWording.destination) }
         return target
     }
@@ -92,7 +96,8 @@ extension TMouth {
         guard let format = request.options["--to"] else { throw Failure.usage }
         let writer = try Self.conversion(format.lowercased())
         let source = URL(fileURLWithPath: file)
-        let target = try request.destination(default: source.deletingPathExtension().appendingPathExtension(writer?.fileExtension ?? "txt"))
+        let sibling = source.deletingPathExtension().appendingPathExtension(writer?.fileExtension ?? "txt")
+        let target = try request.destination(default: sibling, protecting: source)
         let reading = try book(at: source)
         guard let markdown = reading.markdown else { throw FileImportError.noTextToRead }
         try publish(target, replacing: request.options["--force"] != nil, source: source) { scratch, token in

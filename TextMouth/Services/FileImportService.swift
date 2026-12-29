@@ -1888,20 +1888,7 @@ enum FileImportService {
             try TextMouthPaths.ensureDirectoryStructure()
             let directory = try ArchiveExtractionDirectory.make()
             extraction = directory
-            // The packed file is written in full, never cloned, on the
-            // library's disk: a folder too big for it is refused before a
-            // byte is written, in the words of a full disk, as a folder of
-            // tracks is (`copyTracks(_:into:)`), not after minutes of packing.
-            let packed = directory.directory.appendingPathComponent(publication.packedFileName(for: folder))
-            try publication.pack(folder, into: packed) { bytes in
-                try requireRoom(forWriting: bytes, onVolumeOf: directory.directory)
-            }
-            // A chapter can change without changing the folder's date.
-            // Check the packed pages against the duplicate check, just as
-            // opening this book's package elsewhere will check them.
-            guard try PublicationFolder.contentHash(ofPackedFileAt: packed) == checksum else {
-                throw OriginalFileChanged()
-            }
+            let packed = try packPublication(publication, at: folder, checksum: checksum, into: directory.directory)
             return (packed, checksum)
         }
         var imported = try importFileWithReport(
@@ -1910,6 +1897,19 @@ enum FileImportService {
         // The folder holds more than the book's file, and is the reader's own.
         imported.isFromFolder = true
         return imported
+    }
+
+    /// Pack the same checked book for an import and for a standalone read.
+    /// The file is written in full, never cloned, so check the destination
+    /// volume before writing a byte, even for a temporary copy.
+    static func packPublication(_ publication: PublicationFolder, at folder: URL, checksum: String, into directory: URL) throws -> URL {
+        let packed = directory.appendingPathComponent(publication.packedFileName(for: folder))
+        try publication.pack(folder, into: packed) { bytes in
+            try requireRoom(forWriting: bytes, onVolumeOf: directory)
+        }
+        // A chapter can change without changing the folder's date.
+        guard try PublicationFolder.contentHash(ofPackedFileAt: packed) == checksum else { throw OriginalFileChanged() }
+        return packed
     }
 
     /// The braille file characters the import of the braille book whose file
