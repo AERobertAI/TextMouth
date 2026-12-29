@@ -383,6 +383,16 @@ actor SyncEngine {
                 try saveBaseline()
             }
         }
+        // What waited for an episode is put in place as a refresh lists it, or as its download lands, and that can come
+        // before a merge has told the baseline. The store says the same already: sent again it would be dated now, and undo
+        // what another device has changed since. A library that could not be saved can still lose it, as above.
+        let ofEpisodes = changes.keys.filter { $0.episode != nil }
+        let winnersOfEpisodes = ofEpisodes.isEmpty ? [:] : sharedWinners(for: ofEpisodes).entries
+        let alreadyTold = Set(ofEpisodes.filter { key in
+            guard let value = changes[key], let winner = winnersOfEpisodes[key] else { return false }
+            return SyncValueCoding.isSame(winner.value, value, for: key)
+        })
+        if isMergeUnsaved { changes = changes.filter { !alreadyTold.contains($0.key) } }
 
         // A device with receipts sends only explicit book removals. The
         // engine's standalone histories model edits directly, without a host.
@@ -450,6 +460,7 @@ actor SyncEngine {
                 key.isEpisodeDeletion && SyncValueCoding.date(from: value) ?? .distantPast < started.addingTimeInterval(-1)
             }.keys)
         }
+        staying.formUnion(alreadyTold)
         // Deleting a folder already moves its children on every device. Remember
         // the landing here so a later record cannot send it as a fresh edit (B133).
         staying.formUnion(automaticLandings(in: changes, now: projection))

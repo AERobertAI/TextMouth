@@ -1273,6 +1273,47 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         XCTAssertEqual(merge.feeds.edits[show.id], [SyncEpisodeEdit(itemID: "guid:b", wasPlayed: nil, mark: .deleted(date))])
     }
 
+    /// TextMouth stops between reading what another device saved of an episode and putting it in place. After the next
+    /// start the episode is listed and its download lands, with the place and the played mark that waited for them. They
+    /// are no news of this device: what the listener did on the other one meanwhile holds.
+    func testWhatWaitedForAnEpisodeIsNotSentAgain() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("waiting-not-again"))
+        let folder = BookFolder(name: "Show")
+        let show = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.org/again")), folderID: folder.id,
+                        subscribedDate: Date(timeIntervalSince1970: 1))
+        var row = SyncTestFixtures.book(format: .audio)
+        row.feedLink = FeedBookLink(feedID: show.id, itemID: "guid:a")
+        /// Records on `device` the episode's download, heard to `offset`, and its played mark, or a feed without episodes.
+        func record(
+            on device: SyncTwoDevices.Device, heard offset: Int?, played: Date? = nil
+        ) async throws -> (sent: Int, library: Library, records: [UUID: FeedRecord]) {
+            row.readingPosition = offset.map { ReadingPosition(characterOffset: $0) }
+            row.readingPosition?.lastUpdated = Date(timeIntervalSince1970: Double(offset ?? 0))
+            let library = SyncTestFixtures.library(books: offset == nil ? [] : [row], folders: [folder])
+            let item = FeedItem(id: "guid:a", title: "Part One", firstSeen: show.subscribedDate, playedDate: played)
+            let records = [show.id: FeedRecord(feed: show, items: offset == nil ? [] : [item])]
+            let result = try await device.engine.record(library: library, feeds: [show], feedRecords: records)
+            return (result.recorded, library, records)
+        }
+        let played = Date(timeIntervalSince1970: 350)
+        _ = try await record(on: world.phone, heard: nil)
+        _ = try await record(on: world.mac, heard: 300, played: played)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        _ = try await world.phone.engine.exchange(in: world.folder)
+
+        // The Mac's listener goes on, and takes the mark back.
+        _ = try await record(on: world.mac, heard: 900)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        try world.restart(\.phone)
+        _ = try await record(on: world.phone, heard: nil)
+        let landed = try await record(on: world.phone, heard: 300, played: played)
+        XCTAssertEqual(landed.sent, 0)
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        let merge = await world.phone.engine.application(for: landed.library, feeds: [show], voices: nil, feedRecords: landed.records)
+        XCTAssertEqual(merge.library.books.first?.readingPosition?.characterOffset, 900)
+        XCTAssertEqual(merge.feeds.edits[show.id]?.map(\.mark), [.setPlayedDate(nil)])
+    }
+
     /// Move to Library takes an episode's row along, and a later download makes a new one. That one has no place and no
     /// bookmarks, as the last merge had a row for them and left nothing waiting. It must not delete them on the other
     /// device, whether a record saw the episode without a row or not. What the listener then removes is removed.
