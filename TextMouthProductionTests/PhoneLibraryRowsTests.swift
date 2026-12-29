@@ -280,6 +280,38 @@ final class PhoneLibraryRowsTests: XCTestCase {
 
     // MARK: - Folders
 
+    /// Folder Export keeps the books it named through presentation and
+    /// writing. Accept a new position, never a replacement file or folder.
+    func testFolderExportChecksTheFolderAndItsBooksAgain() throws {
+        let folder = BookFolder(name: "Études")
+        let child = BookFolder(name: "Duos", parentPath: folder.fullPath)
+        let first = PhoneLibraryFixture.book("Parts", in: child.fullPath)
+        let second = PhoneLibraryFixture.book("Index", in: folder.fullPath)
+        var download = PhoneLibraryFixture.book("Episode", in: folder.fullPath)
+        download.feedLink = FeedBookLink(feedID: UUID(), itemID: "1")
+        let outside = PhoneLibraryFixture.book("Receipts", in: "Études 2")
+        let model = PhoneLibraryFixture.model(books: [first, outside, download, second], folders: [folder, child])
+        let export = try XCTUnwrap(LibraryFolderExport(folder, in: model.library))
+        XCTAssertEqual(export.books.map(\.id), [first.id, second.id])
+        let check = export.check(in: model)
+        var updated = first
+        updated.readingPosition = ReadingPosition(characterOffset: 40)
+        model.library.books = [updated, second]
+        XCTAssertEqual(try check(export.books).get().first?.readingPosition?.characterOffset, 40)
+
+        updated.md5Hash = "other"
+        model.library.books = [updated, second]
+        XCTAssertThrowsError(try check(export.books).get())
+        model.library.books = [first]
+        XCTAssertThrowsError(try check(export.books).get())
+        model.library.books = [first, second]
+        model.library.folders = [BookFolder(name: folder.name), child]
+        XCTAssertThrowsError(try check(export.books).get())
+        XCTAssertNil(LibraryFolderExport(folder, in: model.library))
+        model.library.books = []
+        XCTAssertNil(LibraryFolderExport(child, in: model.library))
+    }
+
     /// At the top of Folders, the folders come first under "Folders", each
     /// with the Mac's label and commands, then the books at the top.
     func testTheTopListsFoldersThenBooks() throws {

@@ -749,18 +749,12 @@ struct PhoneLibraryView: View {
             if let book = library.bookByID(bookID) {
                 exportSheet([book])
             }
-        case .exportFolder(let path):
-            // The folder's books as the library holds them now, each exported into a folder of its own (the Mac's way for
-            // several books); a folder emptied meanwhile has no sheet.
-            let books = library.library.booksInFolderTree(path)
-            if !books.isEmpty {
-                exportSheet(books)
-            }
+        case .exportFolder(let selection):
+            exportSheet(selection.books, checkSelection: selection.check(in: library))
         }
     }
 
-    /// One export session for all three entry points. Only Edit Mode needs
-    /// to check the list again before writing.
+    /// Folder and Edit Mode exports both recheck the list before writing.
     private func exportSheet(_ books: [Book], checkSelection: BookExportModel.SelectionCheck? = nil) -> some View {
         PhoneExportSheet(
             books: books,
@@ -1550,8 +1544,11 @@ struct PhoneLibraryView: View {
             guard PhoneFolderSheetModel.startDeleting(folder, in: library) == .asks else { return }
             shown = .delete(folder)
         case .exportFolder:
-            // Not a folder sheet: the Export sheet, for the folder's books.
-            open(.exportFolder(folder.fullPath), from: .row(.folder(folderID)))
+            guard let selection = LibraryFolderExport(folder, in: library.library) else {
+                PhoneAnnouncer.say(RemovalText.libraryChanged)
+                return
+            }
+            open(.exportFolder(selection), from: .row(.folder(folderID)))
             return
         default:
             return

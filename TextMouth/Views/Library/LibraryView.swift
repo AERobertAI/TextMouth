@@ -93,6 +93,14 @@ enum LibraryFocusTarget: Equatable {
 /// Pure selection rules shared by mouse, keyboard, context-menu, and
 /// accessibility-driven library actions.
 enum LibrarySelectionPolicy {
+    /// A replacement import can reuse an ID and a title. A change in
+    /// reading progress alone must never invalidate a check.
+    static func sameBook(_ now: Book, _ then: Book) -> Bool {
+        now.id == then.id && now.feedLink == then.feedLink && now.title == then.title
+            && now.folderPath == then.folderPath && now.tmbDirectoryName == then.tmbDirectoryName
+            && now.md5Hash == then.md5Hash && now.dateAdded == then.dateAdded
+    }
+
     static func toggled(_ selection: Set<UUID>, id: UUID) -> Set<UUID> {
         var result = selection
         if result.remove(id) == nil { result.insert(id) }

@@ -1,6 +1,34 @@
 import SwiftUI
 import TextMouthExport
 
+/// A folder may be replaced by another with the same path between a
+/// menu press and the sheet appearing. Keep the original books for review.
+struct LibraryFolderExport {
+    let folder: BookFolder
+    let books: [Book]
+
+    /// Use the same tree as the count on the row, excluding feed downloads.
+    init?(_ folder: BookFolder, in library: Library) {
+        guard library.folders.contains(where: { $0.id == folder.id && $0.fullPath == folder.fullPath }) else { return nil }
+        let books = library.booksInFolderTree(folder.fullPath)
+        guard !books.isEmpty else { return nil }
+        self.folder = folder
+        self.books = books
+    }
+
+    /// Recheck membership and file identity just before Export or Share
+    /// writes. A changed selection gets the same refusal as Edit Mode.
+    func check(in library: LibraryViewModel) -> BookExportModel.SelectionCheck {
+        { [folder] expected in
+            guard let current = Self(folder, in: library.library),
+                  current.books.elementsEqual(expected, by: LibrarySelectionPolicy.sameBook) else {
+                return .failure(LibraryEditFailure(message: RemovalText.libraryChanged))
+            }
+            return .success(current.books)
+        }
+    }
+}
+
 /// What a Library window does for Export (FR05): File > Export… exports the
 /// books selected in the window that takes the command, and the Export
 /// dialog opens as a sheet on that window. The rows' context menus open the

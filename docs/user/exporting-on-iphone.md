@@ -5,7 +5,7 @@ Part of [TextMouth's documentation](../../README.md).
 The Mac's Export dialog, its kinds, its file names, and what each format holds are in [Exporting books](exporting-books.md); this page says what the iPhone does the same, and what it does differently.
 
 ## Where Export is
-<!-- id: iphone-export-entry-points; keys: Export…, Export this book, Actions rotor, context menu, book row, reader controls; src: TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Phone/PhoneReaderState.swift, TextMouth/Phone/PhoneReaderControls.swift -->
+<!-- id: iphone-export-entry-points; keys: Export…, Export this book, Actions rotor, context menu, book row, reader controls; src: TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Phone/PhoneReaderState.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Views/Export/BookExportPresentation.swift -->
 
 - In the Library, "Export…" is a command of a book's row: on VoiceOver's Actions rotor and in the row's context menu.
   It comes after "Move to Folder..." and before Move Up, Move Down, and the removal.
@@ -18,8 +18,8 @@ The Mac's Export dialog, its kinds, its file names, and what each format holds a
   A folder with no books has no such command.
 - In the Library's [Edit Mode](library-window.md#edit-mode-on-the-iphone), check books and choose "Export 2 Books…" in Book Actions.
   Books in the cloud count too, and the sheet says which of them must be downloaded first.
-  If the books you checked change while the sheet is open, nothing is exported, and you hear that the library changed.
-- Either opens one sheet, titled "Export" and the book's title, as in "Export Moby-Dick".
+- If the folder or the selection of books changes while the sheet is open, nothing is exported, and you hear that the library changed.
+- For one book, the sheet's title is "Export" and the book's title, as in "Export Moby-Dick".
 - Closing the sheet puts VoiceOver's focus back on the row or the button that opened it, or on Book Actions in the reader.
 
 ## The sheet's rows

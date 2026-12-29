@@ -102,7 +102,7 @@ final class PhoneLibraryRows: ObservableObject {
         let visible = Set(listedBookIDs)
         return Set(earlier.compactMap { book in
             guard visible.contains(book.id), let now = library.bookByID(book.id),
-                  PhoneLibraryEdit.sameBook(now, book) else { return nil }
+                  LibrarySelectionPolicy.sameBook(now, book) else { return nil }
             return book.id
         })
     }
