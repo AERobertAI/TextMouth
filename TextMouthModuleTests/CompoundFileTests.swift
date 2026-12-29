@@ -55,6 +55,22 @@ final class CompoundFileTests: XCTestCase {
         return (built.data, built.layout, builder.streams)
     }
 
+    /// A mapped file may itself be a slice. The password scan reads
+    /// short prefixes in both kinds of sectors, relative to the slice.
+    func testPrefixesInASliceUseFileOffsets() throws {
+        for shift in [9, 12] {
+            let built = threeStreams(sectorShift: shift)
+            let container = Data(repeating: 17, count: 31) + built.data
+            let file = try CompoundFile(container.dropFirst(31))
+            for stream in built.streams {
+                for count in [0, 2, 68, 512, 4097] {
+                    let prefix = try XCTUnwrap(file.streamBytes(named: stream.name, upTo: count))
+                    XCTAssertEqual(prefix, Array(stream.data.prefix(count)), stream.name)
+                }
+            }
+        }
+    }
+
     // MARK: - Writing a Stream in Place
 
     /// Both sector sizes and both sides of the mini stream cutoff must keep

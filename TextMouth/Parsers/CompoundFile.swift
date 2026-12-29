@@ -167,11 +167,27 @@ package struct CompoundFile: Sendable {
 
     // MARK: Stored State
 
-    private let bytes: OLEBytes
-    private let sectorSize: Int
-    /// How many sectors the file holds after its header, a last one that
-    /// the file ends inside counted with the whole ones.
-    private let sectorCount: Int
+    /// Keep the mapped file as it is. A password check needs the tables
+    /// and two short prefixes, even for a document full of large pictures.
+    private struct Sectors: Sendable {
+        let data: Data
+        let size: Int
+
+        /// Count a partial final sector for reads that can take padding.
+        var count: Int { (data.count - 1) / size }
+
+        /// Table and directory sectors must be complete. Data may itself
+        /// be a slice, whose first byte need not have index zero.
+        func whole(_ number: Int) throws -> Data {
+            guard number >= 0, number < data.count / size - 1 else { throw OLEDamage(reason: "a missing or short sector") }
+            let start = data.startIndex + (number + 1) * size
+            return data[start..<start + size]
+        }
+    }
+
+    private let sectors: Sectors
+    private var sectorSize: Int { sectors.size }
+    private var sectorCount: Int { sectors.count }
     /// The FAT: for each sector, the next sector of its chain.
     private let fat: [Int]
     /// The mini FAT: the same for the mini stream.
@@ -199,51 +215,48 @@ package struct CompoundFile: Sendable {
     ///   structure does not fit it.
     package init(_ data: Data) throws {
         guard Self.hasSignature(data) else { throw OLEDamage(reason: "the signature is missing") }
-        let bytes = OLEBytes(data)
-        self.bytes = bytes
+        let header = OLEBytes(data.prefix(512))
 
         // The header: the version fixes the sector size.
-        let majorVersion = try bytes.u16(26)
-        guard try bytes.u16(28) == 0xFFFE else { throw OLEDamage(reason: "the byte order is not little-endian") }
-        let sectorShift = try bytes.u16(30)
+        let majorVersion = try header.u16(26)
+        guard try header.u16(28) == 0xFFFE else { throw OLEDamage(reason: "the byte order is not little-endian") }
+        let sectorShift = try header.u16(30)
         guard (majorVersion == 3 && sectorShift == 9) || (majorVersion == 4 && sectorShift == 12) else {
             throw OLEDamage(reason: "version \(majorVersion) with sector shift \(sectorShift)")
         }
-        guard try bytes.u16(32) == 6 else { throw OLEDamage(reason: "the mini sector size is not 64 bytes") }
-        guard try bytes.u32(56) == Self.miniStreamCutoff else { throw OLEDamage(reason: "the mini stream cutoff is not 4096") }
+        guard try header.u16(32) == 6 else { throw OLEDamage(reason: "the mini sector size is not 64 bytes") }
+        guard try header.u32(56) == Self.miniStreamCutoff else { throw OLEDamage(reason: "the mini stream cutoff is not 4096") }
         let sectorSize = 1 << sectorShift
-        self.sectorSize = sectorSize
         // The header fills the first sector; a version 4 file's is 4096 bytes.
-        guard bytes.count >= sectorSize else { throw OLEDamage(reason: "the file ends inside its header") }
-        let sectorCount = (bytes.count - 1) / sectorSize
-        self.sectorCount = sectorCount
+        guard data.count >= sectorSize else { throw OLEDamage(reason: "the file ends inside its header") }
+        let sectors = Sectors(data: data, size: sectorSize)
+        self.sectors = sectors
+        let sectorCount = sectors.count
 
         // The FAT.
         var tables: [Int] = []
-        let fat = try Self.readFAT(bytes: bytes, sectorSize: sectorSize, sectorCount: sectorCount, tables: &tables)
+        let fat = try Self.readFAT(header: header, sectors: sectors, tables: &tables)
         self.fat = fat
 
         // The directory: the sectors of its chain, joined.
-        let firstDirectorySector = try bytes.u32(48)
+        let firstDirectorySector = try header.u32(48)
         var directoryBytes: [UInt8] = []
         directorySectors = try Self.readChain(from: firstDirectorySector, in: fat, sectorCount: sectorCount, neededSectors: nil)
         directoryBytes.reserveCapacity(directorySectors.count * sectorSize)
         for sector in directorySectors {
-            directoryBytes += try bytes.slice(offset: (sector + 1) * sectorSize, length: sectorSize)
+            directoryBytes += try sectors.whole(sector)
         }
         let directory = OLEBytes(directoryBytes)
 
         // The mini FAT, whose sectors are in the FAT.
-        let firstMiniFATSector = try bytes.u32(60)
+        let firstMiniFATSector = try header.u32(60)
         var miniFAT: [Int] = []
         if firstMiniFATSector != Self.endOfChain, firstMiniFATSector != Self.freeSector {
             for sector in try Self.readChain(from: firstMiniFATSector, in: fat, sectorCount: sectorCount, neededSectors: nil) {
                 tables.append(sector)
                 // Never allocate more links than the file could hold mini sectors.
-                let count = min(sectorSize / 4, bytes.count / Self.miniSectorSize - miniFAT.count)
-                let offset = (sector + 1) * sectorSize
-                guard bytes.contains(offset: offset, length: sectorSize) else { throw OLEDamage(reason: "a short mini FAT sector") }
-                miniFAT += try Self.u32Values(in: bytes, offset: offset, count: count)
+                let count = min(sectorSize / 4, data.count / Self.miniSectorSize - miniFAT.count)
+                miniFAT += try Self.u32Values(in: OLEBytes(sectors.whole(sector)), offset: 0, count: count)
             }
         }
         self.miniFAT = miniFAT
@@ -252,7 +265,7 @@ package struct CompoundFile: Sendable {
         let sizeIsLow32Bits = majorVersion == 3
         let root = try Self.entry(at: 0, in: directory, sizeIsLow32Bits: sizeIsLow32Bits)
         guard root.type == 5 else { throw OLEDamage(reason: "the directory has no root entry") }
-        guard root.size <= bytes.count else { throw OLEDamage(reason: "the mini stream is larger than the file") }
+        guard root.size <= data.count else { throw OLEDamage(reason: "the mini stream is larger than the file") }
         tableSectors = tables
         miniStreamSize = root.size
         miniStreamSectors = try Self.readChain(
@@ -286,12 +299,16 @@ package struct CompoundFile: Sendable {
         guard let entry = entry(named: name), entry.isStream else { return nil }
         let size = min(entry.size, limit)
         let ranges = try pieces(of: entry, taking: size)
+        let data = sectors.data
         var result: [UInt8] = []
         result.reserveCapacity(size)
         for range in ranges {
             // Some files end in the last sector. Only a read can pad it.
-            let held = min(range.count, max(0, bytes.count - range.lowerBound))
-            if held > 0 { result += try bytes.slice(offset: range.lowerBound, length: held) }
+            let held = min(range.count, max(0, data.count - range.lowerBound))
+            if held > 0 {
+                let start = data.startIndex + range.lowerBound
+                result += data[start..<start + held]
+            }
             if held < range.count { result += repeatElement(0, count: range.count - held) }
         }
         return result
@@ -301,7 +318,7 @@ package struct CompoundFile: Sendable {
     /// for reading and writing. A mini sector must fit both the mini stream
     /// and the list of physical sectors that holds it.
     private func pieces(of entry: Entry, taking count: Int) throws -> [Range<Int>] {
-        guard count >= 0, count <= entry.size, entry.size <= bytes.count else {
+        guard count >= 0, count <= entry.size, entry.size <= sectors.data.count else {
             throw OLEDamage(reason: "a stream does not fit the file")
         }
         let small = entry.size < Self.miniStreamCutoff
@@ -329,12 +346,12 @@ package struct CompoundFile: Sendable {
     /// A copy can be rewritten only where every byte exists and belongs to
     /// this stream alone. Finish all checks before changing the first byte.
     package func overwrite(_ name: String, with replacement: [UInt8], in file: inout [UInt8]) throws {
-        guard let entry = entry(named: name), entry.isStream, entry.size == replacement.count, file.count == bytes.count else {
+        guard let entry = entry(named: name), entry.isStream, entry.size == replacement.count, file.count == sectors.data.count else {
             throw OLEDamage(reason: "no stream of that length to write over")
         }
         try checkAllocation()
         let ranges = try pieces(of: entry, taking: entry.size)
-        guard ranges.allSatisfy({ bytes.contains(offset: $0.lowerBound, length: $0.count) }) else {
+        guard ranges.allSatisfy({ $0.upperBound <= file.count }) else {
             throw OLEDamage(reason: "the file ends inside the stream")
         }
         var written = 0
@@ -358,8 +375,8 @@ package struct CompoundFile: Sendable {
             throw OLEDamage(reason: "two entries have the same name")
         }
         for sector in directorySectors {
-            let start = (sector + 1) * sectorSize
-            for base in stride(from: start, to: start + sectorSize, by: Self.directoryEntrySize) {
+            let bytes = OLEBytes(try sectors.whole(sector))
+            for base in stride(from: 0, to: sectorSize, by: Self.directoryEntrySize) {
                 let type = try bytes.u8(base + 66)
                 guard type == 2 || type == 5 else { continue }
                 // The root (type 5) owns the mini stream, always in regular sectors.
@@ -388,7 +405,7 @@ package struct CompoundFile: Sendable {
                 throw OLEDamage(reason: "a sector is missing or shared")
             }
             // A short backing sector can also truncate a different mini stream.
-            if unit == sectorSize, !bytes.contains(offset: (sector + 1) * unit, length: min(remaining, unit)) {
+            if unit == sectorSize, (sector + 1) * unit > sectors.data.count - min(remaining, unit) {
                 throw OLEDamage(reason: "a stream needs bytes beyond the end of the file")
             }
             used[sector] = true
@@ -439,36 +456,34 @@ package struct CompoundFile: Sendable {
     }
 
     /// The FAT: the entries of the sectors the header and the DIFAT chain name.
-    private static func readFAT(bytes: OLEBytes, sectorSize: Int, sectorCount: Int, tables: inout [Int]) throws -> [Int] {
+    private static func readFAT(header: OLEBytes, sectors: Sectors, tables: inout [Int]) throws -> [Int] {
+        let sectorCount = sectors.count
         // The FAT sectors' numbers: the header's, then the DIFAT chain's.
-        var fatSectors = try u32Values(in: bytes, offset: 76, count: headerDIFATCount).filter { $0 != freeSector }
-        var difatSector = try bytes.u32(68)
+        var fatSectors = try u32Values(in: header, offset: 76, count: headerDIFATCount).filter { $0 != freeSector }
+        var difatSector = try header.u32(68)
         // The chain is read for the sectors the header declares, no more, and
         // never twice over the same sector: a loop ends the read.
-        let declaredDIFATSectors = try bytes.u32(72)
+        let declaredDIFATSectors = try header.u32(72)
         guard declaredDIFATSectors <= sectorCount else { throw OLEDamage(reason: "more DIFAT sectors than the file holds") }
         var seen: Set<Int> = []
         while difatSector != endOfChain, difatSector != freeSector, seen.count < declaredDIFATSectors {
             guard difatSector < sectorCount else { throw OLEDamage(reason: "a DIFAT sector \(difatSector) does not exist") }
             guard seen.insert(difatSector).inserted else { throw OLEDamage(reason: "the DIFAT chain loops") }
-            let offset = (difatSector + 1) * sectorSize
-            let entries = sectorSize / 4 - 1
-            fatSectors += try u32Values(in: bytes, offset: offset, count: entries).filter { $0 != freeSector }
+            let bytes = OLEBytes(try sectors.whole(difatSector))
+            let entries = sectors.size / 4 - 1
+            fatSectors += try u32Values(in: bytes, offset: 0, count: entries).filter { $0 != freeSector }
             guard fatSectors.count <= sectorCount else { throw OLEDamage(reason: "more FAT sectors than the file holds") }
             // The last number of a DIFAT sector is the next one's.
-            difatSector = try bytes.u32(offset + entries * 4)
+            difatSector = try bytes.u32(entries * 4)
         }
         // The numbers in use; the file cannot have more FAT sectors than sectors.
         guard fatSectors.count <= sectorCount else { throw OLEDamage(reason: "more FAT sectors than the file holds") }
         tables = fatSectors + seen
         var fat: [Int] = []
         for sector in fatSectors {
-            let offset = (sector + 1) * sectorSize
-            guard sector < sectorCount, bytes.contains(offset: offset, length: sectorSize) else {
-                throw OLEDamage(reason: "a missing or short FAT sector")
-            }
             // Extra table entries cannot refer to sectors in this file.
-            fat += try u32Values(in: bytes, offset: offset, count: min(sectorSize / 4, sectorCount - fat.count))
+            let count = min(sectors.size / 4, sectorCount - fat.count)
+            fat += try u32Values(in: OLEBytes(sectors.whole(sector)), offset: 0, count: count)
         }
         return fat
     }
