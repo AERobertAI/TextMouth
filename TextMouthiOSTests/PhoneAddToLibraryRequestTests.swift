@@ -548,9 +548,15 @@ final class PhoneAddFromURLHubReadingListTests: XCTestCase {
     func testWebAddressProvidersOpenOnlyWebAddresses() throws {
         let link = try XCTUnwrap(NSURL(string: "https://news.example/daily"))
         let file = NSURL(fileURLWithPath: "/Books/Article.html")
+        // A link copied with its caption takes precedence over the text.
+        let caption = NSItemProvider(object: "Morning edition" as NSString)
         let examples: [([NSItemProvider], String?)] = [
             ([NSItemProvider(object: link)], "https://news.example/daily"),
+            ([caption, NSItemProvider(object: link)], "https://news.example/daily"),
             ([NSItemProvider(object: "news.example/daily" as NSString)], "https://news.example/daily"),
+            ([NSItemProvider(object: "  news.example/café\n" as NSString)], "https://news.example/caf%C3%A9"),
+            ([NSItemProvider(object: " \t\n" as NSString)], nil),
+            ([NSItemProvider(object: "news.example\nweekly.example" as NSString)], nil),
             ([NSItemProvider(object: "book title" as NSString)], nil),
             ([NSItemProvider(object: file)], nil),
             ([], nil),

@@ -306,7 +306,8 @@ The toolbar's buttons for adding and for settings:
 ### Pasting a web address in the Library
 <!-- id: paste-web-address; keys: Paste Web Address, Command-V, Add to Library, drop, FR69; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Models/WebSourceWording.swift -->
 
-On the iPhone, choose Paste Web Address in the Actions rotor on Add to Library, or touch and hold Add to Library and choose Paste Web Address.
+On the iPhone, leave Edit Mode first.
+Choose Paste Web Address in the Actions rotor on Add to Library, or touch and hold Add to Library and choose Paste Web Address.
 If the clipboard has no address TextMouth can use, VoiceOver says "No web address was pasted."
 On the Mac, choose Paste in the Edit menu.
 
@@ -314,6 +315,7 @@ On either device, you can also drag a web address onto the Library or press Comm
 [Add from URL](adding-books.md#add-from-url) opens with the address filled in.
 You can change the address or cancel.
 TextMouth waits for Add before it fetches anything.
+If you switch Library views on the iPhone before the address arrives, paste it again in the view you want.
 
 ## The Folder Settings sheet
 <!-- id: folder-settings-sheet; keys: folder options, listening options, Open the next book in, When a book ends, Skip finished books; src: TextMouth/Views/Library/FolderSettingsSheet.swift, TextMouth/Models/FolderSettingsWording.swift, TextMouth/Models/ListeningOptions.swift, TextMouth/Models/NextBookWindow.swift -->
