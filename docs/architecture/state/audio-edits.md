@@ -73,7 +73,7 @@ From the list to sound: previewing, saving, and exporting edited audio.
   The edits are rendered into a hidden file beside the book's file, in its own format where TextMouth can write it (AudioRenderFormat.inPlace), and read back and checked for length.
   Once its bytes are on the disk it is put in the file's place in one step, or under a new name, the old file then deleted only once the book's record names the new one (LibraryPersistenceService.writePendingBookInfoNow).
   Under the lock again, the list notes what the file holds.
-  After BookContentAnalysisService.analyzeAudio, the row and record take the new index and [checksum](imports-duplicates.md).
+  After `BookContentAnalysisService.analyzeAudio`, the row and record take the new file, fingerprint, length, chapters, index and [checksum](imports-duplicates.md).
   AudioEditSession.savedFileRoute (AudioEditorTimeMap.Route) records the length before and after each edit, undo and redo, cancelling opposite steps.
   It starts from the saved list unless the file holds edits the list has lost, in which case places stay put and AUDIO_EDITS_SAVED says why.
   Before rendering, saveAudioEdits reads the old chapters (BookContentAnalysisService.load).
@@ -82,8 +82,8 @@ From the list to sound: previewing, saving, and exporting edited audio.
   Before clearing the note, `AudioEditHistoryStore.finishSave` keeps routes and checksums in `audioEdits/places.json` for [sync](library-sync.md#places-in-edited-recordings) (B213).
   No link in place of the folder or its content is followed (FU134).
   A stopped 0.6.14 save identifies both versions of a track but lacks the earlier book checksum needed for a single file.
-- How others observe it: the book's row and record take its new file, fingerprint, length, chapters, and index, with an AUDIO_EDITS_SAVED line; the reading text kept for it is dropped, and a transcript made of the old audio no longer matches its fingerprints, so it is stale.
-  AudioEditSession.export writes the edits as they stand, saved or not, to a new file in an AudioExportFormat, MP3 among them without ffmpeg, leaving the book's file alone.
+- Every save logs `AUDIO_EDITS_SAVED` and makes the old transcript stale unless a [section save](audio-edits-sections.md) moves its times.
+  `AudioEditSession.export` writes all edits, saved or pending, to a new file in an `AudioExportFormat`, including MP3 without ffmpeg.
 
 ### The sample depth of a render
 <!-- id: render-sample-depth; keys: 64-bit float, bit depth, readableDepth, AVAssetWriterInput, 24-bit, FLAC, Apple Lossless, renderFailed; src: TextMouth/Services/AudioEditing/AudioEditRenderer.swift, TextMouth/Services/AudioEditing/AudioFilterProcessor.swift, TextMouth/Services/AudioEditing/AudioEditError.swift, TextMouth/Services/ObjCException.swift, TextMouth/Services/OwnAudioConverter.swift-->
@@ -208,7 +208,7 @@ The editor window (FR04): one audio file of a book, open for editing.
   Its views are AudioEditorView; its sheets, one at a time (AudioEditorSheet: a question with one field, the markers and pauses, Apply Filter, the progress of a save or an export, Export, and Audio Info); and AudioEditorWaveform, hidden from accessibility.
 - Who may write it: the window's commands, pressed as a button, a shortcut, or a VoiceOver action, which all reach AudioEditorModel.perform(_:); while a punch-in records, only Stop, Play / Pause, Punch In, Clear Selection, and Where Am I? act.
   AudioEditorLauncher opens the window, from the Book menu (editBookAudio) or a row's LibraryAudioCommand.editAudio(_:).
-  It refuses a book that isn't an audiobook in a package of its own, or whose manifest plays sections (AudioEditorTracks.sections).
+  It requires an audiobook in its own package.
   It asks which track of a book of several.
   It closes the book's reader (closeReaderForAudioEditing), waiting up to three seconds for it.
   It opens the session, asking first when a history that can't be read would be started over.
@@ -252,6 +252,8 @@ The editor window (FR04): one audio file of a book, open for editing.
   Its tests play through FakeAudioEditorPlayer, which only notes what it was asked, and record through FakeCaptureBackend, so they make no sound and need no microphone.
 
 ## Manifest books in the editor
-<!-- id: manifest-books-editor; keys: rename track, manifest.json, multi-track book, track plan; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorLauncher.swift, TextMouth/Services/BookManifestEditing.swift -->
+<!-- id: manifest-books-editor; keys: renamed track, manifest.json, DAISY, segments; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Services/AudioEditing/AudioEditorTracks.swift, TextMouth/Services/AudioEditing/AudioEditBookRender.swift, TextMouth/Services/BookManifestEditing.swift -->
 
-A manifest book (FR17, #2457): AudioEditorTracks.of arranges a book's tracks with AudioTrackPlan, and renameTrack finds the manifest through AudioManifestLocation and renames the track in tracks, order, chapters, and segments, through BookManifestFile.change.
+`AudioEditorTracks.of` follows `AudioTrackPlan` for whole tracks and offers each file of a [book of sections](audio-edits-sections.md) once.
+`renameTrack` updates `tracks`, `order`, `chapters` and `segments` through `BookManifestFile.change`.
+`AudioSectionSave` replaces the package in one exchange so the new audio and section times stay together.

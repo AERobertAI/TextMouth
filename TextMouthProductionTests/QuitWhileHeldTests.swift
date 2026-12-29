@@ -70,45 +70,6 @@ final class QuitWhileHeldTests: XCTestCase {
         XCTAssertTrue(finisherAsked, "the finisher's request to quit again does not use QuitRequest (asked \(asked.count) times)")
     }
 
-    /// No line of the app quits or ends it but the helper's own, and the few
-    /// lines that say `quit-ok:` and why (the memory guard's emergency quits,
-    /// a helper Process being ended): `terminate(` in any form, a `#selector`
-    /// naming terminate (for `perform` or `sendAction`), `exit(`, and `_exit(`.
-    /// The same check runs in `Scripts/test/quit-while-held.py`.
-    func testNoSourceAsksAppKitToQuitExceptTheHelperAndTheMemoryGuard() throws {
-        let appSources = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("TextMouth")
-        guard let files = FileManager.default.enumerator(at: appSources, includingPropertiesForKeys: nil) else {
-            throw XCTSkip("the app's sources are not beside the tests: \(appSources.path)")
-        }
-        let call = try NSRegularExpression(pattern: #"terminate\(|#selector\([^)]*terminate|\b_?exit\("#)
-        var stray: [String] = []
-        var scanned = 0
-        for case let file as URL in files where file.pathExtension == "swift" {
-            scanned += 1
-            let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
-            for (number, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
-                // The line without its indentation, as a String so the range matches.
-                let code = String(line.drop { $0 == " " })
-                let range = NSRange(code.startIndex..., in: code)
-                if !code.hasPrefix("//"), !code.contains("quit-ok:"), call.firstMatch(in: code, range: range) != nil {
-                    stray.append("\(file.lastPathComponent):\(number + 1): \(code)")
-                }
-            }
-        }
-        XCTAssertGreaterThan(scanned, 100, "the scan found only \(scanned) sources, so it looked in the wrong place")
-        XCTAssertEqual(stray, [], "these lines quit or end the app other than through QuitRequest.ask()")
-        // A scan that matched nothing would pass whatever the sources hold.
-        for sample in [
-            "NSApp.terminate(nil)", "NSRunningApplication.current.terminate()",
-            "app.perform(#selector(NSApplication.terminate(_:)))", "_exit(0)", "exit(1)",
-        ] {
-            let found = call.firstMatch(in: sample, range: NSRange(sample.startIndex..., in: sample))
-            XCTAssertNotNil(found, "the scan misses \(sample)")
-        }
-    }
-
     // MARK: - The Words
 
     /// The words list what is under way, and say TextMouth quits afterwards.

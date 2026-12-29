@@ -12,7 +12,7 @@ A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py`
 - **A fence** is `#if os(macOS)` around a test the iPhone really differs on, so the Mac still runs it.
   Eight tests are fenced, in `LeadingArticlesSortTests`, `TextEncodingCatalogTests`, `EPUBStructureFailureTests`, `FolderDuplicateRepairTests`, and `PhoneLaunchRequestTests`.
   Each difference and its reason is under Where the iPhone differs in [The two apps and the platform folders](../architecture/platforms.md).
-  `BundledLicenseTests` and `UncheckedConcurrencyPolicyTests` (it scans the repository) are left Mac-only.
+  `BundledLicenseTests` is left Mac-only.
 - **The export classes** (FR31): the Mac's writer and walker tests are shared, so the iPhone shows its writers make the Mac's files:
   - `HTMLExportWriterTests`, `MarkdownExportWriterTests`, `RTFExportWriterTests`, and `EPUBExportWriterTests` with its navigation and round-trip classes;
   - `ExportDocumentWalker*Tests`, `ExportDeepChapterWalkerTests`, `BrailleExportWriterTests`, `BrailleExportSignsTests` (the American and British cells that are mended, B169), and `BookExportDeliveryTests`, which runs the iPhone's coordinated copy on both;

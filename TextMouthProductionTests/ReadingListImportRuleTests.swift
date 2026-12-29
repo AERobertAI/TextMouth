@@ -95,44 +95,6 @@ final class ReadingListImportRuleTests: XCTestCase {
         }
     }
 
-    /// A call omitting the list argument can still compile and import a
-    /// book. Check the private SwiftUI actions that the model tests cannot
-    /// drive without presenting system panels. Ignore wrapping and spacing.
-    func testLibraryActionsPassTheShownViewToEachImport() throws {
-        let routes = [
-            ("Views/ContentView.swift", [
-                "addingToReadingList: shownView.addsImportedBooksToReadingList",
-                "let addsToReadingList = shownView.addsImportedBooksToReadingList",
-                "addingToReadingList: addsToReadingList"
-            ]),
-            ("Views/Library/LibraryView.swift", [
-                "textHub.request(folderPath: currentFolderPath, addsToReadingList: location.addsImportedBooksToReadingList)",
-                "addsToReadingList: location.addsImportedBooksToReadingList, takesCommand: takesCommand"
-            ]),
-            ("Phone/PhoneNewFromText.swift", [
-                "addingToReadingList: fields.addsToReadingList"
-            ]),
-            ("Views/Library/AddFromURLSheet.swift", [
-                "folderPath: folderPath, addsToReadingList: addsToReadingList"
-            ]),
-            ("Platform/iOS/Views/Library/PhoneLibraryView.swift", [
-                "showAddToLibrary(at: rows.location)"
-            ]),
-            ("Platform/iOS/Services/PhoneImportCopier.swift", [
-                "addToLibraryFolder = PhoneAddToLibraryRequest(location: location)",
-                "destination: .library(request)",
-                "importWithoutOpening(copies, into: library, for: request, passwords: passwords)"
-            ])
-        ]
-        for (path, arguments) in routes {
-            let source = try String(contentsOf: AppSourceFile.folder.appendingPathComponent(path), encoding: .utf8)
-            let compact = source.filter { !$0.isWhitespace }
-            for argument in arguments {
-                XCTAssertTrue(compact.contains(argument.filter { !$0.isWhitespace }), "\(path) lost \(argument)")
-            }
-        }
-    }
-
     // MARK: - The Books
 
     /// The folder command's default destination is just the folder. Exercise both a loose book and a

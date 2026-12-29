@@ -233,6 +233,80 @@ final class AudioEditSaveTests: XCTestCase {
         }
     }
 
+    /// A manifest with a slip in it, or one that is a link, never kept whole
+    /// tracks from being edited: the reader plays them all the same. Only
+    /// sections need theirs, even one too damaged to say more than that.
+    func testWholeTracksAreEditedWhateverTheirManifestIsLike() async throws {
+        let cases: [(bytes: String?, linked: Bool, tracks: [String])] = [
+            (#"{"order": ["3.wav", "1.wav",}"#, false, ["1", "2", "3"]),
+            (#"{"order": ["3.wav", "1.wav", "2.flac"]}"#, true, ["3", "1", "2"]),
+            (nil, true, ["1", "2", "3"])
+        ]
+        for (bytes, linked, tracks) in cases {
+            let (model, book, package) = try makeLibraryBookOfTracks(withManifest: false)
+            let manifest = book.bookFileURL.appendingPathComponent(AudioManifest.fileName)
+            let file = linked ? package.appendingPathComponent("elsewhere.json") : manifest
+            if let bytes { try Data(bytes.utf8).write(to: file) }
+            if linked { try FileManager.default.createSymbolicLink(at: manifest, withDestinationURL: file) }
+            let index = try BookContentAnalysisService.analyzeAudio(book: book, url: book.bookFileURL).index
+            try book.saveBookInfoThrowing(contentIndex: index)
+
+            guard case .tracks(let found) = try AudioEditorTracks.of(book) else { return XCTFail("Not a folder of tracks") }
+            XCTAssertEqual(found.map(\.title), tracks)
+            try await withSession(of: book, audioFile: "audio/1.wav", in: model) { session in
+                try await session.perform(.trimEnd(at: 1))
+                let saved = try await session.save()
+                XCTAssertEqual(saved.duration, 1, accuracy: 0.001)
+            }
+        }
+
+        let (_, book, _) = try makeLibraryBookOfTracks(withManifest: false)
+        try Data(#"{"segments": [{"file": "1.wav",}]}"#.utf8)
+            .write(to: book.bookFileURL.appendingPathComponent(AudioManifest.fileName))
+        XCTAssertThrowsError(try AudioEditorTracks.of(book)) { XCTAssertEqual($0 as? AudioEditError, .sectionTiming) }
+    }
+
+    /// Changing a sectioned FLAC to Apple Lossless retimes every use
+    /// under its new name. A new recording which arrives under the old
+    /// name immediately after the exchange must survive cleanup.
+    func testSectionRenamePublishesOneFileAndNeverDeletesALaterRecording() async throws {
+        for anotherTake in [false, true] {
+            let (model, book, package) = try makeLibraryBookOfTracks(withManifest: false)
+            let old = "audio/2.flac", new = "audio/2.m4a"
+            let source = package.appendingPathComponent(old)
+            let original = try Data(contentsOf: source)
+            let first = AudioSegment(title: "Early", file: "2.flac", startTime: 0, endTime: 1)
+            var last = AudioSegment(title: "Late", file: "2.flac", startTime: 1, endTime: 2)
+            last.nameClip = AudioClip(file: "2.flac", startTime: 1, endTime: 1.25)
+            let location = AudioManifestLocation.forNewManifest(in: book.bookFileURL)
+            try BookManifestFile.write(AudioManifest(segments: [first, last]), at: location, of: book.id)
+            try book.writeSyncPointer(away: [], here: [old])
+            let session = try await AudioEditSession.open(bookID: book.id, audioFile: old, in: model)
+            defer { session.close() }
+            try await session.perform(.trimStart(to: 0.5))
+            let result = try await model.saveAudioEdits(
+                ofBook: book.id, audioFile: old, timeRoute: session.savedFileRoute,
+                sectionClock: session.timeline.sectionClock, exchange: { staged, live in
+                    guard !FileManager.default.fileExists(atPath: staged.appendingPathComponent(old).path) else { return EEXIST }
+                    if let failure = SavedFile.swapItems(staged, live) { return failure }
+                    if anotherTake { try? original.write(to: live.appendingPathComponent(old), options: .withoutOverwriting) }
+                    return nil
+                }
+            )
+            XCTAssertEqual(result.audioFile, new)
+            let sections = try XCTUnwrap(AudioManifest.read(inAudioFolder: book.bookFileURL)?.manifest.segments)
+            XCTAssertEqual(sections.map(\.file), ["2.m4a", "2.m4a"])
+            XCTAssertEqual(sections.map(\.startTime), [0, 0.5])
+            XCTAssertEqual(sections.last?.nameClip, AudioClip(file: "2.m4a", startTime: 0.5, endTime: 0.75))
+            if anotherTake {
+                XCTAssertEqual(try Data(contentsOf: source), original)
+            } else {
+                XCTAssertFalse(FileManager.default.fileExists(atPath: source.path))
+                XCTAssertEqual(StoreFetch.pointer(in: package)?.deleted?[old], new)
+            }
+        }
+    }
+
     /// While one track is still to be downloaded, no other can be edited, nor
     /// can edits made before be saved: the save reads every track afresh, so
     /// the missing one's chapter would go, and a bookmark in it would name

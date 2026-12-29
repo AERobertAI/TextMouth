@@ -1129,6 +1129,49 @@ extension SyncMergePropertyTests {
         }
     }
 
+    /// Both clocks change when a section is cut. A late position or
+    /// bookmark in an unrecorded paragraph must keep its exact word.
+    func testLateSectionBookmarkAndPositionKeepTheUnrecordedWord() throws {
+        let book = Fixtures.book(format: .audio, md5: "edited")
+        /// A single section, shortened by a second at the start.
+        func index(_ duration: Int) -> BookContentIndex {
+            let chapter = Chapter(title: "Log", text: String(repeating: " ", count: duration * 10))
+            let segment = AudioSegment(title: "Log", file: "a.wav", startTime: 0, endTime: Double(duration))
+            return BookContentIndex.build(fromChapters: [chapter], format: .audio, audioSegments: [segment])
+        }
+        let current = index(2)
+        let step = AudioSectionClock.Step(old: .init(start: 0, end: 1), new: .init(start: 0, end: 0))
+        var sections = try AudioEditPlaces.Sections(
+            book: book.md5Hash, track: .init(before: "a.wav", after: "a.wav"), previous: index(3),
+            current: current, from: nil, to: .init(duration: 3, steps: [step])
+        )
+        let passage = TranscriptPassageMark(chapter: 0, cursor: 18, entry: 5, offset: 4, words: "before")
+        var destination = TranscriptPassageMark(chapter: 0, cursor: 8, entry: 4, offset: 0, words: "after")
+        sections.passages = [0: [5: .init(old: passage.words, new: destination)]]
+        let change = AudioEditPlaces.Change(from: .init(book: "earlier"), to: .init(book: book.md5Hash),
+                                            route: .init(), sections: sections)
+        let edition = AudioEditPlaces.Edition(book: book.md5Hash, index: current, changes: [change])
+        var place = ReadingPosition(characterOffset: 18)
+        let mark = AudioEditPlaces.Mark(file: change.from, at: place.place)
+        place.audioPlace = mark
+        place.passage = passage
+        let note = Bookmark(number: 1, chapterIndex: 0, characterOffset: 18, label: "Reread")
+        let key = SyncKey.bookmark(book: book.id, id: note.id)
+        let entries = [
+            Fixtures.entry(.book(book.id, .position), SyncValueCoding.json(place), wall: 2),
+            Fixtures.entry(key, SyncValueCoding.json(SyncBookmarkValue(note)), wall: 2),
+            Fixtures.entry(try XCTUnwrap(key.audioPlaceKey), SyncValueCoding.json(mark), wall: 2),
+            Fixtures.entry(try XCTUnwrap(key.passageKey), SyncValueCoding.json(passage), wall: 2)
+        ]
+        let updated = SyncMerge.apply(Fixtures.registers(entries), to: Fixtures.library(books: [book]), voices: nil, held: [:]) { _ in edition }
+        let row = try XCTUnwrap(updated.library.books.first)
+        destination.offset = passage.offset
+        XCTAssertEqual(row.bookmarks.first?.passage, destination)
+        XCTAssertEqual(row.readingPosition?.passage, destination)
+        XCTAssertEqual(row.readingPosition?.characterOffset, 8)
+        XCTAssertEqual(row.bookmarks.first?.characterOffset, 8)
+    }
+
     /// The phone reads on while the Mac cuts ten seconds. A later sync of
     /// either device must neither undo the reading nor apply the cut twice.
     func testLaterListeningAndNewBookmarkFollowACut() async throws {

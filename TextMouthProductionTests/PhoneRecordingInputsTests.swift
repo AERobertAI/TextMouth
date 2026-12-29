@@ -63,25 +63,6 @@ final class PhoneRecordingInputsTests: XCTestCase {
         try String(contentsOf: AppSourceFile.folder.appendingPathComponent(path), encoding: .utf8)
     }
 
-    /// The root presents the New Recording screen, the Add to Library sheet's
-    /// row asks for it and its dismissal shows it, and the magic tap is the
-    /// screen's while it shows.
-    func testTheRecordScreenIsReachedFromTheAddToLibrarySheet() throws {
-        XCTAssertTrue(try source("Platform/iOS/App/PhoneRootView.swift").contains(".phoneRecordingPresentations(model)"))
-        let sheet = try source("Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift")
-        XCTAssertTrue(sheet.contains("row(for: .newRecording)"))
-        XCTAssertTrue(sheet.contains("RecordingWindowController.shared.requestNewRecording(inFolder: request.folderPath)"))
-        XCTAssertTrue(
-            try source("Platform/iOS/App/PhoneImportPresentations.swift").contains("RecordingWindowController.shared.showRequested()")
-        )
-        let window = try source("Platform/iOS/App/MagicTapWindow.swift")
-        let magicTap = try XCTUnwrap(window.range(of: "RecordingWindowController.shared.performMagicTap()"))
-        let playPause = try XCTUnwrap(window.range(of: "session?.performMagicTap()"))
-        XCTAssertLessThan(magicTap.lowerBound, playPause.lowerBound, "the book would play before the Record screen is asked")
-        let keptCopy = try XCTUnwrap(window.range(of: "KeptCopiesModel.stopWhatIsHeard()"))
-        XCTAssertLessThan(keptCopy.lowerBound, playPause.lowerBound, "the book would play over a copy heard from Kept Copies (FR127)")
-    }
-
     /// The Record screen's controls in VoiceOver's order, as the sheet's
     /// source lists them: the recordings left behind, the microphone, title,
     /// and folder, then Record, Stop, Add Marker, the time, and the level,

@@ -24,10 +24,17 @@ struct AudioEditBase: Sendable {
     /// Its chapter markers, as AVFoundation reads them: an m4b's chapters,
     /// or the markers an earlier render wrote.
     let chapters: [AudioEditTimeline.Chapter]
+    /// Read-only starts in the manifest, on the same original as the
+    /// audio. Nil for a file that plays independently of a manifest.
+    var sectionMarks: [AudioEditMarker]? = nil
+    /// Identify the exact manifest whose marks the listener heard.
+    var sectionManifest: String? = nil
 
     /// The audio unedited, as the start of a timeline.
     var timeline: AudioEditTimeline {
-        AudioEditTimeline(sampleRate: sampleRate, baseFrames: frames, chapters: chapters)
+        var timeline = AudioEditTimeline(sampleRate: sampleRate, baseFrames: frames, chapters: chapters)
+        if sectionMarks != nil { timeline.sectionClock = AudioSectionClock(duration: timeline.duration) }
+        return timeline
     }
 
     /// Whether its samples are stored as linear PCM.

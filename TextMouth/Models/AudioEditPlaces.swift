@@ -19,8 +19,8 @@ import TextMouthParsers
 /// a place before every edit stays, one after an edit moves with the sound,
 /// and one inside a stretch cut or trimmed away goes to where that stretch
 /// was. A place in another track keeps its time, in its track's chapter
-/// should the save have renamed a track. A place the layouts can't place,
-/// as in a book whose manifest plays sections, stays where it is.
+/// should the save have renamed a track. A section identifies the precise
+/// occurrence of a repeated clip. Unplaceable marks stay where they are.
 enum AudioEditPlaces {
     /// The track a save changed in a book of several tracks, by its path
     /// inside the book's folder of tracks before the save and after it,
@@ -76,13 +76,14 @@ enum AudioEditPlaces {
     /// field when editing the numbers, in which case it no longer describes them.
     /// In a file with chapters, start + offset is time on the whole file.
     struct Mark: Codable, Hashable, Sendable {
-        /// The record on disk. A bookmark or reading position can carry
-        /// two text anchors, one of its own and one in this record.
+        /// The record on disk. A property stored in the mark beside this
+        /// record would compile, and be lost at the next save.
         private struct Fields: Codable, Hashable, Sendable {
             let file: File
             var at: Place
             var start: Int?
             var text: TextSource?
+            var origin: SectionOrigin?
         }
 
         /// Copy one reference through the library, sync and the bookmarks
@@ -110,7 +111,14 @@ enum AudioEditPlaces {
             _modify { yield &fields.text }
         }
 
-        /// Save the coordinates and their optional text source together.
+        /// Restore a position inside a cut exactly when the listener
+        /// later puts back the same edition, even after a sync.
+        var origin: SectionOrigin? {
+            get { fields.origin }
+            _modify { yield &fields.origin }
+        }
+
+        /// A new mark has no place from before a cut: only a save gives it one.
         init(file: File, at: Place, start: Int? = nil, text: TextSource? = nil) {
             fields = Fields(file: file, at: at, start: start, text: text)
         }
@@ -127,9 +135,16 @@ enum AudioEditPlaces {
 
         /// A text anchor nested in a time may have keys of a newer app.
         static let keySchema = StoredKeySchema(
-            names: ["file", "at", "start", "text"],
+            names: ["file", "at", "start", "text", "origin"],
             objects: ["text": StoredKeySchema(names: ["at", "anchor", "global"], objects: ["anchor": TextAnchor.keySchema])]
         )
+    }
+
+    /// The place before a cut, as long as the listener has not moved it.
+    struct SectionOrigin: Codable, Hashable, Sendable {
+        let book: String
+        let at: Place
+        let passage: TranscriptPassageMark?
     }
 
     /// One successful save. The edit list alone cannot reconstruct a route
@@ -138,6 +153,144 @@ enum AudioEditPlaces {
         let from: File
         let to: File
         let route: AudioEditorTimeMap.Route
+        var sections: Sections? = nil
+    }
+
+    /// The occurrences of the edited file in the book, and just the
+    /// changes between two saves. A later sync needs no audio or transcript
+    /// to resolve an earlier bookmark through the same joins.
+    struct Sections: Codable, Hashable, Sendable {
+        /// File starts and chapter spans of one occurrence on both sides
+        /// of the render. Untouched clips only inherit the preceding shift.
+        struct Use: Codable, Hashable, Sendable {
+            /// The clip's ordinal in the whole chapter, across all files.
+            let ordinal: Int?
+            let before, after: Double
+            let old, new: AudioTimeRange
+
+            /// The samples played by this use in the rendered file.
+            var rendered: AudioTimeRange { .init(start: after, end: after + new.duration) }
+        }
+
+        let book: String
+        let undo, make: [AudioSectionClock.Step]
+        /// The finished position is one past the last playable tick.
+        /// A late sync only has this route and the new index.
+        let previousEnd: Place?
+        private var uses: [Int: [Use]] = [:]
+        /// Only passage identities, never copies of the listener's words.
+        struct Passage: Codable, Hashable, Sendable {
+            let old: String
+            let new: TranscriptPassageMark
+        }
+        var passages: [Int: [Int: Passage]]? = nil
+
+        /// Each section and clip still has its ordinal, even when empty.
+        init(
+            book: String, track: Track, previous: BookContentIndex, current: BookContentIndex,
+            from old: AudioSectionClock?, to new: AudioSectionClock
+        ) throws {
+            self.book = book
+            previousEnd = previous.chapters.last.map { Place(chapter: $0.chapterIndex, offset: $0.characterCount) }
+            let prior = old?.steps ?? []
+            let shared = zip(prior, new.steps).prefix(while: { $0.0 == $0.1 }).count
+            undo = Array(prior.dropFirst(shared).reversed())
+            make = Array(new.steps.dropFirst(shared))
+            guard let was = previous.restoredAudioSegments(), let now = current.restoredAudioSegments(),
+                  was.count == now.count else { throw AudioEditError.sectionTiming }
+            for (chapter, section) in was.enumerated() {
+                guard section.clips.count == now[chapter].clips.count else { throw AudioEditError.sectionTiming }
+                var start = 0.0, moved = 0.0
+                for (clip, (a, b)) in zip(section.clips, now[chapter].clips).enumerated() {
+                    let end = start + (a.endTime - a.startTime)
+                    let finish = moved + (b.endTime - b.startTime)
+                    if a.file == track.before {
+                        guard b.file == track.after else { throw AudioEditError.sectionTiming }
+                        uses[chapter, default: []].append(Use(
+                            ordinal: clip, before: a.startTime, after: b.startTime,
+                            old: .init(start: start, end: end), new: .init(start: moved, end: finish)
+                        ))
+                    } else if a != b { throw AudioEditError.sectionTiming }
+                    start = end
+                    moved = finish
+                }
+            }
+        }
+
+        /// Replay one mark from its origin. A cut loses the sample at
+        /// the join. Its inverse can put that sample back even if a save
+        /// on another file changed the chapter's times in between.
+        struct Trace {
+            /// An inverse move can put a sample back in any of several
+            /// identical clips. Remember the one it actually came from.
+            typealias Sample = (chapter: Int, clip: Int?, time: Double)
+            var clip: Int?
+            private var crossings: [(step: AudioSectionClock.Step, reverse: Bool, sample: Sample)] = []
+
+            /// Cancel adjacent inverses and recover the original sample.
+            mutating func cross(_ step: AudioSectionClock.Step, reverse: Bool, sample: Sample) -> Sample? {
+                if let last = crossings.last, last.reverse != reverse, last.step == step {
+                    return crossings.removeLast().sample
+                }
+                crossings.append((step, reverse, sample))
+                return nil
+            }
+        }
+
+        /// Use the chapter time until we know the occurrence. Thereafter
+        /// its ordinal still distinguishes two uses emptied at the same join.
+        func location(_ time: Double, chapter: Int, trace: inout Trace) -> (chapter: Int, time: Double) {
+            var shift = 0.0
+            for use in uses[chapter] ?? [] {
+                let here: Bool
+                if let clip = trace.clip, let ordinal = use.ordinal {
+                    if clip < ordinal { break }
+                    here = clip == ordinal
+                } else {
+                    let point = use.old.snapped(time)
+                    if point < use.old.start { break }
+                    here = point < use.old.end
+                }
+                if here {
+                    var destination = (chapter: chapter, use: use)
+                    var sample = use.before + (time - use.old.start)
+                    var carried = false
+                    // Only a move can carry the words into another
+                    // section. A cut leaves the note at its own join.
+                    for (steps, reverse) in [(undo, true), (make, false)] {
+                        for step in steps {
+                            let point = (destination.chapter, destination.use.ordinal, sample)
+                            if let restored = trace.cross(step, reverse: reverse, sample: point) {
+                                sample = restored.time
+                                if let clip = restored.clip, clip != destination.use.ordinal || restored.chapter != destination.chapter,
+                                   let prior = uses[restored.chapter]?.first(where: { $0.ordinal == clip }) {
+                                    destination = (restored.chapter, prior)
+                                }
+                            } else {
+                                let change = reverse ? step.inverse : step
+                                if change.old.start != change.new.start, change.old.plays(sample) { carried = true }
+                                sample = change.map(sample, .sound)
+                            }
+                        }
+                    }
+                    if carried, !destination.use.rendered.plays(sample) {
+                        // Prefer the same heading. Otherwise take the
+                        // first occurrence in the book that plays it.
+                        for target in [destination.chapter] + uses.keys.sorted() {
+                            if let clip = uses[target]?.first(where: { $0.rendered.plays(sample) }) {
+                                destination = (target, clip)
+                                break
+                            }
+                        }
+                    }
+                    let clip = destination.use
+                    trace.clip = clip.ordinal
+                    return (destination.chapter, min(clip.new.end, clip.new.start + max(0, sample - clip.after)))
+                }
+                shift = use.new.end - use.old.end
+            }
+            return (chapter, time + shift)
+        }
     }
 
     /// One recording as the reader hears it. Look up each track and each
@@ -169,8 +322,8 @@ enum AudioEditPlaces {
             case .multiFile:
                 guard let track = index.chapters[place.chapter].audioFilePath, chapters[track] == place.chapter else { return nil }
                 return Mark(file: File(book: book, track: track, render: renders[track]), at: place, text: text)
-            case .segmented where text != nil:
-                // Each section can name several clips. Only the return to the text needs this mark.
+            case .segmented:
+                // Chapter and time identify an occurrence within this edition.
                 return Mark(file: File(book: book), at: place, text: text)
             default:
                 return nil
@@ -195,17 +348,21 @@ enum AudioEditPlaces {
         /// files. Reconcile once, before the reader clamps to chapter ends.
         func opening(_ saved: PlaceRelocator.Places) -> PlaceRelocator.Places {
             var here = saved
+            var passage = saved.position?.passage
             if let position = saved.position, let mark = position.audioPlace, mark.at == position.place,
-               let now = moved(mark), now != mark {
+               let now = moved(mark, passage: &passage), now != mark {
                 here.position = position.followingSound(to: now.at, in: index, mark: now)
+                if index.audioLayout == .segmented { here.position?.passage = passage }
             }
             here.bookmarks = saved.bookmarks.map { bookmark in
+                var passage = bookmark.passage
                 guard let mark = bookmark.audioPlace, mark.at == bookmark.place,
-                      let now = moved(mark), now != mark else { return bookmark }
+                      let now = moved(mark, passage: &passage), now != mark else { return bookmark }
                 var copy = bookmark
                 copy.chapterIndex = now.at.chapter
                 copy.characterOffset = now.at.offset
                 copy.audioPlace = now
+                if index.audioLayout == .segmented { copy.passage = passage }
                 return copy
             }
             return here
@@ -215,12 +372,56 @@ enum AudioEditPlaces {
         /// No date guesses the direction. The file we have may be the older
         /// one, or a different replacement with no connection to this edit.
         func moved(_ mark: Mark) -> Mark? {
+            var passage: TranscriptPassageMark?
+            return moved(mark, passage: &passage)
+        }
+
+        /// A passage can share its time with several others. Carry its
+        /// entry and word offset separately from the audio cursor.
+        func moved(_ mark: Mark, passage: inout TranscriptPassageMark?) -> Mark? {
             var file = mark.file
             guard let savedTime = mark.at.time(from: mark.start ?? 0) else { return nil }
+            let original = mark.origin ?? SectionOrigin(book: file.book, at: mark.at, passage: passage)
+            if index.audioLayout == .segmented, !holds(file), let kept = mark.origin {
+                // A partial undo cannot recover a note inside the cut
+                // from its join alone. Replay from its precise origin,
+                // if that route is still here. This mark has no further
+                // origin, so at most one extra lookup is possible.
+                var words = kept.passage
+                let first = Mark(file: .init(book: kept.book), at: kept.at, text: mark.text)
+                if let exact = moved(first, passage: &words) {
+                    passage = words
+                    return exact
+                }
+            }
             var route = AudioEditorTimeMap.Route()
             var seen = Set<File>()
+            var chapter = mark.at.chapter
+            var sectionTime = savedTime
+            var trace = Sections.Trace()
+            var atEnd = false
             while !holds(file) {
                 guard seen.insert(file).inserted, let change = following[file] else { return nil }
+                if index.audioLayout == .segmented {
+                    guard let sections = change.sections else { return nil }
+                    if seen.count == 1 { atEnd = sections.previousEnd == mark.at }
+                    if atEnd {
+                        // Stay finished through each save, including a
+                        // cut leaving only the last heading's placeholder.
+                        passage = nil
+                    } else if let prior = passage, prior.belongs(toChapter: chapter, cursor: characters(sectionTime)),
+                       let entry = sections.passages?[chapter]?[prior.entry], prior.words == entry.old {
+                        passage = entry.new
+                        passage?.offset = prior.offset
+                        chapter = entry.new.chapter
+                        sectionTime = seconds(entry.new.cursor)
+                    } else {
+                        passage = nil
+                        (chapter, sectionTime) = sections.location(sectionTime, chapter: chapter, trace: &trace)
+                    }
+                    file = change.to
+                    continue
+                }
                 // Cancel an edit and its undo before moving the time. A
                 // cut would otherwise send every place in it to the join,
                 // even after a later save put the whole passage back.
@@ -232,7 +433,12 @@ enum AudioEditPlaces {
             }
             let time = route.map(savedTime)
             let at: Place
-            if let track = file.track {
+            if index.audioLayout == .segmented {
+                guard !seen.isEmpty else { return mark }
+                guard index.chapters.indices.contains(chapter) else { return nil }
+                let count = index.chapters[chapter].characterCount
+                at = Place(chapter: chapter, offset: atEnd ? count : min(characters(sectionTime), max(0, count - 1)))
+            } else if let track = file.track {
                 guard let chapter = chapters[track], index.chapters.indices.contains(chapter) else { return nil }
                 // A mere rearrangement leaves even a position at the end alone.
                 let last = max(0, index.chapters[chapter].characterCount - 1)
@@ -242,7 +448,9 @@ enum AudioEditPlaces {
                 let location = index.location(forGlobalOffset: characters(time))
                 at = Place(chapter: location.chapterIndex, offset: location.localOffset)
             }
-            return self.mark(at: at, from: mark.text)
+            var now = self.mark(at: at, from: mark.text)
+            if index.audioLayout == .segmented { now?.origin = original }
+            return now
         }
 
         /// Match the actual audio, including an unchanged track of an edited book.
@@ -251,7 +459,7 @@ enum AudioEditPlaces {
             if let track = file.track {
                 return index.audioLayout == .multiFile && chapters[track] != nil && renders[track] == file.render
             }
-            return index.audioLayout == .singleFile
+            return index.audioLayout == .singleFile || index.audioLayout == .segmented
         }
     }
 
@@ -270,6 +478,8 @@ enum AudioEditPlaces {
         let bookmarks: [String: Place]
         /// Where the saved reading position was, if there was one.
         let position: Place?
+        /// The exact clip-level route once the new layout has been measured.
+        var sections: Sections? = nil
 
         /// The move of the places of `book`, as they are now, along `route`.
         init(of book: Book, along route: AudioEditorTimeMap.Route) {
@@ -304,9 +514,15 @@ enum AudioEditPlaces {
         // names its own starting file, which may precede several saves.
         // Leave it intact if a step is missing. Only an unmarked place
         // is presumed to belong to the layout immediately before this save.
-        func destination(of place: Place, marked saved: Mark?) -> (at: Place, mark: Mark?)? {
+        func destination(
+            of place: Place, marked saved: Mark?, passage: inout TranscriptPassageMark?
+        ) -> (at: Place, mark: Mark?)? {
             if let saved, saved.at == place {
-                guard let now = edition?.moved(saved) else { return nil }
+                guard let now = edition?.moved(saved, passage: &passage) else { return nil }
+                return (now.at, now)
+            }
+            if current.audioLayout == .segmented, let old = noted?.bookHash {
+                guard let now = edition?.moved(Mark(file: .init(book: old), at: place), passage: &passage) else { return nil }
                 return (now.at, now)
             }
             guard let moved = move(place, along: route, track: track, from: previous, to: current) else { return nil }
@@ -314,23 +530,28 @@ enum AudioEditPlaces {
         }
         let movedBookmarks = bookmarks.map { bookmark -> Bookmark in
             let place = bookmark.place
+            var passage = bookmark.passage
             guard noted.map({ $0.bookmarks[bookmark.id.uuidString] == place }) ?? true,
-                  let moved = destination(of: place, marked: bookmark.audioPlace) else {
+                  let moved = destination(of: place, marked: bookmark.audioPlace, passage: &passage) else {
                 return bookmark
             }
             var copy = bookmark
             copy.chapterIndex = moved.at.chapter
             copy.characterOffset = moved.at.offset
             copy.audioPlace = moved.mark
+            if current.audioLayout == .segmented { copy.passage = passage }
             return copy
         }
         let movedPosition = position.map { position -> ReadingPosition in
             let place = position.place
+            var passage = position.passage
             guard noted.map({ $0.position == place }) ?? true,
-                  let moved = destination(of: place, marked: position.audioPlace) else {
+                  let moved = destination(of: place, marked: position.audioPlace, passage: &passage) else {
                 return position
             }
-            return position.followingSound(to: moved.at, in: current, mark: moved.mark)
+            var copy = position.followingSound(to: moved.at, in: current, mark: moved.mark)
+            if current.audioLayout == .segmented { copy.passage = passage }
+            return copy
         }
         return (movedBookmarks, movedPosition)
     }

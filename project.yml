@@ -1604,6 +1604,7 @@ targets:
       - TextMouthProductionTests/AudioExportCoverTests.swift
       - TextMouthProductionTests/AudioPitchTapReading.swift
       - TextMouthProductionTests/AudioPitchTapTests.swift
+      - TextMouthProductionTests/AudioSectionSaveTests.swift
       - TextMouthProductionTests/AudioSeekAndObserverTests.swift
       - TextMouthProductionTests/AudioTrackListTests.swift
       - TextMouthProductionTests/AudioZIPClassificationTests.swift
