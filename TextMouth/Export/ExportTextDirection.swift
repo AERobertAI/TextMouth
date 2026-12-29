@@ -66,6 +66,44 @@ package enum ExportTextDirection {
         language.map(isRightToLeft(language:)) ?? opensFromTheRight(chapterText)
     }
 
+    /// Whether `document` is written from right to left: by its known language
+    /// tag when set, else by whether its first letter in reading order is
+    /// right-to-left (as for an untagged Arabic or Hebrew `.doc`).
+    package static func isRightToLeft(document: ExportDocument) -> Bool {
+        if let language = document.book.knownLanguage { return isRightToLeft(language: language) }
+        return firstLetterIsRightToLeft(in: document.blocks) ?? false
+    }
+
+    /// Direction of the first alphabetic scalar in `blocks`, or nil when none.
+    private static func firstLetterIsRightToLeft(in blocks: [ExportBlock]) -> Bool? {
+        func check(_ text: String) -> Bool? {
+            text.unicodeScalars.first(where: \.properties.isAlphabetic)?.isWrittenFromTheRight
+        }
+        for block in blocks {
+            switch block {
+            case .heading(let heading):
+                if let dir = check(heading.plainText) { return dir }
+            case .paragraph(let runs):
+                for run in runs { if let dir = check(run.text) { return dir } }
+            case .list(let list):
+                for item in list.items {
+                    if let dir = firstLetterIsRightToLeft(in: item.blocks) { return dir }
+                }
+            case .blockQuote(let quoted):
+                if let dir = firstLetterIsRightToLeft(in: quoted) { return dir }
+            case .codeBlock(let code):
+                if let dir = check(code) { return dir }
+            case .table(let table):
+                for row in table.rows {
+                    for cell in row { if let dir = check(cell) { return dir } }
+                }
+            case .thematicBreak, .pageBreak, .navigationTarget:
+                break
+            }
+        }
+        return nil
+    }
+
     /// The stretches of a paragraph's text that are set from right to left
     /// and those that are not, for a format that marks each run of text with
     /// its direction, as Word's does. Word's mark is for right-to-left letters
