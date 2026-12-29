@@ -91,7 +91,9 @@ enum BookProtection {
                 file = wrapped
                 next = try book.protectedRow(using: wrapped)
             case .change(let held, let password) where companions.isEmpty:
-                file = try held.changingPassword(of: book.bookFileURL, to: password, into: destination)
+                let changed = try held.changingPassword(of: book.bookFileURL, to: password, into: destination)
+                file = changed
+                next = try book.protectedRow(using: changed)
                 // The reading and notes keep their key when the password changes.
                 try carryCompanions(readings, of: book, to: folder)
             case .change(let held, let password):
@@ -104,6 +106,7 @@ enum BookProtection {
                 try plan.includeAdditions(in: unpacked.directory)
                 let fresh = try plan.seal(unpacked.directory, to: destination, password: password)
                 file = fresh
+                next = book.withoutPrivateDetails
                 next.bookmarks = try book.bookmarks.map { try $0.opened(using: held.readingKey).sealed(using: fresh.readingKey) }
                 try carryCompanions(readings.filter { $0.path == SealedText.optOut }, of: book, to: folder)
             case .remove(let held):

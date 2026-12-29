@@ -323,6 +323,48 @@ final class SealedBookTests: XCTestCase {
         XCTAssertThrowsError(try BookContentAnalysisService.loadSavedText(of: earlier))
     }
 
+    /// Sync installs files before taking the new row. The old package
+    /// record here is local and must not put its words on the new one.
+    @MainActor
+    func testAnArrivingWrapperClearsTheLocalRowAndRecord() async throws {
+        var earlier = try scannedBook()
+        let privateWords = "The second rail is shorter."
+        let anchor = TextAnchor(before: privateWords, after: "", fraction: 0.5)
+        earlier.readingPosition = ReadingPosition(characterOffset: 7, anchor: anchor)
+        earlier.setSkippedHeadings([SkippedHeading(level: 1, label: privateWords, chapterIndex: 0, characterOffset: 7, anchor: anchor)])
+        earlier.epubPublisher = privateWords
+        var source = WebSource(address: try XCTUnwrap(URL(string: "https://example.invalid/rails")))
+        source.reloadHours = 18
+        source.lastProblem = privateWords
+        earlier.webSource = source
+        let info = earlier.makeBookInfo()
+        try info.save(to: earlier.tmbDirectory)
+        let wrapped = try BookProtection.apply(.protect(password), to: earlier).book
+        PasswordChangeJournal.finish(earlier.id)
+        try info.save(to: earlier.tmbDirectory)
+        ProtectionDetector.forget(wrapped.bookFileURL)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [earlier])
+        let file = wrapped.bookFileURL.lastPathComponent
+        let outcome = StoreUpdateOutcome(contentPath: file, changedPaths: [file], changedContent: true)
+        library.syncDidUpdateContent(bookID: earlier.id, content: SyncContent(manifest: "arrival", of: wrapped), outcome: outcome)
+        let id = earlier.id
+        let cleaned = await eventually(timeout: 30) {
+            guard let row = library.bookByID(id) else { return false }
+            return row.isLockedForDisplay && row.readingPosition?.anchor == nil
+        }
+        XCTAssertTrue(cleaned)
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: id)
+        let current = try XCTUnwrap(library.bookByID(id))
+        XCTAssertEqual(current.readingPosition?.characterOffset, 7)
+        XCTAssertEqual(current.title, earlier.title)
+        XCTAssertEqual(current.author, earlier.author)
+        XCTAssertFalse(current.offersWebReload)
+        let record = try Data(contentsOf: TextMouthPaths.bookInfoPath(in: earlier.tmbDirectory))
+        let index = try LibraryPersistenceService.encodedIndex(library.library)
+        for bytes in [record, index] { XCTAssertNil(bytes.range(of: Data(privateWords.utf8))) }
+    }
+
     /// A wrapped source can itself be an archive. Export must make one
     /// locked book that imports without asking the batch ZIP reader to
     /// unpack the wrapper. The copy gets a new identity and no old job.

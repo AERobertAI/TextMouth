@@ -504,9 +504,7 @@ final class ProtectedBookReaderTests: XCTestCase {
     /// new, and the row never said it.
     func testARowStopsSayingLockedWhenAnotherDeviceTookThePasswordOff() throws {
         try prepare(hasPackage: true)
-        let file = book.tmbDirectory.appendingPathComponent("Sluice Notes.pdf")
-        try FileManager.default.moveItem(at: book.bookFileURL, to: file)
-        book.filePath = file.path
+        let file = book.bookFileURL
         let library = makeLibrary()
         let phone = PhoneLibraryFixture.rows(of: library)
         /// Whether the iPhone's row of the book says "Locked".

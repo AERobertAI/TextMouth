@@ -651,10 +651,22 @@ extension LibraryViewModel {
             }
             let protected = protectedIDs
             BookProtection.discardPlainCopies(of: protected)
+            let staleRows = books.filter { book in
+                protected.contains(book.id) && ProtectionDetector.keptScheme(ofFileAt: book.bookFileURL) == .sealed
+                    && book.withoutPrivateDetails != book
+            }
             let changed = Set(zip(books, shown).filter { book, wasProtected in book.isProtectedForDisplay != wasProtected }.map(\.0.id))
             guard !protected.isEmpty || !changed.isEmpty else { return }
             DispatchQueue.main.async {
                 if !protected.isEmpty { ReadingStatsService.shared.omitTitles(of: protected) }
+                // Sync installs the file first. Retire words left by the
+                // old edition only while this is still the file we saw.
+                for earlier in staleRows {
+                    guard let row = self?.bookByID(earlier.id), row.md5Hash == earlier.md5Hash,
+                          row.filePath == earlier.filePath, ProtectionDetector.keptScheme(ofFileAt: row.bookFileURL) == .sealed
+                    else { continue }
+                    self?.updateBook(id: row.id) { $0 = $0.withoutPrivateDetails }
+                }
                 guard !changed.isEmpty else { return }
                 self?.objectWillChange.send()
                 self?.lockedNotesChanged.send(changed)

@@ -1393,10 +1393,21 @@ enum LibraryPersistenceService {
         let merged = mergedBookIDs.remove(book.id) != nil
         // A write after a sync's choice of how the file is read decides both anew (FU25).
         let decides = decidingBookIDs.remove(book.id) != nil
-        let record = book.bookInfo(
-            replacing: replaced,
-            contentIndex: contentIndex,
-            revisionFloor: bookInfoRevisions[book.id] ?? 0,
+        // A sync can replace a book but leave this device's own record.
+        // Filling blanks from it would resurrect the old publisher, web
+        // response and headings. Their original is inside the wrapper.
+        let wrapped = book.format == .comic && ProtectionDetector.keptScheme(ofFileAt: book.bookFileURL) == .sealed
+        var row = book
+        if wrapped {
+            if !merged, let prior = replaced?.info, prior.metadata.md5Hash == book.md5Hash {
+                row.takeStandingReadingState(of: prior)
+            }
+            row = row.withoutPrivateDetails
+        }
+        let record = row.bookInfo(
+            replacing: wrapped ? nil : replaced,
+            contentIndex: wrapped ? nil : contentIndex,
+            revisionFloor: max(bookInfoRevisions[book.id] ?? 0, replaced?.info.state.revision ?? 0),
             decidingTextEncoding: decidingTextEncoding || decides,
             decidingBrailleFileCode: decidingBrailleFileCode || decides,
             takingStandingReadingState: !merged
