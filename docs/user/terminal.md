@@ -45,9 +45,10 @@ Several headings can be in the same chapter.
 For an audiobook, use `--headings` to list its chapters or `info` for details such as the duration.
 Neither command plays the book.
 
-For a protected file, enter the file's password when prompted in Terminal.
+For a file with a password, enter it when prompted in Terminal.
 The command asks once with typing hidden.
 It takes no password on the command line or from a pipe.
+TextMouth cannot read a copy-protected Kindle or EPUB book.
 
 ## Convert a file
 <!-- id: terminal-convert; keys: export, Markdown, BRF, PEF, --out, --force; src: TextMouth/Platform/macOS/Terminal/TMouthWriting.swift, TextMouth/Views/Export/TextExportWriter.swift -->

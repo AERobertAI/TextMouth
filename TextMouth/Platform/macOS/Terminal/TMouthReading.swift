@@ -84,6 +84,10 @@ extension TMouth {
         } catch let known as Failure { throw known }
         catch let large as DocumentTooLargeError { throw large }
         catch let locked as UnlockFailure { throw locked }
+        // Copy protection is a different refusal from a missing or
+        // incorrect password. Both readers supply a path-free sentence.
+        catch MOBIError.copyProtected { throw Failure(message: MOBIError.copyProtected.localizedDescription) }
+        catch EPUBParserError.copyProtected { throw Failure(message: EPUBParserError.copyProtected.localizedDescription) }
         catch FileImportError.noTextToRead { throw FileImportError.noTextToRead }
         catch { throw Failure(message: TMouthWording.unreadable) }
     }

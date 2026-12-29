@@ -233,6 +233,23 @@ final class TMouthTests: XCTestCase {
         refused(call(["info", file.path, "--password", "password"]) { XCTFail("Unexpected prompt"); return nil })
     }
 
+    /// The Kindle reader recognizes the protection mark alone. No
+    /// password could unlock the file, so do not ask for one.
+    func testCopyProtectionNamesTheFormatAndNeverAsksForAPassword() throws {
+        let folder = try TextPipelineFixtures.temporaryFolder(for: self)
+        let book = folder.appendingPathComponent("Sample.kfx")
+        try Data(KFXSignature.protectedMagic).write(to: book)
+        for arguments in [["read", book.path], ["info", book.path], ["convert", book.path, "--to", "txt"]] {
+            let result = call(arguments) {
+                XCTFail("A copy-protected book must not ask for a password")
+                return nil
+            }
+            refused(result)
+            XCTAssertEqual(result.error, MOBIError.copyProtected.localizedDescription + "\n")
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["Sample.kfx"])
+    }
+
     /// Bind the same small limit an import test binds. Never manufacture a
     /// giant file, open a device, or return headings from a broken archive.
     func testDamagedEmptyAndOversizedFilesFailBeforeOutput() throws {
