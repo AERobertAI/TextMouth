@@ -246,9 +246,9 @@ package struct PasswordProtectedDocument: LocalizedError, LogDescribing, Equatab
     package var errorDescription: String? {
         if isNewerKind {
             return SentenceWording.joined([
-                // Translators: Why the import stopped. Keep the name Argon2id unchanged.
+                // Translators: Import error, first sentence. Keep Argon2id.
                 InterfaceText.line("passwordProtectedDocument.error.newer", "TextMouth can't open documents protected with Argon2id."),
-                // Translators: Save the copy in LibreOffice, then import it into TextMouth.
+                // Translators: Import error, second sentence: a way out.
                 InterfaceText.line("passwordProtectedDocument.error.newerWithout", "Save a copy without a password in LibreOffice, then import it."),
             ])
         }

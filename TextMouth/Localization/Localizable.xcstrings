@@ -32318,7 +32318,7 @@
       }
     },
     "audioEditor.keptIsListed" : {
-      "comment" : "Last sentence of the two questions asked before the audio editor starts over: where the old edits and the sounds recorded for them can be found then. Book Settings and Kept Copies are screen names.",
+      "comment" : "Last sentence of the audio editor's Start Over questions. Book Settings, Kept Copies: screen names.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -207998,7 +207998,7 @@
       }
     },
     "describePictures.textEdited" : {
-      "comment" : "Describe Pictures cannot save while this book's text is open for editing. A saved edit can be described.",
+      "comment" : "Describe Pictures error: the book's text is open in Edit Text.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -208154,7 +208154,7 @@
       }
     },
     "describePictures.unreadable" : {
-      "comment" : "Spoken after Describe Pictures. %@ is the number of missing, damaged or unsupported pictures the device could not read.",
+      "comment" : "Announced after Describe Pictures. %@: number of pictures.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -208310,7 +208310,7 @@
       }
     },
     "describePictures.unsupported" : {
-      "comment" : "Spoken when this kind of book has no source of pictures that Describe Pictures can use.",
+      "comment" : "Describe Pictures error for a book's format.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -390410,7 +390410,7 @@
       }
     },
     "keptCopy.audio.sync" : {
-      "comment" : "A synced deletion is sent to other devices, where edits saved only on that device may still need the recording.",
+      "comment" : "Question before deleting audio edits or a sound, with sync on: second sentence.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -390878,7 +390878,7 @@
       }
     },
     "keptCopy.edits" : {
-      "comment" : "Row in Kept Copies: the changes the listener made to a book's sound in Edit Audio, kept when they started over there.",
+      "comment" : "Kept Copies row: changes to the book's sound, set aside in Edit Audio.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -391034,7 +391034,7 @@
       }
     },
     "keptCopy.edits.delete" : {
-      "comment" : "Deleting one copy of the audio edit history removes the whole file. It may hold the edits of several tracks.",
+      "comment" : "Question before deleting a copy of audio edits: first sentence.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -391190,7 +391190,7 @@
       }
     },
     "keptCopy.edits.doNotFit" : {
-      "comment" : "The saved edits are for another audio file or an older copy lacks enough information to identify the audio.",
+      "comment" : "Kept Copies: why these audio edits can't be played or put back.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -391346,7 +391346,7 @@
       }
     },
     "keptCopy.edits.missingSound" : {
-      "comment" : "Said when audio edits in Kept Copies can't be played or put back: a sound they recorded or pasted, or the audio they were made in, isn't in the book any more.",
+      "comment" : "Kept Copies: why these audio edits can't be played or put back.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -391502,7 +391502,7 @@
       }
     },
     "keptCopy.edits.putBack" : {
-      "comment" : "Said after Put Back in Kept Copies. \"Edit Audio\" is the name of the audio editor, where the listener finds the edits again.",
+      "comment" : "Announced after Put Back in Kept Copies. Edit Audio: the audio editor's name.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -391658,7 +391658,7 @@
       }
     },
     "keptCopy.edits.question" : {
-      "comment" : "Question before audio edits are put back from Kept Copies, whose Put Back button follows. \"Edit Audio\" is the name of the audio editor. These edits take the place of the ones there, of which a copy goes to Kept Copies.",
+      "comment" : "Question with the button Put Back, in Kept Copies. Edit Audio: the audio editor's name.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -391814,7 +391814,7 @@
       }
     },
     "keptCopy.edits.setAside" : {
-      "comment" : "Second sentence after Put Back in Kept Copies: the audio edits that the ones put back took the place of are a row of this list now.",
+      "comment" : "Announced after Put Back in Kept Copies, second sentence. This list: Kept Copies.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -391970,7 +391970,7 @@
       }
     },
     "keptCopy.edits.track" : {
-      "comment" : "Row in Kept Copies: the changes the listener made to one track of a book in Edit Audio, kept when they started over there. %@ is the track's title.",
+      "comment" : "Kept Copies row: changes to one track's sound, set aside in Edit Audio. %@: track title.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -392126,7 +392126,7 @@
       }
     },
     "keptCopy.edits.unchanged" : {
-      "comment" : "Put Back in Kept Copies changed nothing. \"Edit Audio\" is the name of the audio editor.",
+      "comment" : "Announced after Put Back when nothing changed. Edit Audio: the audio editor's name.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -392282,7 +392282,7 @@
       }
     },
     "keptCopy.edits.unreadable" : {
-      "comment" : "Row in Kept Copies: a saved copy of the changes the listener made to a book's sound in Edit Audio, which was damaged. It can only be exported or deleted.",
+      "comment" : "Kept Copies row: a damaged copy of changes to the book's sound.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -393254,7 +393254,7 @@
       }
     },
     "keptCopy.hold.arriving" : {
-      "comment" : "Second sentence of a row in Kept Copies, a recorded or pasted sound, while sync between devices hasn't brought all changes of the book.",
+      "comment" : "Kept Copies row of a recorded or pasted sound, second sentence.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -393410,7 +393410,7 @@
       }
     },
     "keptCopy.hold.inUse" : {
-      "comment" : "Second sentence of a row in Kept Copies, a recorded or pasted sound. \"Edit Audio\" is the name of the audio editor. The edits there use the sound, or undone ones that can be redone.",
+      "comment" : "Kept Copies row of a recorded or pasted sound, second sentence. Edit Audio: the audio editor's name.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -393566,7 +393566,7 @@
       }
     },
     "keptCopy.hold.kept" : {
-      "comment" : "A recording in Kept Copies cannot be deleted while any earlier audio edits may need it, even if this version cannot read those edits.",
+      "comment" : "Kept Copies row of a recorded or pasted sound, second sentence.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -393722,7 +393722,7 @@
       }
     },
     "keptCopy.hold.unknown" : {
-      "comment" : "Second sentence of a row in Kept Copies, a recorded or pasted sound. \"Edit Audio\" is the name of the audio editor. What was saved there is damaged or was made by a newer version.",
+      "comment" : "Kept Copies row of a recorded or pasted sound, second sentence. Edit Audio: the audio editor's name.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -394814,7 +394814,7 @@
       }
     },
     "keptCopy.sound" : {
-      "comment" : "Row in Kept Copies: a sound the listener recorded or pasted into a book in Edit Audio, kept when they started over there.",
+      "comment" : "Kept Copies row: a sound recorded or pasted in Edit Audio, set aside there.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -394970,7 +394970,7 @@
       }
     },
     "keptCopy.sound.track" : {
-      "comment" : "Row in Kept Copies: a sound the listener recorded or pasted into one track of a book in Edit Audio, kept when they started over there. %@ is the track's title.",
+      "comment" : "Kept Copies row: a sound recorded or pasted into one track in Edit Audio. %@: track title.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -590390,7 +590390,7 @@
       }
     },
     "passwordProtectedDocument.error.newer" : {
-      "comment" : "Why the import stopped. Keep the name Argon2id unchanged.",
+      "comment" : "Import error, first sentence. Keep Argon2id.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -590546,7 +590546,7 @@
       }
     },
     "passwordProtectedDocument.error.newerWithout" : {
-      "comment" : "Save the copy in LibreOffice, then import it into TextMouth.",
+      "comment" : "Import error, second sentence: a way out.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -652034,7 +652034,7 @@
       }
     },
     "protection.removeKeepsProperties" : {
-      "comment" : "Removing the password might invalidate a signature or lose an embedded object or property. The document is unchanged.",
+      "comment" : "Remove Password error.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {

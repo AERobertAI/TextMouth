@@ -112,7 +112,7 @@ enum AudioEditorWording {
 
     /// Where the listener finds what starting over keeps (FR127).
     private static var keptIsListed: String {
-        // Translators: Last sentence of the two questions asked before the audio editor starts over: where the old edits and the sounds recorded for them can be found then. Book Settings and Kept Copies are screen names.
+        // Translators: Last sentence of the audio editor's Start Over questions. Book Settings, Kept Copies: screen names.
         InterfaceText.line("audioEditor.keptIsListed", "What is kept is listed in Book Settings under Kept Copies.")
     }
 

@@ -167,7 +167,7 @@ enum ProtectionWording {
 
     /// Why the password was left on a document that can still be read.
     static var removeWouldChangeDocument: String {
-        // Translators: Removing the password might invalidate a signature or lose an embedded object or property. The document is unchanged.
+        // Translators: Remove Password error.
         InterfaceText.line("protection.removeKeepsProperties", "TextMouth left the file unchanged because removing the password could damage it.")
     }
 

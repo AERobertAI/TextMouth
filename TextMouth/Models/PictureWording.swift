@@ -242,7 +242,7 @@ enum PictureWording {
     /// A missing file or unsupported image cannot be fixed by another
     /// batch. Keep its count separate from the pictures left for later.
     static func unreadable(count: Int) -> String {
-        // Translators: Spoken after Describe Pictures. %@ is the number of missing, damaged or unsupported pictures the device could not read.
+        // Translators: Announced after Describe Pictures. %@: number of pictures.
         InterfaceText.line("describePictures.unreadable", "Pictures that couldn’t be described: \(String(count)).")
     }
 
@@ -284,13 +284,13 @@ enum PictureWording {
 
     /// Said for a book whose format's pictures TextMouth cannot find yet.
     static var unsupportedFormat: String {
-        // Translators: Spoken when this kind of book has no source of pictures that Describe Pictures can use.
+        // Translators: Describe Pictures error for a book's format.
         InterfaceText.line("describePictures.unsupported", "TextMouth can’t describe pictures in this kind of book.")
     }
 
     /// A saved edit is safe to describe once its editor is closed.
     static var textEdited: String {
-        // Translators: Describe Pictures cannot save while this book's text is open for editing. A saved edit can be described.
+        // Translators: Describe Pictures error: the book's text is open in Edit Text.
         InterfaceText.line("describePictures.textEdited", "Finish editing this book’s text, then try again.")
     }
 

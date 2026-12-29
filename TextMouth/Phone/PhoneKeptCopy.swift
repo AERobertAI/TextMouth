@@ -484,21 +484,21 @@ extension KeptCopyWording {
         switch item {
         case .edits(let edits):
             guard edits.isReadable else {
-                // Translators: Row in Kept Copies: a saved copy of the changes the listener made to a book's sound in Edit Audio, which was damaged. It can only be exported or deleted.
+                // Translators: Kept Copies row: a damaged copy of changes to the book's sound.
                 return InterfaceText.line("keptCopy.edits.unreadable", "Audio edits that can't be read")
             }
             guard let track = edits.track else {
-                // Translators: Row in Kept Copies: the changes the listener made to a book's sound in Edit Audio, kept when they started over there.
+                // Translators: Kept Copies row: changes to the book's sound, set aside in Edit Audio.
                 return InterfaceText.line("keptCopy.edits", "Audio edits")
             }
-            // Translators: Row in Kept Copies: the changes the listener made to one track of a book in Edit Audio, kept when they started over there. %@ is the track's title.
+            // Translators: Kept Copies row: changes to one track's sound, set aside in Edit Audio. %@: track title.
             return InterfaceText.line("keptCopy.edits.track", "Audio edits of “\(track)”")
         case .sound(let sound):
             guard let track = sound.track else {
-                // Translators: Row in Kept Copies: a sound the listener recorded or pasted into a book in Edit Audio, kept when they started over there.
+                // Translators: Kept Copies row: a sound recorded or pasted in Edit Audio, set aside there.
                 return InterfaceText.line("keptCopy.sound", "Recorded or pasted sound")
             }
-            // Translators: Row in Kept Copies: a sound the listener recorded or pasted into one track of a book in Edit Audio, kept when they started over there. %@ is the track's title.
+            // Translators: Kept Copies row: a sound recorded or pasted into one track in Edit Audio. %@: track title.
             return InterfaceText.line("keptCopy.sound.track", "Recorded or pasted sound for “\(track)”")
         }
     }
@@ -512,41 +512,41 @@ extension KeptCopyWording {
         guard copy.audio != nil else { return noUndo }
         var sentences: [String] = []
         if case .edits = copy.audio {
-            // Translators: Deleting one copy of the audio edit history removes the whole file. It may hold the edits of several tracks.
+            // Translators: Question before deleting a copy of audio edits: first sentence.
             sentences.append(InterfaceText.line("keptCopy.edits.delete", "This deletes all the edits in this copy, including any for other tracks. The sound files stay."))
         }
         if isSynced {
-            // Translators: A synced deletion is sent to other devices, where edits saved only on that device may still need the recording.
+            // Translators: Question before deleting audio edits or a sound, with sync on: second sentence.
             sentences.append(InterfaceText.line("keptCopy.audio.sync", "TextMouth will send this deletion to your other devices. A device can keep a sound its edits still need."))
         }
         return SentenceWording.joined(sentences + [noUndo])
     }
 
     static var putEditsBack: String {
-        // Translators: Question before audio edits are put back from Kept Copies, whose Put Back button follows. "Edit Audio" is the name of the audio editor. These edits take the place of the ones there, of which a copy goes to Kept Copies.
+        // Translators: Question with the button Put Back, in Kept Copies. Edit Audio: the audio editor's name.
         InterfaceText.line("keptCopy.edits.question", "Put these edits back in Edit Audio? TextMouth will keep a copy of any edits you have there now. The book won't sound different until you save in Edit Audio.")
     }
 
     /// What putting edits back came to.
     static func putBack(_ outcome: AudioEditSession.PutBackOutcome) -> String {
         guard case .done(let setAside) = outcome else {
-            // Translators: Put Back in Kept Copies changed nothing. "Edit Audio" is the name of the audio editor.
+            // Translators: Announced after Put Back when nothing changed. Edit Audio: the audio editor's name.
             return InterfaceText.line("keptCopy.edits.unchanged", "Edit Audio already has the same edits as this copy.")
         }
-        // Translators: Said after Put Back in Kept Copies. "Edit Audio" is the name of the audio editor, where the listener finds the edits again.
+        // Translators: Announced after Put Back in Kept Copies. Edit Audio: the audio editor's name.
         let done = InterfaceText.line("keptCopy.edits.putBack", "The edits are back in Edit Audio.")
         guard setAside else { return done }
-        // Translators: Second sentence after Put Back in Kept Copies: the audio edits that the ones put back took the place of are a row of this list now.
+        // Translators: Announced after Put Back in Kept Copies, second sentence. This list: Kept Copies.
         return SentenceWording.joined([done, InterfaceText.line("keptCopy.edits.setAside", "The edits that were there are now in this list.")])
     }
 
     static var editsDoNotFit: String {
-        // Translators: The saved edits are for another audio file or an older copy lacks enough information to identify the audio.
+        // Translators: Kept Copies: why these audio edits can't be played or put back.
         InterfaceText.line("keptCopy.edits.doNotFit", "TextMouth can't match these edits to the book's current audio.")
     }
 
     static var soundIsMissing: String {
-        // Translators: Said when audio edits in Kept Copies can't be played or put back: a sound they recorded or pasted, or the audio they were made in, isn't in the book any more.
+        // Translators: Kept Copies: why these audio edits can't be played or put back.
         InterfaceText.line("keptCopy.edits.missingSound", "A sound that these edits need is no longer in the book, so they can't be used.")
     }
 
@@ -554,16 +554,16 @@ extension KeptCopyWording {
     static func reason(_ hold: AudioEditSetAside.Hold) -> String {
         switch hold {
         case .kept:
-            // Translators: A recording in Kept Copies cannot be deleted while any earlier audio edits may need it, even if this version cannot read those edits.
+            // Translators: Kept Copies row of a recorded or pasted sound, second sentence.
             return InterfaceText.line("keptCopy.hold.kept", "It can't be deleted while a kept copy of audio edits may need it.")
         case .inUse:
-            // Translators: Second sentence of a row in Kept Copies, a recorded or pasted sound. "Edit Audio" is the name of the audio editor. The edits there use the sound, or undone ones that can be redone.
+            // Translators: Kept Copies row of a recorded or pasted sound, second sentence. Edit Audio: the audio editor's name.
             return InterfaceText.line("keptCopy.hold.inUse", "It can't be deleted, because edits in Edit Audio still use it.")
         case .arriving:
-            // Translators: Second sentence of a row in Kept Copies, a recorded or pasted sound, while sync between devices hasn't brought all changes of the book.
+            // Translators: Kept Copies row of a recorded or pasted sound, second sentence.
             return InterfaceText.line("keptCopy.hold.arriving", "It can't be deleted yet, because changes from your other devices may still be on their way.")
         case .unknown:
-            // Translators: Second sentence of a row in Kept Copies, a recorded or pasted sound. "Edit Audio" is the name of the audio editor. What was saved there is damaged or was made by a newer version.
+            // Translators: Kept Copies row of a recorded or pasted sound, second sentence. Edit Audio: the audio editor's name.
             return InterfaceText.line("keptCopy.hold.unknown", "It can't be deleted, because the edits in Edit Audio can't be read, and may use it.")
         }
     }
