@@ -296,6 +296,34 @@ final class SyncApplyTests: XCTestCase {
         XCTAssertTrue(landed.appliedKeys.contains(position))
     }
 
+    /// A track move and a change inside a text source must each leave
+    /// the original bookmark and its sync record alone.
+    func testCopiesOfAnAudioPlaceKeepIndependentCoordinatesAndText() throws {
+        let saved: JSONValue = .object([
+            "file": .object(["book": .string("copy"), "track": .string("part.m4a")]),
+            "at": .object(["chapter": .integer(2), "offset": .integer(37)]),
+            "start": .integer(80),
+            "text": .object([
+                "at": .object(["chapter": .integer(1), "offset": .integer(12)]),
+                "global": .integer(235)
+            ])
+        ])
+        let original = try XCTUnwrap(SyncValueCoding.decode(AudioEditPlaces.Mark.self, from: saved))
+        var moved = original
+        moved.at = .init(chapter: 3, offset: 37)
+        moved.start = nil
+        var reindexed = original
+        reindexed.text?.global = 256
+        XCTAssertEqual(moved.at.chapter, 3)
+        XCTAssertNil(moved.start)
+        XCTAssertEqual(moved.text?.global, 235)
+        XCTAssertEqual(reindexed.at, original.at)
+        XCTAssertEqual(reindexed.text?.global, 256)
+        XCTAssertEqual(SyncValueCoding.json(original), saved)
+        let restored = try XCTUnwrap(SyncValueCoding.decode(AudioEditPlaces.Mark.self, from: saved))
+        XCTAssertEqual(Set([original, restored, moved, reindexed]).count, 3)
+    }
+
     /// A 0.6.11–14 rename leaves the companion alone. A different number
     /// no longer belongs to it, and neither does a deletion (B213).
     func testLegacyBookmarkRenameMoveAndRemovalWithAMark() throws {
