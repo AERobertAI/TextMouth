@@ -34,9 +34,13 @@ package class ODTXMLReader: OfficeXMLReader {
     /// Never follow URLs or paths on disk. Resolve escaped package names
     /// relative to content.xml, rejecting anything above the package root.
     func linkedEquation(_ href: String?) -> Equation? {
-        guard let href, !href.hasPrefix("/"), !href.contains(":"),
-              let path = OfficePartPaths.resolve(href, relativeTo: ODTDocumentReader.Package.contentPath) else { return nil }
-        return formulas[path + "/content.xml"]
+        guard let href, !href.hasPrefix("/"), !href.contains(":") else { return nil }
+        // The reference names a directory, with or without a final slash.
+        // Resolve the member inside it, since a directory alone is no part.
+        let folder = href.prefix { $0 != "#" && $0 != "?" }
+        let content = ODTDocumentReader.Package.contentPath
+        guard !folder.isEmpty, let path = OfficePartPaths.resolve("\(folder)/\(content)", relativeTo: content) else { return nil }
+        return formulas[path]
     }
 
     /// Prepares to read `data`, the part at `file` in the package, ending the

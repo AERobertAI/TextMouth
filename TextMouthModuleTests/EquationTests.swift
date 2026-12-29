@@ -220,6 +220,20 @@ final class EquationTests: XCTestCase {
         XCTAssertTrue(text.hasPrefix("Ratio a/b.\n\na/b"), text)
     }
 
+    /// A draw:object href names a folder. A final slash and an escaped
+    /// space still lead to the same package member in Writer and Impress.
+    func testOpenDocumentObjectFolderReferences() throws {
+        let reader = ODTXMLReader(data: Data(), file: "content.xml")
+        let value = try read("<mi>x</mi>")
+        reader.formulas = ["Object 1/content.xml": value]
+        for name in ["./Object 1", "./Object%201/", "Object%201/#part", "./Object%201%2F"] {
+            XCTAssertEqual(reader.linkedEquation(name), value, name)
+        }
+        for name in ["/Object 1", "../Object 1/", "file:///Object 1/", "https://example.org/Object%201", "#local"] {
+            XCTAssertNil(reader.linkedEquation(name), name)
+        }
+    }
+
     /// LibreOffice's Object 1 in OASIS OpenDocument 1.3 part 4, and
     /// the private-use parentheses its StarMath annotations call ( and ).
     /// Only its fixed prologue is removed. A DTD must never be parsed.
