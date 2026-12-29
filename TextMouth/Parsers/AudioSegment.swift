@@ -15,6 +15,16 @@ package struct AudioClip: Codable, Hashable, Sendable {
     /// The editor cut the entire clip. Equal times alone cannot say
     /// this since zero at the start of a file means play the whole file.
     package var empty: Bool? = nil
+
+    /// This clip, cut away, in a file that lasts `duration`. A cut up to
+    /// the end leaves its join there, and times summed over several edits
+    /// can miss the length by a last bit.
+    package func joined(within duration: Double) -> AudioClip {
+        var clip = self
+        clip.startTime = min(startTime, duration)
+        clip.endTime = clip.startTime
+        return clip
+    }
 }
 
 /// A section of a segmented audiobook, such as a DAISY book's heading: its
@@ -148,12 +158,11 @@ package struct AudioSegment: Hashable, Sendable {
         for page in pages {
             guard clips.indices.contains(page.clipIndex), PageBreak.isAudioPageLabel(page.label) else { continue }
             let clip = clips[page.clipIndex]
-            // An empty clip at zero has only its join, even though a
-            // zero end ordinarily lets pages run to the end of a file.
+            // An empty clip has only its join, and its pages stand there.
             let collapsed = clip.empty == true
-            let inside = collapsed ? page.startTime == clip.startTime : clip.endTime == 0 || page.startTime < clip.endTime
-            guard page.startTime >= clip.startTime, inside else { continue }
-            let time = starts[page.clipIndex] + (page.startTime - clip.startTime)
+            guard collapsed || page.startTime >= clip.startTime && (clip.endTime == 0 || page.startTime < clip.endTime)
+            else { continue }
+            let time = starts[page.clipIndex] + (collapsed ? 0 : page.startTime - clip.startTime)
             // A page just inside a closed clip passed the file-time
             // check above. Adding earlier clips can round it up to the
             // chapter's end. Keep it at the last reachable position.

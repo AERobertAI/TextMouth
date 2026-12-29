@@ -113,12 +113,13 @@ struct AudioSectionClock: Codable, Hashable, Sendable {
 
     /// Fit an open or slightly overlong end before mapping. Never turn
     /// the join left by a cut back into an open clip on a later append.
-    func clip(_ source: AudioClip, named: Bool = false) throws -> AudioClip {
+    func clip(_ live: AudioClip, named: Bool = false) throws -> AudioClip {
+        let source = live.empty == true ? live.joined(within: duration) : live
         let open = source.endTime == 0 && source.empty != true
         let end = open ? duration : min(duration, source.endTime)
         guard source.startTime >= 0, source.endTime >= 0,
               source.endTime <= duration + AudioBookParser.endTolerance(forFileLasting: duration),
-              (source.empty == true ? source.startTime == end : source.startTime < end)
+              source.empty == true || source.startTime < end
         else { throw AudioEditError.sectionTiming }
         var clip = source
         clip.endTime = end

@@ -385,6 +385,28 @@ final class AudioSectionSaveTests: XCTestCase {
         XCTAssertEqual(manifest.segments?.map(\.endTime), [1, 2, 3])
     }
 
+    /// Times summed over several edits can miss the length of the file by
+    /// a last bit. A section cut away at the end still saves there, with
+    /// its page, and can be edited again without the original.
+    func testJoinAHairPastTheEndOfTheFileStillSaves() async throws {
+        let (model, book, _) = try sectionBook()
+        var sections = try XCTUnwrap(AudioManifest.read(inAudioFolder: book.bookFileURL)?.manifest.segments)
+        sections[2].pages = [.init(label: "7", clipIndex: 0, startTime: 2.5)]
+        try BookManifestFile.encoded(AudioManifest(segments: sections))
+            .write(to: book.bookFileURL.appendingPathComponent(AudioManifest.fileName))
+        try await withSession(of: book, audioFile: "audio/a.wav", in: model) { session in
+            try await session.perform(.trimEnd(at: 1.6))
+            for _ in 1...2 { try await session.perform(.cut(.init(start: 0.1, end: 0.2))) }
+            XCTAssertGreaterThan(try XCTUnwrap(session.sectionMarks.last?.time), session.duration)
+            try await session.save()
+        }
+        let index = try XCTUnwrap(model.bookByID(book.id)?.storedBookInfo()?.contentIndex)
+        XCTAssertEqual(index.chapters.last?.audio?.pages?.map(\.label), ["7"])
+        let last = try XCTUnwrap(AudioManifest.read(inAudioFolder: book.bookFileURL)?.manifest.segments?.last?.clips.last)
+        XCTAssertEqual(last.empty, true)
+        XCTAssertEqual(try AudioSectionClock(duration: 1.4).clip(last).startTime, 1.4)
+    }
+
     /// A finished book keeps that state when the last chapter loses
     /// all its recording, then again when the listener puts it back.
     func testFinishedPositionStaysAtTheEndOfACutFinalSection() async throws {

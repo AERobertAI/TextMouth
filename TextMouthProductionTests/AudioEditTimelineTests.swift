@@ -116,7 +116,7 @@ final class AudioEditTimelineTests: XCTestCase {
         XCTAssertEqual(mapped.headingsBefore.first?.nameClip, mapped.nameClip)
     }
 
-    /// A zero end may be a cut or an open clip. A page beyond the cut
+    /// A zero end may be a cut or an open clip. A page of the cut clip
     /// must never be read as a position in the following recording.
     func testPageInAnEmptyOpeningClipCanOnlyNameTheJoin() throws {
         let empty = AudioClip(file: "a", startTime: 0, endTime: 0, empty: true)
@@ -125,7 +125,8 @@ final class AudioEditTimelineTests: XCTestCase {
         cut.pages = [.init(label: "12", clipIndex: 0, startTime: 0), .init(label: "13", clipIndex: 0, startTime: 0.5)]
         var open = AudioSegment(title: cut.title, file: "a", startTime: 0, endTime: 0)
         open.pages = cut.pages
-        XCTAssertEqual(cut.pageBreaks(characterCount: 20, duration: 2, limit: 2).map(\.label), ["12"])
+        XCTAssertEqual(cut.pageBreaks(characterCount: 20, duration: 2, limit: 2).map(\.label), ["12", "13"])
+        XCTAssertEqual(cut.pageBreaks(characterCount: 20, duration: 2, limit: 2).map(\.characterOffset), [0, 0])
         XCTAssertEqual(open.pageBreaks(characterCount: 20, duration: 2, limit: 2).map(\.label), ["12", "13"])
     }
 

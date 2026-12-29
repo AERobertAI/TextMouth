@@ -632,8 +632,9 @@ package enum AudioBookParser {
                 // Every file a clip names was measured before any section
                 // is bounded, so the default never applies.
                 let fileDuration = fileDurations[clip.file, default: 0]
-                // A cut up to the end can leave a join exactly there.
-                if clip.empty == true, clip.startTime <= fileDuration { return clip }
+                if clip.empty == true, clip.startTime <= fileDuration + endTolerance(forFileLasting: fileDuration) {
+                    return clip.joined(within: fileDuration)
+                }
                 guard clip.startTime < fileDuration else {
                     throw AudioParseError.sectionStartsPastEnd(
                         section: name, file: clip.file, start: clip.startTime, fileDuration: fileDuration
