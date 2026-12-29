@@ -570,7 +570,7 @@ final class PhoneShortcutKeysTests: XCTestCase {
 
     /// The list a screen shows at Command-Slash names the keys that can't be
     /// changed: its own, and those of the screens it opens, which have no list
-    /// (FR123). Each is a key a button can have.
+    /// (FR123). Each is a key a button can have, but for Paste, which UIKit answers.
     func testTheListNamesTheKeysThatCannotBeChanged() {
         var library = screen(.library, PhoneShortcuts.library)
         library.openSettings = {}
@@ -582,7 +582,7 @@ final class PhoneShortcutKeysTests: XCTestCase {
             "Cancel Import: Command + Period", "Cancel Audio Conversion: Command + Period",
             "Search Library: Stop: Command + Period", "Edit Details: Save: Command + Return",
         ])
-        XCTAssertTrue(library.fixedKeys.allSatisfy { $0.key.keyboardShortcut != nil })
+        XCTAssertEqual(library.fixedKeys.filter { $0.key.keyboardShortcut == nil }.map(\.name), ["Paste Web Address"])
 
         XCTAssertEqual(screen(.reader, PhoneShortcuts.reader).fixedKeys.map(\.name), ["Search Library: Stop", "Edit Details: Save"])
         XCTAssertEqual(screen(.recording, PhoneShortcuts.recording).fixedKeys.map(\.name), [])
