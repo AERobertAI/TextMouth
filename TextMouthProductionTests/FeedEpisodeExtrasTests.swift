@@ -186,8 +186,10 @@ final class FeedEpisodeExtrasTests: XCTestCase {
             XCTAssertEqual(world.server.requests(to: path).count, 1, "\(path) was not asked for once")
         }
 
-        // One line for each step, naming the episode and its feed.
-        let episode = "\(title) (The Tactile Atlas)"
+        // One line for each step, all using the same opaque identifier.
+        let episode = feed.episodeTag("guid:ep-1")
+        MarkdownCacheService.logGenerationFailure(CocoaError(.fileReadNoSuchFile), for: book)
+        XCTAssertEqual(debugLogLines(containing: "TEXT_CACHE_FAILED: \(episode): its file could not be found").count, 1)
         XCTAssertEqual(debugLogLines(containing: "FEED_CHAPTERS_FETCHED: \(episode): 4 chapters").count, 1)
         XCTAssertEqual(debugLogLines(containing: "FEED_TRANSCRIPT_FETCHED: \(episode): WebVTT, 4 passages").count, 1)
         XCTAssertEqual(debugLogLines(containing: "FEED_TRANSCRIPT_ATTACHED: \(episode): WebVTT, ").count, 1)
@@ -195,6 +197,7 @@ final class FeedEpisodeExtrasTests: XCTestCase {
         XCTAssertEqual(debugLogLines(containing: "FEED_TRANSCRIPT_REFUSED: \(episode)").count, 0)
         XCTAssertEqual(debugLogLines(containing: "FEED_EPISODE_FILES_TIMED_OUT: \(episode)").count, 0)
         XCTAssertEqual(debugLogLines(containing: "First tone").count, wordsBefore, "a transcript's words reached the log")
+        XCTAssertTrue(debugLogLines(containing: title).isEmpty, "an episode title reached the log")
         for path in ["/t.vtt", "/c.json"] {
             XCTAssertEqual(debugLogLines(containing: world.server.url(path).absoluteString), [], "an address reached the log")
         }
@@ -215,14 +218,14 @@ final class FeedEpisodeExtrasTests: XCTestCase {
         XCTAssertEqual(Set(world.server.requests.compactMap { $0.url?.path }), ["/audio/1.m4a", "/feed.xml"])
         XCTAssertFalse(FileManager.default.fileExists(atPath: TextMouthPaths.podcastChaptersPath(in: book.tmbDirectory).path))
         XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .missing)
-        XCTAssertEqual(debugLogLines(containing: "(The Tactile Atlas): ").filter { $0.contains(title) && $0.contains("TRANSCRIPT") }, [])
+        XCTAssertEqual(debugLogLines(containing: feed.episodeTag("guid:ep-1")).filter { $0.contains("TRANSCRIPT") }, [])
     }
 
     // MARK: - Files That Fail
 
     /// A transcript and a chapters file that both answer "not found" leave
     /// the episode as it would have been: one chapter, no transcript, no
-    /// failure, and a line for each saying why, naming its server by its host.
+    /// failure, and a line for each saying why, omitting its host.
     func testFilesNotFoundLeaveTheEpisodeAsItIs() async throws {
         let world = try FeedTestWorld(self, label: "FeedExtras404")
         let title = uniqueTitle()
@@ -238,10 +241,9 @@ final class FeedEpisodeExtrasTests: XCTestCase {
         XCTAssertEqual(try BookContentAnalysisService.load(book: book).content.chapters.count, 1)
         XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .missing)
         XCTAssertFalse(TranscribedBooks.shared.contains(book.id))
-        let episode = "\(title) (The Tactile Atlas)"
-        let host = world.server.host
-        XCTAssertEqual(debugLogLines(containing: "FEED_CHAPTERS_REFUSED: \(episode): from \(host): not found (404)").count, 1)
-        XCTAssertEqual(debugLogLines(containing: "FEED_TRANSCRIPT_REFUSED: \(episode): WebVTT from \(host): not found (404)").count, 1)
+        let episode = feed.episodeTag("guid:ep-1")
+        XCTAssertEqual(debugLogLines(containing: "FEED_CHAPTERS_REFUSED: \(episode): not found (404)").count, 1)
+        XCTAssertEqual(debugLogLines(containing: "FEED_TRANSCRIPT_REFUSED: \(episode): WebVTT: not found (404)").count, 1)
     }
 
     /// A failure of any other kind says so in plain words too: a server's
@@ -289,6 +291,26 @@ final class FeedEpisodeExtrasTests: XCTestCase {
             userInfo: [NSLocalizedDescriptionKey: "/Users/somebody/Library/Secret.tmb couldn't be read"]
         )
         XCTAssertEqual(FeedEpisodeExtras.logReason(of: secret), "error 4 in NSCocoaErrorDomain")
+    }
+
+    /// The same text may be the title, the filename and part of an enclosure URL.
+    /// Keep the event for diagnostics, with none of the identifying text.
+    func testEpisodeImportAndDownloadFailuresLogNeitherTitleNorAddress() {
+        let title = "Private-\(UUID().uuidString)"
+        let address = "https://private.example/\(title).mp3"
+        let tag = FeedBookLink(feedID: UUID(), itemID: address).logTag
+        XCTAssertFalse(tag.contains(title))
+        XCTAssertFalse(tag.contains("private.example"))
+        XCTAssertFalse(FeedDownloadError.importFailed(title).logName.contains(title))
+        let failure = FeedDownloadError.transfer(.connectionFailed(host: "private.example", reason: address))
+        XCTAssertEqual(failure.logName, "the connection failed")
+        XCTAssertThrowsError(try ImportRun.perform(importing: title, privateLogTag: tag) { _ -> Void in
+            throw NSError(domain: "test", code: 1, userInfo: [NSLocalizedDescriptionKey: address])
+        }) { error in
+            XCTAssertEqual((error as? ImportFailure)?.fileName, title)
+        }
+        XCTAssertEqual(debugLogLines(containing: "IMPORT_FAILED: \(tag)").count, 1)
+        XCTAssertTrue(debugLogLines(containing: title).isEmpty)
     }
 
     /// The version a file names for itself is the file's own text, and never
@@ -354,7 +376,7 @@ final class FeedEpisodeExtrasTests: XCTestCase {
         XCTAssertEqual(try foundTranscript(of: book).source, TranscriptSource(origin: .podcast, format: .subRip))
         XCTAssertEqual(world.server.requests(to: "/u.srt"), [], "a link after the one that read was asked for")
         XCTAssertEqual(
-            debugLogLines(containing: "FEED_TRANSCRIPT_REFUSED: \(title) (The Tactile Atlas): WebVTT from \(world.server.host): "
+            debugLogLines(containing: "FEED_TRANSCRIPT_REFUSED: \(feed.episodeTag("guid:ep-1")): WebVTT: "
                 + "The file isn't a WebVTT transcript TextMouth can read.").count,
             1
         )
@@ -379,10 +401,10 @@ final class FeedEpisodeExtrasTests: XCTestCase {
 
         XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .missing)
         XCTAssertFalse(TranscribedBooks.shared.contains(book.id))
-        let refused = debugLogLines(containing: "FEED_TRANSCRIPT_NOT_ATTACHED: \(title) (The Tactile Atlas): The transcript runs past the end of the audio: it ends at 30000 ms")
+        let refused = debugLogLines(containing: "FEED_TRANSCRIPT_NOT_ATTACHED: \(feed.episodeTag("guid:ep-1")): The transcript runs past the end of the audio: it ends at 30000 ms")
         XCTAssertEqual(refused.count, 1)
         XCTAssertTrue(refused.first?.contains("so it was made for other audio.") ?? false, "\(refused)")
-        XCTAssertEqual(debugLogLines(containing: "FEED_TRANSCRIPT_ATTACHED: \(title)").count, 0)
+        XCTAssertEqual(debugLogLines(containing: "FEED_TRANSCRIPT_ATTACHED: \(feed.episodeTag("guid:ep-1"))").count, 0)
     }
 
     /// Chapters beginning past the end of the audio were made for other
@@ -403,7 +425,7 @@ final class FeedEpisodeExtrasTests: XCTestCase {
 
         XCTAssertEqual(try BookContentAnalysisService.load(book: book).content.chapters.count, 1)
         XCTAssertGreaterThanOrEqual(
-            debugLogLines(containing: "PODCAST_CHAPTERS_UNUSED: \(title): its last chapter begins past the end of the audio").count,
+            debugLogLines(containing: "PODCAST_CHAPTERS_UNUSED: \(feed.episodeTag("guid:ep-1")): its last chapter begins past the end of the audio").count,
             1
         )
     }
@@ -426,7 +448,7 @@ final class FeedEpisodeExtrasTests: XCTestCase {
         let book = try await downloadedBook(world, feed: feed, item: "guid:ep-1")
 
         XCTAssertEqual(world.center.store.record(of: feed.id)?.item("guid:ep-1")?.state, .downloaded(bookID: book.id))
-        let episode = "\(title) (The Tactile Atlas)"
+        let episode = feed.episodeTag("guid:ep-1")
         let attached = debugLogLines(containing: "FEED_TRANSCRIPT_ATTACHED: \(episode): WebVTT, ").count
         let notAttached = debugLogLines(containing: "FEED_TRANSCRIPT_NOT_ATTACHED: \(episode): ").count
         XCTAssertEqual(attached + notAttached, 1, "the transcript's outcome was not told by exactly one line")
@@ -472,7 +494,7 @@ final class FeedEpisodeExtrasTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: TextMouthPaths.podcastChaptersPath(in: book.tmbDirectory).path))
         XCTAssertEqual(try BookContentAnalysisService.load(book: book).content.chapters.count, 1)
         XCTAssertEqual(
-            debugLogLines(containing: "FEED_CHAPTERS_REFUSED: \(title) (The Tactile Atlas): from \(world.server.host): not a chapters file").count,
+            debugLogLines(containing: "FEED_CHAPTERS_REFUSED: \(feed.episodeTag("guid:ep-1")): not a chapters file").count,
             1
         )
     }
@@ -494,9 +516,9 @@ final class FeedEpisodeExtrasTests: XCTestCase {
 
         XCTAssertNil(small.transcript)
         XCTAssertNil(small.chapters)
-        let episode = "\(title) (The Tactile Atlas)"
-        XCTAssertEqual(debugLogLines(containing: "FEED_CHAPTERS_REFUSED: \(episode): from \(world.server.host): larger than the 0 KB").count, 1)
-        XCTAssertEqual(debugLogLines(containing: "FEED_TRANSCRIPT_REFUSED: \(episode): WebVTT from \(world.server.host): larger than the 0 KB").count, 1)
+        let episode = feed.episodeTag("guid:ep-1")
+        XCTAssertEqual(debugLogLines(containing: "FEED_CHAPTERS_REFUSED: \(episode): larger than the 0 KB").count, 1)
+        XCTAssertEqual(debugLogLines(containing: "FEED_TRANSCRIPT_REFUSED: \(episode): WebVTT: larger than the 0 KB").count, 1)
 
         // With room for each, the same files are read: the limit, and
         // nothing else about them, refused them above.
@@ -589,7 +611,7 @@ final class FeedEpisodeExtrasTests: XCTestCase {
 
         XCTAssertNil(fetched.transcript, "a body past the limit was read because it was declared short")
         XCTAssertEqual(
-            debugLogLines(containing: "FEED_TRANSCRIPT_REFUSED: \(title) (The Tactile Atlas): WebVTT from \(world.server.host): "
+            debugLogLines(containing: "FEED_TRANSCRIPT_REFUSED: \(feed.episodeTag("guid:ep-1")): WebVTT: "
                 + "larger than the 5120 KB TextMouth fetches").count,
             1
         )
@@ -643,7 +665,7 @@ final class FeedEpisodeExtrasTests: XCTestCase {
 
         XCTAssertEqual(world.center.store.record(of: feed.id)?.item("guid:ep-1")?.state, .downloaded(bookID: book.id))
         XCTAssertEqual(
-            debugLogLines(containing: "FEED_TRANSCRIPT_REFUSED: \(title) (The Tactile Atlas): WebVTT from \(world.server.host): "
+            debugLogLines(containing: "FEED_TRANSCRIPT_REFUSED: \(feed.episodeTag("guid:ep-1")): WebVTT: "
                 + "refused on a network with data limits").count,
             1
         )
@@ -670,7 +692,7 @@ final class FeedEpisodeExtrasTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(started), Self.hangingPause / 2, "the limit did not stop the fetch")
         XCTAssertEqual(fetched.chapters?.chapters.map(\.title), Self.sampleChapterTitles, "the chapters fetched in time were lost")
         XCTAssertNil(fetched.transcript)
-        XCTAssertEqual(debugLogLines(containing: "FEED_EPISODE_FILES_TIMED_OUT: \(title) (The Tactile Atlas): still fetching after 1 seconds").count, 1)
+        XCTAssertEqual(debugLogLines(containing: "FEED_EPISODE_FILES_TIMED_OUT: \(feed.episodeTag("guid:ep-1")): still fetching after 1 seconds").count, 1)
     }
 
     /// Files that come at once return at once: the limit on the whole is a
@@ -720,7 +742,7 @@ final class FeedEpisodeExtrasTests: XCTestCase {
         // The whole file would have taken 24 seconds.
         XCTAssertLessThan(seconds, 10, "the trickle held the fetch past the limit")
         XCTAssertNil(fetched.transcript)
-        XCTAssertEqual(debugLogLines(containing: "FEED_EPISODE_FILES_TIMED_OUT: \(title) (The Tactile Atlas): still fetching after 1 seconds").count, 1)
+        XCTAssertEqual(debugLogLines(containing: "FEED_EPISODE_FILES_TIMED_OUT: \(feed.episodeTag("guid:ep-1")): still fetching after 1 seconds").count, 1)
     }
 
     /// Files fetched in time say nothing of the limit, and a task cancelled
@@ -743,8 +765,8 @@ final class FeedEpisodeExtrasTests: XCTestCase {
 
         XCTAssertLessThan(Date().timeIntervalSince(started), Self.hangingPause / 2, "the cancel did not stop the fetch")
         XCTAssertEqual(fetched, FeedEpisodeExtras.Fetched())
-        XCTAssertEqual(debugLogLines(containing: "FEED_EPISODE_FILES_TIMED_OUT: \(title)").count, 0)
-        XCTAssertEqual(debugLogLines(containing: "FEED_TRANSCRIPT_REFUSED: \(title)").count, 0, "a stop was logged as a refusal")
+        XCTAssertEqual(debugLogLines(containing: "FEED_EPISODE_FILES_TIMED_OUT: \(feed.episodeTag("guid:ep-1"))").count, 0)
+        XCTAssertEqual(debugLogLines(containing: "FEED_TRANSCRIPT_REFUSED: \(feed.episodeTag("guid:ep-1"))").count, 0, "a stop was logged as a refusal")
     }
 
     /// Cancel Download while the files come stops the download as it stops
@@ -771,7 +793,7 @@ final class FeedEpisodeExtrasTests: XCTestCase {
         XCTAssertEqual(world.center.store.record(of: feed.id)?.item("guid:ep-1")?.state, .notDownloaded)
         XCTAssertTrue(world.library.library.books.isEmpty, "a cancelled download became a book")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: world.downloadsFolder.path), [])
-        XCTAssertEqual(debugLogLines(containing: "FEED_DOWNLOAD_CANCELLED: \(title)").count, 1)
+        XCTAssertEqual(debugLogLines(containing: "FEED_DOWNLOAD_CANCELLED: \(feed.episodeTag("guid:ep-1"))").count, 1)
     }
 
     /// The episode asked for again after Cancel Download stopped it while its
@@ -805,8 +827,8 @@ final class FeedEpisodeExtrasTests: XCTestCase {
         XCTAssertEqual(try foundTranscript(of: book).source, TranscriptSource(origin: .podcast, format: .webVTT))
         XCTAssertEqual(world.server.requests(to: "/audio/1.m4a").count, 2, "the audio was not downloaded again")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: world.downloadsFolder.path), [])
-        XCTAssertEqual(debugLogLines(containing: "FEED_DOWNLOAD_CANCELLED: \(title)").count, 1)
-        XCTAssertEqual(debugLogLines(containing: "FEED_DOWNLOAD_FINISHED: \(title)").count, 1)
+        XCTAssertEqual(debugLogLines(containing: "FEED_DOWNLOAD_CANCELLED: \(feed.episodeTag("guid:ep-1"))").count, 1)
+        XCTAssertEqual(debugLogLines(containing: "FEED_DOWNLOAD_FINISHED: \(feed.episodeTag("guid:ep-1"))").count, 1)
     }
 
     /// A quit while the files come imports nothing: the download is listed,
@@ -886,7 +908,7 @@ final class FeedEpisodeExtrasTests: XCTestCase {
         XCTAssertEqual(restored.id, book.id)
         XCTAssertEqual(try Data(contentsOf: TextMouthPaths.transcriptPath(in: restored.tmbDirectory)), keptBytes, "the listener's transcript was replaced")
         XCTAssertEqual(
-            debugLogLines(containing: "FEED_TRANSCRIPT_NOT_ATTACHED: \(title) (The Tactile Atlas): "
+            debugLogLines(containing: "FEED_TRANSCRIPT_NOT_ATTACHED: \(feed.episodeTag("guid:ep-1")): "
                 + "The book has a transcript already, so TextMouth kept it.").count,
             1
         )
@@ -926,8 +948,8 @@ final class FeedEpisodeExtrasTests: XCTestCase {
         XCTAssertEqual(transcript.source, TranscriptSource(origin: .podcast, format: .webVTT))
         let index = try XCTUnwrap(BookInfo.load(from: restored.tmbDirectory).contentIndex)
         XCTAssertNotNil(TranscriptTextLoader.load(for: restored, audioIndex: index).text, "the new file's transcript shows no text")
-        XCTAssertEqual(debugLogLines(containing: "FEED_TRANSCRIPT_ATTACHED: \(title) (The Tactile Atlas): ").count, 2)
-        XCTAssertEqual(debugLogLines(containing: "FEED_TRANSCRIPT_NOT_ATTACHED: \(title)").count, 0)
+        XCTAssertEqual(debugLogLines(containing: "FEED_TRANSCRIPT_ATTACHED: \(feed.episodeTag("guid:ep-1")): ").count, 2)
+        XCTAssertEqual(debugLogLines(containing: "FEED_TRANSCRIPT_NOT_ATTACHED: \(feed.episodeTag("guid:ep-1"))").count, 0)
     }
 
     /// A chapters file that no longer comes when an episode is downloaded

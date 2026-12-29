@@ -42,7 +42,7 @@ final class WebReloadTests: CloudMaintenanceTestCase {
     /// A library model with no books, whose deletions stay out of the Trash.
     private func makeLibrary() -> LibraryViewModel {
         keepDeletionsOutOfTheTrash()
-        return makeModel(with: [])
+        return makeModel(with: [], folders: [BookFolder(name: folderPath)])
     }
 
     /// The sheet's model adding to `model`, speaking into `said`; with
@@ -84,6 +84,45 @@ final class WebReloadTests: CloudMaintenanceTestCase {
     }
 
     // MARK: - Adding
+
+    /// A pasted link stays in the sheet when the chosen folder has gone.
+    /// The listener should hear why before a request leaves the device.
+    func testRemovingTheFolderBeforeAddSkipsTheRequest() {
+        let model = makeLibrary()
+        let address = server.url("/harbour")
+        let sheet = AddFromURLModel(
+            library: model, folderPath: folderPath, address: address, network: network,
+            announce: { [weak self] in self?.said.append($0) }
+        )
+        model.library.folders.removeAll()
+
+        XCTAssertNil(sheet.add())
+        XCTAssertTrue(server.requests.isEmpty)
+        XCTAssertFalse(sheet.isWorking)
+        XCTAssertFalse(sheet.isAdded)
+        XCTAssertEqual(sheet.address, address.absoluteString)
+        XCTAssertEqual(sheet.failureMessage, MoveToLibraryError.folderMissing.localizedDescription)
+        XCTAssertEqual(said, [MoveToLibraryError.folderMissing.localizedDescription])
+    }
+
+    /// Replace the folder on the main actor before the download can return
+    /// to it. A second folder at the old path must receive no book.
+    func testReplacingTheFolderAfterAddStopsTheImport() async throws {
+        let model = makeLibrary()
+        server.serve("/harbour", page(WebTestPages.article()))
+        let sheet = makeSheet(for: model)
+        sheet.address = server.url("/harbour").absoluteString
+        let work = try XCTUnwrap(sheet.add())
+        model.library.folders = [BookFolder(name: folderPath)]
+        await work.value
+
+        XCTAssertEqual(server.requests(to: "/harbour").count, 1)
+        XCTAssertFalse(sheet.isAdded)
+        XCTAssertFalse(sheet.isWorking)
+        XCTAssertTrue(model.library.books.isEmpty)
+        XCTAssertEqual(sheet.failureMessage, MoveToLibraryError.folderMissing.localizedDescription)
+        XCTAssertEqual(said.last, sheet.failureMessage)
+    }
 
     /// A page added from its address is an HTML book read in reader mode,
     /// which records the address and what the server said of its copy; its

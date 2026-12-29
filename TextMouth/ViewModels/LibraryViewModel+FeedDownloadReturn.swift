@@ -247,7 +247,7 @@ extension LibraryViewModel {
                 outcome.stayed.append(row)
                 DiagnosticLog.event(
                     .storage,
-                    "FEED_DOWNLOAD_RETURN_FAILED: \"\(row.title)\": \(error.localizedDescription); "
+                    "FEED_DOWNLOAD_RETURN_FAILED: \"\(row.feedLogTag)\": \(type(of: error)); "
                         + "it stays in its feed's folder, and the next launch tries again"
                 )
             }
@@ -318,8 +318,8 @@ extension LibraryViewModel {
             } catch {
                 DiagnosticLog.event(
                     .storage,
-                    "FEED_DOWNLOADS_RETURN: could not delete the package kept for \"\(row.title)\": "
-                        + "\(error.localizedDescription); the next launch tries again"
+                    "FEED_DOWNLOADS_RETURN: could not delete the package kept for \"\(row.feedLogTag)\": "
+                        + "\(type(of: error)); the next launch tries again"
                 )
             }
         }

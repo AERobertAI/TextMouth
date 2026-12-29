@@ -222,8 +222,7 @@ extension LibraryViewModel {
             guard FileImportService.namesManagedPackage(book) else {
                 DiagnosticLog.event(
                     .storage,
-                    "FEED_DOWNLOAD_MOVE_REFUSED: \"\(book.title)\": its row names no package the library manages "
-                        + "(package name \"\(book.tmbDirectoryName)\", folder \"\(book.folderPath)\"); "
+                    "FEED_DOWNLOAD_MOVE_REFUSED: \"\(book.feedLogTag)\": its row names no package the library manages; "
                         + "it stays a book where it is"
                 )
                 continue
@@ -235,14 +234,14 @@ extension LibraryViewModel {
             case .movedToLibrary(let movedAt):
                 DiagnosticLog.event(
                     .storage,
-                    "FEED_DOWNLOAD_MOVE_REFUSED: \"\(book.title)\": its record says Move to Library made it a book "
+                    "FEED_DOWNLOAD_MOVE_REFUSED: \"\(book.feedLogTag)\": its record says Move to Library made it a book "
                         + "of the library's own on \(movedAt.formatted(.iso8601)), though its feed's record names it "
                         + "as a download; it stays a book where it is"
                 )
             case .onlyInTheCloud:
                 DiagnosticLog.event(
                     .storage,
-                    "FEED_DOWNLOAD_MOVE_REFUSED: \"\(book.title)\": its record is only in the cloud, so whether "
+                    "FEED_DOWNLOAD_MOVE_REFUSED: \"\(book.feedLogTag)\": its record is only in the cloud, so whether "
                         + "Move to Library made it the library's own can't be read; it stays where it is, "
                         + "and a later launch looks again"
                 )
@@ -321,7 +320,7 @@ extension LibraryViewModel {
             } catch {
                 DiagnosticLog.event(
                     .storage,
-                    "FEED_DOWNLOAD_MOVE_FAILED: \"\(book.title)\": \(error.localizedDescription); "
+                    "FEED_DOWNLOAD_MOVE_FAILED: \"\(book.feedLogTag)\": \(type(of: error)); "
                         + "it stays where it is, and the next launch tries again"
                 )
             }

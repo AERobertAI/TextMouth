@@ -35,7 +35,7 @@ struct PhoneRootView: View {
                     case .librarySearch:
                         // The app's one model, so the results are there
                         // again after a book, and after Back and return.
-                        PhoneLibrarySearchView(model: model.librarySearch)
+                        PhoneLibrarySearchView(model: model.librarySearch, rowLeft: $model.searchRowLeft)
                     case .settings:
                         // Preview Voice asks the audio session first, then
                         // pauses the book that plays, whichever reader it is

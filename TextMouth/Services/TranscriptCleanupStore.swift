@@ -151,7 +151,7 @@ extension TranscriptStore {
             }
             DiagnosticLog.event(
                 .storage,
-                "\(cleanupTag): \(book.title): \(preview.corrections) correction(s) in \(preview.changedSentences) sentence(s), "
+                "\(cleanupTag): \(book.diagnosticTitle): \(preview.corrections) correction(s) in \(preview.changedSentences) sentence(s), "
                     + "\(source.rawValue) rules version \(rules.version); transcript.json kept as \(copyURL.lastPathComponent)"
             )
             return TranscriptCleanupResult(
@@ -216,11 +216,11 @@ extension TranscriptStore {
                 let failure = error as NSError
                 DiagnosticLog.event(
                     .storage,
-                    "\(cleanupTag): \(book.title): could not remove \(copyURL.lastPathComponent): "
+                    "\(cleanupTag): \(book.diagnosticTitle): could not remove \(copyURL.lastPathComponent): "
                         + "error \(failure.code) in \(failure.domain)"
                 )
             }
-            DiagnosticLog.event(.storage, "\(cleanupUndoneTag): \(book.title): the transcript from before the cleanup is back")
+            DiagnosticLog.event(.storage, "\(cleanupUndoneTag): \(book.diagnosticTitle): the transcript from before the cleanup is back")
             return installation
         }
     }

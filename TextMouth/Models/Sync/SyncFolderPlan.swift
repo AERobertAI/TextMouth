@@ -74,14 +74,25 @@ struct SyncFolderPlan {
     private var parentOf: [UUID: UUID?] = [:]
 
     /// Makes the plan for `library` and the winners `entries`.
-    init(library: Library, entries: [SyncKey: SyncEntry]) {
+    init(library: Library, entries: [SyncKey: SyncEntry], feedFolders: [UUID: (Date, String)] = [:]) {
         let index = SyncFolderIndex(library.folders)
         collectNodes(library: library, index: index, entries: entries)
+        // An earlier version may have folded the younger feed's folder.
+        // Only undo a known fold into a different live feed, never Delete Folder.
+        for (id, owner) in feedFolders {
+            guard var node = nodes[id], let target = node.foldedInto, let other = feedFolders[target],
+                  other != owner, nodes[target]?.isLive == true, !node.name.isEmpty else { continue }
+            node.isLive = true
+            node.isRemoved = false
+            node.foldedInto = nil
+            nodes[id] = node
+            entriesToRecord[.folder(id, .presence)] = .bool(true)
+        }
         waitForMissingDestinations(index: index)
         for id in sortedLiveIDs() { parentOf[id] = nearestLiveAncestor(of: id) }
         cutCycles()
         raiseDeepFolders()
-        foldDuplicates()
+        foldDuplicates(feedFolders: feedFolders)
         build(library: library)
     }
 
@@ -285,7 +296,7 @@ struct SyncFolderPlan {
     }
 
     /// Rule 5: folds same-named folders under one parent into the oldest, again until none are left.
-    private mutating func foldDuplicates() {
+    private mutating func foldDuplicates(feedFolders: [UUID: (Date, String)]) {
         while true {
             var groups: [String: [UUID]] = [:]
             for id in sortedLiveIDs() {
@@ -293,6 +304,38 @@ struct SyncFolderPlan {
                 groups[parent + "/" + Self.foldedName(nodes[id]?.name ?? ""), default: []].append(id)
             }
             guard let group = groups.keys.sorted().compactMap({ groups[$0] }).first(where: { $0.count > 1 }) else { return }
+            // One folder can list only one feed. Give each younger subscription
+            // its own available name before folding ordinary duplicates. Copies
+            // of one address still fold together, including under a renamed parent.
+            // The group is already in folder ID order. A stable sort keeps
+            // that tie-break for two folders that belong to the same feed.
+            var shows: [(id: UUID, rank: (Date, String))] = []
+            for id in group {
+                if let rank = feedFolders[id] { shows.append((id, rank)) }
+            }
+            shows.sort { $0.rank < $1.rank }
+            if let (oldest, rank) = shows.first, shows.contains(where: { $0.rank != rank }), let name = nodes[oldest]?.name {
+                let parent = ((parentOf[oldest] ?? nil)?.uuidString ?? "") + "/"
+                let base = FeedFolderNaming.baseName(for: name)
+                var used = Set(groups.keys)
+                var assigned: [String: String] = [:]
+                var number = 1
+                for (id, owner) in shows where owner != rank {
+                    if assigned[owner.1] == nil {
+                        var candidate: String
+                        repeat {
+                            number += 1
+                            candidate = FeedFolderNaming.numbered(base, number)
+                        } while !used.insert(parent + Self.foldedName(candidate)).inserted
+                        assigned[owner.1] = candidate
+                    }
+                    guard let distinct = assigned[owner.1] else { continue }
+                    nodes[id]?.name = distinct
+                    entriesToRecord[.folder(id, .name)] = .string(distinct)
+                    appliedKeys.insert(.folder(id, .name))
+                }
+                continue
+            }
             // The oldest keeps the name; the others go into it.
             let ordered = group.sortedStably { left, right in
                 let a = nodes[left]?.created ?? SyncStamp(wall: 0, counter: 0, device: "")

@@ -254,12 +254,18 @@ A transcribed audiobook's also offer Clean Up Transcript (Experimental)… and D
 A feed's episode, whose audio can't be edited, offers no Edit Audio….
 
 ## Exporting from the Library window
-<!-- id: exporting-from-library-window; keys: File menu, export selected books, noBooksSelected, nothing to export; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/App/MenuCommands.swift -->
+<!-- id: exporting-from-library-window; keys: File menu, export selected books, noBooksSelected, nothing to export, folder; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/App/MenuCommands.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Views/Export/BookExportPresentation.swift -->
 
 File menu, Export… exports the books selected in the Library window, and a book's context menu (VO-Shift-M) has Export… too, or Export 3 Books… for a selection of three (see [Exporting books](exporting-books.md)); with no book selected, VoiceOver says "No books are selected."
 With neither a Library window nor a book's window in front, as when only Settings is open, File menu, Export… says so instead: "No Library window or book is open, so there is nothing to export." or "Switch to a Library or book window, then choose Export again."
 A text book's context menu, and a transcribed audiobook's, also has Edit Text in Default Editor and Edit Text With…, unless several books are selected or the book is a feed's article (see [Editing a book's text](editing-book-text.md)).
 These commands aren't among the row's actions in VoiceOver's Actions menu.
+
+On a folder's row, choose Export… in the context menu after Move Folder..., or in VoiceOver's Actions menu (VO-Command-Space).
+It counts the books in that folder and its subfolders, as in "Export 3 Books…", leaving out a feed's downloads.
+A folder with no books has no Export command.
+You can [share the files or save them](exporting-books.md#share-or-save).
+If the folder or its books change before you confirm, TextMouth asks you to check your selection and writes nothing.
 
 ## The summary line
 <!-- id: summary-line; keys: summary bar, book count, time remaining, status line, CountWording; src: TextMouth/Base/CountWording.swift, TextMouth/Models/FolderNavigationHistory.swift, TextMouth/Views/Library/LibrarySubviews.swift, TextMouth/Views/Settings/StorageSettingsView.swift -->
@@ -297,6 +303,20 @@ The toolbar's buttons for adding and for settings:
   It has no key until you give it one.
   Where the window shows neither, VoiceOver says "Open a folder first to see its settings".
 
+### Pasting a web address in the Library
+<!-- id: paste-web-address; keys: Paste Web Address, Command-V, Add to Library, drop, FR69; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Models/WebSourceWording.swift -->
+
+On the iPhone, leave Edit Mode first.
+Choose Paste Web Address in the Actions rotor on Add to Library, or touch and hold Add to Library and choose Paste Web Address.
+If the clipboard has no address TextMouth can use, VoiceOver says "No web address was pasted."
+On the Mac, choose Paste in the Edit menu.
+
+On either device, you can also drag a web address onto the Library or press Command-V while you are in the list, outside a text field.
+[Add from URL](adding-books.md#add-from-url) opens with the address filled in.
+You can change the address or cancel.
+TextMouth waits for Add before it fetches anything.
+If you switch Library views on the iPhone before the address arrives, paste it again in the view you want.
+
 ## The Folder Settings sheet
 <!-- id: folder-settings-sheet; keys: folder options, listening options, Open the next book in, When a book ends, Skip finished books; src: TextMouth/Views/Library/FolderSettingsSheet.swift, TextMouth/Models/FolderSettingsWording.swift, TextMouth/Models/ListeningOptions.swift, TextMouth/Models/NextBookWindow.swift -->
 
@@ -325,11 +345,12 @@ On the Mac, the Folder Settings sheet shows a plain folder's facts and how liste
   If another window deletes the folder while the sheet is open, the sheet says "This folder is no longer in the library." in place of the folder.
 
 ## When a file cannot be saved
-<!-- id: when-file-cannot-be-saved; keys: save failure, full disk, Retry, Dismiss, unsaved changes, quit; src: TextMouth/Views/Library/PersistenceFailureBanner.swift, TextMouth/Services/PersistenceFailureCenter.swift, TextMouth/App/UnsavedChangesTermination.swift -->
+<!-- id: when-file-cannot-be-saved; keys: save failure, full disk, Retry, Dismiss, unsaved changes, quit; src: TextMouth/Views/Library/PersistenceFailureBanner.swift, TextMouth/Services/PersistenceFailureCenter.swift, TextMouth/App/UnsavedChangesTermination.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift -->
 
 If a file cannot be saved (a full disk or a missing volume, for example), a banner in the Library window says what is unsaved, with Retry and Dismiss buttons.
 A Retry pressed while TextMouth moves its data directory, edits a folder, or rebuilds the directory stays enabled, says when the save will come, and saves once that ends.
-Quitting while something is unsaved asks first.
+After Dismiss, you can still choose [Retry Saving](settings-storage.md#retry-saving-and-rebuild-directory) in Settings under Storage, in Library Maintenance on the iPhone.
+On the Mac, quitting while something is unsaved asks first.
 
 ## Deleting a book or a folder
 <!-- id: deleting-book-or-folder; keys: remove, Delete Folder, shared files, Trash; src: TextMouth/Models/RemovalWording.swift -->

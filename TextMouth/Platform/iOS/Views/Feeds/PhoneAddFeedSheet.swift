@@ -1,6 +1,45 @@
 import SwiftUI
 import TextMouthFeeds
 
+/// Add Feed, Import OPML and Feed Settings keep New Folder inside the
+/// chooser. Cancelling it leaves both the choices and the old selection.
+struct PhoneFeedFolderChoices: View {
+    let title: String
+    let library: LibraryViewModel
+    let picker: PhoneFolderPicker
+    let options: [LibraryFolderOption]
+    let selected: String
+    let reply: PhoneFeedFolderReply
+    let onChoose: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var isMakingFolder = false
+    @State private var didCreate = false
+
+    var body: some View {
+        PhoneChoiceSheet(
+            title: title, choices: PhoneFeedInfo.folderChoices(options), selected: selected,
+            command: PhoneSheetButton(title: PhoneFolderVocabulary.newFolderButton) { isMakingFolder = true },
+            onChoose: onChoose
+        )
+        .sheet(isPresented: $isMakingFolder, onDismiss: folderSheetClosed) {
+            let model = PhoneFolderSheetModel(
+                task: .newFolderInPicker(picker), library: library, ownerSaysAfterClosing: reply.keep
+            )
+            PhoneFolderSheet(model: model) { result in
+                guard case .createdFolder(let path) = result else { return }
+                // Select the new folder while its identity is still current.
+                onChoose(path)
+                didCreate = true
+            }
+        }
+    }
+
+    /// Close one sheet at a time. Cancel leaves the picker open.
+    private func folderSheetClosed() {
+        if didCreate { dismiss() }
+    }
+}
+
 /// Which element of the Add Feed sheet VoiceOver's focus is asked onto.
 private enum PhoneAddFeedElement: Hashable, Sendable {
     /// The address field, where the sheet opens.
@@ -30,7 +69,7 @@ struct PhoneAddFeedSheet: View {
     /// The sheet's work.
     @ObservedObject var model: AddFeedModel
     /// The library, for the places the feed's folder may go.
-    let library: Library
+    @ObservedObject var library: LibraryViewModel
     /// Which folders hold feeds, which are no place for another feed's folder.
     let feedFolders: LibraryFeedFolders
     /// Called once the feed is subscribed to; the owner closes the sheet.
@@ -44,6 +83,7 @@ struct PhoneAddFeedSheet: View {
     @FocusState private var addressHasKeyboard: Bool
     /// Whether the list of places is showing.
     @State private var isChoosingFolder = false
+    @State private var folderReply = PhoneFeedFolderReply()
 
     /// Escape and the scrub follow the sheet's button, including while work is under way.
     private func leave() {
@@ -94,11 +134,11 @@ struct PhoneAddFeedSheet: View {
                 // The places are a list of the app's own, never a menu, which wouldn't return focus (the spec, "Choices").
                 .sheet(isPresented: $isChoosingFolder, onDismiss: {
                     PhoneListFocus.focus(PhoneAddFeedElement.folderRow, proxy: proxy, state: $focus)
+                    folderReply.pickerClosed()
                 }) {
-                    PhoneChoiceSheet(
-                        title: FeedWording.folderCaption,
-                        choices: places.map { PhoneChoice(id: $0.path, label: $0.label) },
-                        selected: model.parentPath
+                    PhoneFeedFolderChoices(
+                        title: FeedWording.folderCaption, library: library, picker: .addFeed(feedFolders),
+                        options: places, selected: model.parentPath, reply: folderReply
                     ) { path in
                         model.parentPath = path
                     }
@@ -108,6 +148,7 @@ struct PhoneAddFeedSheet: View {
             }
         }
         .phoneSheetEscape(perform: leave)
+        .onDisappear(perform: folderReply.close)
     }
 
     // MARK: - The Address
@@ -141,7 +182,7 @@ struct PhoneAddFeedSheet: View {
 
     /// The places the feed's folder may go: the library's top and every folder that can hold one more, but a feed's own.
     private var places: [LibraryFolderOption] {
-        AddFeedPlaces.parents(in: library, feedFolders: feedFolders)
+        AddFeedPlaces.parents(in: library.library, feedFolders: feedFolders)
     }
 
     /// What the folder named by `model.parentPath` is called.

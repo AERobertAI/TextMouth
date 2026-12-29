@@ -34,6 +34,7 @@ struct SpeechExportRequest: Equatable, Sendable {
     var range: SpeechExportRange
     /// A snapshot taken when Export opened, only for the selection choice.
     var selectedText: String? = nil
+    var selectedEquations: [EquationMark] = []
     /// The voice that speaks, at the speed and pitch of the dialog's
     /// sliders.
     var voice: SpeechExportVoiceSettings
@@ -296,7 +297,7 @@ enum SpeechExportJob {
             // A missing selection must never expand to the whole book.
             guard let text = request.selectedText,
                   let section = SpeechExportText.selectedSection(
-                    text, bookTitle: request.bookTitle, settings: request.preparation
+                    text, bookTitle: request.bookTitle, settings: request.preparation, equations: request.selectedEquations
                   ) else { throw SpeechExportError.nothingToSpeak }
             return [section]
         }

@@ -121,6 +121,14 @@ struct PhoneFeedCommandRows: View {
     /// Import OPML…: the system's file picker, then the Import Subscriptions sheet.
     private var importRow: some View {
         PhoneActionButton(title: FeedWording.importCommand) {
+            #if DEBUG && targetEnvironment(simulator)
+            // Replace just Files. The importer still reads the chosen file
+            // and presents its subscriptions through the usual command.
+            if let file = PhoneLaunchRequest.opmlFile(ProcessInfo.processInfo.environment) {
+                presenter.opmlFileChosen(.success(file), in: context, parentPath: "")
+                return
+            }
+            #endif
             presenter.chooseOPMLFile(in: context, parentPath: "")
         }
         .accessibilityHint(FeedWording.importPanelMessage)
@@ -139,7 +147,7 @@ struct PhoneFeedCommandRows: View {
         .sheet(item: $presenter.opmlImport, onDismiss: {
             PhoneListFocus.focus(Row.importOPML, state: $focus)
         }, content: { model in
-            PhoneOPMLImportSheet(model: model, library: library.library, feedFolders: LibraryFeedFolders.shared) {
+            PhoneOPMLImportSheet(model: model, library: library, feedFolders: LibraryFeedFolders.shared) {
                 presenter.opmlImport = nil
             }
         })

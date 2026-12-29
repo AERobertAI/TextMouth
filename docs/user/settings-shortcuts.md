@@ -242,10 +242,11 @@ Leave the field, with Tab, to use those keys as shortcuts.
   In Headings, Control-C is Current Heading.
   Go Back, Command-Left Bracket, does what "Return to previous reading position" does in the reader, and leaves a folder in the Library.
   A command pressed twice, for the double-press shortcuts, uses the same wait as the Mac.
-- Some buttons have a key that can't be changed:
-  - Command-Comma opens Settings from the Library;
-  - Command-Return presses Save in Edit Details;
-  - Command-Period presses Stop while Search Library searches, and Cancel while the Library imports books or converts audio, or a reader downloads or converts its book;
+- These keys can't be changed.
+  - Command-Comma opens Settings from the Library.
+  - Command-V in the Library list, outside Edit Mode, [pastes a web address](library-window.md#pasting-a-web-address-in-the-library).
+  - Command-Return presses Save in Edit Details.
+  - Command-Period presses Stop while Search Library searches, and Cancel while the Library imports books or converts audio, or a reader downloads or converts its book.
   - Return presses Download or Try Again in a reader that says why its book isn't ready.
 
   Save and Stop work while you type in a field.

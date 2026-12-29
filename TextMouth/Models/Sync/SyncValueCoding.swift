@@ -94,7 +94,8 @@ struct SyncBookmarkValue: Codable, Equatable, Sendable {
     var label: String
     var dateCreated: Date
     var anchor: TextAnchor?
-    /// Internal to the projection, as is `passage`. SyncEngine splits both off before writing any change file.
+    /// A book sends this and `passage` as companion keys for older readers.
+    /// An episode's bookmark keeps both in its own value.
     var audioPlace: AudioEditPlaces.Mark?
     /// The words of a passage that nobody recorded, which the bookmark's time can't name (FR113).
     var passage: TranscriptPassageMark?

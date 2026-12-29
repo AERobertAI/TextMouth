@@ -31,14 +31,31 @@ extension SyncMerge {
     static func apply(
         _ winners: SyncRegisters, to library: Library, feeds: [Feed]? = nil, rules: SyncRuleFiles = SyncRuleFiles(),
         voices: Set<String>?,
-        held: [UUID: SyncContent] = [:], awaitingConfirmation: Set<UUID> = [],
+        held: [UUID: SyncContent] = [:], awaitingConfirmation: Set<UUID> = [], feedRecords: [UUID: FeedRecord] = [:],
         audioEdition: @escaping (Book) -> AudioEditPlaces.Edition? = { _ in nil }
     ) -> SyncApplication {
-        var applier = SyncApplier(entries: winners.entries, source: library, feeds: feeds, voices: voices, held: held)
+        let aliases = SyncFeedAliases(winners)
+        let shared = aliases.sharing(winners, with: Set((feeds ?? []).map(\.id)))
+        var applier = SyncApplier(entries: shared.entries, source: library, feeds: feeds, voices: voices, held: held,
+                                  feedFolders: aliases.folders)
         applier.awaitingConfirmation = awaitingConfirmation
         applier.audioEdition = audioEdition
         applier.rules.start = rules
-        return applier.run()
+        return applier.run(feedRecords: feedRecords)
+    }
+
+    /// Restore the view needed before a first exchange, even when offline.
+    /// An existing row always takes precedence over this view of a download to come.
+    static func waitingEpisodes(in winners: SyncRegisters, for local: Set<UUID>? = nil) -> [SyncEpisode: SyncEpisodeState] {
+        let shared = SyncFeedAliases(winners).sharing(winners, with: local ?? [])
+        let entries = shared.entries.filter { key, _ in
+            guard let id = key.episode?.feedID, local?.contains(id) != false else { return false }
+            return shared.entries[.feed(id, .presence)]?.value != .null
+        }
+        guard !entries.isEmpty else { return [:] }
+        var applier = SyncApplier(entries: entries, source: Library(), feeds: nil, voices: nil, held: [:])
+        applier.applyEpisodes(in: [:], restoring: true)
+        return applier.feeds.waiting
     }
 }
 
@@ -85,18 +102,25 @@ private struct SyncApplier {
     private let entriesOfBook: [UUID: [SyncKey: SyncEntry]]
     /// The winning entries of each feed, by feed and field.
     private let entriesOfFeed: [UUID: [SyncFeedField: SyncEntry]]
+    private var entriesOfEpisode: [SyncEpisode: [SyncKey: SyncEntry]] = [:]
+    /// When this device deleted the episodes that another deleted too. It keeps its own dates: with the winners' in the
+    /// baseline, each record would send them as changes, and the devices would answer each other for good.
+    private var ownDeletions: [SyncKey: JSONValue] = [:]
 
     /// All devices' receipts grouped once for the subscriptions here.
     private var seen: [String: Set<String>] = [:]
 
-    init(entries: [SyncKey: SyncEntry], source: Library, feeds: [Feed]?, voices: Set<String>?, held: [UUID: SyncContent]) {
+    init(
+        entries: [SyncKey: SyncEntry], source: Library, feeds: [Feed]?, voices: Set<String>?, held: [UUID: SyncContent],
+        feedFolders: [UUID: (Date, String)] = [:]
+    ) {
         self.entries = entries
         self.source = source
         sourceFeeds = feeds
         self.voices = voices
         self.held = held
         library = source
-        plan = SyncFolderPlan(library: source, entries: entries)
+        plan = SyncFolderPlan(library: source, entries: entries, feedFolders: feedFolders)
         var grouped: [UUID: [SyncKey: SyncEntry]] = [:]
         var groupedFeeds: [UUID: [SyncFeedField: SyncEntry]] = [:]
         for (key, entry) in entries {
@@ -104,6 +128,7 @@ private struct SyncApplier {
                 seen[address, default: []].insert(item)
             }
             if let book = key.bookID { grouped[book, default: [:]][key] = entry }
+            if let episode = key.episode { entriesOfEpisode[episode, default: [:]][key] = entry }
             if case .feed(let feed, let field) = key { groupedFeeds[feed, default: [:]][field] = entry }
         }
         entriesOfBook = grouped
@@ -112,11 +137,12 @@ private struct SyncApplier {
 
     /// Applies folders, books, the reading list, the feeds, and the rules, in
     /// that order: a feed lands in a folder the folders' step has made.
-    mutating func run() -> SyncApplication {
+    mutating func run(feedRecords: [UUID: FeedRecord]) -> SyncApplication {
         applyFolders()
         applyBooks()
         applyReadingList()
         applyFeeds()
+        applyEpisodes(in: feedRecords)
         applyRules()
         return SyncApplication(
             library: library, booksToAdd: booksToAdd, booksToRemove: booksToRemove,
@@ -153,6 +179,7 @@ private struct SyncApplier {
             return entries[key].flatMap { SyncValueCoding.isSame($0.value, value, for: key) ? nil : (key, value) }
         }
         return own.merging(untouched, uniquingKeysWith: { value, _ in value })
+            .merging(ownDeletions, uniquingKeysWith: { value, _ in value })
     }
 
     // MARK: - Rules
@@ -299,7 +326,7 @@ private struct SyncApplier {
         }
         applyRowValues(to: &book)
         applyFolder(to: &book, folderID: folderID)
-        applyBookmarks(to: &book)
+        book.bookmarks = bookmarks(in: entriesOfBook[id] ?? [:], over: book.bookmarks, of: book)
         if let mark = entries[.book(id, .presence)], mark.key.marksRemoval(mark.value) {
             // A later change brought the book back: say so, so that the removal does not stand.
             entriesToRecord[.book(id, .presence)] = .bool(true)
@@ -483,24 +510,33 @@ private struct SyncApplier {
     }
 
     /// Adds, changes, and removes the bookmarks of `book` as the winners say.
-    private mutating func applyBookmarks(to book: inout Book) {
+    private mutating func bookmarks(
+        in group: [SyncKey: SyncEntry], over original: [Bookmark], of book: Book? = nil
+    ) -> [Bookmark] {
+        var marks = original
         var changed = false
         var removedIDs = Set<UUID>()
         // Where each bookmark of the row is, found once for all the entries.
         var positions: [UUID: Int] = [:]
-        for (place, bookmark) in book.bookmarks.enumerated() { positions[bookmark.id] = place }
-        for (key, entry) in entriesOfBook[book.id] ?? [:] {
-            guard case .bookmark(_, let bookmarkID) = key else { continue }
+        for (place, bookmark) in marks.enumerated() { positions[bookmark.id] = place }
+        for (key, entry) in group {
+            let bookmarkID: UUID
+            switch key {
+            case .bookmark(_, let id), .feedBookmark(_, let id): bookmarkID = id
+            default: continue
+            }
             let position = positions[bookmarkID]
-            if let position, book.bookmarks[position].hasUnreadableLocation { continue }
-            if isOfOtherFiles(entry, than: book) { continue }
+            if let position, marks[position].hasUnreadableLocation { continue }
+            if let book, isOfOtherFiles(entry, than: book) { continue }
             appliedKeys.insert(key)
             if entry.value == .null {
                 if position != nil { removedIDs.insert(bookmarkID); changed = true }
                 continue
             }
-            let local = position.map { SyncValueCoding.json(SyncBookmarkValue(book.bookmarks[$0])) }
-            guard let here = placeHere(entry, over: local, in: book),
+            let local = position.map { SyncValueCoding.json(SyncBookmarkValue(marks[$0])) }
+            // Episodes have no shared file or companion keys. Their place is self-contained.
+            let resolved = if let book { placeHere(entry, over: local, in: book) } else { Optional(entry.value) }
+            guard let here = resolved,
                   let value = SyncValueCoding.decode(SyncBookmarkValue.self, from: here) else {
                 appliedKeys.remove(key)
                 continue
@@ -508,7 +544,7 @@ private struct SyncApplier {
             if let position {
                 // Only a bookmark that differs is replaced, keeping the keys it holds that this version does not know.
                 if let local, shouldTake(here, over: local, for: key) {
-                    var bookmark = book.bookmarks[position]
+                    var bookmark = marks[position]
                     bookmark.chapterIndex = value.chapterIndex
                     bookmark.characterOffset = value.characterOffset
                     bookmark.label = value.label
@@ -516,17 +552,18 @@ private struct SyncApplier {
                     bookmark.anchor = value.anchor
                     bookmark.audioPlace = value.audioPlace
                     bookmark.passage = value.passage
-                    book.bookmarks[position] = bookmark
+                    marks[position] = bookmark
                     changed = true
                 }
             } else {
-                book.bookmarks.append(value.bookmark(id: bookmarkID, number: 0))
+                marks.append(value.bookmark(id: bookmarkID, number: 0))
                 changed = true
             }
         }
-        guard changed else { return }
-        book.bookmarks.removeAll { removedIDs.contains($0.id) }
-        book.bookmarks.numberByDate()
+        guard changed else { return original }
+        marks.removeAll { removedIDs.contains($0.id) }
+        marks.numberByDate()
+        return marks
     }
 
     // MARK: - New books
@@ -706,7 +743,7 @@ private struct SyncApplier {
     /// any feed key waits.
     private mutating func applyFeeds() {
         guard let sourceFeeds else {
-            feeds.waitsForFeeds = !entriesOfFeed.isEmpty || !seen.isEmpty
+            feeds.waitsForFeeds = !entriesOfFeed.isEmpty || !seen.isEmpty || !entriesOfEpisode.isEmpty
             return
         }
         var removed: [UUID] = []
@@ -732,6 +769,86 @@ private struct SyncApplier {
         feeds.feedsToChange.sortStably { $0.id.uuidString < $1.id.uuidString }
         addNewFeeds(besides: staying, known: Set(sourceFeeds.map(\.id)))
         mergedFeeds = staying + feeds.feedsToAdd
+    }
+
+    /// Apply only to the surviving subscriptions. A book's UUID is local to
+    /// its download. Its link is stable across deletion and re-download.
+    mutating func applyEpisodes(in records: [UUID: FeedRecord], restoring: Bool = false) {
+        guard !entriesOfEpisode.isEmpty, restoring || mergedFeeds != nil else { return }
+        let live = Set((mergedFeeds ?? []).map(\.id))
+        var marks: [SyncEpisode: SyncEpisodeMark] = [:]
+        for (episode, group) in entriesOfEpisode where restoring || live.contains(episode.feedID) {
+            let deletion = SyncKey.feedItem(episode, .deleted)
+            if let entry = group[deletion], let date = SyncValueCoding.date(from: entry.value) {
+                appliedKeys.insert(deletion)
+                marks[episode] = .deleted(date)
+                continue
+            }
+            let played = SyncKey.feedItem(episode, .played)
+            if let value = group[played]?.value, value == .null || SyncValueCoding.date(from: value) != nil {
+                appliedKeys.insert(played)
+                marks[episode] = .setPlayedDate(SyncValueCoding.date(from: value))
+            }
+        }
+
+        // Match marked listings once per affected feed. The main actor then
+        // needs neither a search per mark nor a scan of untouched feeds.
+        for feedID in Set(marks.keys.map(\.feedID)) {
+            guard let record = records[feedID] else { continue }
+            for item in record.items {
+                let episode = SyncEpisode(feedID: feedID, itemID: item.id)
+                guard let mark = marks[episode] else { continue }
+                if let deleted = item.deletedDate {
+                    if case .deleted = mark { ownDeletions[.feedItem(episode, .deleted)] = SyncValueCoding.json(date: deleted) }
+                    continue
+                }
+                if case .setPlayedDate(let date) = mark {
+                    marks[episode] = nil
+                    if SyncValueCoding.json(date: date) == SyncValueCoding.json(date: item.playedDate) { continue }
+                }
+                feeds.edits[feedID, default: []].append(SyncEpisodeEdit(itemID: item.id, wasPlayed: item.playedDate, mark: mark))
+            }
+        }
+        for (episode, mark) in marks { feeds.waiting[episode, default: SyncEpisodeState()].mark = mark }
+
+        // The index and the shelf are equally good homes for a saved place.
+        for index in library.books.indices where library.books[index].isFeedItem {
+            if let row = episodeRow(library.books[index], live: live) { library.books[index] = row }
+        }
+        var shelf = library.feedShelf
+        shelf.changeRows { row in
+            if let updated = episodeRow(row, live: live) { row = updated }
+        }
+        library.feedShelf = shelf
+        for (episode, group) in entriesOfEpisode where (restoring || live.contains(episode.feedID)) && feeds.rows[episode] == nil {
+            if case .deleted = marks[episode] { continue }
+            let key = SyncKey.feedItem(episode, .position)
+            if let value = group[key]?.value, let place = SyncValueCoding.decode(ReadingPosition.self, from: value) {
+                feeds.waiting[episode, default: SyncEpisodeState()].position = place
+                appliedKeys.insert(key)
+            }
+            let saved = bookmarks(in: group, over: [])
+            if !saved.isEmpty { feeds.waiting[episode, default: SyncEpisodeState()].bookmarks = saved }
+        }
+    }
+
+    /// A local episode never takes the other device's title, files or download state.
+    private mutating func episodeRow(_ book: Book, live: Set<UUID>) -> Book? {
+        guard let link = book.feedLink, live.contains(link.feedID) else { return nil }
+        let episode = SyncEpisode(feedID: link.feedID, itemID: link.itemID)
+        guard let group = entriesOfEpisode[episode], feeds.rows[episode] == nil else { return nil }
+        feeds.rows[episode] = book.id
+        guard !library.feedShelf.indexesLeftAlone.contains(link.feedID) else { return nil }
+        if case .deleted = feeds.waiting[episode]?.mark { return nil }
+        var row = book
+        let key = SyncKey.feedItem(episode, .position)
+        if let value = group[key]?.value, value != .null, SyncBookValues.canSync(.position, in: row),
+           let local = SyncBookValues.value(of: .position, in: row),
+           !shouldTake(value, over: local, for: key) || SyncBookValues.set(.position, to: value, in: &row) {
+            appliedKeys.insert(key)
+        }
+        row.bookmarks = bookmarks(in: group, over: book.bookmarks)
+        return row == book ? nil : row
     }
 
     /// Take receipts even for a subscription this device already had.
@@ -787,15 +904,12 @@ private struct SyncApplier {
         if let entry, named != nil { appliedKeys.insert(entry.key) }
     }
 
-    /// Adds a record for each live feed another device subscribed to and this
-    /// device lacks, once its address, date, and folder have arrived (a folder
-    /// removed elsewhere counts: the feed comes without one, as it is there). A feed whose address this device subscribes
-    /// already is not added (the same feed subscribed on both devices stays one
-    /// here), and of two new feeds of one address the older, then the lower ID,
-    /// is added, so every device adds the same one. Nor is a feed added to a
-    /// folder another feed lists in (two feeds of one title, subscribed apart,
-    /// whose same-named folders the plan folded into one): a folder lists one
-    /// feed's episodes (`FeedStore.feed(inFolder:)`), so it waits, its keys unapplied.
+    /// Add each missing subscription once its address, date and folder arrive.
+    /// A removed folder leaves the feed without one. Distinct feeds with
+    /// matching titles get separate names from the folder plan. If two still
+    /// name the same folder ID, the second waits because a folder lists one feed.
+    /// Keep a local subscription to the same address, otherwise take the
+    /// earliest subscription and break a tie by ID.
     /// - Parameters:
     ///   - local: this device's feeds as the merge leaves them.
     ///   - known: the IDs of every feed this device has, the removed ones among them.

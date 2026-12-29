@@ -260,7 +260,7 @@ final class PhoneTextFieldScalingTests: XCTestCase {
         // The screen's leaving, which hiding its window may not tell SwiftUI.
         defer { model.screenClosed() }
         try assertEveryInputGrows("The Search Library screen", expected: 1) {
-            NavigationStack { PhoneLibrarySearchView(model: model) }
+            NavigationStack { PhoneLibrarySearchView(model: model, rowLeft: .constant(nil)) }
         }
     }
 

@@ -115,6 +115,8 @@ struct SpeechExportVoiceInfo: Equatable, Sendable {
     /// Whether the voice is a Personal Voice, one the user made of their own
     /// voice.
     let isPersonalVoice: Bool
+    /// The installed voice supplies the language for equations.
+    var language: String?
 
     /// The installed voice with `identifier`, or nil when no installed voice
     /// has it.
@@ -123,7 +125,7 @@ struct SpeechExportVoiceInfo: Equatable, Sendable {
         return SpeechExportVoiceInfo(
             identifier: voice.identifier,
             name: voice.name,
-            isPersonalVoice: voice.voiceTraits.contains(.isPersonalVoice)
+            isPersonalVoice: voice.voiceTraits.contains(.isPersonalVoice), language: voice.language
         )
     }
 

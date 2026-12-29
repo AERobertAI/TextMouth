@@ -1,10 +1,10 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
+@testable import TextMouthParsers
 
-/// Feeds in the sync (FR56, phase 1): a subscription's keys, what changes
-/// and what doesn't, a feed made from another device's entries, the same
-/// feed subscribed on two devices, removals, folders, the launch, and an
-/// older TextMouth's reading. Pure: no file, no network, no iCloud.
+/// Feed sync (FR56) covers subscriptions, folders and the listener's
+/// episode marks, including launch recovery and older versions.
 final class SyncFeedTests: XCTestCase {
     private typealias Fixtures = SyncTestFixtures
 
@@ -111,7 +111,277 @@ final class SyncFeedTests: XCTestCase {
         XCTAssertEqual(file.count, 2)
     }
 
+    /// The key reveals neither the GUID nor the enclosure. A reader predating the two new
+    /// prefixes can still read the subscription and cannot overwrite an unknown entry.
+    func testEpisodeKeysAndAnOlderSnapshot() throws {
+        let id = Fixtures.id(8)
+        let item = SyncEpisode(feedID: id, itemID: "guid:https://private.example/a/b")
+        let keys: [SyncKey] = [
+            .feedItem(item, .position), .feedItem(item, .played), .feedItem(item, .deleted), .feedBookmark(item, id: Fixtures.id(2)),
+        ]
+        XCTAssertEqual(item.digest.count, 32)
+        XCTAssertEqual(item.digest, String(WebFetcher.digest(ofText: "guid:https://private.example/a/b").prefix(32)))
+        for key in keys {
+            XCTAssertEqual(SyncKey(text: key.text), key)
+            XCTAssertNil(key.rowPresence)
+            XCTAssertNil(SyncKey(text: key.text.replacingOccurrences(of: item.digest, with: "private")))
+        }
+        XCTAssertEqual(keys.first?.text, "feedItem/\(id.uuidString.lowercased())/\(item.digest)/position")
+        XCTAssertEqual(keys.last?.text, "feedBookmark/\(id.uuidString.lowercased())/\(item.digest)/\(Fixtures.id(2).uuidString.lowercased())")
+        let known = Fixtures.entry(.feed(id, .presence), .bool(true), wall: 1)
+        let entries = [known] + keys.map { Fixtures.entry($0, .integer(7), wall: 2) }
+        let file = SyncChangeFile(formatVersion: 1, deviceID: "a", incarnation: id, seq: 1, kind: .changes,
+                                  count: entries.count, entries: entries)
+        let data = try SyncFormats.encode(file)
+        XCTAssertEqual(try SyncFormats.decodeChangeFile(data, named: "changes"), file)
+        // Give the current version the older reader's vocabulary by hiding just the new prefixes.
+        let older = String(decoding: data, as: UTF8.self)
+            .replacingOccurrences(of: "feedItem/", with: "futureItem/")
+            .replacingOccurrences(of: "feedBookmark/", with: "futureBookmark/")
+        XCTAssertFalse(older.contains("private.example"))
+        let read = try SyncFormats.decodeChangeFile(Data(older.utf8), named: "changes")
+        XCTAssertEqual(read.count, entries.count)
+        XCTAssertEqual(read.entries, [known])
+        // The older device writes a snapshot of what it understood. Its
+        // omissions are neither null values nor evidence for deleting keys.
+        let copy = SyncChangeFile(formatVersion: 1, deviceID: "b", incarnation: Fixtures.id(90), seq: 2,
+                                  kind: .snapshot, count: read.entries.count, entries: read.entries)
+        let snapshot = try SyncFormats.decodeChangeFile(SyncFormats.encode(copy), named: "snapshot")
+        var registers = Fixtures.registers(entries)
+        XCTAssertTrue(registers.merge(snapshot.entries).isEmpty)
+        XCTAssertEqual(registers.entries.count, entries.count)
+    }
+
+    /// A feed can issue the same ID with a composed or combining accent.
+    /// The matcher keeps the first spelling it saw, which can differ by device.
+    func testEpisodeKeysMatchTheFeedMatchersUnicodeEquality() {
+        let feedID = Fixtures.id(8)
+        let first = SyncEpisode(feedID: feedID, itemID: "guid:café/東京")
+        let second = SyncEpisode(feedID: feedID, itemID: "guid:cafe\u{301}/東京")
+        XCTAssertEqual(first, second)
+        XCTAssertNotEqual(first, SyncEpisode(feedID: feedID, itemID: "guid:cafe/東京"))
+        XCTAssertNotEqual(first, SyncEpisode(feedID: feedID, itemID: "guid:CAFÉ/東京"))
+        let prefix = "feedItem/\(feedID.uuidString)/"
+        for invalid in ["", String(repeating: "f", count: 31), String(repeating: "f", count: 33),
+                        String(repeating: "é", count: 16), String(repeating: "A", count: 32)] {
+            XCTAssertNil(SyncKey(text: prefix + invalid + "/position"))
+        }
+    }
+
+    /// A bookmark in the transcript can refer to words absent from the
+    /// recording. Both references must reach a device before its download.
+    func testEpisodeBookmarkKeepsTheRecordingAndPassageInOneEntry() throws {
+        let episode = SyncEpisode(feedID: Fixtures.id(8), itemID: "episode")
+        var bookmark = Bookmark(number: 3, chapterIndex: 0, characterOffset: 24)
+        bookmark.audioPlace = .init(file: .init(book: "recording"), at: bookmark.place)
+        bookmark.passage = TranscriptPassageMark(chapter: 0, cursor: 24, entry: 2, offset: 7, words: "digest")
+        let key = SyncKey.feedBookmark(episode, id: bookmark.id)
+        let value = key.wireValue(SyncValueCoding.json(SyncBookmarkValue(bookmark)))
+        XCTAssertNil(key.audioPlaceKey)
+        XCTAssertNil(key.passageKey)
+        let waiting = SyncMerge.waitingEpisodes(in: Fixtures.registers([Fixtures.entry(key, value, wall: 1)]))
+        let received = try XCTUnwrap(waiting[episode]?.bookmarks.first)
+        XCTAssertEqual(received.id, bookmark.id)
+        XCTAssertEqual(received.number, 1)
+        XCTAssertEqual(received.audioPlace, try XCTUnwrap(bookmark.audioPlace))
+        XCTAssertEqual(received.passage, try XCTUnwrap(bookmark.passage))
+    }
+
+    /// A visit on a fast recorder cannot pass an unseen newer place. Once heard, even an
+    /// entry beyond the clock's limit gives way to the next checkpoint, just as a book's does.
+    func testEpisodeCheckpointsUseTheBookClock() {
+        let id = Fixtures.id(1)
+        let episode = SyncEpisode(feedID: id, itemID: "ep")
+        var position = ReadingPosition(characterOffset: 80)
+        position.lastUpdated = Date(timeIntervalSince1970: 100)
+        let previous = SyncValueCoding.json(position)
+        position.characterOffset = 20
+        position.lastUpdated = Date(timeIntervalSince1970: 50)
+        let value = SyncValueCoding.json(position)
+        for key in [SyncKey.book(id, .position), .feedItem(episode, .position)] {
+            let winner = Fixtures.entry(key, previous, wall: 9_000_000_000)
+            let fast = SyncStamp(wall: winner.stamp.wall + 100, counter: 7, device: "z")
+            let now = Date(timeIntervalSince1970: 200)
+            let old = SyncMerge.checkpointStamp(for: key, value: value, previous: winner, held: nil, recorded: fast, now: now)
+            XCTAssertLessThan(old, winner.stamp)
+            XCTAssertEqual(old.wall, 50_000)
+            let fresh = SyncMerge.checkpointStamp(for: key, value: value, previous: winner, held: previous, recorded: fast, now: now)
+            XCTAssertEqual(fresh, winner.stamp.next(by: fast.device))
+        }
+    }
+
     // MARK: The projection
+
+    /// The same episode can have different book IDs, or no download on one device.
+    private func download(_ episode: String, of show: Feed) -> Book {
+        var row = Fixtures.book()
+        row.feedLink = FeedBookLink(feedID: show.id, itemID: episode)
+        row.readingPosition = ReadingPosition(characterOffset: 420)
+        row.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 240, label: "Revisit")]
+        return row
+    }
+
+    /// The projection that a host with one loaded feed gives the recorder.
+    private func projected(_ record: FeedRecord, _ library: Library) -> SyncProjection {
+        SyncProjection.of(library, contents: [:], feeds: [record.feed], feedRecords: [record.feed.id: record])
+    }
+
+    /// On a first short listing a deleted episode takes no slot. A played
+    /// episode outside the window keeps its date when the list later widens.
+    func testWaitingDatesCountBeforeTheFirstShortListingIsTrimmed() throws {
+        let show = feed(folderID: UUID())
+        let date = show.subscribedDate
+        var record = FeedRecord(feed: show)
+        let waiting = [
+            SyncEpisode(feedID: show.id, itemID: "guid:gone"): SyncEpisodeState(mark: .deleted(date)),
+            SyncEpisode(feedID: show.id, itemID: "guid:heard"): SyncEpisodeState(mark: .setPlayedDate(date))
+        ]
+        let xml = """
+            <rss version="2.0"><channel><title>Show</title>
+            <item><guid>gone</guid><title>Deleted</title></item>
+            <item><guid>next</guid><title>Next</title><description>New article</description></item>
+            <item><guid>heard</guid><title>Played</title></item>
+            <item><guid>extra</guid><title>Older</title></item>
+            </channel></rss>
+            """
+        let parsed = try FeedParser.parse(Data(xml.utf8), baseURL: nil)
+        var cache = FeedTextCache()
+        FeedReconciler.merge(parsed, into: &record, keepEntries: 1, now: date, texts: &cache, waiting: waiting)
+        XCTAssertEqual(record.newestItems(1).map(\.id), ["guid:next"])
+        XCTAssertTrue(record.item("guid:next")?.summary?.plainText.contains("New article") == true)
+        XCTAssertEqual(record.item("guid:gone")?.deletedDate, date)
+        XCTAssertEqual(record.item("guid:heard")?.playedDate, date)
+        XCTAssertNil(record.item("guid:extra"))
+        XCTAssertEqual(record.feed.seenItemDigests?.count, 3)
+    }
+
+    /// A newer file at the same guid and newest-N removing the download are both local.
+    /// Even with no row at all, the saved baseline still holds the place and mark.
+    func testRefreshMovingAnEnclosureAndLosingTheDownloadWriteNoEpisodeChanges() throws {
+        let show = feed(folderID: UUID())
+        var record = FeedRecord(feed: show)
+        var cache = FeedTextCache()
+        /// A real read of the same guid under an updated title and enclosure.
+        func refresh(_ name: String) throws {
+            let rss = """
+                <rss version="2.0"><channel><title>Show</title><item><guid>fixed</guid>
+                <title>\(name)</title><enclosure url="https://media.example/\(name).mp3"
+                length="40" type="audio/mpeg"/></item></channel></rss>
+                """
+            let parsed = try FeedParser.parse(Data(rss.utf8), baseURL: nil)
+            FeedReconciler.merge(parsed, into: &record, keepEntries: 1, now: show.subscribedDate, texts: &cache)
+        }
+        try refresh("first")
+        let item = try XCTUnwrap(record.item("guid:fixed"))
+        let row = download(item.id, of: show)
+        let episode = SyncEpisode(feedID: show.id, itemID: item.id)
+        var library = Fixtures.library(books: [row])
+        let original = projected(record, library)
+        XCTAssertEqual(original.values.keys.filter { $0.episode == episode }.count, 2)
+        XCTAssertFalse(original.values.keys.contains { $0.bookID == row.id })
+        var baseline = SyncProjection()
+        baseline.absorb(original.values.map { Fixtures.entry($0.key, $0.value, wall: 1) })
+        try refresh("second")
+        XCTAssertEqual(record.item(item.id)?.enclosure?.url.lastPathComponent, "second.mp3")
+        XCTAssertTrue(SyncMerge.changes(from: baseline, to: projected(record, library), atLaunch: false).isEmpty)
+        library.books = []
+        library.feedShelf.put(row)
+        XCTAssertTrue(SyncMerge.changes(from: baseline, to: projected(record, library), atLaunch: false).isEmpty)
+        library.feedShelf = FeedShelf()
+        let saved = try SyncFormats.encode(baseline)
+        let reopened = try JSONDecoder().decode(SyncProjection.self, from: saved)
+        XCTAssertTrue(SyncMerge.changes(from: reopened, to: projected(record, library), atLaunch: false).isEmpty)
+        XCTAssertNotNil(reopened.values[.feedItem(episode, .position)])
+    }
+
+    /// Only a real row can remove a mark. A played episode can also be deleted
+    /// without implicitly marking it unplayed on the way out.
+    func testEpisodeRemovalsNeedALocalItemAndExplicitChanges() throws {
+        let show = feed(folderID: UUID())
+        let untouched = FeedItem(id: "no-book", title: "No download", firstSeen: show.subscribedDate)
+        var heard = FeedItem(id: "heard", title: "Private", firstSeen: show.subscribedDate)
+        heard.playedDate = show.subscribedDate
+        let episode = SyncEpisode(feedID: show.id, itemID: heard.id)
+        var row = download(heard.id, of: show)
+        let mark = try XCTUnwrap(row.bookmarks.first)
+        let record = FeedRecord(feed: show, items: [untouched, heard])
+        let original = projected(record, Fixtures.library(books: [row]))
+        XCTAssertEqual(original.values.keys.compactMap(\.episode), [episode, episode, episode])
+        var baseline = SyncProjection()
+        baseline.absorb(original.values.map { Fixtures.entry($0.key, $0.value, wall: 1) })
+        var later = record
+        later.items = [untouched]
+        XCTAssertTrue(SyncMerge.changes(from: baseline, to: projected(later, Library()), atLaunch: false).isEmpty)
+        row.bookmarks = []
+        heard.playedDate = nil
+        later.items = [heard]
+        let edited = projected(later, Fixtures.library(books: [row]))
+        XCTAssertEqual(SyncMerge.changes(from: baseline, to: edited, atLaunch: false),
+                       [.feedBookmark(episode, id: mark.id): .null, .feedItem(episode, .played): .null])
+        heard.deletedDate = show.subscribedDate
+        later.items = [heard]
+        XCTAssertEqual(SyncMerge.changes(from: baseline, to: projected(later, Library()), atLaunch: false),
+                       [.feedItem(episode, .deleted): SyncValueCoding.json(date: heard.deletedDate)])
+    }
+
+    /// A replacement index may start out empty before a delayed feed load.
+    /// The first exchange can restore both marks. Only then can a user clear them.
+    func testRebuiltEpisodeDoesNotSendRemovalsBeforeTheFirstMerge() throws {
+        let show = feed(folderID: UUID())
+        var item = FeedItem(id: "heard", title: "Test", firstSeen: show.subscribedDate)
+        let row = download(item.id, of: show)
+        let mark = try XCTUnwrap(row.bookmarks.first)
+        let episode = SyncEpisode(feedID: show.id, itemID: item.id)
+        var rebuilt = row
+        rebuilt.bookmarks = []
+        let empty = projected(FeedRecord(feed: show, items: [item]), Fixtures.library(books: [rebuilt]))
+        item.playedDate = item.firstSeen
+        let saved = projected(FeedRecord(feed: show, items: [item]), Fixtures.library(books: [row]))
+        var baseline = SyncProjection(), hold = SyncLaunchHold()
+        baseline.absorb(saved.values.map { Fixtures.entry($0.key, $0.value, wall: 1) })
+        XCTAssertTrue(SyncMerge.changes(from: baseline, to: empty, atLaunch: true).isEmpty)
+        hold.observeLaunch(baseline: baseline, now: SyncProjection.of(Library(), contents: [:]))
+        for _ in 0..<2 {
+            hold.observeLaunch(baseline: baseline, now: empty)
+            XCTAssertTrue(SyncMerge.changes(from: baseline, to: empty, hold: hold).isEmpty)
+        }
+        // The index used for settling has no catalogue dates. Keep those in the baseline.
+        let landed = SyncProjection.of(Fixtures.library(books: [row]), contents: [:], feeds: [show])
+        hold.appliedEpisodes(Set(saved.values.keys))
+        hold.settle(baseline: &baseline, now: landed)
+        XCTAssertTrue(SyncMerge.changes(from: baseline, to: saved, hold: hold).isEmpty)
+        XCTAssertEqual(SyncMerge.changes(from: baseline, to: empty, hold: hold),
+                       [.feedBookmark(episode, id: mark.id): .null, .feedItem(episode, .played): .null])
+    }
+
+    /// A package can predate the very first visit. Missing a position is
+    /// just as old as having an earlier one, even if a bookmark survived.
+    func testAnOlderEpisodeWithNoPositionCannotRenameASavedBookmark() throws {
+        let show = feed(folderID: UUID())
+        var item = FeedItem(id: "heard", title: "Test", firstSeen: show.subscribedDate)
+        let episode = SyncEpisode(feedID: show.id, itemID: item.id)
+        var row = download(item.id, of: show)
+        item.playedDate = Date(timeIntervalSince1970: 500)
+        let saved = projected(FeedRecord(feed: show, items: [item]), Fixtures.library(books: [row]))
+        let entries = saved.values.map { Fixtures.entry($0.key, $0.value, wall: 1) }
+        var baseline = SyncProjection()
+        baseline.absorb(entries)
+        var old = try XCTUnwrap(row.bookmarks.first)
+        old.label = "Previous label"
+        let extra = Bookmark(number: 2, chapterIndex: 0, characterOffset: 120)
+        row.bookmarks = [old, extra]
+        item.playedDate = Date(timeIntervalSince1970: 400)
+        let savedPlace = try XCTUnwrap(row.readingPosition)
+        for restored in [nil, savedPlace] {
+            row.readingPosition = restored
+            let now = projected(FeedRecord(feed: show, items: [item]), Fixtures.library(books: [row]))
+            let changes = SyncMerge.changes(from: baseline, to: now, atLaunch: true)
+            let held = baseline.olderReadingKeys(in: changes, now: now, winners: Fixtures.registers(entries))
+            XCTAssertEqual(held.contains(.feedBookmark(episode, id: old.id)), restored == nil)
+            XCTAssertFalse(held.contains(.feedBookmark(episode, id: extra.id)))
+            XCTAssertTrue(held.contains(.feedItem(episode, .played)))
+        }
+    }
 
     /// A feed projects every field, a person's settings among them, and nothing a refresh reads.
     func testProjectionHoldsTheFeedsFields() {
@@ -134,6 +404,123 @@ final class SyncFeedTests: XCTestCase {
         )
         XCTAssertEqual(projection.values.keys.filter { $0.feedID == show.id }.count, SyncFeedField.allCases.count)
         XCTAssertFalse(projection.leavesFeedsAlone)
+    }
+
+    /// The other device knows neither the local book UUID nor its filename.
+    /// The same changes reach a downloaded row and a kept one, and stay
+    /// available after a restart even if there is no row to attach them to.
+    func testEpisodeWinnersReachBothIndexesAndWaitWithoutADownload() throws {
+        let show = feed(folderID: UUID())
+        let row = download("guid:fixed", of: show)
+        let old = try XCTUnwrap(row.bookmarks.first)
+        let episode = SyncEpisode(feedID: show.id, itemID: "guid:fixed")
+        let newer = Bookmark(number: 9, chapterIndex: 0, characterOffset: 501, label: "Revisit later")
+        let position = ReadingPosition(characterOffset: 601)
+        let changes = [
+            Fixtures.entry(.feedItem(episode, .position), SyncValueCoding.json(position), wall: 6),
+            Fixtures.entry(.feedBookmark(episode, id: old.id), .null, wall: 6),
+            Fixtures.entry(.feedBookmark(episode, id: newer.id), SyncValueCoding.json(SyncBookmarkValue(newer)), wall: 6)
+        ]
+        for kept in [false, true] {
+            var library = Library()
+            if kept { library.feedShelf.put(row) } else { library.books = [row] }
+            let merged = apply(changes, to: library, feeds: [show])
+            XCTAssertTrue(merged.feeds.waiting.isEmpty)
+            XCTAssertTrue(merged.appliedKeys.isSuperset(of: changes.map(\.key)))
+            let updated = try XCTUnwrap(kept ? merged.library.feedShelf.rows.first : merged.library.books.first)
+            XCTAssertEqual(updated.id, row.id)
+            XCTAssertEqual(updated.filePath, row.filePath)
+            XCTAssertEqual(updated.readingPosition?.characterOffset, 601)
+            XCTAssertEqual(updated.bookmarks.map(\.id), [newer.id])
+            XCTAssertEqual(updated.bookmarks.first?.number, 1)
+            XCTAssertEqual(updated.bookmarks.first?.label, newer.label)
+            XCTAssertEqual(merged.feeds.rows[episode], row.id)
+        }
+        let waiting = apply(changes, to: Library(), feeds: [show])
+        XCTAssertTrue(waiting.library.books.isEmpty)
+        XCTAssertTrue(waiting.booksToAdd.isEmpty)
+        XCTAssertEqual(waiting.feeds.waiting[episode]?.position?.characterOffset, 601)
+        XCTAssertEqual(waiting.feeds.waiting[episode]?.bookmarks.map(\.id), [newer.id])
+        XCTAssertEqual(SyncMerge.waitingEpisodes(in: Fixtures.registers(changes)), waiting.feeds.waiting)
+        let stillLoading = apply(changes, to: Library(), feeds: nil)
+        XCTAssertTrue(stillLoading.feeds.waitsForFeeds)
+        XCTAssertTrue(stillLoading.appliedKeys.isDisjoint(with: changes.map(\.key)))
+    }
+
+    /// Between projecting and applying, a download or a refresh can turn a
+    /// waiting change into a live one. A second pass sees the actual row.
+    func testAListingOrDownloadThatArrivesDuringTheMergeGetsOneMorePass() throws {
+        let show = feed(folderID: UUID())
+        let episode = SyncEpisode(feedID: show.id, itemID: "one")
+        let changes = [
+            Fixtures.entry(.feedItem(episode, .position), SyncValueCoding.json(ReadingPosition(characterOffset: 60)), wall: 1),
+            Fixtures.entry(.feedItem(episode, .played), SyncValueCoding.json(date: show.subscribedDate), wall: 2)
+        ]
+        let waiting = apply(changes, to: Library(), feeds: [show]).feeds
+        let unrelated = FeedItem(id: "two", title: "Two", firstSeen: show.subscribedDate)
+        var record = FeedRecord(feed: show, items: [unrelated])
+        XCTAssertFalse(waiting.hasArrival(from: Library(), to: Library(), before: [:], now: [show.id: record]))
+        record.items.append(FeedItem(id: "one", title: "One", firstSeen: show.subscribedDate))
+        let listed = [show.id: record]
+        XCTAssertTrue(waiting.hasArrival(from: Library(), to: Library(), before: [:], now: listed))
+        var row = download("one", of: show)
+        row.readingPosition = nil
+        let landed = Fixtures.library(books: [row])
+        XCTAssertTrue(waiting.hasArrival(from: Library(), to: landed, before: listed, now: listed))
+        let next = SyncMerge.apply(Fixtures.registers(changes), to: landed, feeds: [show], voices: nil, feedRecords: listed)
+        XCTAssertEqual(next.library.books.first?.readingPosition?.characterOffset, 60)
+        XCTAssertEqual(next.feeds.edits[show.id]?.first?.mark, .setPlayedDate(show.subscribedDate))
+        XCTAssertFalse(next.feeds.hasArrival(from: landed, to: landed, before: listed, now: listed))
+    }
+
+    /// Only a played decision changes a played date. Delete Episode stands
+    /// even against a newer checkpoint made while its source was offline.
+    func testEpisodeDeletionStandsAgainstLaterPlaybackAndInvalidDatesDoNothing() throws {
+        let show = feed(folderID: UUID())
+        let item = FeedItem(id: "episode", title: "Test", firstSeen: show.subscribedDate)
+        let record = FeedRecord(feed: show, items: [item])
+        let row = download(item.id, of: show)
+        let episode = SyncEpisode(feedID: show.id, itemID: item.id)
+        let deleted = Fixtures.entry(.feedItem(episode, .deleted), SyncValueCoding.json(date: item.firstSeen), wall: 1)
+        let played = Fixtures.entry(.feedItem(episode, .played), SyncValueCoding.json(date: item.firstSeen), wall: 2)
+        let later = Fixtures.entry(.feedItem(episode, .position), SyncValueCoding.json(ReadingPosition(characterOffset: 600)), wall: 3)
+        /// Merge while the download still exists, before the host checks whether it is busy.
+        func merging(_ changes: [SyncEntry]) -> SyncApplication {
+            SyncMerge.apply(Fixtures.registers(changes), to: Fixtures.library(books: [row]), feeds: [record.feed],
+                            voices: nil, feedRecords: [show.id: record])
+        }
+        let heard = merging([played])
+        XCTAssertEqual(heard.feeds.edits[show.id]?.first?.mark, .setPlayedDate(item.firstSeen))
+        XCTAssertTrue(heard.feeds.waiting.isEmpty)
+        let gone = merging([deleted, played, later])
+        XCTAssertEqual(gone.feeds.edits[show.id]?.map(\.mark), [.deleted(item.firstSeen)])
+        XCTAssertEqual(gone.library.books.first, row)
+        XCTAssertEqual(gone.feeds.waiting[episode]?.mark, .deleted(item.firstSeen))
+        XCTAssertNil(gone.feeds.waiting[episode]?.position)
+        let unreadable = merging([Fixtures.entry(deleted.key, .string("a future date layout"), wall: 4)])
+        XCTAssertFalse(unreadable.appliedKeys.contains(deleted.key))
+        XCTAssertTrue(unreadable.feeds.edits.isEmpty)
+    }
+
+    /// A local checkpoint while the merge waits wins its field. A row whose
+    /// file went just then can still take the place on its shelf.
+    func testEpisodeChangingDuringTheMergeKeepsTheListenersCheckpoint() throws {
+        let show = feed(folderID: UUID())
+        var row = download("episode", of: show)
+        let start = Fixtures.library(books: [row])
+        let key = SyncKey.feedItem(SyncEpisode(feedID: show.id, itemID: "episode"), .position)
+        let entry = Fixtures.entry(key, SyncValueCoding.json(ReadingPosition(characterOffset: 540)), wall: 40)
+        let application = apply([entry], to: start, feeds: [show])
+        var shelf = Library()
+        shelf.feedShelf.put(row)
+        let moved = SyncRowMerge.make(applying: application, start: start, current: shelf, added: [])
+        XCTAssertEqual(moved.library.feedShelf.rows.first?.readingPosition?.characterOffset, 540)
+        XCTAssertTrue(moved.appliedKeys(of: application, failed: []).contains(key))
+        row.readingPosition = ReadingPosition(characterOffset: 610)
+        let current = Fixtures.library(books: [row])
+        let changed = SyncRowMerge.make(applying: application, start: start, current: current, added: [])
+        XCTAssertEqual(changed.library.books.first?.readingPosition?.characterOffset, 610)
+        XCTAssertFalse(changed.appliedKeys(of: application, failed: []).contains(key))
     }
 
     /// Standard listening options project as none, as the record stores none.
@@ -396,6 +783,36 @@ final class SyncFeedTests: XCTestCase {
         }
     }
 
+    /// Independent copies share a redirect, but a later subscription must
+    /// never inherit a deleted copy's waiting places or its episode deletions.
+    func testSubscriptionAliasesFollowRedirectsAndExcludeRetiredCopies() throws {
+        let folder = BookFolder(name: "Show")
+        let first = feed(folderID: folder.id, subscribed: 1)
+        let second = feed(address: "http://Example.com/show.xml/", folderID: folder.id, subscribed: 2)
+        let fresh = feed(folderID: folder.id, subscribed: 3)
+        let key = SyncKey.feedItem(SyncEpisode(feedID: second.id, itemID: "same"), .deleted)
+        let mark = Fixtures.entry(key, SyncValueCoding.json(date: first.subscribedDate), wall: 9)
+        var before = Fixtures.registers(entries(of: first, wall: 1) + entries(of: second, wall: 2) + [mark])
+        let aliases = SyncFeedAliases(before)
+        let moved = Fixtures.entry(.feed(second.id, .address), .string("https://new.example/show"), wall: 10)
+        let sent = aliases.sending([moved])
+        XCTAssertEqual(Set(sent.map(\.key)), [.feed(first.id, .address), moved.key])
+        let shared = SyncKey.feedItem(SyncEpisode(feedID: first.id, itemID: "same"), .deleted)
+        before.merge(sent)
+        XCTAssertEqual(SyncFeedAliases(before).sharing(before).entries[shared]?.value, mark.value)
+        let firstEpisode = SyncEpisode(feedID: first.id, itemID: "same")
+        let offline = SyncMerge.waitingEpisodes(in: before, for: [first.id])
+        XCTAssertEqual(Set(offline.keys), [firstEpisode])
+        XCTAssertEqual(offline[firstEpisode]?.mark, .deleted(first.subscribedDate))
+        let gone = [first, second].map { Fixtures.entry(.feed($0.id, .presence), .null, wall: 20) }
+        var later = Fixtures.registers(entries(of: first, wall: 1) + entries(of: second, wall: 2) + [mark] + gone)
+        later.merge(entries(of: fresh, wall: 21))
+        XCTAssertTrue(SyncMerge.waitingEpisodes(in: later).isEmpty)
+        let merged = SyncMerge.apply(later, to: Fixtures.library(folders: [folder]), feeds: [fresh], voices: nil)
+        XCTAssertTrue(merged.feeds.waiting.isEmpty)
+        XCTAssertTrue(merged.feeds.edits.isEmpty)
+    }
+
     /// A new feed is not put in a folder another feed lists in.
     func testNewFeedIsNotPutInAnotherFeedsFolder() {
         let folder = BookFolder(name: "News")
@@ -445,6 +862,82 @@ final class SyncFeedTests: XCTestCase {
     }
 
     // MARK: Folders
+
+    /// Two feeds of one title keep distinct folders on every device. A
+    /// previous fold still names the original folder, so it can be repaired.
+    func testDifferentFeedsOfOneTitleKeepBothFoldersAndSkipTakenNames() throws {
+        let first = BookFolder(id: Fixtures.id(81), name: "News")
+        let second = BookFolder(id: Fixtures.id(82), name: "News")
+        let occupied = BookFolder(id: Fixtures.id(83), name: "NEWS 2")
+        let a = feed(address: "https://one.example/news", folderID: first.id, subscribed: 10)
+        let b = feed(address: "https://two.example/news", folderID: second.id, subscribed: 20)
+        let shows = entries(of: a, wall: 2) + entries(of: b, wall: 1)
+        let folders = [first, second].flatMap { folder in
+            [
+                Fixtures.entry(.folder(folder.id, .presence), .bool(true), wall: 1),
+                Fixtures.entry(.folder(folder.id, .name), .string(folder.name), wall: 1),
+                Fixtures.entry(.folder(folder.id, .parent), .null, wall: 1)
+            ]
+        }
+        let previous = Fixtures.entry(.folder(second.id, .presence), SyncValueCoding.id(first.id), wall: 4)
+        for olderFold in [false, true] {
+            let all = shows + folders + (olderFold ? [previous] : [])
+            let result = apply(all, to: Fixtures.library(folders: [occupied]), feeds: [])
+            XCTAssertEqual(Set(result.feeds.feedsToAdd.map(\.folderID)), [first.id, second.id])
+            XCTAssertEqual(result.library.folders.first { $0.id == first.id }?.name, "News")
+            XCTAssertEqual(result.library.folders.first { $0.id == second.id }?.name, "News 3")
+            XCTAssertEqual(result.entriesToRecord[.folder(second.id, .name)], .string("News 3"))
+            if olderFold { XCTAssertEqual(result.entriesToRecord[.folder(second.id, .presence)], .bool(true)) }
+            let writes = result.entriesToRecord.map { Fixtures.entry($0.key, $0.value, wall: 5) }
+            let again = apply(all + writes, to: result.library, feeds: result.feeds.feedsToAdd)
+            XCTAssertTrue(again.entriesToRecord.isEmpty)
+            XCTAssertTrue(again.feeds.isEmpty)
+        }
+        let normal = apply(shows + folders, to: Library(), feeds: [])
+        XCTAssertEqual(normal.library.folders.first { $0.id == second.id }?.name, "News 2")
+        // Equal subscription dates use the feed ID, regardless of folder ID or arrival order.
+        let laterID = feed(id: Fixtures.id(11), address: "https://one.example/news", folderID: first.id)
+        let earlierID = feed(id: Fixtures.id(10), address: "https://two.example/news", folderID: second.id)
+        let tied = entries(of: laterID, wall: 1) + entries(of: earlierID, wall: 2)
+        let equalDates = apply(tied + folders, to: Library(), feeds: [])
+        XCTAssertEqual(equalDates.library.folders.first { $0.id == first.id }?.name, "News 2")
+        XCTAssertEqual(equalDates.library.folders.first { $0.id == second.id }?.name, "News")
+    }
+
+    /// A local subscription tries names through 99. Sync can meet all
+    /// of them and must make room for another digit without splitting a name.
+    func testTheHundredthFolderWithAWideTitleStillFitsOnDisk() throws {
+        let name = String(repeating: "📻", count: 63)
+        let first = BookFolder(name: name), second = BookFolder(name: name)
+        let occupied = (2...99).map { BookFolder(name: name + " \($0)") }
+        let a = feed(address: "https://one.example/show", folderID: first.id, subscribed: 10)
+        let b = feed(address: "https://two.example/show", folderID: second.id, subscribed: 20)
+        let other = [
+            Fixtures.entry(.folder(second.id, .presence), .bool(true), wall: 1),
+            Fixtures.entry(.folder(second.id, .name), .string(name), wall: 1)
+        ]
+        let library = Fixtures.library(folders: [first] + occupied)
+        let result = apply(entries(of: a, wall: 1) + entries(of: b, wall: 2) + other, to: library, feeds: [a])
+        let chosen = try XCTUnwrap(result.library.folders.first { $0.id == second.id }?.name)
+        XCTAssertEqual(chosen, String(name.dropLast()) + " 100")
+        XCTAssertTrue(FileNameLength(of: chosen).fits(in: .limit))
+        XCTAssertEqual(result.feeds.feedsToAdd.first?.folderID, second.id)
+        XCTAssertEqual(result.entriesToRecord[.folder(second.id, .name)], .string(chosen))
+    }
+
+    /// Two copies of one address may still use the ordinary folder fold,
+    /// even when one local device has the younger folder.
+    func testTwoCopiesOfOneFeedStillFoldTheirFolders() {
+        let first = BookFolder(name: "News"), second = BookFolder(name: "News")
+        let a = feed(folderID: first.id, subscribed: 10), b = feed(folderID: second.id, subscribed: 20)
+        let library = Fixtures.library(folders: [second])
+        let remote = [Fixtures.entry(.folder(first.id, .presence), .bool(true), wall: 1),
+                      Fixtures.entry(.folder(first.id, .name), .string(first.name), wall: 1)]
+        let result = apply(entries(of: a, wall: 1) + entries(of: b, wall: 2) + remote, to: library, feeds: [b])
+        XCTAssertEqual(result.library.folders.count, 1)
+        XCTAssertTrue(result.feeds.feedsToAdd.isEmpty)
+        XCTAssertEqual(result.library.folders.first?.name, "News")
+    }
 
     /// A feed whose folder was folded into another device's same-named folder follows it.
     func testFeedFollowsAFoldedFolder() throws {
@@ -570,6 +1063,612 @@ final class SyncFeedTests: XCTestCase {
 /// Mac's subscription reaches the iPhone with its folder and settings, and a
 /// setting the iPhone changes comes back. No network and no iCloud.
 final class SyncFeedTwoDeviceTests: XCTestCase {
+    /// Time the actual first exchange through the sandbox drive, including the
+    /// baseline and both devices' registers. No window, network or episode files.
+    /// Each feed has 500 receipts, but just one item with a place, bookmark and played date.
+    func testFirstSyncOfOneHundredFeedsOfFiveHundredEpisodes() async throws {
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("feed-places-scale"))
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        var library = Library(), records: [UUID: FeedRecord] = [:]
+        for number in 0..<100 {
+            let folder = BookFolder(name: "Show \(number)")
+            library.folders.append(folder)
+            let url = try XCTUnwrap(URL(string: "https://example.com/show/\(number)"))
+            let show = Feed(feedURL: url, folderID: folder.id, subscribedDate: date)
+            let items = (0..<500).map { index in
+                var item = FeedItem(id: "guid:\(index)", title: "Item", firstSeen: date)
+                if index == 0 { item.playedDate = date }
+                return item
+            }
+            records[show.id] = FeedRecord(feed: show, items: items)
+            var row = SyncTestFixtures.book()
+            row.feedLink = FeedBookLink(feedID: show.id, itemID: "guid:0")
+            row.readingPosition = ReadingPosition(characterOffset: 720)
+            row.readingPosition?.lastUpdated = date
+            row.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 240, label: "Revisit", dateCreated: date)]
+            library.books.append(row)
+        }
+        let feeds = records.values.map(\.feed)
+        /// Inspect the newest outbox file before the next exchange can
+        /// retire it. The first exchange itself adds a snapshot.
+        func bytes(_ kind: SyncChangeFile.Kind) throws -> Int {
+            let sequence = try XCTUnwrap(world.mac.files.loadDevice()).lastSeq
+            let file = world.mac.files.outboxFolder.appendingPathComponent(SyncNames.changeFile(seq: sequence, kind: kind))
+            return try XCTUnwrap(file.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+        }
+        let started = Date()
+        let first = try await world.mac.engine.record(library: library, feeds: feeds, feedRecords: records)
+        let initial = try bytes(.changes)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        let snapshot = try bytes(.snapshot)
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        let merged = await world.phone.engine.application(for: Library(), feeds: [], voices: nil)
+        try await world.phone.engine.didApply(merged, keys: merged.appliedKeys)
+        let elapsed = Date().timeIntervalSince(started)
+
+        // Existing receipts, subscription fields and folders account for 51,100.
+        XCTAssertEqual(first.recorded, 50_000 + 800 + 300 + 300)
+        XCTAssertEqual(merged.feeds.feedsToAdd.count, 100)
+        XCTAssertEqual(merged.feeds.waiting.count, 100)
+        XCTAssertEqual(merged.appliedKeys.filter { $0.episode != nil }.count, 300)
+        XCTAssertTrue(merged.library.books.isEmpty)
+        let repeated = try await world.mac.engine.record(library: library, feeds: feeds, feedRecords: records)
+        XCTAssertEqual(repeated.recorded, 0)
+
+        // A later checkpoint needs just one small file, even in this library.
+        let index = try XCTUnwrap(library.books.indices.first)
+        library.books[index].readingPosition = ReadingPosition(characterOffset: 840)
+        let changed = try await world.mac.engine.record(library: library, feeds: feeds, feedRecords: records)
+        XCTAssertEqual(changed.recorded, 1)
+        let checkpoint = try bytes(.changes)
+        XCTAssertLessThan(checkpoint, 1_024)
+        print("SYNC_TIMING FR56 100 × 500, \(first.recorded) keys in \(elapsed)s, \(initial) bytes plus \(snapshot) snapshot, checkpoint \(checkpoint) bytes")
+    }
+
+    /// Both listeners subscribed before joining. A Mac checkpoint predates
+    /// that meeting, a later iPhone edit goes under the older ID, and a
+    /// bookmark comes back. Neither package nor feed link is renamed.
+    func testSeparateSubscriptionsShareEarlierAndLaterPlacesAndSettings() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("feed-places-apart"))
+        let folder = BookFolder(name: "Show")
+        let first = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.com/show")), folderID: folder.id,
+                         subscribedDate: Date(timeIntervalSince1970: 1))
+        let second = Feed(feedURL: try XCTUnwrap(URL(string: "http://Example.com/show/")), folderID: folder.id,
+                          subscribedDate: Date(timeIntervalSince1970: 2))
+        /// Separate book IDs, different places, the same episode.
+        func library(_ feed: Feed, at seconds: Int) -> Library {
+            var row = SyncTestFixtures.book()
+            row.feedLink = FeedBookLink(feedID: feed.id, itemID: "guid:one")
+            row.readingPosition = ReadingPosition(characterOffset: seconds)
+            row.readingPosition?.lastUpdated = Date(timeIntervalSince1970: Double(seconds))
+            return SyncTestFixtures.library(books: [row], folders: [folder])
+        }
+        let mac = library(first, at: 80), phone = library(second, at: 20)
+        try await world.mac.engine.record(library: mac, feeds: [first])
+        try await world.phone.engine.record(library: phone, feeds: [second])
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        let joined = await world.phone.engine.application(for: phone, feeds: [second], voices: nil)
+        XCTAssertTrue(joined.feeds.feedsToAdd.isEmpty)
+        var row = try XCTUnwrap(joined.library.books.first)
+        XCTAssertEqual(row.feedLink, phone.books.first?.feedLink)
+        XCTAssertEqual(row.id, phone.books.first?.id)
+        XCTAssertEqual(row.readingPosition?.characterOffset, 80)
+        try await world.phone.engine.didApply(joined, keys: joined.appliedKeys)
+        let quiet = try await world.phone.engine.record(library: joined.library, feeds: [second])
+        XCTAssertEqual(quiet.recorded, 0)
+        try world.restart(\.phone)
+        let restored = await world.phone.engine.waitingEpisodes()
+        XCTAssertEqual(restored.count, 1)
+        XCTAssertEqual(restored[SyncEpisode(feedID: second.id, itemID: "guid:one")]?.position?.characterOffset, 80)
+
+        var edited = second
+        edited.deleteDownloadsDaysAfterPlayedOverride = 7
+        row.readingPosition = ReadingPosition(characterOffset: 120)
+        row.readingPosition?.lastUpdated = Date(timeIntervalSince1970: 120)
+        var onPhone = joined.library
+        onPhone.books = [row]
+        let sent = try await world.phone.engine.record(library: onPhone, feeds: [edited])
+        XCTAssertEqual(sent.recorded, 3, "the place once, the setting under the ID of each subscription")
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        let received = try await world.mac.engine.exchange(in: world.folder)
+        let shared = SyncKey.feedItem(SyncEpisode(feedID: first.id, itemID: "guid:one"), .position)
+        XCTAssertTrue(received.changedKeys.contains(shared))
+        let back = await world.mac.engine.application(for: mac, feeds: [first], voices: nil)
+        XCTAssertEqual(back.library.books.first?.readingPosition?.characterOffset, 120)
+        XCTAssertEqual(back.library.books.first?.feedLink, mac.books.first?.feedLink)
+        let changed = try XCTUnwrap(back.feeds.feedsToChange.first)
+        XCTAssertEqual(changed.deleteDownloadsDaysAfterPlayedOverride, 7)
+        try await world.mac.engine.didApply(back, keys: back.appliedKeys)
+        var marked = back.library
+        var book = try XCTUnwrap(marked.books.first)
+        let note = Bookmark(number: 1, chapterIndex: 0, characterOffset: 95)
+        book.bookmarks = [note]
+        marked.books = [book]
+        try await world.mac.engine.record(library: marked, feeds: [changed])
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        let heard = await world.phone.engine.application(for: onPhone, feeds: [edited], voices: nil)
+        XCTAssertEqual(heard.library.books.first?.bookmarks.map(\.id), [note.id])
+        XCTAssertTrue(heard.feeds.feedsToAdd.isEmpty)
+    }
+
+    /// The Mac keeps the played downloads of a feed for good, and no longer follows it. The iPhone has the feed by a
+    /// subscription of its own, on which nothing was chosen. As one feed they keep the choice and stay subscribed. With the
+    /// iPhone's lack of a choice for the last word, the Mac would delete every played download at the first sync. What is
+    /// chosen after that reaches both copies, and so do taking a choice back and Unsubscribe.
+    func testACopyWithoutAChoiceOfItsOwnTakesTheOthers() async throws {
+        let folder = BookFolder(name: "Show")
+        let library = SyncTestFixtures.library(folders: [folder])
+        for joinsWithTheFeed in [true, false] {
+            let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("feed-choice-apart-\(joinsWithTheFeed)"))
+            var onMac = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.com/kept")), folderID: folder.id,
+                             subscribedDate: Date(timeIntervalSince1970: 1))
+            onMac.deleteDownloadsDaysAfterPlayedOverride = -1
+            onMac.unsubscribedDate = Date(timeIntervalSince1970: 5)
+            var onPhone = Feed(feedURL: try XCTUnwrap(URL(string: "http://example.com/kept/")), folderID: folder.id,
+                               subscribedDate: Date(timeIntervalSince1970: 2))
+            /// What the next merge on `device` makes of its copy, which then has it.
+            func merged(_ feed: Feed, on device: SyncTwoDevices.Device) async throws -> Feed {
+                let merge = await device.engine.application(for: library, feeds: [feed], voices: nil)
+                try await device.engine.didApply(merge, keys: merge.appliedKeys)
+                return merge.feeds.feedsToChange.first ?? feed
+            }
+            try await world.mac.engine.record(library: library, feeds: [onMac])
+            if !joinsWithTheFeed { try await world.phone.engine.record(library: library, feeds: []) }
+            try await world.phone.engine.record(library: library, feeds: [onPhone])
+            for device in [world.mac, world.phone, world.mac] { _ = try await device.engine.exchange(in: world.folder) }
+            onMac = try await merged(onMac, on: world.mac)
+            onPhone = try await merged(onPhone, on: world.phone)
+            XCTAssertEqual([onMac, onPhone].map(\.deleteDownloadsDaysAfterPlayedOverride), [-1, -1])
+            XCTAssertEqual([onMac, onPhone].map(\.unsubscribedDate), [nil, nil])
+            for (device, feed) in [(world.mac, onMac), (world.phone, onPhone)] {
+                let quiet = try await device.engine.record(library: library, feeds: [feed])
+                XCTAssertEqual(quiet.recorded, 0)
+            }
+
+            onPhone.deleteDownloadsDaysAfterPlayedOverride = nil
+            onPhone.unsubscribedDate = Date(timeIntervalSince1970: 9)
+            let sent = try await world.phone.engine.record(library: library, feeds: [onPhone])
+            XCTAssertEqual(sent.recorded, 4, "both changes under both IDs")
+            for device in [world.phone, world.mac] { _ = try await device.engine.exchange(in: world.folder) }
+            onMac = try await merged(onMac, on: world.mac)
+            XCTAssertNil(onMac.deleteDownloadsDaysAfterPlayedOverride)
+            XCTAssertEqual(onMac.unsubscribedDate, onPhone.unsubscribedDate)
+        }
+    }
+
+    /// One listener deletes the episode. While offline the other plays it
+    /// to the end and bookmarks it. A newer visit cannot revive a deletion,
+    /// including after the local catalogue ages the item's row away.
+    func testAnOfflineFinishAndBookmarkCannotBringBackADeletedEpisode() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("episode-delete-offline"))
+        let folder = BookFolder(name: "Show")
+        let show = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.org/report")), folderID: folder.id,
+                        subscribedDate: Date(timeIntervalSince1970: 1))
+        var item = FeedItem(id: "guid:a", title: "Report", firstSeen: show.subscribedDate)
+        let episode = SyncEpisode(feedID: show.id, itemID: item.id)
+        let library = SyncTestFixtures.library(folders: [folder])
+        let date = Date(timeIntervalSince1970: 10)
+        let listed = FeedRecord(feed: show, items: [item])
+        try await world.mac.engine.record(library: library, feeds: [show], feedRecords: [show.id: listed])
+        item.deletedDate = date
+        let removed = FeedRecord(feed: show, items: [item])
+        try await world.mac.engine.record(library: library, feeds: [removed.feed], feedRecords: [show.id: removed])
+        _ = try await world.mac.engine.exchange(in: world.folder)
+
+        item.deletedDate = nil
+        item.playedDate = Date(timeIntervalSince1970: 50)
+        let old = FeedRecord(feed: show, items: [item])
+        var row = SyncTestFixtures.book(format: .audio)
+        row.feedLink = FeedBookLink(feedID: show.id, itemID: item.id)
+        row.readingPosition = ReadingPosition(characterOffset: 600)
+        row.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 500)]
+        var phone = library
+        phone.books = [row]
+        try await world.phone.engine.record(library: phone, feeds: [old.feed], feedRecords: [show.id: old])
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        let offered = await world.phone.engine.application(for: phone, feeds: [old.feed], voices: nil, feedRecords: [show.id: old])
+        XCTAssertEqual(offered.feeds.edits[show.id]?.map(\.mark), [.deleted(date)])
+        XCTAssertEqual(offered.library.books.first, row, "Only the host can check the file and remove it")
+
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        let back = await world.mac.engine.application(for: library, feeds: [removed.feed], voices: nil, feedRecords: [show.id: removed])
+        XCTAssertTrue(back.feeds.edits.isEmpty)
+        XCTAssertTrue(back.booksToAdd.isEmpty)
+        try await world.mac.engine.didApply(back, keys: back.appliedKeys)
+        let expired = FeedRecord(feed: removed.feed)
+        let quiet = try await world.mac.engine.record(library: library, feeds: [expired.feed], feedRecords: [show.id: expired])
+        XCTAssertEqual(quiet.recorded, 0)
+        try world.restart(\.mac)
+        let restored = await world.mac.engine.waitingEpisodes()
+        XCTAssertEqual(restored[episode], SyncEpisodeState(mark: .deleted(date)))
+    }
+
+    /// Delete Episode… of an earlier TextMouth was for one device, and another may keep that episode on purpose. Only a
+    /// deletion made with sync on takes the other device's download with it, one in the moment before a launch's first
+    /// record too.
+    func testAnEpisodeDeletedBeforeTheFirstRecordStaysOnOtherDevices() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("episode-deleted-earlier"))
+        let folder = BookFolder(name: "Show")
+        let show = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.org/earlier")), folderID: folder.id,
+                        subscribedDate: Date(timeIntervalSince1970: 1))
+        let library = SyncTestFixtures.library(folders: [folder])
+        let listed = ["guid:a", "guid:b"].map { FeedItem(id: $0, title: $0, firstSeen: show.subscribedDate) }
+        let whole = FeedRecord(feed: show, items: listed)
+        var record = whole
+        record.items[0].deletedDate = Date(timeIntervalSince1970: 10)
+        let first = try await world.mac.engine.record(library: library, feeds: [show], feedRecords: [show.id: record])
+        XCTAssertFalse(first.changesWaitingEpisodes)
+
+        // A new start finds nothing to say of it either. A deletion made since goes out alone.
+        try world.restart(\.mac)
+        let again = try await world.mac.engine.record(library: library, feeds: [show], feedRecords: [show.id: record])
+        XCTAssertEqual(again.recorded, 0)
+        try world.restart(\.mac)
+        let date = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
+        record.items[1].deletedDate = date
+        let second = try await world.mac.engine.record(library: library, feeds: [show], feedRecords: [show.id: record])
+        XCTAssertEqual(second.recorded, 1)
+        XCTAssertTrue(second.changesWaitingEpisodes)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        try await world.phone.engine.record(library: library, feeds: [show], feedRecords: [show.id: whole])
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        let merge = await world.phone.engine.application(for: library, feeds: [show], voices: nil, feedRecords: [show.id: whole])
+        XCTAssertEqual(merge.feeds.edits[show.id], [SyncEpisodeEdit(itemID: "guid:b", wasPlayed: nil, mark: .deleted(date))])
+    }
+
+    /// TextMouth stops between reading what another device saved of an episode and putting it in place. After the next
+    /// start the episode is listed and its download lands, with the place and the played mark that waited for them. They
+    /// are no news of this device: what the listener did on the other one meanwhile holds.
+    func testWhatWaitedForAnEpisodeIsNotSentAgain() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("waiting-not-again"))
+        let folder = BookFolder(name: "Show")
+        let show = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.org/again")), folderID: folder.id,
+                        subscribedDate: Date(timeIntervalSince1970: 1))
+        var row = SyncTestFixtures.book(format: .audio)
+        row.feedLink = FeedBookLink(feedID: show.id, itemID: "guid:a")
+        /// Records on `device` the episode's download, heard to `offset`, and its played mark, or a feed without episodes.
+        func record(
+            on device: SyncTwoDevices.Device, heard offset: Int?, played: Date? = nil
+        ) async throws -> (sent: Int, library: Library, records: [UUID: FeedRecord]) {
+            row.readingPosition = offset.map { ReadingPosition(characterOffset: $0) }
+            row.readingPosition?.lastUpdated = Date(timeIntervalSince1970: Double(offset ?? 0))
+            let library = SyncTestFixtures.library(books: offset == nil ? [] : [row], folders: [folder])
+            let item = FeedItem(id: "guid:a", title: "Part One", firstSeen: show.subscribedDate, playedDate: played)
+            let records = [show.id: FeedRecord(feed: show, items: offset == nil ? [] : [item])]
+            let result = try await device.engine.record(library: library, feeds: [show], feedRecords: records)
+            return (result.recorded, library, records)
+        }
+        let played = Date(timeIntervalSince1970: 350)
+        _ = try await record(on: world.phone, heard: nil)
+        _ = try await record(on: world.mac, heard: 300, played: played)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        _ = try await world.phone.engine.exchange(in: world.folder)
+
+        // The Mac's listener goes on, and takes the mark back.
+        _ = try await record(on: world.mac, heard: 900)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        try world.restart(\.phone)
+        _ = try await record(on: world.phone, heard: nil)
+        let landed = try await record(on: world.phone, heard: 300, played: played)
+        XCTAssertEqual(landed.sent, 0)
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        let merge = await world.phone.engine.application(for: landed.library, feeds: [show], voices: nil, feedRecords: landed.records)
+        XCTAssertEqual(merge.library.books.first?.readingPosition?.characterOffset, 900)
+        XCTAssertEqual(merge.feeds.edits[show.id]?.map(\.mark), [.setPlayedDate(nil)])
+    }
+
+    /// The listener goes on in an episode while a sync puts a bookmark and a later place from the iPhone in its row. The
+    /// place keeps theirs, and the bookmark lands. Removed again before the next sync, it goes on the iPhone too, and does
+    /// not come back here.
+    func testABookmarkThatLandsWhileTheListenerGoesOnCanBeRemoved() async throws {
+        let folder = BookFolder(name: "Show")
+        let show = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.com/goes-on")), folderID: folder.id,
+                        subscribedDate: Date(timeIntervalSince1970: 1))
+        let episode = SyncEpisode(feedID: show.id, itemID: "guid:one")
+        let mark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 300, label: "Quote")
+        var row = SyncTestFixtures.book(format: .audio)
+        row.feedLink = FeedBookLink(feedID: show.id, itemID: "guid:one")
+        /// The library with the episode heard to `offset`, `seconds` after the beginning of time, and `bookmarks` in it.
+        func library(at offset: Int, seconds: TimeInterval, bookmarks: [Bookmark] = []) -> Library {
+            row.readingPosition = ReadingPosition(characterOffset: offset)
+            row.readingPosition?.lastUpdated = Date(timeIntervalSince1970: seconds)
+            row.bookmarks = bookmarks
+            return SyncTestFixtures.library(books: [row], folders: [folder])
+        }
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("episode-goes-on"))
+        let mac = world.mac.engine, phone = world.phone.engine
+        let start = library(at: 10, seconds: 10), there = library(at: 900, seconds: 20, bookmarks: [mark])
+        try await mac.record(library: start, feeds: [show])
+        try await phone.record(library: there, feeds: [show])
+        for engine in [phone, mac] { _ = try await engine.exchange(in: world.folder) }
+
+        let merge = await mac.application(for: start, feeds: [show], voices: nil)
+        let rows = SyncRowMerge.make(applying: merge, start: start, current: library(at: 40, seconds: 30), added: [])
+        XCTAssertEqual(rows.library.books.first?.readingPosition?.characterOffset, 40)
+        XCTAssertEqual(rows.library.books.first?.bookmarks.map(\.id), [mark.id])
+        let landed = rows.appliedKeys(of: merge, failed: [])
+        XCTAssertEqual(merge.appliedKeys.subtracting(landed), [.feedItem(episode, .position)])
+        try await mac.didApply(merge, keys: landed)
+
+        let after = try await mac.record(library: library(at: 40, seconds: 30), feeds: [show])
+        XCTAssertEqual(after.recorded, 2, "the place and the removal")
+        for engine in [mac, phone] { _ = try await engine.exchange(in: world.folder) }
+        let last = await phone.application(for: there, feeds: [show], voices: nil)
+        XCTAssertEqual(last.library.books.first?.bookmarks, [])
+        XCTAssertEqual(last.library.books.first?.readingPosition?.characterOffset, 40)
+    }
+
+    /// Move to Library takes an episode's row along, and a later download makes a new one. That one has no place and no
+    /// bookmarks, as the last merge had a row for them and left nothing waiting. It must not delete them on the other
+    /// device, whether a record saw the episode without a row or not. What the listener then removes is removed.
+    func testADownloadMadeAnewTakesNoBookmarkFromTheOtherDevice() async throws {
+        let folder = BookFolder(name: "Show")
+        let show = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.com/anew")), folderID: folder.id,
+                        subscribedDate: Date(timeIntervalSince1970: 1))
+        let mark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 300, label: "Quote")
+        var row = SyncTestFixtures.book(format: .audio)
+        row.feedLink = FeedBookLink(feedID: show.id, itemID: "guid:one")
+        row.readingPosition = ReadingPosition(characterOffset: 900)
+        row.bookmarks = [mark]
+        var moved = row
+        moved.feedLink = nil
+        var anew = SyncTestFixtures.book(format: .audio)
+        anew.feedLink = row.feedLink
+        for seesItLeave in [true, false] {
+            let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("episode-anew-\(seesItLeave)"))
+            let engine = world.mac.engine
+            try await engine.record(library: SyncTestFixtures.library(books: [row], folders: [folder]), feeds: [show])
+            if seesItLeave {
+                let left = try await engine.record(library: SyncTestFixtures.library(books: [moved], folders: [folder]), feeds: [show])
+                XCTAssertTrue(left.changesWaitingEpisodes)
+            }
+            let library = SyncTestFixtures.library(books: [moved, anew], folders: [folder])
+            let again = try await engine.record(library: library, feeds: [show])
+            XCTAssertNotEqual(again.changesWaitingEpisodes, seesItLeave)
+
+            let merge = await engine.application(for: library, feeds: [show], voices: nil)
+            let filled = try XCTUnwrap(merge.library.books.first { $0.id == anew.id })
+            XCTAssertEqual(filled.readingPosition?.characterOffset, 900)
+            XCTAssertEqual(filled.bookmarks.map(\.id), [mark.id])
+            try await engine.didApply(merge, keys: merge.appliedKeys)
+            var without = filled
+            without.bookmarks = []
+            let removal = try await engine.record(
+                library: SyncTestFixtures.library(books: [moved, without], folders: [folder]), feeds: [show]
+            )
+            XCTAssertEqual(removal.recorded, 1)
+        }
+    }
+
+    /// A download takes what the last merge left waiting for its episode. The listener has gone on since, removed a bookmark
+    /// and named another, in a row that Move to Library took along. Sent as theirs, what the new row has of before would
+    /// take the place back on every device, and bring back the bookmark. A place they reach in the new row is theirs.
+    func testADownloadMadeAnewSendsNothingOfBefore() async throws {
+        let folder = BookFolder(name: "Show")
+        let show = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.com/before")), folderID: folder.id,
+                        subscribedDate: Date(timeIntervalSince1970: 1))
+        let place = { (offset: Int, seconds: Double) in
+            var place = ReadingPosition(characterOffset: offset)
+            place.lastUpdated = Date(timeIntervalSince1970: seconds)
+            return place
+        }
+        let library = { SyncTestFixtures.library(books: $0, folders: [folder]) }
+        let engine = try SyncTwoDevices(sandbox: try makeSandboxDirectory("episode-of-before")).mac.engine
+        let removed = Bookmark(number: 1, chapterIndex: 0, characterOffset: 100)
+        var named = Bookmark(number: 2, chapterIndex: 0, characterOffset: 200)
+        var row = SyncTestFixtures.book(format: .audio)
+        row.feedLink = FeedBookLink(feedID: show.id, itemID: "guid:one")
+        row.readingPosition = place(300, 10)
+        row.bookmarks = [removed, named]
+        try await engine.record(library: library([row]), feeds: [show])
+        let waited = await engine.waitingEpisodes()
+
+        named.label = "Quote"
+        row.readingPosition = place(900, 20)
+        row.bookmarks = [named]
+        try await engine.record(library: library([row]), feeds: [show])
+        row.feedLink = nil
+        try await engine.record(library: library([row]), feeds: [show])
+
+        let before = try XCTUnwrap(waited.values.first)
+        var anew = SyncTestFixtures.book(format: .audio)
+        anew.feedLink = FeedBookLink(feedID: show.id, itemID: "guid:one")
+        anew.readingPosition = before.position
+        anew.bookmarks = before.bookmarks
+        XCTAssertEqual(before.bookmarks.count, 2)
+        let again = try await engine.record(library: library([row, anew]), feeds: [show])
+        XCTAssertEqual(again.recorded, 0)
+        XCTAssertTrue(again.changesWaitingEpisodes)
+
+        let merge = await engine.application(for: library([row, anew]), feeds: [show], voices: nil)
+        var filled = try XCTUnwrap(merge.library.books.first { $0.id == anew.id })
+        XCTAssertEqual(filled.readingPosition?.characterOffset, 900)
+        XCTAssertEqual(filled.bookmarks.map(\.label), ["Quote"])
+        try await engine.didApply(merge, keys: merge.appliedKeys)
+        filled.readingPosition = place(1_200, 30)
+        let onward = try await engine.record(library: library([row, filled]), feeds: [show])
+        XCTAssertEqual(onward.recorded, 1)
+    }
+
+    /// Each device keeps the time at which its own listener deleted the episode. Sent again by every record, the two
+    /// times took turns in the store, and no sync was ever the last.
+    func testTwoDeletionsOfOneEpisodeAreQuietAfterTheyMeet() async throws {
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("episode-deleted-twice"))
+        let folder = BookFolder(name: "Show")
+        let show = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.org/twice")), folderID: folder.id,
+                        subscribedDate: Date(timeIntervalSince1970: 1))
+        let library = SyncTestFixtures.library(folders: [folder])
+        let engines = [world.mac.engine, world.phone.engine]
+        for engine in engines { try await engine.record(library: library, feeds: [show], feedRecords: [show.id: FeedRecord(feed: show)]) }
+        let deleted = [10, 20].map { seconds in
+            var item = FeedItem(id: "guid:a", title: "Report", firstSeen: show.subscribedDate)
+            item.deletedDate = Date(timeIntervalSince1970: seconds)
+            return [show.id: FeedRecord(feed: show, items: [item])]
+        }
+        for (engine, records) in zip(engines, deleted) {
+            let sent = try await engine.record(library: library, feeds: [show], feedRecords: records)
+            XCTAssertEqual(sent.recorded, 1, "The listener's own deletion goes out")
+        }
+        for _ in 0..<2 {
+            for (engine, records) in zip(engines, deleted) {
+                _ = try await engine.exchange(in: world.folder)
+                let merge = await engine.application(for: library, feeds: [show], voices: nil, feedRecords: records)
+                XCTAssertTrue(merge.feeds.edits.isEmpty)
+                try await engine.didApply(merge, keys: merge.appliedKeys)
+            }
+        }
+        for (engine, records) in zip(engines, deleted) {
+            let more = try await engine.record(library: library, feeds: [show], feedRecords: records)
+            XCTAssertEqual(more.recorded, 0)
+        }
+    }
+
+    /// A folder move can refuse the whole first merge. A still-empty index
+    /// must not then tell every device to erase both of the listener's marks.
+    func testARefusedFirstMergeKeepsRebuiltEpisodeMarksUntilTheyLand() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("refused-episode"))
+        let folder = BookFolder(name: "Show")
+        let show = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.com/show")), folderID: folder.id,
+                        subscribedDate: Date(timeIntervalSince1970: 1))
+        var item = FeedItem(id: "heard", title: "Test", firstSeen: show.subscribedDate)
+        item.playedDate = Date(timeIntervalSince1970: 81)
+        let saved = FeedRecord(feed: show, items: [item])
+        var row = SyncTestFixtures.book()
+        row.feedLink = FeedBookLink(feedID: show.id, itemID: item.id)
+        let mark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 42)
+        row.bookmarks = [mark]
+        let library = SyncTestFixtures.library(books: [row], folders: [folder])
+        try await world.mac.engine.record(library: library, feeds: [saved.feed], feedRecords: [show.id: saved])
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        try world.restart(\.mac)
+
+        item.playedDate = nil
+        row.bookmarks = []
+        var rebuilt = library
+        rebuilt.books = [row]
+        let records = [show.id: FeedRecord(feed: show, items: [item])]
+        let engine = world.mac.engine
+        try await engine.record(library: rebuilt, feeds: [saved.feed], feedRecords: records)
+        let attempt = await engine.application(for: rebuilt, feeds: [saved.feed], voices: nil, feedRecords: records)
+        try await engine.didApply(attempt, keys: [])
+        try await engine.settleLaunch(library: rebuilt, feeds: [saved.feed])
+        let afterFailure = try await engine.record(library: rebuilt, feeds: [saved.feed], feedRecords: records)
+        XCTAssertEqual(afterFailure.recorded, 0)
+        let retry = await engine.application(for: rebuilt, feeds: [saved.feed], voices: nil, feedRecords: records)
+        XCTAssertEqual(retry.library.books.first?.bookmarks.map(\.id), [mark.id])
+        XCTAssertEqual(retry.feeds.edits[show.id]?.first?.mark, .setPlayedDate(saved.items.first?.playedDate))
+        try await engine.didApply(retry, keys: retry.appliedKeys)
+        let cleared = try await engine.record(library: rebuilt, feeds: [saved.feed], feedRecords: records)
+        XCTAssertEqual(cleared.recorded, 2)
+    }
+
+    /// Feeds may load after the library. An upgrade that already recorded the
+    /// subscription still dates each newly discovered mark at the original event.
+    func testFirstEpisodeRecordAfterUpgradeUsesTheSavedDates() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("episode-upgrade"))
+        let folder = BookFolder(name: "Show")
+        let show = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.com/show")), folderID: folder.id,
+                        subscribedDate: Date(timeIntervalSince1970: 1))
+        var item = FeedItem(id: "episode", title: "Test", firstSeen: show.subscribedDate)
+        item.playedDate = Date(timeIntervalSince1970: 81)
+        let record = FeedRecord(feed: show, items: [item])
+        var library = SyncTestFixtures.library(folders: [folder])
+        try await world.mac.engine.record(library: library, feeds: [record.feed])
+        try world.restart(\.mac)
+        var book = SyncTestFixtures.book()
+        book.feedLink = FeedBookLink(feedID: show.id, itemID: item.id)
+        book.readingPosition = ReadingPosition(characterOffset: 200)
+        book.readingPosition?.lastUpdated = Date(timeIntervalSince1970: 80)
+        library.books = [book]
+        let before = try await world.mac.engine.record(library: library)
+        XCTAssertEqual(before.recorded, 0)
+        let ready = try await world.mac.engine.record(library: library, feeds: [record.feed], feedRecords: [show.id: record])
+        XCTAssertEqual(ready.recorded, 2)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        let entries = world.mac.files.loadRegisters().entries
+        let key = SyncEpisode(feedID: show.id, itemID: item.id)
+        XCTAssertEqual(entries[.feedItem(key, .position)]?.stamp.wall, 80_000)
+        XCTAssertEqual(entries[.feedItem(key, .played)]?.stamp.wall, 81_000)
+    }
+
+    /// The Mac gets this TextMouth first and sends every place. The iPhone's earlier one reads those files and leaves the
+    /// episodes out. Updated, the iPhone must have the place before its listener starts the episode at the beginning.
+    func testAnIPhoneUpdatedLaterStillGetsThePlacesTheMacSentBefore() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("episode-updated-later"))
+        let folder = BookFolder(name: "Show")
+        let show = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.com/later")), folderID: folder.id,
+                        subscribedDate: Date(timeIntervalSince1970: 1))
+        var row = SyncTestFixtures.book(format: .audio)
+        row.feedLink = FeedBookLink(feedID: show.id, itemID: "guid:one")
+        row.readingPosition = ReadingPosition(characterOffset: 900)
+        try await world.mac.engine.record(library: SyncTestFixtures.library(books: [row], folders: [folder]), feeds: [show])
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        let before = SyncTestFixtures.library(folders: [folder])
+        try await world.phone.engine.record(library: before, feeds: [show])
+        _ = try await world.phone.engine.exchange(in: world.folder)
+
+        // What 0.6.19 leaves on the iPhone: the cursors past the Mac's files, and no entry of an episode.
+        let files = world.phone.files
+        let known = files.loadRegisters()
+        let episode = SyncEpisode(feedID: show.id, itemID: "guid:one")
+        XCTAssertNotNil(known.entries[.feedItem(episode, .position)])
+        try files.saveRegisters(SyncRegisters(entries: known.entries.filter { $0.key.episode == nil }, throughSeq: known.throughSeq))
+        try files.saveCursors(SyncCursors(merged: files.loadCursors().merged))
+        try world.restart(\.phone)
+        try await world.phone.engine.record(library: before, feeds: [show])
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        let waiting = await world.phone.engine.waitingEpisodes()
+        XCTAssertEqual(waiting[episode]?.position?.characterOffset, 900)
+    }
+
+    /// The feed store can load after the library's first record, for a listener without a single feed too. The Mac's clock
+    /// was ahead when it saved the place and is right again, so what is read now has an earlier date, and still goes out.
+    func testFeedsLoadingAfterTheLibraryHoldBackNothingOfABook() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("feeds-load-late"))
+        var book = SyncTestFixtures.book(title: "Tide Tables")
+        /// The library with the book read to `offset` at `seconds`.
+        func library(at offset: Int, seconds: TimeInterval) -> Library {
+            book.readingPosition = ReadingPosition(characterOffset: offset)
+            book.readingPosition?.lastUpdated = Date(timeIntervalSince1970: seconds)
+            book.lastOpened = Date(timeIntervalSince1970: seconds)
+            return SyncTestFixtures.library(books: [book])
+        }
+        try await world.mac.engine.record(library: library(at: 100, seconds: 7_600), feeds: [])
+        try world.restart(\.mac)
+        let launch = try await world.mac.engine.record(library: library(at: 100, seconds: 7_600))
+        XCTAssertEqual(launch.recorded, 0)
+        let readOn = try await world.mac.engine.record(library: library(at: 200, seconds: 4_000), feeds: [])
+        XCTAssertEqual(readOn.recorded, 2, "the place and the last opening")
+    }
+
+    /// A merge brings a bookmark, and the library can't be saved. Then the feed store loads, and TextMouth stops: the
+    /// library read at the next start lacks the bookmark, which nobody deleted.
+    func testFeedsLoadingAfterAnUnsavedMergeDeleteNoBookmark() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("feeds-load-unsaved"))
+        let book = SyncTestFixtures.book(title: "Tide Tables")
+        let saved = SyncTestFixtures.library(books: [book])
+        try await world.mac.engine.record(library: saved)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        var marked = book
+        marked.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 40)]
+        try await world.phone.engine.record(library: SyncTestFixtures.library(books: [marked]), feeds: [])
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        let merge = await world.mac.engine.application(for: saved, voices: nil)
+        XCTAssertEqual(merge.library.books.first?.bookmarks.count, 1)
+        try await world.mac.engine.didApply(merge, keys: [])
+        let unsaved = try await world.mac.engine.record(library: merge.library, feeds: [])
+        XCTAssertEqual(unsaved.recorded, 0)
+
+        try world.restart(\.mac)
+        let sent = try await world.mac.engine.record(library: saved, feeds: [])
+        XCTAssertEqual(sent.recorded, 0, "the bookmark's lack went out as its deletion")
+        let again = await world.mac.engine.application(for: saved, feeds: [], voices: nil)
+        XCTAssertEqual(again.library.books.first?.bookmarks.count, 1)
+    }
+
     /// A subscription made on the Mac reaches the iPhone, and the iPhone's change of it reaches the Mac.
     func testAFeedAndItsSettingTravelBothWays() async throws {
         let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("feed-two-devices"))
@@ -679,5 +1778,34 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         _ = try await world.phone.engine.exchange(in: world.folder)
         let onPhone = await world.phone.engine.application(for: phoneLibrary, feeds: [theirs], voices: nil)
         XCTAssertEqual(onPhone.feeds.feedsToRemove, [theirs.id])
+    }
+
+    /// The Mac deletes a feed that the iPhone, offline, still uses: later its listener changes a setting there. That
+    /// change brings the feed back, and it has to be the iPhone's own subscription, or its downloads would go and a
+    /// feed without them would come in its place.
+    func testASettingChangedAfterTheOtherCopyWasDeletedKeepsTheFeedHere() async throws {
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("feed-kept-copy"))
+        let folder = BookFolder(name: "Show")
+        let library = SyncTestFixtures.library(folders: [folder])
+        let mine = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.com/kept.xml")), folderID: folder.id,
+                        subscribedDate: Date(timeIntervalSince1970: 1_000))
+        var theirs = Feed(feedURL: mine.feedURL, folderID: folder.id, subscribedDate: Date(timeIntervalSince1970: 2_000))
+        try await world.mac.engine.record(library: library, feeds: [mine])
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        try await world.phone.engine.record(library: library, feeds: [theirs])
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+
+        // Delete Feed… on the Mac takes both subscriptions. The iPhone hasn't heard of it.
+        let recorded = try await world.mac.engine.record(library: library, feeds: [])
+        XCTAssertEqual(recorded.recorded, 2)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        try await Task.sleep(for: .milliseconds(20))
+        theirs.deleteDownloadsDaysAfterPlayedOverride = 7
+        try await world.phone.engine.record(library: library, feeds: [theirs])
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        let onPhone = await world.phone.engine.application(for: library, feeds: [theirs], voices: nil)
+        XCTAssertEqual(onPhone.feeds.feedsToRemove, [])
+        XCTAssertEqual(onPhone.feeds.feedsToAdd, [])
     }
 }

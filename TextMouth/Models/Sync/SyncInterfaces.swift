@@ -179,6 +179,26 @@ enum SyncFeedField: String, Codable, Sendable, CaseIterable {
     case speechPlayback, audioPlayback
 }
 
+/// The stable part of a feed link. A GUID can itself be a long private address.
+struct SyncEpisode: Hashable, Sendable {
+    let feedID: UUID
+    let digest: String
+    static let length = 32
+}
+
+extension SyncEpisode {
+    /// Use the identity the record kept through refreshes, never today's enclosure.
+    init(feedID: UUID, itemID: String) {
+        // The feed matcher compares Swift strings. Give canonically equal
+        // IDs the same UTF-8 bytes even if each device kept a different spelling.
+        let identity = itemID.precomposedStringWithCanonicalMapping
+        self.init(feedID: feedID, digest: String(WebFetcher.digest(ofText: identity).prefix(Self.length)))
+    }
+}
+
+/// Delete Episode has its own date. No value of a place or played mark can undo it.
+enum SyncFeedItemField: String, Sendable { case position, played, deleted }
+
 /// The reading list's options that sync, its own voice, speed, and pitch
 /// (FR23, `SyncPlaybackValues`) among them.
 enum SyncListOption: String, Codable, Sendable {
@@ -194,6 +214,8 @@ enum SyncKey: Hashable, Codable, Sendable {
     /// A receipt (FR99), separate from subscription fields so learning
     /// about an episode never revives a deleted subscription.
     case feedSeen(address: String, item: String)
+    /// Independent of the download's local book ID and of subscription presence.
+    case feedItem(SyncEpisode, SyncFeedItemField), feedBookmark(SyncEpisode, id: UUID)
     /// A book's shared value, by its name (FU25, `BookSharedValues`): a per-book choice that no typed
     /// field carries. A TextMouth before it knows no `bookValue/` key and leaves its entries out; this
     /// one keeps an entry whose name it does not know, a later TextMouth's, and applies it to nothing.
@@ -216,6 +238,8 @@ enum SyncKey: Hashable, Codable, Sendable {
         case .readingListOption(let option): return "readingListOption/\(option.rawValue)"
         case .feed(let id, let field): return "feed/\(Self.text(of: id))/\(field.rawValue)"
         case .feedSeen(let address, let item): return "feedSeen/\(address)/\(item)"
+        case .feedItem(let episode, let field): return "feedItem/\(Self.text(of: episode.feedID))/\(episode.digest)/\(field.rawValue)"
+        case .feedBookmark(let episode, let id): return "feedBookmark/\(Self.text(of: episode.feedID))/\(episode.digest)/\(Self.text(of: id))"
         case .bookValue(let id, let name): return "bookValue/\(Self.text(of: id))/\(name)"
         case .rule(let list, let id): return "rule/\(list.rawValue)/\(id)"
         case .ruleOrder(let list): return "ruleOrder/\(list.rawValue)"
@@ -249,6 +273,14 @@ enum SyncKey: Hashable, Codable, Sendable {
         case ("feedSeen", 3):
             guard SyncNames.isDigest(parts[1]), SyncNames.isDigest(parts[2]) else { return nil }
             self = .feedSeen(address: parts[1], item: parts[2])
+        case ("feedItem", 4), ("feedBookmark", 4):
+            guard let feed = UUID(uuidString: parts[1]), SyncNames.isDigest(parts[2], length: SyncEpisode.length) else { return nil }
+            let episode = SyncEpisode(feedID: feed, digest: parts[2])
+            if parts[0] == "feedItem", let field = SyncFeedItemField(rawValue: parts[3]) {
+                self = .feedItem(episode, field)
+            } else if parts[0] == "feedBookmark", let id = UUID(uuidString: parts[3]) {
+                self = .feedBookmark(episode, id: id)
+            } else { return nil }
         case ("bookValue", 3):
             guard let id = UUID(uuidString: parts[1]), BookSharedValues.isName(parts[2]) else { return nil }
             self = .bookValue(id, name: parts[2])
@@ -533,6 +565,30 @@ struct SyncApplication: Sendable {
     var checksumsHeldHere: Set<String> = []
 }
 
+/// One decision for the feed record. Delete Episode takes precedence over
+/// played and unplayed marks, even a later one from a copy still playing.
+enum SyncEpisodeMark: Equatable, Sendable {
+    /// A nil date means the listener explicitly marked the episode unplayed.
+    case setPlayedDate(Date?)
+    case deleted(Date)
+}
+
+/// A mark that changes a listed item. Compare with the starting date before
+/// applying it, in case the listener made a choice during the merge.
+struct SyncEpisodeEdit: Equatable, Sendable {
+    let itemID: FeedItem.ID
+    let wasPlayed: Date?
+    let mark: SyncEpisodeMark
+}
+
+/// A view of the winning registers for an item with no local row or listing.
+/// Rebuilt at sync and launch, never another saved copy of the library.
+struct SyncEpisodeState: Equatable, Sendable {
+    var position: ReadingPosition?
+    var bookmarks: [Bookmark] = []
+    var mark: SyncEpisodeMark?
+}
+
 /// What applying a merge does to the feeds (FR56), for the feed store to
 /// carry out (`FeedCenter.applySync(_:)`). Each feed is given whole, as the
 /// winners make it from this device's own record, so the host writes only
@@ -548,12 +604,54 @@ struct SyncFeedApplication: Equatable, Sendable {
     /// The feeds to change and to remove as this device had them when the merge was made, by
     /// ID: a feed a person changed since keeps their change, and its keys are offered again.
     var startFeeds: [UUID: Feed] = [:]
+    /// Dates for listed items, batched per feed. A fresh listing takes its dates from waiting.
+    var edits: [UUID: [SyncEpisodeEdit]] = [:]
+    var waiting: [SyncEpisode: SyncEpisodeState] = [:]
+    /// Local book IDs are only for declining changes to a stale row.
+    var rows: [SyncEpisode: UUID] = [:]
     /// True when the merge was made without the feeds (the host's not loaded yet) while the
     /// winners hold feed keys: none of those was applied, so the host applies again later.
     var waitsForFeeds = false
 
     /// Whether the merge changes no feed.
-    var isEmpty: Bool { feedsToAdd.isEmpty && feedsToChange.isEmpty && feedsToRemove.isEmpty }
+    var isEmpty: Bool { feedsToAdd.isEmpty && feedsToChange.isEmpty && feedsToRemove.isEmpty && edits.isEmpty && waiting.isEmpty }
+
+    /// A refresh or download can finish while the engine computes a merge. If
+    /// the waiting item now has a home, use the normal merge on the new row.
+    /// Unchanged arrays share storage. Inspect only listings that changed.
+    func hasArrival(from start: Library, to current: Library, before: [UUID: FeedRecord], now: [UUID: FeedRecord]) -> Bool {
+        guard !waiting.isEmpty else { return false }
+        if start.books != current.books || start.feedShelf.rows != current.feedShelf.rows {
+            for row in [current.books, current.feedShelf.rows].joined() {
+                guard let link = row.feedLink else { continue }
+                let episode = SyncEpisode(feedID: link.feedID, itemID: link.itemID)
+                if rows[episode] == nil && waiting[episode] != nil { return true }
+            }
+        }
+        for (id, record) in now where record.items != before[id]?.items {
+            let previous = Set(before[id]?.items.map(\.id) ?? [])
+            for item in record.items where !previous.contains(item.id) {
+                if waiting[SyncEpisode(feedID: id, itemID: item.id)]?.mark != nil { return true }
+            }
+        }
+        return false
+    }
+}
+
+/// What of a merge did not land in the feeds (FR56): offered again at a later sync.
+struct SyncFeedRefusals: Equatable, Sendable {
+    /// Feeds that wait whole: one whose own change did not land, or whose record isn't on disk yet.
+    var feeds: Set<UUID> = []
+    /// Single keys: the mark of one episode, such as the deletion of one still open, or the setting of a feed that a
+    /// person changed during the merge. What else came for the feed did land, and the baseline must know it: a bookmark
+    /// deleted or a mark taken back meanwhile would be put back otherwise, and another device's setting sent as one made
+    /// here, over a later one.
+    var keys: Set<SyncKey> = []
+
+    /// Whether `key` waits.
+    func holds(_ key: SyncKey) -> Bool {
+        keys.contains(key) || key.subscription.map(feeds.contains) == true
+    }
 }
 
 /// The pure merge: what changed locally, and what a merged state does to a

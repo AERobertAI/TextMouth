@@ -44,6 +44,32 @@ final class FeedUITests: TextMouthUITestCase {
         XCTAssertFalse(button(beginning: StandInFeed.title, in: app).exists, "Cancel subscribed")
     }
 
+    /// A cancelled New Folder keeps the picker open. Create returns to
+    /// Add Feed, which can be cancelled without undoing the new folder.
+    func testAddFeedCanMakeItsParentWithoutSubscribing() throws {
+        try requireSound("Typing a folder name")
+        let app = try launchWithTheStandInFeed()
+        openAddFeed(in: app)
+        let label = "Folder to hold the feed's own folder"
+        let title = "Put the feed's folder in"
+        let folder = app.buttons[label]
+        let choices = app.navigationBars[title]
+        try swipe(to: folder, towardTheEnd: true, in: app)
+        let previous = folder.value as? String
+        tap(folder, until: choices, in: app, what: label)
+        let form = app.navigationBars["New Folder"]
+        tap(choices.buttons["New Folder..."], until: form, in: app, what: "New Folder")
+        closeSheet(titled: "New Folder", with: "Cancel New Folder", in: app)
+        XCTAssertTrue(choices.appears(within: Self.patience), "Cancel closed both sheets")
+        closeSheet(titled: title, with: "Cancel", in: app)
+        XCTAssertEqual(folder.value as? String, previous)
+
+        try makeFeedFolder("Lectures", from: label, title: title, in: app)
+        closeSheet(titled: "Add Feed", with: "Cancel", in: app)
+        XCTAssertTrue(app.buttons["Lectures, 0 books"].appears(within: Self.patience))
+        XCTAssertFalse(button(beginning: StandInFeed.title, in: app).exists)
+    }
+
     // MARK: - Subscribe, List, Download, Play
 
     /// Subscribing to the stand-in feed lists it in the Library's Feeds section, the Feeds view lists it alone, its folder

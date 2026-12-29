@@ -126,6 +126,7 @@ final class WordDocumentLegacyTests: XCTestCase {
         let silent = try body(of: data, speaksNumbers: false)
         let words = try body(of: data, speaksNumbers: true)
         XCTAssertTrue(silent.contains("<ol>"), silent)
+        XCTAssertFalse(silent.contains("<ol "), silent)
         XCTAssertTrue(silent.contains("<li>This is 1</li>") || silent.contains("<li>This is 1<"), silent)
         XCTAssertNotEqual(silent, words)
         // The words form says the numbers the text itself says ("This is 2.1"): the outline's second level, which

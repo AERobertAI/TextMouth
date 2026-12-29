@@ -44,6 +44,29 @@ final class PersistenceFailureCenterTests: XCTestCase {
         XCTAssertFalse(center.hasUnsavedChanges)
     }
 
+    /// The listener needs the title and reason. The log should use the
+    /// same anonymous package tag for a failed save, recovery and withdrawal.
+    func testEpisodeSaveKeepsTheTitleAndProviderMessageOnlyInTheNotice() throws {
+        let title = "Interview \(UUID().uuidString)"
+        let address = "https://example.org/private/\(UUID().uuidString)"
+        let package = FeedPaths.packageDirectory(named: "\(title).tmb", of: UUID(), in: TextMouthPaths.root)
+        let path = TextMouthPaths.bookInfoPath(in: package).path
+        let id = UUID()
+        let refused = NSError(domain: NSCocoaErrorDomain, code: 513, userInfo: [NSLocalizedDescriptionKey: address])
+        let lines = try logLines(in: .debug) {
+            for remove in [false, true] {
+                center.recordFailure(.bookRecord(bookID: id, title: title), path: path, error: refused)
+                let notice = try XCTUnwrap(center.outstandingFailures().first?.sentence)
+                XCTAssertTrue(notice.contains(title))
+                XCTAssertTrue(notice.contains(address))
+                if remove { center.withdraw(.book(id)) } else { center.recordSuccess(.book(id)) }
+            }
+        }
+        let tag = FeedItemPackage.logTag(of: package)
+        XCTAssertEqual(lines.filter { $0.contains(tag) }.count, 4)
+        XCTAssertFalse(lines.contains { $0.contains(title) || $0.contains(address) })
+    }
+
     /// Every book's record is a file of its own: saving one book settles
     /// only that book's failure.
     func testABookSavedSettlesOnlyItsOwnFailure() {

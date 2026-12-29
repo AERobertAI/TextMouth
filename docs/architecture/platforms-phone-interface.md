@@ -345,6 +345,14 @@ Rebuild asks again because someone moving by buttons can miss the warning.
 Continue Reading, a scrub or a swipe down leaves the Library banner available.
 `indexRecoverySheetClosed` releases a waiting reader only after dismissal so its title and focus cannot interrupt recovery.
 
+## Pasting a web address
+<!-- id: phone-pasting-web-address; keys: Command-V, clipboard, Paste Web Address; src: TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift -->
+
+`MagicTapWindow` answers UIKit's Paste for the front Library list outside Edit Mode.
+An editing field keeps Paste.
+Checking availability reads no clipboard data.
+Only a press asks for providers, and `rootIsInFront` guards [the reply](state/web-sources.md#a-web-address-becomes-a-book) against a sheet over the list.
+
 ## Library selection, history and views
 <!-- id: phone-library-selection; keys: Edit Mode, Go Forward, view editor; src: TextMouth/Phone/PhoneLibraryEdit.swift, TextMouth/Phone/PhoneRoute.swift, TextMouth/Phone/PhoneLibraryChoices.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryEditBar.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryViews.swift, TextMouth/ViewModels/LibraryViewsSettingsActions.swift -->
 

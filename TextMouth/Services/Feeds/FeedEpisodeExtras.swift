@@ -22,7 +22,7 @@ import TextMouthParsers
 ///
 /// Nothing here can stop or fail the episode's own download: a file that
 /// cannot be fetched or read is left out, with one line in the debug log
-/// naming the episode, its feed, the server by its host alone, and why,
+/// giving an opaque identifier and the reason,
 /// never a word of the file. The download puts the chapters into the
 /// episode's package before it is read (`FeedEpisodeImporter`), and makes
 /// the transcript the episode's once its book is listed (`attach(_:to:)`).
@@ -170,7 +170,7 @@ enum FeedEpisodeExtras {
                 guard (try? await Task.sleep(for: timeLimit)) != nil else { return nil }
                 DiagnosticLog.event(
                     .feeds,
-                    "FEED_EPISODE_FILES_TIMED_OUT: \(item.title) (\(feed.title)): "
+                    "FEED_EPISODE_FILES_TIMED_OUT: \(feed.episodeTag(item.id)): "
                         + "still fetching after \(timeLimit.components.seconds) seconds, so the rest are left out"
                 )
                 return nil
@@ -198,18 +198,16 @@ enum FeedEpisodeExtras {
         transcriptLimit: Int,
         chaptersLimit: Int
     ) async -> Fetched {
-        // The episode as every line about its download names it, by its
-        // title and its feed's (FEED_DOWNLOAD_STARTED).
-        let episode = "\(item.title) (\(feed.title))"
+        // Only the same tag as FEED_DOWNLOAD_STARTED travels to the debug log.
+        let episode = feed.episodeTag(item.id)
         var fetched = Fetched()
 
         if let link = item.chapters {
-            let host = FeedHost.of(link.url)
             switch await body(at: link.url, network: network, discretionary: discretionary, limit: chaptersLimit) {
             case .stopped:
                 return fetched
             case .refused(let reason):
-                DiagnosticLog.event(.feeds, "FEED_CHAPTERS_REFUSED: \(episode): from \(host): \(reason)")
+                DiagnosticLog.event(.feeds, "FEED_CHAPTERS_REFUSED: \(episode): \(reason)")
             case .fetched(let data):
                 do {
                     let chapters = try PodcastChapters.read(data)
@@ -217,19 +215,18 @@ enum FeedEpisodeExtras {
                     let count = CountWording.phrase(chapters.chapters.count, singular: "chapter", plural: "chapters") // l10n: no (debug log text, which stays English)
                     DiagnosticLog.event(.feeds, "FEED_CHAPTERS_FETCHED: \(episode): \(count)")
                 } catch {
-                    DiagnosticLog.event(.feeds, "FEED_CHAPTERS_REFUSED: \(episode): from \(host): \(logReason(of: error))")
+                    DiagnosticLog.event(.feeds, "FEED_CHAPTERS_REFUSED: \(episode): \(logReason(of: error))")
                 }
             }
         }
 
         for link in transcriptCandidates(of: item) {
-            let host = FeedHost.of(link.url)
             let format = link.format.name
             switch await body(at: link.url, network: network, discretionary: discretionary, limit: transcriptLimit) {
             case .stopped:
                 return fetched
             case .refused(let reason):
-                DiagnosticLog.event(.feeds, "FEED_TRANSCRIPT_REFUSED: \(episode): \(format) from \(host): \(reason)")
+                DiagnosticLog.event(.feeds, "FEED_TRANSCRIPT_REFUSED: \(episode): \(format): \(reason)")
             case .fetched(let data):
                 do {
                     let document = try TimedTextReader.read(data, as: link.format)
@@ -238,7 +235,7 @@ enum FeedEpisodeExtras {
                     DiagnosticLog.event(.feeds, "FEED_TRANSCRIPT_FETCHED: \(episode): \(format), \(count)")
                     return fetched
                 } catch {
-                    DiagnosticLog.event(.feeds, "FEED_TRANSCRIPT_REFUSED: \(episode): \(format) from \(host): \(logReason(of: error))")
+                    DiagnosticLog.event(.feeds, "FEED_TRANSCRIPT_REFUSED: \(episode): \(format): \(logReason(of: error))")
                 }
             }
         }
@@ -342,15 +339,15 @@ enum FeedEpisodeExtras {
 
     /// Why a fetch that failed with `error` was refused, short and plain,
     /// for the debug log; `limit` is the fetch's limit in bytes, which a file
-    /// too large passed. It names no address: the line names the server by
-    /// its host.
-    static func logReason(_ error: FeedFetchError, limit: Int) -> String {
+    /// too large passed. No title, address or host reaches the log.
+    static func logReason(_ error: FeedFetchError, limit: Int? = nil) -> String {
         switch error {
         case .notFound:
             return "not found (404)"
         case .serverError(let status, _):
             return "the server answered with error \(status)"
         case .tooLarge:
+            guard let limit else { return "too large" } // l10n: no (debug log text)
             return "larger than the \(limit / 1024) KB TextMouth fetches"
         case .timedOut:
             return "timed out"

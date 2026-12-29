@@ -747,7 +747,7 @@ final class PhoneShortcutTests: XCTestCase {
         let sheet = PhoneShortcuts(kind: .readerSheet, actions: PhoneShortcuts.reader, available: { true }, handler: { _ in nil })
         XCTAssertEqual(Set(sheet.entries(bindings: ShortcutAction.defaultBindings).map(\.0)), [
             .increaseSpeed, .decreaseSpeed, .addBookmark, .whereAmI, .whereAmIFull, .speakInfo, .speakFullInfo,
-            .showBookmarkList, .showHeadingList, .showSleepTimer, .searchInBook, .showBookInfo,
+            .showBookmarkList, .showHeadingList, .showSleepTimer, .searchInBook, .searchLibrary, .showBookInfo,
             .restartSleepTimer, .copyReadingPosition, .goToLibrary, .syncNow
         ])
         let chosen = [KeyBinding(key: "9", command: true)]

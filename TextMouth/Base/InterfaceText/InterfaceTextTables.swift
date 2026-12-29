@@ -162,30 +162,23 @@ package struct InterfaceTextIDList: Sendable {
     /// The position of the ID whose UTF-8 bytes are `target`, or nil: the search `index(of:)` makes, for a caller that
     /// holds the bytes already (a runtime ID: `InterfaceTextEngine.text(runtimeID:...)`).
     package func index(ofUTF8 target: UnsafeBufferPointer<UInt8>) -> Int? {
-        var low = 0
-        var high = count - 1
-        while low <= high {
-            let middle = low + (high - low) / 2
-            switch compare(middle, with: target) {
-            case .orderedSame: return middle
-            case .orderedAscending: low = middle + 1
-            case .orderedDescending: high = middle - 1
+        guard !target.isEmpty, let wanted = target.baseAddress else { return nil }
+        return bytes.withUnsafeBufferPointer { storage in
+            guard let first = storage.baseAddress else { return nil }
+            var low = 0, high = count - 1
+            while low <= high {
+                let middle = low + (high - low) / 2
+                let start = starts[middle], length = starts[middle + 1] - start
+                // A chapter can need hundreds of lookups with the same long
+                // ID prefix. Compare the common length in one call.
+                // The validated offsets bound the read within this one ID.
+                let order = memcmp(first + start, wanted, min(length, target.count))
+                if order == 0, length == target.count { return middle }
+                if order < 0 || (order == 0 && length < target.count) { low = middle + 1 }
+                else { high = middle - 1 }
             }
+            return nil
         }
-        return nil
-    }
-
-    /// How the ID at `position` orders against `target`, byte by byte.
-    private func compare(_ position: Int, with target: UnsafeBufferPointer<UInt8>) -> ComparisonResult {
-        let start = starts[position]
-        let length = starts[position + 1] - start
-        for offset in 0..<min(length, target.count) {
-            let mine = bytes[start + offset]
-            let theirs = target[offset]
-            if mine != theirs { return mine < theirs ? .orderedAscending : .orderedDescending }
-        }
-        if length == target.count { return .orderedSame }
-        return length < target.count ? .orderedAscending : .orderedDescending
     }
 
     /// The ID at `position` as a string (for a report, never for a lookup).

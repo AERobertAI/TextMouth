@@ -210,6 +210,21 @@ final class MediaOverlayImportTests: XCTestCase {
         XCTAssertEqual(transcript.source?.passages, 2)
     }
 
+    /// The paragraph alone keeps its MathML for the voice. A recorded phrase
+    /// still has the exact same printed signs without speech metadata.
+    func testOnlyAnUnrecordedEquationNeedsTheSpeechMark() throws {
+        let fraction = Equation.token("a", "mi").over(.token("b", "mi"), hasBar: true)
+        let body = "<p id=\"a\">See \(fraction.mathML).</p><p>Also \(fraction.mathML).</p><p id=\"b\">Done.</p>"
+        let one = Document("one", body, pars: [Par("one.xhtml#a", 0, 1), Par("one.xhtml#b", 1, 3)])
+        let book = try importBook(narratedBook(one).write(in: self)).book
+        guard case .found(let transcript) = TranscriptStore.read(from: book.tmbDirectory) else { return XCTFail("no transcript") }
+        let passage = try XCTUnwrap(transcript.passages?.first)
+        XCTAssertEqual(passage.text, "Also a/b.")
+        XCTAssertEqual(passage.equations?.first?.end, "Also a/b".utf16.count)
+        XCTAssertEqual(passage.equations?.first?.payload, fraction.payload)
+        XCTAssertEqual(transcript.files.first?.sentences.first?.text, "See a/b.")
+    }
+
     /// A sound file that could be decoded only in part is told of, though a
     /// phrase ends past that file's end too.
     func testADamagedSoundFileIsToldOfThoughAPhraseEndsPastIt() throws {
