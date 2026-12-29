@@ -400,9 +400,9 @@ extension Equation {
                       let replacement = replace(number, String(decoding: bytes[value..<space], as: UTF8.self)) else { continue }
                 next = space + suffix.utf8.count
                 var keep = start
-                if lines, keep > copied {
-                    // Take the line break before each definition. Leave a
-                    // paragraph break for words typed after the last one.
+                if lines, keep > copied, next == bytes.count || bytes[next] == lf || bytes[next] == cr {
+                    // Remove a whole definition line. If words follow
+                    // the comment on that line, keep their line break.
                     keep -= 1
                     if keep > copied, bytes[keep - 1] == cr { keep -= 1 }
                 }

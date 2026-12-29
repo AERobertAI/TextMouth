@@ -73,6 +73,25 @@ final class EquationTests: XCTestCase {
         }
     }
 
+    /// An editor can leave words right after a definition. Joining them
+    /// to a preceding list item or chapter marker changes the reading.
+    func testWordsOnADefinitionLineKeepTheirOwnLine() throws {
+        let term = try read("<mi>x</mi>")
+        let line = "<!-- math 6: \(Data(term.mathML.utf8).base64EncodedString()) -->"
+        let added = "Also x<!-- math: 6 -->."
+        for gap in ["\n", "\n\n", "\r\n", "\r\n\r\n"] {
+            let source = "First" + gap + line + added
+            let expected = "First" + gap + "Also \(term.markdown)."
+            XCTAssertTrue(Equation.workingText(from: source).utf8.elementsEqual(expected.utf8))
+        }
+        let start = ContentMarkdown.chapterMarker(title: "Terms")
+        let source = start + "\n" + line + "Use x<!-- math: 6 -->"
+        let working = Equation.workingText(from: source)
+        let book = ContentMarkdown.parseMultiChapterMarkdown(working, bookTitle: "", bookAuthor: "")
+        XCTAssertEqual(book.chapters.map(\.title), ["Terms"])
+        XCTAssertEqual(book.chapters.map(\.text), ["Use x"])
+    }
+
     /// A normal Markdown book can contain similar examples. Damaged
     /// comments must neither consume the next mark nor claim its number.
     func testAuthorCommentsAndOrdinaryBooksKeepTheirBytes() throws {
