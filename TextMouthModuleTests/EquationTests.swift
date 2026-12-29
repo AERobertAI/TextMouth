@@ -269,6 +269,24 @@ final class EquationTests: XCTestCase {
         XCTAssertEqual(occurrences(of: Equation.markerPrefix, in: markdown), 2)
     }
 
+    /// Word uses a hidden copy to give a neighbouring expression the
+    /// same height. With no show property, the base really is visible.
+    func testOnlyVisiblePhantomTermsAreRead() throws {
+        let term = "<m:r><m:t>x</m:t></m:r>"
+        let base = "<m:e><m:r><m:t>7</m:t></m:r></m:e>"
+        for value in ["0", "false", "off", "1", "true"] {
+            let phantom = "<m:phant><m:phantPr><m:show m:val=\"\(value)\"/></m:phantPr>\(base)</m:phant>"
+            let formula = try read(term + phantom, office: true)
+            let visible = value == "1" || value == "true"
+            XCTAssertEqual(formula.reading, visible ? "x7" : "x", value)
+            XCTAssertEqual(formula.mathML.contains("7"), visible, value)
+        }
+        XCTAssertEqual(try read("<m:phant>\(base)</m:phant>", office: true).reading, "7")
+        let shown = "<m:phant><m:phantPr><m:show/></m:phantPr>\(base)</m:phant>"
+        XCTAssertEqual(try read(shown, office: true).reading, "7")
+        XCTAssertEqual(try read("<mi>x</mi><mphantom><mn>7</mn></mphantom>").reading, "x")
+    }
+
     /// The opening of equation.docx in Microsoft's Open XML SDK samples.
     /// The two applications of cosine have different run boundaries. A
     /// binary sign can be the last character of a run, or inside one.

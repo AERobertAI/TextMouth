@@ -38,6 +38,10 @@ final class EquationReader {
         }
         // Skip whole subtrees (including nested annotations and deletions).
         guard depth == stack.count + 1 else { return true }
+        // A Word phantom reserves space for a hidden expression only if
+        // m:show is explicitly off. Its absence leaves the term visible.
+        if office, let parent = stack.last, parent.name == "phant",
+           !DOCXOnOff.isOn(parent.options["show"]) { return true }
         switch name {
         case "annotation", "annotation-xml", "mphantom", "script", "style", "del", "moveFrom": return true
         default: break
@@ -167,7 +171,7 @@ final class EquationReader {
         /// Office on/off flags with an omitted value mean on.
         func flag(_ key: String) -> Bool {
             guard let value = options[key] else { return false }
-            return value != "0" && value != "off" && value != "false"
+            return DOCXOnOff.isOn(value)
         }
 
         /// Missing operands can change the value even when their wrapper
