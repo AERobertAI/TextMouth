@@ -1493,7 +1493,7 @@ extension LibraryViewModel {
             // This includes edits already taken. A later save, a changed
             // source or a missing file still takes its usual path below.
             if isBehindOnlyInPages(book), let change = PageReaderVersions.markdownNoteChange(of: book),
-               case .current(let verified)? = try BookTextEditSessions.textCacheVerification(of: book, access: access) {
+               case .current(let verified)? = try pageTextVerification(of: book, access: access) {
                 let update = try readMarkdownNotes(of: book, verified: verified, change: change, access: access, isOpenInReader: isOpenInReader)
                 pages?.record(update.summary == nil ? .failed : .gainedPages)
                 return update
@@ -1603,6 +1603,22 @@ extension LibraryViewModel {
             textForOpenReader: textForOpenReader,
             recognitionStopped: generated.report.pdf?.recognitionStop?.worksAgain == false
         )
+    }
+
+    /// An old Markdown cache may predate fingerprints. Its bytes can
+    /// still prove it holds the source, the text after decoding and table
+    /// markers, or an edit already taken. Other differences go through
+    /// the usual comparison and protection of edits made by hand (PG16).
+    nonisolated private static func pageTextVerification(of book: Book, access: MaintenanceFileAccess) throws -> TextCacheVerification? {
+        if let checked = try BookTextEditSessions.textCacheVerification(of: book, access: access) { return checked }
+        guard PageReaderVersions.markdownNoteChange(of: book) != nil,
+              let cache = FileFingerprint(of: MarkdownCacheService.cacheURL(for: book), hasher: access.hasher),
+              let source = FileFingerprint(of: book.bookFileURL, hasher: access.hasher) else { return nil }
+        if source.digest != cache.digest, BookTextEditSessions.recordedEditDigest(of: book, access: access) != cache.digest {
+            guard let decoded = try MarkdownCacheService.extractedText(for: book, includesPages: true),
+                  access.hasher.digestOfData(decoded.bytes) == cache.digest else { return nil }
+        }
+        return .current(TextCacheFingerprint(source: source, cache: cache))
     }
 
     /// Reuse an ordinary Markdown book's index. Where the words changed,
@@ -1717,7 +1733,7 @@ extension LibraryViewModel {
         // Whether the record's fingerprints say content.md and the book's
         // file are both as TextMouth last wrote or took them.
         var contentAsRecorded = false
-        switch try BookTextEditSessions.textCacheVerification(of: book, access: access) {
+        switch try pageTextVerification(of: book, access: access) {
         case .current:
             contentAsRecorded = true
         case .stale(.sourceChanged):

@@ -291,7 +291,8 @@ final class TableCellPictureRereadTests: XCTestCase {
     /// follow their words. Even an edited copy keeps the exact same file.
     @MainActor
     func testMarkdownNotesMovePlacesOnceWithoutRewritingTheBook() async throws {
-        for (notes, edited) in [(true, false), (true, true), (false, false)] {
+        for (notes, edited, fingerprinted) in [(true, false, true), (true, true, true), (false, false, true),
+                                               (true, false, false), (false, false, false)] {
             let empty = try makeEmptyBook(format: .markdown, file: "bills.md", tables: nil)
             let mark = notes ? "[^bill]" : "", label = notes ? "[^bill]: " : ""
             let text = "Paid in full\\.\(mark) The receipt was signed on Tuesday.\n\n"
@@ -299,7 +300,7 @@ final class TableCellPictureRereadTests: XCTestCase {
             let source = edited ? "The earlier draft." : text
             try Data(source.utf8).write(to: empty.bookFileURL)
             let book = try reading(empty, as: text, byReader: nil, position: "signed", bookmark: "six parcels",
-                                   skipping: "Returns", recordingEdit: edited)
+                                   skipping: "Returns", recordingEdit: edited, fingerprinted: fingerprinted)
             let cache = MarkdownCacheService.cacheURL(for: book)
             let stamp = try XCTUnwrap(FileStamp(of: cache))
             let before = try BookInfo.load(from: book.tmbDirectory)
@@ -313,7 +314,8 @@ final class TableCellPictureRereadTests: XCTestCase {
             XCTAssertEqual(try Data(contentsOf: row.bookFileURL), Data(source.utf8))
             XCTAssertEqual(saved.state.editedText, before.state.editedText)
             XCTAssertEqual(row.editedText != nil, edited)
-            XCTAssertEqual(saved.contentIndex != before.contentIndex, notes)
+            XCTAssertNotNil(saved.contentIndex?.textCacheFingerprint)
+            XCTAssertEqual(saved.contentIndex != before.contentIndex, notes || !fingerprinted)
             XCTAssertEqual(row.readingPosition?.characterOffset != book.readingPosition?.characterOffset, notes)
             XCTAssertEqual(row.bookmarks.first?.characterOffset != book.bookmarks.first?.characterOffset, notes)
             try assertPlaces(of: row, position: "signed", bookmark: "six parcels", skipped: "Returns")
@@ -789,7 +791,7 @@ final class TableCellPictureRereadTests: XCTestCase {
     /// is skipped, and its record says that the text is the file's.
     private func reading(
         _ book: Book, as text: String, byReader version: String?, position: String, bookmark: String,
-        skipping skipped: String? = nil, recordingEdit: Bool = false
+        skipping skipped: String? = nil, recordingEdit: Bool = false, fingerprinted: Bool = true
     ) throws -> Book {
         var book = book
         let cache = MarkdownCacheService.cacheURL(for: book)
@@ -822,10 +824,12 @@ final class TableCellPictureRereadTests: XCTestCase {
 
         // The package's record says that this text is the file's, as that page reader wrote it.
         var contentIndex = content.contentIndex.replacingFormat(book.format)
-        contentIndex.textCacheFingerprint = TextCacheFingerprint(
-            source: try XCTUnwrap(FileFingerprint(of: book.bookFileURL, hasher: .md5)),
-            cache: try XCTUnwrap(FileFingerprint(of: cache, hasher: .md5))
-        )
+        if fingerprinted {
+            contentIndex.textCacheFingerprint = TextCacheFingerprint(
+                source: try XCTUnwrap(FileFingerprint(of: book.bookFileURL, hasher: .md5)),
+                cache: try XCTUnwrap(FileFingerprint(of: cache, hasher: .md5))
+            )
+        }
         book.applyContentAnalysis(contentIndex, cacheFormatVersion: MarkdownCacheService.currentCacheVersion)
         book.pageReaderVersion = version
         if recordingEdit {
