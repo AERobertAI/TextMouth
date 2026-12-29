@@ -200,6 +200,9 @@ enum AudioEditSetAside {
         let history: AudioEditHistory?
         /// The edits that were put aside; nil as in `Edits`.
         let list: AudioEditList?
+        /// A legacy multi-track copy may lose its meaning if another
+        /// history changes. Never depend on it as the sole backup.
+        let identifiesTrack: Bool
     }
 
     /// The copies of the history in the package at `package`, the oldest first, given `today`, the edits in use. A copy that
@@ -220,7 +223,8 @@ enum AudioEditSetAside {
                 return history.files.indices.contains(track) ? history.files[track] : nil
             }
             let path = "\(AudioEditPackage.folderName)/\(file.lastPathComponent)"
-            result.append(Copy(path: path, date: date, history: history, list: list))
+            result.append(Copy(path: path, date: date, history: history, list: list,
+                               identifiesTrack: track != nil || history?.files.count == 1))
             if let history { next = history }
         }
         return result.reversed()

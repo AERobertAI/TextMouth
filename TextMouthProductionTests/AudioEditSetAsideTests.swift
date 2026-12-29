@@ -265,7 +265,8 @@ final class AudioEditSetAsideTests: XCTestCase {
     func testAReplacementDuringPutBackLeavesTheEditorAsItWas() async throws {
         let started = try await startedOver(), fixture = started.fixture, package = fixture.package
         try started.bringAudioBack()
-        try fixture.changeEdits { $0.record(.trimEnd(at: 3), at: Date()) }
+        let checksum = try XCTUnwrap(AudioEditPackage.checksum(of: fixture.book.fileInPackage, in: package))
+        try fixture.changeEdits { $0.record(.trimEnd(at: 3), at: Date(), madeOn: checksum) }
         let editor = AudioEditPackage.historyURL(in: package), before = try Data(contentsOf: editor)
         let list = await OpenList(of: fixture), edits = try XCTUnwrap(list.edits.first?.audio?.edits)
         let book = fixture.book, replacement = Data("a new recording".utf8)
@@ -283,6 +284,44 @@ final class AudioEditSetAsideTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: editor), before)
         XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(started.kept)), started.sound)
         XCTAssertTrue(try AudioEditPackage.allTakes(inPackage: package).isEmpty)
+    }
+
+    /// Displacing a legacy list with no known base would strand it in
+    /// Kept Copies. Leave it in the editor where it can still be used.
+    func testPutBackCannotStrandAnUnconfirmedList() async throws {
+        let started = try await startedOver(), fixture = started.fixture
+        try started.bringAudioBack()
+        try fixture.changeEdits { $0.record(.trimEnd(at: 3), at: Date()) }
+        let list = await OpenList(of: fixture), row = try XCTUnwrap(list.edits.first)
+        let before = try files(in: fixture.package)
+        let said = await list.answer(row, isDeleting: false)
+        XCTAssertNil(said)
+        XCTAssertEqual(try files(in: fixture.package), before)
+    }
+
+    /// A copy can play over its own original, yet the file in the book
+    /// can be an unrelated replacement. It must never inherit those edits.
+    func testAnOriginalCanBeHeardWithoutEditingAnUnrelatedReplacement() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self), package = fixture.package
+        let file = fixture.book.fileInPackage, audio = fixture.book.bookFileURL
+        let original = try AudioEditPackage.keepOriginal(ofAudioFile: file, inPackage: package, at: Date())
+        let checksum = try XCTUnwrap(AudioEditPackage.checksum(of: file, in: package))
+        try fixture.changeEdits { list in
+            list.keepOriginal(original)
+            list.record(.trimEnd(at: 0.5), at: Date(), madeOn: checksum)
+        }
+        try fixture.startOver()
+        try FileManager.default.removeItem(at: audio)
+        try AudioTestFixtures.writeIdentityRamp(to: audio, frames: Int(2 * AudioEditorTestBook.rate), sampleRate: AudioEditorTestBook.rate)
+        let list = await OpenList(of: fixture), row = try XCTUnwrap(list.edits.first)
+        let before = try files(in: package)
+        await list.model.playOrStop(row)
+        XCTAssertEqual(list.model.playing, row.id)
+        list.model.stop()
+        let said = await list.answer(row, isDeleting: false)
+        XCTAssertNil(said)
+        XCTAssertEqual(list.model.problem, KeptCopyWording.editsDoNotFit)
+        XCTAssertEqual(try files(in: package), before)
     }
 
     /// A kept take can be replaced with a link before a preview. No

@@ -879,13 +879,26 @@ extension AudioEditSession {
             let package = place.package, today = history.list(for: audio.path)
             // The note of a save that was cut short is all that the next launch can finish it by (B260).
             guard today?.unfinishedSave == nil else { throw CocoaError(.fileWriteUnknown) }
+            // An original lets us play a copy on its own. It doesn't
+            // identify the current book unless both histories share it
+            // and today's list recognizes the file now in the book.
+            let shared = list.original != nil && today?.original?.file == list.original?.file
+            if list.original != nil, list.file.checksum != audio.checksum, !(shared && today?.file.checksum == audio.checksum) {
+                throw AudioEditError.anotherFile
+            }
             let back = list.goingOn(in: audio.path, holding: audio.checksum, over: today)
             if let today, today.isSameState(as: back) { return .unchanged }
-            let setsAside = today?.hasEdits == true
+            let setsAside = today?.hasEdits == true || today?.original != nil || today?.lastRenderedAt != nil
+            // Don't strand an older list that has no proven way back.
+            if let today, setsAside, !shared, today.file.checksum != audio.checksum || (today.original == nil && today.renderedCursor == nil) {
+                throw CocoaError(.fileReadUnknown)
+            }
             try AudioEditPackage.bringBackTakes(back.takesInUse, inPackage: package, copyingBy: copy) {
                 if let today, setsAside {
                     // One copy of the same edits is enough, or each change of mind would add a row to Kept Copies.
-                    let isKept = try AudioEditSetAside.copies(in: package, before: history).contains { $0.list?.isSameState(as: today) == true }
+                    let isKept = try AudioEditSetAside.copies(in: package, before: history).contains {
+                        $0.identifiesTrack && $0.list?.isSameState(as: today) == true
+                    }
                     if isKept {
                         try AudioEditPackage.keepTakes(today.takesNamed, inPackage: package, copyingBy: copy)
                     } else {
