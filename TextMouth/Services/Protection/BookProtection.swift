@@ -111,7 +111,7 @@ enum BookProtection {
             if case .removeNative = edit { prior = record }
             else if file == nil { prior = try StoredBookRecord.toReplace(in: folder) }
             else { prior = nil }
-            try next.bookInfo(replacing: prior, contentIndex: nil, revisionFloor: record.info.state.revision,
+            try next.bookInfo(replacing: prior, contentIndex: nil, revisionFloor: record.info.state.revision ?? 0,
                               takingStandingReadingState: false).saveRecord(to: folder)
             try SavedFile.flushAllToDisk(at: folder)
 

@@ -40,7 +40,9 @@ final class SealedTextTests: XCTestCase {
         let key = try XCTUnwrap(UnlockedSources.readingKey(for: book.bookFileURL))
         let note = Bookmark(number: 1, chapterIndex: 0, characterOffset: 1, label: "Check the brass gauge.")
         book.bookmarks = [try note.sealed(using: key)]
-        try book.makeBookInfo().save(to: book.tmbDirectory)
+        var old = book.makeBookInfo()
+        old.state.revision = nil
+        try old.save(to: book.tmbDirectory)
         _ = SealedText.load(book, regenerate: false) { reading }
         let cache = book.tmbDirectory.appendingPathComponent(SealedText.name)
         XCTAssertTrue(FileManager.default.fileExists(atPath: cache.path))
@@ -52,7 +54,9 @@ final class SealedTextTests: XCTestCase {
         UnlockedSources.release(book.bookFileURL)
         XCTAssertFalse(plain.isPasswordProtected)
         XCTAssertEqual(plain.bookmarks.first?.label, note.label)
-        XCTAssertEqual(try BookInfo.load(from: plain.tmbDirectory).bookmarks.first?.label, note.label)
+        let saved = try BookInfo.load(from: plain.tmbDirectory)
+        XCTAssertEqual(saved.bookmarks.first?.label, note.label)
+        XCTAssertGreaterThan(saved.state.revision ?? 0, 0)
         XCTAssertFalse(FileManager.default.fileExists(atPath: cache.path))
     }
 
