@@ -1615,6 +1615,7 @@ targets:
       - TextMouthProductionTests/BookSearchModelTests.swift
       - TextMouthProductionTests/BookSettingsLayoutTests.swift
       - TextMouthProductionTests/BookSettingsModelTests.swift
+      - TextMouthProductionTests/HeadingPauseTests.swift
       - TextMouthProductionTests/BookTextEncodingTests.swift
       - TextMouthModuleTests/BoxedTests.swift
       - TextMouthProductionTests/BrailleBookPageTests.swift
