@@ -23,6 +23,19 @@ final class OldOfficeUnlockTests: XCTestCase {
         XCTAssertNil(try scheme("libreoffice-argon2.odt", .odt), "a kind that can't be opened is refused, not asked about")
     }
 
+    /// A ZIP-only look, like one saved by an earlier TextMouth, cannot rule out
+    /// manifest encryption. A second look must still see the locked file on disk.
+    func testAPlainZIPAnswerAndAnOpenCopyCannotHideManifestProtection() throws {
+        let url = try copyOfFormatSample("protected/libreoffice-aes.ods")
+        XCTAssertNil(ProtectionDetector.scheme(ofFileAt: url, format: .epub))
+        XCTAssertEqual(ProtectionDetector.scheme(ofFileAt: url, format: .spreadsheet), .openDocument)
+        try UnlockedSources.unlock(fileAt: url, format: .spreadsheet, password: Secret("test"))
+        defer { UnlockedSources.release(url) }
+        ProtectionDetector.forget(url)
+        XCTAssertEqual(ProtectionDetector.scheme(ofFileAt: url, format: .spreadsheet), .openDocument)
+        XCTAssertEqual(ProtectionDetector.keptScheme(ofFileAt: url), .openDocument)
+    }
+
     /// Unlocked, the document is read from memory and the file is as it was.
     func testUnlockingReadsFromMemoryAndWritesNothing() throws {
         let url = try copyOfFormatSample("protected/poi-rc4.doc")

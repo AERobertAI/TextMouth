@@ -61,7 +61,7 @@ package enum OpenDocumentDecryptor {
     /// file itself even while the book is unlocked for now. A file that is no
     /// ZIP, or has no readable manifest, is not protected.
     package static func protection(ofFileAt url: URL) -> Protection {
-        guard let archive = Archive.openedForReading(at: url),
+        guard let archive = try? Archive(url: url, accessMode: .read),
               let entry = archive.file(at: manifestPath),
               let manifest = try? ArchiveEntryReader.read(entry, in: archive, limit: DocumentByteLimit.current).data,
               let entries = try? entries(of: manifest) else { return .none }
@@ -153,7 +153,8 @@ package enum OpenDocumentDecryptor {
     /// The plain package made from the encrypted one at `url`.
     /// - Throws: `Failure`, and `ZipDecryptor.Failure` for the archive's limits.
     package static func decrypt(archiveAt url: URL, password: Secret) throws -> Data {
-        guard let archive = Archive.openedForReading(at: url),
+        // A second window must verify its password against the original too.
+        guard let archive = try? Archive(url: url, accessMode: .read),
               let entry = archive.file(at: manifestPath),
               let manifest = try? ArchiveEntryReader.read(entry, in: archive, limit: DocumentByteLimit.current).data
         else { throw Failure.damaged }

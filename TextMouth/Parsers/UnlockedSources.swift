@@ -52,6 +52,8 @@ package enum ProtectionDetector {
         var size: UInt64
         var date: TimeInterval
         var scheme: String?
+        /// Absent in caches from before FR41, when a plain ZIP ended the look.
+        var checkedManifest: Bool?
     }
 
     /// The answers kept, by file path, read from this Mac's caches the
@@ -170,11 +172,16 @@ package enum ProtectionDetector {
         // download it. It is looked at once it is here.
         ensureLoaded()
         guard let stamp = stamp(of: url) else { return nil }
-        if let known = remembered.withLock({ $0[path] }), known.size == stamp.size, known.date == stamp.date {
+        // Revisit only negative answers made without checking the manifest.
+        // A missing optional key still decodes in either version of the app.
+        let needsManifest = openDocumentFormats.contains(format)
+        if let known = remembered.withLock({ $0[path] }), known.size == stamp.size, known.date == stamp.date,
+           known.scheme != nil || !needsManifest || known.checkedManifest == true {
             return known.scheme.flatMap(ProtectionScheme.init(rawValue:))
         }
         let found = DatalessFiles.withoutDownloading { look(at: url, format: format) }
-        remembered.withLock { $0[path] = Remembered(size: stamp.size, date: stamp.date, scheme: found?.rawValue) }
+        let answer = Remembered(size: stamp.size, date: stamp.date, scheme: found?.rawValue, checkedManifest: needsManifest ? true : nil)
+        remembered.withLock { $0[path] = answer }
         saveSoon()
         return found
     }
