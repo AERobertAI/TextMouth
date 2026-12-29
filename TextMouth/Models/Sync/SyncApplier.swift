@@ -306,6 +306,12 @@ private struct SyncApplier {
         } else {
             appliedKeys.insert(.book(id, .presence))
         }
+        // A peer can still send its last plain position, headings and
+        // publisher. Take the new numbers without putting those words
+        // back into the library index. Keep a pending note for unlock.
+        if book.isKnownWrapper {
+            return book.withoutPrivateDetails(keepingUnknownKeys: true)
+        }
         return book
     }
 

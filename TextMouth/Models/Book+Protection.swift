@@ -25,10 +25,17 @@ struct BookPasswordRequest: Identifiable {
 }
 
 extension Book {
+    /// The current row already names the wrapper. Unlike the wider
+    /// display check this excludes native locks and an earlier edition
+    /// still waiting for a replacement. Neither check opens a file.
+    var isKnownWrapper: Bool {
+        format == .comic && ProtectionDetector.keptScheme(ofFileAt: bookFileURL) == .sealed
+    }
+
     /// A wrapper is a locked archive to an older app. Use the original
     /// reading format here for reader versions and for spoken information.
     var originalReadingFormat: BookFormat {
-        guard format == .comic, ProtectionDetector.keptScheme(ofFileAt: bookFileURL) == .sealed else { return format }
+        guard isKnownWrapper else { return format }
         let base = bookFileURL.deletingPathExtension()
         if bookFileURL.pathExtension == "cbz", let reading = BookFormat(rawValue: base.pathExtension),
            !reading.isAudio { return reading }

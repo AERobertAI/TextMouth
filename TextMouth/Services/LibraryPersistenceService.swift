@@ -1396,7 +1396,7 @@ enum LibraryPersistenceService {
         // A sync can replace a book but leave this device's own record.
         // Filling blanks from it would resurrect the old publisher, web
         // response and headings. Their original is inside the wrapper.
-        let wrapped = book.format == .comic && ProtectionDetector.keptScheme(ofFileAt: book.bookFileURL) == .sealed
+        let wrapped = book.isKnownWrapper
         // Only this edition can contribute places and fields added by
         // a newer app. The usual identity checks apply to both.
         let sameWrapper = wrapped && !book.md5Hash.isEmpty && replaced?.info.metadata.md5Hash == book.md5Hash

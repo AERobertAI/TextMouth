@@ -90,6 +90,8 @@ final class SealedBookTests: XCTestCase {
         var book = try makeBook()
         let anchor = TextAnchor(before: "Adjacent88", after: "Nearby89", fraction: 0.3)
         book.readingPosition = ReadingPosition(characterOffset: 7, anchor: anchor)
+        book.epubPublisher = "PrivatePublisher92"
+        book.setSkippedHeadings([SkippedHeading(level: 1, label: "Skipped93", chapterIndex: 0, characterOffset: 3, anchor: anchor)])
         book.details[.series] = "PrivateSeries90"
         book.details[.narrator] = "PrivateNarrator91"
         book.markEditedByHand([.series])
@@ -101,7 +103,8 @@ final class SealedBookTests: XCTestCase {
         let place = SyncKey.book(book.id, .position)
         let series = SyncKey.bookValue(book.id, name: Book.MetadataField.series.rawValue)
         let narrator = SyncKey.bookValue(book.id, name: Book.MetadataField.narrator.rawValue)
-        let previous = local.loadRegisters().entries
+        let delayed = local.loadRegisters()
+        let previous = delayed.entries
         XCTAssertNotNil(previous[place]?.value["anchor"])
         XCTAssertEqual(previous[series]?.byHand, true)
         XCTAssertEqual(previous[narrator]?.value, .string("PrivateNarrator91"))
@@ -109,6 +112,21 @@ final class SealedBookTests: XCTestCase {
         // A stop after the book save makes this the first record of a new launch.
         let result = try BookProtection.apply(.protect(password), to: book)
         let protected = Library(books: [result.book])
+        // A phone still holding the prior file can send a movement
+        // with the old words before it receives the protected edition.
+        var behind = result.book
+        behind.readingPosition = ReadingPosition(characterOffset: 1)
+        let received = SyncMerge.apply(delayed, to: Library(books: [behind]), voices: nil)
+        let moved = try XCTUnwrap(received.library.books.first)
+        XCTAssertEqual(moved.readingPosition?.characterOffset, 7)
+        XCTAssertNil(moved.readingPosition?.anchor)
+        XCTAssertNil(moved.epubPublisher)
+        XCTAssertNil(moved.skippedHeadings)
+        let bytes = try LibraryPersistenceService.encodedIndex(received.library)
+        for word in ["Adjacent88", "PrivatePublisher92", "Skipped93"] {
+            XCTAssertNil(bytes.range(of: Data(word.utf8)), word)
+        }
+
         let next = try SyncEngine(local: local, identity: device)
         try await next.record(library: protected)
         let registers = local.loadRegisters()
@@ -130,6 +148,8 @@ final class SealedBookTests: XCTestCase {
         let file = try XCTUnwrap(result.file)
         let restored = try BookProtection.apply(.remove(file), to: row).book
         XCTAssertEqual(restored.details, book.details)
+        XCTAssertEqual(restored.epubPublisher, book.epubPublisher)
+        XCTAssertEqual(restored.skippedHeadings, book.skippedHeadings)
         XCTAssertEqual(restored.readingPosition?.anchor, anchor)
     }
 
