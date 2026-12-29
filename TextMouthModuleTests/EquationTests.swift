@@ -5,6 +5,45 @@ import XCTest
 /// element mapping and MathML 3 chapter 3. Check the text and the rewritten
 /// MathML independently so an accidental flattening cannot pass unnoticed.
 final class EquationTests: XCTestCase {
+    /// Word's inline and display forms use the same oMath. The number is
+    /// ordinary Word text beside the display, outside the mathematical runs.
+    func testWordKeepsBothFormsAndEquationNumber() throws {
+        let formula = """
+            <m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+            <m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup>
+            </m:oMath>
+            """
+        let display = """
+            <m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+            <m:oMathParaPr><m:jc m:val="center"/></m:oMathParaPr>\(formula)</m:oMathPara>
+            """
+        let body = docxParagraph(docxRun("The area is ") + formula + docxRun("."))
+            + docxParagraph(display + docxRun(" (12)")) + display
+        let markdown = try docxMarkdown(body: body, includesPages: true)
+        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown).text, "The area is x².\n\nx² (12)\n\nx²")
+        XCTAssertEqual(occurrences(of: Equation.markerPrefix, in: markdown), 3)
+    }
+
+    /// A mathematical choice wins only once. A property named w:oMath,
+    /// hidden text and deleted content must never begin a second equation.
+    func testWordHonoursVisibilityAndRunOrder() throws {
+        let formula = """
+            <m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+            <m:f><m:num><m:r><m:t>1</m:t></m:r></m:num><m:den><m:r><m:t>2</m:t></m:r></m:den></m:f>
+            </m:oMath>
+            """
+        let body = docxParagraph("""
+            \(docxRun("A ", "<w:oMath/>"))
+            <w:del>\(formula)</w:del><w:r><w:rPr><w:vanish/></w:rPr>\(formula)</w:r>
+            <mc:AlternateContent><mc:Choice Requires="m">\(formula)</mc:Choice>
+            <mc:Fallback>\(docxRun("old"))</mc:Fallback></mc:AlternateContent>
+            <w:r><w:rPr><w:b/></w:rPr><w:t>, </w:t>\(formula)<w:t>!</w:t></w:r>
+            """)
+        let markdown = try docxMarkdown(body: body)
+        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown).text, "A 1/2, 1/2!")
+        XCTAssertEqual(occurrences(of: Equation.markerPrefix, in: markdown), 2)
+    }
+
     /// Wrap a sample as the root of an XML part.
     private func read(_ body: String, office: Bool = false) throws -> Equation {
         let xml = office
