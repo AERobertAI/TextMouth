@@ -136,20 +136,22 @@ package struct CompoundFile: Sendable {
     package static let signature: [UInt8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]
 
     /// The sector numbers with a special meaning ([MS-CFB] 2.1).
-    private static let maximumRegularSector = 0xFFFF_FFFA
-    private static let endOfChain = 0xFFFF_FFFE
-    private static let freeSector = 0xFFFF_FFFF
+    static let maximumRegularSector = 0xFFFF_FFFA
+    static let difatSector = 0xFFFF_FFFC
+    static let fatSector = 0xFFFF_FFFD
+    static let endOfChain = 0xFFFF_FFFE
+    static let freeSector = 0xFFFF_FFFF
     /// "No entry" in the directory's links.
-    private static let noStream = 0xFFFF_FFFF
+    static let noStream = 0xFFFF_FFFF
 
     /// The size of a mini sector: always 64 bytes ([MS-CFB] 2.2, mini sector shift 6).
-    private static let miniSectorSize = 64
+    static let miniSectorSize = 64
     /// The size of a directory entry.
-    private static let directoryEntrySize = 128
+    static let directoryEntrySize = 128
     /// The streams smaller than this live in the mini stream.
-    private static let miniStreamCutoff = 4096
+    package static let miniStreamCutoff = 4096
     /// How many FAT sector numbers the header holds.
-    private static let headerDIFATCount = 109
+    static let headerDIFATCount = 109
 
     // MARK: Directory Entries
 

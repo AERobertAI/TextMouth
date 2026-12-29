@@ -177,8 +177,11 @@ An in-place save of a FLAC book still makes Apple Lossless.
   The Mac's paused Plain Text uses the text view's own UTF-16 offsets, an exact text input range or a Services request on a private pasteboard.
   The [iPhone](exports-iphone.md#spoken-audio-and-the-session) has its own text view.
   Both ask WebKit for Formatted Text and check the page on reply.
-  `selectedWords` in the page's script leaves page labels and buttons out, only while it reads the selection.
+  `selectedWords` in the page's script leaves page labels, buttons and Markdown note numbers out only while it reads the selection.
   A style sheet that always kept them out would change the page for VoiceOver and Copy.
+  If the selection takes in a whole [equation](../formatted-text.md#equations-in-the-text-map) on TextMouth's page, `selectedReading` takes the reading from that map.
+  This keeps `a/b` from becoming `ab`, while a selection of the denominator alone still gives `b`.
+  A [publisher's page](../formatted-text-own.md#selecting-a-publishers-equation) needs a separate check since a bar has no word to line up.
 - `BookExportModel` makes the options when the kind is first checked.
   Export waits while the sheet says "Reading the book's headings…".
   Both platforms wait off the main thread for each voice lookup, since a timeout could give the whole file the wrong voice.

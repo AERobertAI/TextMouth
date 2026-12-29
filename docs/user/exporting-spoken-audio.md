@@ -12,6 +12,8 @@ The iPhone does it too, from its Export sheet's "Text as spoken audio" switch (s
 
 - To export a passage, select it in Plain Text or Formatted Text before you open Export from the reader.
   On the Mac, pause reading to select words in Plain Text.
+  Select a whole [equation](what-textmouth-reads.md#equations) to keep its reading, such as `a/b` for a fraction.
+  If a book's own page gives you only the letters, select the passage in Plain Text.
 - Check "Text as spoken audio".
   The dialog reads the book's headings and counts the words to speak.
   While it reads, it says "Reading the book's headings…".

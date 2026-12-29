@@ -6,6 +6,7 @@ Part of [TextMouth's documentation](../../README.md).
 This list names every kind of file that TextMouth imports, in groups, with what it gets from each, whether the iPhone app reads it too, and how well it is tested.
 The pages that begin "What TextMouth reads" describe each kind in detail, and each group below links to them (start with [What TextMouth reads](what-textmouth-reads.md)).
 See [Which pictures can be described](describing-pictures.md#which-pictures-can-be-described) for the formats that let you add descriptions on the Mac and iPhone.
+Both apps read [equations](what-textmouth-reads.md#equations) in Word (.docx), PowerPoint (.pptx), OpenDocument text and presentations, EPUB, HTML, DAISY 3 and Kindle KFX.
 Adding a line: put it in its group, in the order name, extensions, what TextMouth gets, iPhone, level.
 
 ## How to read a line
@@ -223,7 +224,7 @@ A feed's episode becomes an audiobook, and its article an HTML book, so each is 
 
 Details: [Exporting books](exporting-books.md), [braille](exporting-braille.md), [captions](exporting-captions.md), [audio](exporting-audio.md), and [spoken audio](exporting-spoken-audio.md).
 
-- A book's text, from the Convert to pop-up: Markdown, HTML, RTF, Word (.docx), Word 97-2003 (.doc, on the Mac only), OpenDocument text (.odt), EPUB 3, tagged PDF, BRF, and PEF; and as plain text.
+- A book's text, from the Convert to pop-up: Markdown, HTML, RTF, Word (.docx), Word 97-2003 (.doc), OpenDocument text (.odt), EPUB 3, tagged PDF, BRF, and PEF; and as plain text.
 - An audiobook's headings as a CUE sheet or Audacity labels, and its bookmarks as Audacity labels.
 - A book's own files: the original file as it was imported, an audiobook's audio, and a recording's original take.
 - An audiobook's audio converted to M4A, M4B, Apple Lossless, FLAC, WAV, AIFF, CAF, or MP3, as one file with chapters or track by track.

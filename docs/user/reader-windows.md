@@ -70,8 +70,8 @@ Limits today:
 ## What the formatted text shows of the book's structure
 <!-- id: reader-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/MarkdownFootnoteTests.swift -->
 
-Formatted text shows how the chapter is laid out as well as its paragraphs, headings, and page breaks.
-The words are the same as in Plain Text, and so are the speech and the highlight that follows it.
+Formatted text adds the chapter's layout to its paragraphs, headings and page breaks.
+The words and speech are the same as in Plain Text.
 
 - Lists keep their nesting and numbers, including skips, reverse order and starts partway through a chapter.
   Web pages, EPUBs and PowerPoint slides keep letters and Roman numerals too.
@@ -80,6 +80,8 @@ The words are the same as in Plain Text, and so are the speech and the highlight
   A part of a long chapter that begins inside a table shows them again.
   A cell that takes more than one column or row covers them, and a cell with no words is empty.
   The speech and the highlight go from cell to cell, one at a time, and the highlight stops at a cell's edge.
+- Try exploring a complete [equation](what-textmouth-reads.md#equations) with VoiceOver.
+  The highlight covers it as a whole.
 - Emphasis is italic, strong emphasis is bold, struck-through text is struck through, and code inside a line, and code on lines of its own, are in a fixed-width font.
   Code on lines of its own keeps its line breaks and spaces.
 - A quotation is set in from a line at its side, and a quotation inside a quotation is set in again.

@@ -95,26 +95,41 @@ Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment
 - The walk also tells an observer (MarkdownWalkObserver) of its elements and of each run of the book's text, for the formatted Book content's lists, tables, emphasis, code, and quotations (FR78 phase 3, `MarkdownStructure`).
   A marker, a thematic break, and the separators the walk writes between blocks and cells are no run, and the observer changes nothing the walk writes, so Chapter.pages and the reading text are the same with or without one (see [the page](../formatted-text.md#the-books-structure)).
 
+## The comment after an equation
+<!-- id: equation-comment; keys: FR83, math marker, inert, MathML, alttext, Edit Text; src: TextMouth/Parsers/Equation.swift, TextMouth/Parsers/EquationReader.swift, TextMouth/Parsers/MarkdownMarker.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/MarkdownStructure.swift, TextMouthModuleTests/EquationTests.swift -->
+
+The [equation reader](imports-documents.md#office-math-and-mathml) writes the escaped reading immediately followed by `<!-- math: … -->` in `content.md`.
+The comment holds base64 of the generated MathML, including the reading as `alttext`.
+Base64 keeps an operator such as two minus signs from ending an HTML comment.
+The reading stands on its own for speech, braille and a reader that ignores the comment.
+
+`MarkdownNode.endingEquation` looks for the comment immediately after a text node.
+It checks the size, reads the MathML again through the bounded reader and compares the saved reading with the final UTF-8 bytes of the node's literal text.
+Using the saved reading keeps the limits' words in the language of the import.
+Earlier words can share the node.
+After an edit that breaks the match, the comment stays silent and the words are ordinary text.
+
 ## The page reader's version
 <!-- id: page-reader-version; keys: version bump, upgrade pages, stale pages, format version, pages re-read, wasted re-read; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Models/Book.swift, TextMouth/Models/BookInfo.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/RereadFailure.swift, TextMouth/Parsers/ReaderRefusal.swift, TextMouth/Parsers/PDFExtractionDiagnostics.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/PageImageReader.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/WebArchiveReader.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouth/ViewModels/LibraryBookUpdates.swift, TextMouth/Services/AudioEditing/AudioEditActivity.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/ViewModels/ReaderViewModel+EditedText.swift, TextMouthProductionTests/TextPipelineGoldenTests.swift, TextMouthProductionTests/TableCellPictureRereadTests.swift -->
 
 The page reader's version (PG09): which page reader wrote a book's content.md.
 - Owner: the package record and the library row, as Book.pageReaderVersion (BookInfo.state.pageReaderVersion), an analysis-owned field (Book.ContentAnalysisFields, in [Package records](package-records.md)) that is nil until a generation stamps it.
   PageReaderVersions.current(for:) gives each format's version, and its comments say what each bump changed and which books it read again.
-  EPUB is at "1.0.6" and HTML at "1.0.8".
+  EPUB is at "1.0.7" and HTML at "1.0.9".
   HTML was split from EPUB at 1.0.4: the text decoder then began to read unmarked UTF-16 and UTF-32 in every script, and an HTML file that declares ISO-2022-JP, unless the book recorded its encoding (TextFileDecoder.unmarkedUnicode(in:latinOnly:) and Evidence).
   That changes the text of HTML books and of no EPUB.
-  [Braille](imports-braille.md#the-reader-version) is at "1.6.0", pictures, comics and PDF at "1.1.0", DAISY at "1.0.5", and KFX at "1.0.0".
+  [Braille](imports-braille.md#the-reader-version) is at "1.6.0", pictures, comics and PDF at "1.1.0", DAISY at "1.0.6", and KFX at "1.0.1".
   Plain text at "1.1.1" reads a "1.1.0" book again only if a line could be a numbered Chinese, Japanese or Korean chapter heading (`PlainTextParser.hasNumberedChapter(in:)`).
-  DOCX is at "1.6.1", RTFD at "1.5.1", RTF, DOC and WordML at "1.4.1" and ODT at "1.3.1".
-  Only a picture description ending in a known localized Office note needs the source for that change, also in slide decks and iWork books (FU118).
-  Slide decks at "1.1.1" gain automatic numbers in PowerPoint 2000 lists (FU127).
+  DOCX is at "1.6.2", RTFD at "1.5.1", RTF, DOC and WordML at "1.4.1" and ODT at "1.3.2".
+  Only a picture description ending in a known localized Office note needs the source for FU118, also in slide decks and iWork books.
+  Slide decks are at "1.1.2" and gained automatic numbers in PowerPoint 2000 lists at "1.1.1" (FU127).
   Only a legacy PowerPoint deck with bullets in its stored text needs its file again for those numbers.
   The preceding RTF, RTFD and ODT versions keep links, tables and list numbers (FR125), so each earlier book is read again once.
   DOCX's "1.6.0" (B344, B345) compares a book whose text has a link, a numbered list, or a table (`wordTextMayChange(_:)`) with its file (`pageUpgradeCheck(of:access:)`), and writes only a changed text.
   DAISY's "1.0.5" (B365) compares a DAISY 2.02 book from "1.0.2" on in the same way, since a space of SwiftSoup's printer looks like one of the author's (`mayHaveSplitWords(_:in:)`).
   A book whose file can't be opened goes to the ordinary reading, which says whether to try again.
-  MOBI is at "1.1.5".
+  MOBI is at "1.1.6".
+  EPUB, HTML, DAISY, KFX, MOBI, DOCX, ODT and slides share the [check for equations](text-caches.md#checking-a-book-for-equations) at their current versions.
   TextMouth reads a book from before "1.1.2" again (B73, B81), and one from before "1.1.4" with a page file in its package (B82).
   EPUB's "1.0.4", HTML's "1.0.6" and MOBI's "1.1.3" only keep a picture alone in its table cell (B171), so a book that records no table read with commas counts as current with the version before (`cellPictureReaders`).
   The version after each, and DAISY's "1.0.3", leave a row whole at a picture above its caption (B195), say that a picture has no description (FR62, FU116), and give a numbered list its own numbers (FU113).
@@ -174,6 +189,8 @@ Each generation records its format's current version (MarkdownCacheService.Gener
   A note is read apart from the version: "+failed-once" and "+pages-unread" are behind, unless a newer page reader wrote them.
   It is on since PG16 (PageReaderVersions.launchRereadIsOn).
   Then booksNeedingCacheUpdate chooses the book, and BookContentAnalysisService.recoveredTextCache does not recover a record that predates its format's page reader.
+  A row whose cache format is behind its record's, which a stop before library.json was written leaves, takes the record first, moved places included.
+  The book is then read again at the next launch.
   A book whose stamp notes success (PageReaderVersions.notesSuccess: an earlier page reader read its pages) and whose content.md is as its record describes it is read again without the compare below (V05).
   So is a picture or comic book whose content.md is as its record describes it, whatever its stamp notes, and a PDF whose stamp notes one failure: comparing them would read every page twice more (`PageReaderVersions.vouchesForText(of:)`).
   A spreadsheet, Pages, or Numbers book with no stamp is read again without the compare too: those formats came after edits were recorded.

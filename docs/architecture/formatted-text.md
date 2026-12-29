@@ -37,7 +37,8 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   It reads no file of the book.
 - A blank line ends a block: a `p` that keeps its white space, a heading where a `Heading` of the chapter starts at its first character and spells its text, or a `figure` whose caption is a picture's words.
   A block with nothing to see or hear (`XMLEscaping.showsNothing`) is left out.
-- The invariant: each block's text in the page is the reading text at the block's offsets, unit for unit.
+- Each block's mapped text is the reading text at the block's offsets, unit for unit.
+  A complete [equation](#equations-in-the-text-map) contributes its reading in place of its text nodes.
   So the writer puts no white space between tags, and escapes with `XMLEscaping.lengthKeepingHTML`, which leaves nothing out, as `XMLEscaping.text` leaves out what XML forbids.
   It writes a carriage return as `&#13;`, since the HTML parser turns a raw one into a line feed and a carriage return with its line feed into one character, and NUL, which the parser drops, as U+FFFD.
   A test holds it on every book of `TestData/`.
@@ -55,7 +56,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 ## The book's structure
 <!-- id: formatted-text-structure; keys: FormattedMarkdownWriter, MarkdownStructure, MarkdownWalkObserver, lists, tables, checkbox, task list, horizontal rule; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Parsers/MarkdownStructure.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/MarkdownTree.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouthProductionTests/FormattedMarkdownWriterTests.swift, TextMouthProductionTests/LegacyParserAndHashTests.swift, TextMouthProductionTests/MarkdownFootnoteTests.swift, TextMouthProductionTests/FormattedTextTestSupport.swift -->
 
-- The reading walk (`PlainTextExtractor`, in `MarkdownParser.swift`) tells an observer (`MarkdownWalkObserver`) each element it opens and closes and the offsets of each run of text, footnote mark and note.
+- The reading walk (`PlainTextExtractor`, in `MarkdownParser.swift`) tells an observer (`MarkdownWalkObserver`) each element it opens and closes and the offsets of each run of text, equation, footnote mark and note.
   The observer only listens, so the reading text, headings, pages, and pictures are the same with one as without (`parseChapterWithStructure`; a test holds it on every book of `TestData/`).
   `MarkdownStructureRecorder` keeps the steps as a `MarkdownStructure`, its offsets moved back by the white space the walk trims from the start of a chapter.
 - `FormattedMarkdownWriter` is the second writer.
@@ -114,6 +115,20 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   Each read decodes and copies all of content.md, so on a very large book chapters passed over quickly would otherwise leave reads running behind the page shown.
   A parse already begun is not cancelled.
 - Each Mac reader window and each iPhone reader has its own coordinator, so each reads for itself.
+
+### Equations in the text map
+<!-- id: formatted-text-equations; keys: MathML, alttext, UTF-16, range, highlight, fraction, VoiceOver; src: TextMouth/Parsers/MarkdownStructure.swift, TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/EquationPageTests.swift -->
+
+`MarkdownStructure.equations` indexes each [intact equation](state/page-markers.md#the-comment-after-an-equation) by the UTF-16 offset just past it.
+The offset moves with a trim at the chapter's start, just as a note's does.
+`FormattedMarkdownWriter` writes `math` only if the entire reading matches the units still to write in one piece.
+A page or window cutting the reading shows only its own words.
+
+A fraction bar has no text node.
+On TextMouth's page the script counts `alttext` once and skips the children, leaving them in the page for VoiceOver.
+It moves a highlight's ends out to the edges of any equation they fall inside.
+The word after the equation still starts at its own offset.
+The same map keeps the bar in [a selection exported as speech](state/exports.md#spoken-audio-export).
 
 ## What VoiceOver says in the structure
 <!-- id: formatted-text-structure-voiceover; keys: List start, List end, Table start, Column header, Row header, VOPROBE formatted-structure, corner cell, XCUIVoiceOverService; src: TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift, TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift -->
