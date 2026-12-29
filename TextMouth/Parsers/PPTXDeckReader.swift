@@ -57,6 +57,21 @@ package enum PPTXDeckReader {
 
     // MARK: The Deck
 
+    /// The slide list and the relationships it uses. The one-time
+    /// equation check needs the same list without building a deck.
+    static func presentation(
+        in package: ODTDocumentReader.Package, budget: SlideReadingBudget
+    ) throws -> (PPTXPresentationReader, OfficeRelationships)? {
+        let mainPath = try presentationPath(in: package, budget: budget)
+        guard let data = try package.part(mainPath) else { return nil }
+        try budget.spend(part: data)
+        let presentation = PPTXPresentationReader(data: data, file: mainPath)
+        try presentation.read()
+        // A Word document or a workbook under a deck's name is no deck.
+        guard presentation.isPresentation else { throw SlideDeckError.unreadable }
+        return (presentation, try relationships(ofPartAt: mainPath, in: package, budget: budget))
+    }
+
     /// The deck `package` holds, or nil when it is no Office Open XML
     /// package with a main part: it holds neither the part its root
     /// relationships name as its office document nor `ppt/presentation.xml`
@@ -67,14 +82,7 @@ package enum PPTXDeckReader {
     ///   `SlideDeckError.tooManySlides`, `DocumentTooLargeError` past the
     ///   budget, and `ImportCancelled` when the import is cancelled.
     package static func deck(in package: ODTDocumentReader.Package, budget: SlideReadingBudget) throws -> SlideDeck? {
-        let mainPath = try presentationPath(in: package, budget: budget)
-        guard let presentationData = try package.part(mainPath) else { return nil }
-        try budget.spend(part: presentationData)
-        let presentation = PPTXPresentationReader(data: presentationData, file: mainPath)
-        try presentation.read()
-        // A Word document or a workbook under a deck's name is no deck.
-        guard presentation.isPresentation else { throw SlideDeckError.unreadable }
-        let relationships = try self.relationships(ofPartAt: mainPath, in: package, budget: budget)
+        guard let (presentation, relationships) = try self.presentation(in: package, budget: budget) else { return nil }
 
         var deck = SlideDeck()
         var styles = StyleParts(package: package, budget: budget)
@@ -95,6 +103,7 @@ package enum PPTXDeckReader {
             deck.title = names.title
             deck.author = names.author
         }
+        deck.equations = budget.equations
         return deck
     }
 
@@ -274,7 +283,7 @@ package enum PPTXDeckReader {
     /// - Throws: `SlideDeckError.unreadable` when the part is damaged: a
     ///   deck read without them would lose its slides or their notes
     ///   silently.
-    private static func relationships(
+    static func relationships(
         ofPartAt path: String, in package: ODTDocumentReader.Package, budget: SlideReadingBudget
     ) throws -> OfficeRelationships {
         try OfficeRelationships(
@@ -478,6 +487,8 @@ package final class PPTXSlideReader: PPTXXMLReader {
 
     private let mode: Mode
     private let budget: SlideReadingBudget
+    /// Fold the mathematical runs inside a14:m as one part of the paragraph.
+    private let equation = EquationReader()
     /// What the shapes inherit from the layout and master.
     private let inheritance: PPTXTextInheritance
     /// The open shape's list style being read.
@@ -590,6 +601,10 @@ package final class PPTXSlideReader: PPTXXMLReader {
 
     /// An element starts.
     package override func startElement(_ name: String, attributes: [String: String]) {
+        if equation.isOpen || name == "m:oMath" {
+            _ = equation.start(name, attributes)
+            return
+        }
         if listStyle != nil {
             listStyle?.start(name, attributes: attributes)
             return
@@ -684,6 +699,12 @@ package final class PPTXSlideReader: PPTXXMLReader {
 
     /// An element ends.
     package override func endElement(_ name: String) {
+        if equation.isOpen {
+            if let result = equation.end(), paragraph != nil {
+                addText(inMargin ? result.reading : budget.equations.mark(result))
+            }
+            return
+        }
         if let collected = listStyle {
             guard name == "a:lstStyle" else {
                 listStyle?.end(name)
@@ -708,7 +729,7 @@ package final class PPTXSlideReader: PPTXXMLReader {
             chargeDeck { try budget.spendBlock() }
             table.endRow()
         case "a:tbl" where table.isOpen:
-            let read = table.end()
+            let read = table.end(equations: budget.equations)
             if !shapes.isEmpty { shapes[shapes.count - 1].items += read.map { .block($0) } }
         case _ where Self.nonVisualElements.contains(name):
             inNonVisualProperties = false
@@ -723,6 +744,7 @@ package final class PPTXSlideReader: PPTXXMLReader {
 
     /// Text inside the element open now: read only inside a run's text.
     package override func characters(_ text: String) {
+        if equation.isOpen { equation.characters(text); return }
         guard inText else { return }
         addText(inMargin ? MarginText.cleaned(text) : text)
     }

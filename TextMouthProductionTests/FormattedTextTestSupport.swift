@@ -107,15 +107,17 @@ enum FormattedTextFixtures {
     }
 
     /// Each block's text as `chapter`'s document holds it, read from the
-    /// markup itself: the page breaks taken out, the tags of any emphasis,
+    /// markup itself: page and note numbers taken out, the tags of any emphasis,
     /// code, or caption inside the block passed over, and the writer's four
     /// references decoded. Nil when a block's element is not where the
     /// writers put it.
     static func blockTexts(in chapter: FormattedChapter) -> [String]? {
         var html = chapter.html
-        // A page break and its visible number stand outside the text.
+        // Like the script, skip the digits hidden from assistive technology.
+        // Keep any number the author wrote on either side of a mark.
         let pageBreak = #"<span id="pg[0-9]+"[^>]*><span aria-hidden="true">[^<]*</span></span>"#
-        html = html.replacingOccurrences(of: pageBreak, with: "", options: .regularExpression)
+        let noteNumber = #"<sup aria-hidden="true">[0-9]+</sup>"#
+        html = html.replacingOccurrences(of: pageBreak + "|" + noteNumber, with: "", options: .regularExpression)
         var texts: [String] = []
         // The blocks stand in order, so each is looked for after the one
         // before, and a long chapter is read once.

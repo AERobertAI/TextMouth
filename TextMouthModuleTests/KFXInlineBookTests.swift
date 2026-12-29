@@ -33,21 +33,30 @@ final class KFXInlineBookTests: XCTestCase {
 
     // MARK: - The words and paragraphs
 
-    func testEveryParagraphReadsAsTheEPUBReadsItButTheMath() throws {
-        let fromEPUB = paragraphs(try epub()), fromKFX = paragraphs(try kfx())
-        // Named difference: the EPUB reader sets math apart as a block, so its
-        // paragraph "Math inline y=2 done." is three; the KFX has it in one.
-        XCTAssertTrue(fromEPUB.contains("y=2"))
-        let epubWithoutMath = fromEPUB.filter { !["Math inline", "y=2", "done."].contains($0) }
-        let kfxWithoutMath = fromKFX.filter { !$0.hasPrefix("Math inline") }
-        XCTAssertEqual(kfxWithoutMath, epubWithoutMath)
-        XCTAssertGreaterThan(kfxWithoutMath.count, 10)
+    /// The upgrade can recognize the source EPUB and its Previewer KFX
+    /// before either has become Markdown, also under the older .azw type.
+    func testTheUpgradeFindsTheMathInBothEditions() throws {
+        let file = try formatSampleURL("kfx/kfx-inline.kfx")
+        XCTAssertTrue(EquationSource.contains(in: file, format: .kfx))
+        XCTAssertTrue(EquationSource.contains(in: file, format: .mobi))
+        XCTAssertTrue(EquationSource.contains(in: try formatSampleURL("kfx/kfx-inline.epub"), format: .epub))
     }
 
-    /// Named difference: the EPUB reads math from its markup (y=2); the KFX
-    /// reads the formula's accessible name, which the author gave it.
-    func testMathReadsByItsAccessibleName() throws {
-        XCTAssertTrue(paragraphs(try kfx()).contains("Math inline y equals two done."))
+    /// The Previewer file contains both the accessible name and the
+    /// original MathML. The formula stays in the paragraph in both books.
+    func testEveryParagraphReadsAsTheEPUBReadsItIncludingTheMath() throws {
+        let fromEPUB = paragraphs(try epub()), fromKFX = paragraphs(try kfx())
+        XCTAssertTrue(fromEPUB.contains("Math inline y = 2 done."), "\(fromEPUB)")
+        XCTAssertEqual(fromKFX, fromEPUB)
+        XCTAssertGreaterThan(fromKFX.count, 10)
+    }
+
+    /// Neither the accessible name nor the picture should repeat the math.
+    func testMathKeepsItsMarkup() throws {
+        for book in [try epub(includesPages: true), try kfx(includesPages: true)] {
+            XCTAssertTrue(paragraphs(book).contains("Math inline y = 2 done."))
+            XCTAssertEqual(book.map(\.markdown).joined().components(separatedBy: Equation.markerPrefix).count, 2)
+        }
     }
 
     func testEachInlinePictureAndSpanKeepsItsWordsInItsParagraph() throws {

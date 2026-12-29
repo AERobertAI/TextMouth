@@ -428,15 +428,17 @@ package struct ExportList: Equatable, Sendable {
 
     /// Takes the items of `next` as more of this list's own when it is the
     /// next part of the same numbered list (`NumberedListParts`), and says so.
-    package mutating func join(_ next: ExportList) -> Bool {
-        // Where the part written last begins, and how long it is.
-        let part = items.lastIndex { $0.number != nil } ?? 0
-        let count = items.count - part
+    /// Keep the last restart between joins so a book of consecutive
+    /// footnotes visits each item once. A fresh list begins with nil.
+    package mutating func join(_ next: ExportList, lastPart: inout Int?) -> Bool {
+        let part = lastPart ?? items.lastIndex { $0.number != nil } ?? 0
+        let count = items.indices.contains(part) ? items.count - part : 0
         guard isOrdered, next.isOrdered, style == next.style, count > 0, !next.items.isEmpty,
               NumberedListParts.goesOn(at: next.start, afterItems: count) else { return false }
         let following = (items[part].number ?? start) &+ count
         items += next.items
         if next.start != following { items[part + count].number = next.start }
+        lastPart = items.suffix(next.items.count).lastIndex { $0.number != nil } ?? part
         return true
     }
 }
@@ -461,7 +463,7 @@ package struct ExportListItem: Equatable, Sendable {
 }
 
 /// A table of an exported document, its cells as plain text, but for those
-/// that hold a picture.
+/// that hold a picture or an equation.
 package struct ExportTable: Equatable, Sendable {
     /// The rows, in order, each its cells' plain text: the header row first
     /// when there is one.
@@ -471,7 +473,7 @@ package struct ExportTable: Equatable, Sendable {
     /// The pages that start inside a cell's words, in reading order (S3):
     /// only in a document walked with `ExportWalkOptions.keepsPageMarkers`.
     package var cellPages: [ExportCellPage]
-    /// The cells that hold a picture, in reading order, as runs: `rows` has
+    /// Cells needing their runs for a picture or equation. `rows` has
     /// their text, and `cellPages` their pages, as for any other cell.
     package var pictureCells: [ExportPictureCell]
 
@@ -487,7 +489,7 @@ package struct ExportTable: Equatable, Sendable {
     }
 }
 
-/// A table cell that holds a picture.
+/// A table cell that holds a picture or an equation.
 package struct ExportPictureCell: Equatable, Sendable {
     /// The cell's row, an index into `ExportTable.rows`.
     package var row: Int
@@ -542,6 +544,9 @@ package struct ExportRun: Equatable, Sendable {
     /// `ExportWalkOptions.keepsPictures` and a finder that found the picture;
     /// any other picture is its alternative text, as plain text.
     package var picture: ExportPicture?
+    /// The run's alternative presentation in HTML and EPUB. Its ordinary
+    /// text is always the complete reading, including in print for braille.
+    package var equation: Equation?
 
     /// Whether the run only marks a place in the text (a page start or a
     /// contents target) and holds no words.
@@ -549,10 +554,10 @@ package struct ExportRun: Equatable, Sendable {
         pageBreak != nil || navigationTarget != nil
     }
 
-    /// Whether the run is an element of its own, a place or a picture: it is
+    /// Whether the run is an element of its own, a place, picture or formula: it is
     /// kept though its text be empty, and never joined with its neighbours.
     package var standsAlone: Bool {
-        isPlace || picture != nil
+        isPlace || picture != nil || equation != nil
     }
 
     /// A run of `text` in the style given; plain by default. `pageBreak`

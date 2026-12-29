@@ -268,9 +268,11 @@ enum FormattedTextScript {
     ///   Previous page or Next page in their place, was pressed, by a click
     ///   of any kind: the buttons are buttons, so VoiceOver's press, a
     ///   click, and a tap all press them.
-    /// - `link`: a link of a book's own document was pressed, with the
+    /// - `link`: a link was pressed, with the
     ///   link's number in `block`; the navigation it asks for follows, and
     ///   Go Back returns to that link.
+    /// - `note`: the preceding link is a generated Markdown footnote.
+    ///   Its number names a destination, even in another chapter.
     ///
     /// A right click (or Control-click) on a link shows no menu: the script
     /// cancels the link's `contextmenu`, so no menu offers to open or
@@ -278,8 +280,8 @@ enum FormattedTextScript {
     ///
     /// A text block's words may be several text nodes: a page break parts
     /// them, and WebKit's parser splits a long run of text. The script takes
-    /// a block's text to be its text nodes in order, without any inside an
-    /// element hidden from assistive technology (a page break's number).
+    /// a block's text to be its text nodes and math readings in order,
+    /// without anything hidden from assistive technology (a page number).
     static let source = #"""
     (function () {
       'use strict';
@@ -326,18 +328,25 @@ enum FormattedTextScript {
         CSS.highlights.set('tm-word', word);
       }
 
-      // A block's text nodes, in order, without those hidden from assistive
-      // technology, and their total length.
+      // Count a formula by its saved reading. A fraction bar or a power
+      // has no text node of its own. Keep the math subtree for VoiceOver.
       function textOf(element) {
-        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
-          acceptNode: (node) => node.parentElement.closest('[aria-hidden="true"]')
-            ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+        // TreeWalker visits only descendants. Check the block itself too.
+        if (element.closest('[aria-hidden="true"]')) { return {nodes: [], length: 0}; }
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+          acceptNode: (node) => {
+            if (node.parentElement.localName === 'math') { return NodeFilter.FILTER_REJECT; }
+            if (node.nodeType === Node.TEXT_NODE) { return NodeFilter.FILTER_ACCEPT; }
+            if (node.getAttribute('aria-hidden') === 'true') { return NodeFilter.FILTER_REJECT; }
+            return node.localName === 'math' ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+          }
         });
         const nodes = [];
         let length = 0;
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          nodes.push({node: node, start: length});
-          length += node.length;
+          const reading = node.localName === 'math' ? (node.getAttribute('alttext') ?? node.textContent) : null;
+          nodes.push({node: node, start: length, reading: reading});
+          length += (reading ?? node.data).length;
         }
         return {nodes: nodes, length: length};
       }
@@ -916,7 +925,15 @@ enum FormattedTextScript {
         const local = Math.min(Math.max(offset - block.start, 0), block.length);
         let index = block.nodes.length - 1;
         while (index > 0 && block.nodes[index].start > local) { index -= 1; }
-        return {node: block.nodes[index].node, offset: local - block.nodes[index].start};
+        const entry = block.nodes[index];
+        const inside = local - entry.start;
+        // A highlight that touches a step of a formula covers that whole
+        // expression. A range ending just before it still ends before it.
+        if (entry.reading != null) {
+          const past = inside >= entry.reading.length || (isEnd && inside > 0);
+          return {node: entry.node, offset: past ? entry.node.childNodes.length : 0};
+        }
+        return {node: entry.node, offset: inside};
       }
 
       // The DOM range of the chapter offsets from..<to, or null when empty.
@@ -1027,7 +1044,7 @@ enum FormattedTextScript {
         };
         if (full) {
           result.tags = blocks.map((block) => block.element.tagName.toLowerCase());
-          result.texts = blocks.map((block) => block.nodes.map((entry) => entry.node.data).join(''));
+          result.texts = blocks.map((block) => block.nodes.map((entry) => entry.reading ?? entry.node.data).join(''));
           result.starts = blocks.map((block) => block.start);
         }
         return result;
@@ -1060,18 +1077,99 @@ enum FormattedTextScript {
         return node instanceof Element ? node.closest('a[href]') : null;
       }
 
-      // The words selected in the page, without the page labels and the
-      // buttons among them, TextMouth's or the publisher's. They stay out
+      // A native fraction has no slash in its text nodes. For a selection
+      // containing a complete formula, use the generated page's text map.
+      // Its nodes already leave out page numbers and silent note marks.
+      // A publisher's page needs the source check below instead.
+      function selectedReading(selection) {
+        if (aligned || selection?.rangeCount !== 1 || selection.isCollapsed || !document.querySelector('math')) {
+          return null;
+        }
+        const range = selection.getRangeAt(0);
+        let usedMath = false;
+        const pieces = [];
+        let previous = null;
+        for (const block of blocks) {
+          if (!range.intersectsNode(block.element)) { continue; }
+          let words = '';
+          for (const {node, reading} of block.nodes) {
+            if (!range.intersectsNode(node)) { continue; }
+            // Only the two endpoints can cut a node. A fresh range
+            // leaves the selection, its direction and focus untouched.
+            const begins = node.contains(range.startContainer);
+            const ends = node.contains(range.endContainer);
+            if (begins || ends) {
+              const part = document.createRange();
+              part.selectNodeContents(node);
+              if (begins) { part.setStart(range.startContainer, range.startOffset); }
+              if (ends) { part.setEnd(range.endContainer, range.endOffset); }
+              const selected = part.toString();
+              if (reading == null || selected !== node.textContent) { words += selected; continue; }
+            }
+            if (reading != null) { usedMath = true; }
+            words += reading ?? node.data;
+          }
+          if (!words) { continue; }
+          if (previous) {
+            const row = block.element.closest('tr');
+            pieces.push(row && row === previous.closest('tr') ? '\t' : '\n\n');
+          }
+          pieces.push(words);
+          previous = block.element;
+        }
+        return usedMath ? pieces.join('') : null;
+      }
+
+      // A publisher's math has no entry in the generated page's map.
+      // Hand the reader just the complete formulas, interleaved with
+      // the selected prose. Never substitute hidden or unselected text
+      // when WebKit's visible selection and the nodes disagree.
+      function publisherSelection(selection, words) {
+        if (!words || selection.rangeCount !== 1 || !document.querySelector('math')) { return words; }
+        const rest = selection.getRangeAt(0).cloneRange();
+        const pieces = [];
+        const serializer = new XMLSerializer();
+        let checked = 0;
+        for (const math of document.querySelectorAll('math')) {
+          if (!rest.intersectsNode(math)) { continue; }
+          // Bound separate XML parses even on a page of tiny formulas.
+          // The book's page already has a two megabyte limit.
+          if (pieces.length >= 3 * 128) { return words; }
+          // Moving a boundary past the other one collapses this copy.
+          // Thus a cut inside a fraction fails the whole-text check.
+          const before = rest.cloneRange();
+          before.setEndBefore(math);
+          const prefix = before.toString();
+          const literal = math.textContent;
+          if (!literal || !words.startsWith(prefix, checked)) { return words; }
+          checked += prefix.length;
+          if (!words.startsWith(literal, checked)) { return words; }
+          checked += literal.length;
+          pieces.push(prefix, serializer.serializeToString(math), literal);
+          rest.setStartAfter(math);
+        }
+        if (!pieces.length || rest.toString() !== words.slice(checked)) { return words; }
+        pieces.push(words.slice(checked));
+        return pieces;
+      }
+
+      // The words selected in the page, without page labels, buttons
+      // and the silent numbers of Markdown notes. They stay out
       // only while this runs: kept out of every selection by a style sheet,
       // they would be another page to VoiceOver and to Copy.
       function selectedWords() {
-        const marks = document.querySelectorAll('[role~="doc-pagebreak"],[*|type~="pagebreak"],button');
+        const reading = selectedReading(getSelection());
+        if (reading != null) { return reading; }
+        const marks = document.querySelectorAll('[role~="doc-pagebreak"],[*|type~="pagebreak"],button'
+          + (aligned ? '' : ',a[data-tm-note]'));
         // A publisher may already have set user-select, or have a rule
         // that depends on whether the element has a style attribute.
         const styles = Array.from(marks, (mark) => mark.getAttribute('style'));
         try {
           marks.forEach((mark) => mark.style?.setProperty('-webkit-user-select', 'none', 'important'));
-          return getSelection()?.toString() || '';
+          const selection = getSelection();
+          const words = selection?.toString() || '';
+          return aligned ? publisherSelection(selection, words) : words;
         } finally {
           marks.forEach((mark, index) => {
             // Written first even where there was none: WebKit leaves an
@@ -1092,7 +1190,14 @@ enum FormattedTextScript {
       // so Go Back, or Cancel in a web link's question, can return to it.
       document.addEventListener('click', (event) => {
         const link = linkOf(event.target);
-        if (link) { post('link', allLinks().indexOf(link)); }
+        if (!link) { return; }
+        post('link', allLinks().indexOf(link));
+        // The generated page already knows where this numbered note is.
+        // The publisher's own page uses the usual book navigation instead.
+        if (!aligned && link.hasAttribute('data-tm-note')) {
+          event.preventDefault();
+          post('note', Number(link.getAttribute('data-tm-note')));
+        }
       }, true);
       // A link's own menu is never shown: pressing the link asks first.
       document.addEventListener('contextmenu', (event) => {

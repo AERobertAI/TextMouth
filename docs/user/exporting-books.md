@@ -116,8 +116,7 @@ The choices are Markdown, HTML, RTF, "Word (.docx)", "Word 97-2003 (.doc)", "Ope
 - HTML: "A web page of the book's text, with a contents list linking each heading."
 - RTF: "Rich text, with each heading at its outline level, for Word, Pages, and TextEdit."
 - Word (.docx): "Word document, with each heading at its outline level, for Word, Pages, and other word processors."
-- Word 97-2003 (.doc): "Word 97-2003 document.
-  Its headings are plain text, so Word's navigation pane omits them."
+- Word 97-2003 (.doc): "Word 97-2003 document, with each heading at its outline level, for Word, Pages, and other word processors."
 - OpenDocument Text (.odt): "OpenDocument text, with each heading at its outline level, for LibreOffice and other word processors."
 - EPUB: "An e-book with the book's headings, contents, and any page numbers, for Apple Books and other reading apps.
   A book imported from an EPUB keeps its pictures."
@@ -168,10 +167,16 @@ When the braille translation fails, the sentence is the translator's, as in "Cou
 <!-- id: what-converted-file-holds; keys: content.md, walk of content.md, converted text; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/TextExportFileWriter.swift -->
 
 ### Where the text comes from
-<!-- id: where-text-comes-from; keys: content.md, Edit Text, substitution rules, one base; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/TextExportFileWriter.swift -->
+<!-- id: where-text-comes-from; keys: content.md, Edit Text, substitution rules, one base, Markdown footnotes; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/TextExportFileWriter.swift, TextMouth/Parsers/MarkdownFootnotes.swift, TextMouthProductionTests/MarkdownFootnoteTests.swift -->
 
 The text is the book's content.md, the Markdown TextMouth reads, with any edits you made in Edit Text (see [Editing a book's text](editing-book-text.md)), before any substitution rules.
-Markdown stays the base: every format is written from it, and none is a copy of it.
+TextMouth writes each format from that text, including Markdown itself.
+In Markdown, HTML, EPUB and Word (.docx), a [Markdown footnote](reads-text-files.md#footnotes-in-markdown) becomes a numbered item where you wrote the note.
+The file has the note once, even if several marks led to it.
+The marks and their links are left out.
+
+HTML and EPUB keep [equations](what-textmouth-reads.md#equations) as MathML, with the reading as alternative text.
+Markdown, plain text and braille keep the reading, such as `1/2` for a half.
 
 ### A chapter nested too deeply
 <!-- id: export-nested-too-deeply; keys: nesting limit, Export as Written, Cancel Export, quotes, lists, emphasis, flatten, Edit Text; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/ExportDeepChapter.swift, TextMouth/Models/BookExportDeepChapterWording.swift, TextMouth/Models/BookExportWording+App.swift, TextMouth/Parsers/RawChapterLines.swift, TextMouth/Platform/macOS/Views/Export/ExportDeepChapterAlert.swift, TextMouth/Export/MarkdownNestingWording.swift -->
@@ -259,7 +264,7 @@ The Transcript's Markdown is written the same way.
 HTML is a web page (XHTML), and it carries the book's language when the book has one.
 When the text has headings, the page has a contents list, a navigation landmark named "Contents", that links each heading; the list leaves out the book's own title heading.
 A book that skips heading levels (a level 1, then 3, then 2) has one nested list for them, the 3 and the 2 beside each other under the 1.
-The page carries the book's language only when it is a well-formed language tag, and so do the PEF, EPUB, Word (.docx), and OpenDocument files.
+The page carries the book's language only when it is a well-formed language tag, and so do the PEF, EPUB, Word (.docx and .doc), and OpenDocument files.
 Where a page of the book begins, the web page has an empty element with the role `doc-pagebreak`, named by the page's number.
 It shows nothing on the screen; TextMouth reads it back as a page, and other programs that know the role can.
 
@@ -290,11 +295,13 @@ The document's properties hold the book's title, its author when the library has
   One that isn't whole is removed, and the export says "The document could not be written.", with the reason where the system gives one: a full disk, or the system's own words.
 
 ### Word 97-2003 (.doc)
-<!-- id: export-word-97-2003; keys: doc, navigation pane, bidirectional controls; src: TextMouth/Views/Export/TextExportWriter.swift, TextMouth/Export/RTFExportWriter.swift -->
+<!-- id: export-word-97-2003; keys: doc, navigation pane, outline levels; src: TextMouth/Export/WordDocExportWriter.swift, TextMouth/Parsers/CompoundFileWriter.swift, TextMouth/Views/Export/TextExportWriter.swift -->
 
-Word 97-2003 (.doc) is made by Apple's writer from TextMouth's RTF, so it holds the same text.
-Its headings are larger and bold but plain text, so Word's navigation pane does not list them.
-It loses six rare characters that the RTF keeps: the bidirectional embedding and override controls U+202A to U+202E, and U+FFFD, which becomes "?".
+TextMouth writes Word 97-2003 (.doc) itself.
+Headings use Word's own styles, so its navigation pane lists them.
+Emphasis, code, quotations, lists, tables, the book's language, title and author are kept.
+A table of more than 63 columns becomes lines with tabs.
+Links keep their words, not their addresses, and there are no dates.
 
 ### How an EPUB is made
 <!-- id: export-epub-how-made; keys: EPUB 3 writer, walk of content.md, chapters and pages; src: TextMouth/Export/EPUBExportWriter.swift, TextMouth/Export/EPUBPackageBuilder.swift -->

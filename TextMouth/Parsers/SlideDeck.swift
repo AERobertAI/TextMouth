@@ -16,6 +16,8 @@ package struct SlideDeck: Equatable {
     package var author = ""
     /// Every slide in the order they are shown, the hidden ones among them.
     package var slides: [Slide] = []
+    /// Only the equations the reader made for these slides.
+    var equations = OfficeEquations()
 }
 
 /// One slide of a deck.
@@ -160,6 +162,9 @@ package enum SlideDeckLimits {
 /// zipped, would spend almost nothing and still fill the memory of an
 /// iPhone with the model, and then with the book written from it.
 package final class SlideReadingBudget {
+    /// The deck's parts share one budget and one set of marked equations.
+    var equations = OfficeEquations()
+
     /// What one thing the model keeps (a paragraph, a table's row or cell, a
     /// description, a diagram or chart to open) is counted as, besides its
     /// words: about what it takes in memory as a block of the model and
@@ -279,11 +284,13 @@ package struct SlideTableAccumulator {
 
     /// The table ends, and nothing is left open: the table as it reads, a row
     /// at a time where its columns are named.
-    package mutating func end() -> [SlideBlock] {
+    package mutating func end(equations: OfficeEquations) -> [SlideBlock] {
         defer { self = SlideTableAccumulator() }
         let rows = rows ?? []
         guard headerRows > 0, let extraction = TableExtraction.current, extraction.namesColumns, let names = extraction.names(
-            from: rows.prefix(headerRows).map { row in row.map { TableColumnNames.HeaderCell($0.words, over: $0.columns) } },
+            from: rows.prefix(headerRows).map { row in
+                row.map { TableColumnNames.HeaderCell(equations.expanded($0.words, asHTML: false), over: $0.columns) }
+            },
             for: rows.enumerated().map { index, row in row.map { index < headerRows || $0.words.isEmpty ? nil : $0.columns } }
         ) else { return [.table(rows: rows.map { $0.map(\.words) })] }
         return zip(rows, names).compactMap { row, names in

@@ -8,8 +8,8 @@ enum KFXInlineSpec {
     case image(alt: String)
     /// An inline container holding words, such as a floated span.
     case span(String)
-    /// Inline math with its accessible name.
-    case math(alt: String)
+    /// Kindle Previewer can include both a name and the original MathML.
+    case math(alt: String, xml: String? = nil)
 }
 
 /// A node of a test book, which `KFXTestBook` writes as KFX nodes, giving each
@@ -143,11 +143,15 @@ struct KFXTestBook {
         case .span(let words):
             let inner = textNode(words, content: content)
             return .structure([(155, .int(id)), (601, .symbol(283)), (159, .symbol(270)), (146, .list([inner]))])
-        case .math(let alt):
+        case .math(let alt, let xml):
             let name = textField(alt, content: content)
+            var annotations: [IonOut] = [.structure([name, (687, .symbol(584))])]
+            if let xml {
+                annotations.append(.structure([textField(xml, content: content), (687, .symbol(690))]))
+            }
             return .structure([
                 (155, .int(id)), (615, .symbol(688)), (601, .symbol(283)), (159, .symbol(270)),
-                (683, .list([.structure([name, (687, .symbol(584))])])),
+                (683, .list(annotations)),
             ])
         }
     }

@@ -68,10 +68,10 @@ Limits today:
   Control-Tab pressed twice during a load goes in, and then out again.
 
 ## What the formatted text shows of the book's structure
-<!-- id: reader-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift -->
+<!-- id: reader-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/MarkdownFootnoteTests.swift -->
 
-Formatted text shows how the chapter is laid out as well as its paragraphs, headings, and page breaks.
-The words are the same as in Plain Text, and so are the speech and the highlight that follows it.
+Formatted text adds the chapter's layout to its paragraphs, headings and page breaks.
+The words and speech are the same as in Plain Text.
 
 - Lists keep their nesting and numbers, including skips, reverse order and starts partway through a chapter.
   Web pages, EPUBs and PowerPoint slides keep letters and Roman numerals too.
@@ -80,6 +80,8 @@ The words are the same as in Plain Text, and so are the speech and the highlight
   A part of a long chapter that begins inside a table shows them again.
   A cell that takes more than one column or row covers them, and a cell with no words is empty.
   The speech and the highlight go from cell to cell, one at a time, and the highlight stops at a cell's edge.
+- Try exploring a complete [equation](what-textmouth-reads.md#equations) with VoiceOver.
+  The highlight covers it as a whole.
 - Emphasis is italic, strong emphasis is bold, struck-through text is struck through, and code inside a line, and code on lines of its own, are in a fixed-width font.
   Code on lines of its own keeps its line breaks and spaces.
 - A quotation is set in from a line at its side, and a quotation inside a quotation is set in again.
@@ -88,7 +90,10 @@ The words are the same as in Plain Text, and so are the speech and the highlight
   VoiceOver's list of form controls shows the boxes without their words.
 - A dividing line between scenes (a horizontal rule in the book's Markdown) is not shown.
   HTML written into the book's Markdown is not shown either, and it is not read aloud.
-  A link to a web or mail address is a link (see [Web links in formatted text](#web-links-in-formatted-text)); any other link is shown as its words, and only its words.
+- A [Markdown footnote](reads-text-files.md#footnotes-in-markdown) has a link called "Footnote 1", "Footnote 2", and so on.
+  Press it with VO-Space or Return to move the text and VoiceOver to the note.
+  You can also follow [web and mail links](#web-links-in-formatted-text).
+  TextMouth's page shows only the words of other links.
 - A book with a password, a chapter that is nested too deeply for TextMouth to read the structure of, and a book whose saved text can't be read just then, as while it is only in the cloud, show paragraphs, headings, and page breaks.
   An audiobook has no text to format.
 - For a long chapter the page takes a moment longer to appear, since the chapter's structure is read first, and the page you were on, if any, stays until the new one replaces it.
@@ -135,7 +140,7 @@ A chapter just over the limit can end in a short last part.
 <!-- id: reader-formatted-text-links; keys: web link, mail link, Open, Cancel, Ask before opening web links, mail app, Copy Link, right-click; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextLinks.swift, TextMouth/Services/FormattedText/FormattedTextLinkPolicy.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Views/Settings/SettingsView.swift -->
 
 A link in a chapter to a web address (http or https) or to a mail address (mailto) is a link in the formatted text.
-In TextMouth's own page any other link stays its words; in a book's own pages a link to another place in the book moves the text there (see the next section).
+A link within the book can also take you to a Markdown footnote or to another place in the book's own pages (see the next section).
 A link changes nothing about the speech or the highlight, and the book's words are as before.
 
 - Press a link with Return while the keyboard is on it, with VO-Space, or with a click.
@@ -359,7 +364,8 @@ Go Back (Command-[), in the Navigate menu, and the toolbar's Return button, whic
 The jump may have been to a search result, a heading, a bookmark, a page, a percent, or a time.
 VoiceOver says "Returned to previous position."
 Only the last jump is remembered, and Go Back with no place to return to says "No previous position to return to."
-A link in a book's own pages moves only the text: after one, Go Back brings the text and VoiceOver back to the link, which VoiceOver reads, and moves no speech.
+After a jump to a Markdown footnote or a link within the book's own pages, Go Back (Command-Left Bracket) brings the text and VoiceOver back to the very link you pressed.
+Speech keeps its place.
 A second Go Back then takes the speech back from its own last jump, if it made one.
 
 ## The Book menu

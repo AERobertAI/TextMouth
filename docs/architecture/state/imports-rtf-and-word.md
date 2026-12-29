@@ -28,6 +28,7 @@ The router switches on the format as reading(of:) found it, not as the book's na
 What the reader hands back: one HTML document in the form OwnDocumentReaders describes.
 Its head names the title (title) and the author (meta name author) the file gives, which DocumentHTMLReader.metadata(in:) reads.
 Its body holds h1 to h6, p, em and strong, ul, ol, and li, and table, tr, and td, all text escaped, and for rich text and OpenDocument text also a (a link), hr (a drawn line), and an ol's start.
+OpenDocument text can also give `RTFHTMLWriter` [formulas](imports-office-xml.md#opendocument-formulas) to restore as MathML.
 Where [column names](table-column-names.md) are asked for, a table's declared header is a `thead`, and a wide cell has its `colspan`, with the cells it covers still written after it.
 When includesPages is true, it also holds an empty span with role doc-pagebreak and an aria-label of the page's number before each page's first letter or digit, page 1 at the start of the body of a document that holds a letter or digit.
 A document with 100,000 breaks or more (PageBreakMarkup.maximumPages, which is MarkdownPageMarker.maximumPagesPerBook) is written without pages.
@@ -40,8 +41,9 @@ A document with 100,000 breaks or more (PageBreakMarkup.maximumPages, which is M
 ### The page reader
 <!-- id: page-reader; keys: reader version, version stamp, re-read, outdated book, upgrade, semantic version, launch re-read, stale pages; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Models/SemanticVersion.swift -->
 
-The page reader: PageReaderVersions.current(for:) is "1.4.1" for rtf, doc, and wordml, "1.5.1" for rtfd, "1.6.1" for docx, "1.3.1" for odt, and "1.0.0" for kfx.
-The launch re-read (launchRereadIsOn) reads again once each such book whose stamp is behind its format's line or missing; a book stamped without a failure note skips PG16's compare of its text (V05), and one with no stamp goes through it.
+`PageReaderVersions.current(for:)` gives [each format's stamp](page-markers.md#the-page-readers-version).
+The launch check can advance a stamp alone when an earlier book has nothing the change affects, as for [equations](text-caches.md#checking-a-book-for-equations).
+A book stamped without a failure note skips PG16's comparison of its text (V05), and one with no stamp goes through it.
 A book stamped "1.2.0" by a newer TextMouth is not outdated for an older one (SemanticVersion.isOutdated compares the three numbers), which leaves the book as it is.
 
 ### The rich text reader

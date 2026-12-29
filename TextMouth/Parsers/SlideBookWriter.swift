@@ -57,7 +57,8 @@ package enum SlideBookWriter {
             )
         }
         return RTFHTMLWriter.html(
-            of: document, includesPages: includesPages, firstPageNumber: shown.first?.number ?? 1
+            of: document, includesPages: includesPages, firstPageNumber: shown.first?.number ?? 1,
+            equations: deck.equations
         )
     }
 

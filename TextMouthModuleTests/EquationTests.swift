@@ -1,0 +1,822 @@
+import XCTest
+@testable import TextMouthParsers
+
+/// ISO/IEC 29500-1 §22.1, Microsoft's "MathML Support in Microsoft 365"
+/// element mapping and MathML 3 chapter 3. Check the text and the rewritten
+/// MathML independently so an accidental flattening cannot pass unnoticed.
+final class EquationTests: XCTestCase {
+    /// A broken second equation keeps exactly its selected text. A
+    /// truncated response cannot donate only part of a selection.
+    func testReadingSelectedMathInThePublishersText() {
+        let half = "<math><mfrac><mn>1</mn><mn>2</mn></mfrac></math>"
+        let pieces = ["Mix ", half, "12", " with ", "<math>", "x", "."]
+        XCTAssertEqual(Equation.readingOfSelection(pieces), "Mix 1/2 with x.")
+        let huge = "<math><mi>" + String(repeating: "y", count: EquationReader.maximumBytes) + "</mi></math>"
+        XCTAssertEqual(Equation.readingOfSelection(["", huge, "selected", "."]), "selected.")
+        XCTAssertNil(Equation.readingOfSelection(Array(pieces.dropLast())))
+        XCTAssertNil(Equation.readingOfSelection([]))
+    }
+
+    /// A one-time library check must see a real element, including a
+    /// prefixed one, without mistaking prose or Word properties for math.
+    func testOnlyActualMathStartsRequestAReading() throws {
+        let absent = """
+            <!doctype html><html><head><title>math</title><style>/* <math> */</style>
+            <script>const sample = '<math>';</script></head><body>
+            <!-- <math><mi>a</mi></math> --><p title="a <math> tag">&lt;math&gt;</p>
+            <mathematics>One</mathematics><math-note>Two</math-note></body></html>
+            """
+        XCTAssertFalse(EquationSource.hasEquation(in: Array(absent.utf8)))
+        XCTAssertTrue(EquationSource.hasEquation(in: Array("<MATH><mi>x</mi></MATH>".utf8)))
+        XCTAssertTrue(EquationSource.hasEquation(in: Array("<m:math><m:mi>x</m:mi></m:math>".utf8)))
+        XCTAssertFalse(EquationSource.hasEquation(in: Array("<w:rPr><w:oMath/></w:rPr><m:mathPr/>".utf8), as: .office))
+        XCTAssertTrue(EquationSource.hasEquation(in: Array("<m:oMath><m:r/></m:oMath>".utf8), as: .office))
+        let utf16 = try XCTUnwrap("<p><math><mi>x</mi></math></p>".data(using: .utf16))
+        let url = try makeSandboxDirectory("EquationSource").appendingPathComponent("part.html")
+        try utf16.write(to: url)
+        XCTAssertTrue(EquationSource.contains(in: url, format: .html))
+    }
+
+    /// Office stores the element in the document or in a slide. DAISY
+    /// can be one DTBook XML file. A markup example must not qualify.
+    func testEquationSearchInTheActualTextParts() throws {
+        let equation = """
+            <m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+            <m:r><m:t>x</m:t></m:r></m:oMath>
+            """
+        let dtbook = try makeSandboxDirectory("EquationParts").appendingPathComponent("part.xml")
+        for contains in [false, true] {
+            let body = contains ? equation : "<!-- \(equation) -->"
+            let word = try makeDOCXPackage(document: docxDocumentXML(docxParagraph(body)))
+            XCTAssertEqual(EquationSource.contains(in: word, format: .docx), contains)
+            let deck = try makePPTXPackage(slides: [pptxSlideXML(pptxShape("<a:p>\(body)</a:p>"))])
+            XCTAssertEqual(EquationSource.contains(in: deck, format: .slides), contains)
+            let math = contains ? "<math><mi>x</mi></math>" : "<!-- <math><mi>x</mi></math> -->"
+            try Data("<dtbook><book><bodymatter><p>\(math)</p></bodymatter></book></dtbook>".utf8).write(to: dtbook)
+            XCTAssertEqual(EquationSource.contains(in: dtbook, format: .daisy), contains)
+        }
+    }
+
+    /// Word can store an unused gallery of equations in its glossary.
+    /// Only the book's parts, including a linked margin, matter here.
+    func testEquationSearchLeavesOutTheWordGlossary() throws {
+        let math = "<m:oMath xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"><m:r><m:t>x</m:t></m:r></m:oMath>"
+        let document = docxDocumentXML(docxParagraph(docxRun("Text")))
+        let unused = try makeDOCXPackage(document: document, otherParts: ["word/glossary/document.xml": math])
+        XCTAssertFalse(EquationSource.contains(in: unused, format: .docx))
+        let link = pptxRelationshipsXML([(id: "rId1", kind: "header", target: "../Margins/top.part")])
+        let margin = try makeDOCXPackage(document: document, otherParts: [
+            DOCXParser.Part.documentRelationships: link, "Margins/top.part": math
+        ])
+        XCTAssertTrue(EquationSource.contains(in: margin, format: .docx))
+    }
+
+    /// A PowerPoint slide can be anywhere in the package. The presentation
+    /// names it by relationship ID. Notes have their own relationship.
+    func testEquationSearchUsesThePowerPointSlideListAndNotes() throws {
+        let math = "<m:oMath xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"><m:r><m:t>y</m:t></m:r></m:oMath>"
+        let formula = pptxSlideXML(pptxShape("<a:p>\(math)</a:p>"))
+        let plain = pptxSlideXML(pptxShape("<a:p><a:r><a:t>First</a:t></a:r></a:p>"))
+        let rels = pptxRelationshipsXML([(id: "rId1", kind: "slide", target: "../Talk/first.part")])
+        for hasMath in [false, true] {
+            let package = try makePPTXPackage(slides: [hasMath ? plain : formula], overrides: [
+                "ppt/_rels/presentation.xml.rels": rels, "Talk/first.part": hasMath ? formula : plain
+            ])
+            XCTAssertEqual(EquationSource.contains(in: package, format: .slides), hasMath)
+            let deck = try SlideDeckReader.deck(at: package)
+            XCTAssertEqual(SlideBookWriter.html(of: deck, includesPages: true).contains("<math "), hasMath)
+        }
+        let notes = try makePPTXPackage(slides: [plain], notes: [1: pptxNotesXML("<a:p>\(math)</a:p>")])
+        XCTAssertTrue(EquationSource.contains(in: notes, format: .slides))
+    }
+
+    /// In a DTBook a title can contain markup. In a web page its
+    /// contents are raw text. A different book alongside the package
+    /// must never cause its neighbor to be read again.
+    func testEquationSearchUsesOnlyTheDAISYBooksOwnText() throws {
+        let directory = try makeSandboxDirectory("EquationDTBook")
+        let entry = directory.appendingPathComponent("book.opf")
+        let opf = """
+            <package><manifest><item id="one" href="one.xml" media-type="application/x-dtbook+xml"/>
+            </manifest><spine><itemref idref="one"/></spine></package>
+            """
+        try Data(opf.utf8).write(to: entry)
+        let title = "<title><math><msup><mi>x</mi><mn>2</mn></msup></math></title>"
+        XCTAssertFalse(EquationSource.hasEquation(in: Array(title.utf8)))
+        let source = directory.appendingPathComponent("one.xml")
+        let prefix = "<dtbook><book><bodymatter><level1><p><cite>"
+        let suffix = "</cite></p></level1></bodymatter></book></dtbook>"
+        let equation = Data((prefix + title + suffix).utf8)
+        try equation.write(to: source)
+        XCTAssertTrue(EquationSource.contains(in: source, format: .daisy))
+        XCTAssertTrue(EquationSource.contains(in: entry, format: .daisy))
+        XCTAssertTrue(try DAISYParser.extractMarkdown(from: entry).contains(Equation.markerPrefix))
+        try Data((prefix + "Plain" + suffix).utf8).write(to: source)
+        try Data((prefix + "<math><mi>x</mi></math>" + suffix).utf8).write(to: directory.appendingPathComponent("two.xml"))
+        XCTAssertFalse(EquationSource.contains(in: entry, format: .daisy))
+    }
+
+    /// The spine and the manifest decide which files are chapters. A
+    /// heading in an unused XHTML file cannot trigger a new reading,
+    /// while a chapter with an unusual file extension must be checked.
+    func testEquationSearchFollowsTheEPUBReadingOrder() throws {
+        let opf = """
+            <package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata/>
+            <manifest><item id="chapter" href="one.part" media-type="application/xhtml+xml"/>
+            <item id="unused" href="two.xhtml" media-type="application/xhtml+xml"/></manifest>
+            <spine><itemref idref="chapter"/></spine></package>
+            """
+        let math = "<p><math><msup><mi>x</mi><mn>2</mn></msup></math></p>"
+        let plain = "<p>Text</p>"
+        for hasMath in [false, true] {
+            let fixture = NarratedEPUBFixture(documents: [], files: [
+                "OEBPS/content.opf": Data(opf.utf8),
+                "OEBPS/one.part": Data(NarratedEPUBFixture.xhtml(hasMath ? math : plain).utf8),
+                "OEBPS/two.xhtml": Data(NarratedEPUBFixture.xhtml(hasMath ? plain : math).utf8)
+            ])
+            let url = try fixture.write(in: self)
+            XCTAssertEqual(EquationSource.contains(in: url, format: .epub), hasMath)
+            let text = try XCTUnwrap(EPUBParser.parse(url: url).chapters.first?.text)
+            XCTAssertEqual(text, hasMath ? "x²" : "Text")
+        }
+    }
+
+    /// The comment travels with a line through Edit Text. Keeping an old
+    /// comment after replacing its words cannot restore a stale equation.
+    func testEditedReadingMustStillTouchItsOwnMarker() throws {
+        let formula = try read("<mfrac><mi>x</mi><mi>y</mi></mfrac>")
+        let after = try MarkdownDocParser.parseChapterWithStructure(markdown: "\n\nNext 🧮 \(formula.markdown).")
+        XCTAssertEqual(after.chapter.text, "Next 🧮 x/y.")
+        XCTAssertEqual(after.structure.equations, ["Next 🧮 x/y".utf16.count: formula])
+        for before in ["new", "x/y ", "x/y\n", ""] {
+            let edited = try MarkdownDocParser.parseChapterWithStructure(markdown: before + formula.marker + " after")
+            XCTAssertTrue(edited.structure.equations.isEmpty, before)
+            XCTAssertTrue(edited.chapter.text.hasSuffix("after"))
+            XCTAssertFalse(edited.chapter.text.contains("<!--"))
+        }
+    }
+
+    /// Exercise the same escape shortening as Edit Text. Moving the
+    /// complete line moves the equation. Editing it or deleting it cannot
+    /// turn the next paragraph into a formula.
+    func testEditTextMovesTheLineAndItsMathTogether() throws {
+        let formula = try read("<mfrac><mi>a</mi><mi>b</mi></mfrac>")
+        let line = MarkdownLiteral.forEditing("Ratio \(formula.markdown)\\.") { XCTFail($0) }
+        XCTAssertTrue(line.contains(formula.marker))
+        let before = "🧮 First.\n\n"
+        let moved = try MarkdownDocParser.parseChapterWithStructure(markdown: before + line)
+        XCTAssertEqual(moved.chapter.text, before + "Ratio a/b.")
+        XCTAssertEqual(moved.structure.equations, [(before + "Ratio a/b").utf16.count: formula])
+        let changed = line.replacingOccurrences(of: "a/b", with: "a/c")
+        for text in [changed, ""] {
+            let edited = try MarkdownDocParser.parseChapterWithStructure(markdown: text + "\n\nNext.")
+            XCTAssertTrue(edited.structure.equations.isEmpty)
+            XCTAssertEqual(edited.chapter.text, text.isEmpty ? "Next." : "Ratio a/c.\n\nNext.")
+        }
+    }
+
+    /// A saved localized reading is stable when the interface language
+    /// changes. Imported markup and markup typed by hand are equally untrusted.
+    func testEditedMarkerIsRebuiltAndBounded() throws {
+        let source = """
+            <math alttext="one half" onclick="run()"><mfrac style="color:red"><mn>1</mn><mn>2</mn></mfrac>
+            <script>run()</script></math>
+            """
+        // Write a comment directly, bypassing the safe generator.
+        func marked(_ data: Data) -> String {
+            "one half" + Equation.markerPrefix + data.base64EncodedString() + MarkdownPageMarker.suffix
+        }
+        let valid = try MarkdownDocParser.parseChapterWithStructure(markdown: marked(Data(source.utf8)))
+        let result = try XCTUnwrap(valid.structure.equations[8])
+        XCTAssertEqual(result.reading, "one half")
+        XCTAssertTrue(result.mathML.contains("<mfrac>"))
+        XCTAssertFalse(result.mathML.contains("run()"))
+        XCTAssertFalse(result.mathML.contains("style="))
+        for data in [Data("<math>".utf8), Data(repeating: 0x61, count: EquationReader.maximumBytes + 1)] {
+            let ignored = try MarkdownDocParser.parseChapterWithStructure(markdown: marked(data))
+            XCTAssertEqual(ignored.chapter.text, "one half")
+            XCTAssertTrue(ignored.structure.equations.isEmpty)
+        }
+    }
+
+    /// ODF 1.3 §10.4.6.2 allows draw:object to name the directory of a
+    /// formula in the package. LibreOffice also writes a preview image.
+    /// The same reference can occur twice, in line or on its own.
+    func testOpenDocumentMathPartWinsOverItsPreview() throws {
+        let math = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE math:math PUBLIC "-//OpenOffice.org//DTD Modified W3C MathML 1.01//EN" "math.dtd">
+            <math:math xmlns:math="http://www.w3.org/1998/Math/MathML"><math:semantics>
+            <math:mfrac><math:mi>a</math:mi><math:mi>b</math:mi></math:mfrac>
+            <math:annotation math:encoding="StarMath 5.0">a over b</math:annotation>
+            </math:semantics></math:math>
+            """
+        let frame = """
+            <draw:frame xmlns:xlink="http://www.w3.org/1999/xlink" text:anchor-type="as-char">
+            <draw:object xlink:href="./Object%201" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>
+            <draw:image xlink:href="./ObjectReplacements/Object 1"/><svg:desc>Preview</svg:desc></draw:frame>
+            """
+        let missing = frame.replacingOccurrences(of: "./Object%201", with: "../Object%201")
+        let body = "<text:p>Ratio \(frame).</text:p><text:p>\(frame)</text:p><text:p>\(missing)</text:p>"
+        let document = try makeODT(entries: [
+            TestZIPEntry("content.xml", Data(odfContent(body: body).utf8)),
+            TestZIPEntry("Object 1/content.xml", Data(math.utf8)),
+        ])
+        let html = try ODTDocumentReader.html(of: document, includesPages: false)
+        XCTAssertTrue(EquationSource.contains(in: document, format: .odt))
+        XCTAssertEqual(html.components(separatedBy: "<mfrac>").count, 3, html)
+        XCTAssertEqual(html.components(separatedBy: "Preview").count, 2, html)
+        XCTAssertFalse(html.contains("a over b"))
+        let markdown = try HTMLToMarkdownConverter.convert(html)
+        let text = try MarkdownDocParser.parseChapter(markdown: markdown).text
+        XCTAssertTrue(text.hasPrefix("Ratio a/b.\n\na/b"), text)
+    }
+
+    /// An abandoned object may stay in an edited package. It must not
+    /// make a book without a formula a candidate for another reading.
+    func testOnlyLinkedOpenDocumentFormulasRequestANewReading() throws {
+        let math = "<math><mi>x</mi></math>"
+        for name in ["Object%201/", "Object%202/"] {
+            let frame = """
+                <draw:frame xmlns:xlink="http://www.w3.org/1999/xlink">
+                <draw:object xlink:href="./\(name)"/><svg:desc>Preview of x</svg:desc></draw:frame>
+                """
+            let content = odfContent(body: "<text:p>Here \(frame).</text:p>")
+            let document = try makeODT(entries: [
+                TestZIPEntry("content.xml", Data(content.utf8)), TestZIPEntry("Object 1/content.xml", Data(math.utf8))
+            ])
+            let linked = name == "Object%201/"
+            XCTAssertEqual(EquationSource.contains(in: document, format: .odt), linked)
+            let html = try ODTDocumentReader.html(of: document, includesPages: false)
+            XCTAssertEqual(html.contains("<math "), linked, html)
+            XCTAssertEqual(html.contains("Preview of x"), !linked, html)
+        }
+    }
+
+    /// A draw:object href names a folder. A final slash and an escaped
+    /// space still lead to the same package member in Writer and Impress.
+    func testOpenDocumentObjectFolderReferences() throws {
+        let reader = ODTXMLReader(data: Data(), file: "content.xml")
+        let value = try read("<mi>x</mi>")
+        reader.formulas = ["Object 1/content.xml": value]
+        for name in ["./Object 1", "./Object%201/", "Object%201/#part", "./Object%201%2F"] {
+            XCTAssertEqual(reader.linkedEquation(name), value, name)
+        }
+        for name in ["/Object 1", "../Object 1/", "file:///Object 1/", "https://example.org/Object%201", "#local"] {
+            XCTAssertNil(reader.linkedEquation(name), name)
+        }
+    }
+
+    /// LibreOffice's Object 1 in OASIS OpenDocument 1.3 part 4, and
+    /// the private-use parentheses its StarMath annotations call ( and ).
+    /// Only its fixed prologue is removed. A DTD must never be parsed.
+    func testLibreOfficeFormulaAndDeclaration() throws {
+        let header = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE math:math PUBLIC "-//OpenOffice.org//DTD Modified W3C MathML 1.01//EN" "math.dtd">
+            """
+        let root = """
+            <math:math xmlns:math="http://www.w3.org/1998/Math/MathML"><math:semantics>
+            <math:msqrt><math:mrow><math:mo math:stretchy="false">−</math:mo><math:mn>1</math:mn></math:mrow></math:msqrt>
+            <math:annotation math:encoding="StarMath 5.0">sqrt{-1}</math:annotation></math:semantics></math:math>
+            """
+        XCTAssertEqual(EquationXML.openDocument(Data((header + root).utf8))?.reading, "√(−1)")
+        let modified = header.replacingOccurrences(of: "math.dtd", with: "another.dtd")
+        let subset = String(header.dropLast()) + " [<!ENTITY x 'bad'>]>"
+        for declaration in [modified, subset, header + header] {
+            XCTAssertNil(EquationXML.openDocument(Data((declaration + root).utf8)))
+        }
+        XCTAssertNil(EquationXML.equation(in: Data((header + root).utf8), keepingReading: true))
+        for (left, right, expected) in [("\u{E09E}", "\u{E09F}", "(x)"), ("∣", "∣", "∣x∣")] {
+            let fence = """
+                <math:math xmlns:math="http://www.w3.org/1998/Math/MathML">
+                <math:mfenced math:open="\(left)" math:close="\(right)"><math:mi>x</math:mi></math:mfenced></math:math>
+                """
+            XCTAssertEqual(EquationXML.openDocument(Data(fence.utf8))?.reading, expected)
+        }
+    }
+
+    /// An inline ODF object in a flat document can hold the MathML
+    /// directly. Neither its preview nor text inside other objects leaks.
+    func testEmbeddedMathInFlatOpenDocument() throws {
+        let frame = """
+            <draw:frame text:anchor-type="as-char"><draw:object>
+            <math xmlns="http://www.w3.org/1998/Math/MathML"><msqrt><mi>x</mi></msqrt></math>
+            </draw:object><svg:desc>Preview</svg:desc></draw:frame>
+            """
+        let body = "<text:p>Before \(frame) after.</text:p>"
+        let flat = odfContent(body: body).replacingOccurrences(of: "office:document-content", with: "office:document")
+        let url = try makeSandboxDirectory("FlatEquation").appendingPathComponent("example.fodt")
+        try Data(flat.utf8).write(to: url)
+        let html = try ODTDocumentReader.html(of: url, includesPages: false)
+        XCTAssertTrue(EquationSource.contains(in: url, format: .odt))
+        XCTAssertTrue(html.contains("<msqrt>"), html)
+        XCTAssertFalse(html.contains("Preview"))
+        let markdown = try HTMLToMarkdownConverter.convert(html)
+        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown).text, "Before √(x) after.")
+    }
+
+    /// A string from a document can neither introduce a new element nor
+    /// make a generated equation of another document's marked words.
+    func testOnlyThisDocumentsGeneratedFormulaBecomesMarkup() throws {
+        let formula = try read("<mi>z</mi>")
+        var own = OfficeEquations()
+        let marked = own.mark(formula)
+        XCTAssertEqual(own.expanded("<i>" + marked, asHTML: true), "&lt;i&gt;" + formula.mathML)
+        XCTAssertFalse(own.expanded("\u{1F}<script/>\u{1F}", asHTML: true).contains("<script"))
+        XCTAssertFalse(OfficeEquations().expanded(marked, asHTML: true).contains("<math"))
+    }
+
+    /// Slides say each header again before the cells below it. Only the
+    /// original cell is a math object. The spoken label is ordinary text.
+    func testSlideColumnNamesUseTheReading() throws {
+        let formula = try read("<msup><mi>x</mi><mn>2</mn></msup>")
+        var equations = OfficeEquations()
+        let marked = equations.mark(formula)
+        var table = SlideTableAccumulator()
+        table.begin()
+        table.headerRows = 1
+        for row in [[marked, "y"], ["4", "3"]] {
+            table.beginRow()
+            for word in row {
+                table.beginCell()
+                XCTAssertNil(table.shapeText(ofParagraph: word))
+                table.endCell()
+            }
+            table.endRow()
+        }
+        let rows = TableExtraction.$current.withValue(TableExtraction(reading: .columnNames)) {
+            table.end(equations: equations)
+        }
+        XCTAssertEqual(rows.last, .row(cells: ["4", "3"], labels: ["x²: ", "y: "]))
+    }
+
+    /// Office paragraphs remove discretionary hyphens and normalize
+    /// non-breaking spaces. That cannot expose an object's XML as prose.
+    func testOfficeWhitespaceProcessingKeepsACompleteObject() throws {
+        let formula = try read("<mtext>half\u{00AD}way\u{A0}there</mtext>")
+        var equations = OfficeEquations()
+        let marked = equations.mark(formula)
+        let text = SlideBookWriter.tidied(OfficeOpenParagraph.spoken(marked))
+        XCTAssertEqual(equations.expanded(text, asHTML: true), formula.mathML)
+    }
+
+    /// Word's inline and display forms use the same oMath. The number is
+    /// ordinary Word text beside the display, outside the mathematical runs.
+    func testWordKeepsBothFormsAndEquationNumber() throws {
+        let formula = """
+            <m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+            <m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup>
+            </m:oMath>
+            """
+        let display = """
+            <m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+            <m:oMathParaPr><m:jc m:val="center"/></m:oMathParaPr>\(formula)</m:oMathPara>
+            """
+        let body = docxParagraph(docxRun("The area is ") + formula + docxRun("."))
+            + docxParagraph(display + docxRun(" (12)")) + display
+        let markdown = try docxMarkdown(body: body, includesPages: true)
+        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown).text, "The area is x².\n\nx² (12)\n\nx²")
+        XCTAssertEqual(occurrences(of: Equation.markerPrefix, in: markdown), 3)
+    }
+
+    /// A mathematical choice wins only once. A property named w:oMath,
+    /// hidden text and deleted content must never begin a second equation.
+    func testWordHonoursVisibilityAndRunOrder() throws {
+        let formula = """
+            <m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+            <m:f><m:num><m:r><m:t>1</m:t></m:r></m:num><m:den><m:r><m:t>2</m:t></m:r></m:den></m:f>
+            </m:oMath>
+            """
+        let body = docxParagraph("""
+            \(docxRun("A ", "<w:oMath/>"))
+            <w:del>\(formula)</w:del><w:r><w:rPr><w:vanish/></w:rPr>\(formula)</w:r>
+            <mc:AlternateContent><mc:Choice Requires="m">\(formula)</mc:Choice>
+            <mc:Fallback>\(docxRun("old"))</mc:Fallback></mc:AlternateContent>
+            <w:r><w:rPr><w:b/></w:rPr><w:t>, </w:t>\(formula)<w:t>!</w:t></w:r>
+            """)
+        let markdown = try docxMarkdown(body: body)
+        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown).text, "A 1/2, 1/2!")
+        XCTAssertEqual(occurrences(of: Equation.markerPrefix, in: markdown), 2)
+    }
+
+    /// Word uses a hidden copy to give a neighbouring expression the
+    /// same height. With no show property, the base really is visible.
+    func testOnlyVisiblePhantomTermsAreRead() throws {
+        let term = "<m:r><m:t>x</m:t></m:r>"
+        let base = "<m:e><m:r><m:t>7</m:t></m:r></m:e>"
+        for value in ["0", "false", "off", "1", "true"] {
+            let phantom = "<m:phant><m:phantPr><m:show m:val=\"\(value)\"/></m:phantPr>\(base)</m:phant>"
+            let formula = try read(term + phantom, office: true)
+            let visible = value == "1" || value == "true"
+            XCTAssertEqual(formula.reading, visible ? "x7" : "x", value)
+            XCTAssertEqual(formula.mathML.contains("7"), visible, value)
+        }
+        XCTAssertEqual(try read("<m:phant>\(base)</m:phant>", office: true).reading, "7")
+        let shown = "<m:phant><m:phantPr><m:show/></m:phantPr>\(base)</m:phant>"
+        XCTAssertEqual(try read(shown, office: true).reading, "7")
+        XCTAssertEqual(try read("<mi>x</mi><mphantom><mn>7</mn></mphantom>").reading, "x")
+    }
+
+    /// A function and its argument are two words even when Word gives
+    /// neither of them a space or a pair of parentheses.
+    func testFunctionNameStaysSeparateFromItsArgument() throws {
+        let word = try read("""
+            <m:func><m:funcPr/><m:fName><m:r><m:t>sin</m:t></m:r></m:fName>
+            <m:e><m:r><m:t>x</m:t></m:r></m:e></m:func>
+            """, office: true)
+        let math = try read("<mi>sin</mi><mo>&#x2061;</mo><mi>x</mi>")
+        XCTAssertEqual(word.reading, "sin x")
+        XCTAssertEqual(word.mathML, math.mathML)
+    }
+
+    /// The opening of equation.docx in Microsoft's Open XML SDK samples.
+    /// The two applications of cosine have different run boundaries. A
+    /// binary sign can be the last character of a run, or inside one.
+    func testWordRunBreaksDoNotChangeTheExpression() throws {
+        let word = """
+            <m:r xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+            <m:rPr><m:sty m:val="p"/></m:rPr><w:rPr><w:rFonts w:ascii="Cambria Math"/></w:rPr><m:t>cos&#x2061;</m:t></m:r>
+            <m:r><m:t>α+</m:t></m:r><m:r><m:t>cos</m:t></m:r><m:r><m:t>&#x2061;</m:t></m:r><m:r><m:t>β=2</m:t></m:r>
+            """
+        let math = "<mi>cos</mi><mo>&#x2061;</mo><mi>α</mi><mo>+</mo><mi>cos</mi><mo>&#x2061;</mo><mi>β</mi><mo>=</mo><mn>2</mn>"
+        let actual = try read(word, office: true)
+        XCTAssertEqual(actual.reading, "cos α + cos β = 2")
+        XCTAssertEqual(actual, try read(math))
+        XCTAssertEqual(EquationXML.equation(in: Data(actual.mathML.utf8)), actual)
+        XCTAssertEqual(try read("<mn>2</mn><mo>&#x2062;</mo><mi>x</mi>").reading, "2 × x")
+    }
+
+    /// Word can set the whole base or denominator in one run. Keep the
+    /// coefficient with its variable, whether or not a font changes.
+    func testCoefficientInOneWordRunHasTheSameScopeAsTwo() throws {
+        let two = "<m:r><m:t>2</m:t></m:r>"
+        let math = try read("<msup><mrow><mn>2</mn><mi>x</mi></mrow><mn>2</mn></msup>")
+        for base in ["<m:r><m:t>2x</m:t></m:r>", two + "<m:r><m:t>x</m:t></m:r>"] {
+            let power = try read("<m:sSup><m:e>\(base)</m:e><m:sup>\(two)</m:sup></m:sSup>", office: true)
+            let ratio = try read("<m:f><m:num>\(two)</m:num><m:den>\(base)</m:den></m:f>", office: true)
+            XCTAssertEqual(power.reading, "(2x)²")
+            XCTAssertEqual(power.mathML, math.mathML)
+            XCTAssertEqual(ratio.reading, "2/(2x)")
+        }
+    }
+
+    /// Wrap a sample as the root of an XML part.
+    private func read(_ body: String, office: Bool = false) throws -> Equation {
+        let xml = office
+            ? "<m:oMath xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\">\(body)</m:oMath>"
+            : "<math xmlns=\"http://www.w3.org/1998/Math/MathML\">\(body)</math>"
+        return try XCTUnwrap(EquationXML.equation(in: Data(xml.utf8)), xml)
+    }
+
+    /// A formula's structure is present in both readings, even where a
+    /// Word run carries several terms or an empty degree.
+    func testOMMLAndMathMLAgree() throws {
+        let x = "<m:r><m:t>x</m:t></m:r>"
+        let two = "<m:r><m:t>2</m:t></m:r>"
+        let samples: [(String, String, String, String)] = [
+            ("<m:sSup><m:e>\(x)</m:e><m:sup>\(two)</m:sup></m:sSup>",
+             "<msup><mi>x</mi><mn>2</mn></msup>", "x²", "msup"),
+            ("<m:sSub><m:e>\(x)</m:e><m:sub>\(two)</m:sub></m:sSub>",
+             "<msub><mi>x</mi><mn>2</mn></msub>", "x₂", "msub"),
+            ("<m:sSubSup><m:e>\(x)</m:e><m:sub>\(two)</m:sub><m:sup>\(two)</m:sup></m:sSubSup>",
+             "<msubsup><mi>x</mi><mn>2</mn><mn>2</mn></msubsup>", "x₂²", "msubsup"),
+            ("<m:f><m:fPr><m:type m:val=\"bar\"/></m:fPr><m:num><m:r><m:t>a+b</m:t></m:r></m:num><m:den><m:r><m:t>c+d</m:t></m:r></m:den></m:f>",
+             "<mfrac><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow><mrow><mi>c</mi><mo>+</mo><mi>d</mi></mrow></mfrac>",
+             "(a + b)/(c + d)", "mfrac"),
+            ("<m:rad><m:radPr><m:degHide m:val=\"1\"/></m:radPr><m:deg/><m:e><m:r><m:t>x+1</m:t></m:r></m:e></m:rad>",
+             "<msqrt><mi>x</mi><mo>+</mo><mn>1</mn></msqrt>", "√(x + 1)", "msqrt"),
+            ("<m:rad><m:deg><m:r><m:t>3</m:t></m:r></m:deg><m:e>\(x)</m:e></m:rad>",
+             "<mroot><mi>x</mi><mn>3</mn></mroot>", "³√(x)", "mroot"),
+            ("<m:nary><m:naryPr><m:chr m:val=\"∑\"/></m:naryPr><m:sub><m:r><m:t>i=1</m:t></m:r></m:sub><m:sup><m:r><m:t>n</m:t></m:r></m:sup><m:e/></m:nary>",
+             "<munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></munderover>",
+             "∑ from i = 1 to n", "munderover"),
+            ("<m:acc><m:accPr><m:chr m:val=\"&#x302;\"/></m:accPr><m:e>\(x)</m:e></m:acc>",
+             "<mover accent=\"true\"><mi>x</mi><mo>^</mo></mover>", "x̂", "mover"),
+            ("<m:d><m:dPr><m:begChr m:val=\"[\"/><m:endChr m:val=\"]\"/><m:sepChr m:val=\",\"/></m:dPr><m:e>\(x)</m:e><m:e>\(two)</m:e></m:d>",
+             "<mfenced open=\"[\" close=\"]\"><mi>x</mi><mn>2</mn></mfenced>", "[x, 2]", "mrow"),
+            ("<m:m><m:mr><m:e>\(x)</m:e><m:e>\(two)</m:e></m:mr><m:mr><m:e>\(two)</m:e><m:e>\(x)</m:e></m:mr></m:m>",
+             "<mtable><mtr><mtd><mi>x</mi></mtd><mtd><mn>2</mn></mtd></mtr><mtr><mtd><mn>2</mn></mtd><mtd><mi>x</mi></mtd></mtr></mtable>",
+             "[x, 2; 2, x]", "mtable")
+        ]
+        for (office, math, expected, tag) in samples {
+            for equation in [try read(office, office: true), try read(math)] {
+                XCTAssertEqual(equation.reading, expected, equation.mathML)
+                XCTAssertTrue(equation.mathML.contains("<" + tag), equation.mathML)
+                XCTAssertEqual(EquationXML.equation(in: Data(equation.mathML.utf8))?.reading, expected, equation.mathML)
+            }
+        }
+    }
+
+    /// A producer can bind its own prefix. Losing the prefix of val
+    /// changes the sum sign. Losing that of alttext silences this fraction.
+    func testMathAttributesCanUseTheElementsPrefix() throws {
+        let sum = """
+            <eq:oMath xmlns:eq="http://purl.oclc.org/ooxml/officeDocument/math">
+            <eq:nary><eq:naryPr><eq:chr eq:val="∑"/></eq:naryPr><eq:sub/><eq:sup/>
+            <eq:e><eq:r><eq:t>x</eq:t></eq:r></eq:e></eq:nary></eq:oMath>
+            """
+        XCTAssertEqual(EquationXML.equation(in: Data(sum.utf8))?.reading, "∑x")
+        let formula = """
+            <f:math xmlns:f="http://www.w3.org/1998/Math/MathML" f:alttext="a ratio">
+            <f:mfrac><f:mi>a</f:mi></f:mfrac></f:math>
+            """
+        XCTAssertEqual(EquationXML.equation(in: Data(formula.utf8))?.reading, "a ratio")
+        let converted = try HTMLToMarkdownConverter.convert("<p>See \(formula).</p>")
+        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: converted).text, "See a ratio.")
+        XCTAssertTrue(converted.contains(Equation.markerPrefix))
+    }
+
+    /// ISO/IEC 29500-1 §22.1.2 distinguishes a missing property from
+    /// a character property present with no value. Only switches turn on.
+    func testOfficeCharacterDefaultsDoNotInventDigits() throws {
+        let base = "<m:e><m:r><m:t>x</m:t></m:r></m:e>"
+        let pair = base + base
+        for (source, expected) in [
+            ("<m:d>\(pair)</m:d>", "(x|x)"),
+            ("<m:d><m:dPr><m:begChr/><m:sepChr/><m:endChr/></m:dPr>\(pair)</m:d>", "xx"),
+            ("<m:d><m:dPr><m:begChr m:val=\"{\"/><m:endChr/></m:dPr>\(base)</m:d>", "{x"),
+            ("<m:acc><m:accPr><m:chr/></m:accPr>\(base)</m:acc>", "x"),
+            ("<m:acc>\(base)</m:acc>", "x\u{302}"),
+            ("<m:bar>\(base)</m:bar>", "x\u{305}"),
+            ("<m:bar><m:barPr><m:pos/></m:barPr>\(base)</m:bar>", "x\u{332}"),
+            ("<m:groupChr>\(base)</m:groupChr>", "x_(⏟)")
+        ] {
+            let value = try read(source, office: true)
+            XCTAssertEqual(value.reading, expected, source)
+            XCTAssertEqual(EquationXML.equation(in: Data(value.mathML.utf8))?.reading, expected, source)
+        }
+    }
+
+    /// Office Math's noBar and MathML 3 §3.3.2 allow a stack without a
+    /// fraction bar. Inserting one would turn a binomial into division.
+    func testAStackWithoutABarKeepsItsTwoRows() throws {
+        let office = """
+            <m:f><m:fPr><m:type m:val="noBar"/></m:fPr>
+            <m:num><m:r><m:t>n</m:t></m:r></m:num><m:den><m:r><m:t>k</m:t></m:r></m:den></m:f>
+            """
+        let stack = try read(office, office: true)
+        XCTAssertEqual(stack.reading, "[n; k]")
+        XCTAssertTrue(stack.mathML.contains("<mfrac linethickness=\"0\">"))
+        XCTAssertEqual(EquationXML.equation(in: Data(stack.mathML.utf8)), stack)
+        for thickness in ["0", "0pt", "0.0em"] {
+            let html = "<math><mfrac linethickness=\"\(thickness)\"><mi>n</mi><mi>k</mi></mfrac></math>"
+            let markdown = try HTMLToMarkdownConverter.convert(html)
+            let saved = try MarkdownDocParser.parseChapterWithStructure(markdown: markdown)
+            XCTAssertEqual(saved.chapter.text, stack.reading, thickness)
+            XCTAssertEqual(saved.structure.equations.values.first, stack, thickness)
+        }
+        XCTAssertEqual(try read("<mfrac linethickness=\"0.5pt\"><mn>1</mn><mn>2</mn></mfrac>").reading, "1/2")
+    }
+
+    /// ISO/IEC 29500-1 §22.1.2.99 puts the base last. MathML 3 §3.4.7
+    /// puts it first and marks where the indices to its left begin.
+    func testScriptsOnBothSidesOfTheBase() throws {
+        let office = """
+            <m:sPre><m:sub><m:r><m:t>6</m:t></m:r></m:sub><m:sup><m:r><m:t>14</m:t></m:r></m:sup>
+            <m:e><m:r><m:t>C</m:t></m:r></m:e></m:sPre>
+            """
+        let carbon = try read(office, office: true)
+        XCTAssertEqual(carbon.reading, "¹⁴₆C")
+        XCTAssertEqual(carbon, try read("<mmultiscripts><mi>C</mi><mprescripts/><mn>6</mn><mn>14</mn></mmultiscripts>"))
+        let tensor = try read("""
+            <mmultiscripts><mi>F</mi><mn>1</mn><none/><mprescripts/><mn>0</mn><none/></mmultiscripts>
+            """)
+        XCTAssertEqual(tensor.reading, "₀F₁")
+        for term in [carbon, tensor] {
+            XCTAssertTrue(term.mathML.contains("<mprescripts/>"))
+            let markdown = try HTMLToMarkdownConverter.convert("<p>\(term.mathML)</p>")
+            let saved = try MarkdownDocParser.parseChapterWithStructure(markdown: markdown)
+            XCTAssertEqual(saved.chapter.text, term.reading)
+            XCTAssertEqual(saved.structure.equations.values.first, term)
+        }
+        for bad in ["<mprescripts/><mi>F</mi>", "<mi>F</mi><mi>i</mi>", "<mi>F</mi><mprescripts/><mprescripts/>"] {
+            let xml = "<math alttext=\"symbol\"><mmultiscripts>\(bad)</mmultiscripts></math>"
+            XCTAssertEqual(EquationXML.equation(in: Data(xml.utf8))?.reading, "symbol", bad)
+        }
+    }
+
+    /// A script is unambiguous in full even when Unicode has only part.
+    func testTermsAndFallbackNotation() throws {
+        let samples = [
+            ("<msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><msup><mi>y</mi><mn>2</mn></msup><mo>=</mo><msup><mi>r</mi><mn>2</mn></msup>", "x² + y² = r²"),
+            ("<mfrac><mn>1</mn><mn>2</mn></mfrac>", "1/2"),
+            ("<msub><mi>H</mi><mn>2</mn></msub><mi>O</mi>", "H₂O"),
+            ("<msup><mi>a</mi><mrow><mo>−</mo><mn>12</mn></mrow></msup>", "a⁻¹²"),
+            ("<msup><mi>x</mi><mi>α</mi></msup>", "x^(α)"),
+            ("<msup><mi>x</mi><mtext>in air</mtext></msup>", "x^(in air)"),
+            ("<msub><mi>x</mi><mtext>1 2</mtext></msub>", "x_(1 2)"),
+            ("<msup><mi>x</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msup>", "xⁿ⁺¹"),
+            ("<msub><mi>A</mi><mi>Q</mi></msub>", "A_(Q)"),
+            ("<msub><mo>∑</mo><mi>i</mi></msub>", "∑ᵢ"),
+            ("<mover><mi>v</mi><mo>→</mo></mover>", "v⃗"),
+            ("<mrow><mi>a</mi><mo>&lt;</mo><mi>b</mi></mrow>", "a < b"),
+            ("<semantics><mi>π</mi><annotation encoding=\"StarMath 5.0\">%pi</annotation></semantics>", "π"),
+        ]
+        for (markup, line) in samples {
+            XCTAssertEqual(try read(markup).reading, line, markup)
+        }
+    }
+
+    /// These are exact script forms of the source letter in Unicode.
+    /// Greek alpha has none. Its Latin lookalike must never replace it.
+    func testLatinGreekAndCyrillicScriptLetters() throws {
+        for (tag, source, expected) in [
+            ("msup", "CFSQq", "ꟲꟳ꟱ꟴ𐞥"), ("msup", "βθ", "ᵝᶿ"), ("msub", "ρφ", "ᵨᵩ"),
+            ("msup", "аб", "𞀰𞀱"), ("msub", "аб", "𞁑𞁒"), ("msup", "βα", "^(βα)")
+        ] {
+            let value = try read("<\(tag)><mi>z</mi><mi>\(source)</mi></\(tag)>")
+            XCTAssertEqual(value.reading, "z" + expected, source)
+        }
+    }
+
+    /// Parentheses belong to the operand. Two nested powers must never
+    /// look like an exponent of 22. A fraction with grouped terms still
+    /// needs its own grouping if it is another fraction's numerator.
+    func testGroupingAndTokenSpacingSurviveTheMarker() throws {
+        let squared = "<msup><mi>x</mi><mn>2</mn></msup>"
+        let sum = "<mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow>"
+        let samples = [
+            ("<msup>\(squared)<mn>2</mn></msup>", "(x²)²"),
+            ("<msup><mrow><mo>−</mo><mn>3</mn></mrow><mn>2</mn></msup>", "(−3)²"),
+            ("<msup><mn>−3</mn><mn>2</mn></msup>", "(−3)²"),
+            ("<msup><mn>-3.5</mn><mn>2</mn></msup>", "(-3.5)²"),
+            ("<mfrac><mn>1</mn><mtext>a+b</mtext></mfrac>", "1/(a+b)"),
+            ("<mfrac><mfrac>\(sum)\(sum)</mfrac><mi>x</mi></mfrac>", "((a + b)/(a + b))/x"),
+            ("<mfrac>\(squared)<mi>x</mi></mfrac>", "x²/x"),
+            ("<mi>f</mi><mspace/><mi>x</mi><mtext> if </mtext><mi>y</mi>", "f x if y"),
+            ("<munderover><mo>∑</mo><mi>i</mi><mi>n</mi></munderover><mi>y</mi>", "∑ from i to n y")
+        ]
+        for (source, line) in samples {
+            let result = try read(source)
+            XCTAssertEqual(result.reading, line, source)
+            XCTAssertEqual(EquationXML.equation(in: Data(result.mathML.utf8))?.reading, line, source)
+        }
+    }
+
+    /// A fraction following a number must not extend the numerator.
+    /// Keep a following factor out of the denominator as well.
+    func testAdjacentFractionsStaySeparate() throws {
+        let half = "<mfrac><mn>1</mn><mn>2</mn></mfrac>"
+        for (source, reading) in [
+            ("<mn>2</mn>\(half)", "2 1/2"),
+            ("<mn>2</mn><mo>&#x2064;</mo>\(half)", "2 + 1/2"),
+            ("\(half)<mi>x</mi>", "(1/2)x"),
+            ("<mi>y</mi>\(half)", "y(1/2)"),
+            ("\(half)\(half)", "(1/2)(1/2)"),
+            ("<mo>(</mo>\(half)<mo>)</mo>", "(1/2)"),
+            ("\(half)<mo>+</mo>\(half)", "1/2 + 1/2")
+        ] {
+            let value = try read(source)
+            XCTAssertEqual(value.reading, reading, source)
+            XCTAssertEqual(EquationXML.equation(in: Data(value.mathML.utf8)), value, source)
+        }
+    }
+
+    /// An unfamiliar grouping element must not silence the whole sentence.
+    /// Prefer the author's alternative, then keep the visible children
+    /// without copying the unknown element or a hidden annotation.
+    func testUnknownMathGroupKeepsItsWordsWhenThereIsNoAlternative() throws {
+        let group = "<extra><msup><mi>π</mi><mn>2</mn></msup><annotation>source</annotation></extra>"
+        let expression = try read(group)
+        XCTAssertEqual(expression.reading, "π²")
+        XCTAssertTrue(expression.mathML.contains("<msup>"))
+        XCTAssertFalse(expression.mathML.contains("extra"))
+        XCTAssertEqual(try read("<merror><mtext>Missing exponent</mtext></merror>").reading, "Missing exponent")
+        XCTAssertEqual(try read("<maction><mi>y</mi><mtext>tooltip</mtext></maction>").reading, "y")
+        let html = "<p>Try <math>\(group)</math> or <math alttext=\"the author's formula\">\(group)</math>.</p>"
+        let stored = try MarkdownDocParser.parseChapter(markdown: HTMLToMarkdownConverter.convert(html))
+        XCTAssertEqual(stored.text, "Try π² or the author's formula.")
+        XCTAssertEqual(try HTMLParser.parse(html: html).chapters.first?.text, stored.text)
+    }
+
+    /// A malformed fraction is no excuse to say only its numerator. Never
+    /// copy a link, script, annotation or a token's unescaped tags into HTML.
+    func testAlternativeAndUntrustedXML() throws {
+        let bad = #"<math alttext="one half"><mfrac><mn>1</mn></mfrac></math>"#
+        XCTAssertEqual(EquationXML.equation(in: Data(bad.utf8))?.reading, "one half")
+        for body in ["<msup><mi>x</mi><mrow/></msup>", "<msqrt><mi/></msqrt>", "<mroot><mi>x</mi><mn/></mroot>"] {
+            let xml = "<math alttext=\"author\">\(body)</math>"
+            XCTAssertEqual(EquationXML.equation(in: Data(xml.utf8))?.reading, "author")
+        }
+        let raw = #"<mi href="https://example.org" onclick="x">&lt;img&gt;</mi><script>run</script>"#
+        let equation = try read(raw)
+        XCTAssertEqual(equation.reading, "<img>")
+        XCTAssertTrue(equation.mathML.contains("<mi>&lt;img&gt;</mi>"), equation.mathML)
+        for unsafe in ["href", "onclick", "<img>", "script"] { XCTAssertFalse(equation.mathML.contains(unsafe)) }
+        XCTAssertNil(EquationXML.equation(in: Data("<!DOCTYPE math><math><mi>x</mi></math>".utf8)))
+    }
+
+    /// Excess depth or bytes must discard just this tree. Another equation
+    /// right after it is still read, without a stack proportional to depth.
+    func testLimitsAndResumption() throws {
+        try TestMachine.skipUnlessGitHubRunner("An unbounded equation reader could exhaust the import stack")
+        let reader = EquationReader()
+        XCTAssertTrue(reader.start("math", ["alttext": "too deep"]))
+        for _ in 0..<10_000 { _ = reader.start("mfrac", [:]) }
+        for _ in 0..<10_000 { _ = reader.end() }
+        XCTAssertEqual(reader.end()?.reading, "too deep")
+        XCTAssertTrue(reader.start("math", ["alttext": "too long"]))
+        reader.characters(String(repeating: "x", count: 1_048_576))
+        XCTAssertEqual(reader.end()?.reading, "too long")
+        XCTAssertTrue(reader.start("math", [:]))
+        XCTAssertTrue(reader.start("mi", [:]))
+        reader.characters("z")
+        XCTAssertNil(reader.end())
+        XCTAssertEqual(reader.end()?.reading, "z")
+    }
+
+    /// The HTML guard rejects an implausible tree before making the DOM.
+    /// One long token can reach the reader. Only that equation falls back.
+    func testHTMLLimitsBeforeAndAfterTheDOM() throws {
+        try TestMachine.skipUnlessGitHubRunner("An unchecked tree could exhaust the import stack")
+        let deep = "<math>" + String(repeating: "<mfrac>", count: 10_000) + "<mi>x</mi>"
+            + String(repeating: "<mn>2</mn></mfrac>", count: 10_000) + "</math>"
+        XCTAssertThrowsError(try HTMLToMarkdownConverter.convert(deep)) { error in
+            XCTAssertEqual(error as? MarkupRefusal, .nestedTooDeeply(limit: MarkupGuard.Limits.standard.deepestNesting))
+        }
+        let long = "<p><math alttext=\"long\"><mi>" + String(repeating: "x", count: 1_048_576)
+            + "</mi></math> and <math><mi>z</mi></math>.</p>"
+        let markdown = try HTMLToMarkdownConverter.convert(long)
+        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown).text, "long and z.")
+        XCTAssertLessThan(markdown.utf8.count, 1024)
+    }
+
+    /// The two readers agree on the words and the heading. Direct HTML
+    /// flows between blocks, the cache keeps the paragraph breaks.
+    func testHTMLDirectAndStoredReadings() throws {
+        let formula = "<math alttext=\"alternate\"><msup><mi>x</mi><mn>2</mn></msup></math>"
+        let html = "<h2>About <em>\(formula)</em></h2><p>Area \(formula) (3).</p>"
+            + "<math display=\"block\"><mfrac><mn>1</mn><mn>2</mn></mfrac></math><p>After.</p>"
+        let markdown = try HTMLToMarkdownConverter.convert(html)
+        let stored = try MarkdownDocParser.parseChapter(markdown: markdown, includeNavigationHeadings: true)
+        let direct = try XCTUnwrap(HTMLParser.parse(html: html).chapters.first)
+        XCTAssertEqual(direct.text, "About x² Area x² (3). 1/2 After.", markdown)
+        XCTAssertEqual(stored.text, "About x²\n\nArea x² (3).\n\n1/2\n\nAfter.", markdown)
+        XCTAssertEqual(stored.headings.map(\.text), ["About x²"])
+        XCTAssertEqual(direct.headings.map(\.text), stored.headings.map(\.text))
+        XCTAssertEqual(direct.headings.map(\.characterOffset), stored.headings.map(\.characterOffset))
+        XCTAssertEqual(markdown.components(separatedBy: Equation.markerPrefix).count, 4)
+    }
+
+    /// MathML Core matches display values without regard to ASCII case.
+    /// No spaces in the source separate this formula from either word.
+    func testBlockMathKeepsBothParagraphBreaks() throws {
+        let text = "Start<math display=\"BLOCK\"><mi>x</mi></math>End"
+        let xml = "<dtbook><book><bodymatter><p>\(text)</p></bodymatter></book></dtbook>"
+        let dtbook = try DTBookToMarkdownConverter(data: Data(xml.utf8), file: "block.xml").convert()
+        for markdown in [try HTMLToMarkdownConverter.convert("<p>\(text)</p>"), dtbook.markdown] {
+            let chapter = try MarkdownDocParser.parseChapter(markdown: markdown)
+            XCTAssertEqual(chapter.text, "Start\n\nx\n\nEnd", markdown)
+        }
+        XCTAssertEqual(try HTMLParser.parse(html: "<p>\(text)</p>").chapters.first?.text, "Start x End")
+    }
+
+    /// The first symbol and the marker need to share one text run.
+    /// Moving the emphasis opener past a radical cuts the reading in two.
+    func testEmphasisCannotBeginInsideAFormula() throws {
+        let root = "<msqrt><mi>x</mi></msqrt>"
+        let value = try read(root)
+        let contents = "<em><math>\(root)</math> is the root</em>."
+        let xml = "<dtbook><book><bodymatter><p>\(contents)</p></bodymatter></book></dtbook>"
+        let dtbook = try DTBookToMarkdownConverter(data: Data(xml.utf8), file: "root.xml").convert()
+        for markdown in [try HTMLToMarkdownConverter.convert("<p>\(contents)</p>"), dtbook.markdown] {
+            let page = try MarkdownDocParser.parseChapterWithStructure(markdown: markdown)
+            XCTAssertEqual(page.chapter.text, "√(x) is the root.", markdown)
+            XCTAssertEqual(page.structure.equations, [value.reading.utf16.count: value], markdown)
+        }
+    }
+
+    /// A class name and a literal tag in the text have no effect.
+    func testNoMathMLIsByteForByteLiteral() throws {
+        let text = "<h1>A &amp; B</h1><p class=\"math\">x2 + y2 = r2. &lt;math&gt;</p>"
+        let markdown = try HTMLToMarkdownConverter.convert(text)
+        XCTAssertEqual(markdown, "# A \\& B\n\nx2 \\+ y2 \\= r2\\. \\<math\\>")
+        let heading = "<h3>   <em>你\n好!</em>  <span>A &amp; B</span><br> #1  </h3>"
+        let words = try XCTUnwrap(HTMLParser.parse(html: heading).chapters.first?.text)
+        XCTAssertEqual(try HTMLToMarkdownConverter.convert(heading), "### " + MarkdownLiteral.escaped(words))
+    }
+
+    /// A DAISY 3 foreign vocabulary may use its own prefix. This also
+    /// exercises an invalid tree whose author's alternative is the only text.
+    func testDTBookEquationsAndAlternative() throws {
+        let xml = """
+        <dtbook xmlns="http://www.daisy.org/z3986/2005/dtbook/" xmlns:m="http://www.w3.org/1998/Math/MathML">
+        <book><bodymatter><level1><p>Now <m:math><m:msup><m:mi>x</m:mi><m:mn>2</m:mn></m:msup></m:math> (4).</p>
+        <p><m:math alttext="a ratio"><m:mfrac><m:mn>1</m:mn></m:mfrac></m:math></p></level1></bodymatter></book></dtbook>
+        """
+        let stored = try DTBookToMarkdownConverter(data: Data(xml.utf8), file: "chapter.xml").convert()
+        XCTAssertNil(stored.diagnostic)
+        let chapter = try MarkdownDocParser.parseChapter(markdown: stored.markdown, includeNavigationHeadings: true)
+        XCTAssertEqual(chapter.text.split(whereSeparator: \.isNewline), ["Now x² (4).", "a ratio"])
+        XCTAssertEqual(stored.markdown.components(separatedBy: Equation.markerPrefix).count, 3)
+    }
+
+    /// An edited line can start with a marker left behind by a deletion.
+    /// It cannot turn the words after it into a silent HTML block.
+    func testOrphanNeverHidesTheWordsAfterIt() throws {
+        let line = try read("<mi>x</mi>").marker + "After."
+        let chapter = try MarkdownDocParser.parseChapter(markdown: line, includeNavigationHeadings: true)
+        XCTAssertEqual(chapter.text, "After.")
+    }
+}

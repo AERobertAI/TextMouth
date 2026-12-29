@@ -117,6 +117,7 @@ package enum ODTDocumentReader {
             includesPages: includesPages,
             limit: DocumentByteLimit.current
         )
+        reader.formulas = try package.formulas()
         try reader.read()
         var document = try reader.finish()
         // The names are the document's own, when it gives them. A damaged
@@ -133,7 +134,7 @@ package enum ODTDocumentReader {
         } catch {
             reportDamagedPart(ODTPartDamage(file: Package.metaPath, error: error))
         }
-        return RTFHTMLWriter.html(of: document, includesPages: includesPages)
+        return RTFHTMLWriter.html(of: document, includesPages: includesPages, equations: reader.equations)
     }
 
     /// The HTML document of the flat document `data` (FMT59): one XML file
@@ -153,7 +154,7 @@ package enum ODTDocumentReader {
         )
         try reader.read()
         guard reader.hasTextBody else { throw DocumentReadFailure.unreadable(.odt) }
-        return RTFHTMLWriter.html(of: try reader.finish(), includesPages: includesPages)
+        return RTFHTMLWriter.html(of: try reader.finish(), includesPages: includesPages, equations: reader.equations)
     }
 
     // MARK: The Package
@@ -256,6 +257,30 @@ package enum ODTDocumentReader {
         /// Whether the package has a part at `path`.
         package func contains(_ path: String) -> Bool {
             archive.file(at: path)?.type == .file
+        }
+
+        /// An object has its own content.xml. Read each small candidate
+        /// once, before parsing the body, so a reference never starts a
+        /// parser from inside another XML parser's callback. A damaged or
+        /// oversized object keeps its description and replacement image.
+        func formulas() throws -> [String: Equation] {
+            var result: [String: Equation] = [:]
+            var remaining = min(DocumentByteLimit.current, 16 * 1_024 * 1_024)
+            for entry in archive.entries where entry.path.hasSuffix("/content.xml") {
+                try ImportCancellation.throwIfCancelled()
+                guard entry.uncompressedSize <= EquationReader.maximumBytes else { continue }
+                remaining -= max(1_024, Int64(entry.uncompressedSize))
+                guard remaining >= 0 else { break }
+                if let data = try? part(entry.path, limit: Int64(EquationReader.maximumBytes)),
+                   let formula = EquationXML.openDocument(data) {
+                    // Compact input (a long run of signs, for example) can
+                    // produce substantially more markup than it started with.
+                    remaining -= Int64(formula.content.utf8.count + formula.reading.utf8.count)
+                    guard remaining >= 0 else { break }
+                    result[entry.path] = formula
+                }
+            }
+            return result
         }
 
         /// The bytes of the part at `path`, or nil when the package has no

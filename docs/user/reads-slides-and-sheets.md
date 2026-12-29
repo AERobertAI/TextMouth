@@ -34,6 +34,8 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
   In an OpenDocument or PowerPoint 97-2003 file, it is noted as a picture.
   TextMouth skips Office's note "Description automatically generated" and its known equivalents in other languages.
 - The text of a diagram (SmartArt) is read where the slide holds it.
+- In a PowerPoint slide (.pptx and its variants) or an OpenDocument presentation, an [equation](what-textmouth-reads.md#equations) is read with the words around it.
+  When a slide holds both a formula and a picture of it for older programs, you get the formula once.
 - With "Read headers and footers" on, you hear the slide's header, if it has one, then its saved date and footer, as in "Footer: Friday, Harbour Office".
   These follow the text and come before the speaker's notes.
   Each line is read where it begins or changes.
