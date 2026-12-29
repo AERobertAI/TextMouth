@@ -42,6 +42,9 @@ struct SyncRecordResult: Equatable, Sendable {
     /// Whether a book removed here is back from Recently Deleted (FR103): the store may hold newer values for its
     /// row, which only an apply puts there.
     var returnsBooks = false
+    /// A local Delete Episode must reach the waiting marks before the
+    /// catalogue expires its record, even if no other device writes.
+    var deletesEpisodes = false
     /// What of the library this version can't read, so that it was not recorded (B134).
     var unreadable = SyncUnreadableParts()
     /// The books whose new file here is of the other kind, text or audio, than the one the other devices have. Their
@@ -493,6 +496,10 @@ actor SyncEngine {
         return SyncRecordResult(
             recorded: recorded, heldRemovals: heldBooks.count, heldFeedRemovals: heldFeeds.count, heldKeys: heldKeys,
             returnsBooks: !returned.isEmpty,
+            deletesEpisodes: changes.keys.contains { key in
+                if case .feedItem(_, .deleted) = key { return true }
+                return false
+            },
             unreadable: SyncUnreadableParts(of: library, feeds: feeds), booksWithoutPlaces: otherKind.replaced
         )
     }
