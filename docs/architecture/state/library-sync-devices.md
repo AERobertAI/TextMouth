@@ -8,6 +8,22 @@ Then an older library.json put back from a backup.
 Last, how the iPhone stays awake for the sync that sends its changes.
 A book whose files are away is a placeholder ([Library sync: books and rules](library-sync-store.md#placeholders-and-the-pointer)).
 
+## A feed item on two devices
+<!-- id: sync-episode-devices; keys: FR56, SyncEpisode, FeedBookLink, waitingEpisodes, feedBookmark, playedDate, deletedDate, SyncedReadingState; src: TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift -->
+
+An episode or article has a local book ID on each device.
+`SyncProjection` reads the [episode keys](library-sync.md#keys-registers-and-merging) from the download or kept row and the played and deletion dates from the feed record.
+A missing row cannot remove bookmarks, and an item missing from the listing cannot report Mark Unplayed.
+`SyncLaunchHold` protects missing marks in a rebuilt index until the host accepts them, even if the first save fails.
+
+`SyncMerge` uses the book's checkpoint stamps and bookmark numbering.
+No episode file or placeholder crosses the sync folder.
+For an item without a row, `SyncFeedApplication.waiting` gives the feed store the winning place and bookmarks for the [first download](library-index-reading-feeds.md#removing-and-restoring-a-feed-items-file).
+The registers keep these values across launches.
+An open reader receives the same `SyncedReadingState` as for a book, with the writer of the episode's position.
+It takes bookmarks while playing and moves to a later place only at rest.
+If the listener moves during the merge, `SyncRowMerge` leaves that change for the next recording.
+
 ## A book whose whole package is gone
 <!-- id: sync-lost-packages; keys: B173, LostPackages, returnLostPackages, putBackLostPackages, neverRead, restored iPhone, deleted in Finder, LostPackageTests; src: TextMouth/ViewModels/LibraryViewModel+LostPackages.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouthProductionTests/LostPackageTests.swift -->
 
