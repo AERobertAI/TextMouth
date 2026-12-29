@@ -1265,20 +1265,21 @@ final class BookManifestEditSessions: Sendable {
         } catch {
             return refuse(error.localizedDescription)
         }
-        // A transcribed audiobook's transcript is laid over the new
-        // arrangement, and its layer kept in the index committed.
-        let transcript = TranscriptTextLoader.load(for: book, audioIndex: analysis.index)
-        let index = transcript.index
-        guard index.audioLayout == (renamingSections ? .segmented : .multiFile) else {
+        // Check the arrangement before loading the transcript. Loading can
+        // rewrite content.md, which an unaccepted rename must leave alone.
+        guard analysis.index.audioLayout == (renamingSections ? .segmented : .multiFile) else {
             return refuse(BookManifestEditWording.sectionsGiven)
         }
         // Compare the measured clips, including their ends. An open end in
         // the manifest stands for the file's duration. A shorter clip can
         // strand a place or shift it onto other words even at the same start.
         if renamingSections, let previous = book.storedBookInfo()?.contentIndex?.restoredAudioSegments(),
-           index.restoredAudioSegments()?.map(\.clips) != previous.map(\.clips) {
+           analysis.index.restoredAudioSegments()?.map(\.clips) != previous.map(\.clips) {
             return .missing
         }
+        // Lay the transcript over the accepted arrangement.
+        let transcript = TranscriptTextLoader.load(for: book, audioIndex: analysis.index)
+        let index = transcript.index
         // The book's places follow their tracks, committed with the
         // analysis, or not at all.
         let moved = renamingSections ? nil : movedPlaces(of: book, to: index)

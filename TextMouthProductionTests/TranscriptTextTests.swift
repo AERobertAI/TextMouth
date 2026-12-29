@@ -2127,6 +2127,29 @@ final class TranscriptTextTests: XCTestCase {
 
     // MARK: - Saved Places in Passages (FR113)
 
+    /// The look at a retimed chapter passes it over. Its title and shorter
+    /// recording must stay out of the text the listener can edit or export.
+    func testARefusedRenameLeavesTheTranscriptFileAlone() throws {
+        let world = try makeIntegrationWorld("A retimed chapter")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        try TranscriptStore.install(transcript, for: book)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let before = try Data(contentsOf: cache)
+        let location = try XCTUnwrap(AudioManifestLocation.find(in: book.bookFileURL))
+        let changed = try BookManifestFile.change(manifestAt: location, of: book.id) { object in
+            guard var rows = object["segments"] as? [[String: Any]], let first = rows.indices.first else { return }
+            rows[first]["title"] = "Other schedules"
+            rows[first]["endTime"] = 2
+            object["segments"] = rows
+        }
+        XCTAssertTrue(changed)
+
+        let found = BookManifestEditSessions.shared.look(at: book)
+
+        guard case .missing = found else { return XCTFail("\(found)") }
+        XCTAssertEqual(try Data(contentsOf: cache), before)
+    }
+
     /// Naming a chapter while a reader rests in the second of two passages
     /// at one time must keep the word on screen and in the next checkpoint.
     func testRenamingAChapterKeepsTheWordInAnUnrecordedPassage() throws {
