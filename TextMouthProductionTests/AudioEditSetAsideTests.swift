@@ -260,6 +260,46 @@ final class AudioEditSetAsideTests: XCTestCase {
         for take in takes { XCTAssertEqual(after[AudioEditPackage.setAsideCopy(ofTake: take)], before[take], "today's own sound") }
     }
 
+    /// A file provider can exchange the book after the preview has
+    /// passed. Keep the edits already in the editor and roll back the take.
+    func testAReplacementDuringPutBackLeavesTheEditorAsItWas() async throws {
+        let started = try await startedOver(), fixture = started.fixture, package = fixture.package
+        try started.bringAudioBack()
+        try fixture.changeEdits { $0.record(.trimEnd(at: 3), at: Date()) }
+        let editor = AudioEditPackage.historyURL(in: package), before = try Data(contentsOf: editor)
+        let list = await OpenList(of: fixture), edits = try XCTUnwrap(list.edits.first?.audio?.edits)
+        let book = fixture.book, replacement = Data("a new recording".utf8)
+        do {
+            _ = try await AudioEditSession.putBack(
+                edits, in: book, makeProcessor: fixture.library.audioEditProcessorFactory(), requiring: {},
+                copyingBy: { source, destination in
+                    try FileManager.default.copyItem(at: source, to: destination)
+                    try replacement.write(to: book.bookFileURL, options: .atomic)
+                }
+            )
+            XCTFail("The restored edits describe the file that was replaced")
+        } catch AudioEditError.editDoesNotFit {}
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), replacement)
+        XCTAssertEqual(try Data(contentsOf: editor), before)
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(started.kept)), started.sound)
+        XCTAssertTrue(try AudioEditPackage.allTakes(inPackage: package).isEmpty)
+    }
+
+    /// A kept take can be replaced with a link before a preview. No
+    /// audio from the target should ever get as far as the player.
+    func testPlayRefusesALinkInPlaceOfAnInsertedRecording() async throws {
+        let started = try await startedOver(), fixture = started.fixture, package = fixture.package
+        try started.bringAudioBack()
+        let list = await OpenList(of: fixture), row = try XCTUnwrap(list.edits.first)
+        let kept = package.appendingPathComponent(started.kept)
+        try FileManager.default.removeItem(at: kept)
+        try FileManager.default.createSymbolicLink(at: kept, withDestinationURL: fixture.book.bookFileURL)
+        await list.model.playOrStop(row)
+        XCTAssertTrue(list.players.flatMap(\.plays).isEmpty)
+        XCTAssertNotNil(list.model.problem)
+        XCTAssertNil(list.model.playing)
+    }
+
     /// Edits that were made in other audio than the book has now are neither put back nor heard: the editor would only ask to
     /// start over again.
     func testEditsMadeInOtherAudioStayWhereTheyAre() async throws {
