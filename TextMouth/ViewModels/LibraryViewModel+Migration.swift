@@ -1490,8 +1490,8 @@ extension LibraryViewModel {
                 return .summaryOnly(ContentAnalysisSummary(recovered: recovered, record: record))
             }
             // A Markdown note changes how the same bytes read (FMT66).
-            // This includes edits already taken. A later save, a changed
-            // source or a missing file still takes its usual path below.
+            // This includes edits already taken. A newly saved edit or
+            // a stale, unedited extraction still takes its usual path below.
             if isBehindOnlyInPages(book), let change = PageReaderVersions.markdownNoteChange(of: book),
                case .current(let verified)? = try pageTextVerification(of: book, access: access) {
                 let update = try readMarkdownNotes(of: book, verified: verified, change: change, access: access, isOpenInReader: isOpenInReader)
@@ -1605,19 +1605,21 @@ extension LibraryViewModel {
         )
     }
 
-    /// An old Markdown cache may predate fingerprints. Its bytes can
-    /// still prove it holds the source, the text after decoding and table
-    /// markers, or an edit already taken. Other differences go through
-    /// the usual comparison and protection of edits made by hand (PG16).
+    /// A Markdown book needs no extraction for notes. As on opening an
+    /// old book without fingerprints, keep the text it has and fingerprint
+    /// it now. If the files are known to have changed, only a recorded edit
+    /// still in place can be kept this way (B12).
     nonisolated private static func pageTextVerification(of book: Book, access: MaintenanceFileAccess) throws -> TextCacheVerification? {
-        if let checked = try BookTextEditSessions.textCacheVerification(of: book, access: access) { return checked }
+        let checked = try BookTextEditSessions.textCacheVerification(of: book, access: access)
+        if case .current? = checked { return checked }
         guard PageReaderVersions.markdownNoteChange(of: book) != nil,
-              let cache = FileFingerprint(of: MarkdownCacheService.cacheURL(for: book), hasher: access.hasher),
-              let source = FileFingerprint(of: book.bookFileURL, hasher: access.hasher) else { return nil }
-        if source.digest != cache.digest, BookTextEditSessions.recordedEditDigest(of: book, access: access) != cache.digest {
-            guard let decoded = try MarkdownCacheService.extractedText(for: book, includesPages: true),
-                  access.hasher.digestOfData(decoded.bytes) == cache.digest else { return nil }
-        }
+              let cache = FileFingerprint(of: MarkdownCacheService.cacheURL(for: book), hasher: access.hasher)
+        else { return checked }
+        if case .stale? = checked, BookTextEditSessions.recordedEditDigest(of: book, access: access) != cache.digest { return checked }
+        // A missing source can come back. Only a file known to be gone gets
+        // the sentinel that makes its return count as a change (B79).
+        let source = access.isGone(book.bookFileURL) ? FileFingerprint.ofNoFile : FileFingerprint(of: book.bookFileURL, hasher: access.hasher)
+        guard let source else { return checked }
         return .current(TextCacheFingerprint(source: source, cache: cache))
     }
 

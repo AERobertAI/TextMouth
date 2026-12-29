@@ -326,6 +326,33 @@ final class TableCellPictureRereadTests: XCTestCase {
         }
     }
 
+    /// A Markdown book can have its own copy of the text before TextMouth
+    /// recorded edits. An edit already taken can outlive a source change.
+    /// Neither needs a new extraction to read the same words with notes.
+    @MainActor
+    func testMarkdownKeepsItsWordsAndPlacesWhenTheOriginalDiffersOrIsGone() async throws {
+        for (notes, edited, missing) in [(false, false, false), (true, false, false), (true, true, false), (true, false, true)] {
+            let empty = try makeEmptyBook(format: .markdown, file: "counterfoil.md", tables: nil)
+            let mark = notes ? "[^slip]" : "", label = notes ? "[^slip]: " : ""
+            let text = "Collected.\(mark) The clerk signed the copy.\n\n\(label)Deliver six parcels today.\n\n# Returns\n\nNone."
+            if !missing { try Data("Earlier draft.".utf8).write(to: empty.bookFileURL) }
+            let book = try reading(empty, as: text, byReader: nil, position: "signed", bookmark: "six parcels",
+                                   skipping: "Returns", recordingEdit: edited, fingerprinted: edited)
+            if edited { try Data("A later, longer draft.".utf8).write(to: book.bookFileURL) }
+            let cache = MarkdownCacheService.cacheURL(for: book)
+            let stamp = try XCTUnwrap(FileStamp(of: cache))
+
+            let row = try await launched(book)
+
+            XCTAssertEqual(FileStamp(of: cache), stamp)
+            XCTAssertEqual(try Data(contentsOf: cache), Data(text.utf8))
+            XCTAssertEqual(row.editedText, book.editedText)
+            XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .markdown))
+            try assertPlaces(of: row, position: "signed", bookmark: "six parcels", skipped: "Returns")
+            XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [])
+        }
+    }
+
     // MARK: - Kindle Books
 
     /// A Kindle book of a published TextMouth without a page file, and without
