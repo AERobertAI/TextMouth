@@ -154,6 +154,31 @@ final class EquationTests: XCTestCase {
         }
     }
 
+    /// Reject a sign, a non-ASCII digit or an overflow without losing
+    /// the next valid number. Exercise both the length and value limits.
+    func testInvalidEquationNumbersCannotClaimAnotherLine() throws {
+        let term = try read("<mi>x</mi>")
+        let data = Data(term.mathML.utf8).base64EncodedString()
+        let biggest = String(Int.max)
+        let overflow = String(repeating: "9", count: biggest.utf8.count)
+        for number in ["", "0", "-1", "+1", "１", overflow, biggest + "0"] {
+            let example = "x<!-- math: \(number) -->\n<!-- math \(number): \(data) -->\n"
+            let source = example + "x<!-- math: \(biggest) -->\n\n<!-- math \(biggest): \(data) -->"
+            let result = Equation.workingText(from: source)
+            XCTAssertTrue(result.utf8.elementsEqual((example + term.markdown).utf8), number)
+        }
+    }
+
+    /// The largest permitted source ends in a padded Base64 group.
+    /// The writer and reader must agree on that group's full length.
+    func testWholeFinalGroupOfTheLargestEquationIsKept() {
+        let term = Equation.token("x", "mi")
+        let xml = term.mathML + String(repeating: " ", count: max(0, EquationReader.maximumBytes - term.mathML.utf8.count))
+        let data = Data(xml.utf8).base64EncodedString()
+        XCTAssertEqual(data.utf8.count, Equation.maximumPayloadBytes)
+        assertRoundTrip(term.reading + Equation.markerPrefix + data + MarkdownPageMarker.suffix)
+    }
+
     /// Even a small edited file can point to one long line thousands of
     /// times. Once the budget runs out, its words must still be there.
     func testACopiedMarkCannotExpandWithoutLimit() throws {
