@@ -274,7 +274,7 @@ final class PhoneFolderSheetModelTests: XCTestCase {
         let library = Self.library(folders: ["A", "D"])
         let folder = Self.folder("A", in: library)
         let missing = MoveToLibraryError.folderMissing.localizedDescription
-        let tasks: [PhoneFolderSheetTask] = [.newFolder(parentPath: "D"), .newFolderForMove, .moveFolder(folder), .deleteFolder(folder)]
+        let tasks: [PhoneFolderSheetTask] = [.newFolder(parentPath: "D"), .newFolderInPicker(.move), .moveFolder(folder), .deleteFolder(folder)]
         for (number, task) in tasks.enumerated() {
             library.library.folders = [folder, BookFolder(name: "D")]
             let speech = Speech()
@@ -498,7 +498,7 @@ final class PhoneFolderSheetModelTests: XCTestCase {
         let folder = Self.folder("A", in: library)
 
         XCTAssertTrue(PhoneFolderSheetModel(task: .moveBooks([Self.book("Dune", in: "")]), library: library).offersNewFolder)
-        let others: [PhoneFolderSheetTask] = [.newFolder(parentPath: ""), .renameFolder(folder), .moveFolder(folder), .deleteFolder(folder), .newFolderForMove]
+        let others: [PhoneFolderSheetTask] = [.newFolder(parentPath: ""), .renameFolder(folder), .moveFolder(folder), .deleteFolder(folder), .newFolderInPicker(.move)]
         for task in others {
             let model = PhoneFolderSheetModel(task: task, library: library)
             XCTAssertFalse(model.offersNewFolder, model.title)

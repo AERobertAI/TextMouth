@@ -3,6 +3,25 @@ import Foundation
 
 // MARK: - What a Sheet Acts On, and What It Did
 
+/// A New Folder opened from a picker names that picker in its reply.
+/// Use the current feed folders whenever the parent list is consulted.
+enum PhoneFolderPicker {
+    case move
+    case addFeed(LibraryFeedFolders)
+    case importOPML(LibraryFeedFolders)
+    case feedDownloads(LibraryFeedFolders)
+
+    /// The same name the listener heard on the row that opened the picker.
+    var label: String {
+        switch self {
+        case .move: return PhoneFolderVocabulary.destinationFolder
+        case .addFeed: return FeedWording.folderLabel
+        case .importOPML: return FeedWording.importFolderLabel
+        case .feedDownloads: return FeedWording.folderInfoLabel
+        }
+    }
+}
+
 /// Which of the iPhone's folder sheets is open, and what it acts on (the
 /// iPhone interface spec, "Folder sheets").
 enum PhoneFolderSheetTask {
@@ -20,9 +39,8 @@ enum PhoneFolderSheetTask {
     /// and articles into a library folder as books of the library's own, as
     /// the Mac's sheet does (`MoveToLibraryRequest`).
     case moveToLibrary(MoveToLibraryRequest)
-    /// Move to Folder's New Folder..., making a folder that becomes the
-    /// books' destination, as the Mac's folder picker makes one.
-    case newFolderForMove
+    /// Make a folder and select it in the picker that asked for it.
+    case newFolderInPicker(PhoneFolderPicker)
     /// Delete Folder, for a folder holding something: the Mac's question,
     /// with its Move Contents choice and its Delete Everything choice.
     case deleteFolder(BookFolder)
@@ -240,7 +258,7 @@ final class PhoneFolderSheetModel: ObservableObject {
     /// The sheet's title, read as its heading: the Mac's sheet's heading.
     var title: String {
         switch task {
-        case .newFolder, .newFolderForMove: return PhoneFolderVocabulary.newFolderTitle
+        case .newFolder, .newFolderInPicker: return PhoneFolderVocabulary.newFolderTitle
         case .renameFolder: return PhoneFolderVocabulary.renameFolderTitle
         case .moveFolder(let folder): return PhoneFolderVocabulary.moveFolderTitle(folderName: folder.name)
         case .moveBooks(let books): return PhoneFolderVocabulary.moveBooksTitle(titles: books.filter { !$0.isFeedItem }.map(\.title))
@@ -253,7 +271,7 @@ final class PhoneFolderSheetModel: ObservableObject {
     /// Delete Folder's Move Contents screen, Move Contents & Delete Folder.
     var confirmTitle: String {
         switch task {
-        case .newFolder, .newFolderForMove: return PhoneFolderVocabulary.create
+        case .newFolder, .newFolderInPicker: return PhoneFolderVocabulary.create
         case .renameFolder: return CommonWording.rename
         case .moveFolder, .moveBooks, .moveToLibrary: return PhoneFolderVocabulary.move
         case .deleteFolder: return PhoneFolderVocabulary.moveContentsAndDelete
@@ -264,7 +282,7 @@ final class PhoneFolderSheetModel: ObservableObject {
     /// indicator does. New Folder's work ends at once, so it has none.
     var workLabel: String? {
         switch task {
-        case .newFolder, .newFolderForMove: return nil
+        case .newFolder, .newFolderInPicker: return nil
         case .renameFolder: return PhoneFolderVocabulary.renamingFolder
         case .moveFolder: return PhoneFolderVocabulary.movingFolder
         case .moveBooks(let books): return PhoneFolderVocabulary.movingBooks(count: books.filter { !$0.isFeedItem }.count)
@@ -279,7 +297,7 @@ final class PhoneFolderSheetModel: ObservableObject {
     var nameLabel: String? {
         switch task {
         case .newFolder: return PhoneFolderVocabulary.folderName
-        case .renameFolder, .newFolderForMove: return PhoneFolderVocabulary.newFolderName
+        case .renameFolder, .newFolderInPicker: return PhoneFolderVocabulary.newFolderName
         case .moveFolder, .moveBooks, .moveToLibrary, .deleteFolder: return nil
         }
     }
@@ -312,7 +330,7 @@ final class PhoneFolderSheetModel: ObservableObject {
     /// for Rename Folder, which chooses no folder.
     var destinationCaption: String? {
         switch task {
-        case .newFolder, .newFolderForMove: return PhoneFolderVocabulary.parentFolder
+        case .newFolder, .newFolderInPicker: return PhoneFolderVocabulary.parentFolder
         case .renameFolder: return nil
         case .moveFolder: return PhoneFolderVocabulary.newParentFolder
         case .moveBooks, .moveToLibrary: return PhoneFolderVocabulary.destination
@@ -325,7 +343,7 @@ final class PhoneFolderSheetModel: ObservableObject {
     var destinationLabel: String? {
         switch task {
         case .newFolder: return PhoneFolderVocabulary.parentFolder
-        case .newFolderForMove: return PhoneFolderVocabulary.parentFolderForNewFolder
+        case .newFolderInPicker: return PhoneFolderVocabulary.parentFolderForNewFolder
         case .renameFolder: return nil
         case .moveFolder: return PhoneFolderVocabulary.destinationParentFolder
         case .moveBooks, .moveToLibrary: return PhoneFolderVocabulary.destinationFolder
@@ -337,7 +355,7 @@ final class PhoneFolderSheetModel: ObservableObject {
     /// or, in Move to Folder's New Folder..., the Mac's "Cancel New Folder",
     /// named apart from the Move sheet's own Cancel.
     var cancelTitle: String {
-        if case .newFolderForMove = task { return LibraryFolderPicker.cancelNewFolderTitle }
+        if case .newFolderInPicker = task { return LibraryFolderPicker.cancelNewFolderTitle }
         return CommonWording.cancel
     }
 
@@ -345,7 +363,7 @@ final class PhoneFolderSheetModel: ObservableObject {
     /// "Closes the new folder's fields and keeps the folder chosen."; nil for
     /// a plain Cancel.
     var cancelHint: String? {
-        if case .newFolderForMove = task { return LibraryFolderPicker.cancelNewFolderHint }
+        if case .newFolderInPicker = task { return LibraryFolderPicker.cancelNewFolderHint }
         return nil
     }
 
@@ -355,7 +373,7 @@ final class PhoneFolderSheetModel: ObservableObject {
     var offersNewFolder: Bool {
         switch task {
         case .moveBooks, .moveToLibrary: return true
-        case .newFolder, .renameFolder, .moveFolder, .newFolderForMove, .deleteFolder: return false
+        case .newFolder, .renameFolder, .moveFolder, .newFolderInPicker, .deleteFolder: return false
         }
     }
 
@@ -366,7 +384,7 @@ final class PhoneFolderSheetModel: ObservableObject {
     /// closed.
     func newFolderModel(confirmingIn screen: SheetConfirmations? = nil) -> PhoneFolderSheetModel {
         PhoneFolderSheetModel(
-            task: .newFolderForMove,
+            task: .newFolderInPicker(.move),
             library: library,
             operations: operations,
             announce: announce,
@@ -427,8 +445,13 @@ final class PhoneFolderSheetModel: ObservableObject {
     var destinationOptions: [LibraryFolderOption] {
         let folders = library.library
         switch task {
-        case .newFolder, .newFolderForMove:
+        case .newFolder, .newFolderInPicker(.move):
             return LibraryFolderOption.options(in: folders) { $0.depth < BookFolder.maxDepth }
+        case .newFolderInPicker(.addFeed(let feeds)), .newFolderInPicker(.importOPML(let feeds)):
+            // A new subscription will make a folder of its own inside this one.
+            return AddFeedPlaces.newFolderParents(in: folders, feedFolders: feeds)
+        case .newFolderInPicker(.feedDownloads(let feeds)):
+            return AddFeedPlaces.parents(in: folders, feedFolders: feeds)
         case .renameFolder:
             return []
         case .moveFolder(let folder):
@@ -468,7 +491,7 @@ final class PhoneFolderSheetModel: ObservableObject {
     var canConfirm: Bool {
         guard !isWorking else { return false }
         switch task {
-        case .newFolder, .newFolderForMove:
+        case .newFolder, .newFolderInPicker:
             return BookFolder.normalizedName(name) != nil
         case .renameFolder(let folder):
             return BookFolder.canRename(to: name, from: folder.name)
@@ -516,6 +539,12 @@ final class PhoneFolderSheetModel: ObservableObject {
         failureMessage = nil
         guard destinationIsCurrent else {
             fail(MoveToLibraryError.folderMissing.localizedDescription)
+            return nil
+        }
+        // Sync can give this parent to a feed while the sheet is open,
+        // without moving it or changing its identity.
+        if case .newFolderInPicker = task, !destinationOptions.contains(where: { $0.path == destination }) {
+            fail(FolderOperationConflict.invalidPath(destination).message)
             return nil
         }
         isWorking = true
@@ -566,7 +595,7 @@ final class PhoneFolderSheetModel: ObservableObject {
     /// Makes the library call for the sheet, and what it did should it work.
     private func perform() async -> (OperationOutcome, PhoneFolderSheetResult) {
         switch task {
-        case .newFolder, .newFolderForMove:
+        case .newFolder, .newFolderInPicker:
             let made = BookFolder.normalizedName(name) ?? name
             return (operations.createFolder(name, destination), .createdFolder(path: createdPath(named: made)))
         case .renameFolder(let folder):
@@ -600,11 +629,11 @@ final class PhoneFolderSheetModel: ObservableObject {
         case .newFolder:
             guard let made = BookFolder.normalizedName(name) else { return nil }
             return NewFolderSheet.createdAnnouncement(name: made, parentPath: destination)
-        case .newFolderForMove:
+        case .newFolderInPicker(let picker):
             guard let made = BookFolder.normalizedName(name) else { return nil }
             return LibraryFolderPicker.newFolderCreatedAnnouncement(
                 name: made,
-                pickerLabel: PhoneFolderVocabulary.destinationFolder,
+                pickerLabel: picker.label,
                 chosen: createdPath(named: made)
             )
         case .moveBooks, .moveToLibrary:
@@ -645,7 +674,7 @@ final class PhoneFolderSheetModel: ObservableObject {
         switch task {
         case .newFolder(let parentPath):
             return parentPath
-        case .renameFolder, .newFolderForMove:
+        case .renameFolder, .newFolderInPicker:
             return ""
         case .moveFolder(let folder), .deleteFolder(let folder):
             return folder.parentPath
