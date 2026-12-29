@@ -105,6 +105,18 @@ final class MarkdownFootnoteTests: XCTestCase {
         let linked = try ExportDocumentWalker.document(fromMarkdown: source, book: book)
         XCTAssertTrue(try HTMLExportWriter.page(of: linked).contains("href=\"https://example.org"))
 
+        // Escaping a loose definition must leave the next reference
+        // definition at the start of its own paragraph too.
+        for loose in ["[^unused]: Page", "[^empty]:"] {
+            let source = "Read [guide].\n\n\(loose)\n  [guide]: https://example.org"
+            let read = try MarkdownDocParser.parseChapterWithStructure(markdown: source)
+            XCTAssertEqual(read.chapter.text, "Read guide.\n\n\(loose)")
+            let page = try XCTUnwrap(FormattedMarkdownWriter.write(read.chapter, structure: read.structure))
+            XCTAssertTrue(page.html.contains("href=\"https://example.org"), page.html)
+            let export = try ExportDocumentWalker.document(fromMarkdown: source, book: book)
+            XCTAssertTrue(try HTMLExportWriter.page(of: export).contains("href=\"https://example.org"))
+        }
+
         let list = "See[^n].\n\n[^n]: Receipt enclosed.\n\n1. Name.\n2. Date."
         let written = try ExportDocumentWalker.document(fromMarkdown: list, book: book)
         let numbers = written.blocks.flatMap { block -> [Int] in

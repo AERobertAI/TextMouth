@@ -42,9 +42,9 @@ package struct MarkdownFootnotes {
     private struct Candidate {
         let range: Range<Int>
         let label: String
-        let isDefinition: Bool
-        /// The words and indented continuations, nil for an empty definition.
+        /// Nil for a reference, empty for a definition without words.
         let body: Range<Int>?
+        var isDefinition: Bool { body != nil }
     }
 
     /// A quick way to leave an ordinary book out of the launch comparison
@@ -107,7 +107,7 @@ package struct MarkdownFootnotes {
             var items: Set<Int> = []
             for i in possible.indices where prose.contains(i) {
                 let mark = possible[i]
-                if mark.body != nil, labels.insert(mark.label).inserted { items.insert(i) }
+                if mark.body?.isEmpty == false, labels.insert(mark.label).inserted { items.insert(i) }
                 if !mark.isDefinition { references.insert(mark.label) }
             }
             parts.append((index, possible, prose, items))
@@ -123,7 +123,7 @@ package struct MarkdownFootnotes {
             if let first = items.min(), let body = part.marks[first].body,
                part.marks.indices.contains(first + 1) || body.upperBound < source.utf8.count {
                 let bytes = Array(source.utf8)
-                parts[p].prose = try inProse(part.marks, in: bytes, name: name, limits: limits, items: items)
+                parts[p].prose = try inProse(part.marks, in: bytes, name: name, limits: limits, items: items, prose: part.prose)
             }
             for i in part.marks.indices where parts[p].prose.contains(i) {
                 let mark = part.marks[i]
@@ -135,7 +135,7 @@ package struct MarkdownFootnotes {
         for part in parts {
             let bytes = Array(sections[part.chapter].content.utf8)
             let items = part.items.filter { numbers[part.marks[$0].label] != nil }
-            let text = rewritten(part.marks, in: bytes, items: items) { i, result in
+            let text = rewritten(part.marks, in: bytes, items: items, prose: part.prose) { i, result in
                 let mark = part.marks[i]
                 if let number = numbers[mark.label], items.contains(i) {
                     result += "[](#\(name)-d\(number))".utf8
@@ -160,7 +160,7 @@ package struct MarkdownFootnotes {
     /// Use one layout for the prose check and the final reading. Only
     /// the temporary spelling of a mark differs between them.
     private static func rewritten(
-        _ marks: [Candidate], in bytes: [UInt8], items: Set<Int>, write: (Int, inout [UInt8]) -> Void
+        _ marks: [Candidate], in bytes: [UInt8], items: Set<Int>, prose: Set<Int>, write: (Int, inout [UInt8]) -> Void
     ) -> String {
         var result: [UInt8] = []
         var next = 0
@@ -189,6 +189,11 @@ package struct MarkdownFootnotes {
                 result += "1.  ".utf8
                 next = body.lowerBound
                 if body.upperBound < bytes.count { endOfItem = body.upperBound }
+            } else if prose.contains(i), let body = candidate.body,
+                      bytes[body.upperBound...].prefix(4).drop(while: { $0 == 32 }).first == UInt8(ascii: "[") {
+                // Escaping an unused label starts a paragraph. Leave a
+                // following reference definition free to name a link.
+                endOfItem = body.upperBound
             }
             write(i, &result)
         }
@@ -218,15 +223,14 @@ package struct MarkdownFootnotes {
             let definition = i < bytes.count && bytes[i] == UInt8(ascii: ":")
                 && (line == 0 || bytes[line - 1] == 10 || bytes[line - 1] == 13)
             if definition { i += 1 }
-            found.append(Candidate(range: start..<i, label: label.lowercased(), isDefinition: definition,
-                                   body: definition ? body(in: bytes, after: i) : nil))
+            found.append(Candidate(range: start..<i, label: label.lowercased(), body: definition ? body(in: bytes, after: i) : nil))
         }
         return found
     }
 
     /// A note can start or wrap at a short indent, but another definition
     /// can begin there too. Four columns or a tab always continue the note.
-    private static func body(in bytes: [UInt8], after colon: Int) -> Range<Int>? {
+    private static func body(in bytes: [UInt8], after colon: Int) -> Range<Int> {
         var i = colon
         var start: Int?
         while i < bytes.count {
@@ -237,14 +241,14 @@ package struct MarkdownFootnotes {
                 while i < bytes.count, bytes[i] != 13, bytes[i] != 10 { i += 1 }
                 if line != colon, word - line < 4, !bytes[line..<word].contains(9),
                    word == line || (bytes[word] == UInt8(ascii: "[") && bytes[word..<i].firstRange(of: "]:".utf8) != nil) {
-                    return start.map { $0..<line }
+                    return (start ?? line)..<line
                 }
                 if start == nil { start = word }
             }
             if i < bytes.count, bytes[i] == 13 { i += 1 }
             if i < bytes.count, bytes[i] == 10 { i += 1 }
         }
-        return start.map { $0..<i }
+        return (start ?? i)..<i
     }
 
     /// Give each candidate a distinct plain label, escaping only a
@@ -252,9 +256,10 @@ package struct MarkdownFootnotes {
     /// Only labels seen in text outside links and pictures count. The
     /// chapter is checked for depth before this walk too.
     private static func inProse(
-        _ candidates: [Candidate], in bytes: [UInt8], name: String, limits: MarkupGuard.Limits, items: Set<Int> = []
+        _ candidates: [Candidate], in bytes: [UInt8], name: String, limits: MarkupGuard.Limits,
+        items: Set<Int> = [], prose: Set<Int> = []
     ) throws -> Set<Int> {
-        let marked = rewritten(candidates, in: bytes, items: items) { index, marked in
+        let marked = rewritten(candidates, in: bytes, items: items, prose: prose) { index, marked in
             marked += "[^\(name)\(index)]".utf8
             if candidates[index].isDefinition { marked += "\\:".utf8 }
         }
