@@ -1929,6 +1929,7 @@ targets:
       - TextMouthProductionTests/PublicationFolderTests.swift
       - TextMouthProductionTests/RARTestSupport.swift
       - TextMouthProductionTests/RTFExportWriterTests.swift
+      - TextMouthModuleTests/WordDocExportWriterTests.swift
       - TextMouthModuleTests/RTFMarginTests.swift
       - TextMouthProductionTests/ReadOnlyFileTests.swift
       - TextMouthModuleTests/RichDocumentMarkupTests.swift

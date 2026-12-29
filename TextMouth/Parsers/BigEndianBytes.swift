@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthArchives
 
 /// Reads a big-endian whole number out of bytes already read from a file:
 /// the one helper the readers that walk a file's own chunks or boxes by hand
@@ -48,6 +49,31 @@ extension Array where Element == UInt8 {
     /// The same field with its least significant byte first.
     func littleEndian<T: FixedWidthInteger & UnsignedInteger>(_ type: T.Type, at offset: Int) -> T? {
         bigEndian(type, at: offset)?.byteSwapped
+    }
+
+    /// Appends `value` as two little-endian bytes.
+    package mutating func appendLittleEndian(_ value: UInt16) {
+        append(UInt8(truncatingIfNeeded: value))
+        append(UInt8(truncatingIfNeeded: value >> 8))
+    }
+
+    /// Appends `value` as four little-endian bytes.
+    package mutating func appendLittleEndian(_ value: UInt32) {
+        append(UInt8(truncatingIfNeeded: value))
+        append(UInt8(truncatingIfNeeded: value >> 8))
+        append(UInt8(truncatingIfNeeded: value >> 16))
+        append(UInt8(truncatingIfNeeded: value >> 24))
+    }
+
+    /// Stores `value` as two little-endian bytes at `index`; the caller keeps two bytes there.
+    package mutating func setLittleEndian(_ value: UInt16, at index: Int) {
+        self[index] = UInt8(truncatingIfNeeded: value)
+        self[index + 1] = UInt8(truncatingIfNeeded: value >> 8)
+    }
+
+    /// Stores `value` as four little-endian bytes at `index`; the caller keeps four bytes there.
+    package mutating func setLittleEndian(_ value: UInt32, at index: Int) {
+        setLittleEndianWord32(value, at: index)
     }
 }
 

@@ -116,8 +116,7 @@ The choices are Markdown, HTML, RTF, "Word (.docx)", "Word 97-2003 (.doc)", "Ope
 - HTML: "A web page of the book's text, with a contents list linking each heading."
 - RTF: "Rich text, with each heading at its outline level, for Word, Pages, and TextEdit."
 - Word (.docx): "Word document, with each heading at its outline level, for Word, Pages, and other word processors."
-- Word 97-2003 (.doc): "Word 97-2003 document.
-  Its headings are plain text, so Word's navigation pane omits them."
+- Word 97-2003 (.doc): "Word 97-2003 document, with each heading at its outline level, for Word, Pages, and other word processors."
 - OpenDocument Text (.odt): "OpenDocument text, with each heading at its outline level, for LibreOffice and other word processors."
 - EPUB: "An e-book with the book's headings, contents, and any page numbers, for Apple Books and other reading apps.
   A book imported from an EPUB keeps its pictures."
@@ -265,7 +264,7 @@ The Transcript's Markdown is written the same way.
 HTML is a web page (XHTML), and it carries the book's language when the book has one.
 When the text has headings, the page has a contents list, a navigation landmark named "Contents", that links each heading; the list leaves out the book's own title heading.
 A book that skips heading levels (a level 1, then 3, then 2) has one nested list for them, the 3 and the 2 beside each other under the 1.
-The page carries the book's language only when it is a well-formed language tag, and so do the PEF, EPUB, Word (.docx), and OpenDocument files.
+The page carries the book's language only when it is a well-formed language tag, and so do the PEF, EPUB, Word (.docx and .doc), and OpenDocument files.
 Where a page of the book begins, the web page has an empty element with the role `doc-pagebreak`, named by the page's number.
 It shows nothing on the screen; TextMouth reads it back as a page, and other programs that know the role can.
 
@@ -296,11 +295,11 @@ The document's properties hold the book's title, its author when the library has
   One that isn't whole is removed, and the export says "The document could not be written.", with the reason where the system gives one: a full disk, or the system's own words.
 
 ### Word 97-2003 (.doc)
-<!-- id: export-word-97-2003; keys: doc, navigation pane, bidirectional controls; src: TextMouth/Views/Export/TextExportWriter.swift, TextMouth/Export/RTFExportWriter.swift -->
+<!-- id: export-word-97-2003; keys: doc, navigation pane, outline levels; src: TextMouth/Export/WordDocExportWriter.swift, TextMouth/Parsers/CompoundFileWriter.swift, TextMouth/Views/Export/TextExportWriter.swift -->
 
-Word 97-2003 (.doc) is made by Apple's writer from TextMouth's RTF, so it holds the same text.
-Its headings are larger and bold but plain text, so Word's navigation pane does not list them.
-It loses six rare characters that the RTF keeps: the bidirectional embedding and override controls U+202A to U+202E, and U+FFFD, which becomes "?".
+TextMouth writes Word 97-2003 (.doc) itself on both Mac and iPhone from Word (.docx)'s shared walk.
+Headings use "Heading 1" to "Heading 9" styles with outline levels; body text keeps bold, italic, code font, quotes, lines, RTL, full Unicode, native lists and tables (tabs past 63 columns), the book's language in Normal, and title/author summary properties.
+Unlike .docx, it drops link addresses (keeping their text) and date properties.
 
 ### How an EPUB is made
 <!-- id: export-epub-how-made; keys: EPUB 3 writer, walk of content.md, chapters and pages; src: TextMouth/Export/EPUBExportWriter.swift, TextMouth/Export/EPUBPackageBuilder.swift -->
