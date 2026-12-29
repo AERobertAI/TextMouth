@@ -220,6 +220,7 @@ package enum PDFTextParser {
             throw PDFParserError.noTextContent
         }
 
+        joinDividedWords(in: &pageTexts, on: diagnostics.pagesWithEmbeddedTextOnly)
         if hasOutline { insertHeadings(of: outline, into: &pageTexts) }
         // A page OCR read keeps the text its book has where that is clearly
         // more, and one OCR stopped on (B252) wherever it has any.
@@ -303,12 +304,13 @@ package enum PDFTextParser {
             embeddedLines: lineBounds.compactMap { $0 },
             rotation: page.rotation
         )
-        guard !regions.isEmpty else {
-            let diagnosis = PDFPageDiagnosis(pageNumber: number, source: .embedded, recognition: .notNeeded)
-            return PageReading(markdown: joinLinesIntoParagraphs(lines), diagnosis: diagnosis)
+        let recognition = regions.isEmpty ? nil : ocr.recognize(regions, on: page)
+        guard let recognition, !recognition.lines.isEmpty else {
+            let diagnosis = PDFPageDiagnosis(pageNumber: number, source: .embedded, recognition: recognition?.outcome ?? .notNeeded)
+            let text = joinLinesIntoParagraphs(lines, keepingDivisions: true)
+            return PageReading(markdown: text, diagnosis: diagnosis)
         }
 
-        let recognition = ocr.recognize(regions, on: page)
         let merged = PDFPageTextMerger.merge(
             lines: lines, lineBounds: lineBounds, recognized: recognition.lines, rotation: page.rotation
         )
@@ -697,8 +699,14 @@ package enum PDFTextParser {
 
     /// Join an array of text lines into Markdown, merging consecutive body-text
     /// lines into single paragraphs where appropriate.
-    package static func joinLinesIntoParagraphs(_ lines: [TextLine]) -> String {
-        markdown(of: paragraphBlocks(lines))
+    /// The reader of a whole book keeps divisions to settle against all its
+    /// pages together. A single page can use only the spellings it holds.
+    package static func joinLinesIntoParagraphs(_ lines: [TextLine], keepingDivisions: Bool = false) -> String {
+        let text = markdown(of: paragraphBlocks(lines, keepingDivisions: true))
+        if keepingDivisions { return text }
+        var pages = [text]
+        joinDividedWords(in: &pages, on: [1])
+        return pages[0]
     }
 
     /// The Markdown of a page's `blocks`, joined in order.
@@ -706,12 +714,92 @@ package enum PDFTextParser {
         blocks.map(\.markdown).joined().trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// No spelling longer than this contributes evidence. Looking one letter
+    /// farther distinguishes a complete word from a truncated one.
+    private static let spellingLimit = 128
+
+    /// A hyphen at a visual line end may divide a word or belong to it. Ask
+    /// the book, since the intact word can occur many pages after the break.
+    /// One newline inside an embedded paragraph still marks such a break.
+    /// Two or more separate blocks. Never interpret a recognizer's newlines.
+    private static func joinDividedWords(in pages: inout [String], on embedded: [Int]) {
+        let divided = embedded.compactMap { number -> Int? in
+            let index = number - 1
+            guard pages.indices.contains(index) else { return nil }
+            let text = pages[index]
+            return text.contains("-\n") || text.contains("‐\n") || text.contains("–\n") || text.contains("\u{AD}\n")
+                ? index : nil
+        }
+        guard !divided.isEmpty else { return }
+
+        // Bound the vocabulary, like the braille reader's. Never infer a
+        // spelling from the absence of a word, even when the limit is hit.
+        var words: Set<String> = []
+        collect: for number in embedded where pages.indices.contains(number - 1) {
+            let page = pages[number - 1]
+            for word in page.split(whereSeparator: { !$0.isLetter && !isHyphen($0) }) where word.utf8.count <= spellingLimit {
+                // A fragment still ends in the printer's hyphen.
+                if let last = word.last, !isHyphen(last) { words.insert(word.lowercased()) }
+                if words.count >= 200_000 { break collect }
+            }
+        }
+
+        for index in divided {
+            var text = ""
+            for (number, part) in pages[index].split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+                if number > 0 {
+                    if let mark = text.last, isHyphen(mark),
+                       text.dropLast().last?.isLetter == true, part.first?.isLetter == true {
+                        joinDivision(mark, between: &text, and: part, spellings: words)
+                    } else {
+                        text += "\n"
+                    }
+                }
+                text += part
+            }
+            pages[index] = text
+        }
+    }
+
+    /// The marks that can fall between letters on adjacent printed lines.
+    private static func isHyphen(_ character: Character) -> Bool {
+        character == "-" || character == "‐" || character == "–" || character == "\u{AD}"
+    }
+
+    /// Remove a soft hyphen. Otherwise require a complete spelling, keeping
+    /// its hyphen if both spellings occur. Leave the space in a suspended
+    /// compound ("short- and long-term") or before a separate table entry.
+    private static func joinDivision(
+        _ mark: Character, between text: inout String, and next: Substring, spellings: Set<String>
+    ) {
+        if mark == "\u{AD}" {
+            text.removeLast()
+            return
+        }
+        let first = String(text.dropLast().suffix(spellingLimit + 1).reversed().prefix(while: \.isLetter).reversed()).lowercased()
+        let second = next.prefix(spellingLimit + 1).prefix(while: \.isLetter).lowercased()
+        // A single letter can be a name's initial or a variable in a formula.
+        guard first.count > 1, second.count > 1 else {
+            text += " "
+            return
+        }
+        let compound = first + String(mark) + second
+        if spellings.contains(compound) || spellings.contains(first + "-" + second) { return }
+        if mark != "–" && spellings.contains(first + second) {
+            text.removeLast()
+        } else {
+            text += " "
+        }
+    }
+
     /// Join an array of text lines into headings and paragraphs, merging
     /// consecutive body-text lines into single paragraphs where appropriate.
     /// PDF line breaks are visual, not semantic — a line that doesn't end
     /// with sentence-ending punctuation and is followed by another body line
     /// at the same font size is likely a continuation of the same paragraph.
-    package static func paragraphBlocks(_ lines: [TextLine]) -> [ParagraphBlock] {
+    /// Keep a division until the book's vocabulary is known only for pages
+    /// where every line came from the PDF itself.
+    package static func paragraphBlocks(_ lines: [TextLine], keepingDivisions: Bool = false) -> [ParagraphBlock] {
         var blocks: [ParagraphBlock] = []
         var i = 0
 
@@ -768,8 +856,12 @@ package enum PDFTextParser {
                     if nextTrimmed.dropFirst(prefix.count).hasPrefix(".") { break }
                 }
 
-                // Otherwise, join this line into the current paragraph
-                paragraph += " " + nextLine.text
+                if keepingDivisions, let mark = paragraph.last, isHyphen(mark),
+                   paragraph.dropLast().last?.isLetter == true, nextLine.text.first?.isLetter == true {
+                    paragraph += "\n" + nextLine.text
+                } else {
+                    paragraph += " " + nextLine.text
+                }
                 i += 1
             }
 

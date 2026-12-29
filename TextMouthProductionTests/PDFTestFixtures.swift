@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 import CoreText
 import PDFKit
 import XCTest
@@ -115,7 +119,7 @@ enum PDFFixtures {
         in context: CGContext,
         mode: CGTextDrawingMode = .fill
     ) {
-        let font = NSFont(name: "Helvetica", size: size) ?? NSFont.systemFont(ofSize: size)
+        let font = PlatformFont(name: "Helvetica", size: size) ?? PlatformFont.systemFont(ofSize: size)
         let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
         context.saveGState()
         context.setTextDrawingMode(mode)
@@ -140,7 +144,7 @@ enum PDFFixtures {
         context.fill(CGRect(origin: .zero, size: size))
         context.setFillColor(CGColor(red: 0.45, green: 0.55, blue: 0.62, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: size.width, height: size.height * 0.1))
-        let font = NSFont(name: "Helvetica-Bold", size: fontSize) ?? NSFont.boldSystemFont(ofSize: fontSize)
+        let font = PlatformFont(name: "Helvetica-Bold", size: fontSize) ?? PlatformFont.boldSystemFont(ofSize: fontSize)
         for (index, text) in words.enumerated() {
             let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
             context.textPosition = CGPoint(
