@@ -111,13 +111,6 @@ extension ReaderViewModel {
     /// the offset it is saved at, the adjusted one (T06, `anchorToSave(at:)`).
     func toggleBookmarkAtCurrentPosition() {
         if let existing = bookmarkAtCursor {
-            // A book the library no longer holds has no bookmark to remove:
-            // say so, as the add paths do, not that one was removed.
-            guard libraryViewModel.bookByID(book.id) != nil else {
-                announceBookmarkNotDone(Self.bookmarkNotRemovedAnnouncement(bookTitle: book.title))
-                return
-            }
-            // Remove the nearby bookmark
             let number = existing.number
             guard removeBookmark(existing) else { return }
             announceToVoiceOver(Self.bookmarkRemovedAnnouncement(number: number))
@@ -281,6 +274,12 @@ extension ReaderViewModel {
     /// (`Library.updateBookmarkLabel`).
     @discardableResult
     func updateBookmarkLabel(_ bookmark: Bookmark, label: String) -> Bool {
+        // The editor remains open on refusal. Speak while the draft
+        // still has focus, even if the whole book left the library.
+        guard libraryViewModel.bookByID(book.id) != nil else {
+            announceToVoiceOver(LibrarySearchWording.bookGone(title: book.title))
+            return false
+        }
         let saved = libraryViewModel.updateBookmarkLabel(bookID: book.id, bookmark: bookmark, label: label)
         bookmarks = libraryViewModel.bookmarksForBook(book.id)
         return saved
@@ -344,9 +343,14 @@ extension ReaderViewModel {
         announceToVoiceOver(previous.name)
     }
 
-    /// Delete a bookmark
+    /// The panel and the toggle share the same delayed refusal if the
+    /// book left the library while its reader was open.
     @discardableResult
     func removeBookmark(_ bookmark: Bookmark) -> Bool {
+        guard libraryViewModel.bookByID(book.id) != nil else {
+            announceBookmarkNotDone(Self.bookmarkNotRemovedAnnouncement(bookTitle: book.title))
+            return false
+        }
         let removed = libraryViewModel.removeBookmark(bookID: book.id, bookmarkID: bookmark.id)
         bookmarks = libraryViewModel.bookmarksForBook(book.id)
         return removed
