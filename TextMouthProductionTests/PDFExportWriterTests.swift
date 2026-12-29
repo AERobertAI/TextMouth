@@ -472,6 +472,47 @@ final class PDFExportWriterTests: XCTestCase {
         XCTAssertGreaterThan(hebrew.first, hebrew.second)
     }
 
+    /// Lettered and Roman-numeral lists carry their PDF/UA ListNumbering style,
+    /// and an untagged right-to-left book still puts list marks to the right.
+    func testLetteredRomanAndUntaggedRightToLeftLists() throws {
+        let cases: [(NumberedListParts.Style, String, [String])] = [
+            (.lowerLetter, "LowerAlpha", ["e.", "f."]),
+            (.upperLetter, "UpperAlpha", ["E.", "F."]),
+            (.lowerRoman, "LowerRoman", ["v.", "vi."]),
+            (.upperRoman, "UpperRoman", ["V.", "VI."]),
+        ]
+        for (style, expectedTag, expectedLabels) in cases {
+            let list = ExportList(
+                isOrdered: true, start: 5, depth: 0,
+                items: [
+                    ExportListItem(blocks: [.paragraph([ExportRun("First")])]),
+                    ExportListItem(blocks: [.paragraph([ExportRun("Second")])]),
+                ],
+                style: style
+            )
+            let pdf = try export(ExportDocument(book: ExportBookDetails(title: "Styles", language: "en"), blocks: [.list(list)]), named: expectedTag).pdf
+            let listNode = try XCTUnwrap(pdf.document.children.first { $0.role == "L" })
+            XCTAssertEqual(listNode.listNumbering, expectedTag)
+            XCTAssertEqual(listNode.children.compactMap { $0.children.first?.text }, expectedLabels)
+        }
+
+        let arabicItem = "\u{645}\u{631}\u{62D}\u{628}\u{627}"
+        let arabicList = ExportList(
+            isOrdered: true, start: 5, depth: 0,
+            items: [ExportListItem(blocks: [.paragraph([ExportRun(arabicItem)])])],
+            style: .lowerLetter
+        )
+        let (url, pdf) = try export(ExportDocument(book: ExportBookDetails(title: "RTL", language: nil), blocks: [.list(arabicList)]), named: "UntaggedRTL")
+        XCTAssertEqual(pdf.problems, [])
+        let drawn = try XCTUnwrap(PDFDocument(url: url))
+        let mark = try XCTUnwrap(drawn.findString("e.", withOptions: []).first)
+        let text = try XCTUnwrap(drawn.findString(arabicItem, withOptions: []).first)
+        XCTAssertGreaterThan(
+            mark.bounds(for: try XCTUnwrap(mark.pages.first)).minX,
+            text.bounds(for: try XCTUnwrap(text.pages.first)).minX
+        )
+    }
+
     /// The characters copy out right: a ligature's glyph as its letters,
     /// accents, a letter with a combining mark, an emoji, and Chinese and
     /// Japanese. PDFKit, the engine behind Preview and VoiceOver, is asked

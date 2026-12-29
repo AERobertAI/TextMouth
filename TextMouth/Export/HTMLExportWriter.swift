@@ -66,7 +66,7 @@ package struct HTMLExportWriter: TextExportFileWriter {
             let escaped = XMLEscaping.attribute(language)
             root += " lang=\"\(escaped)\" xml:lang=\"\(escaped)\""
         }
-        if document.book.knownLanguage.map(ExportTextDirection.isRightToLeft) == true {
+        if ExportTextDirection.isRightToLeft(document: document) {
             root += " dir=\"rtl\""
         }
         lines.append(root + ">")

@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import TextMouthParsers
 
 // MARK: - The Structure of an Exported PDF (FMT49)
 
@@ -31,7 +32,7 @@ enum PDFStructureAttribute: Equatable, Sendable {
     /// A header cell that heads its column.
     case columnHeader
     /// A list whose items are numbered, or marked with a bullet.
-    case list(isOrdered: Bool)
+    case list(isOrdered: Bool, style: NumberedListParts.Style? = nil)
     /// A picture that stands as a block of its own in this rectangle of its page.
     case figure(box: CGRect)
 
@@ -40,8 +41,20 @@ enum PDFStructureAttribute: Equatable, Sendable {
         switch self {
         case .columnHeader:
             return "<< /O /Table /Scope /Column >>" // l10n: no (PDF syntax)
-        case .list(let isOrdered):
-            return "<< /O /List /ListNumbering /\(isOrdered ? "Decimal" : "Disc") >>" // l10n: no (PDF syntax)
+        case .list(let isOrdered, let style):
+            let numbering: String
+            if !isOrdered {
+                numbering = "Disc" // l10n: no (PDF syntax)
+            } else {
+                switch style {
+                case .lowerLetter: numbering = "LowerAlpha" // l10n: no (PDF syntax)
+                case .upperLetter: numbering = "UpperAlpha" // l10n: no (PDF syntax)
+                case .lowerRoman: numbering = "LowerRoman" // l10n: no (PDF syntax)
+                case .upperRoman: numbering = "UpperRoman" // l10n: no (PDF syntax)
+                case nil: numbering = "Decimal" // l10n: no (PDF syntax)
+                }
+            }
+            return "<< /O /List /ListNumbering /\(numbering) >>" // l10n: no (PDF syntax)
         case .figure(let box):
             let corners = [box.minX, box.minY, box.maxX, box.maxY].map(PDFSyntax.number).joined(separator: " ")
             return "<< /O /Layout /Placement /Block /BBox [ \(corners) ] >>" // l10n: no (PDF syntax)

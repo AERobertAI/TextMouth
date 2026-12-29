@@ -300,7 +300,7 @@ final class PDFPageComposer {
         }
         let composer = PDFPageComposer(
             context: context, file: file, cancellation: cancellation,
-            isRightToLeft: document.book.knownLanguage.map(ExportTextDirection.isRightToLeft) ?? false
+            isRightToLeft: ExportTextDirection.isRightToLeft(document: document)
         )
         do {
             // The PDF is ended however the drawing ends, so nothing is left open.
@@ -481,7 +481,7 @@ final class PDFPageComposer {
             if !isEmpty { addSpace(PDFPageLook.paragraphSpace) }
 
         case .list(let list):
-            let listElement = structure.addElement(.list, in: parent, attribute: .list(isOrdered: list.isOrdered))
+            let listElement = structure.addElement(.list, in: parent, attribute: .list(isOrdered: list.isOrdered, style: list.style))
             for (item, number) in zip(list.items, list.numbers) {
                 try cancellation.checkCancelled()
                 // A mark still waiting is the mark of an item that begins with this list.
