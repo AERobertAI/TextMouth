@@ -8,7 +8,7 @@ Every reader here is TextMouth's own and runs on the Mac and on iOS; none starts
 Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `DocumentByteLimit`.
 
 ## Slide readers
-<!-- id: slide-readers; keys: SlideDeck, SlideBookWriter, PPTX, ODP, PowerPoint 97-2003, hidden slide, speaker notes, SlideReadingBudget; src: TextMouth/Parsers/SlideDeckReader.swift, TextMouth/Parsers/SlideDeck.swift, TextMouth/Parsers/SlideBookWriter.swift, TextMouth/Parsers/PPTXDeckReader.swift, TextMouth/Parsers/ODPDeckReader.swift, TextMouth/Parsers/LegacyPowerPointSlides.swift, TextMouth/Parsers/LegacyPowerPointDeck.swift, TextMouth/Parsers/OfficePartPaths.swift -->
+<!-- id: slide-readers; keys: SlideDeck, SlideBookWriter, PPTX, ODP, PowerPoint 97-2003, hidden slide, speaker notes, SlideReadingBudget; src: TextMouth/Parsers/SlideDeckReader.swift, TextMouth/Parsers/SlideDeck.swift, TextMouth/Parsers/SlideBookWriter.swift, TextMouth/Parsers/PPTXDeckReader.swift, TextMouth/Parsers/ODPDeckReader.swift, TextMouth/Parsers/LegacyPowerPointSlides.swift, TextMouth/Parsers/LegacyPowerPointDeck.swift, TextMouth/Parsers/OfficePartPaths.swift, TextMouthModuleTests/PPTXDeckReaderTests.swift, TextMouthModuleTests/ODPDeckReaderTests.swift -->
 
 - `SlideDeckReader` picks the reader by the file's bytes: `PPTXDeckReader` for an Office Open XML package, `ODPDeckReader` for an OpenDocument ZIP or a flat file, and `LegacyPowerPointSlides` for a compound file.
   Each fills one `SlideDeck`, and `SlideBookWriter` is the only place that decides what is heard of it (headings, pages, notes, tables, picture descriptions).
