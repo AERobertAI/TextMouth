@@ -609,6 +609,37 @@ final class BookExportPictureTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: cache), saved)
     }
 
+    /// A saved reading with complete picture names can go directly to
+    /// the walk. Detect even an attempt to open the original for names.
+    func testCurrentPictureNamesNeedNoSecondExtraction() throws {
+        let package = try makeSandboxDirectory("NamedPictures")
+        let file = package.appendingPathComponent("Timetable")
+        let cache = package.appendingPathComponent("content.md")
+        try Data("Original".utf8).write(to: file)
+        let reads = OSAllocatedUnfairLock(initialState: 0)
+        let access = MaintenanceFileAccess(isDataless: { _ in false }, refusesRead: { url in
+            if url == file { reads.withLock { $0 += 1 } }
+            return true
+        })
+        let samples: [(BookFormat, String)] = [
+            (.docx, "word/footnotes.xml#rId4"), (.doc, "inline720"), (.wordml, "wordml://map.png"),
+            (.rtf, "pict123"), (.rtfd, "map.png"), (.odt, "Pictures/map.png"), (.slides, "ppt/media/map.png"),
+            (.iworkPages, "data1"), (.iworkKeynote, "data2"), (.iworkNumbers, "data3"), (.kfx, "kfx:map"),
+        ]
+        for (format, name) in samples {
+            let saved = Data("Connections. ![街道](<\(name)>)".utf8)
+            try saved.write(to: cache)
+            var book = source(format, at: file).book
+            book.textCacheFingerprint = try TextCacheFingerprint(
+                source: XCTUnwrap(FileFingerprint(of: file, hasher: .md5)),
+                cache: XCTUnwrap(FileFingerprint(of: cache, hasher: .md5))
+            )
+            let pictures = try finder(of: BookExportPictureSource(book: book, package: package), access: access)
+            XCTAssertEqual(pictures.namingPictures(in: saved), saved, format.rawValue)
+            XCTAssertEqual(reads.withLock { $0 }, 0, format.rawValue)
+        }
+    }
+
     /// A reading without a fingerprint may be from another edition. It
     /// takes no address from the same caption beside different words.
     func testAnEarlierReadingCannotBorrowAPictureByCaptionAlone() throws {

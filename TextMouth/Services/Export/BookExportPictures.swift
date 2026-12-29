@@ -214,12 +214,28 @@ final class BookExportPictures {
     private func needsNames(in bytes: Data) -> Bool {
         let format = source.book.format
         switch format {
-        case .daisy, .kfx: return true
-        case .mobi: return bytes.range(of: Data("](<>)".utf8)) != nil || bytes.range(of: Data("![".utf8)) == nil
+        case .daisy:
+            // A sentence may hold just the author's words, even next
+            // to another sentence that retained its image syntax.
+            return true
+        case .mobi, .kfx:
+            return bytes.range(of: Data("](<>)".utf8)) != nil || bytes.range(of: Data("![".utf8)) == nil
         case .html, .webarchive, .fictionBook:
             return source.book.textCacheFingerprint == nil && bytes.range(of: Data("![".utf8)) == nil
         case .doc, .wordml, .docx, .rtf, .rtfd, .odt, .slides, .iworkPages, .iworkKeynote, .iworkNumbers:
-            return source.book.textCacheFingerprint == nil || bytes.range(of: Data("![".utf8)) != nil
+            guard bytes.range(of: Data("![".utf8)) != nil else { return source.book.textCacheFingerprint == nil }
+            if bytes.range(of: Data("](<>)".utf8)) != nil { return true }
+            // An unqualified Word relationship, a binary Word UID or
+            // a rich text tag can name more than one resource. A later
+            // reading already has the part name or the byte offset.
+            guard [.docx, .doc, .rtf, .rtfd].contains(format),
+                  let saved = ContentMarkdown.exactText(of: bytes),
+                  (try? PictureMarkdown.checkForDescriptions(saved)) != nil else { return false }
+            return PictureMarkdown.images(in: saved).contains { image in
+                let name = image.destination
+                if format == .docx { return !name.contains("#") }
+                return Int(name) != nil || (format == .doc && name.contains("-"))
+            }
         default: return false
         }
     }
