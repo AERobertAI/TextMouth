@@ -1584,15 +1584,22 @@ enum FileImportService {
             let directory = try ArchiveExtractionDirectory.make()
             scratch = directory
             try FileManager.default.createDirectory(at: directory.archiveDirectory, withIntermediateDirectories: true)
-            let link = directory.archiveDirectory.appendingPathComponent(folder.lastPathComponent, isDirectory: false)
-            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: messages)
-            return link
+            return try mailboxLink(to: messages, in: directory.archiveDirectory)
         }
         var imported = try importFileWithReport(
             from: link, checksum: checksum, standingInFor: folder, toFolder: folderPath, observer: observer, web: web
         )
         imported.isFromFolder = true
         return imported
+    }
+
+    /// Give Mail's extensionless message file the enclosing mailbox's name
+    /// in the caller's private scratch folder. The reader needs the suffix.
+    static func mailboxLink(to messages: URL, in directory: URL) throws -> URL {
+        let name = messages.deletingLastPathComponent().lastPathComponent
+        let link = directory.appendingPathComponent(name, isDirectory: false)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: messages)
+        return link
     }
 
     /// Imports the file at `sourceURL` as `importFileWithReport(from:toFolder:observer:)`

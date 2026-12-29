@@ -306,6 +306,37 @@ final class TMouthTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: page), original)
     }
 
+    /// Mail exports a folder containing an extensionless message file.
+    /// Preserve the name, all three messages and Mail's own table of contents.
+    func testMailboxExportReadsAndConvertsLikeTheSingleFile() throws {
+        let source = try copyOfFormatSample("mbox/three.mbox")
+        let root = try TextPipelineFixtures.temporaryFolder(for: self)
+        let mailbox = root.appendingPathComponent("Letters.mbox", isDirectory: true)
+        let messages = mailbox.appendingPathComponent("mbox")
+        let table = mailbox.appendingPathComponent("table_of_contents")
+        let manager = FileManager.default
+        try manager.createDirectory(at: mailbox, withIntermediateDirectories: false)
+        refused(call(["read", mailbox.path]))
+        try manager.copyItem(at: source, to: messages)
+        try Data("Index".utf8).write(to: table)
+        let read = call(["read", mailbox.path])
+        XCTAssertEqual(read.status, 0, read.error)
+        XCTAssertEqual(read.text, call(["read", source.path]).text)
+        XCTAssertTrue(read.text.contains("Third note – café"))
+        let info = call(["info", mailbox.path, "--json"])
+        let result = try XCTUnwrap(try JSONSerialization.jsonObject(with: info.bytes) as? [String: Any])
+        XCTAssertEqual(result["title"] as? String, "Letters")
+        XCTAssertEqual((result["headings"] as? [[String: Any]])?.count, 3)
+        let args = ["convert", mailbox.path, "--to", "txt", "--out"]
+        refused(call(args + [table.path, "--force"]))
+        let target = root.appendingPathComponent("Export.txt")
+        XCTAssertEqual(call(args + [target.path]).status, 0)
+        XCTAssertTrue(try String(contentsOf: target, encoding: .utf8).contains("Hello from the first message."))
+        XCTAssertEqual(try Data(contentsOf: messages), try Data(contentsOf: source))
+        XCTAssertEqual(try Data(contentsOf: table), Data("Index".utf8))
+        XCTAssertEqual(try manager.contentsOfDirectory(atPath: mailbox.path).sorted(), ["mbox", "table_of_contents"])
+    }
+
     /// Exercise every advertised text writer. An EPUB written in Terminal
     /// comes back through the reader with the words and headings intact.
     func testConvertsWithTheAppsWritersWithoutPrintingTheFile() throws {

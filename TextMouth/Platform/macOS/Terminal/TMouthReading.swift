@@ -71,6 +71,12 @@ extension TMouth {
             let folder = url.isFolder
             if !folder {
                 try Self.regularFile(url)
+            } else if let messages = EmailMailbox.exportedFile(in: url) {
+                // Give the reader Mail's folder name without staging a
+                // copy of the messages on the library's disk.
+                return try WorkingFolder.temporary { directory in
+                    try book(at: FileImportService.mailboxLink(to: messages, in: directory))
+                }
             } else if let publication = PublicationFolder.detect(at: url) {
                 // Only recognized books are packed. Use a private copy
                 // for the file reader without making a library package.
