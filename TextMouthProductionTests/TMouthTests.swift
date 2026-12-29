@@ -25,6 +25,17 @@ final class TMouthTests: XCTestCase {
         return result
     }
 
+    /// Keep the two measurements in the hosted result even on a pass.
+    private func report(_ text: String, named name: String) {
+        print(text)
+        XCTContext.runActivity(named: name) { activity in
+            let attachment = XCTAttachment(string: text)
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            activity.add(attachment)
+        }
+    }
+
     /// The app path must never consult arguments, a bundle or preferences.
     func testLaunchMatchesOnlyTheExactTerminalName() throws {
         for name in ["tmouth", "./tmouth", "/usr/local/bin/tmouth"] {
@@ -52,7 +63,8 @@ final class TMouthTests: XCTestCase {
         }
         let elapsed = DispatchTime.now().uptimeNanoseconds &- start.uptimeNanoseconds
         XCTAssertEqual(commands, 0)
-        print("tmouth launch decision, microseconds per call: \(Double(elapsed) / Double(runs) / 1_000)")
+        report("tmouth launch decision, microseconds per call: \(Double(elapsed) / Double(runs) / 1_000)",
+               named: "tmouth launch time")
     }
 
     /// Failure is a single localized sentence, never a usage dump or an
@@ -484,5 +496,55 @@ final class TMouthTests: XCTestCase {
         }
         let file = try requireFile("feeds/atom-podcast.xml")
         refused(DocumentByteLimit.$current.withValue(50) { call(["feed", file.path]) })
+    }
+
+    /// No command requires a writable library, even for a standalone
+    /// source inside it. Compare every file, and keep actual output for
+    /// the two public TestData samples with temporary paths abbreviated.
+    func testEveryCommandOnAReadOnlyLibraryAndReportTestDataOutput() throws {
+        let data = try libraryFixture()
+        let root = data.root.resolvingSymlinksInPath()
+        let outside = try TextPipelineFixtures.temporaryFolder(for: self).resolvingSymlinksInPath()
+        let book = root.appendingPathComponent("page-list.epub")
+        let feed = root.appendingPathComponent("prefixes-unusual.xml")
+        let manager = FileManager.default
+        try manager.copyItem(at: data.file, to: book)
+        try manager.copyItem(at: requireFile("feeds/prefixes-unusual.xml"), to: feed)
+        let paths = try manager.subpathsOfDirectory(atPath: root.path).sorted()
+        let items = [root] + paths.map { root.appendingPathComponent($0) }
+        let files = items.filter { !$0.isFolder }
+        let before = try files.map { try Data(contentsOf: $0) }
+        defer {
+            // Only the test's own temporary copy needs to become writable.
+            for item in items { _ = chmod(item.path, item.isFolder ? 0o700 : 0o600) }
+        }
+        for item in items {
+            XCTAssertEqual(chmod(item.path, item.isFolder ? 0o555 : 0o444), 0)
+            XCTAssertFalse(manager.isWritableFile(atPath: item.path))
+        }
+        let converted = outside.appendingPathComponent("Crates.md")
+        let extracted = outside.appendingPathComponent("Unpacked")
+        let commands = [
+            ["--help"], ["read", book.path], ["read", book.path, "--chapter", "2"], ["read", book.path, "--headings"],
+            ["info", book.path], ["info", book.path, "--json"], ["convert", book.path, "--to", "md", "--out", converted.path],
+            ["list"], ["search", "coil", "of", "cable"], ["info", data.row.id.uuidString],
+            ["archive", "list", book.path], ["archive", "extract", book.path, "--out", extracted.path], ["feed", feed.path]
+        ]
+        var output = ""
+        let prefix = ["--data-dir", root.path]
+        for arguments in commands {
+            let result = call(prefix + arguments)
+            XCTAssertEqual(result.status, 0, "\(arguments) \(result.error)")
+            XCTAssertEqual(result.error, "")
+            XCTAssertTrue(result.text.hasSuffix("\n"))
+            XCTAssertFalse(result.text.contains("\u{1b}"))
+            output += "$ tmouth " + (prefix + arguments).joined(separator: " ") + "\n" + result.text
+        }
+        refused(call(prefix + ["convert", book.path, "--to", "html"]))
+        refused(call(prefix + ["archive", "extract", book.path]))
+        XCTAssertEqual(try manager.subpathsOfDirectory(atPath: root.path).sorted(), paths)
+        XCTAssertEqual(try files.map { try Data(contentsOf: $0) }, before)
+        report(output.replacingOccurrences(of: root.path, with: "LibraryCopy")
+            .replacingOccurrences(of: outside.path, with: "Output"), named: "tmouth TestData output")
     }
 }
