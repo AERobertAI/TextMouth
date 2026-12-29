@@ -549,6 +549,21 @@ final class EquationTests: XCTestCase {
         XCTAssertEqual(markdown.components(separatedBy: Equation.markerPrefix).count, 4)
     }
 
+    /// The first symbol and the marker need to share one text run.
+    /// Moving the emphasis opener past a radical cuts the reading in two.
+    func testEmphasisCannotBeginInsideAFormula() throws {
+        let root = "<msqrt><mi>x</mi></msqrt>"
+        let value = try read(root)
+        let contents = "<em><math>\(root)</math> is the root</em>."
+        let xml = "<dtbook><book><bodymatter><p>\(contents)</p></bodymatter></book></dtbook>"
+        let dtbook = try DTBookToMarkdownConverter(data: Data(xml.utf8), file: "root.xml").convert()
+        for markdown in [try HTMLToMarkdownConverter.convert("<p>\(contents)</p>"), dtbook.markdown] {
+            let page = try MarkdownDocParser.parseChapterWithStructure(markdown: markdown)
+            XCTAssertEqual(page.chapter.text, "√(x) is the root.", markdown)
+            XCTAssertEqual(page.structure.equations, [value.reading.utf16.count: value], markdown)
+        }
+    }
+
     /// A class name and a literal tag in the text have no effect.
     func testNoMathMLIsByteForByteLiteral() throws {
         let text = "<h1>A &amp; B</h1><p class=\"math\">x2 + y2 = r2. &lt;math&gt;</p>"

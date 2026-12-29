@@ -190,6 +190,12 @@ package enum HTMLToMarkdownConverter {
         var ids: Set<String> = []
     }
 
+    /// Children of a single emphasis span write to the same buffer.
+    /// Remember how far its opening delimiter may move to the right.
+    private final class Emphasis {
+        var firstEquation: Int?
+    }
+
     /// Where the page markers that end one Markdown buffer begin, remembered
     /// between questions (`beforeTrailingPageMarkers(of:context:)`): asking
     /// walked back over every marker of the run each time, so a book of N
@@ -310,7 +316,7 @@ package enum HTMLToMarkdownConverter {
         /// only its words.
         var insideLink = false
         /// Inside emphasis, whose words are marked once, by the outermost.
-        var insideEmphasis = false
+        var emphasis: Emphasis?
         /// What the cells of the outermost row being converted hold; nil
         /// outside the rows read with commas, where nothing asks.
         var tally: Tally?
@@ -423,11 +429,12 @@ package enum HTMLToMarkdownConverter {
         // touching delimiter runs are where CommonMark stops matching pairs.
         case "em", "i", "strong", "b":
             var inner = context
-            inner.insideEmphasis = true
+            inner.emphasis = context.emphasis ?? Emphasis()
             let start = result.utf8.count
             convertNode(element, into: &result, context: inner)
-            if !context.insideEmphasis {
-                emphasize(from: start, in: &result, delimiter: tag == "em" || tag == "i" ? "*" : "**")
+            if context.emphasis == nil {
+                emphasize(from: start, in: &result, delimiter: tag == "em" || tag == "i" ? "*" : "**",
+                          firstEquationAt: inner.emphasis?.firstEquation)
             }
 
         // Links
@@ -458,6 +465,7 @@ package enum HTMLToMarkdownConverter {
         case _ where Equation.isMath(tag):
             if let equation = EquationReader.read(element) {
                 context.tally?.count(text: equation.reading)
+                if let span = context.emphasis, span.firstEquation == nil { span.firstEquation = result.utf8.count }
                 result += equation.markdown
             }
 
@@ -1265,23 +1273,25 @@ package enum HTMLToMarkdownConverter {
     /// written right after a delimiter, with which it would merge into one
     /// run: this is what keeps emphasis beside emphasis apart. The DTBook
     /// converter marks its emphasis with it too.
-    static func emphasize(from start: Int, in result: inout String, delimiter: String) {
-        guard let span = emphasisSpan(from: start, in: result) else { return }
+    static func emphasize(from start: Int, in result: inout String, delimiter: String, firstEquationAt offset: Int?) {
+        guard let span = emphasisSpan(from: start, in: result, firstEquationAt: offset) else { return }
         insert(delimiter, delimiter, around: span, in: &result)
     }
 
     /// Where `emphasize` puts its delimiters around the Markdown written
     /// since `start`, or nil where CommonMark would not read them as a pair.
     /// Found here, apart from the insertion, for the reason `insert` gives.
-    private static func emphasisSpan(from start: Int, in result: String) -> InlineSpan? {
+    private static func emphasisSpan(from start: Int, in result: String, firstEquationAt offset: Int?) -> InlineSpan? {
         let scalars = result.unicodeScalars
         let contentStart = result.utf8.index(result.utf8.startIndex, offsetBy: start)
         guard !scalars[contentStart...].contains("\n") else { return nil }
         var lower = contentStart
         var upper = scalars.endIndex
-        // Leave whitespace, escapes (a backslash and the ASCII punctuation it
-        // makes literal), and other punctuation or symbols before the pair.
-        while lower < upper {
+        // Leave punctuation and symbols before the pair, stopping before
+        // the first equation. An opener inside √(x) would separate the
+        // radical from the text run that ends at the equation marker.
+        let firstEquation = offset.flatMap { result.utf8.index(result.startIndex, offsetBy: $0, limitedBy: upper) } ?? upper
+        while lower < firstEquation {
             let scalar = scalars[lower]
             if scalar == "\\" {
                 lower = scalars.index(lower, offsetBy: 2, limitedBy: upper) ?? upper

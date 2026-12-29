@@ -107,6 +107,8 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         /// once a cell, a list item, or a quotation began inside it, across
         /// whose edges Markdown marks no words.
         var start: Int?
+        /// The outermost emphasis must open before a leading math symbol.
+        var firstEquation: Int?
     }
 
     /// A list item or a quotation, written on its own because each of its
@@ -595,6 +597,9 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
                 if displayMath { ensureBlankLine() }
                 noteStartOfItem(result.reading)
                 noteWordsInCell()
+                if let span = openSpans.firstIndex(where: { $0.emphasis != nil }), openSpans[span].firstEquation == nil {
+                    openSpans[span].firstEquation = markdown.utf8.count
+                }
                 markdown += result.markdown
                 producedText = true
                 if displayMath { ensureBlankLine() }
@@ -818,7 +823,8 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         guard headingDepth == 0, let start = span.start else { return }
         if let delimiter = span.emphasis {
             if !openSpans.contains(where: { $0.emphasis != nil }) {
-                HTMLToMarkdownConverter.emphasize(from: start, in: &markdown, delimiter: delimiter)
+                HTMLToMarkdownConverter.emphasize(from: start, in: &markdown, delimiter: delimiter,
+                                                  firstEquationAt: span.firstEquation)
             }
         } else if !span.address.isEmpty, openSpans.allSatisfy(\.address.isEmpty) {
             let address = MarkdownLiteral.destination(span.address)
