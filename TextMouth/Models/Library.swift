@@ -7,7 +7,8 @@ import TextMouthParsers
 // Each generic function here is one copy of a standard library loop for the
 // whole app, as in StableSort. A row costs several times as much as in a
 // copy made for its kind, which a small list never shows. What goes through
-// a whole library as its rows are shown or moved keeps the plain call.
+// a whole library as its rows are shown or moved, or through every clip of
+// a recording, keeps the plain call.
 
 extension Sequence {
     /// What `transform` makes of each pair, in order, up to the end of the
