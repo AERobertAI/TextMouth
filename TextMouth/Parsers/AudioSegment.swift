@@ -148,8 +148,11 @@ package struct AudioSegment: Hashable, Sendable {
         for page in pages {
             guard clips.indices.contains(page.clipIndex), PageBreak.isAudioPageLabel(page.label) else { continue }
             let clip = clips[page.clipIndex]
-            let collapsed = clip.empty == true && page.startTime == clip.startTime
-            guard page.startTime >= clip.startTime, collapsed || clip.endTime == 0 || page.startTime < clip.endTime else { continue }
+            // An empty clip at zero has only its join, even though a
+            // zero end ordinarily lets pages run to the end of a file.
+            let collapsed = clip.empty == true
+            let inside = collapsed ? page.startTime == clip.startTime : clip.endTime == 0 || page.startTime < clip.endTime
+            guard page.startTime >= clip.startTime, inside else { continue }
             let time = starts[page.clipIndex] + (page.startTime - clip.startTime)
             // A page just inside a closed clip passed the file-time
             // check above. Adding earlier clips can round it up to the

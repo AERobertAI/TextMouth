@@ -116,6 +116,19 @@ final class AudioEditTimelineTests: XCTestCase {
         XCTAssertEqual(mapped.headingsBefore.first?.nameClip, mapped.nameClip)
     }
 
+    /// A zero end may be a cut or an open clip. A page beyond the cut
+    /// must never be read as a position in the following recording.
+    func testPageInAnEmptyOpeningClipCanOnlyNameTheJoin() throws {
+        let empty = AudioClip(file: "a", startTime: 0, endTime: 0, empty: true)
+        let next = AudioClip(file: "b", startTime: 0, endTime: 2)
+        var cut = try XCTUnwrap(AudioSegment(title: "Log", clips: [empty, next]))
+        cut.pages = [.init(label: "12", clipIndex: 0, startTime: 0), .init(label: "13", clipIndex: 0, startTime: 0.5)]
+        var open = AudioSegment(title: cut.title, file: "a", startTime: 0, endTime: 0)
+        open.pages = cut.pages
+        XCTAssertEqual(cut.pageBreaks(characterCount: 20, duration: 2, limit: 2).map(\.label), ["12"])
+        XCTAssertEqual(open.pageBreaks(characterCount: 20, duration: 2, limit: 2).map(\.label), ["12", "13"])
+    }
+
     /// Closing the end of a section leaves its last page at the last
     /// reachable tenth. Adding an earlier clip can round it to the end.
     func testCutThroughFinalPageOfALaterClipKeepsItsLabel() throws {
