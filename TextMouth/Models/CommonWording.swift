@@ -4,12 +4,12 @@ import TextMouthBase
 /// every use, including when a sheet stays open across a language change.
 enum CommonWording {
     static var done: String {
-        // Translators: Button that closes a sheet or ends editing when no separate Save is needed.
+        // Translators: Button closing a sheet or ending editing when no Save is needed.
         InterfaceText.line("common.done", "Done")
     }
 
     static var delete: String {
-        // Translators: Command that deletes the chosen item or confirms its deletion.
+        // Translators: Command deleting the chosen item or confirming deletion.
         InterfaceText.line("common.delete", "Delete")
     }
 
@@ -29,12 +29,12 @@ enum CommonWording {
     }
 
     static var stop: String {
-        // Translators: Command to stop playback, recording or work in progress. Also the Stop key and the choice to stop when a book ends.
+        // Translators: Command stopping playback/recording/work; Stop key; end-of-book choice.
         InterfaceText.line("common.stop", "Stop")
     }
 
     static var save: String {
-        // Translators: Command that saves a recording, a file or changes made in an editor.
+        // Translators: Command saving a recording, file, or editor changes.
         InterfaceText.line("common.save", "Save")
     }
 
@@ -49,7 +49,7 @@ enum CommonWording {
     }
 
     static var cancel: String {
-        // Translators: Button that dismisses a question without proceeding, cancels an operation or leaves a sheet without saving.
+        // Translators: Button dismissing a dialog, canceling an action, or closing without saving.
         InterfaceText.line("common.cancel", "Cancel")
     }
 }

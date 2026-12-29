@@ -528,9 +528,10 @@ final class KeyboardShortcutManager: ObservableObject {
     /// when the key's presses act at once.
     func waitingAction(for binding: KeyBinding, in scope: ShortcutScope) -> ShortcutAction? {
         // The first kind of window the scope reaches where the key waits.
-        ShortcutWindowKind.allCases.lazy.filter(scope.reaches).compactMap { kind in
-            self.dispatcher.index.actions(for: binding, in: kind).flatMap { $0.singleWaits ? $0.single : nil }
-        }.first
+        ShortcutWindowKind.allCases.firstResult { kind in
+            guard scope.reaches(kind) else { return nil }
+            return self.dispatcher.index.actions(for: binding, in: kind).flatMap { $0.singleWaits ? $0.single : nil }
+        }
     }
 
     // MARK: - Recording a Shortcut

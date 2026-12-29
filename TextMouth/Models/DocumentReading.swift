@@ -78,25 +78,25 @@ extension MarginReading: FollowedReading {
 enum DocumentWording {
     /// The title of the settings.
     static var settingsTitle: String {
-        // Translators: Title of the group in Settings about what is read aloud from documents such as Word files, Pages files, and presentations.
+        // Translators: Settings group title for Word, Pages, and presentation reading options.
         InterfaceText.line("documentSettings.title", "Documents")
     }
 
     /// The switch for headers and footers.
     static var readsHeadersAndFooters: String {
-        // Translators: Label of the switch in Settings that has the headers and footers printed on a document's pages, or on a presentation's slides, read aloud with its text.
+        // Translators: Settings switch label: read page/slide headers and footers aloud.
         InterfaceText.line("documentSettings.headersAndFooters", "Read headers and footers")
     }
 
     /// That switch's hint.
     static var readsHeadersAndFootersHint: String {
-        // Translators: Hint of the switch "Read headers and footers". "Each one" is a header or a footer.
+        // Translators: Hint of "Read headers and footers" switch. "Each one": a header or footer.
         InterfaceText.line("documentSettings.headersAndFootersHint", "Reads each one where it begins or changes, including dates and page numbers. When this changes, TextMouth reads your documents again and keeps your places.")
     }
 
     /// The switch for comments.
     static var readsComments: String {
-        // Translators: Label of the switch in Settings that has the comments people put on a document (remarks beside the text) read aloud.
+        // Translators: Settings switch label: read document comments (remarks beside text) aloud.
         InterfaceText.line("documentSettings.comments", "Read comments")
     }
 
@@ -108,13 +108,13 @@ enum DocumentWording {
 
     /// The switch for the numbers in slide headings.
     static var readsSlideNumbers: String {
-        // Translators: Label of a switch in Settings for presentations. Slides have numbers as well as titles.
+        // Translators: Settings switch label for presentations (read slide numbers).
         InterfaceText.line("documentSettings.slideNumbers", "Read slide numbers")
     }
 
     /// Page navigation stays available even with the numbers turned off.
     static var readsSlideNumbersHint: String {
-        // Translators: Hint of the switch "Read slide numbers". The reading position and bookmarks stay at the same words.
+        // Translators: Hint of "Read slide numbers" switch. "Places": reading position and bookmarks.
         InterfaceText.line("documentSettings.slideNumbersHint", "Adds the slide number to each heading. When this changes, TextMouth reads your presentations again and keeps your places.")
     }
 
@@ -122,15 +122,15 @@ enum DocumentWording {
     static func outcome(changed: Int, kept: Int, waiting: Int) -> String? {
         var sentences: [String] = []
         if changed > 0 {
-            // Translators: Said after the switch "Read headers and footers" or "Read comments" was turned on or off, and TextMouth has read the library's documents again. %lld is how many.
+            // Translators: Announced after toggling document reading switches (re-read documents). %lld: count.
             sentences.append(InterfaceText.line("documentSettings.readAgain", "TextMouth has read \(number: changed) documents again."))
         }
         if kept > 0 {
-            // Translators: Said after the switch "Read headers and footers" or "Read comments" changed: documents that are still read as before. %lld is how many.
+            // Translators: Announced after toggling document reading switches (unchanged documents). %lld: count.
             sentences.append(InterfaceText.line("documentSettings.kept", "\(number: kept) documents stay as they were, because you edited their text or they have a password."))
         }
         if waiting > 0 {
-            // Translators: Said after the switch "Read headers and footers" or "Read comments" changed: documents that couldn't be read now, such as those only in the cloud. %lld is how many.
+            // Translators: Announced after toggling document reading switches (deferred or cloud documents). %lld: count.
             sentences.append(InterfaceText.line("documentSettings.waiting", "\(number: waiting) documents couldn't be read now. The next time TextMouth opens, it will try again."))
         }
         return sentences.isEmpty ? nil : SentenceWording.joined(sentences)

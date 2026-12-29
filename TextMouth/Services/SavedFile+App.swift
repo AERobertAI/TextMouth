@@ -127,9 +127,9 @@ extension SavedFile {
 
         var errorDescription: String? {
             SentenceWording.joined([
-                // Translators: First sentence of why a file was not saved: it is only in the cloud. %@ is the file's name, which stays as written.
+                // Translators: File save error, first sentence: file is cloud-only. %@: file name (keep as written).
                 InterfaceText.line("inCloudError.errorDescription", "\(fileName) is only in the cloud and isn't on this Mac yet, so nothing was written over it."),
-                // Translators: Last sentence of why a cloud operation was refused for now: wait and try again.
+                // Translators: Last sentence of temporary cloud-operation refusal.
                 InterfaceText.line("common.tryAgainInAMoment", "Try again in a moment."),
             ])
         }

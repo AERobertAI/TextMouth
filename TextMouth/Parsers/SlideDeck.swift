@@ -354,7 +354,7 @@ package enum SlideWording {
     package static func heading(number: Int, title: String) -> String {
         guard !title.isEmpty, title != String(number) else { return slide(number: number) }
         guard !begins(title, withNumber: number) else { return title }
-        // Translators: Heading, read aloud, of a presentation's slide that has a title. %1$@ is the slide's number in the presentation, %2$@ the title its author gave it.
+        // Translators: Spoken heading for a titled presentation slide. %1$@: slide number. %2$@: slide title.
         return InterfaceText.line("slideWording.slideTitle", "Slide \(String(number)): \(title)")
     }
 
@@ -384,31 +384,31 @@ package enum SlideWording {
 
     /// The heading of a slide that has no title: "Slide 12".
     package static func slide(number: Int) -> String {
-        // Translators: Heading, read aloud, of a presentation's slide that has no title of its own. %@ is the slide's number in the presentation.
+        // Translators: Spoken heading for an untitled presentation slide. %@: slide number.
         InterfaceText.line("slideWording.slideNumber", "Slide \(String(number))")
     }
 
     /// A heading for a slide with no title when its number is not read.
     package static var untitled: String {
-        // Translators: A heading in the reading text of a presentation. The slide has no title, and the listener turned off slide numbers.
+        // Translators: Heading in presentation text for an untitled slide with slide numbers off.
         InterfaceText.line("slideWording.untitled", "Untitled slide")
     }
 
     /// The line read between a slide's own text and its speaker's notes.
     package static var speakerNotes: String {
-        // Translators: A line read aloud in a presentation's book, after a slide's own text and before the notes the presenter wrote for that slide.
+        // Translators: Spoken line in a presentation before a slide's presenter notes.
         InterfaceText.line("slideWording.speakerNotes", "Speaker notes:")
     }
 
     /// The refusal of a file that could not be read as a presentation.
     package static var unreadable: String {
-        // Translators: Why a file was refused at import: it could not be read as a presentation (a slide deck: PowerPoint or OpenDocument). A sentence saying it may be damaged follows.
+        // Translators: Import refusal for unreadable presentation (PowerPoint or OpenDocument); damage sentence follows.
         InterfaceText.line("slideWording.unreadable", "This file could not be read as a presentation.")
     }
 
     /// The refusal of a deck that claims more slides than TextMouth reads.
     package static func tooManySlides(limit: Int) -> String {
-        // Translators: Why a presentation was refused at import: it has too many slides. %@ is the largest number of slides TextMouth reads, such as "10,000".
+        // Translators: Import refusal error for a presentation. %@: maximum slide count ("10,000").
         InterfaceText.line("slideWording.tooManySlides", "This presentation has more than \(limit.interfaceFormatted()) slides, the most TextMouth reads from one presentation.")
     }
 }

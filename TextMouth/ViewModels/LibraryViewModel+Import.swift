@@ -232,7 +232,7 @@ extension LibraryViewModel {
     /// What the import overlay says while a data-directory move holds an
     /// import back (TODO S04).
     nonisolated static var importWaitingForMoveMessage: String {
-        // Translators: Line of the import overlay while a move of the data directory holds an import back. Ends with an ellipsis written as three full stops.
+        // Translators: Import overlay line while data directory moves. Ends with three dots.
         InterfaceText.line("libraryViewModel.importWaitingForMoveMessage", "Waiting for the data directory move to finish...")
     }
 
@@ -304,11 +304,11 @@ extension LibraryViewModel {
     static func makeDAISYFolderPanel() -> FolderPanelSettings {
         FolderPanelSettings(
             allowsMultipleSelection: true,
-            // Translators: Title of the panel that chooses folders to import. Title case.
+            // Translators: Title of folder-import panel. Title case.
             title: InterfaceText.line("libraryViewModel.makeDAISYFolderPanel.import", "Import Folder"),
-            // Translators: Message of the panel that chooses folders to import. EPUB, Word, OpenDocument, and DAISY are format names; ncc.html and .opf are file names inside a DAISY book.
+            // Translators: Folder-import panel message. Formats: EPUB, Word, OpenDocument, DAISY; files: ncc.html, .opf.
             message: InterfaceText.line("libraryViewModel.makeDAISYFolderPanel.audiobook", "Choose each folder to import: a book kept unpacked in its folder (an EPUB, a Word or OpenDocument file, or a DAISY book with its ncc.html or .opf file), or a folder of audio tracks, which becomes one audiobook."),
-            // Translators: Title of the button of the Import Folder panel that imports the chosen folders.
+            // Translators: Confirm button in Import Folder panel and other import dialogs (such as OPML).
             prompt: InterfaceText.line("common.import", "Import")
         )
     }

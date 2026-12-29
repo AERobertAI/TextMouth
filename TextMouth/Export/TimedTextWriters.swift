@@ -280,7 +280,7 @@ package enum TranscriptExportError: LocalizedError, Equatable {
     package var errorDescription: String? {
         switch self {
         case .unusable:
-            // Translators: Error in an export's summary: the audiobook's transcript could not be read, so no captions file was written.
+            // Translators: Export summary error: unreadable transcript, no captions written.
             return InterfaceText.line("transcriptExportError.unusable", "The book's transcript couldn't be read, so it wasn't exported.")
         }
     }

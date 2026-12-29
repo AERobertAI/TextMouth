@@ -21,7 +21,7 @@ package struct ODTExportWriter: TextExportFileWriter {
     package let name = "OpenDocument Text (.odt)" // l10n: no (a file format's name)
     package let fileExtension = "odt"
     package var hint: String {
-        // Translators: The hint of the Convert to picker in the Export dialog while OpenDocument Text (.odt) is chosen. LibreOffice is an app's name.
+        // Translators: Hint of Export Convert to picker for OpenDocument Text (.odt). LibreOffice is an app name.
         InterfaceText.line("odtExportWriter.hint", "OpenDocument text, with each heading at its outline level, for LibreOffice and other word processors.")
     }
 

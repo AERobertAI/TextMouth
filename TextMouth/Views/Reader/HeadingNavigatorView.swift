@@ -158,20 +158,20 @@ struct HeadingNavigatorView: View {
         let base: String
         switch (isSkipped, isCurrent) {
         case (false, false):
-            // Translators: What VoiceOver says for a heading in the headings list. %1$@ is the heading's text; %2$lld is its level, 1 for the biggest heading.
+            // Translators: VoiceOver label for a heading in headings list. %1$@: heading text. %2$lld: level (1 is highest).
             base = InterfaceText.line("headingNavigatorView.level", "\(text) - level \(number: level)")
         case (true, false):
-            // Translators: What VoiceOver says for a heading the user skipped, in the headings list. %1$@ is the heading's text; %2$lld is its level, 1 for the biggest heading.
+            // Translators: VoiceOver label for skipped heading in headings list. %1$@: heading text. %2$lld: level (1 is highest).
             base = InterfaceText.line("headingNavigatorView.skippedLevel", "Skipped, \(text) - level \(number: level)")
         case (false, true):
-            // Translators: What VoiceOver says for the heading being read, in the headings list. %1$@ is the heading's text; %2$lld is its level, 1 for the biggest heading.
+            // Translators: VoiceOver label for current heading in headings list. %1$@: heading text. %2$lld: level (1 is highest).
             base = InterfaceText.line("headingNavigatorView.currentLevel", "\(text) (current heading) - level \(number: level)")
         case (true, true):
-            // Translators: What VoiceOver says for the heading being read when the user skipped it, in the headings list. %1$@ is the heading's text; %2$lld is its level, 1 for the biggest heading.
+            // Translators: VoiceOver label for skipped current heading in headings list. %1$@: heading text. %2$lld: level (1 is highest).
             base = InterfaceText.line("headingNavigatorView.skippedCurrentLevel", "Skipped, \(text) (current heading) - level \(number: level)")
         }
         guard !suffix.isEmpty else { return base }
-        // Translators: A heading's description followed by a detail such as its duration. %1$@ is the description, such as "Chapter One - level 1"; %2$@ is the detail, such as "4 minutes".
+        // Translators: Comma-joins two parts: heading + detail, label parts, view name + counts, or view type + visibility ("always"). %1$@: first part. %2$@: second part.
         return InterfaceText.line("sentence.commaJoined", "\(base), \(suffix)")
     }
 
@@ -197,24 +197,24 @@ struct HeadingNavigatorView: View {
     /// What VoiceOver calls the list of headings: "Headings, 1 heading",
     /// "Headings, 12 headings", counting those the level filter shows.
     nonisolated static func listLabel(headingCount: Int) -> String {
-        // Translators: What VoiceOver calls the list of headings, with how many it shows. %lld is the number of headings the level filter shows.
+        // Translators: VoiceOver label for headings list. %lld: shown heading count.
         InterfaceText.line("headingNavigatorView.listLabel", "Headings, \(number: headingCount) headings")
     }
 
     /// The level filter's label, which the screen shows beside it and
     /// VoiceOver speaks as its name.
     nonisolated static var levelFilterLabel: String {
-        // Translators: Label of the headings sheet's level filter, which limits the headings shown to those up to a level.
+        // Translators: Label of the headings sheet's level filter.
         InterfaceText.line("headingNavigatorView.levelFilterLabel", "Show levels")
     }
     /// The level filter's hint: what choosing does.
     nonisolated static var levelFilterHint: String {
-        // Translators: Hint of the headings sheet's level filter: what choosing a level does.
+        // Translators: Hint of the headings sheet's level filter.
         InterfaceText.line("headingNavigatorView.levelFilterHint", "Shows only the headings up to the level chosen.")
     }
     /// The caption the screen shows beside the level filter: its label and a colon.
     nonisolated static var levelFilterCaption: String {
-        // Translators: Caption beside the headings sheet's level filter. %@ is the filter's label; the colon follows it as the language writes a label before a control.
+        // Translators: Caption beside headings level filter. %@: filter label, followed by label colon.
         InterfaceText.line("headingNavigatorView.levelFilterCaption", "\(levelFilterLabel):")
     }
 
@@ -225,14 +225,14 @@ struct HeadingNavigatorView: View {
     /// "All", with an en dash).
     nonisolated static func filterChoiceTitle(maximumLevel: Int) -> String {
         if maximumLevel >= deepestFilterLevel {
-            // Translators: Choice of the headings sheet's level filter that shows every level.
+            // Translators: Headings level filter choice: every level.
             return InterfaceText.line("headingNavigatorView.filterChoiceTitle.allLevels", "All levels")
         }
         if maximumLevel <= 1 {
-            // Translators: Choice of the headings sheet's level filter that shows only the biggest headings, level 1.
+            // Translators: Headings level filter choice: top-level headings only.
             return InterfaceText.line("headingNavigatorView.filterChoiceTitle.level", "Level 1")
         }
-        // Translators: Choice of the headings sheet's level filter that shows levels from 1 to a deeper one. %lld is the deepest level shown.
+        // Translators: Headings level filter choice. %lld: deepest level shown.
         return InterfaceText.line("headingNavigatorView.filterChoiceTitle.levels", "Levels 1 to \(number: maximumLevel)")
     }
 
@@ -295,13 +295,13 @@ struct HeadingNavigatorView: View {
         var title: String {
             switch self {
             case .timeEstimate:
-                // Translators: Choice of the headings sheet's display picker: each heading shows how long it lasts.
+                // Translators: Headings display picker choice (heading length); Book Settings audiobook length row.
                 return InterfaceText.line("common.duration", "Duration")
             case .timeIntoBook:
-                // Translators: Choice of the headings sheet's display picker: each heading shows the time into the book at which it begins.
+                // Translators: Headings display picker choice: start time into the book.
                 return InterfaceText.line("headingDisplayMode.title.timeIntoBook", "Time In")
             case .percentage:
-                // Translators: Choice of the headings sheet's display picker: each heading shows how far through the book it begins, as a percent.
+                // Translators: Display picker choice in Search in Book and Headings (position as percent).
                 return InterfaceText.line("common.percentage", "Percentage")
             }
         }
@@ -311,22 +311,22 @@ struct HeadingNavigatorView: View {
 
     /// The sheet's heading.
     nonisolated static var sheetTitle: String {
-        // Translators: Heading of the headings sheet, which lists a book's headings.
+        // Translators: Headings sheet title, reader toolbar button, and Export dialog checkbox.
         InterfaceText.line("common.headings", "Headings")
     }
     /// The display picker's name.
     nonisolated static var displayPickerTitle: String {
-        // Translators: Name of the headings sheet's picker that chooses what each heading shows after its name.
+        // Translators: Picker label in Headings and Search in Book for heading detail or result position.
         InterfaceText.line("common.display", "Display")
     }
     /// What VoiceOver calls the display picker.
     nonisolated static var displayPickerLabel: String {
-        // Translators: What VoiceOver calls the headings sheet's picker that chooses what each heading shows after its name.
+        // Translators: VoiceOver label for headings display picker.
         InterfaceText.line("headingNavigatorView.displayPickerLabel", "Heading info display mode")
     }
     /// The button that closes the sheet.
     nonisolated static var backToBookTitle: String {
-        // Translators: Button of the headings sheet that closes it and returns to the book.
+        // Translators: Button closing Headings or Search in Book sheet.
         InterfaceText.line("common.backToBook", "Back to Book")
     }
     /// That button's hint.
@@ -336,12 +336,12 @@ struct HeadingNavigatorView: View {
     }
     /// What the sheet says when the book has no headings.
     nonisolated static var noHeadingsMessage: String {
-        // Translators: Message in the headings sheet when the book has no headings.
+        // Translators: Headings sheet message when book has no headings.
         InterfaceText.line("headingNavigatorView.noHeadingsMessage", "No headings found in this document.")
     }
     /// The name of the rotor that moves among headings by level.
     nonisolated static var levelsRotorName: String {
-        // Translators: Name of the VoiceOver rotor that moves among the headings of the headings list.
+        // Translators: VoiceOver rotor name in the headings list.
         InterfaceText.line("headingNavigatorView.levelsRotorName", "Heading Levels")
     }
     /// The sheet's navigation title.
@@ -352,27 +352,27 @@ struct HeadingNavigatorView: View {
     /// How far into the book a heading begins, which its row says after the
     /// name and level in the Time In display: "1 hour, 2 minutes in".
     nonisolated static func timeIn(_ start: TimeInterval) -> String {
-        // Translators: Detail VoiceOver says after a heading's name and level in the headings list, while the list shows when each heading begins. %@ is the time from the start of the book, in words, such as "1 hour, 2 minutes".
+        // Translators: VoiceOver detail after a heading showing start time. %@: spoken time from start ("1 hour, 2 minutes").
         InterfaceText.line("headingNavigatorView.timeIn", "\(TimeFormatting.spoken(start)) in")
     }
     /// The button that brings the list back to the heading being read (FR119).
     nonisolated static var currentHeadingTitle: String {
-        // Translators: Button of the headings list, and the name of its keyboard shortcut: brings the list back to the heading being read. The list stays open and the book goes on as it is.
+        // Translators: Headings list button and shortcut: jumps list to current heading.
         InterfaceText.line("headingNavigatorView.currentHeadingTitle", "Current Heading")
     }
     /// That button's hint.
     nonisolated static var currentHeadingHint: String {
-        // Translators: Hint of the Current Heading button in the headings list: what pressing it does.
+        // Translators: Hint of the Current Heading button in the headings list.
         InterfaceText.line("headingNavigatorView.currentHeadingHint", "Finds the heading being read in this list.")
     }
     /// What VoiceOver says for the mark on a skipped heading.
     nonisolated static var skippedMarkLabel: String {
-        // Translators: What VoiceOver says for the mark on a heading the user skipped.
+        // Translators: VoiceOver label for skipped-heading mark.
         InterfaceText.line("headingNavigatorView.skippedMarkLabel", "Skipped")
     }
     /// What VoiceOver says for the mark on the heading being read.
     nonisolated static var currentMarkLabel: String {
-        // Translators: What VoiceOver says for the speaker mark on the heading being read.
+        // Translators: VoiceOver label for current-heading speaker icon.
         InterfaceText.line("headingNavigatorView.currentMarkLabel", "Currently reading")
     }
 
@@ -844,7 +844,7 @@ struct HeadingRow: View {
     /// VoiceOver actions (TODO A10; it said "Double-tap to navigate. Use
     /// context menu to skip or include this section.").
     nonisolated static var hint: String {
-        // Translators: Hint of a heading's row in the headings list: what choosing it does.
+        // Translators: VoiceOver hint of a heading row in Headings list.
         InterfaceText.line("common.goesToThisHeadingAndCloses", "Goes to this heading and closes the list.")
     }
 
@@ -862,12 +862,12 @@ struct HeadingRow: View {
     /// a section that `isSkipped`.
     nonisolated static func commandTitles(isSkipped: Bool) -> (goTo: String, toggleSkip: String) {
         (
-            // Translators: Name of a heading row's command that goes to the heading, as a VoiceOver action and a context menu item.
+            // Translators: Context menu/VoiceOver action on bookmarks and headings; button on audio markers/pauses.
             InterfaceText.line("common.goTo", "Go To"),
             isSkipped
-                // Translators: Name of a heading row's command that stops skipping the section, as a VoiceOver action and a context menu item.
+                // Translators: Heading row VoiceOver action and menu item: stop skipping section.
                 ? InterfaceText.line("headingRow.commandTitles.include", "Include Section")
-                // Translators: Name of a heading row's command that makes speech skip the section, as a VoiceOver action and a context menu item.
+                // Translators: Heading row VoiceOver action and menu item: skip section in speech.
                 : InterfaceText.line("headingRow.commandTitles.skip", "Skip Section")
         )
     }

@@ -1086,11 +1086,13 @@ extension LibraryViewModel {
     @discardableResult
     func rewriteText(
         afterDescribingPicturesOf book: Book,
+        from text: MarkdownCacheService.TextSource? = nil,
         access: MaintenanceFileAccess = .live,
         completion: @escaping @MainActor @Sendable (_ wasLeft: Bool) -> Void
     ) -> Bool {
         guard !isExtracting, readingAgainRefusal() == nil else { return false }
-        rebuildTextCaches(books: [book], force: true, access: access) { left in
+        let source = text ?? .pictureFile
+        rebuildTextCaches(books: [book], force: true, from: source, access: access) { left in
             completion(!left.isEmpty)
         }
         return true
@@ -1122,19 +1124,19 @@ extension LibraryViewModel {
             sentences.append(LibraryCloudWording.booksSkipped(skippedInCloud))
         }
         if heldByEdits > 0 {
-            // Translators: Part of the message after Redo Text Extraction finished: books whose edited text is not taken yet were left out. %lld is how many books.
+            // Translators: Part of Redo Text Extraction summary. %lld: skipped books with unused edited text.
             sentences.append(InterfaceText.line("libraryViewModel.textReextractionOutcome.edited", "\(number: heldByEdits) books whose edited text can't be used yet were skipped."))
         }
         if !unread.isEmpty {
             let names = LibraryTransitionWording.quotedTitles(unread, shorteningLongTitles: true)
-            // Translators: Part of the message after Redo Text Extraction finished: books whose files TextMouth could not read again (damaged, missing, or protected, say), which keep the text they had. %1$lld is how many books, and %2$@ their titles in quotes, such as “A”, “B”, “C”, and 2 more.
+            // Translators: Part of Redo Text Extraction summary for unreadable books. %1$lld: count. %2$@: quoted titles.
             sentences.append(InterfaceText.line("libraryViewModel.textReextractionOutcome.unread", "\(number: unread.count) books couldn't be read again, so their text is unchanged: \(names). The debug log says why."))
         }
         if let recognitionStop {
             sentences.append(recognitionStop.message)
         }
         guard !sentences.isEmpty else { return .success(done) }
-        // Translators: First sentence of the message after Redo Text Extraction finished with some books skipped.
+        // Translators: First sentence after Redo Text Extraction or library move; Storage settings status.
         let first = done ?? InterfaceText.line("common.doneSentence", "Done.")
         return .success(SentenceWording.joined([first] + sentences))
     }
@@ -1170,9 +1172,9 @@ extension LibraryViewModel {
 
         textExtraction.begin(
             force
-                // Translators: Title of the progress shown while Redo Text Extraction reads every book's text again.
+                // Translators: Progress title for Redo Text Extraction.
                 ? InterfaceText.line("libraryViewModel.reExtractingText", "Re-extracting text")
-                // Translators: Title of the progress shown while TextMouth brings every book's text cache up to date.
+                // Translators: Progress title while updating all books' text cache.
                 : InterfaceText.line("libraryViewModel.updatingTextCache", "Updating text cache"),
             total: books.count
         )
@@ -1358,6 +1360,8 @@ extension LibraryViewModel {
             skips.record(book)
             pages?.record(.skippedInCloud)
             return .summaryOnly(nil)
+        } catch is MarkdownCacheService.NoPictureChanges {
+            return .summaryOnly(nil)
         } catch is BookTextEditPending {
             held.record(book.id)
             pages?.record(.keptChanged)
@@ -1365,6 +1369,7 @@ extension LibraryViewModel {
         } catch is EditedTextKept {
             // The user's edit stands (B12); its TEXT_EDIT_KEPT line was
             // logged where it was met, and this is no failure.
+            if source.isAddingPictures { held.record(book.id) }
             pages?.record(.keptChanged)
             return .summaryOnly(nil)
         } catch {
@@ -1539,7 +1544,9 @@ extension LibraryViewModel {
             }
         }
         var updatedBook = book
-        let batch = MarkdownCacheService.BatchWrite(access: access)
+        let batch = MarkdownCacheService.BatchWrite(
+            access: access, leavesEditedText: source.isAddingPictures, expectedEdit: source.expectedEdit
+        )
         var saved = false
         defer { batch.finish(book, committed: saved) }
         // Redo Text Extraction reads the book's file over an edit too (B12);
@@ -1547,11 +1554,22 @@ extension LibraryViewModel {
         guard let generated = try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(
             for: &updatedBook, from: source, replacingEditedText: force, adoptingTableCommas: adoptingTableCommas, batch: batch
         ) else {
+            // A file which gained a password cannot keep the result.
+            if source.isAddingPictures { throw EditedTextKept(bookTitle: book.title) }
             return .summaryOnly(nil)
         }
         // A file that went to the cloud while the cache was written may have
         // been read only in part, so nothing is committed from it.
         try access.requireOnThisMac(book, reading: files)
+        // A description added to a saved edit must still travel as an
+        // edit and record which text it continued. Never publish a drop.
+        var edit: EditedText?
+        if let expected = source.expectedEdit {
+            guard let digest = generated.content.contentIndex.textCacheFingerprint?.cache.digest,
+                  BookTextEditSessions.recordedEditDigest(of: book, access: access) == expected
+            else { throw EditedTextKept(bookTitle: book.title) }
+            edit = BookTextEditSessions.record(ofEditWith: digest, in: book, from: nil, access: access)
+        }
         // `book` is the row as it was when the batch was queued. The
         // result lands on the book's latest state; a dropped one, or one
         // that can't be saved, leaves the library version unchanged, so a
@@ -1561,6 +1579,8 @@ extension LibraryViewModel {
             index: generated.content.contentIndex,
             cacheFormatVersion: currentVersion,
             movedPlaces: generated.movedPlaces,
+            editedText: edit,
+            addingPictures: source.isAddingPictures,
             // The content.md just written has its format's pages (PG09).
             pageReaderVersion: .some(generated.pageReaderVersion),
             // How it read its tables (B26), which Redo Text Extraction
@@ -1568,7 +1588,8 @@ extension LibraryViewModel {
             tableReading: generated.tableReading
         ) else {
             // The package was retired, changed or moved to the cloud. Roll back
-            // our write quietly. Only a thrown save error belongs in the tally.
+            // our write quietly. Tell a waiting picture command to retry.
+            if source.isAddingPictures { throw EditedTextKept(bookTitle: book.title) }
             return .summaryOnly(nil)
         }
         saved = true
@@ -1897,11 +1918,11 @@ extension LibraryViewModel {
 
     /// Words that begin each maintenance failure, before the reason.
     private static var rebuildFailureContext: String {
-        // Translators: Begins the message when Rebuild Directory failed; the reason follows after a colon.
+        // Translators: Start of Rebuild Directory error; colon and reason follow.
         InterfaceText.line("libraryViewModel.rebuildFailureContext", "Failed to rebuild directory")
     }
     private static var resetFailureContext: String {
-        // Translators: Begins the message when Reset to Default failed; the reason follows after a colon.
+        // Translators: Start of Reset to Default error; colon and reason follow.
         InterfaceText.line("libraryViewModel.resetFailureContext", "Failed to rebuild to default")
     }
     private static var moveFailureContext: String {
@@ -1929,7 +1950,7 @@ extension LibraryViewModel {
     /// library.", counting the library's own books, never a feed's items
     /// (FR11), which the rebuild leaves where they are.
     nonisolated static func rebuildDirectoryDoneMessage(_ library: Library) -> String {
-        // Translators: Message after Rebuild Directory finished. %@ is a count of the library's books, such as "743 books".
+        // Translators: Message after Rebuild Directory finishes. %@: book count (like "743 books").
         InterfaceText.line("libraryViewModel.rebuildDirectoryDoneMessage", "Done. \(CountWording.books(library.libraryBookCount)) in library.")
     }
 
@@ -2404,7 +2425,7 @@ extension LibraryViewModel {
 
     /// Words that begin each Use This Library failure, before the reason.
     private static var switchFailureContext: String {
-        // Translators: Begins the message when Use This Library failed; the reason follows after a colon.
+        // Translators: Start of Use This Library error; colon and reason follow.
         InterfaceText.line("libraryViewModel.switchFailureContext", "Failed to switch libraries")
     }
 
@@ -2451,9 +2472,9 @@ extension LibraryViewModel {
         let unsaved = failureCenter.unsavedFailures()
         if dataDirectoryUnavailability == nil, !unsaved.isEmpty {
             let reasons = PersistenceBannerRow.rows(for: unsaved).map(\.text)
-            // Translators: First sentence of why Use This Library was refused: changes could not be saved yet. %@ is the failure's lead-in, "Failed to switch libraries".
+            // Translators: Start of Use This Library error for unsaved changes. %@: "Failed to switch libraries".
             let message = [InterfaceText.line("libraryViewModel.message.switching", "\(Self.switchFailureContext): Some changes are not saved, and switching libraries would lose them.")]
-                // Translators: Last sentence of why Use This Library was refused. Retry Saving is the name of a button on the failure banner.
+                // Translators: End of Use This Library error. "Retry Saving" is a banner button.
                 + reasons + [InterfaceText.line("libraryViewModel.message.choose", "Choose Retry Saving, then try again.")]
             return .failure(SentenceWording.joined(message))
         }
@@ -2480,9 +2501,9 @@ extension LibraryViewModel {
                 recheckAfterDroppedLibraryFetch()
             }
             return .failure(SentenceWording.joined([
-                // Translators: First part of the message when Use This Library could not open TextMouth again. %1$@ is the library's folder; %2$@ is the system's reason, a sentence.
+                // Translators: Start of Use This Library relaunch failure. %1$@: library folder. %2$@: system reason sentence.
                 InterfaceText.line("libraryViewModel.openNextTime", "TextMouth will open the library in \(folder.path) the next time it opens, but it couldn't open again by itself: \(error.localizedDescription)"),
-                // Translators: Last sentence of the message when Use This Library could not open TextMouth again: what to do.
+                // Translators: Last sentence of Use This Library relaunch failure.
                 InterfaceText.line("libraryViewModel.quitOpenAgain", "Quit TextMouth and open it again."),
             ]))
         }
@@ -2492,7 +2513,7 @@ extension LibraryViewModel {
             failureCenter.withdraw(failure.key)
         }
         relauncher.quit()
-        // Translators: Message after Use This Library succeeded: TextMouth opens again on the library. %@ is the library's folder.
+        // Translators: Message after Use This Library succeeds. %@: library folder.
         return .success(InterfaceText.line("libraryViewModel.opening", "Opening the library in \(folder.path)…"))
     }
 

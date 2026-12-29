@@ -1078,19 +1078,19 @@ final class PhoneFeedPermission: ObservableObject {
 extension PhoneSettingsWording {
     /// The phone combines all feeds from one background check.
     static var backgroundNotifications: String {
-        // Translators: Switch in Feeds. Turning it on may prompt for permission to send notifications while TextMouth is in the background.
+        // Translators: Switch in Feeds; may prompt for notification permission.
         InterfaceText.line("phoneFeed.backgroundNotifications", "Allow notifications about new episodes while TextMouth is in the background")
     }
 
     /// Spoken as part of the switch label and visible below the switch.
     static var notificationsOff: String {
-        // Translators: A switch and caption in Feeds when iOS won't show notifications. Settings is the iPhone's Settings app.
+        // Translators: Switch and caption in Feeds. Settings is the iPhone Settings app.
         InterfaceText.line("phoneFeed.notificationsOff", "Notifications for TextMouth are off in iPhone Settings.")
     }
 
     /// Direct link to the notification settings for this app.
     static var openNotificationSettings: String {
-        // Translators: Button opening TextMouth's notification settings in the iPhone Settings app.
+        // Translators: Button opening notification settings in iPhone Settings app.
         InterfaceText.line("phoneFeed.openNotificationSettings", "Open Notification Settings")
     }
 }

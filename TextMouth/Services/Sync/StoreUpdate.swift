@@ -271,7 +271,11 @@ struct StoreUpdatePlan: Equatable, Sendable {
                 // match, so the backup finds it and uploads it.
                 // Not one both versions started from: this device replaced that one knowingly. What an older TextMouth
                 // left unclear is kept too, without a word of two devices, since there may have been one.
-                if file.isBookFile, isUnsure || known?.sha256 != file.sha256, shared?.contains(file.sha256) != true {
+                // A reused take name is no proof of the same sound.
+                // Keep the incoming bytes beside an unsent recording.
+                if AudioEditPackage.isEditSound(file.path) {
+                    plan.keepIncoming.append(file)
+                } else if file.isBookFile, isUnsure || known?.sha256 != file.sha256, shared?.contains(file.sha256) != true {
                     plan.keepIncoming.append(file)
                     if !isUnsure { plan.keepsBothFiles = true }
                 }
@@ -292,7 +296,7 @@ struct StoreUpdatePlan: Equatable, Sendable {
                 // book can have taken an older TextMouth's listing for it
                 // and sent that on. As in fetch, keep differing bytes
                 // before installing over them.
-                if file.cacheSourceMark == true, case .holding(let digest) = current {
+                if file.cacheSourceMark == true || AudioEditPackage.isEditSound(file.path), case .holding(let digest) = current {
                     plan.keepLocal[file.path] = digest
                 }
                 plan.fetch.append(file)
@@ -1263,6 +1267,15 @@ extension StoreFetch {
         try FileManager.default.moveItem(at: place, to: beside)
         reached(.setAside, place)
         guard date == nil || Self.modified(beside) == date else { try putBack(beside, to: path, of: version, in: package) }
+        // The sound's own date says nothing about a history written by
+        // an older app since the plan. Fail closed even on a read error.
+        if AudioEditPackage.isEditSound(path) {
+            let now = try? AudioEditSetAside.References(in: package)
+            guard now?.permitsSyncRemoval(of: path, in: package, retiring: beside) == true,
+                  now?.stillCurrent(in: package) == true else {
+                try putBack(beside, to: path, of: version, in: package)
+            }
+        }
         try FileManager.default.removeItem(at: beside)
     }
 
@@ -1440,23 +1453,6 @@ extension StoreFetch {
             // An earlier file of the book is passed over without a word, but not without a copy.
             plan.keepIncoming += incoming.conflicts + [earlier].compactMap(\.self)
             plan.remove.removeAll(where: isLeft)
-            // Start Over elsewhere put the takes aside. A history edited
-            // here can still need one at its original path (FU108). Leave
-            // it with that history for the next backup. If this device is
-            // taking the reset too, the old history has no say.
-            let takes = AudioEditPackage.takesFolder + "/"
-            if plan.keptLocalChanges, plan.remove.contains(where: { $0.hasPrefix(takes) }),
-               !plan.fetch.contains(where: { $0.path == AudioEditPackage.historyPath }),
-               !plan.remove.contains(AudioEditPackage.historyPath) {
-                switch AudioEditHistoryStore.read(fromPackage: package, bookFile: original ?? "") {
-                case .found(let history, _):
-                    let used = history.takesInUse
-                    plan.remove.removeAll { $0.hasPrefix(takes) && used.contains($0) }
-                case .inCloud, .unsupportedVersion, .unusable, .linkedElsewhere:
-                    // An unreadable list kept here could still use any take.
-                    plan.remove.removeAll { $0.hasPrefix(takes) }
-                }
-            }
             // Of a file to keep that a power cut emptied (B174), the store still has the bytes.
             if shared != nil {
                 for known in pointer.files where plan.keepLocal[known.path] == known.sha256
@@ -1498,6 +1494,8 @@ extension StoreFetch {
             staged.append((file, try await stage(file, from: bookFolder)))
         }
         guard await mayReplace() else { throw UpdateDeferred() }
+        let writer = try Self.lockAudio(in: package, changing: arriving.map(\.file.path) + plan.remove)
+        defer { if let writer { close(writer) } }
         try Self.requirePackage(package, holding: stored)
         guard try currentPlan() == plan else { throw UpdateDeferred() }
 
@@ -1556,9 +1554,25 @@ extension StoreFetch {
         // Then the dropped ones go, and the pointer names the new version last.
         // Keep the old manifest on failure so a leftover file cannot
         // look like a new local addition on the next backup.
-        for path in plan.remove {
+        // Finish every history change first. Under the same lock as a
+        // Put Back, ask the histories that actually stayed, including
+        // this device's unreadable copies, about each sound (FU108).
+        let sounds = plan.remove.filter(AudioEditPackage.isEditSound)
+        for path in plan.remove where !AudioEditPackage.isEditSound(path) {
             try requireUnchanged(path)
             try remove(path, dated: seen[path], of: pointer.manifest, from: package)
+        }
+        if !sounds.isEmpty {
+            let references = try AudioEditSetAside.References(in: package)
+            let held = Set(sounds.filter { !references.permitsSyncRemoval(of: $0, in: package) })
+            for path in sounds where !held.contains(path) {
+                try requireUnchanged(path)
+                try remove(path, dated: seen[path], of: pointer.manifest, from: package)
+            }
+            if !held.isEmpty {
+                plan.keptLocalChanges = true
+                outcome.changedPaths.removeAll(where: held.contains)
+            }
         }
         try Self.removeIndex(damaged: damaged, in: package)
         let retired = try retireSource(plan.replacedSource, of: pointer, in: package, replacedBy: manifest)

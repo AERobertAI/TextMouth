@@ -5,6 +5,7 @@ Part of [TextMouth's documentation](../../README.md).
 
 This list names every kind of file that TextMouth imports, in groups, with what it gets from each, whether the iPhone app reads it too, and how well it is tested.
 The pages that begin "What TextMouth reads" describe each kind in detail, and each group below links to them (start with [What TextMouth reads](what-textmouth-reads.md)).
+See [Which pictures can be described](describing-pictures.md#which-pictures-can-be-described) for the formats that let you add descriptions on the Mac and iPhone.
 Adding a line: put it in its group, in the order name, extensions, what TextMouth gets, iPhone, level.
 
 ## How to read a line
@@ -81,7 +82,7 @@ Details: [What TextMouth reads: EPUB and word-processor documents](what-textmout
 - A compound Word document (.doc, .dot) that gives a version earlier than Word 6: refused as unreadable; iPhone: no.
 - A compound Word document that lists two Word versions: read by whichever layout fits; iPhone: yes; Tested with made samples.
 - Rich text (.rtf): text, headings, lists, tables, emphasis, picture descriptions, and pages; iPhone: yes; Tested with real files.
-- Rich text with attachments (.rtfd, a package): the text file TXT.rtf in it, its pictures, which have no description, and the names of its other attached files; iPhone: yes; Tested with made samples.
+- Rich text with attachments (.rtfd, a package): the text file TXT.rtf in it, its pictures and the names of its other attached files; iPhone: yes; Tested with made samples.
 - OpenDocument text (.odt): text, headings, lists, tables, notes, and pages; iPhone: yes; Tested with real files.
 - OpenDocument text template (.ott): read as an .odt is; iPhone: yes; Tested with made samples.
 - Flat OpenDocument text (.fodt): read as an .odt is; iPhone: yes; Tested with made samples.
@@ -240,7 +241,7 @@ Each refusal names the file and says what to do next (see [Import progress and e
   So does a Pages, Keynote, or Numbers file that cannot be read: an iWork '09 file without a PDF of its pages, a package kept as a folder, or a damaged file.
 - An .xml book in a format other than DTBook, FictionBook, Word 2003 XML, PEF, TTML or SSML, and a file with no text to read.
 - A Kindle Create package (.kpf), a Kindle book that is copy-protected or has no flowing text, and a KFX part without its book: told apart, each with its own sentence.
-- A Word document from before Word 6, and a password-protected Word 97-2003 or OpenDocument file.
-  A PDF, a Word (.docx) document, or a ZIP-based book with a password is added locked and asks for its password when opened ([Import progress and errors](import-progress-and-errors.md)).
+- A Word document from before Word 6, a password-protected Word 6 or Word 95 document, a Word 97-2003 document with the old XOR protection, and an OpenDocument file with Argon2id protection.
+  A PDF, a Word (.docx or .doc) document, an OpenDocument file, or a ZIP-based book with a password is added locked and asks for its password when opened ([Import progress and errors](import-progress-and-errors.md)).
 - A document, web archive, SSML file, DTBook, or Kindle book of more than 64 MB.
 - On the iPhone, audio whose sound only Apple's converter decodes, such as APAC in a CAF file.

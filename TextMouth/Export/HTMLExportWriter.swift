@@ -33,7 +33,7 @@ package struct HTMLExportWriter: TextExportFileWriter {
     package var walkOptions: ExportWalkOptions { .pages }
 
     package var hint: String {
-        // Translators: The hint of the Convert to picker in the Export dialog while HTML is chosen.
+        // Translators: Hint of Export dialog's Convert to picker when HTML is chosen.
         InterfaceText.line("htmlExportWriter.hint", "A web page of the book's text, with a contents list linking each heading.")
     }
 

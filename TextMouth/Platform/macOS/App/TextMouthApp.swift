@@ -113,7 +113,7 @@ enum SceneWording {
     /// The title of a book reader's window group, before the window names its
     /// own book.
     static var bookReaderTitle: String {
-        // Translators: Title of a window in which a book is read, before the window shows its own book's title. Also the name of the window group.
+        // Translators: Default book reader window title before a book loads; also window group name.
         InterfaceText.line("scene.bookReaderTitle", "Book Reader")
     }
 }

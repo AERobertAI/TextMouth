@@ -45,11 +45,12 @@ Keep these comments: they hold the names, or tell TextMouth which words are name
 The book's own file is never changed.
 
 ## Picture descriptions
-<!-- id: book-text-picture-markers; keys: picture marker, Describe Pictures, description you changed; src: TextMouth/Parsers/MarkdownPictureMarker.swift -->
+<!-- id: book-text-picture-markers; keys: picture marker, Describe Pictures, description you changed; src: TextMouth/Parsers/MarkdownPictureMarker.swift, TextMouth/Parsers/PictureMarkdown.swift, TextMouth/ViewModels/LibraryViewModel+Pictures.swift -->
 
 A picture is a line of Markdown, `![description](picture)`, and a description the computer wrote has a comment `<!-- picture: ... -->` right after it.
 Change the words and keep the comment: TextMouth sees the change and reads the description as yours (see [Describing pictures](describing-pictures.md)).
-Once the text has been edited, Describe Pictures can't run on the book.
+After you save and finish editing, Describe Pictures can describe the pictures you left in the text.
+Keep the picture's address in parentheses so TextMouth can find it.
 
 ## Page markers
 <!-- id: book-text-page-markers; keys: <!-- page:, page label, Go to Page, Page navigation unit, roman numerals; src: TextMouth/Parsers/MarkdownPageMarker.swift, TextMouth/Parsers/MarkdownParser.swift -->

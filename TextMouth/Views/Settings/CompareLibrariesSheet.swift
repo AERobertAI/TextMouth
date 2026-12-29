@@ -82,13 +82,13 @@ struct CompareLibrariesSheet: View {
 enum CompareLibrariesSheetWording {
     /// The label of the progress bar shown while the comparison runs.
     static var comparingLabel: String {
-        // Translators: VoiceOver label of the progress bar of the Compare Libraries sheet while the two copies of the library are being compared.
+        // Translators: VoiceOver label of progress bar in Compare Libraries sheet.
         InterfaceText.line("compareLibrariesSheet.comparingLabel", "Comparing")
     }
 
     /// The label of the list of differences found.
     static var differencesLabel: String {
-        // Translators: VoiceOver label of the list of differences the Compare Libraries sheet found between the two copies of the library.
+        // Translators: VoiceOver label of differences list in Compare Libraries sheet.
         InterfaceText.line("compareLibrariesSheet.differencesLabel", "Differences")
     }
 }

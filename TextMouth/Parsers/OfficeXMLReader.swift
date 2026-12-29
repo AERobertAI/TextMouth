@@ -140,6 +140,10 @@ package class OfficeXMLReader: PackageSAXParser {
     /// How many elements are open.
     package private(set) var depth = 0
 
+    /// A stable position within this part, even when one reader skips
+    /// hidden elements that another visits to find embedded pictures.
+    private(set) var elementNumber = 0
+
     /// The depth of the element whose subtree is being skipped, if any.
     private var skippedDepth: Int?
 
@@ -258,6 +262,7 @@ package class OfficeXMLReader: PackageSAXParser {
     ) {
         running = parser
         depth += 1
+        elementNumber += 1
         // Asked at every element: the ask costs about 16 ns (a task-local and
         // a lock), a tenth of what XMLParser spends on an element with nothing
         // done to it, and so under 1% of the reading. A part of few, slow

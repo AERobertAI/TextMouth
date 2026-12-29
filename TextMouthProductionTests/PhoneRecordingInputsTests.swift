@@ -78,6 +78,8 @@ final class PhoneRecordingInputsTests: XCTestCase {
         let magicTap = try XCTUnwrap(window.range(of: "RecordingWindowController.shared.performMagicTap()"))
         let playPause = try XCTUnwrap(window.range(of: "session?.performMagicTap()"))
         XCTAssertLessThan(magicTap.lowerBound, playPause.lowerBound, "the book would play before the Record screen is asked")
+        let keptCopy = try XCTUnwrap(window.range(of: "KeptCopiesModel.stopWhatIsHeard()"))
+        XCTAssertLessThan(keptCopy.lowerBound, playPause.lowerBound, "the book would play over a copy heard from Kept Copies (FR127)")
     }
 
     /// The Record screen's controls in VoiceOver's order, as the sheet's

@@ -379,10 +379,10 @@ package struct HeadingPosition: Equatable {
     package var label: String {
         guard count > 0 else { return "" }
         guard let number else {
-            // Translators: Where the reader is when it precedes the first heading of a book. %lld is the number of headings in the book.
+            // Translators: Reader position before first heading. %lld: total headings.
             return InterfaceText.line("headingPosition.label.before", "Before heading 1 of \(number: count)")
         }
-        // Translators: Where the reader is: the heading it is in. %1$lld is that heading's place among the book's headings and %2$lld the number of headings.
+        // Translators: Reader heading position. %1$lld: current heading number. %2$lld: total headings.
         return InterfaceText.line("headingPosition.label.numberOfTotal", "Heading \(number: number) of \(number: count)")
     }
 
@@ -466,7 +466,7 @@ package enum TimeFormatting {
     /// digits of the interface's region.
     package static func format(_ seconds: TimeInterval) -> String {
         guard let totalSeconds = wholeSeconds(seconds) else {
-            // Translators: Shown in place of a time (hours, minutes and seconds) that is not a usable number, such as an enormous or missing length.
+            // Translators: Shown when a duration is missing or invalid.
             return InterfaceText.line("timeFormatting.unknownLength", "Unknown")
         }
         return totalSeconds.interfaceClock()
@@ -478,7 +478,7 @@ package enum TimeFormatting {
     /// and the audio editor says a length in the same words, with its tenths.
     package static func spoken(_ seconds: TimeInterval) -> String {
         guard let totalSeconds = wholeSeconds(seconds) else {
-            // Translators: Spoken in place of a length of time that is not a usable number, such as an enormous or missing length.
+            // Translators: Spoken when duration is missing or invalid.
             return InterfaceText.line("timeFormatting.spoken", "Unknown duration")
         }
         return Duration.seconds(totalSeconds).interfaceWords()

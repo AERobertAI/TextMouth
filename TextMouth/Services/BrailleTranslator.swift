@@ -879,7 +879,7 @@ enum BrailleTranslator {
 
     /// What the engine's two sentences name its work by.
     static var libraryWork: String {
-        // Translators: The work of the iPhone's braille library, as the object of "TextMouth stopped": "TextMouth stopped the braille translation because it ran longer than 11 seconds, and won't try again until TextMouth is closed and opened again."
+        // Translators: Object of "TextMouth stopped …" when iPhone braille translation times out.
         InterfaceText.line("brailleTranslator.libraryWork", "the braille translation")
     }
 

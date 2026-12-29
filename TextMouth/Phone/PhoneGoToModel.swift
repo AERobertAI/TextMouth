@@ -37,13 +37,13 @@ enum PhoneGoToField: Hashable, CaseIterable, Sendable {
     var jumpLabel: String {
         switch self {
         case .page:
-            // Translators: VoiceOver label of the Jump button under the Page field of the iPhone's Go To sheet.
+            // Translators: VoiceOver label of Jump button under Page in iPhone Go To.
             return InterfaceText.line("phoneGoToField.jumpLabel.page", "Jump to page")
         case .percent:
-            // Translators: VoiceOver label of the Jump button under the Percent field of the iPhone's Go To sheet.
+            // Translators: VoiceOver label of Jump button under Percent in iPhone Go To.
             return InterfaceText.line("phoneGoToField.jumpLabel.percent", "Jump to percent")
         case .time:
-            // Translators: VoiceOver label of the Jump button under the Time field of the iPhone's Go To sheet.
+            // Translators: VoiceOver label of Jump button under Time in iPhone Go To.
             return InterfaceText.line("phoneGoToField.jumpLabel.time", "Jump to time")
         }
     }

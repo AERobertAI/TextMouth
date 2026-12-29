@@ -51,38 +51,38 @@ package enum FileImportError: LocalizedError, LogDescribing {
                 hint = advice
             } else {
                 // No advice: the refusal stands alone, with no full stop.
-                // Translators: Why a file was refused at import: TextMouth does not read its format. %@ is the file's extension without its dot. No advice follows.
+                // Translators: Import error; no advice follows. %@: file extension without dot.
                 return InterfaceText.line("fileImportError.unsupportedFormat.alone", "Unsupported file format: .\(ext)")
             }
-            // Translators: Why a file was refused at import: TextMouth does not read its format. %@ is the file's extension without its dot. Advice on what to do follows.
+            // Translators: Import error; advice follows. %@: file extension without dot.
             let refusal = InterfaceText.line("fileImportError.unsupportedFormat.beforeAdvice", "Unsupported file format: .\(ext).")
             return SentenceWording.joined([refusal, hint])
         case .hashingFailed:
-            // Translators: Why an import failed: the file's checksum could not be computed.
+            // Translators: Import error (checksum failed).
             return InterfaceText.line("fileImportError.hashingFailed", "Failed to compute file hash.")
         case .importFailed(let msg):
             // Translators: Why an import failed. %@ is the reason, a sentence.
             return InterfaceText.line("fileImportError.importFailed", "Import failed: \(msg)")
         case .recordNotReadBack:
-            // Translators: Why an import failed: the book's record file, bookInfo.json, was written but did not read back as written.
+            // Translators: Import error; bookInfo.json is a file name.
             return InterfaceText.line("fileImportError.recordNotReadBack", "The bookInfo.json file did not read back as it was written.")
         case .unplayableAudio(let failure): return failure.message
         case .unreadableArchive:
-            // Translators: Why an archive was refused at import: it could not be read as a ZIP archive.
+            // Translators: ZIP archive import error.
             return InterfaceText.line("fileImportError.unreadableArchive", "The archive is damaged, incomplete, or not a ZIP archive.")
         case .damagedFile(let file, let reason): return PackageDamage.message(file: file, reason: reason, container: .archive)
         case .archiveLinksOutside:
-            // Translators: Why an archive was refused at import: it holds a symbolic link to a file outside it.
+            // Translators: Archive import error (external symbolic link).
             return InterfaceText.line("fileImportError.archiveLinksOutside", "The archive holds a link to a file outside it, which is never extracted.")
         case .archivePathOutside:
-            // Translators: Why an archive was refused at import: it holds a file whose path climbs out of the folder it is extracted into.
+            // Translators: Archive import error (path outside target folder).
             return InterfaceText.line("fileImportError.archivePathOutside", "The archive holds a file whose path leads outside it, which is never extracted.")
         case .archiveNameTaken(let name): return ArchiveEntryWording.nameTaken(name)
         case .noTextToRead:
-            // Translators: Why a text, Markdown, or HTML file was refused at import: it is empty or holds only white space or markup.
+            // Translators: Text, Markdown, or HTML import error.
             return InterfaceText.line("fileImportError.noTextToRead", "This file has no text to read.")
         case .unsupportedXML:
-            // Translators: An XML file was refused at import. Leave all six format names as written.
+            // Translators: XML import error. Keep all six format names as written.
             return InterfaceText.line("fileImportError.unsupportedXML", "TextMouth reads XML books in DTBook, FictionBook, Word 2003 XML, PEF, TTML and SSML formats only.")
         }
     }
@@ -96,10 +96,10 @@ package enum FileImportError: LocalizedError, LogDescribing {
     ///     so both are pinned on the Mac.
     package static func transcriptAdvice(forExtension ext: String, isPhone: Bool = ThisDevice.isPhone) -> String {
         if isPhone {
-            // Translators: Advice on the iPhone after the refusal of a transcript file chosen as a book. %@ is the file's extension without its dot. "Attach Transcript…" is a command in Book Actions, a button of the iPhone's reader: keep both names the same as the command's and the button's.
+            // Translators: iPhone transcript-as-book advice. %@: extension without dot. Match "Attach Transcript…" and "Book Actions".
             return InterfaceText.line("fileImportError.transcriptPhone", "A .\(ext) file is a transcript, not a book. To use it, import its audio, open the book, and choose Attach Transcript… in Book Actions.")
         }
-        // Translators: Advice after the refusal of a transcript file chosen as a book. %@ is the file's extension without its dot. "Attach Transcript…" is a command of the Book menu: keep its name the same as that command's and the menu's.
+        // Translators: Transcript-as-book advice. %@: extension without dot. Match "Attach Transcript…" and "Book" menu.
         return InterfaceText.line("fileImportError.unsupportedFormat.transcript", "A .\(ext) file is a transcript, not a book. To use it, import its audio, open the book, and choose Attach Transcript… from the Book menu.")
     }
 

@@ -141,7 +141,7 @@ struct LibraryViewsSettingsView: View {
     /// The kind and visibility a row shows beside a view's name: "built in,
     /// always". Each part is the library wording's own word for it.
     static func kindAndVisibility(_ view: LibraryViewDefinition) -> String {
-        // Translators: The right side of a row in the Library views settings: whether the view is built in or custom, then when it shows. %1$@ is built in or custom and %2$@ is its visibility, such as "always".
+        // Translators: Comma-joins two parts: heading + detail, label parts, view name + counts, or view type + visibility ("always"). %1$@: first part. %2$@: second part.
         InterfaceText.line("sentence.commaJoined", "\(view.isBuiltIn ? Wording.builtIn : Wording.custom), \(Wording.visibilityWord(view.visibility))")
     }
 

@@ -341,3 +341,65 @@ log("fetch.atStep")"""
         self.assertTrue(all("update pinnedCounts" in line for line in errors))
         self.write("TextMouth/Sample.swift", '// @unchecked Sendable\nlet label = "nonisolated(unsafe)"')
         self.assertEqual(self.run_lint(), [])
+
+    def test_lazy_first_catches_speech_export_stores_old_form(self):
+        """B376/TL123: the old `SpeechExportStore.kept(in:)` (19632c5aa) fails, and `firstResult(_:)` passes."""
+        path = "TextMouth/Services/SpeechExport/SpeechExportStore.swift"
+        old = """static func kept(in root: URL) -> SpeechExportKept? {
+    guard BookExportService.ItemIdentity(ofItemAt: root)?.kind == S_IFDIR else { return nil }
+    let keys = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+    return keys.lazy.compactMap { SpeechExportStore(root: root, key: $0).kept }.first
+}"""
+        self.write(path, old)
+        finding, = self.run_lint(1)
+        self.assertTrue(finding.startswith(f"{path}:4: B376:"), finding)
+        self.assertIn("firstResult(_:)", finding)
+        self.write(path, old.replace("keys.lazy.compactMap { SpeechExportStore(root: root, key: $0).kept }.first",
+                                     "keys.firstResult { SpeechExportStore(root: root, key: $0).kept }"))
+        self.assertEqual(self.run_lint(), [])
+
+    def test_lazy_first_catches_multiline_parens_conditions_and_places(self):
+        """Multiline trailing closures, `(…)`, `if let … .first {`, `.last`, `[…]`, `.startIndex`, and local bindings fail."""
+        path = "TextMouth/Search.swift"
+        self.write(path, """func search() {
+    _ = books.lazy.compactMap { book in
+        uses.first { $0.contains(book.id) }.map { $0 }
+    }.first
+    if let refused = added.lazy.compactMap(refusal(of:)).first { use(refused) }
+    if let stated = parsed.lazy.compactMap({ table(for: $0) }).first { use(stated) }
+    _ = before.lazy.reversed().compactMap(\\.index).first
+    _ = items.lazy.filter(ok).compactMap(parse).last
+    _ = items.lazy.flatMap(\\.rows).last { $0.ok }
+    _ = items.lazy.compactMap(parse)[start]
+    _ = items.lazy.flatMap(\\.rows).startIndex
+    let tables = members.lazy.flatMap(\\.tables)
+    _ = (tables.compactMap(\\.indexName).first, tables.first)
+}""")
+        findings = self.run_lint(1)
+        self.assertEqual([int(line.split(":")[1]) for line in findings], [2, 5, 6, 7, 8, 9, 10, 11, 13])
+        self.assertTrue(all("firstResult(_:)" in line for line in findings))
+        # A `// lint-ok:` comment excuses a line only when it gives a reason.
+        self.write(path, "_ = items.lazy.compactMap(parse).first // lint-ok:\n")
+        self.run_lint(1)
+        self.write(path, "_ = items.lazy.compactMap(parse).first // lint-ok: intentional\n")
+        self.assertEqual(self.run_lint(), [])
+
+    def test_lazy_first_allows_forms_that_ask_once(self):
+        """`for` loops, `.first(where:)`, `lazy.map`/`filter`, next-line `[…]`, and comments pass."""
+        self.write("TextMouth/Once.swift", """func once() {
+    for path in heard.lazy.compactMap(\\.document) { use(path) }
+    for part in paragraphs.lazy.flatMap({ $0.split(whereSeparator: \\.isNewline) }) { use(part) }
+    _ = rows.lazy.compactMap(\\.book).first(where: { $0.ok })
+    _ = sections.lazy.flatMap(\\.rows).first { $0.id == id }
+    if let x = (items.lazy.compactMap(parse).first { $0 > 0 }) { use(x) }
+    _ = sequence(first: node) { $0.parent() }.lazy.compactMap { $0 as? Element }.first { $0.ok }
+    _ = items.lazy.map(transform).first
+    _ = items.lazy.filter(isGood).first
+    let held = Set(keys.lazy.filter { $0.ok }.flatMap(\\.value))
+    _ = held.first
+    let kept = items.lazy.compactMap(parse)
+    [1, 2].forEach { _ in }
+    // items.lazy.compactMap(parse).first
+    _ = "items.lazy.compactMap(parse).first"
+}""")
+        self.assertEqual(self.run_lint(), [])

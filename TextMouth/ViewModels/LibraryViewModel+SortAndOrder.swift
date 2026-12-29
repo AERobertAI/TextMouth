@@ -23,9 +23,9 @@ enum ManualBookOrder {
         /// Almanac below Bestiary".
         var announcement: String {
             direction < 0
-                // Translators: VoiceOver announcement after a book moved up past another in a manual order. %1$@ is the moved book's title. %2$@ is the title of the book it moved above.
+                // Translators: Announced after moving book up in manual order. %1$@: moved book. %2$@: book moved above.
                 ? InterfaceText.line("moveResult.announcement.above", "Moved \(movedTitle) above \(adjacentTitle)")
-                // Translators: VoiceOver announcement after a book moved down past another in a manual order. %1$@ is the moved book's title. %2$@ is the title of the book it moved below.
+                // Translators: Announced after moving book down in manual order. %1$@: moved book. %2$@: book moved below.
                 : InterfaceText.line("moveResult.announcement.below", "Moved \(movedTitle) below \(adjacentTitle)")
         }
 
@@ -34,7 +34,7 @@ enum ManualBookOrder {
         /// counted from 1 at the top, "Dune, 3 of 12", short enough to hear
         /// after each of many moves in a row.
         var placeAnnouncement: String {
-            // Translators: VoiceOver announcement after a book moved one place in an order the user arranges. %1$@ is the book's title. %2$lld is its new place, counted from 1. %3$lld is how many books the order holds.
+            // Translators: Item and position (alert queue, moved view or book). %1$@: name/title. %2$lld: position from 1. %3$lld: total. Keep short.
             InterfaceText.line("common.valueCountOfCount", "\(movedTitle), \(number: newIndex + 1) of \(number: count)")
         }
     }
@@ -47,9 +47,9 @@ enum ManualBookOrder {
     /// (`LibraryViewModel.moveSelection`).
     static func cannotMoveAnnouncement(_ title: String, direction: Int) -> String {
         direction < 0
-            // Translators: VoiceOver announcement when a book is at the top of a manual order and cannot move up. %@ is the book's title.
+            // Translators: Announced when a book is already top of manual order. %@: book title.
             ? InterfaceText.line("manualBookOrder.cannotMoveAnnouncement.cantUp", "\(title) can't move up.")
-            // Translators: VoiceOver announcement when a book is at the bottom of a manual order and cannot move down. %@ is the book's title.
+            // Translators: Announced when a book is already bottom of manual order. %@: book title.
             : InterfaceText.line("manualBookOrder.cannotMoveAnnouncement.down", "\(title) can't move down.")
     }
 
@@ -65,13 +65,13 @@ enum ManualBookOrder {
         if location.view.kind == .folders {
             let manual = LibrarySortField.manual.title
             return SentenceWording.joined([
-                // Translators: First sentence of the announcement when Move Book Up or Move Book Down is used in a folder that is not in manual order. %@ is the name of the Manual Order sort.
+                // Translators: First sentence when Move Book Up or Down is used outside manual order. %@: Manual Order sort name.
                 InterfaceText.line("manualBookOrder.noArrangedOrder.sorted", "Books can be moved only in a folder sorted by \(manual), and this folder is not."),
-                // Translators: Second sentence of the announcement when Move Book Up or Move Book Down is used in a folder that is not in manual order. %@ is the name of the Manual Order sort, a choice in the Sort menu.
+                // Translators: Second sentence when Move Book Up or Down is used outside manual order. %@: Manual Order sort name.
                 InterfaceText.line("manualBookOrder.noArrangedOrder.choose", "Choose \(manual) in the Sort menu, then try again."),
             ])
         }
-        // Translators: VoiceOver announcement when Move Book Up or Move Book Down is used in a view that mixes books from many folders. Folders and Reading List are names of views in the View menu.
+        // Translators: Announced for Move Book Up or Down in a mixed view. Folders and Reading List are View names.
         return InterfaceText.line("manualBookOrder.noArrangedOrder.folders", "Books can't be moved in this view. Go to a folder in Folders, or to the Reading List, then try again.")
     }
 
@@ -79,27 +79,27 @@ enum ManualBookOrder {
     /// feed's item in a folder, where it has no place in the order the user
     /// arranges. In the Reading List it moves like any book.
     static func feedItemCannotMoveAnnouncement(_ title: String) -> String {
-        // Translators: VoiceOver announcement when Move Book Up or Move Book Down is used on an episode or article of a feed in a folder. %@ is its title.
+        // Translators: Announced when Move Book Up or Down is used on a feed item. %@: item title.
         InterfaceText.line("manualBookOrder.feedItemCannotMoveAnnouncement", "\(title) is an item of a feed, and a feed's items can't be moved.")
     }
 
     /// What VoiceOver says when Move Book Up or Move Book Down is used with
     /// no book selected.
     static var noBookToMoveAnnouncement: String {
-        // Translators: VoiceOver announcement when Move Book Up or Move Book Down is used with no book selected.
+        // Translators: Announced when Move Book Up or Down is used with no book selected.
         InterfaceText.line("manualBookOrder.noBookToMoveAnnouncement", "No book is selected. Select the book to move, then try again.")
     }
 
     /// What VoiceOver says when Move Book Up or Move Book Down is used with
     /// several books selected, since a move shifts one book one place.
     static var severalBooksToMoveAnnouncement: String {
-        // Translators: VoiceOver announcement when Move Book Up or Move Book Down is used with several books selected.
+        // Translators: Announced when Move Book Up or Down is used with several books selected.
         InterfaceText.line("manualBookOrder.severalBooksToMoveAnnouncement", "A move shifts one book at a time, and several are selected. Select one book, then try again.")
     }
 
     /// What the announcement calls a book it has no title for.
     static var theBook: String {
-        // Translators: How an announcement names a book whose title is not known, as in "The book can't move up."
+        // Translators: Fallback book name in announcements (like "The book can't move up.").
         InterfaceText.line("manualBookOrder.theBook", "The book")
     }
 

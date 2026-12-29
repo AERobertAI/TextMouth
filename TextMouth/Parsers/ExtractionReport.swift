@@ -123,15 +123,15 @@ package struct ExtractionReport: Equatable, Sendable {
         if !omissions.isEmpty {
             // Each chapter's problem is a parser's damage reason, in English.
             let problems = omissions.map(describe).joined(separator: "; ")
-            // Translators: Warning after an import that left chapters out: how many chapters could not be read, a colon, then each chapter with its file and why, which are in English, separated by semicolons. %1$@ is the count sentence, such as "2 of 14 chapters could not be read", and %2$@ the chapters.
+            // Translators: Partial import warning. %1$@: count, such as "2 of 14 chapters could not be read". %2$@: chapters and reasons in English, semicolon-separated.
             sentences.append(InterfaceText.line("extractionReport.message.period", "\(summary): \(problems)."))
         }
         if missingPictureCount > 0 {
-            // Translators: Sentence of the warning after an import of a damaged book: how many of its pictures were lost. %lld is the number of pictures.
+            // Translators: Damaged-book import warning. %lld: missing pictures.
             sentences.append(InterfaceText.line("extractionReport.message.pictures", "\(number: missingPictureCount) pictures are missing from the book."))
         }
         if lacksContentsList {
-            // Translators: Sentence of the warning after an import of a damaged book: the contents list that came with the book, which names its chapters, was lost, so TextMouth made a contents list from the book's text.
+            // Translators: Damaged-book import warning; contents list names chapters.
             sentences.append(InterfaceText.line("extractionReport.message.contentsList", "The book's own contents list could not be read, so TextMouth made one."))
         }
         if let pageProblem = pdf?.problem {
@@ -139,9 +139,9 @@ package struct ExtractionReport: Equatable, Sendable {
         }
         guard sentences.isEmpty else { return SentenceWording.joined(sentences) }
         return pdf == nil
-            // Translators: Says that an import read every chapter of a book, with nothing left out.
+            // Translators: Import result: no chapters left out.
             ? InterfaceText.line("extractionReport.message.chapter", "Every chapter was read.")
-            // Translators: Says that an import read every page of a PDF or of a book of pictures, with nothing left out.
+            // Translators: Import result for a PDF or picture book.
             : InterfaceText.line("extractionReport.message.page", "Every page was read.")
     }
 
@@ -174,17 +174,17 @@ package struct ExtractionReport: Equatable, Sendable {
         // A report whose chapter count was never filled in has no total to
         // give, and must not claim an impossible one such as "2 of 0".
         guard chapterCount >= omissions.count else {
-            // Translators: Starts the warning after an import that left chapters out, when the book's chapter count is not known. %lld is how many chapters could not be read. Has no full stop.
+            // Translators: Starts partial import warning (total unknown). %lld: unread chapters. No full stop.
             return InterfaceText.line("extractionReport.summary.count", "\(number: omissions.count) chapters could not be read")
         }
         guard omissions.count == chapterCount else {
-            // Translators: Starts the warning after an import that left chapters out: some of the book's chapters could not be read. %1$@ is how many could not be read, with digit grouping, and %2$lld how many chapters the book has, always two or more. Has no full stop.
+            // Translators: Starts partial import warning. %1$@: unread count, grouped. %2$lld: total chapters, two or more. No full stop.
             return InterfaceText.line("extractionReport.summary.value", "\(omissions.count.interfaceFormatted()) of \(number: chapterCount) chapters could not be read")
         }
         return chapterCount == 1
-            // Translators: Starts the warning after an import of a book of one chapter that could not be read. Has no full stop.
+            // Translators: Starts one-chapter import warning. No full stop.
             ? InterfaceText.line("extractionReport.summary.chapter", "The only chapter could not be read")
-            // Translators: Starts the warning after an import where none of a book's chapters could be read. %lld is how many chapters the book has, always two or more. Has no full stop.
+            // Translators: Starts import warning when no chapter read. %lld: total chapters, two or more. No full stop.
             : InterfaceText.line("extractionReport.summary.none", "None of the \(number: chapterCount) chapters could be read")
     }
 

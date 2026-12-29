@@ -287,21 +287,21 @@ enum DataDirectoryMoveRefusal: LocalizedError, Equatable {
             let quoted = titles.map { "“\($0)”" }
             guard quoted.count > 1 else {
                 guard let title = quoted.first else {
-                    // Translators: Why a move of the library was refused: a book is open in a reader. "It" is that book.
+                    // Translators: Library move refusal (one book open). "It" is the book.
                     return InterfaceText.line("dataDirectoryMoveRefusal.booksOpen.library", "The library can't move while a book is open. Close it first.")
                 }
-                // Translators: Why a move of the library was refused: a book is open in a reader. %@ is the book's title, in quotation marks.
+                // Translators: Library move refusal (one book open). %@: quoted book title.
                 return InterfaceText.line("dataDirectoryMoveRefusal.booksOpen.libraryCant", "The library can't move while a book is open. Close \(title) first.")
             }
             return SentenceWording.joined([
-                // Translators: First sentence of why a move of the library was refused: several books are open in readers.
+                // Translators: Library move refusal (several books open), sentence 1.
                 InterfaceText.line("dataDirectoryMoveRefusal.booksOpen.libraryWhile", "The library can't move while books are open."),
-                // Translators: Last sentence of why a move of the library was refused: which books to close. %@ is their titles in quotation marks, as a short list.
+                // Translators: Library move refusal, last sentence. %@: short list of quoted book titles.
                 InterfaceText.line("dataDirectoryMoveRefusal.booksOpen.these", "Close these first: \(DataDirectoryDestinationChange.listing(quoted))."),
             ])
         case .booksNotDownloaded(let count):
             return SentenceWording.joined([
-                // Translators: First sentence of why a move of the library was refused: some books' files are only in the cloud. %lld is how many books.
+                // Translators: Library move refusal, sentence 1 (books only in cloud). %lld: count.
                 InterfaceText.line("dataDirectoryMoveRefusal.booksNotDownloaded", "\(number: count) books aren't downloaded."),
                 LibraryCloudWording.downloadFirst(count: count),
             ])
@@ -316,75 +316,75 @@ enum DataDirectoryMoveRefusal: LocalizedError, Equatable {
 enum DataDirectoryMoveWording {
     /// The sheet's heading.
     static var title: String {
-        // Translators: Heading of the sheet that shows the library being moved to another folder.
+        // Translators: Heading of the library move sheet.
         InterfaceText.line("dataDirectoryMove.title", "Moving the Library")
     }
     /// What VoiceOver calls the progress bar.
     static var progressLabel: String {
-        // Translators: VoiceOver label of the progress bar of the library being moved.
+        // Translators: VoiceOver label of library move progress bar.
         InterfaceText.line("dataDirectoryMove.progressLabel", "Moving the library")
     }
     /// What VoiceOver calls the Cancel button.
     static var cancelLabel: String {
-        // Translators: VoiceOver label of the button that cancels the move of the library.
+        // Translators: VoiceOver label of Cancel Move button (library move).
         InterfaceText.line("dataDirectoryMove.cancelLabel", "Cancel Move")
     }
     /// What the Cancel button does.
     static var cancelHint: String {
-        // Translators: VoiceOver hint of the button that cancels the move of the library.
+        // Translators: VoiceOver hint of Cancel Move button (library move).
         InterfaceText.line("dataDirectoryMove.cancelHint", "Stops moving the library. The library stays where it is, and nothing is changed.")
     }
     /// Announced when Cancel is pressed.
     static var cancellingAnnouncement: String {
-        // Translators: Announcement when the listener cancels the move of the library.
+        // Translators: Announced when cancelling the library move.
         InterfaceText.line("dataDirectoryMove.cancellingAnnouncement", "Cancelling the move.")
     }
     /// Announced when TextMouth is asked to quit during a move.
     static var quitAnnouncement: String {
-        // Translators: Announcement when TextMouth is asked to quit during a move of the library.
+        // Translators: Announced when quitting during a library move.
         InterfaceText.line("dataDirectoryMove.quitAnnouncement", "Stopping the library move before quitting.")
     }
     /// Added to the done message when Cancel came too late.
     static var finishedDespiteCancelSentence: String {
-        // Translators: Sentence added to the done message of a move of the library when Cancel was pressed after the copy was complete.
+        // Translators: Added to library-moved message when Cancel was pressed too late.
         InterfaceText.line("dataDirectoryMove.finishedDespiteCancelSentence", "The copy was already complete when Cancel was pressed, so the move went ahead.")
     }
 
     /// The last sentence of several reasons a move of the data directory was
     /// refused: what to do about the new location.
     static var chooseAnotherLocation: String {
-        // Translators: Last sentence of why a move of the data directory was refused: what to do about the new location.
+        // Translators: Data directory move refusal, last sentence.
         InterfaceText.line("dataDirectoryMove.chooseAnotherLocation", "Choose another location.")
     }
 
     /// Announced when the copy starts: where the library goes.
     static func startAnnouncement(to destination: URL, isResetToDefault: Bool) -> String {
         isResetToDefault
-            // Translators: Announcement when the library's move back to the default location starts. %@ is the default location's path.
+            // Translators: Announced when moving library back to default. %@: default path.
             ? InterfaceText.line("dataDirectoryMove.startAnnouncement.location", "Moving the library to the default location, \(destination.path).")
-            // Translators: Announcement when the library's move starts. %@ is the new location's path.
+            // Translators: Announced when library move starts. %@: new path.
             : InterfaceText.line("dataDirectoryMove.startAnnouncement.library", "Moving the library to \(destination.path).")
     }
 
     /// Announced as the copy reaches each quarter.
     static func quarterAnnouncement(percent: Int) -> String {
-        // Translators: Announcement as the move of the library reaches each quarter. %lld is the percent done, from 0 to 100.
+        // Translators: Announced at each quarter of library move. %lld: percent done, 0 to 100.
         InterfaceText.line("dataDirectoryMove.quarterAnnouncement", "Moving the library, \(number: percent) percent.")
     }
 
     /// Where the library is going, as the sheet says it.
     static func destination(_ destination: URL, isResetToDefault: Bool) -> String {
         isResetToDefault
-            // Translators: Line of the move sheet that says where the library is going: the default location. %@ is its path.
+            // Translators: Library move sheet destination line (default). %@: path.
             ? InterfaceText.line("dataDirectoryMove.destination.location", "To the default location, \(destination.path)")
-            // Translators: Line of the move sheet that says where the library is going. %@ is the new location's path.
+            // Translators: Library move sheet destination line. %@: new path.
             : InterfaceText.line("dataDirectoryMove.destination.value", "To \(destination.path)")
     }
 
     /// What the move is doing, as shown.
     static func status(phase: DataDirectoryMoveProgress.Phase, percent: Int, isCancelling: Bool) -> String {
         if isCancelling {
-            // Translators: Status line of the move sheet while the move is being cancelled.
+            // Translators: Library move sheet status while cancelling.
             return InterfaceText.line("dataDirectoryMove.status", "Cancelling the move…")
         }
         switch phase {
@@ -393,10 +393,10 @@ enum DataDirectoryMoveWording {
             return InterfaceText.line("dataDirectoryMove.status.preparing", "Getting ready to move the library…")
         case .waiting(let work): return work.waitingMessage
         case .copying:
-            // Translators: Status line of the move sheet while the library is copied. %lld is the percent done, from 0 to 100.
+            // Translators: Library move sheet status while copying. %lld: percent done, 0 to 100.
             return InterfaceText.line("dataDirectoryMove.status.copying", "Moving the library… \(number: percent) percent")
         case .finishing:
-            // Translators: Status line of the move sheet while the move is being finished.
+            // Translators: Library move sheet status while finishing.
             return InterfaceText.line("dataDirectoryMove.status.finishing", "Finishing the move…")
         }
     }
@@ -404,19 +404,19 @@ enum DataDirectoryMoveWording {
     /// The progress bar's value as VoiceOver speaks it.
     static func spokenValue(phase: DataDirectoryMoveProgress.Phase, percent: Int, isCancelling: Bool) -> String {
         if isCancelling {
-            // Translators: VoiceOver value of the move's progress bar while the move is being cancelled.
+            // Translators: VoiceOver value of library move progress bar while cancelling.
             return InterfaceText.line("dataDirectoryMove.spokenValue", "Cancelling")
         }
         switch phase {
         case .preparing:
-            // Translators: VoiceOver value of the move's progress bar before the copy starts.
+            // Translators: VoiceOver value of library move progress bar before copy starts.
             return InterfaceText.line("dataDirectoryMove.spokenValue.preparing", "Getting ready")
         case .waiting(let work): return work.waitingMessage
         case .copying:
-            // Translators: VoiceOver value of the move's progress bar while the library is copied. %lld is the percent done, from 0 to 100.
+            // Translators: Progress/volume percentage in Where Am I?, audio export, move bar, sound effects. %lld: 0 to 100.
             return InterfaceText.line("common.countPercent", "\(number: percent) percent")
         case .finishing:
-            // Translators: VoiceOver value of the move's progress bar while the move is being finished.
+            // Translators: VoiceOver value of library move progress bar while finishing.
             return InterfaceText.line("dataDirectoryMove.spokenValue.finishing", "Finishing")
         }
     }
@@ -424,9 +424,9 @@ enum DataDirectoryMoveWording {
     /// The outcome of a cancelled move.
     static func cancelled(stillAt root: DataDirectoryLocation) -> String {
         SentenceWording.joined([
-            // Translators: First sentence of the message after the move of the library was cancelled.
+            // Translators: Move-cancelled message, sentence 1.
             InterfaceText.line("dataDirectoryMove.cancelled.moveStopped", "Move cancelled."),
-            // Translators: Last sentence of the message after the move of the library was cancelled. %@ is the library's path, with where it leads when it is a link.
+            // Translators: Move-cancelled message, last sentence. %@: library path, with link target if a link.
             InterfaceText.line("dataDirectoryMove.cancelled.library", "The library is still at \(root.namedDescription)."),
         ])
     }
@@ -437,10 +437,10 @@ enum DataDirectoryMoveWording {
     static func refusal(of action: GlobalAction) -> String? {
         switch action {
         case .openBookFile, .newFromText, .importDAISYFolder:
-            // Translators: What a Library window says when a command that adds a book is chosen while the library is being moved.
+            // Translators: Library window refusal when adding a book during library move.
             return InterfaceText.line("dataDirectoryMove.refusal.openBookFile", "Books can't be added while the library is moving.")
         case .openBookWindow, .continueToNextBook:
-            // Translators: What a Library window says when a command that opens a book is chosen while the library is being moved.
+            // Translators: Library window refusal when opening a book during library move.
             return InterfaceText.line("dataDirectoryMove.refusal.openBookWindow", "Books can't be opened while the library is moving.")
         case .openFiles, .goToLibrary:
             // Files opened from Finder are imported once the move is done
@@ -457,9 +457,9 @@ enum DataDirectoryMoveWording {
     /// stays, to be answered then.
     static var importAnswerRefusal: String {
         SentenceWording.joined([
-            // Translators: First sentence of what an import question says when it is answered while the library is being moved.
+            // Translators: Refusal when answering import question during library move, sentence 1.
             InterfaceText.line("dataDirectoryMove.importAnswerRefusal.questions", "Import questions can't be answered while the library is moving."),
-            // Translators: Last sentence of what an import question says when it is answered while the library is being moved.
+            // Translators: Refusal when answering import question during library move, last sentence.
             InterfaceText.line("dataDirectoryMove.importAnswerRefusal.when", "Answer this one when the move ends."),
         ])
     }

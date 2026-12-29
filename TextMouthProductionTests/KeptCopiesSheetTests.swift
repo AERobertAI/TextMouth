@@ -297,6 +297,78 @@ final class KeptCopiesSheetTests: XCTestCase {
         }
     }
 
+    /// What Start Over in Edit Audio put aside is in the list too, each row with the commands it can take (FR127). Put Back and
+    /// Delete ask, and only their answers act. While Edit Audio has the edits, their sound can't be deleted, and its row says so.
+    /// Play is never pressed here: the list's player is the app's.
+    func testWhatStartOverPutAsideIsPutBackAndDeletedOnlyWhenAnswered() throws {
+        try TestMachine.skipUnlessGitHubRunner("The questions' alerts open on screen")
+        let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self), package = fixture.package, file = fixture.book.fileInPackage
+        let recorded = Date(timeIntervalSince1970: 1_790_000_000)
+        let take = try fixture.recordTake("a correction", at: recorded), recording = package.appendingPathComponent(take)
+        try FileManager.default.removeItem(at: recording)
+        try AudioTestFixtures.writeIdentityRamp(to: recording, frames: Int(AudioEditorTestBook.rate), sampleRate: AudioEditorTestBook.rate)
+        try fixture.startOver()
+        let kept = package.appendingPathComponent(AudioEditPackage.setAsideCopy(ofTake: take))
+        // Once the history is gone the row uses the file's own date.
+        // Don't depend on the recording and the copy finishing in one second.
+        try FileManager.default.setAttributes([.modificationDate: recorded], ofItemAtPath: kept.path)
+        let edits = "Audio edits", sound = "Recorded or pasted sound"
+
+        /// Whether Edit Audio has edits of the book now.
+        func editorHasEdits() -> Bool {
+            guard case .found(let history, _) = AudioEditHistoryStore.read(fromPackage: package, bookFile: file) else { return false }
+            return history.list(for: file)?.hasEdits == true
+        }
+        /// The row in `list` of the copy called `name`; nil where there is none.
+        func row(_ name: String, in list: NSView) -> ClientControl? {
+            clientElements(in: list).first { $0.accessibilityLabel()?.hasPrefix(name + ", ") == true }
+        }
+        /// Chooses `command` of the copy called `name`.
+        func choose(_ command: String, of name: String, in list: NSView) throws {
+            let action = row(name, in: list)?.accessibilityCustomActions().first { $0.name == command }
+            try XCTUnwrap(action, "\(name) has no \(command)").perform()
+        }
+
+        let sheet = KeptCopiesSheet(book: fixture.book, library: fixture.library)
+        try withHostedView(sheet, size: NSSize(width: 560, height: 360), until: { row(sound, in: $0) != nil }) { hosting in
+            /// Waits until the copy called `name` has just `commands`, and gives its row's label.
+            @MainActor func label(of name: String, offering commands: [String]) throws -> String {
+                var offered: [String]?
+                XCTAssertTrue(waitUntil(timeout: 10) {
+                    offered = row(name, in: hosting)?.accessibilityCustomActions().map(\.name)
+                    return offered == commands
+                }, "\(name) offers \(offered ?? [])")
+                return try XCTUnwrap(row(name, in: hosting)?.accessibilityLabel())
+            }
+            let editsLabel = try label(of: edits, offering: ["Play", "Export…", "Put Back…", "Delete…"])
+            let held = try label(of: sound, offering: ["Play", "Export…"])
+            let reason = ". It can't be deleted while a kept copy of audio edits may need it."
+            XCTAssertTrue(held.hasSuffix(reason), held)
+            let soundLabel = String(held.dropLast(reason.count))
+
+            try assertOnlyTheAnswerActs("Put Back", to: editsLabel, over: hosting, isDone: { editorHasEdits() }) {
+                try choose("Put Back…", of: edits, in: hosting)
+            }
+            XCTAssertEqual(
+                try label(of: sound, offering: ["Play", "Export…"]),
+                soundLabel + ". It can't be deleted, because edits in Edit Audio still use it."
+            )
+
+            // Without those edits the sound can go. The list looks again once a command is done.
+            try fixture.changeEdits { $0 = AudioEditList(audioFile: $0.audioFile) }
+            try delete(editsLabel, in: hosting)
+            XCTAssertEqual(try label(of: sound, offering: ["Play", "Export…", "Delete…"]), soundLabel)
+            XCTAssertNil(row(edits, in: hosting), "The deleted edits are still listed")
+            XCTAssertTrue(FileManager.default.fileExists(atPath: kept.path), "The sound went with the edits")
+
+            let question = RemovalText.question(RemovalMode.deletePermanently.spokenLabel(soundLabel))
+            try assertOnlyTheAnswerActs("Delete", to: question, over: hosting, isDone: { !FileManager.default.fileExists(atPath: kept.path) }) {
+                try choose("Delete…", of: sound, in: hosting)
+            }
+            XCTAssertTrue(waitUntil(timeout: 10) { row(sound, in: hosting) == nil }, "The row stayed")
+        }
+    }
+
     /// Put Back on the Mac makes the copy the book's text again and keeps the text it replaced.
     func testPutBackKeepsTheTextItReplaces() async throws {
         let (world, book, _) = try makeBook("Kept Copies Put Back")

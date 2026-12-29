@@ -618,13 +618,13 @@ private extension PlaceRelocator.Finding {
 private enum NarratedPlacesWording {
     /// Both copies remain when even an estimate is impossible.
     static var notMoved: String {
-        // Translators: Error shown when Replace Existing could not find where the new copy, an audiobook, reads the words at the reading position and bookmarks of the library's copy, which is read aloud from text. Nothing was replaced.
+        // Translators: Error when Replace Existing could not match text places in new audiobook; nothing replaced.
         InterfaceText.line("narratedPlaces.notMoved", "TextMouth couldn't find your saved places in the recording. Both copies are unchanged.")
     }
 
     /// A missing text or recording index prevented a safe move.
     static var notMovedToText: String {
-        // Translators: Why replacing a recording with its text stopped. Neither copy was changed.
+        // Translators: Error when replacing recording with text stopped; neither copy changed.
         InterfaceText.line("narratedPlaces.notMovedToText", "TextMouth couldn't find your saved places in the text. Both copies are unchanged.")
     }
 
@@ -632,27 +632,27 @@ private enum NarratedPlacesWording {
     static func report(_ moved: NarratedPlaces.PutNear) -> String? {
         var sentences: [String] = []
         if moved.hasPosition && moved.inText {
-            // Translators: A saved time could only be matched to an approximate place in the new text.
+            // Translators: Saved time matched only an approximate place in the new text.
             sentences.append(InterfaceText.line("narratedPlaces.positionInText", "Your reading position in the text is approximate."))
         } else if moved.hasPosition {
-            // Translators: After Replace Existing moved the reading position from text to an estimated time in the recording. The words may be missing, or the recording may have no transcript.
+            // Translators: After Replace Existing estimated reading position in recording.
             sentences.append(InterfaceText.line("narratedPlaces.positionPutNear", "Your reading position in the recording is approximate."))
         }
         if !moved.bookmarkNumbers.isEmpty {
             let names = CountWording.firstNames(moved.bookmarkNumbers.map(BookExportWording.untitledBookmark(number:)))
             if moved.inText {
-                // Translators: %@ names the bookmarks whose new places are estimates, such as “Bookmark 2 and Bookmark 5”.
+                // Translators: %@: bookmarks with estimated text places (like “Bookmark 2 and Bookmark 5”).
                 sentences.append(InterfaceText.line("narratedPlaces.bookmarksInText", "TextMouth estimated where to put \(names) in the text."))
             } else {
-                // Translators: After Replace Existing moved bookmarks from text to estimated times in the recording. %1$lld is how many bookmarks and %2$@ lists them by number, such as "Bookmark 2 and Bookmark 5".
+                // Translators: After Replace Existing moved text bookmarks to recording times. %1$lld: count. %2$@: list (like "Bookmark 2 and Bookmark 5").
                 sentences.append(InterfaceText.line("narratedPlaces.bookmarksPutNear", "\(number: moved.bookmarkNumbers.count) bookmarks moved to estimated times in the recording. \(names)."))
             }
         }
         if !moved.waitingHeadings.isEmpty && moved.inText {
-            // Translators: %@ lists the skipped headings whose sections may be read again.
+            // Translators: %@: skipped headings whose sections may be read again.
             sentences.append(InterfaceText.line("narratedPlaces.waitingInText", "TextMouth couldn't find these headings to skip in the text. \(CountWording.quotedNames(moved.waitingHeadings))."))
         } else if !moved.waitingHeadings.isEmpty {
-            // Translators: TextMouth couldn't match the sections to skip after switching from text to a recording. %@ lists their headings in quotation marks, one or more, such as "“Notes” and “Index”".
+            // Translators: Could not match skipped sections after switching to recording. %@: quoted headings (like “Notes” and “Index”).
             sentences.append(InterfaceText.line("narratedPlaces.cannotBeSkipped", "TextMouth will play any recorded parts of \(CountWording.quotedNames(moved.waitingHeadings)). It couldn't find where to skip them."))
         }
         return sentences.isEmpty ? nil : SentenceWording.joined(sentences)

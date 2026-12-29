@@ -125,7 +125,7 @@ package struct AudioHeaderChange: Equatable, Sendable {
 package enum AudioSampleFormWording {
     /// What a listener can do about it: the sentence that ends every refusal.
     package static var advice: String {
-        // Translators: Ends every refusal of an audio file whose samples TextMouth can't decode: what the listener can do about it.
+        // Translators: Ends unsupported audio sample format errors.
         InterfaceText.line("audioSampleForm.advice", "Convert it to 16-bit or 24-bit integer samples, then import it again.")
     }
 
@@ -136,9 +136,9 @@ package enum AudioSampleFormWording {
         // written without digit grouping.
         let bits = String(form.bits)
         return form.isFloat
-            // Translators: An audio file's sample form, an adjective of "samples" in a refusal such as "uses 16-bit floating-point samples". %@ is the number of bits, an identifier written without digit grouping.
+            // Translators: Adjective before "samples" in error. %@: bit count (no digit grouping).
             ? InterfaceText.line("audioSampleForm.phrase.floating", "\(bits)-bit floating-point")
-            // Translators: An audio file's sample form, an adjective of "samples" in a refusal such as "uses 64-bit integer samples". %@ is the number of bits, an identifier written without digit grouping.
+            // Translators: Adjective before "samples" in error. %@: bit count (no digit grouping).
             : InterfaceText.line("audioSampleForm.phrase.integer", "\(bits)-bit integer")
     }
 
@@ -157,7 +157,7 @@ package enum AudioSampleFormWording {
     /// "“Talk.wav” uses 64-bit integer samples, which TextMouth can't play.
     /// Convert it to 16-bit or 24-bit integer samples, then import it again."
     package static func refusal(fileName: String, form: AudioSampleForm) -> String {
-        // Translators: Refuses an audio file whose samples TextMouth can't decode, which is not damaged. %1$@ is the file's name and %2$@ its sample form, such as "64-bit integer".
+        // Translators: Unsupported audio sample format error. %1$@: file name. %2$@: sample form ("64-bit integer").
         let problem = InterfaceText.line("audioSampleForm.refusal", "“\(fileName)” uses \(phrase(for: form)) samples, which TextMouth can't play.")
         return SentenceWording.joined([problem, advice])
     }

@@ -858,6 +858,7 @@ enum LibraryPersistenceService {
         cacheFormatVersion: String?,
         movedPlaces: MovedPlaces? = nil,
         editedText: EditedText? = nil,
+        addingPictures: Bool = false,
         pageReaderVersion: String?? = nil,
         textEncoding: TextEncodingRecord? = nil,
         brailleFileCode: String? = nil,
@@ -893,8 +894,16 @@ enum LibraryPersistenceService {
                     return nil
                 }
             }
-            // An edit just taken brings the index of its own text.
-            if editedText == nil, isOvertaken(index, of: state.book) { return nil }
+            // A save queued while the descriptions were woven wins. Check
+            // both the newest row and the exact text on this same queue.
+            if addingPictures {
+                if let latest = state.latest.editedText, latest.cacheDigest != editedText?.writtenOver?.first { return nil }
+                let file = MarkdownCacheService.cacheURL(for: state.book)
+                guard let digest = index.textCacheFingerprint?.cache.digest,
+                      try recordAccess.read(file, { try recordAccess.hasher.digestOfFile(file) }) == digest else { return nil }
+            } else if editedText == nil, isOvertaken(index, of: state.book) {
+                return nil
+            }
 
             var merged = state.latest
             merged.applyContentAnalysis(index, cacheFormatVersion: cacheFormatVersion)

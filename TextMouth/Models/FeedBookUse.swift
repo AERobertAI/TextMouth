@@ -86,27 +86,27 @@ enum FeedBookUse: Equatable, Sendable {
     func clause(doing action: String) -> String {
         switch self {
         case .openInReader:
-            // Translators: Why a book's download cannot be deleted or replaced yet, as the words after the book's title: it is open in a reader. A request to close it follows.
+            // Translators: Refusal clause after book title; request to close follows.
             return InterfaceText.line("feedBookUse.clause.openInReader", "is open in a reader")
         case .transcribing:
-            // Translators: Why a book's download cannot be deleted or replaced yet, as the words after the book's title: it is being transcribed. %@ is what the listener tried, a phrase such as "deleting its download" or "replacing it", which starts the second part of the sentence.
+            // Translators: Refusal clause after book title. %@: attempted action ("deleting its download", "replacing it").
             return InterfaceText.line("feedBookUse.clause.transcribing", "is being transcribed, and \(action) now would lose the transcript")
         case .exporting:
-            // Translators: Why a book's download cannot be deleted or replaced yet, as the words after the book's title: it is being exported. %@ is what the listener tried, a phrase such as "deleting its download" or "replacing it", which starts the second part of the sentence.
+            // Translators: Refusal clause after book title. %@: attempted action ("deleting its download", "replacing it").
             return InterfaceText.line("feedBookUse.clause.exporting", "is being exported, and \(action) now would stop the export")
         }
     }
 
     /// The action a deletion of a download names in its clause.
     static var deletingItsDownload: String {
-        // Translators: What the listener tried, inside the sentence that says why a feed episode's download cannot be deleted yet: "is being transcribed, and deleting its download now would lose the transcript". Written as a phrase that can follow "and" and start a clause.
+        // Translators: In "…and <phrase> now would…" (delete refusal); phrase starting a clause after "and".
         InterfaceText.line("feedBookUse.deletingItsDownload", "deleting its download")
     }
 
     /// The action Replace Existing (ST04) names in the clause, and so does
     /// Reload from Web, which replaces the book's copy too.
     static var replacingIt: String {
-        // Translators: What the listener tried, inside the sentence that says why Replace Existing or Reload from Web waits: "is being transcribed, and replacing it now would lose the transcript". "It" is the book, the library's copy. Written as a phrase that can follow "and" and start a clause.
+        // Translators: In "…and <phrase> now would…" (replace refusal; "it" is the book); phrase after "and".
         InterfaceText.line("feedBookUse.replacingIt", "replacing it")
     }
 
@@ -115,13 +115,13 @@ enum FeedBookUse: Equatable, Sendable {
     var remedy: String {
         switch self {
         case .openInReader:
-            // Translators: What to do before trying again, when a book's download is open in a reader and cannot be deleted or replaced. Followed by ", then try again". Written without a full stop.
+            // Translators: First part of refusal remedy, before ", then try again". No full stop.
             return InterfaceText.line("feedBookUse.remedy.openInReader", "Close it")
         case .transcribing:
-            // Translators: What to do before trying again, when a book's download is being transcribed and cannot be deleted or replaced. Written without a full stop.
+            // Translators: First part of refusal remedy, before ", then try again". No full stop.
             return InterfaceText.line("feedBookUse.remedy.transcribing", "Wait until the transcription ends, or cancel it")
         case .exporting:
-            // Translators: What to do before trying again, when a book's download is being exported and cannot be deleted or replaced. Written without a full stop.
+            // Translators: First part of "…, then try again." refusal remedy. No full stop.
             return InterfaceText.line("feedBookUse.remedy.exporting", "Wait until the export ends")
         }
     }
@@ -140,23 +140,23 @@ enum FeedBookUse: Equatable, Sendable {
     /// cancel it, then choose Replace Existing again."
     func refusal(of subject: String, doing action: String, retry: String) -> String {
         SentenceWording.joined([
-            // Translators: Says why a book's download cannot be deleted or replaced now. The first %@ is the book's title in quotation marks, or "It"; the second is a clause such as "is open in a reader" or "is being transcribed, and deleting its download now would lose the transcript".
+            // Translators: Delete/replace refusal. First %@: quoted title or "It"; second: clause ("is open in a reader").
             InterfaceText.line("feedBookUse.refusal.period", "\(subject) \(clause(doing: action))."),
-            // Translators: What to do about a refusal, then what to do next. The first %@ is a request such as "Close it" or "Wait until the export ends"; the second is the next step, such as "try again" or "choose Delete Feed… again".
+            // Translators: Refusal remedy sentence. First %@: action ("Close it"); second: next step ("try again", "choose Delete Feed… again").
             InterfaceText.line("feedBookUse.refusal.then", "\(remedy), then \(retry)."),
         ])
     }
 
     /// The end of a refusal whose command is not named again.
     static var tryAgain: String {
-        // Translators: The next step after a refusal, when the listener repeats the command: "Close it, then try again." Written in lower case, without a full stop, to follow "then".
+        // Translators: Follows "then" in refusal ("Close it, then try again."). Lowercase, no full stop.
         InterfaceText.line("feedBookUse.tryAgain", "try again")
     }
 
     /// The end of a refusal that names its command again, by the name on its
     /// button or in its menu: "choose Replace Existing again".
     static func chooseAgain(_ command: String) -> String {
-        // Translators: The next step after a refusal that names the command the listener chose: "Close it, then choose Delete Feed… again." %@ is the command's name, such as Delete Feed… or Replace Existing. Lower case, without a full stop, to follow "then".
+        // Translators: Follows "then" after refusal ("Close it, then choose Delete Feed… again."). Lowercase, no full stop. %@: command name.
         InterfaceText.line("feed.deleteFeedRefused.downloadInUse", "choose \(command) again")
     }
 }
@@ -180,7 +180,7 @@ struct FeedDownloadInUseError: LocalizedError, Equatable, Sendable {
     }
 
     var errorDescription: String? {
-        // Translators: The subject of a refusal when the book is named elsewhere, as in a list of books "Title: It is open in a reader. Close it, then try again." Capitalized, as it starts a sentence.
+        // Translators: Subject starting refusal after book title ("Title: It is open in a reader."). Capitalized.
         use.refusal(of: InterfaceText.line("feedDownloadInUseError.errorDescription", "It"))
     }
 }

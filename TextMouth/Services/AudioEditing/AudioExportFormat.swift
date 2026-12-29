@@ -31,13 +31,13 @@ enum AudioExportFormat: String, CaseIterable, Codable, Sendable {
     var title: String {
         switch self {
         case .m4a:
-            // Translators: Name of an audio file format in the audio editor's Export format list and in messages about a save: M4A files holding AAC audio.
+            // Translators: Audio export and save format name (M4A with AAC).
             return InterfaceText.line("audioExportFormat.title.m4a", "M4A (AAC)")
         case .m4b:
-            // Translators: Name of an audio file format in the audio editor's Export format list and in messages about a save: M4B audiobook files holding AAC audio.
+            // Translators: Audio export and save format name (M4B audiobook with AAC).
             return InterfaceText.line("audioExportFormat.title.m4b", "M4B Audiobook (AAC)")
         case .appleLossless:
-            // Translators: Name of an audio file format in the audio editor's Export format list and in messages about a save: M4A files holding Apple Lossless audio. Apple Lossless is Apple's name for the codec.
+            // Translators: Audio export format name. Apple Lossless: Apple's codec name.
             return InterfaceText.line("audioExportFormat.title.appleLossless", "Apple Lossless (M4A)")
         case .flac: return "FLAC"
         case .wav: return "WAV"

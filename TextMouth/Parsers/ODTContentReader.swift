@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - The Reader of content.xml
 
@@ -220,7 +221,7 @@ package final class ODTContentReader: ODTXMLReader {
     /// What starting the element `name` does.
     private func start(_ name: String, _ attributes: [String: String]) throws {
         if Self.pictureElements.contains(name), let last = anchored.indices.last, anchored[last].picture == nil {
-            anchored[last].picture = attributes["xlink:href"] ?? ""
+            anchored[last].picture = pictureName(name, attributes: attributes)
         }
         if readsComments, name == "office:annotation" { return beginComment() }
         // What is skipped altogether: not text, or text that is not read.
@@ -494,7 +495,7 @@ package final class ODTContentReader: ODTXMLReader {
         let level = min(max(attributes["text:level"].flatMap(Int.init) ?? 1, 1), Self.mostListLevels) - 1
         let counts = writer.flow.listCounts.paragraphs[id ?? ""]
         let previous = counts?[level]
-        let inherited = (0...level).reversed().lazy.compactMap { counts?[$0]?.style }.first
+        let inherited = (0...level).reversed().firstResult { counts?[$0]?.style }
         let style = attributes["text:style-name"] ?? inherited
         let continues = attributes["text:continue-numbering"]
         let sameList = id != nil || (previous?.style == style && continues != "false" && continues != "0")

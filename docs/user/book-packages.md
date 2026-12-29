@@ -335,8 +335,8 @@ audioEdits: present once a book's audio has been edited, or a marker dropped in 
 - takes, the new takes of punch-ins and the audio pasted or recorded at the cursor, as Apple Lossless when that loses nothing;
 - and takes-set-aside, copies of the takes whose edit history you started over, or was missing or unreadable.
 
-A history that can't be read is kept beside itself as edits.json.unreadable- followed by a date and time, and one whose edits no longer fit the audio as edits.json.set-aside- followed by the same, when you choose Start Over.
-TextMouth never deletes these copies, nor takes-set-aside.
+A history that can't be read is kept beside itself as edits.json.unreadable- followed by a date and time, and one whose edits no longer fit the audio as edits.json.set-aside- followed by its track and the time, when you choose Start Over.
+TextMouth deletes none of these by itself; [Kept Copies](kept-copies.md) lists them.
 A history written by a later version of TextMouth is left alone.
 TextMouth doesn't follow a link in the place of this folder or of anything above in it: the book's audio can't be edited until the link is gone.
 Earlier versions of TextMouth leave the folder alone.

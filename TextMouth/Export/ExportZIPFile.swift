@@ -34,13 +34,13 @@ package struct ExportZIPFile {
         /// The sentences for a word processor's document.
         package static var document: FailureWording {
             FailureWording(
-                // Translators: Why the export of a document (Word or OpenDocument) failed: the file was not written whole.
+                // Translators: Word/OpenDocument export error: file not written whole.
                 couldNotBeWritten: InterfaceText.line("exportZIPFile.couldNotBeWritten", "The document could not be written."),
                 systemReason: { reason in
-                    // Translators: Why the export of a document (Word or OpenDocument) failed: the system gave a reason. %@ is the system's own words, such as "Read-only file system".
+                    // Translators: Word/OpenDocument export error. %@: system reason, such as "Read-only file system".
                     InterfaceText.line("exportZIPFile.systemReason", "The document could not be written: \(reason).")
                 },
-                // Translators: Why the export of a document (Word or OpenDocument) failed: the write failed and the disk may be full.
+                // Translators: Word/OpenDocument export error.
                 fullDisk: InterfaceText.line("exportZIPFile.fullDisk", "The document could not be written, because the disk may be full.")
             )
         }

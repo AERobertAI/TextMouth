@@ -16,7 +16,7 @@ enum SleepTimerHandOverWording {
     /// stops the timer without a word, as closing the window a timer belongs
     /// to does.
     static var noBook: String {
-        // Translators: VoiceOver announcement, after the reason a book failed to open: the sleep timer that was to go on with that book has stopped.
+        // Translators: Announced after open failure: handed-over sleep timer stopped.
         InterfaceText.line("sleepTimerHandOver.noBook", "Sleep timer cancelled, because the next book could not be opened.")
     }
 
@@ -31,7 +31,7 @@ enum SleepTimerHandOverWording {
     /// another book was played then (`ReaderViewModel.claimPlayback()`): the
     /// listener did not ask to cancel it.
     static var fadeEndedByTheMove: String {
-        // Translators: VoiceOver announcement after "Starting: <title>": moving to another book while the sleep timer was fading the sound out ended the timer.
+        // Translators: Announced after "Starting: <title>" when switching books cancels fading timer.
         InterfaceText.line("sleepTimerHandOver.fadeEndedByTheMove", "Sleep timer cancelled, because you moved to another book while it faded out.")
     }
 }

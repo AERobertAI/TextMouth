@@ -109,12 +109,11 @@ package enum SpreadsheetReader {
         if head.starts(with: zipSignature) || UnlockedSources.isUnlocked(url) {
             let package = try ODTDocumentReader.Package(at: url, mediaType: nil, unreadable: unreadable)
             if try XLSXReader.isWorkbook(package) { return .excel(package) }
+            // Check the manifest before looking for content.xml. Newer
+            // LibreOffice encrypts the entire package, hiding that part
+            // until the password is supplied (FR41).
+            try DocumentSourceCheck.refuseEncryptedOpenDocument(at: url)
             guard package.contains(ODTDocumentReader.Package.contentPath) else { throw unreadable }
-            // An OpenDocument spreadsheet saved with a password keeps its
-            // ZIP plain and encrypts each part, which its manifest says:
-            // refused as locked, as a text document is, and never as
-            // damaged, which is what its encrypted content would read as.
-            if DocumentSourceCheck.isEncryptedOpenDocument(url) { throw PasswordProtectedDocument() }
             // Opened again as a spreadsheet, which refuses a text document
             // or a presentation under a spreadsheet's name.
             return .openDocument(try ODTDocumentReader.Package(

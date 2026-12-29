@@ -538,7 +538,7 @@ enum AudioSpeed {
     /// e.g. "1.25 times speed". A bare "1.25x" is read ambiguously.
     static func spokenLabel(for speed: Double) -> String {
         let number = formattedNumber(normalized(speed))
-        // Translators: What VoiceOver and braille say for the playback speed of an audiobook, such as "1.25 times speed". %@ is the speed's number, such as 1.25.
+        // Translators: VoiceOver and braille audio speed. %@: speed number ("1.25").
         return InterfaceText.line("audioSpeed.spokenLabel", "\(number) times speed")
     }
 
@@ -547,10 +547,10 @@ enum AudioSpeed {
     static func stepButtonLabel(increasing: Bool, by step: Double) -> String {
         let number = formattedNumber(step)
         if increasing {
-            // Translators: Accessibility label of the button that raises the audio speed. %@ is the size of one step, such as 0.1.
+            // Translators: Audio speed increase button accessibility label. %@: step size ("0.1").
             return InterfaceText.line("audioSpeed.stepButtonLabel.increase", "Increase audio speed by \(number) times")
         }
-        // Translators: Accessibility label of the button that lowers the audio speed. %@ is the size of one step, such as 0.1.
+        // Translators: Audio speed decrease button accessibility label. %@: step size ("0.1").
         return InterfaceText.line("audioSpeed.stepButtonLabel.decrease", "Decrease audio speed by \(number) times")
     }
 
@@ -558,7 +558,7 @@ enum AudioSpeed {
     /// `step`, e.g. "Changes the speed in steps of 0.05 times".
     static func stepHint(_ step: Double) -> String {
         let number = formattedNumber(step)
-        // Translators: Accessibility hint of the audio speed control that adjusts in steps. %@ is the size of one step, such as 0.05.
+        // Translators: Audio speed control accessibility hint. %@: step size ("0.05").
         return InterfaceText.line("audioSpeed.stepHint", "Changes the speed in steps of \(number) times")
     }
 }

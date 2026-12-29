@@ -465,26 +465,26 @@ package enum EBrailleRefusal: LocalizedError, LogDescribing, Equatable {
 package enum EBrailleWording {
     /// The refusal of an eBraille file that is no ZIP archive.
     package static var notAZIPArchive: String {
-        // Translators: Why an eBraille book (a braille book in one file named .ebrl) could not be imported: it could not be opened as a ZIP archive. eBraille is a format's name and stays as it is.
+        // Translators: eBraille (.ebrl) import error. eBraille is a format name; keep as is.
         InterfaceText.line("eBraille.notAZIPArchive", "The eBraille file could not be opened as a ZIP archive.")
     }
 
     /// The refusal of an eBraille book that has no package document.
     package static var missingPackageDocument: String {
-        // Translators: Why an eBraille book could not be imported: it lacks its package document, the file that lists its parts. eBraille is a format's name, and package.opf a file's name; both stay as they are.
+        // Translators: eBraille import error. Package document lists parts. Keep eBraille and package.opf as is.
         InterfaceText.line("eBraille.missingPackageDocument", "The eBraille book is missing its package document (package.opf).")
     }
 
     /// The refusal of an eBraille book written in braille codes TextMouth has
     /// no table for, naming the first `code` as the book writes it.
     package static func unknownBrailleCode(_ code: String) -> String {
-        // Translators: Why an eBraille book could not be imported: TextMouth has no braille table for the braille code the book says it is written in. %@ is the code as the book names it, such as "UEB grade2", and stays as it is.
+        // Translators: eBraille import error. %@: braille code from book, such as "UEB grade2", kept as is.
         InterfaceText.line("eBraille.unknownBrailleCode", "This eBraille book is written in the braille code “\(code)”, which TextMouth has no table for.")
     }
 
     /// The refusal of an eBraille book that holds no braille.
     package static var noBraille: String {
-        // Translators: Why an eBraille book could not be imported: its pages hold no braille, as a book of print given an eBraille file's name does.
+        // Translators: eBraille import error.
         InterfaceText.line("eBraille.noBraille", "This eBraille book holds no braille to read.")
     }
 }

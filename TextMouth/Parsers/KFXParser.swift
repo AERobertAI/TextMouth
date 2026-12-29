@@ -136,14 +136,22 @@ package enum KFXParser {
         if neighbours.isProtected { throw MOBIError.copyProtected }
 
         var opened = Opened(main: [try KFXContainer(bytes: bytes)])
+        visitSidecars(neighbours) { _, container in opened.sidecars.append(container) }
+        return opened
+    }
+
+    /// Text and picture readers take the same bounded set, ignoring
+    /// an unreadable companion without losing the main book.
+    static func visitSidecars(
+        _ neighbours: KFXSidecar.Scan, visit: (URL, KFXContainer) throws -> Void
+    ) rethrows {
         var total: Int64 = 0
         for sidecar in neighbours.containers {
             guard let data = try? DocumentByteLimit.contents(of: sidecar) else { continue }
             total += Int64(data.count)
             guard total <= currentSidecarBytes else { break }
-            if let container = try? KFXContainer(bytes: [UInt8](data)) { opened.sidecars.append(container) }
+            if let container = try? KFXContainer(bytes: [UInt8](data)) { try visit(sidecar, container) }
         }
-        return opened
     }
 
     // MARK: Metadata

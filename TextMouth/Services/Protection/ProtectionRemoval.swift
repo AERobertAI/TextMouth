@@ -16,6 +16,8 @@ enum ProtectionRemoval {
         case notUnlocked
         /// The file could not be rewritten; it is as it was.
         case couldNotWrite
+        /// Some part of the document might be lost or invalidated.
+        case wouldChangeDocument
     }
 
     /// Rewrites the file at `url`, which is unlocked for now and read as
@@ -39,10 +41,20 @@ enum ProtectionRemoval {
         }
         let temporary = url.deletingLastPathComponent().appendingPathComponent(temporaryPrefix + UUID().uuidString)
         let newHash: String
+        var prepared: Data?
         do {
             switch scheme {
-            case .zip, .officeOpenXML, .ownArchive:
+            case .zip, .officeOpenXML, .ownArchive, .openDocument, .wordBinary:
                 guard let plain = UnlockedSources.plainArchiveData(for: url) else { throw Failure.notUnlocked }
+                if scheme == .wordBinary || scheme == .openDocument { prepared = plain }
+                // A document may be readable while a signature, protected
+                // property set or object cannot safely be saved plain.
+                if scheme == .wordBinary, try !LegacyWordEncryption.canRemovePassword(from: DocumentByteLimit.contents(of: url)) {
+                    throw Failure.wouldChangeDocument
+                }
+                if scheme == .openDocument, !OpenDocumentDecryptor.canRemovePassword(fromFileAt: url) {
+                    throw Failure.wouldChangeDocument
+                }
                 try plain.write(to: temporary)
             case .pdf:
                 // The unlocked document is written with empty passwords: it
@@ -59,6 +71,8 @@ enum ProtectionRemoval {
             // just after it must not leave a name over bytes never written.
             try SavedFile.flushToDisk(temporary)
             newHash = try FileImportService.contentChecksum(of: temporary, format: format)
+            // A sync can also replace the original during a long write.
+            if let prepared, UnlockedSources.plainArchiveData(for: url) != prepared { throw Failure.notUnlocked }
             try SavedFile.renameReplacing(temporary, url)
         } catch let failure as Failure {
             discard(temporary)

@@ -16,67 +16,67 @@ enum FFmpegImportWording {
 
     /// The name "WMA".
     private static var wma: String {
-        // Translators: The name of the Windows Media Audio format, as people say it. Inside sentences about importing a file of that format.
+        // Translators: Windows Media Audio format name used inside import sentences.
         InterfaceText.line("ffmpegImport.wma", "WMA")
     }
 
     /// The name "WMV video".
     private static var wmv: String {
-        // Translators: The name of the Windows Media Video format, as people say it. Inside sentences about importing a file of that format.
+        // Translators: Windows Media Video format name used inside import sentences.
         InterfaceText.line("ffmpegImport.wmv", "WMV video")
     }
 
     /// The name "Windows Media".
     private static var windowsMedia: String {
-        // Translators: The name of the Windows Media container format, as people say it. Inside sentences about importing a file of that format.
+        // Translators: Container format name used inside import sentences.
         InterfaceText.line("ffmpegImport.windowsMedia", "Windows Media")
     }
 
     /// The name "Speex".
     private static var speex: String {
-        // Translators: The name of the Speex speech format. Inside sentences about importing a file of that format.
+        // Translators: Speech format name used inside import sentences.
         InterfaceText.line("ffmpegImport.speex", "Speex")
     }
 
     /// The name "Musepack".
     private static var musepack: String {
-        // Translators: The name of the Musepack audio format. Inside sentences about importing a file of that format.
+        // Translators: Audio format name used inside import sentences.
         InterfaceText.line("ffmpegImport.musepack", "Musepack")
     }
 
     /// The name "WebM".
     private static var webM: String {
-        // Translators: The name of the WebM format. Inside sentences about importing a file of that format.
+        // Translators: Format name used inside import sentences.
         InterfaceText.line("ffmpegImport.webM", "WebM")
     }
 
     /// The name "Matroska".
     private static var matroska: String {
-        // Translators: The name of the Matroska container format, as people say it. Inside sentences about importing a file of that format.
+        // Translators: Container format name used inside import sentences.
         InterfaceText.line("ffmpegImport.matroska", "Matroska")
     }
 
     /// The name "AVI video".
     private static var avi: String {
-        // Translators: The name of the AVI video format, as people say it. Inside sentences about importing a file of that format.
+        // Translators: Format name used inside import sentences.
         InterfaceText.line("ffmpegImport.avi", "AVI video")
     }
 
     /// The name "Flash video".
     private static var flashVideo: String {
-        // Translators: The name of the Flash video format, as people say it. Inside sentences about importing a file of that format.
+        // Translators: Format name used inside import sentences.
         InterfaceText.line("ffmpegImport.flashVideo", "Flash video")
     }
 
     /// The name "RealMedia".
     private static var realMedia: String {
-        // Translators: The name of the RealMedia format. Inside sentences about importing a file of that format.
+        // Translators: Format name used inside import sentences.
         InterfaceText.line("ffmpegImport.realMedia", "RealMedia")
     }
 
     /// The name "Ogg".
     private static var ogg: String {
-        // Translators: The name of the Ogg container format. Inside sentences about importing a file of that format.
+        // Translators: Container format name used inside import sentences.
         InterfaceText.line("ffmpegImport.ogg", "Ogg")
     }
 
@@ -111,7 +111,7 @@ enum FFmpegImportWording {
         if let named = kindName(forExtension: fileExtension) { return named }
         if let container { return kindName(of: container) }
         return fileExtension.isEmpty
-            // Translators: Stands for the name of a file's format inside a sentence about importing it, when the file's name and its bytes name none, as in "TextMouth can't read “Clip” as this format."
+            // Translators: Format name mid-sentence when unknown ("TextMouth can't read 'Clip' as this format.").
             ? InterfaceText.line("common.thisFormat", "this format")
             : fileExtension.uppercased()
     }
@@ -154,9 +154,9 @@ enum FFmpegImportWording {
     /// false) or "... import the book again."
     static func reinstallAdvice(importingBook: Bool = false) -> String {
         importingBook
-            // Translators: Advice ending the notice about a book's files that TextMouth's own converter could not read because the converter is missing from the app.
+            // Translators: Reinstall advice ending missing-converter notice for a book.
             ? InterfaceText.line("ffmpegImport.reinstallAdvice.book", "Install TextMouth again, then import the book again.")
-            // Translators: Advice ending the sentences about a file that TextMouth's own converter could not read because the converter is missing from the app.
+            // Translators: Reinstall advice ending missing-converter error for a file.
             : InterfaceText.line("ffmpegImport.reinstallAdvice.file", "Install TextMouth again, then import the file again.")
     }
 
@@ -166,7 +166,7 @@ enum FFmpegImportWording {
     /// files because its converter is missing from the app. Install TextMouth
     /// again, then import the file again."
     static func helperMissing(kind: String) -> String {
-        // Translators: Why a file was not imported: the converter TextMouth carries is missing from the app, which only a damaged copy is. %@ is the name of the file's format, such as WMA or Matroska. Advice to install the app again follows.
+        // Translators: Import error; reinstall advice follows. %@: format name (WMA, Matroska).
         let why = InterfaceText.line("ffmpegImport.helperMissing", "TextMouth can't convert \(kind) files because its converter is missing from the app.")
         return SentenceWording.joined([why, reinstallAdvice()])
     }
@@ -182,14 +182,14 @@ enum FFmpegImportWording {
     /// format." No article comes before the name, which may need "an"
     /// ("AVI video") or "a" ("WMA").
     static func notRecognized(fileName: String, kind: String) -> String {
-        // Translators: Why a file was not imported: its bytes are not of the format its name says, or are damaged. %1$@ is the file's name and %2$@ the name of the format its name says, such as WMA or AVI video.
+        // Translators: Import error. %1$@: file name. %2$@: expected format (WMA, AVI video).
         InterfaceText.line("ffmpegImport.notRecognized", "TextMouth can't read “\(fileName)” as \(kind). It may be damaged, or named for another format.")
     }
 
     /// Why a file was not imported that holds no sound, such as a video
     /// without a sound track: "“Clip.mkv” holds no sound to import."
     static func noSound(fileName: String) -> String {
-        // Translators: Why a file was not imported: it holds no sound, such as a video without a sound track. %@ is the file's name.
+        // Translators: Import error (no audio track). %@: file name.
         InterfaceText.line("ffmpegImport.noSound", "“\(fileName)” holds no sound to import.")
     }
 
@@ -198,7 +198,7 @@ enum FFmpegImportWording {
     /// "TextMouth can't convert the sound of “Clip.avi”: it is in a kind of
     /// audio TextMouth does not read."
     static func soundNotDecoded(fileName: String) -> String {
-        // Translators: Why a file was not imported: its sound is in a codec TextMouth does not decode. %@ is the file's name.
+        // Translators: Import error (unsupported audio codec). %@: file name.
         InterfaceText.line("ffmpegImport.soundNotDecoded", "TextMouth can't convert the sound of “\(fileName)”: it is in a kind of audio it does not read.")
     }
 
@@ -210,7 +210,7 @@ enum FFmpegImportWording {
     /// its sound changes its rate or its channels partway through, by more
     /// than TextMouth can follow."
     static func formChanged(fileName: String) -> String {
-        // Translators: Why a file was not imported: its sound changes its sample rate or its number of channels partway through, by more than the converter can follow. %@ is the file's name.
+        // Translators: Audio import error (sample rate or channel count changed). %@: file name.
         InterfaceText.line("ffmpegImport.formChanged", "TextMouth can't convert “\(fileName)”: its sound changes rate or channels partway through, by more than it can follow.")
     }
 
@@ -220,7 +220,7 @@ enum FFmpegImportWording {
     /// holds far fewer: "TextMouth can't convert “Radio.mkv”: part of its
     /// sound is stored in one piece too large for TextMouth to decode."
     static func frameTooLarge(fileName: String) -> String {
-        // Translators: Why a file was not imported: one frame of its sound holds more samples than TextMouth decodes at once. %@ is the file's name.
+        // Translators: Audio import error (frame too large). %@: file name.
         InterfaceText.line("ffmpegImport.frameTooLarge", "TextMouth can't convert “\(fileName)”: part of its sound is in one piece too large to decode.")
     }
 
@@ -229,7 +229,7 @@ enum FFmpegImportWording {
     /// item: a crashed helper's own sentence): "TextMouth's converter stopped
     /// unexpectedly while reading “Lecture.wma”. The file may be damaged."
     static func crashed(fileName: String) -> String {
-        // Translators: Why a file was not imported: TextMouth's converter stopped unexpectedly while reading it, as a damaged file can make it do. %@ is the file's name.
+        // Translators: Audio import error. %@: file name.
         InterfaceText.line("ffmpegImport.crashed", "TextMouth's converter stopped unexpectedly while reading “\(fileName)”. The file may be damaged.")
     }
 
@@ -239,7 +239,7 @@ enum FFmpegImportWording {
     /// not make itself safe before reading “Lecture.wma”, so it did not read
     /// the file. Install TextMouth again, then import the file again."
     static func notConfined(fileName: String) -> String {
-        // Translators: Why a file was not imported: TextMouth's converter could not confine itself before reading it, so it did not read the file. %@ is the file's name. Advice to install the app again follows.
+        // Translators: Import error (could not confine converter); reinstall advice follows. %@: file name.
         let why = InterfaceText.line("ffmpegImport.notConfined", "TextMouth's converter could not make itself safe before reading “\(fileName)”, so it did not read the file.")
         return SentenceWording.joined([why, reinstallAdvice()])
     }
@@ -248,7 +248,7 @@ enum FFmpegImportWording {
     /// before the end of its sound: "TextMouth's converter stopped before the
     /// end of “Lecture.wma”, so it could not be imported."
     static func endedEarly(fileName: String) -> String {
-        // Translators: Why a file was not imported: TextMouth's converter ended before the end of its sound, with no error. %@ is the file's name.
+        // Translators: Audio import error. %@: file name.
         InterfaceText.line("ffmpegImport.endedEarly", "TextMouth's converter stopped before the end of “\(fileName)”, so it could not be imported.")
     }
 
@@ -258,7 +258,7 @@ enum FFmpegImportWording {
     /// TextMouth could not read. Install TextMouth again, then import the
     /// file again."
     static func unreadableStream(fileName: String) -> String {
-        // Translators: Why a file was not imported: what TextMouth's converter gave back was not audio TextMouth reads, which only a damaged copy of the app could make. %@ is the file's name. Advice to install the app again follows.
+        // Translators: Import error (corrupt converter output); reinstall advice follows. %@: file name.
         let why = InterfaceText.line("ffmpegImport.unreadableStream", "TextMouth's converter gave back audio of “\(fileName)” that TextMouth could not read.")
         return SentenceWording.joined([why, reinstallAdvice()])
     }
@@ -268,7 +268,7 @@ enum FFmpegImportWording {
     /// failed check says (`ImportAudioConverter.Failure.checkFailed`): "The
     /// audio converted from Talk.webm failed its check: it lasts no time."
     static var convertedFileIsSilent: String {
-        // Translators: The reason inside "The audio converted from <file> failed its check: <reason>.": the converted file has no length at all. Starts with a lowercase letter and has no full stop, which the sentence adds.
+        // Translators: Reason in "…failed its check: <reason>.": zero length. Lowercase, no full stop.
         InterfaceText.line("ffmpegImport.convertedFileIsSilent", "it lasts no time")
     }
 
@@ -278,7 +278,7 @@ enum FFmpegImportWording {
     /// 4.0."
     static func convertedFileLasts(_ seconds: TimeInterval, not duration: TimeInterval) -> String {
         let (lasts, expected) = (seconds.interfaceFormatted(fractionDigits: 1), duration.interfaceFormatted(fractionDigits: 1))
-        // Translators: The reason inside "The audio converted from <file> failed its check: <reason>.": the converted file is shorter or longer than the file it was made from. %1$@ is how long it lasts and %2$@ how long it should last, both numbers of seconds with one decimal, such as 3.5. Starts with a lowercase letter and has no full stop, which the sentence adds.
+        // Translators: Reason in "…failed its check: <reason>.". %1$@: actual seconds (3.5). %2$@: expected seconds. Lowercase, no full stop.
         return InterfaceText.line("ffmpegImport.convertedFileLasts", "it lasts \(lasts) seconds, not \(expected)")
     }
 
@@ -288,7 +288,7 @@ enum FFmpegImportWording {
     /// conversion because it ran longer than 62 seconds, and won't try again
     /// until TextMouth is closed and opened again."
     static var inAppWork: String {
-        // Translators: The work of the iPhone's audio converter, as the object of "TextMouth stopped": "TextMouth stopped the audio conversion because it ran longer than 62 seconds, and won't try again until TextMouth is closed and opened again."
+        // Translators: Object of "TextMouth stopped … because…" on iPhone.
         InterfaceText.line("ffmpegImport.inAppWork", "the audio conversion")
     }
 
@@ -303,22 +303,22 @@ enum FFmpegImportWording {
     static func partlyDecodedNotice(_ names: [String], keptAsSilence: Bool = true) -> String? {
         guard !names.isEmpty else { return nil }
         guard keptAsSilence else {
-            // Translators: Notice that part of the sound of one or more files could not be decoded, so the book lacks it. %@ is their names in curly quotes, listed as a sentence lists them, such as "“a.wma”" or "“a.wma”, “b.wma”, and 3 more".
+            // Translators: Partial-decode notice. %@: curly-quoted file list ("“a.wma”" or "“a.wma”, “b.wma”, and 3 more").
             return InterfaceText.line("ffmpegImport.partlyDecodedNotice.part", "Part of \(CountWording.quotedNames(names)) could not be decoded.")
         }
         // One file is named alone; several are counted and listed, set off by commas.
         if names.count == 1 {
-            // Translators: Notice that part of one file's sound could not be decoded and the book keeps it as silence. %@ is the file's name in curly quotes.
+            // Translators: Partial-decode notice (one file). %@: curly-quoted file name.
             return InterfaceText.line("ffmpegImport.partlyDecodedNotice.silence", "Part of \(leftOutFiles(names)) could not be decoded and is kept as silence.")
         }
-        // Translators: Notice that part of several files' sound could not be decoded and the book keeps it as silence. %1$lld is the number of files and %2$@ their names in curly quotes, listed as a sentence lists them.
+        // Translators: Partial-decode notice (several files). %1$lld: count. %2$@: curly-quoted names list.
         return InterfaceText.line("ffmpegImport.partlyDecodedNotice.files", "Part of \(number: names.count) files, \(CountWording.quotedNames(names)), could not be decoded and is kept as silence.")
     }
 
     /// What follows the news that a book lacks some of the sound it was made
     /// from, when the package keeps the audio that has all of it.
     static var originalKeptInBook: String {
-        // Translators: Sentence after the news that part of a book's sound is missing: its original audio is not deleted. Export is TextMouth's command that copies a book's files out of the library.
+        // Translators: Follows partial-decode notice. Export: command that copies book files out of library.
         InterfaceText.line("ffmpegImport.originalKeptInBook", "The original audio is kept with the book, and Export offers it.")
     }
 
@@ -330,7 +330,7 @@ enum FFmpegImportWording {
     static func leftOutFiles(_ names: [String]) -> String {
         let listed = CountWording.quotedNames(names)
         guard names.count != 1 else { return listed }
-        // Translators: The files a book left out, counted and named, inside a sentence: the count, a comma, then their names. %1$lld is the number of files and %2$@ their names in curly quotes, listed as a sentence lists them.
+        // Translators: Inline phrase for skipped files. %1$lld: count. %2$@: curly-quoted names list.
         return InterfaceText.line("ffmpegImport.leftOutFiles", "\(number: names.count) files, \(listed)")
     }
 
@@ -349,9 +349,9 @@ enum FFmpegImportWording {
         case .missing:
             let files = leftOutFiles(names)
             let why = names.count == 1
-                // Translators: Notice that a book left out one file that only TextMouth's own converter reads, because the converter is missing from the app. %@ is the file's name in curly quotes. Advice to install the app again follows.
+                // Translators: Import notice (one file); reinstall advice follows. %@: curly-quoted file name.
                 ? InterfaceText.line("ffmpegImport.missing.needs", "TextMouth left out \(files), which needs TextMouth's converter, missing from the app.")
-                // Translators: Notice that a book left out several files that only TextMouth's own converter reads, because the converter is missing from the app. %@ is the files' count and names, such as "2 files, “a.avi” and “b.wmv”". Advice to install the app again follows.
+                // Translators: Import notice (several files); reinstall advice follows. %@: count and names ("2 files, “a.avi” and “b.wmv”").
                 : InterfaceText.line("ffmpegImport.missing.need", "TextMouth left out \(files), which need TextMouth's converter, missing from the app.")
             return SentenceWording.joined([why, reinstallAdvice(importingBook: true)])
         }
@@ -365,9 +365,9 @@ enum FFmpegImportWording {
         guard !names.isEmpty else { return nil }
         let files = leftOutFiles(names)
         return names.count == 1
-            // Translators: Notice that a book left out one file that holds no sound TextMouth can read. %@ is the file's name in curly quotes.
+            // Translators: Import notice (one silent file). %@: curly-quoted file name.
             ? InterfaceText.line("ffmpegImport.leftOutHoldingNoSound.holds", "TextMouth left out \(files), which holds no sound it can read.")
-            // Translators: Notice that a book left out several files that hold no sound TextMouth can read. %@ is the files' count and names, such as "2 files, “a.spx” and “b.spx”".
+            // Translators: Import notice (several silent files). %@: count and names ("2 files, “a.spx” and “b.spx”").
             : InterfaceText.line("ffmpegImport.leftOutHoldingNoSound.hold", "TextMouth left out \(files), which hold no sound it can read.")
     }
 

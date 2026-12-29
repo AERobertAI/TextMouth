@@ -30,25 +30,25 @@ enum SoundEvent: String, CaseIterable, Codable, Identifiable {
     var title: String {
         switch self {
         case .play:
-            // Translators: Name of the playback event whose sound is chosen in Settings, Sound Effects: playing starts.
+            // Translators: Play button in reader; Play media-key event (Sleep Timer) and Sound Effects event.
             return InterfaceText.line("common.play", "Play")
         case .pause:
-            // Translators: Name of the playback event whose sound is chosen in Settings, Sound Effects: playing pauses.
+            // Translators: Pause media-key event in Sleep Timer pattern and playback event in Sound Effects.
             return InterfaceText.line("common.pauseEvent", "Pause")
         case .skipForward:
-            // Translators: Name of the playback event whose sound is chosen in Settings, Sound Effects: skipping forward.
+            // Translators: Menu item, Playback shortcut action, Sound Effects event, and Playback settings pop-up.
             return InterfaceText.line("common.skipForward", "Skip Forward")
         case .skipBackward:
-            // Translators: Name of the playback event whose sound is chosen in Settings, Sound Effects: skipping backward.
+            // Translators: Menu item, Playback shortcut action, Sound Effects event, and Playback settings pop-up.
             return InterfaceText.line("common.skipBackward", "Skip Backward")
         case .whereAmIStart:
-            // Translators: Name of the event whose sound is chosen in Settings, Sound Effects: the Where Am I announcement starts. Where Am I is the name of a command.
+            // Translators: Sound event name in Settings, Sound Effects. Where Am I is a command name.
             return InterfaceText.line("soundEvent.title.whereAmIStart", "Where Am I (Start)")
         case .whereAmIEnd:
-            // Translators: Name of the event whose sound is chosen in Settings, Sound Effects: the Where Am I announcement ends. Where Am I is the name of a command.
+            // Translators: Sound event name in Settings, Sound Effects. Where Am I is a command name.
             return InterfaceText.line("soundEvent.title.whereAmIEnd", "Where Am I (End)")
         case .pictureDescription:
-            // Translators: Name of the event whose sound is chosen in Settings, Pictures: speech comes to the description of a picture in a book.
+            // Translators: Sound event name in Settings, Pictures: speech reaches a picture description.
             return InterfaceText.line("soundEvent.title.pictureDescription", "Picture Description")
         }
     }
@@ -80,40 +80,40 @@ enum BundledSoundWording {
     static func title(_ sound: BundledSound) -> String {
         switch sound {
         case .twoUp:
-            // Translators: Name of a short sound effect in Settings. Up means rising pitch and down means falling pitch.
+            // Translators: Sound effect name in Settings. Up: rising pitch; down: falling pitch.
             return InterfaceText.line("sound.twoUp", "Two notes up")
         case .twoDown:
-            // Translators: Name of a short sound effect in Settings. Up means rising pitch and down means falling pitch.
+            // Translators: Sound effect name in Settings. Up: rising pitch; down: falling pitch.
             return InterfaceText.line("sound.twoDown", "Two notes down")
         case .threeUp:
-            // Translators: Name of a short sound effect in Settings. Up means rising pitch and down means falling pitch.
+            // Translators: Sound effect name in Settings. Up: rising pitch; down: falling pitch.
             return InterfaceText.line("sound.threeUp", "Three notes up")
         case .threeDown:
-            // Translators: Name of a short sound effect in Settings. Up means rising pitch and down means falling pitch.
+            // Translators: Sound effect name in Settings. Up: rising pitch; down: falling pitch.
             return InterfaceText.line("sound.threeDown", "Three notes down")
         case .highUp:
-            // Translators: Name of a short sound effect in Settings. Up means rising pitch and down means falling pitch.
+            // Translators: Sound effect name in Settings. Up: rising pitch; down: falling pitch.
             return InterfaceText.line("sound.highUp", "High notes up")
         case .highDown:
-            // Translators: Name of a short sound effect in Settings. Up means rising pitch and down means falling pitch.
+            // Translators: Sound effect name in Settings. Up: rising pitch; down: falling pitch.
             return InterfaceText.line("sound.highDown", "High notes down")
         case .lowTone:
-            // Translators: Name of a short sound effect in Settings. Up means rising pitch and down means falling pitch.
+            // Translators: Sound effect name in Settings.
             return InterfaceText.line("sound.lowTone", "Low tone")
         case .highTone:
-            // Translators: Name of a short sound effect in Settings. Up means rising pitch and down means falling pitch.
+            // Translators: Sound effect name in Settings.
             return InterfaceText.line("sound.highTone", "High tone")
         case .doubleTap:
-            // Translators: Name of a short sound effect in Settings: two quick identical tones. Never a touch gesture.
+            // Translators: Sound effect name in Settings: two quick identical tones, not a touch gesture.
             return InterfaceText.line("sound.doubleTap", "Two beeps")
         case .tripleTap:
-            // Translators: Name of a short sound effect in Settings: three quick identical tones. Never a touch gesture.
+            // Translators: Sound effect name in Settings: three quick identical tones, not a touch gesture.
             return InterfaceText.line("sound.tripleTap", "Three beeps")
         case .peak:
-            // Translators: Name of a short sound effect in Settings. Up means rising pitch and down means falling pitch.
+            // Translators: Sound effect name in Settings. Up: rising pitch; down: falling pitch.
             return InterfaceText.line("sound.peak", "Up then down")
         case .dip:
-            // Translators: Name of a short sound effect in Settings. Up means rising pitch and down means falling pitch.
+            // Translators: Sound effect name in Settings. Up: rising pitch; down: falling pitch.
             return InterfaceText.line("sound.dip", "Down then up")
         }
     }
@@ -390,7 +390,7 @@ class SoundEffectService: ObservableObject {
     static func title(ofSound name: String) -> String {
         if let sound = BundledSound(rawValue: name) { return BundledSoundWording.title(sound) }
         guard name == noSound else { return name }
-        // Translators: Choice in a Sound Effects pop-up button of Settings: no sound plays for the event.
+        // Translators: Choice in Rewind on Resume unit picker and Sound Effects pop-up (disabled/no sound).
         return InterfaceText.line("common.none", "None")
     }
 

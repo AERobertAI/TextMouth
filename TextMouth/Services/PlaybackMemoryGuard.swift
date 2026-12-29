@@ -206,15 +206,15 @@ struct MemoryQuitMarker: Codable, Equatable, Sendable {
         let when = date.formatted(style)
         let gigabytes = MemoryFootprint.gigabytes(footprint)
         if wasNothingPlaying {
-            // Translators: Alert text at the next launch after TextMouth quit to protect the Mac, when nothing was playing. %1$@ is the date and time of the quit; %2$@ is how large its memory grew, in gigabytes, such as 6.1.
+            // Translators: Next-launch alert after memory-protection quit when idle. %1$@: date and time. %2$@: GB (like 6.1).
             return InterfaceText.line("memoryQuitMarker.announcement.nothing", "TextMouth quit on \(when): its memory grew to \(gigabytes) GB while nothing was playing. Your place was saved.")
         }
         // A title the marker kept names the book; with none, the sentence says "a book".
         guard let title = bookTitle, !title.isEmpty else {
-            // Translators: Alert text at the next launch after TextMouth quit to protect the Mac, when a book played whose title was not kept. %1$@ is the date and time of the quit; %2$@ is how large its memory grew, in gigabytes, such as 6.1.
+            // Translators: Next-launch alert after memory-protection quit (unknown title). %1$@: date and time. %2$@: GB (like 6.1).
             return InterfaceText.line("memoryQuitMarker.announcement.book", "TextMouth quit on \(when): its memory grew to \(gigabytes) GB while a book played, because of a fault in macOS's audio. Your place was saved.")
         }
-        // Translators: Alert text at the next launch after TextMouth quit to protect the Mac, when a book played. %1$@ is the date and time of the quit; %2$@ is how large its memory grew, in gigabytes, such as 6.1; %3$@ is the book's title.
+        // Translators: Next-launch alert after memory-protection quit during playback. %1$@: date and time. %2$@: GB (like 6.1). %3$@: book title.
         return InterfaceText.line("memoryQuitMarker.announcement.because", "TextMouth quit on \(when): its memory grew to \(gigabytes) GB while \(title) played, because of a fault in macOS's audio. Your place was saved.")
     }
 
@@ -456,7 +456,7 @@ final class PlaybackMemoryGuard {
         Task { @MainActor in
             let alert = NSAlert()
             alert.alertStyle = .warning
-            // Translators: Title of the alert at launch telling that TextMouth quit at its last run because its memory grew too large while a book played.
+            // Translators: Launch alert title after app quit due to high memory while playing.
             alert.messageText = InterfaceText.line("playbackMemoryGuard.quitProtectMac", "TextMouth Quit to Protect Your Mac")
             alert.informativeText = marker.announcement()
             alert.addEscapeButton(withTitle: CommonWording.ok)

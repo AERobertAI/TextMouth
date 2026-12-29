@@ -1455,7 +1455,7 @@ enum LibraryTransitionWording {
 
     /// When a sheet reports its own result, even a single move is spoken.
     static func movedBooks(_ count: Int) -> String {
-        // Translators: VoiceOver announcement when a move of many books to a folder finishes. %lld is how many books were moved.
+        // Translators: Announced after moving many books to a folder. %lld: moved books.
         return InterfaceText.line("libraryTransition.completion", "Done. Moved \(number: count) books.")
     }
 
@@ -1468,9 +1468,9 @@ enum LibraryTransitionWording {
         let movable = targets.reduce(0) { $1.isFeedItem ? $0 : $0 + 1 }
         guard movable > 0 else { return nil }
         return movable > 1
-            // Translators: Title of the command that moves several selected books to a folder, in a row's menu. %lld is how many books it moves.
+            // Translators: Row menu command moving selected books to a folder. %lld: book count.
             ? InterfaceText.line("libraryTransition.moveToFolderTitle", "Move \(number: movable) Books to Folder...")
-            // Translators: Title of the command that moves the selected book to a folder, in a row's menu. The three dots mean a sheet opens to choose the folder.
+            // Translators: Library and row menu item moving book(s) to a folder. Three periods show a chooser follows.
             : InterfaceText.line("common.moveToFolder", "Move to Folder...")
     }
 
@@ -1485,10 +1485,10 @@ enum LibraryTransitionWording {
         let names = quotedTitles(titles)
         let command = ShortcutAction.moveToLibrary.title
         if titles.count == 1 {
-            // Translators: VoiceOver announcement when Move to Folder left one feed item where it is. %1$@ is the item's title, in quotes. %2$@ is the name of the Move to Library command, which makes an item a book of the library.
+            // Translators: Announced when Move to Folder skipped one feed item. %1$@: quoted title. %2$@: Move to Library command name.
             return InterfaceText.line("libraryTransition.feedItemsLeft.episodes", "Left \(names) where it is: episodes and articles stay in their feeds; \(command) makes one a book of your library.")
         }
-        // Translators: VoiceOver announcement when Move to Folder left several feed items where they are. %1$@ is the items' titles, in quotes, such as "A", "B", and 2 more. %2$@ is the name of the Move to Library command, which makes an item a book of the library.
+        // Translators: Announced when Move to Folder skipped feed items. %1$@: quoted titles. %2$@: Move to Library command name.
         return InterfaceText.line("libraryTransition.feedItemsLeft.they", "Left \(names) where they are: episodes and articles stay in their feeds; \(command) makes one a book of your library.")
     }
 
@@ -1506,7 +1506,7 @@ enum LibraryTransitionWording {
         }
         let rest = titles.count - shown.count
         return rest > 0
-            // Translators: The first three titles of feed items, or of books, that were left as they were, then how many others there were. %1$@ is the three titles, in quotes, separated by commas. %2$lld is how many more.
+            // Translators: Shortened list of names or skipped quoted titles in a sentence. %1$@: comma-separated items. %2$lld: remaining count.
             ? InterfaceText.line("libraryTransition.feedItemsLeft.more", "\(shown.joined(separator: ", ")), and \(number: rest) more")
             : CountWording.list(shown)
     }

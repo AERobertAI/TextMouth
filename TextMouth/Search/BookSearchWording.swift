@@ -11,7 +11,7 @@ import TextMouthParsers
 package enum BookSearchWording {
     /// A timed result's label: its context and place, then the time it is heard.
     package static func timedLabel(_ context: String, spokenTime: String) -> String {
-        // Translators: VoiceOver label and rotor entry of a search result in a transcribed audiobook. %1$@ is the match with its context and place, and %2$@ is the time it is heard, spoken.
+        // Translators: VoiceOver label and rotor entry for audiobook search result. %1$@: match with context. %2$@: spoken time.
         InterfaceText.line("bookSearch.timedLabel", "\(context), at \(spokenTime)")
     }
 

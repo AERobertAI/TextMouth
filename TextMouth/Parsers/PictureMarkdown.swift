@@ -22,6 +22,14 @@ import TextMouthBase
 /// without a description gets a note that says so (`notingUndescribed`,
 /// FR62), and no decoration mark is stored.
 package enum PictureMarkdown {
+    /// Preserve additional file names only for Describe Pictures and a
+    /// cache with a saved record. Ordinary imports keep the original text.
+    @TaskLocal package static var includeNames = false
+
+    /// A DAISY book joins many documents into one text, losing their
+    /// bases. Resolve the picture before the documents are joined.
+    @TaskLocal static var daisyDocument: String?
+
     /// One image as the converter writes it.
     package struct Image: Equatable {
         /// The image's whole syntax, from `!` to `)`, as UTF-8 offsets into
@@ -52,16 +60,26 @@ package enum PictureMarkdown {
 
     /// The images in `markdown`, in order.
     ///
-    /// Only the form the converter writes is found: `![`, text with every
-    /// bracket inside it escaped, `](<`, a source with no line break, and
-    /// `>)`. Code is passed over, so a line of code that spells an image
+    /// Find the form the converter writes, with an escaped alternative
+    /// text and an address in angle brackets. An inline data URL can
+    /// also stand without the brackets in a Markdown book.
+    /// Code is passed over, so a line of code that spells an image
     /// names no picture: a fenced code block from its opening fence to its
     /// closing one, and a code span between its backticks.
     package static func images(in markdown: String) -> [Image] {
-        // Skip copying the chapter when no image can start in it. The
-        // full walk still decides whether an opener is escaped or in code.
-        guard markdown.containsUTF8Byte(Ascii.exclamation, followedBy: Ascii.openBracket) else { return [] }
-        let bytes = Array(markdown.utf8)
+        findImages(in: imageBytes(markdown))
+    }
+
+    /// Skip copying a chapter when no image can start in it. The full
+    /// walk still decides whether an opener is escaped or in code.
+    private static func imageBytes(_ markdown: String) -> [UInt8] {
+        markdown.containsUTF8Byte(Ascii.exclamation, followedBy: Ascii.openBracket) ? Array(markdown.utf8) : []
+    }
+
+    /// Walk the same bytes used to inspect markers and write captions.
+    /// A data URL can occupy nearly the whole book. Skip copying it
+    /// when the caller already knows the picture by its position.
+    private static func findImages(in bytes: [UInt8], withDestinations: Bool = true) -> [Image] {
         var found: [Image] = []
         var index = 0
         var atLineStart = true
@@ -81,7 +99,7 @@ package enum PictureMarkdown {
             case Ascii.backtick:
                 index = endOfCodeSpan(openingAt: index, in: bytes)
             case Ascii.exclamation:
-                if let image = image(at: index, in: bytes) {
+                if let image = image(at: index, in: bytes, withDestination: withDestinations) {
                     found.append(image)
                     index = image.range.upperBound
                 } else {
@@ -94,9 +112,102 @@ package enum PictureMarkdown {
         return found
     }
 
+    /// Refuse an unbounded number of references before allocating an
+    /// image, a key and a digest for each. Count even a malformed opener.
+    package static func checkForDescriptions(_ text: String) throws {
+        var budget = Budget()
+        try budget.add(text)
+    }
+
+    /// Charge every occurrence before building the lines. A tiny book
+    /// can repeat one long description thousands of times. Even a byte
+    /// order mark expands by less than three times when escaped.
+    struct Budget {
+        private var size: Int64 = 0
+        private var pictures = 0
+
+        /// The whole book, including other chapters, shares one limit.
+        mutating func add(_ text: String) throws {
+            size += Int64(text.utf8.count)
+            try DocumentByteLimit.check(byteCount: size)
+            var previous = UInt8(0)
+            for byte in text.utf8 {
+                if previous == Ascii.exclamation, byte == Ascii.openBracket {
+                    pictures += 1
+                    guard pictures <= PictureDescriptionRecord.maximumPictures else { throw CocoaError(.fileReadCorruptFile) }
+                }
+                previous = byte
+            }
+        }
+
+        /// Include the marker, surrounding spaces and escaped wording.
+        mutating func add(_ caption: PictureDescription) throws {
+            size += 80 + 3 * Int64(caption.mark.utf8.count + caption.text.utf8.count)
+            try DocumentByteLimit.check(byteCount: size)
+        }
+    }
+
+    /// The references a run may visit, in their original order. A note or
+    /// an earlier machine description in content.md is not author text.
+    /// Keep the marker check here, beside the same check for Book Settings.
+    package static func candidates(in markdown: String) -> [(order: Int, destination: String, markedDigest: String?)] {
+        let bytes = imageBytes(markdown)
+        let images = findImages(in: bytes)
+        guard !images.isEmpty else { return [] }
+        var result: [(Int, String, String?)] = []
+        for (group, mark) in describableGroups(images, in: bytes) {
+            let digest = mark?.source == .machine ? mark?.digest : nil
+            for index in group { result.append((index, images[index].destination, digest)) }
+        }
+        return result
+    }
+
+    /// A listener who replaces a note describes every picture it still
+    /// covers. Stop at the first intervening words, page or other marker.
+    /// Use these same groups to list the pictures and to split a note.
+    private static func describableGroups(_ images: [Image], in bytes: [UInt8]) -> [(Range<Int>, MarkdownPictureMarker?)] {
+        var groups: [(Range<Int>, MarkdownPictureMarker?)] = []
+        var next = 0
+        while next < images.count {
+            let first = next, image = images[first]
+            next += 1
+            var end = image.range.upperBound
+            let mark = marker(at: end, in: bytes)
+            if let mark {
+                end += mark.markdown.utf8.count
+                while next < images.count, next - first < mark.undescribedCount {
+                    let member = images[next]
+                    guard !member.hasAlternativeText,
+                          !bytes[member.range.upperBound...].starts(with: MarkdownPictureMarker.prefix.utf8),
+                          readsAsNothing(bytes, in: end..<member.range.lowerBound) else { break }
+                    end = member.range.upperBound
+                    next += 1
+                }
+                if mark.readSource(ofText: unescaped(Array(image.alternativeText.utf8)[...])) == .edited { continue }
+            } else if image.hasAlternativeText || bytes[end...].starts(with: MarkdownPictureMarker.prefix.utf8) {
+                // Keep the author's words and even a damaged marker intact.
+                continue
+            }
+            groups.append((first..<next, mark))
+        }
+        return groups
+    }
+
+    /// A reference inserted just under a page marker, either silent or
+    /// followed by a note or caption. Refuse any other words on the line.
+    static func isPagePicture(_ line: Substring) -> Bool {
+        guard line.hasPrefix("!["), line.contains("](<#page-") else { return false }
+        let bytes = Array(line.utf8)
+        guard let image = image(at: 0, in: bytes), image.destination.hasPrefix("#page-") else { return false }
+        let end = image.range.upperBound
+        if !image.hasAlternativeText { return end == bytes.count }
+        guard let mark = marker(at: end, in: bytes) else { return false }
+        return end + mark.markdown.utf8.count == bytes.count
+    }
+
     /// The image whose `!` is at `start`, or nil when what follows is not
     /// an image as the converter writes one.
-    private static func image(at start: Int, in bytes: [UInt8]) -> Image? {
+    private static func image(at start: Int, in bytes: [UInt8], withDestination: Bool = true) -> Image? {
         guard start + 1 < bytes.count, bytes[start + 1] == Ascii.openBracket else { return nil }
         // The alternative text runs to the first bracket that is not
         // escaped. An opening bracket inside it is not ours: the converter
@@ -107,13 +218,31 @@ package enum PictureMarkdown {
             if bytes[index] == Ascii.openBracket || bytes[index] == Ascii.lineFeed { return nil }
             index += bytes[index] == Ascii.backslash ? 2 : 1
         }
-        guard let source = destination(closingAt: index, in: bytes) else { return nil }
+        guard let source = destination(closingAt: index, in: bytes) ?? inlineData(closingAt: index, in: bytes) else { return nil }
         return Image(
             range: start..<source.end,
             alternativeText: String(decoding: bytes[textStart..<index], as: UTF8.self),
-            destination: unescaped(bytes[source.address]),
+            destination: withDestination ? unescaped(bytes[source.address]) : "",
             isDecoration: source.isMarked
         )
+    }
+
+    /// A Markdown author can write ![](data:...) directly. Accept a
+    /// single URL only. Spaces, nested parentheses and a title need the
+    /// converter's unambiguous form or percent escapes.
+    private static func inlineData(
+        closingAt index: Int, in bytes: [UInt8]
+    ) -> (address: Range<Int>, end: Int, isMarked: Bool)? {
+        let start = index + 2
+        guard start + 5 < bytes.count, bytes[index] == Ascii.closeBracket, bytes[index + 1] == Ascii.openParenthesis,
+              InlinePictures.isInline(String(decoding: bytes[start..<(start + 5)], as: UTF8.self)) else { return nil }
+        var end = start + 5
+        while end < bytes.count, bytes[end] != Ascii.closeParenthesis {
+            guard bytes[end] > Ascii.space, bytes[end] != Ascii.openParenthesis else { return nil }
+            end += 1
+        }
+        guard end < bytes.count else { return nil }
+        return (start..<end, end + 1, false)
     }
 
     /// Where the image or link whose closing bracket would be at `index`
@@ -144,6 +273,7 @@ package enum PictureMarkdown {
     /// A source or an alternative text as the book wrote it: the converter's
     /// backslash before a character removed (`MarkdownLiteral`).
     private static func unescaped(_ escaped: ArraySlice<UInt8>) -> String {
+        guard escaped.contains(Ascii.backslash) else { return String(decoding: escaped, as: UTF8.self) }
         var plain: [UInt8] = []
         plain.reserveCapacity(escaped.count)
         var index = escaped.startIndex
@@ -424,6 +554,13 @@ package enum PictureMarkdown {
         isUnsaid(words) ? image("", source: file(ofUnsaid: words)) : image(words, source: "")
     }
 
+    /// A Word relationship belongs to its own document or notes part.
+    /// The ordinary text still carries just the ID, as older texts do.
+    static func image(of words: String, inWordPart part: String) -> String {
+        guard includeNames, isUnsaid(words) else { return image(of: words) }
+        return image("", source: part + "#" + file(ofUnsaid: words))
+    }
+
     /// The file that `words`, made by `unsaid`, name.
     private static func file(ofUnsaid words: String) -> String {
         String(String.UnicodeScalarView(words.unicodeScalars.dropFirst(2)))
@@ -441,7 +578,14 @@ package enum PictureMarkdown {
     /// plain text, is escaped; empty, it reads as nothing until the book is
     /// read whole, and always for a picture that `isDecoration`.
     package static func image(_ alternativeText: String, source: String, isDecoration: Bool = false) -> String {
-        "![" + MarkdownLiteral.escaped(alternativeText) + "](" + MarkdownLiteral.destination(source)
+        var address = source
+        if includeNames, let file = daisyDocument, alternativeText.isEmpty, !EPUBPictures.hasScheme(source) {
+            // The leading slash identifies a path from the package
+            // root. Escape a literal percent or hash exactly once.
+            let path = try? DAISYPackageInventory.packagePath(of: source, in: file)
+            address = "/" + (path?.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "")
+        }
+        return "![" + MarkdownLiteral.escaped(alternativeText) + "](" + MarkdownLiteral.destination(address)
             + (isDecoration ? decorationMark : "") + ")"
     }
 
@@ -459,12 +603,53 @@ package enum PictureMarkdown {
     /// breaks no emphasis or link around the picture, and it goes with the
     /// description where that isn't read (`PictureLineFilter`).
     package static func weaving(
-        _ markdown: String, description: (_ destination: String) -> PictureDescription?
-    ) -> String {
-        let images = images(in: markdown)
-        let lines = images.map { $0.hasAlternativeText ? nil : description($0.destination).flatMap(line(of:)) }
+        _ markdown: String, description: (_ destination: String) throws -> PictureDescription?
+    ) rethrows -> String {
+        let bytes = imageBytes(markdown)
+        let images = findImages(in: bytes)
+        let lines = try images.map { $0.hasAlternativeText ? nil : try description($0.destination).flatMap(line(of:)) }
         guard lines.contains(where: { $0 != nil }) else { return markdown }
-        return writing(lines, at: images, in: markdown)
+        return writing(lines, at: images, in: markdown, bytes: bytes)
+    }
+
+    /// Describe only references that survived Edit Text. The caller
+    /// verifies the saved text's digest before these numbers can be used.
+    /// Work in UTF-8 offsets, leaving chapter markers, spacing, escapes,
+    /// code and every other byte outside the replacements alone.
+    package static func weavingIntoEdit(
+        _ markdown: String, references: [Int: String], record: PictureDescriptionRecord, words: ((Int) -> String)? = nil
+    ) throws -> String {
+        guard !references.isEmpty else { return markdown }
+        var budget = Budget()
+        try budget.add(markdown)
+        let bytes = Array(markdown.utf8)
+        let images = findImages(in: bytes, withDestinations: false)
+        let descriptions = record.descriptionsByDigest
+        var lines = [(words: String, marker: String)?](repeating: nil, count: images.count)
+        for (group, mark) in describableGroups(images, in: bytes) {
+            for number in group {
+                guard let digest = references[number], let description = descriptions[digest],
+                      let line = line(of: description) else { continue }
+                if let mark, mark.source == .machine {
+                    // Leave a changed source alone. When the caption is
+                    // already there, preserve the listener's exact bytes.
+                    guard digest.hasPrefix(mark.digest), mark.markdown != line.marker else { continue }
+                }
+                try budget.add(description)
+                lines[number] = line
+            }
+            // Keep a note on each remaining run of unresolved pictures.
+            guard let words, group.count > 1, lines[group].contains(where: { $0 != nil }) else { continue }
+            var index = group.lowerBound
+            while index < group.upperBound {
+                guard lines[index] == nil else { index += 1; continue }
+                let start = index
+                repeat { index += 1 } while index < group.upperBound && lines[index] == nil
+                lines[start] = note(for: index - start, words: words)
+            }
+        }
+        guard lines.contains(where: { $0 != nil }) else { return markdown }
+        return writing(lines, at: images, in: markdown, bytes: bytes, replacingMarkers: true)
     }
 
     /// `markdown`, a whole book as its reader wrote it, with a note at each
@@ -533,10 +718,15 @@ package enum PictureMarkdown {
         }
         let lines = counts.map { count -> (words: String, marker: String)? in
             guard count > 0, let words else { return nil }
-            let note = PictureEvidence.collapsingWhitespace(words(count))
-            return (note, MarkdownPictureMarker.undescribed(count: count, text: note).markdown)
+            return note(for: count, words: words)
         }
-        return (writing(lines, at: images, in: markdown, isWholeBook: true), lines.contains { $0 != nil })
+        return (writing(lines, at: images, in: markdown, bytes: bytes, isWholeBook: true), lines.contains { $0 != nil })
+    }
+
+    /// A new group and what remains of an old group use the same marker.
+    private static func note(for count: Int, words: (Int) -> String) -> (words: String, marker: String) {
+        let text = PictureEvidence.collapsingWhitespace(words(count))
+        return (text, MarkdownPictureMarker.undescribed(count: count, text: text).markdown)
     }
 
     /// Whether `markdown`, a book's stored text, has a picture that a text
@@ -568,16 +758,18 @@ package enum PictureMarkdown {
     /// for a picture whose digest is in `wordless` only say that it found
     /// nothing to describe.
     package static func count(in markdown: String, wordless: Set<String>) -> Count {
-        let bytes = Array(markdown.utf8)
+        let bytes = imageBytes(markdown)
         // A marker has the first digits of the digest.
         let wordless = Set(wordless.map { String($0.prefix(MarkdownPictureMarker.digestLength)) })
-        return images(in: markdown).reduce(into: Count()) { count, image in
+        return findImages(in: bytes, withDestinations: false).reduce(into: Count()) { count, image in
             guard image.hasAlternativeText else {
                 count.hasSilent = true
                 return
             }
             let marker = marker(at: image.range.upperBound, in: bytes)
-            let number = max(1, marker?.undescribedCount ?? 1)
+            // An edited marker cannot count more images than can fit in
+            // this text. Otherwise a few large forged counts could overflow.
+            let number = min(bytes.count, max(1, marker?.undescribedCount ?? 1))
             count.all += number
             // Words the user wrote over a note describe what it stood for.
             switch marker?.readSource(ofText: unescaped(Array(image.alternativeText.utf8)[...])) {
@@ -631,9 +823,19 @@ package enum PictureMarkdown {
     /// read. The mark of a page that begins at one isn't read.
     package static func isPicturesAlone(_ markdown: String) -> Bool {
         let markdown = markdown.replacingOccurrences(of: "<!--.*?-->", with: "", options: .regularExpression)
-        let bytes = Array(markdown.utf8), images = images(in: markdown)
+        let bytes = Array(markdown.utf8)
+        let images = findImages(in: bytes, withDestinations: false)
         let starts = [0] + images.map(\.range.upperBound), ends = images.map(\.range.lowerBound) + [bytes.count]
         return !images.isEmpty && zip(starts, ends).allSatisfy { readsAsNothing(bytes, in: $0..<$1) }
+    }
+
+    /// Copy a run straight into the output without an intermediate byte
+    /// array. Image boundaries fall beside ASCII syntax, so they are
+    /// scalar boundaries even beside a combining mark or within CR LF.
+    private static func original(_ range: Range<Int>, in markdown: String) -> Substring {
+        let start = markdown.utf8.index(markdown.startIndex, offsetBy: range.lowerBound)
+        let end = markdown.utf8.index(start, offsetBy: range.count)
+        return Substring(markdown.unicodeScalars[start..<end])
     }
 
     /// `markdown` with each of `lines` written at the picture of `images` it
@@ -642,12 +844,17 @@ package enum PictureMarkdown {
     /// no picture keeps the mark of decoration; otherwise only one that gets
     /// words loses it.
     private static func writing(
-        _ lines: [(words: String, marker: String)?], at images: [Image], in markdown: String, isWholeBook: Bool = false
+        _ lines: [(words: String, marker: String)?], at images: [Image], in markdown: String, bytes: [UInt8],
+        isWholeBook: Bool = false, replacingMarkers: Bool = false
     ) -> String {
-        let bytes = Array(markdown.utf8)
         let isRead = zip(images, lines).map { $0.hasAlternativeText || $1 != nil }
-        var woven: [UInt8] = []
-        woven.reserveCapacity(bytes.count)
+        var woven = ""
+        // Include escaping and both possible spaces, as in Budget. A
+        // single extra byte must not double a book-sized allocation.
+        woven.reserveCapacity(lines.reduce(bytes.count) { size, line in
+            guard let line else { return size }
+            return size + 3 * line.words.utf8.count + line.marker.utf8.count + 2
+        })
         var copiedUpTo = 0
         for (number, image) in images.enumerated() {
             guard lines[number] != nil || (isWholeBook && image.isDecoration) else { continue }
@@ -657,34 +864,42 @@ package enum PictureMarkdown {
                 let after = wordsBegin(afterImage: number, of: images, isRead: isRead, in: bytes) ? " " : ""
                 words = before + MarkdownLiteral.escaped(line.words) + after
             }
-            woven += bytes[copiedUpTo..<image.range.lowerBound]
-            woven += Array(("![" + words).utf8)
+            woven.append(contentsOf: original(copiedUpTo..<image.range.lowerBound, in: markdown))
+            woven += "![" + words
             // The source is kept as the book's converter wrote it.
             let marked = image.isDecoration ? decorationMark.utf8.count + 1 : 0
-            woven += bytes[image.afterAlternativeText].dropLast(marked)
-            if marked > 0 { woven.append(Ascii.closeParenthesis) }
-            woven += Array((lines[number]?.marker ?? "").utf8)
+            woven.append(contentsOf: original(image.afterAlternativeText.dropLast(marked), in: markdown))
+            if marked > 0 { woven += ")" }
+            woven += lines[number]?.marker ?? ""
             copiedUpTo = image.range.upperBound
+            if replacingMarkers, let mark = marker(at: copiedUpTo, in: bytes) {
+                copiedUpTo += mark.markdown.utf8.count
+            }
         }
-        woven += bytes[copiedUpTo...]
-        return String(decoding: woven, as: UTF8.self)
+        woven.append(contentsOf: original(copiedUpTo..<bytes.count, in: markdown))
+        return woven
     }
 
     /// `markdown` as it was before `weaving` wrote into it: each picture that a
     /// marker of ours follows, without its description and the marker.
     package static func unweaving(_ markdown: String) -> String {
-        let bytes = Array(markdown.utf8)
-        var plain: [UInt8] = []
+        let bytes = imageBytes(markdown)
+        var plain = ""
         var copiedUpTo = 0
         // A damaged marker that never closes ends at a later picture's ">", and that picture is then part of it.
-        for image in images(in: markdown) where image.range.lowerBound >= copiedUpTo {
+        for image in findImages(in: bytes, withDestinations: false) where image.range.lowerBound >= copiedUpTo {
             let after = bytes[image.range.upperBound...]
             // A marker holds no ">" but its last byte.
             guard after.starts(with: MarkdownPictureMarker.prefix.utf8), let end = after.firstIndex(of: UInt8(ascii: ">")) else { continue }
-            plain += bytes[copiedUpTo..<image.range.lowerBound] + "![".utf8 + bytes[image.afterAlternativeText]
+            if copiedUpTo == 0 { plain.reserveCapacity(bytes.count) }
+            plain.append(contentsOf: original(copiedUpTo..<image.range.lowerBound, in: markdown))
+            plain += "!["
+            plain.append(contentsOf: original(image.afterAlternativeText, in: markdown))
             copiedUpTo = end + 1
         }
-        return String(decoding: plain + bytes[copiedUpTo...], as: UTF8.self)
+        guard copiedUpTo > 0 else { return markdown }
+        plain.append(contentsOf: original(copiedUpTo..<bytes.count, in: markdown))
+        return plain
     }
 
     /// The words a picture is read as with `description`, and the marker that

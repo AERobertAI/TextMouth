@@ -157,10 +157,10 @@ struct ReadingList: Codable, Equatable, Sendable, KeepsUnknownKeysBesideSynthesi
         var title: String {
             switch self {
             case .playBookBelow:
-                // Translators: A choice of the Reading List's When a book ends pop-up button: when a book opened from the list ends, play the book below it in the list.
+                // Translators: When a book ends pop-up choice (Reading List and folder): play next book in list/folder.
                 return InterfaceText.line("common.playTheBookBelow", "Play the book below")
             case .playBookAbove:
-                // Translators: A choice of the Reading List's When a book ends pop-up button: when a book opened from the list ends, play the book above it in the list.
+                // Translators: When a book ends pop-up choice (Reading List and folder): play previous book in list/folder.
                 return InterfaceText.line("common.playTheBookAbove", "Play the book above")
             case .stop:
                 return CommonWording.stop

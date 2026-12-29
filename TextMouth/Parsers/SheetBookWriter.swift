@@ -9,26 +9,26 @@ package enum SheetBookWording {
     /// the sheet's last paragraph: the listener hears that the sheet goes on,
     /// rather than taking the last row read for the last row there is.
     package static func rowLimitNotice(rows: Int) -> String {
-        // Translators: A sentence TextMouth adds to the text of a book made from a spreadsheet, read aloud after the last row it read of a very long sheet. %lld is how many rows were read, such as 10,000.
+        // Translators: Notice appended to a long spreadsheet book after the last row read. %lld: rows read (such as 10,000).
         InterfaceText.line("sheetBookWording.rowLimitNotice", "TextMouth read only the first \(number: rows) rows of this sheet.")
     }
 
     /// A boolean cell that is TRUE, or a checkbox that is ticked: the one
     /// word every spreadsheet and table reader says for it (FU13).
     package static var trueValue: String {
-        // Translators: What a TRUE cell or a ticked checkbox of a spreadsheet or table is read as, among the other cells of its row.
+        // Translators: Spoken for a TRUE cell or ticked checkbox in a spreadsheet or table.
         InterfaceText.line("sheetBookWording.trueValue", "true")
     }
 
     /// A boolean cell that is FALSE, or a checkbox that is not ticked.
     package static var falseValue: String {
-        // Translators: What a FALSE cell or an unticked checkbox of a spreadsheet or table is read as, among the other cells of its row.
+        // Translators: Spoken for a FALSE cell or unticked checkbox in a spreadsheet or table.
         InterfaceText.line("sheetBookWording.falseValue", "false")
     }
 
     /// The first sentence of the refusal of a workbook that cannot be read.
     package static var unreadable: String {
-        // Translators: First sentence of why a spreadsheet (an Excel or OpenDocument workbook) could not be imported. The next sentence says it may be damaged, or another kind of file.
+        // Translators: First sentence of spreadsheet import error (Excel or OpenDocument); cause sentence follows.
         InterfaceText.line("sheetBookWording.unreadable", "This file could not be read as a spreadsheet.")
     }
 }

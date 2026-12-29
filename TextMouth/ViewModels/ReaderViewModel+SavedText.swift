@@ -67,12 +67,12 @@ enum SavedTextWording {
             return chaptersAway(numbers, title: title, isPhone: isPhone)
         }
         if missing.isPageNote {
-            // Translators: Shown in a book's reader and spoken as the book opens, before "TextMouth reads those pages the next time it starts.": the book is made of pictures of pages, and the system's text recognition (OCR) stopped working before it had read them all.
+            // Translators: Shown and spoken on opening scanned book when text recognition stopped; next-start line follows.
             let unread = InterfaceText.line("savedText.pageTexts", "Some pages of this book haven't been read yet, because text recognition stopped working.")
             let advice = missing == .pagesNeedRedo ? BookTextEditWording.redoExtraction : TextRecognitionStop.readsPagesLater
             return SentenceWording.joined([unread, advice])
         }
-        // Translators: Shown in a book's reader and spoken as the book opens, after the sentence that says the book's file isn't on this device: TextMouth reads the text it saved when the file was here.
+        // Translators: Shown and spoken on opening book after missing-file line: uses previously saved text.
         let reading = InterfaceText.line("savedText.reading", "TextMouth is reading the text it saved.")
         return SentenceWording.joined([lacking(missing, title: title, isPhone: isPhone), reading])
     }
@@ -84,9 +84,9 @@ enum SavedTextWording {
             return fileIsNotHere(isPhone: isPhone)
         case .undownloadedFile:
             return isPhone
-                // Translators: Shown in a book's reader on an iPhone and spoken as the book opens. The file is the EPUB, PDF or other file the book was added from.
+                // Translators: Shown and spoken on iPhone on opening book when source file (EPUB, PDF, or other) is missing.
                 ? InterfaceText.line("savedText.undownloadedFile.phone", "This book's file isn't on this iPhone and couldn't be downloaded.")
-                // Translators: Shown in a book's reader and spoken as the book opens. The file is the EPUB, PDF or other file the book was added from.
+                // Translators: Shown and spoken on opening book when source file (EPUB, PDF, or other) is missing.
                 : InterfaceText.line("savedText.undownloadedFile.mac", "This book's file isn't on this Mac and couldn't be downloaded.")
         case .part, .chapters, .pageTexts, .pagesNeedRedo:
             // Chapters and pages have notes of their own (`note`).
@@ -98,9 +98,9 @@ enum SavedTextWording {
     /// chapters aren't here, and how to get them.
     private static func chaptersAway(_ numbers: String, title: String, isPhone: Bool) -> String {
         isPhone
-            // Translators: Shown in an audiobook's reader on an iPhone and spoken as the book opens. The first %@ is the book's title, the second the numbers of the chapters that are missing, such as "2, 5 to 7".
+            // Translators: Shown and spoken on iPhone on opening audiobook. First %@: book title; second: missing chapter numbers ("2, 5 to 7").
             ? InterfaceText.line("savedText.chapters.phone", "Part of \(title) isn't on this iPhone and couldn't be downloaded. Chapters not here: \(numbers). Play one of them to try again.")
-            // Translators: Shown in an audiobook's reader and spoken as the book opens. The first %@ is the book's title, the second the numbers of the chapters that are missing, such as "2, 5 to 7".
+            // Translators: Shown and spoken on opening audiobook. First %@: book title; second: missing chapter numbers ("2, 5 to 7").
             : InterfaceText.line("savedText.chapters.mac", "Part of \(title) isn't on this Mac and couldn't be downloaded. Chapters not here: \(numbers). Play one of them to try again.")
     }
 
@@ -120,16 +120,16 @@ enum SavedTextWording {
     /// can't go on (`MaintenanceFileAccess.missingFileRefusal`).
     static func fileIsNotHere(isPhone: Bool = ThisDevice.isPhone) -> String {
         isPhone
-            // Translators: Shown in a book's reader on an iPhone and spoken as the book opens; also why a command that needs the file can't go on. The file is the EPUB, PDF or other file the book was added from.
+            // Translators: Shown and spoken on iPhone on opening book, or when a command needs its source file (EPUB, PDF).
             ? InterfaceText.line("savedText.file.phone", "This book's file isn't on this iPhone.")
-            // Translators: Shown in a book's reader and spoken as the book opens; also why a command that needs the file can't go on. The file is the EPUB, PDF or other file the book was added from.
+            // Translators: Shown and spoken on opening book, or when a command needs its source file (EPUB, PDF).
             : InterfaceText.line("savedText.file.mac", "This book's file isn't on this Mac.")
     }
 
     /// Shown after the note for a book whose pictures TextMouth shows from
     /// its file.
     static var picturesNeedTheFile: String {
-        // Translators: Shown in a book's reader after the sentences that say the book's file isn't on this device.
+        // Translators: Shown in book reader after missing-file sentences.
         InterfaceText.line("savedText.pictures", "Pictures show only when the file is here.")
     }
 
@@ -138,10 +138,10 @@ enum SavedTextWording {
     static func explanation(of refusal: SavedTextRefusal) -> String {
         switch refusal {
         case .notSaved:
-            // Translators: Last sentence of why a book can't open, after why its file couldn't be downloaded. "Here" is this Mac or iPhone.
+            // Translators: Last sentence when book can't open, after download error. "Here" means this device.
             return InterfaceText.line("savedText.refusal.notSaved", "TextMouth can't open the book without its file, because its text isn't saved here.")
         case .placeNotFound:
-            // Translators: Last sentence of why a book can't open, after why its file couldn't be downloaded. "Your place" is where the listener was reading. "Here" is this Mac or iPhone.
+            // Translators: Last sentence when book can't open. "Your place": reading position. "Here": this device.
             return InterfaceText.line("savedText.refusal.placeNotFound", "TextMouth can't open the book without its file, because your place isn't in the text saved here.")
         }
     }

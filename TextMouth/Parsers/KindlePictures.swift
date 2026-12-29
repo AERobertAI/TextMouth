@@ -1,6 +1,6 @@
 import Foundation
 
-/// The pictures of a Kindle book in the KF8 format, read from the book's own
+/// The pictures of a KF8 or MOBI 6 Kindle book, read from the book's own
 /// file (DR22): records of their own, after the book's text.
 ///
 /// Written from the format's specification (the MobileRead wiki's "KF8" page)
@@ -8,10 +8,9 @@ import Foundation
 /// counts a picture's number from the record that the first header of the file
 /// names, in a hybrid file too. No code is copied.
 ///
-/// A MOBI 6 book's markup names its pictures in another way, which the reading
-/// text keeps only to know an ornament by (`PictureMarkdown.ornamentCount`), so
-/// it has none here.
-package struct KindlePictures: Sendable {
+/// A MOBI 6 book names a picture by its decimal record number. The KF8
+/// exporter uses only `Reference`, whose numbers are in base 32.
+package struct KindlePictures: BookPictureSource, Sendable {
     /// What a MOBI 6 book's picture is named by in the reading text, before its number.
     package static let olderScheme = "recindex:" // l10n: no (an address in the stored text)
 
@@ -77,10 +76,129 @@ package struct KindlePictures: Sendable {
     /// The bytes of the picture that `reference` names, or nil when the book
     /// has no such record, or one too large, or its file can't be read now.
     package func bytes(of reference: Reference) -> Data? {
-        guard let firstRecord, let number = reference.number,
+        reference.number.flatMap { bytes(number: $0) }
+    }
+
+    /// MOBI 6 records its number in decimal. KF8's scheme also covers
+    /// flows such as SVG, which must count even though they have no
+    /// record among the images. Neither can name a file on the network.
+    package static func path(ofPictureAt source: String, inDocument documentPath: String) -> String? {
+        guard source.hasPrefix(olderScheme) || source.lowercased().hasPrefix("kindle:") else { return nil }
+        return source
+    }
+
+    /// Keep the old style out of the KF8 exporter's reference syntax.
+    package func bytes(atPath path: String) -> Data? {
+        if path.hasPrefix(Self.olderScheme) {
+            let digits = path.dropFirst(Self.olderScheme.count)
+            guard digits.utf8.count <= 10, digits.allSatisfy({ $0.isASCII && $0.isNumber }),
+                  let number = Int(digits), number > 0 else { return nil }
+            return bytes(number: number)
+        }
+        return Reference(path).flatMap { bytes(of: $0) }
+    }
+
+    /// Both forms count from one at the first header's resource offset.
+    private func bytes(number: Int) -> Data? {
+        guard let firstRecord, number <= Int.max - firstRecord,
               let place = try? database.record(firstRecord + number - 1, "A picture").range,
               place.count <= EPUBPictures.maximumPictureBytes,
               let bytes = try? file.read(at: place.lowerBound, count: place.count) else { return nil }
         return Data(bytes)
     }
+}
+
+/// A KFX image node names an external resource ($164), whose location
+/// ($165) names raw media ($417). Keep just those links and byte ranges,
+/// whether the media is in the main file, a sidecar or a zipped set.
+package struct KFXPictures: BookPictureSource {
+    private let media: [String: () -> Data?]
+
+    /// Kindle also uses .azw for a KFX container, which the MOBI reader
+    /// recognizes by its bytes. The signature can be a Palm title.
+    package static func isContainer(at url: URL) throws -> Bool {
+        try KFXSignature.kind(ofFileAt: url, checkingPalmType: true) == .container
+    }
+
+    /// Check the containers and their headers once per pass. Only a
+    /// call to a stored closure copies a picture's actual bytes.
+    package init(at url: URL, maximumFiles: Int = PictureDescriptionRecord.maximumPictures) throws {
+        var links: [String: String] = [:]
+        var files: [String: () -> Data?] = [:]
+        var budget = 200_000
+        var indexBytes: Int64 = 0
+
+        /// A resource and its raw file may live in different containers.
+        /// Prefer the main file's entries as the text reader does.
+        func index(_ container: KFXContainer, companion: Bool = false, read: @escaping (Range<Int>) -> Data?) throws {
+            // As in KFXBook, a bad companion spends none of the value
+            // budget shared by the rest of the book.
+            var spare = budget
+            let resources: [KFXContainer.Fragment]
+            do { resources = try container.fragments(budget: &spare, only: 164) }
+            catch where companion { return }
+            budget = spare
+            for fragment in resources {
+                guard let fields = fragment.value.structValue, let raw = fields[165]?.stringValue else { continue }
+                let name = fields[175]?.stringValue ?? fragment.name
+                guard links[name] == nil else { continue }
+                indexBytes += Int64(name.utf8.count + raw.utf8.count)
+                try DocumentByteLimit.check(byteCount: indexBytes)
+                links[name] = raw
+            }
+            for entity in container.entities where entity.type == 417 {
+                let name = container.symbols.name(of: entity.id)
+                guard files[name] == nil, let range = try? container.payload(of: entity).range,
+                      range.count <= EPUBPictures.maximumPictureBytes else { continue }
+                // Raw media have no Ion values. Bound the retained
+                // closures and names across the set independently.
+                guard files.count < maximumFiles else { throw CocoaError(.fileReadCorruptFile) }
+                indexBytes += Int64(name.utf8.count)
+                try DocumentByteLimit.check(byteCount: indexBytes)
+                files[name] = { read(range) }
+            }
+        }
+
+        if try KFXSignature.kind(ofFileAt: url) == .zip {
+            switch try KFXPackage.kind(ofArchiveAt: url) {
+            case .protected: throw MOBIError.copyProtected
+            case .kindleCreate: throw KFXError.kindleCreatePackage
+            case .other: throw MOBIError.notAKindleBook
+            case .containers: break
+            }
+            let package = try ODTDocumentReader.Package(at: url, mediaType: nil)
+            try KFXPackage.visitContainers(in: url) { path, container in
+                try index(container) { range in
+                    guard let data = try? package.part(path), range.upperBound <= data.count else { return nil }
+                    return data.subdata(in: range)
+                }
+            }
+        } else {
+            let neighbours = KFXSidecar.scan(near: url)
+            guard !neighbours.isProtected else { throw MOBIError.copyProtected }
+
+            /// Retain a way to read each region, never the container.
+            func indexFile(_ part: URL, _ container: KFXContainer) throws {
+                guard let file = OwnAudioBytes(path: part.path) else {
+                    if part != url { return }
+                    throw CocoaError(.fileReadUnknown)
+                }
+                try index(container, companion: part != url) { range in
+                    guard let bytes = try? file.read(at: range.lowerBound, count: range.count) else { return nil }
+                    return Data(bytes)
+                }
+            }
+            try indexFile(url, KFXContainer(bytes: [UInt8](DocumentByteLimit.contents(of: url))))
+            try KFXParser.visitSidecars(neighbours, visit: indexFile)
+        }
+        media = links.compactMapValues { files[$0] }
+    }
+
+    /// Accept only the references written by the KFX walk.
+    package static func path(ofPictureAt source: String, inDocument documentPath: String) -> String? {
+        source.hasPrefix("kfx:") ? String(source.dropFirst(4)) : nil
+    }
+
+    /// A missing resource is counted by the shared lookup.
+    package func bytes(atPath path: String) -> Data? { media[path]?() }
 }

@@ -220,7 +220,109 @@ final class AudioOriginalPolicyTests: XCTestCase {
         XCTAssertFalse(hasTake(local))
     }
 
+    /// The recording can be replaced while its origin is being read.
+    /// Neither a new package nor a new record agreed to the old policy.
+    func testARecordingReplacedDuringTheFirstReadKeepsItsOriginal() throws {
+        for replacePackage in [false, true] {
+            let package = try makeRecordingPackage(policy: .delete), other = try makeRecordingPackage(policy: .keep)
+            let retired = package.deletingLastPathComponent().appendingPathComponent("Retired.tmb")
+            var replaced = false
+            let result = sweep([package], global: .delete, now: Self.saved, loadOrigin: { place in
+                let first = try BookOrigin.load(fromPackage: place)
+                if !replaced {
+                    if replacePackage {
+                        try FileManager.default.moveItem(at: place, to: retired)
+                        try FileManager.default.moveItem(at: other, to: place)
+                    } else {
+                        try BookOrigin.load(fromPackage: other)?.save(toPackage: place)
+                    }
+                    replaced = true
+                }
+                return first
+            })
+            XCTAssertTrue(replaced)
+            XCTAssertEqual(result.removed, 0)
+            XCTAssertTrue(hasTake(package))
+            XCTAssertEqual(try BookOrigin.load(fromPackage: package)?.originalTake?.policyOverride, .keep)
+        }
+    }
+
     // MARK: - An Edited Audiobook's Original
+
+    /// The copy stays useful after Put Back even when the current edits
+    /// are already saved. Deleting that copy lets the policy apply again.
+    func testTheOriginalOutlivesEveryKeptHistoryThatNeedsIt() throws {
+        let package = try makeEditedPackage(policy: nil, rendered: true)
+        let list = try editList(in: package), original = try XCTUnwrap(list.original)
+        let name = try AudioEditPackage.keepSetAside(list, inPackage: package)
+        let due = Self.saved.addingTimeInterval(30 * Self.day)
+        let kept = sweep([package], bookFile: list.audioFile, global: .delete, now: due)
+        XCTAssertEqual(kept.removed, 0)
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(original.file)), Data("survey audio".utf8))
+        XCTAssertEqual(try editList(in: package).original, original)
+        try FileManager.default.removeItem(at: AudioEditPackage.folder(in: package).appendingPathComponent(name))
+        let released = sweep([package], bookFile: list.audioFile, global: .delete, now: due)
+        XCTAssertEqual(released.removed, 1)
+    }
+
+    /// A file provider may add a kept history while the sweep checks
+    /// the book. Its original must still be there after that check.
+    func testAnOriginalStaysWhenItsHistoryArrivesDuringTheSweep() throws {
+        let package = try makeEditedPackage(policy: nil, rendered: true)
+        let list = try editList(in: package), original = try XCTUnwrap(list.original)
+        let file = AudioEditPackage.historyURL(in: package)
+        let copy = LibraryIndexQuarantine.copyURL(for: file, at: Self.saved, marker: ".set-aside-")
+        var arrived = false
+        let result = sweep([package], bookFile: list.audioFile, global: .delete, now: Self.saved, isInUse: { _ in
+            if !arrived {
+                arrived = true
+                do { try FileManager.default.copyItem(at: file, to: copy) }
+                catch { XCTFail("The history did not arrive: \(error)") }
+            }
+            return false
+        })
+        XCTAssertTrue(arrived)
+        XCTAssertEqual(result.removed, 0)
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(original.file)), Data("survey audio".utf8))
+        XCTAssertEqual(try editList(in: package).original, original)
+    }
+
+    /// A damaged record can name the book itself. It cannot give the
+    /// sweep leave to unlink the recording a listener still plays.
+    func testAnOriginalThatNamesTheBookDoesNotDeleteItsAudio() throws {
+        let package = try makeRecordingPackage(policy: nil)
+        var record = try XCTUnwrap(BookOrigin.load(fromPackage: package))
+        record.originalTake?.fileName = "Ridge Walk.m4a"
+        try record.save(toPackage: package)
+        let result = sweep([package], global: .delete, now: Self.saved)
+        XCTAssertEqual(result.failed, 1)
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent("Ridge Walk.m4a")), Data("audio".utf8))
+    }
+
+    /// A book imported before the name was reserved can itself be
+    /// original-take.caf. Even a valid-looking record can't delete it.
+    func testTheBooksFileCanHaveTheReservedNameOfATake() throws {
+        let package = try makeRecordingPackage(policy: nil), source = BookOrigin.originalTakeFileName
+        let result = sweep([package], bookFile: source, global: .delete, now: Self.saved)
+        XCTAssertEqual(result.failed, 1)
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(source)), Data("take".utf8))
+        XCTAssertNotNil(try BookOrigin.load(fromPackage: package)?.originalTake)
+    }
+
+    /// A second track in today's history can still use the same
+    /// original, even though the first one is rendered and due.
+    func testTheOriginalOfAnotherTrackIsNotSwept() throws {
+        let package = try makeEditedPackage(policy: nil, rendered: true)
+        let list = try editList(in: package), original = try XCTUnwrap(list.original)
+        try AudioEditHistoryStore.update(package: package, bookFile: list.audioFile) { history in
+            var track = AudioEditList(audioFile: "audio/b.m4b", original: original)
+            track.record(.trimEnd(at: 2), at: Self.saved)
+            history.setList(track)
+        }
+        let result = sweep([package], bookFile: list.audioFile, global: .delete, now: Self.saved)
+        XCTAssertEqual(result.removed, 0)
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(original.file)), Data("survey audio".utf8))
+    }
 
     /// An imported audiobook's original, a copy of its file from before its
     /// first edit, is deleted when its day comes, once the book's audio

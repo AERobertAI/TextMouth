@@ -989,7 +989,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// any other author as written.
     nonisolated static func displayAuthor(_ author: String) -> String {
         author == unknownAuthor
-            // Translators: The author shown for a book whose author nothing names, in the library's author column and a book's information.
+            // Translators: Fallback author in library column and book information.
             ? InterfaceText.line("book.unknownAuthor", "Unknown")
             : author
     }
@@ -2841,7 +2841,7 @@ struct Bookmark: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// The bookmark's name, by its number, as its row shows it and VoiceOver
     /// says it after a move to it: "Bookmark 3". Localized (FR35).
     var name: String {
-        // Translators: A bookmark's name, by its number: the first line of its row in the Bookmarks list, and what VoiceOver says after a move to it. %@ is the bookmark's number, an identifier written without digit grouping.
+        // Translators: Bookmark name in list, VoiceOver move, and exported labels. %@: number, no grouping.
         InterfaceText.line("common.bookmarkValue", "Bookmark \(String(number))")
     }
 
@@ -2859,16 +2859,16 @@ struct Bookmark: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     func accessibilityLabel(headingText: String?) -> String {
         switch (headingText?.nonBlank, label.isEmpty ? nil : label) {
         case let (heading?, note?):
-            // Translators: VoiceOver label of a bookmark's row in the Bookmarks list and its rotor. %1$@ is the bookmark's number, an identifier written without digit grouping; %2$@ the heading it is under; %3$@ its note, written by the listener; %4$@ the day it was added, such as October 9, 2026.
+            // Translators: VoiceOver label and rotor entry for bookmark. %1$@: number, no grouping. %2$@: heading. %3$@: user note. %4$@: date added, such as October 9, 2026.
             return InterfaceText.line("bookmark.accessibilityLabel.headingNoteAdded", "Bookmark \(String(number)), \(heading), Note: \(note), added \(dateText)")
         case let (heading?, nil):
-            // Translators: VoiceOver label of a bookmark's row in the Bookmarks list and its rotor, for a bookmark with no note. %1$@ is the bookmark's number, an identifier written without digit grouping; %2$@ the heading it is under; %3$@ the day it was added, such as October 9, 2026.
+            // Translators: VoiceOver label and rotor entry for bookmark without note. %1$@: number, no grouping. %2$@: heading. %3$@: date added, such as October 9, 2026.
             return InterfaceText.line("bookmark.accessibilityLabel.headingAdded", "Bookmark \(String(number)), \(heading), added \(dateText)")
         case let (nil, note?):
-            // Translators: VoiceOver label of a bookmark's row in the Bookmarks list and its rotor, for a bookmark under no heading. %1$@ is the bookmark's number, an identifier written without digit grouping; %2$@ its note, written by the listener; %3$@ the day it was added, such as October 9, 2026.
+            // Translators: VoiceOver label and rotor entry for bookmark without heading. %1$@: number, no grouping. %2$@: user note. %3$@: date added, such as October 9, 2026.
             return InterfaceText.line("bookmark.accessibilityLabel.numberNoteAdded", "Bookmark \(String(number)), Note: \(note), added \(dateText)")
         case (nil, nil):
-            // Translators: VoiceOver label of a bookmark's row in the Bookmarks list and its rotor, for a bookmark with no note under no heading. %1$@ is the bookmark's number, an identifier written without digit grouping; %2$@ the day it was added, such as October 9, 2026.
+            // Translators: VoiceOver label and rotor entry for bookmark without note or heading. %1$@: number, no grouping. %2$@: date added, such as October 9, 2026.
             return InterfaceText.line("bookmark.accessibilityLabel.numberAdded", "Bookmark \(String(number)), added \(dateText)")
         }
     }

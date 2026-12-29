@@ -55,7 +55,6 @@ package final class FictionBookContentReader: PackageSAXParser {
     /// parser can deliver one binary in many text and CDATA pieces.
     private let readsPictures: Bool
     private var binaryID: String?
-    private var encoded = Data()
     /// How this reader ended the read before the end of the file, once it
     /// has: with all it was asked for, or with a refusal.
     private var outcome: Result<Void, Error>?
@@ -209,11 +208,8 @@ package final class FictionBookContentReader: PackageSAXParser {
             if path[1] == "description" { endInDescription() }
             if path[1] == "body" { endInText(name) }
             if path.count == 2, let id = binaryID {
-                // A repeated ID is ambiguous. Never put one picture's words
-                // on another even when the second copy is unreadable.
-                pictures.encoded[id] = pictures.encoded[id] == nil ? encoded : Data()
+                pictures.files.finish(id)
                 binaryID = nil
-                encoded = Data()
             }
         }
         path.removeLast()
@@ -224,13 +220,7 @@ package final class FictionBookContentReader: PackageSAXParser {
         guard !stopIfCancelled(parser), outcome == nil, path.count > 1 else { return }
         if path[1] == "description" { value += string }
         if path[1] == "body" { line.write(string) }
-        if binaryID != nil, path.count == 2 {
-            // XML's base64 allows only these four whitespace characters.
-            // Leave any other bad byte for the strict decoder to reject.
-            for byte in string.utf8 where byte != 9 && byte != 10 && byte != 13 && byte != 32 {
-                encoded.append(byte)
-            }
-        }
+        if binaryID != nil, path.count == 2 { pictures.files.append(string) }
     }
 
     func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) {

@@ -41,18 +41,18 @@ enum FeedDownloadError: Error, Equatable, Sendable {
         case .transfer(let error):
             return error.downloadMessage(about: title, isPhone: isPhone)
         case .folderMissing:
-            // Translators: Why a feed's episode could not be downloaded: the feed's folder was removed from the library.
+            // Translators: Feed episode download error.
             return InterfaceText.line("feedDownloadError.message.folderMissing", "The folder for this feed is no longer in the library. Choose another folder for it.")
         case .notEnoughSpace(let bytes) where isPhone:
             let size = bytes.interfaceFileSize()
-            // Translators: Why a feed's episode could not be downloaded on an iPhone: its storage is too full. %@ is the file's size with its unit, such as 61 MB.
+            // Translators: iPhone feed episode download error. %@: file size with unit, such as 61 MB.
             return InterfaceText.line("feedDownloadError.message.notEnoughSpacePhone", "There isn't room on this iPhone for this episode (\(size)).")
         case .notEnoughSpace(let bytes):
             let size = bytes.interfaceFileSize()
-            // Translators: Why a feed's episode could not be downloaded: the disk is too full. %@ is the file's size with its unit, such as 61 MB.
+            // Translators: Feed episode download error. %@: file size with unit, such as 61 MB.
             return InterfaceText.line("feedDownloadError.message.notEnoughSpace", "There isn't room on this Mac for this episode (\(size)).")
         case .unsupportedFile(let kind):
-            // Translators: Why a feed's episode could not be downloaded: the file is of a kind TextMouth does not play. %@ is the file's type or extension, such as audio/x-flac.
+            // Translators: Feed episode download error. %@: file type or extension, such as audio/x-flac.
             return InterfaceText.line("feedDownloadError.message.unsupportedFile", "TextMouth can't play this kind of file (\(kind)).")
         case .importFailed(let reason):
             return reason
@@ -112,16 +112,16 @@ enum FeedDownloadWait: Equatable, Sendable {
     func reason(isPhone: Bool) -> String {
         switch self {
         case .network where isPhone:
-            // Translators: Why a feed item's download waits on an iPhone, after the note "Waiting to Download" on its row. Lower case, without a full stop.
+            // Translators: iPhone row wait reason after "Waiting to Download". Lowercase, no full stop.
             return InterfaceText.line("feedDownloadWait.reason.networkPhone", "it downloads once this iPhone is on a network without data limits")
         case .room(let bytes) where isPhone:
-            // Translators: Why a feed item's download waits on an iPhone, after the note "Waiting to Download" on its row: its storage lacks room. %@ is the size needed with its unit, such as 61 MB. Lower case, without a full stop.
+            // Translators: iPhone row wait reason after "Waiting to Download". %@: size needed (61 MB). Lowercase, no full stop.
             return InterfaceText.line("feedDownloadWait.reason.roomPhone", "it needs room for \(bytes.interfaceFileSize()) on this iPhone")
         case .network:
-            // Translators: Why a feed item's download waits, after the note "Waiting to Download" on its row. Lower case, without a full stop.
+            // Translators: Row wait reason after "Waiting to Download". Lowercase, no full stop.
             return InterfaceText.line("feedDownloadWait.reason.network", "it downloads once this Mac is on a network without data limits")
         case .room(let bytes):
-            // Translators: Why a feed item's download waits, after the note "Waiting to Download" on its row: the disk lacks room. %@ is the size needed with its unit, such as 61 MB. Lower case, without a full stop.
+            // Translators: Row wait reason after "Waiting to Download". %@: size needed (61 MB). Lowercase, no full stop.
             return InterfaceText.line("feedDownloadWait.reason.room", "it needs room for \(bytes.interfaceFileSize()) on this Mac")
         }
     }
@@ -1479,7 +1479,7 @@ enum FeedQuitHold {
             longestWait: longestWait,
             kind: "feed downloads", // l10n: no (an id that groups pieces of one kind of work, never shown)
             finishing: {
-                // Translators: What the app is finishing before it quits, after "TextMouth is finishing up before it quits:". Lower case, without a full stop.
+                // Translators: Follows "TextMouth is finishing up before it quits:". Lowercase, no full stop.
                 InterfaceText.line("feedQuitHold.work", "keeping the place of your feed downloads for next time")
             }
         )

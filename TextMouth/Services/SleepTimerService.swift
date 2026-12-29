@@ -1262,10 +1262,10 @@ final class SleepTimerService: ObservableObject {
     nonisolated static func milestoneAnnouncement(secondsLeft: Int) -> String {
         if secondsLeft >= 60 {
             let minutes = secondsLeft / 60
-            // Translators: VoiceOver announcement as the sleep timer's countdown passes a milestone. %lld is the whole minutes left (5 or 1).
+            // Translators: Sleep timer milestone announcement. %lld: minutes left (5 or 1).
             return InterfaceText.line("sleepTimerService.milestoneAnnouncement.minutes", "Sleep timer: \(number: minutes) minutes remaining")
         }
-        // Translators: VoiceOver announcement as the sleep timer's countdown passes a milestone under a minute. %lld is the seconds left (30 or 10).
+        // Translators: Sleep timer milestone announcement. %lld: seconds left (30 or 10).
         return InterfaceText.line("sleepTimerService.milestoneAnnouncement.seconds", "Sleep timer: \(number: secondsLeft) seconds remaining")
     }
 
@@ -1279,7 +1279,7 @@ final class SleepTimerService: ObservableObject {
     var formattedRemaining: String {
         guard isActive, let duration else { return "" }
         if isFadingOut {
-            // Translators: The sleep timer's state while it fades the sound out before pausing, shown in the sleep timer sheet and the reader.
+            // Translators: Sleep timer status in sheet and reader while fading sound out.
             return InterfaceText.line("sleepTimerService.formattedRemaining", "Fading out")
         }
         // A timer waiting for a place in the book shows the place.
@@ -1294,11 +1294,11 @@ final class SleepTimerService: ObservableObject {
     var spokenStatus: String {
         guard isActive, let duration else { return "" }
         if isFadingOut {
-            // Translators: The sleep timer's state as VoiceOver reads it after "Sleep timer:" while the timer fades the sound out. Lowercase, since it follows a colon.
+            // Translators: Spoken sleep timer state after "Sleep timer:" while fading out. Lower case.
             return InterfaceText.line("sleepTimerService.spokenStatus", "fading out")
         }
         if let stop = duration.spokenStop { return stop }
-        // Translators: The sleep timer's state as VoiceOver reads it after "Sleep timer:" while it counts down. %@ is the time left in minutes and seconds, such as 4:59.
+        // Translators: Time left in Speak Info, Library time bar, Sleep Timer, Where Am I?, or copied position. %@: clock or spoken time.
         return InterfaceText.line("common.valueRemaining", "\(formattedRemaining) remaining")
     }
 
@@ -1307,7 +1307,7 @@ final class SleepTimerService: ObservableObject {
     /// end of the book"; empty with no timer.
     var spokenLabel: String {
         guard isActive else { return "" }
-        // Translators: VoiceOver label of the sleep timer's status in the reader and the sleep timer sheet. %@ is the timer's state, such as "4:59 remaining" or "stops at the end of this heading".
+        // Translators: VoiceOver label of sleep timer status. %@: state ("4:59 remaining", "stops at the end of this heading").
         return InterfaceText.line("sleepTimerService.spokenLabel", "Sleep timer: \(spokenStatus)")
     }
 

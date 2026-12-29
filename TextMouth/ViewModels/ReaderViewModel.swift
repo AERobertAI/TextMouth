@@ -2437,31 +2437,31 @@ final class ReaderViewModel: ObservableObject {
 
         /// The retry button's title for audio that could not be played.
         static var retryWording: String {
-            // Translators: Button of the reader's error alert that tries to play the audio again.
+            // Translators: Button retrying audio playback in reader error alert, or retrying a failed save.
             InterfaceText.line("common.retry", "Retry")
         }
 
         /// The retry button's title for a chapter that could not be fetched from the cloud.
         static var tryAgainWording: String {
-            // Translators: Button of the reader's alert about a chapter that could not be downloaded; it tries the download again.
+            // Translators: Button retrying index read (name cited in text), cloud download, or library folder check.
             InterfaceText.line("common.tryAgain", "Try Again")
         }
 
         /// The title of the alert about a chapter that could not be fetched from the cloud.
         static var chapterNotDownloadedTitle: String {
-            // Translators: Title of the reader's alert shown when a chapter of an audiobook could not be downloaded from the cloud.
+            // Translators: Reader alert title when an audiobook chapter fails to download.
             InterfaceText.line("errorAlert.chapterNotDownloadedTitle", "Chapter Not Downloaded")
         }
 
         /// The title of the alert about an error that is not an audio failure.
         static var errorTitle: String {
-            // Translators: Title of the reader's alert about a problem that is not an audio failure.
+            // Translators: Generic alert title for errors in the app or reader.
             InterfaceText.line("common.error", "Error")
         }
 
         /// The title of the alert about audio that could not be played.
         static var playbackProblemTitle: String {
-            // Translators: Title of the reader's alert shown when the audio could not be played.
+            // Translators: Reader alert title when audio fails to play.
             InterfaceText.line("errorAlert.playbackProblemTitle", "Playback Problem")
         }
     }

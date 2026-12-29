@@ -69,6 +69,7 @@ A device that was asked to take the other file while its own change was waiting 
 Of picture descriptions and a transcript, only that device then has the copy.
 The copies don't sync.
 To use a kept book file, export or share it out of Kept Copies, and choose Replace Existing for the book.
+A device keeps a sound recorded in Edit Audio as long as its own edits may need it, also when another device deletes its copy.
 A device with version 0.6.10 or earlier keeps no copy and doesn't say what its changes were based on, so update every device.
 One with version 0.6.17 or earlier keeps no picture descriptions and no transcript.
 With version 0.6.12 or earlier on either device, a device that had already sent its change can lose its file from use without a word; the copy is then on the other device alone.

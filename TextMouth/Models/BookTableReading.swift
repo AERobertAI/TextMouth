@@ -55,17 +55,17 @@ struct BookTableReading: FollowedReading {
         var sentences: [String] = []
         if changed > 0 {
             sentences.append(tables == .columnNames
-                // Translators: Said after the switch "Say column names before cells" was turned on and the library's other books with tables (not the spreadsheets) were read again. %lld is how many.
+                // Translators: After "Say column names before cells" turns on: tables, not spreadsheets. %lld: books.
                 ? InterfaceText.line("tableSettings.nowNamed", "\(number: changed) books now say their tables' column names.")
-                // Translators: Said after the switch "Say column names before cells" was turned off and the library's other books with tables (not the spreadsheets) were read again. %lld is how many.
+                // Translators: After "Say column names before cells" turns off: tables, not spreadsheets. %lld: books.
                 : InterfaceText.line("tableSettings.noLongerNamed", "\(number: changed) books no longer say their tables' column names."))
         }
         if kept > 0 {
-            // Translators: Said after the switch "Say column names before cells" changed: books with tables (not spreadsheets) that are still read as before. %lld is how many.
+            // Translators: After "Say column names before cells" changes: tables, not spreadsheets. %lld: books.
             sentences.append(InterfaceText.line("tableSettings.kept", "\(number: kept) books stay as they were, because you edited their text or they have a password."))
         }
         if waiting > 0 {
-            // Translators: Said after the switch "Say column names before cells" changed: books with tables (not spreadsheets) that couldn't be read now, such as those only in the cloud. %lld is how many.
+            // Translators: After "Say column names before cells" changes: unreadable tables, not spreadsheets. %lld: books.
             sentences.append(InterfaceText.line("tableSettings.waiting", "\(number: waiting) books couldn't be read now. The next time TextMouth opens, it will try again."))
         }
         return sentences.isEmpty ? nil : SentenceWording.joined(sentences)

@@ -41,7 +41,7 @@ package struct PDFExportWriter: TextExportFileWriter {
     }
 
     package var hint: String {
-        // Translators: The hint of the Convert to picker in the Export dialog while PDF is chosen. "Tagged" is PDF's own word for a file that marks its headings, lists, and tables for screen readers.
+        // Translators: Hint of Export Convert to picker for PDF. "Tagged": PDF term for screen-reader structure.
         InterfaceText.line("pdfExportWriter.hint", "A tagged PDF for printing and sharing. Screen readers find its headings, lists, tables, links, and picture descriptions, and its headings are its outline.")
     }
 

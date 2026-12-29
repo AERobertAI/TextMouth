@@ -158,7 +158,7 @@ enum PhoneFeedAnnouncements {
     /// What VoiceOver hears as the download of the episode titled `title` begins on cellular data with Download on cellular
     /// off: that it waits for Wi-Fi, and which switch says so.
     static func waitsForWiFi(title: String) -> String {
-        // Translators: What VoiceOver says on an iPhone when an episode's download begins while the iPhone is on cellular (mobile) data and the "Download on cellular" switch is off. The first %@ is the episode's title; the second is the switch's name, "Download on cellular". "Settings" is TextMouth's own Settings screen.
+        // Translators: Announced on iPhone on cellular data. First %@: episode title. Second %@: switch name ("Download on cellular"). Settings is TextMouth's.
         InterfaceText.line("phoneFeed.waitsForWiFi", "\(title) waits for Wi-Fi: \(PhoneSettingsWording.downloadOnCellular) is off in Settings.")
     }
 

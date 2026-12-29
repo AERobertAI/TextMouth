@@ -158,7 +158,7 @@ package struct PDFExtractionDiagnostics: Equatable, Sendable {
 
     /// The first reason OCR could not run on a page, or nil when it ran
     /// wherever it was needed.
-    package var firstOCRFailureReason: String? { pages.lazy.compactMap(\.couldNotRunReason).first }
+    package var firstOCRFailureReason: String? { pages.firstResult(\.couldNotRunReason) }
 
     // MARK: Sentences
 
@@ -195,12 +195,12 @@ package struct PDFExtractionDiagnostics: Equatable, Sendable {
         if failed.count == total {
             // Every page, which for one page is "the PDF's only page".
             return total == 1
-                // Translators: Warning after an import of a PDF whose only page needed text recognition (OCR) where it could not run. %@ is the page and why, such as "page 1 (text recognition is not available)", the reason in English.
+                // Translators: PDF import warning: text recognition (OCR) failed on the only page. %@: page and English reason.
                 ? InterfaceText.line("pdfExtractionDiagnostics.problem.page", "OCR could not run on the PDF's only page, so text found only in its images is missing: \(groups).")
-                // Translators: Warning after an import of a PDF whose every page needed text recognition (OCR) where it could not run. %lld is how many pages the PDF has, two or more. %@ is the pages and why, such as "pages 3 and 7 (text recognition is not available)", the reasons in English.
+                // Translators: PDF import warning: text recognition (OCR) failed on all pages. %lld: page count (2+). %@: pages and English reasons.
                 : InterfaceText.line("pdfExtractionDiagnostics.problem.allPages", "OCR could not run on all \(number: total) pages, so text found only in their images is missing: \(groups).")
         }
-        // Translators: Warning after an import of a PDF where some pages needed text recognition (OCR) where it could not run. %1$@ is how many of them, one or more, written with digit grouping; %2$lld is how many pages the PDF has, two or more; %3$@ is the pages and why, such as "pages 3 and 7 (text recognition is not available)", the reasons in English.
+        // Translators: PDF import warning: OCR failed on some pages. %1$@: failed count, with digit grouping. %2$lld: total pages (2+). %3$@: pages and English reasons.
         return InterfaceText.line("pdfExtractionDiagnostics.problem.pages", "OCR could not run on \(failed.count.interfaceFormatted()) of \(number: total) pages, so text found only in their images is missing: \(groups).")
     }
 
@@ -279,13 +279,13 @@ package struct PDFExtractionDiagnostics: Equatable, Sendable {
     package static func pagePhrase(_ pageNumbers: [Int]) -> String {
         let runs = pageRuns(of: pageNumbers)
         guard !runs.isEmpty else {
-            // Translators: Names an empty set of a PDF's pages, in a sentence about which pages were read.
+            // Translators: Empty set of PDF pages in a sentence about read pages.
             return InterfaceText.line("pdfExtractionDiagnostics.pagePhrase.noPages", "no pages")
         }
         var items: [String] = []
         for run in runs {
             if let last = run.last {
-                // Translators: A range of three or more consecutive pages of a PDF, in a list of pages. %1$@ is the first page and %2$@ the last, identifiers written without digit grouping.
+                // Translators: PDF page range (no grouping) or spoken-audio export file name range. %1$@: start page/heading. %2$@: end page/heading.
                 items.append(InterfaceText.line("common.valueToValue", "\(String(run.first)) to \(String(last))"))
             } else {
                 items.append(String(run.first))
@@ -295,9 +295,9 @@ package struct PDFExtractionDiagnostics: Equatable, Sendable {
         // Every page of the runs counts, so "pages 1 to 4" is plural.
         let single = runs.count == 1 && runs[0].last == nil
         return single
-            // Translators: Names one page of a PDF, in a sentence about which pages were read. %@ is the page's number, an identifier written without digit grouping.
+            // Translators: One PDF page in a sentence about read pages. %@: page number (no digit grouping).
             ? InterfaceText.line("pdfExtractionDiagnostics.pagePhrase.one", "page \(list)")
-            // Translators: Names several pages of a PDF, in a sentence about which pages were read. %@ is a list of page numbers and ranges, such as "3 and 7" or "1 to 4, 7, and 9".
+            // Translators: Several PDF pages in a sentence about read pages. %@: numbers and ranges (like "1 to 4, 7, and 9").
             : InterfaceText.line("pdfExtractionDiagnostics.pagePhrase.pages", "pages \(list)")
     }
 
@@ -356,13 +356,13 @@ package struct PDFExtractionDiagnostics: Equatable, Sendable {
     private var failureGroups: String {
         var text = ""
         for (index, group) in pagesGrouped(by: \.couldNotRunReason).enumerated() {
-            // Translators: One group of a PDF's pages that text recognition (OCR) could not run on, with the reason. %1$@ is the pages, such as "pages 3 and 7", and %2$@ the reason, a phrase in English.
+            // Translators: Format "%@ (%@)": feed error, transcript type, text-recognition pages, or log path. %1$@: item/name. %2$@: reason, extension, or literal path.
             let item = InterfaceText.line("common.valueInParentheses", "\(Self.pagePhrase(group.pages)) (\(group.reason))")
             // Groups are told one after another, separated by a semicolon.
             if index == 0 {
                 text = item
             } else {
-                // Translators: Joins two groups of a PDF's pages that text recognition (OCR) could not run on, each with its reason: the pages and reason, a semicolon, then the next.
+                // Translators: Joins text-recognition error groups, status-line parts (distinct from time commas), or filter clauses. %1$@: first. %2$@: next.
                 text = InterfaceText.line("common.valueSemicolonValue", "\(text); \(item)")
             }
         }

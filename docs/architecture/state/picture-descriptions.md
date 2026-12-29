@@ -1,10 +1,53 @@
 # Picture descriptions
-<!-- id: picture-descriptions; keys: FR42, FR80, Describe Pictures, descriptions.json, alt text, Vision, language model, caption; status: incomplete; issues: FR42; src: TextMouth/Services/Pictures/PictureDescriber.swift, TextMouth/Services/Pictures/PictureDescriptionStore.swift, TextMouth/ViewModels/LibraryViewModel+Pictures.swift -->
+<!-- id: picture-descriptions; keys: FR42, FR80, Describe Pictures, descriptions.json, alt text, Vision, language model, caption; src: TextMouth/Services/Pictures/PictureDescriber.swift, TextMouth/Services/Pictures/PictureDescriptionStore.swift, TextMouth/ViewModels/LibraryViewModel+Pictures.swift, TextMouth/Services/Pictures/BookPictureCount.swift -->
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 The user's side is [Describing pictures](../../user/describing-pictures.md).
-Describe Pictures reads EPUB and FictionBook files (`LibraryViewModel.canDescribePictures(of:)`).
-It refuses a book with a taken text edit (`PictureWording.textEdited`).
+Both apps ask `LibraryViewModel.canDescribePictures(of:)` about the book in the reader.
+A book needs its own package and a picture reader, and stays ineligible while password protected, even during a temporary unlock.
+
+## From a picture reference to its bytes
+<!-- id: picture-sources; keys: FR70, BookPictureSource, pictureReader, BookPictureList, includeNames, InlinePictures, KFXPictures, OfficePictures; src: TextMouth/Services/Pictures/BookPictureCount.swift, TextMouth/Services/Pictures/DocumentPictures.swift, TextMouth/ViewModels/LibraryViewModel+Pictures.swift, TextMouth/Parsers/EPUBPictures.swift, TextMouth/Parsers/PictureMarkdown.swift, TextMouth/Parsers/KindlePictures.swift, TextMouth/Parsers/OfficePictures.swift, TextMouth/Parsers/WordDocumentPictures.swift, TextMouth/Parsers/RTFTokenizer.swift, TextMouth/Parsers/WordMLReader.swift, TextMouth/Parsers/FictionBookParser.swift, TextMouth/Parsers/WebArchiveReader.swift -->
+
+`BookFormat.pictureReader` chooses a `BookPictureSource` for [each supported format](../../user/describing-pictures.md#which-pictures-can-be-described).
+`readPictureList` runs off the main thread.
+It and Book Settings use `Book.pictureText(at:expectedDigest:access:)` to limit the file size and the number of references before looking up a picture.
+It takes candidates from the saved Markdown, where a note or a machine caption can still be replaced.
+If an older unedited text lacks references, the command checks what a fresh reading can supply and requests a rewrite of that book alone.
+`PictureMarkdown.includeNames` lets a requested reading or a rebuild with descriptions keep names an ordinary import leaves out.
+
+- EPUB resolves paths from each chapter, DAISY from each HTML or DTBook file before the text is joined.
+- A Word relationship belongs to a particular document, notes or comments part.
+  OpenDocument uses a member path or an embedded image's element number.
+  PowerPoint and iWork use the package's own part or data map.
+- MOBI 6 and KF8 number resource records from one.
+  KFX pairs a resource with its raw media, which can be in a companion container.
+  One limit on raw media applies across the set.
+- RTF uses the position of the picture data group, RTFD also a checked attachment name.
+  Word 97–2003 and binary PowerPoint share OfficeArt records.
+  Word 2003 XML and [FictionBook](imports-kindle.md#fictionbook) decode a named binary on demand.
+- A web archive supplies a saved resource of the main page when its address has just one match.
+  A `data:` URL supplies its own bytes, even inside a chapter.
+  A local file or binary ID with the same name is a separate address.
+  Neither lookup fetches a URL.
+
+The list keeps locations and digests, one place per distinct picture in reading order.
+Each file is bounded by `EPUBPictures.maximumPictureBytes` (64 MB), read for its digest and released.
+The loader checks the bytes again when that picture's turn comes.
+The command writes no extracted picture file.
+Missing references and pictures the decoder refuses count separately from the pictures left for a later run.
+
+## Descriptions on pages
+<!-- id: picture-sources-pages; keys: PagePictureSource, RenderedPictures, ComicPictures, page markers, PDF, recognition, iWork preview; src: TextMouth/Parsers/PageImageText.swift, TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Services/MarkdownCacheService.swift -->
+
+`PagePictureSource.namingPictures` inserts local references under the saved page markers.
+A single unmarked sheet has one possible location.
+Several sheets need matching page markers.
+`RenderedPictures` gets the PDF reader's regions in page order, including in an older iWork PDF preview.
+It leaves out a full-page scan with text, and `ComicPictures` and the page image reader offer only pages without words.
+`TextSource.pictureFile` reuses the saved reading without running recognition again.
+On a later Redo, `PageImageText` excludes generated picture lines when comparing the old and new readings.
+Both choices of a held reading get the descriptions that apply to their own pages.
 
 ## The evidence engine
 <!-- id: picture-evidence-engine; keys: PictureEvidence, PictureKind, Vision, classifier, tables, QR code; src: TextMouth/Parsers/PictureEvidence.swift, TextMouth/Services/Pictures/PictureEvidenceReader.swift, TextMouth/Services/Pictures/PictureDescriptionText.swift, TextMouth/Models/PictureWording.swift -->
@@ -59,7 +102,9 @@ On the iPhone every run is cancelled as the app leaves the screen (`enteredBackg
 `PictureDescriptionStore` reads and writes the package's descriptions.json, `PictureDescriptionRecord` (layout `currentVersion`, 1), as `TranscriptStore` does for transcript.json.
 It is a record, not a cache, written atomically; a damaged file is kept beside itself (log tag `DESCRIPTIONS_FILE`), a file of a newer layout is not read, and the book reads without descriptions until it is described again.
 The previous file is kept beside it when a run replaces it (`pictureDescriptionsBeforeDescribingPath`).
-One `PictureDescription` per picture holds the SHA-256 of the picture's bytes (what finds it again after a rebuild), its chapter and order, and its `source` (`author`, `machine`, `edited`).
+One `PictureDescription` per picture holds its digest, chapter and order, and its `source` (`author`, `machine`, `edited`).
+Ordinarily the digest is the SHA-256 of the picture's bytes.
+For a rendered page or region it covers the document digest and the page and region key, so rendering differences between devices don't change the match.
 It also holds its `tier`, `engine`, and `language`, the `mark` in the words written then, the text, and the `system` and `createdAt`.
 The author's own alt text is never recorded: the book holds it.
 It syncs as transcript.json does, with the package; a device that already holds the book takes a newer file and reads the text again (`StoreUpdateOutcome.changedReadingFiles`).
@@ -77,7 +122,7 @@ Over a later TextMouth's file, or one still in the cloud, it writes nothing and 
 <!-- id: picture-marker; keys: MarkdownPictureMarker, PictureLine, PictureMarkdown, PictureNoteMark, PictureNoteMixer, BookPictureCount, none, content.md; src: TextMouth/Parsers/MarkdownPictureMarker.swift, TextMouth/Parsers/PictureMarkdown.swift, TextMouth/Parsers/PictureDescription.swift, TextMouth/Parsers/EPUBPictures.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Services/Pictures/PictureNote.swift, TextMouth/Services/Pictures/BookPictureCount.swift, TextMouth/Views/Library/BookPictureCountRow.swift -->
 
 `HTMLToMarkdownConverter` writes each picture as a Markdown image, so the Markdown already holds its place and source.
-`BookPictureSource` matches descriptions by the digest of the bytes at an EPUB path or a [FictionBook binary ID](imports-kindle.md#fictionbook).
+`BookPictureSource.weaving` looks up each digest in the record and charges repeated captions against the whole book's text limit.
 A description is written as the alt text of a picture that has none, followed by `<!-- picture: machine|edited|none <digest16> <check8> -->`.
 The marker `none` (`PictureDescriptionSource.undescribed`) marks TextMouth's note that a picture has no description (FR62); its 16 digits hold how many adjacent pictures the note stands for.
 `PictureMarkdown.notingUndescribed` writes the note, leaving out decoration and ornaments (`ornamentCount`, 3) and merging adjacent undescribed pictures; `PictureMarkdown.words` drops a description that is only a picture file's name (FU116).
@@ -91,7 +136,23 @@ Speech preparation also inserts `PictureNoteMark` (U+FDD0) before each spoken de
 Direct speech plays the sound and delays the utterance by `PictureNoteSound.longestLead` (0.15 s), while `PictureNoteMixer` mixes up to 0.15 s before the words and the rest under them in rendered speech and spoken exports.
 `BookPictureCount` counts a book's pictures and undescribed pictures from content.md off the main thread for Book Settings' `BookPictureCountRow`.
 `ReadingTextCache` has stored each chapter's pictures since layout 3 and parses an older file again once (`ReadingTextCache.formatVersion`).
-After a run, `rewriteText(afterDescribingPicturesOf:)` rewrites that one book's text, and saved places move as in a Redo Text Extraction.
+After a run, `rewriteText(afterDescribingPicturesOf:from:access:completion:)` rewrites that one book's text, and saved places move as in a Redo Text Extraction.
+
+## Describing a saved edit
+<!-- id: picture-describing-edit; keys: Edit Text, pictureEdit, weavingIntoEdit, editedReferences, BatchWrite, writtenOver, RereadJournal; src: TextMouth/Services/Pictures/DocumentPictures.swift, TextMouth/Parsers/PictureMarkdown.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/TranscriptEdit.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouthProductionTests/PictureFormatTests.swift -->
+
+An open Edit Text session must finish first.
+The saved edit alone supplies the references and their order.
+The command checks the saved text's digest before using its links and checks for a changed book file both before recognition and before saving the record.
+If several files could answer a relative name, the command leaves it unresolved.
+The record keeps descriptions outside a partial list, so a later Redo can still use them.
+`TextSource.pictureEdit` carries the edit's digest and the surviving references into the rewrite.
+`PictureMarkdown.weavingIntoEdit` changes only the relevant UTF-8 ranges, splitting a group note around new captions.
+A listener's replacement of the note covers the group that remains together.
+A changed address that no longer matches a caption's digest leaves the caption alone.
+`BatchWrite` checks the journal's bytes before `TranscriptStore.installText` exchanges the files and verifies the displaced text.
+If the volume can't exchange files, the rewrite of an existing text stops.
+The committed text remains an edit with the former digest in its sync history.
 
 ## Settings keys
 <!-- id: picture-settings-keys; keys: pictureReading, pictureDescriptionInstructions, PicturePreferences, PictureReading, pictureDescription, SoundEvent; src: TextMouth/Models/PictureReading.swift, TextMouth/Services/ConfigService.swift, TextMouth/Services/SoundEffectService.swift, TextMouth/ViewModels/SettingsViewModel.swift -->

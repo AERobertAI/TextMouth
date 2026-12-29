@@ -10,11 +10,9 @@ import TextMouthBase
 /// (or the text path), so its headings, lists, and tables arrive as they do
 /// in an HTML book (FMT03).
 ///
-/// Only the main page is read. `WebSubresources` (images, scripts, style
-/// sheets), `WebSubframeArchives` (frames), and every URL in the archive
-/// are never read, decoded, or fetched: the archive is untrusted input, and
-/// nothing it names is followed. WebKit is not used, for the same reason
-/// (it would load the page's resources).
+/// Import reads only the main page. Describe Pictures may look up an
+/// image in `WebSubresources` (`WebArchivePictures`). Neither follows
+/// a URL, loads a frame or hands the archive to WebKit.
 package enum WebArchiveReader {
 
     // MARK: Results
@@ -39,10 +37,10 @@ package enum WebArchiveReader {
         package var errorDescription: String? {
             switch self {
             case .notAWebArchive:
-                // Translators: Why a file could not be imported as a web archive (.webarchive, which Safari saves): it does not hold a main page.
+                // Translators: Safari .webarchive import error: no main page.
                 return InterfaceText.line("failure.notAWebArchive", "This file is not a web archive TextMouth can read. It may be damaged, or another kind of file.")
             case .notAPage(let mimeType):
-                // Translators: Why a web archive (.webarchive, which Safari saves) could not be imported: its main file is not a page or text, but a picture or a PDF. %@ is the file's media type, such as image/png, which stays as it is.
+                // Translators: Safari .webarchive import error. %@: media type, such as image/png, kept as is.
                 return InterfaceText.line("failure.notAPage", "This web archive holds a file of the type “\(mimeType)”, not a web page or text, so it has nothing to read.")
             }
         }
@@ -129,5 +127,98 @@ package enum WebArchiveReader {
     package static func normalizedType(_ type: String) -> String {
         let base = type.split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
         return base.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+}
+
+/// A saved HTML file can supply its own picture. Never open a URL or
+/// look for a file beside the page, even for a relative address.
+package struct InlinePictures: BookPictureSource {
+    /// No state belongs to a stand-alone page.
+    package init() {}
+
+    /// The only address that carries a picture, even inside a chapter
+    /// with its own relative file names. Compare the scheme alone.
+    static func isInline(_ address: String) -> Bool {
+        address.prefix(5).lowercased() == "data:"
+    }
+
+    /// Other addresses on a standalone page are outside the book.
+    package static func path(ofPictureAt source: String, inDocument documentPath: String) -> String? {
+        isInline(source) ? source : nil
+    }
+
+    /// Decode one data URL. Percent escapes denote bytes, which need
+    /// not form UTF-8. A wrapped base64 value can contain whitespace.
+    package func bytes(atPath path: String) -> Data? {
+        guard Self.isInline(path), path.utf8.count <= EPUBPictures.maximumPictureBytes,
+              let comma = path.firstIndex(of: ","), path[..<comma].utf8.count <= 1_024 else { return nil }
+        let body = path[path.index(after: comma)...].prefix { $0 != "#" }
+        let data = EmailPart.unescape(Data(body.utf8), marker: 37)
+        guard path[..<comma].lowercased().hasSuffix(";base64") else { return data }
+        // Remove only HTML whitespace. Keep other control bytes so
+        // the strict decoder rejects the damaged picture.
+        let compact = data.contains(where: Ascii.isTagSpace) ? data.filter { !Ascii.isTagSpace($0) } : data
+        return Data(base64Encoded: compact)
+    }
+}
+
+/// A web archive's addresses are keys in a property list, never a
+/// request to fetch a missing picture. Only decode the matching data.
+package struct WebArchivePictures: BookPictureSource {
+    private let url: URL
+    private static let addressKey = CodingUserInfoKey(rawValue: "address")
+
+    /// Keep only the URL of the listener's own archive between calls.
+    package init(at url: URL) { self.url = url }
+
+    /// A relative URL refers to the main page, wherever it was saved.
+    package static func path(ofPictureAt source: String, inDocument documentPath: String) -> String? { source }
+
+    /// The shared source has already handled any inline data URL.
+    package func bytes(atPath path: String) -> Data? {
+        guard !path.isEmpty, let key = Self.addressKey else { return nil }
+        let decoder = PropertyListDecoder()
+        decoder.userInfo[key] = path
+        return try? decoder.decode(Match.self, from: DocumentByteLimit.contents(of: url)).bytes
+    }
+
+    /// Visit only the immediate resources. Never follow a subframe or
+    /// decode another resource's data while looking for this picture.
+    private struct Match: Decodable {
+        private enum Key: String, CodingKey {
+            case main = "WebMainResource", files = "WebSubresources", address = "WebResourceURL" // l10n: no (plist keys)
+            case bytes = "WebResourceData", type = "WebResourceMIMEType" // l10n: no (plist keys)
+        }
+        var bytes: Data?
+
+        /// Match either the page's spelling or the resolved URL. A
+        /// fragment selects a place in the image and names no new file.
+        init(from decoder: Decoder) throws {
+            let root = try decoder.container(keyedBy: Key.self)
+            let page = try root.nestedContainer(keyedBy: Key.self, forKey: .main)
+            guard let key = WebArchivePictures.addressKey, let source = decoder.userInfo[key] as? String else { return }
+            let base = (try? page.decode(String.self, forKey: .address)).flatMap { URL(string: $0) }
+            let address = String(source.prefix { $0 != "#" })
+            guard !address.isEmpty else { return }
+            let full = URL(string: address, relativeTo: base)?.absoluteString
+            var files = try root.nestedUnkeyedContainer(forKey: .files)
+            var match: KeyedDecodingContainer<Key>?
+            while !files.isAtEnd {
+                guard files.currentIndex < PictureDescriptionRecord.maximumPictures else { return }
+                // Advance even past a malformed resource. Defer decoding
+                // any bytes until we know the address is unambiguous.
+                let entry = try files.superDecoder()
+                guard let file = try? entry.container(keyedBy: Key.self),
+                      let name = try? file.decode(String.self, forKey: .address) else { continue }
+                let path = String(name.prefix { $0 != "#" })
+                guard path == full || path == address else { continue }
+                guard match == nil else { return }
+                match = file
+            }
+            guard let match else { return }
+            let type = (try? match.decode(String.self, forKey: .type)) ?? ""
+            guard type.isEmpty || WebArchiveReader.normalizedType(type).hasPrefix("image/") else { return }
+            bytes = try match.decode(Data.self, forKey: .bytes)
+        }
     }
 }

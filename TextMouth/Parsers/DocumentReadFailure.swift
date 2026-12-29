@@ -37,19 +37,19 @@ package enum ReaderDocumentFormat: String, CaseIterable, Sendable {
     package var unreadableSentence: String {
         switch self {
         case .rtf:
-            // Translators: Why a file was refused at import: it could not be read as a rich text (RTF) document. A sentence saying it may be damaged follows.
+            // Translators: Import refusal for RTF file; "may be damaged" sentence follows.
             return InterfaceText.line("textutilInputFormat.unreadableSentence.rtf", "This file could not be read as a rich text document.")
         case .rtfd:
-            // Translators: Why a file was refused at import: it could not be read as a rich text (RTFD) document with attachments. A sentence saying it may be damaged follows.
+            // Translators: Import refusal for RTFD file; "may be damaged" sentence follows.
             return InterfaceText.line("textutilInputFormat.unreadableSentence.rtfd", "This file could not be read as a rich text document with attachments.")
         case .doc:
-            // Translators: Why a file was refused at import: it could not be read as a Word 97-2003 (.doc) document. A sentence saying it may be damaged follows.
+            // Translators: Import refusal for .doc file; "may be damaged" sentence follows.
             return InterfaceText.line("textutilInputFormat.unreadableSentence.doc", "This file could not be read as a Word 97-2003 document.")
         case .odt:
-            // Translators: Why a file was refused at import: it could not be read as an OpenDocument text (.odt) document. A sentence saying it may be damaged follows.
+            // Translators: Import refusal for .odt file; "may be damaged" sentence follows.
             return InterfaceText.line("textutilInputFormat.unreadableSentence.odt", "This file could not be read as an OpenDocument text document.")
         case .wordml:
-            // Translators: Why a file was refused at import: it could not be read as a Word 2003 XML document. A sentence saying it may be damaged follows.
+            // Translators: Import refusal for Word 2003 XML; "may be damaged" sentence follows.
             return InterfaceText.line("textutilInputFormat.unreadableSentence.wordml", "This file could not be read as a Word 2003 XML document.")
         }
     }
@@ -73,7 +73,7 @@ package enum DocumentReadFailure: LocalizedError, LogDescribing, Equatable {
         case let .unreadable(format):
             return SentenceWording.joined([format.unreadableSentence, Self.damagedOrAnotherKind])
         case .olderWord:
-            // Translators: Why a file was refused at import, and what to do: it is a document of Word for DOS, Word 1 or 2 for Windows, or Word 4 or 5 for the Mac. LibreOffice is a program's name, and .docx the ending of the new file's name.
+            // Translators: Import error for pre-1995 Word files. LibreOffice: app name. .docx: file extension, keep as is.
             return InterfaceText.line("documentReadFailure.olderWord", "This document was saved by a version of Word from the early 1990s or before, which TextMouth can't read. Open it in a program that can, such as LibreOffice, save a copy as a .docx file, then import that copy.")
         }
     }
@@ -82,7 +82,7 @@ package enum DocumentReadFailure: LocalizedError, LogDescribing, Equatable {
     /// read, after the one that names what it was read as: this enum's, and a
     /// spreadsheet's (`SheetReadError`) and a slide deck's.
     package static var damagedOrAnotherKind: String {
-        // Translators: Second sentence of the refusal of a document that could not be read: the file may be damaged or of another kind.
+        // Translators: Second sentence of unreadable-document error.
         InterfaceText.line("failure.unreadable.damaged", "It may be damaged, or another kind of file.")
     }
 
