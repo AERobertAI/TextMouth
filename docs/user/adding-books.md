@@ -257,6 +257,8 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - Add says "Checking the address…" while it fetches.
   The sheet closes when import begins, and the import shows its progress and asks its questions as for any book.
   On failure it keeps the address and VoiceOver says why.
+- If the folder disappears or another takes its place before import begins, TextMouth stops.
+  Copy the address, cancel, and open Add from URL… in the folder you want.
 - An unsupported file brings "TextMouth can't read the kind of file at that address."
   Over 2 GB for a file or 25 MB for a page, the message is "The file at example.com is larger than TextMouth reads." or "The page at example.com is larger than TextMouth reads."
   If space runs out, you hear "There isn't enough free storage for this file."

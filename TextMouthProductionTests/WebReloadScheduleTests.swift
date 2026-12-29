@@ -50,7 +50,7 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
     /// A library model with no books, whose deletions stay out of the Trash.
     private func makeLibrary() -> LibraryViewModel {
         keepDeletionsOutOfTheTrash()
-        return makeModel(with: [])
+        return makeModel(with: [], folders: [BookFolder(name: folderPath)])
     }
 
     /// Adds the page or file at `path` through the sheet's model and waits

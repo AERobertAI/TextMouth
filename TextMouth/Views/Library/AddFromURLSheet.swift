@@ -43,6 +43,8 @@ final class AddFromURLModel: ObservableObject, Identifiable {
     let library: LibraryViewModel
     /// The library folder the book goes in: the one the window shows.
     let folderPath: String
+    /// A sync can put another folder at that path while the sheet is open.
+    private let folderID: UUID?
     /// Whether the book also joins the end of the reading list: the window
     /// shows the Reading List, as for a file chosen there (FU64).
     let addsToReadingList: Bool
@@ -82,6 +84,7 @@ final class AddFromURLModel: ObservableObject, Identifiable {
     ) {
         self.library = library
         self.folderPath = folderPath
+        self.folderID = library.library.folders.first { $0.fullPath == folderPath }?.id
         self.addsToReadingList = addsToReadingList
         // A paste or drop fills the field. Only Add starts the fetch.
         self.address = address?.absoluteString ?? ""
@@ -106,6 +109,18 @@ final class AddFromURLModel: ObservableObject, Identifiable {
     /// Whether Add can run: with an address, and not while one is fetched.
     var canAdd: Bool {
         !isWorking && url != nil
+    }
+
+    /// Refuse a missing or replaced folder before asking the server and
+    /// again before giving the file to the importer. Root has no folder row.
+    private func destinationIsCurrent() -> Bool {
+        guard folderPath.isEmpty || library.library.folders.contains(where: {
+            $0.id == folderID && $0.fullPath == folderPath
+        }) else {
+            fail(MoveToLibraryError.folderMissing.localizedDescription)
+            return false
+        }
+        return true
     }
 
     /// The address changed: its warnings are said once it has stayed as it
@@ -148,11 +163,12 @@ final class AddFromURLModel: ObservableObject, Identifiable {
     @discardableResult
     func add() -> Task<Void, Never>? {
         guard canAdd, let url else { return nil }
+        noteWait?.cancel()
+        guard destinationIsCurrent() else { return nil }
         failureMessage = nil
         isWorking = true
         // A warning not said yet, as when Add follows a paste at once, is
         // said before the work.
-        noteWait?.cancel()
         sayNewNotes(then: AddFromURLWording.working)
         let host = FeedHost.of(url)
         let logHost = FeedHost.logName(url)
@@ -162,8 +178,9 @@ final class AddFromURLModel: ObservableObject, Identifiable {
                 guard case .download(let download) = try await WebFetcher.fetch(
                     WebSource(address: url), conditional: false, network: network
                 ) else { return }
-                // Cancel closed the sheet meanwhile: nothing is added.
-                guard !Task.isCancelled else {
+                // Cancel closes the sheet silently. A changed destination
+                // keeps the address and says why nothing was imported.
+                guard !Task.isCancelled, destinationIsCurrent() else {
                     WebFetcher.discard(download)
                     return
                 }
