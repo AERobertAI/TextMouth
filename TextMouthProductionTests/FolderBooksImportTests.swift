@@ -560,6 +560,33 @@ final class FolderBooksImportTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: replacement), notes)
     }
 
+    /// A folder can move after the batch finishes, before its first ZIP starts.
+    @MainActor
+    func testAnArchiveStillWaitingInTheQueueChecksItsFolder() async throws {
+        let model = try makeLibrary()
+        let shelf = try writeFolder(DAISY.entries(Publications.epub(), inFolder: "Schedules"), named: "Books")
+        let moved = try XCTUnwrap(sources).appendingPathComponent("Moved")
+        let replacement = try writeFolder([:], named: "Other")
+        for (folder, text) in [(shelf, "The chosen book."), (replacement, "Someone else's book.")] {
+            let zip = try makeTemporaryZip(prefix: "Batch", entries: ["Book.txt": Data(text.utf8)])
+            try FileManager.default.moveItem(at: zip, to: folder.appendingPathComponent("Book.zip"))
+        }
+        model.archiveReport = { _, result in
+            guard result?.isFolder == true else { return }
+            do {
+                try FileManager.default.moveItem(at: shelf, to: moved)
+                try FileManager.default.moveItem(at: replacement, to: shelf)
+            } catch { XCTFail(error.localizedDescription) }
+        }
+        model.importDAISYFolders([shelf], toFolder: folderPath)
+        guard await eventually(timeout: 60, { model.collectionQuestion != nil }) else { return XCTFail("Missing question") }
+        model.answerFolder(.everything)
+        let ended = await eventually(timeout: 60) { model.showError || model.library.books.count > 1 }
+        XCTAssertTrue(ended)
+        XCTAssertTrue(model.showError)
+        XCTAssertEqual(model.library.books.map(\.format), [.epub])
+    }
+
     /// Each ZIP of tracks comes in as one audiobook, as when chosen alone.
     @MainActor
     func testTwoZIPsOfTracksAfterImportEverythingAreTwoAudiobooks() async throws {

@@ -684,6 +684,22 @@ extension LibraryViewModel {
         return false
     }
 
+    /// A folder's archives wait in the queue separately. The listing
+    /// and the destination must still be valid when each starts.
+    private nonisolated func stillChosen(
+        _ file: URL, in source: FileImportService.FolderSource?, toFolder path: String
+    ) -> Bool {
+        guard let source else { return true }
+        do {
+            guard source.isCurrent else { throw OriginalFileChanged() }
+            try FileImportService.requireSeparateDestination(for: source.url, toFolder: path)
+            return true
+        } catch {
+            DispatchQueue.main.async { self.presentImportError(error, importing: [file]) }
+            return false
+        }
+    }
+
     /// Ends an import that Cancel stopped. VoiceOver hears so once for each
     /// press, from the first import to end after it: "Cancelling now..." was
     /// the last word, and nobody heard that it had stopped (B85). That end
@@ -794,7 +810,8 @@ extension LibraryViewModel {
         laterVolumes: [URL] = [],
         leftOutOf wholeArchive: String? = nil,
         asksAboutLockedBooks: Bool = true,
-        web: WebImportOrigin? = nil
+        web: WebImportOrigin? = nil,
+        sourceFolder: FileImportService.FolderSource? = nil
     ) {
         let request = importRequest(
             from: origin,
@@ -816,7 +833,7 @@ extension LibraryViewModel {
                     from: file, toFolder: folderPath, origin: origin, addingToReadingList: addingToReadingList,
                     applyingAfterImportingBehavior: applyingAfterImportingBehavior,
                     leftOutOf: isWhole ? url.lastPathComponent : nil,
-                    asksAboutLockedBooks: asksAboutLockedBooks
+                    asksAboutLockedBooks: asksAboutLockedBooks, sourceFolder: sourceFolder
                 )
             }
         }
@@ -824,6 +841,7 @@ extension LibraryViewModel {
             guard let self, self.mayStart(url.lastPathComponent) else { return }
             let didAccess = url.startAccessingSecurityScopedResource()
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+            guard self.stillChosen(url, in: sourceFolder, toFolder: folderPath) else { return }
             let request = request.importing(url)
             DispatchQueue.main.async { progress.showArchive(url.lastPathComponent) }
             do {
@@ -916,7 +934,8 @@ extension LibraryViewModel {
         applyingAfterImportingBehavior: Bool = true,
         asksAboutLockedBooks: Bool = true,
         pageFile: URL? = nil,
-        chosenAsFolder: Bool = false
+        chosenAsFolder: Bool = false,
+        sourceFolder: FileImportService.FolderSource? = nil
     ) {
         let request = importRequest(
             from: origin,
@@ -933,6 +952,7 @@ extension LibraryViewModel {
             guard let self, self.mayStart(url.lastPathComponent) else { return }
             let didAccess = url.startAccessingSecurityScopedResource()
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+            guard self.stillChosen(url, in: sourceFolder, toFolder: folderPath) else { return }
             // The panel chose a folder. A file that took its name while the
             // import waited was never chosen, even if it looks like a book.
             if chosenAsFolder && !url.isFolder {
@@ -1060,7 +1080,9 @@ extension LibraryViewModel {
                 }
                 // Queued before this import counts as over, when the iPhone
                 // may sweep its copy of the folder.
-                if !cancellation.isCancelled { self.importArchives(archives, toFolder: folderPath, request: request) }
+                if !cancellation.isCancelled {
+                    self.importArchives(archives, in: found.source, toFolder: folderPath, request: request)
+                }
             }
         } catch {
             DispatchQueue.main.async { self.presentImportError(error, importing: [url]) }
@@ -1070,20 +1092,23 @@ extension LibraryViewModel {
 
     /// Imports each of the archives of a folder by itself, as when it is
     /// chosen alone (FR79), and never offers to delete one.
-    private func importArchives(_ archives: [URL], toFolder folderPath: String, request: ImportRequest) {
+    private func importArchives(
+        _ archives: [URL], in source: FileImportService.FolderSource, toFolder folderPath: String, request: ImportRequest
+    ) {
         let sources = Self.bookSources(archives)
         for file in sources.books {
             if Self.importsAsArchive(file) {
                 importZipAsync(
                     from: file, toFolder: folderPath, origin: request.origin,
                     addingToReadingList: request.addsToReadingList, applyingAfterImportingBehavior: false,
-                    laterVolumes: sources.laterVolumes[file] ?? [], asksAboutLockedBooks: request.asksAboutLockedBooks
+                    laterVolumes: sources.laterVolumes[file] ?? [], asksAboutLockedBooks: request.asksAboutLockedBooks,
+                    sourceFolder: source
                 )
             } else {
                 importSingleFileAsync(
                     from: file, toFolder: folderPath, origin: request.origin,
                     addingToReadingList: request.addsToReadingList, applyingAfterImportingBehavior: false,
-                    asksAboutLockedBooks: request.asksAboutLockedBooks
+                    asksAboutLockedBooks: request.asksAboutLockedBooks, sourceFolder: source
                 )
             }
         }
