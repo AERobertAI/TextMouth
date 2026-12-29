@@ -93,4 +93,16 @@ final class PhoneWholeWordsTests: XCTestCase {
         let frame = try height(of: Text(words).phoneWholeWords())
         XCTAssertGreaterThanOrEqual(frame, measure.height + 1, "the label's frame, \(frame), leaves less than a point over its words, \(measure.height)")
     }
+
+    /// A menu row wraps the whole stack, including the detail. Moving the two
+    /// layout operations into one modifier must keep exactly the old height.
+    func testAStackedLabelTakesTheSameHeightAsTheTwoLayoutOperations() throws {
+        let words = VStack(alignment: .leading) {
+            Text("Downloads").phonePrimaryText()
+            Text("Keep downloaded episodes until I remove them").phoneSecondaryText()
+        }
+        let previous = try height(of: words.lineSpacing(1).fixedSize(horizontal: false, vertical: true))
+        let wrapped = try height(of: words.phoneWholeWords())
+        XCTAssertEqual(wrapped, previous, accuracy: 0.01)
+    }
 }
