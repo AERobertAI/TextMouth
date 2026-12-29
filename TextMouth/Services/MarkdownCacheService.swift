@@ -503,7 +503,7 @@ enum MarkdownCacheService {
                   let sourceFingerprint,
                   BookTextEditSessions.recordedTextCacheFingerprint(of: book, access: .live)?.source.digest == sourceFingerprint.digest
             else { throw EditedTextKept(bookTitle: book.title) }
-            let woven = PictureMarkdown.weavingIntoEdit(
+            let woven = try PictureMarkdown.weavingIntoEdit(
                 old, references: references, record: record, words: pictureNotes(includesPages: true)
             )
             guard !old.utf8.elementsEqual(woven.utf8) else { throw NoPictureChanges() }
@@ -516,7 +516,7 @@ enum MarkdownCacheService {
                   let open = book.format.pictureReader, let pages = try open(fileURL) as? any PagePictureSource,
                   let record = try pictureDescriptions(of: book) else { throw HeldTextReading.Outdated() }
             let named = try pages.namingPictures(in: PictureMarkdown.unweaving(previous.markdown))
-            let woven = pages.weaving(record, into: [(named, "")]).markdown.first ?? named
+            let woven = try pages.weaving(record, into: [(named, "")]).markdown.first ?? named
             let text = PictureMarkdown.notingUndescribed(woven, words: pictureNotes(includesPages: true))
             extracted = ExtractedCache(markdown: text.markdown, tableReading: book.tableReading)
         } else if case .reading(let reading, let text, let report) = source {
@@ -741,7 +741,7 @@ enum MarkdownCacheService {
             // has new page markers. Match descriptions to those pages too.
             let pages = includesPages ? source as? any PagePictureSource : nil
             let named = try pages?.namingPictures(in: result.markdown) ?? result.markdown
-            let woven = source.weaving(descriptions, into: [(named, "")])
+            let woven = try source.weaving(descriptions, into: [(named, "")])
             if woven.wroteAny, let text = woven.markdown.first {
                 result.markdown = text
                 result.chapters = nil
@@ -1379,7 +1379,7 @@ enum MarkdownCacheService {
                 return extractFromKindle(try FictionBookParser.prepareBook(url: url, notesPictures: includesPages))
             }
             let prepared = try FictionBookParser.bookAndPictures(url: url, notesPictures: includesPages)
-            let described = prepared.pictures.markdown(of: prepared.book.chapters, describedBy: pictureDescriptions)
+            let described = try prepared.pictures.markdown(of: prepared.book.chapters, describedBy: pictureDescriptions)
             guard described.wroteAny else { return extractFromKindle(prepared.book) }
             // Read the index from the changed text, as for a described EPUB.
             return ExtractedCache(markdown: chapterMarkdown(prepared.book.chapters, texts: described.markdown))

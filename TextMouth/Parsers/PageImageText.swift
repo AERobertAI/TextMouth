@@ -290,7 +290,7 @@ extension PagePictureSource {
             let names = autoreleasepool { self.names(onPage: page, hasText: hasText) }
             guard !names.isEmpty else { return }
             count += names.count
-            guard count <= PictureDescriptionRecord.maximumPictures else { throw PageImageError.tooManyPictures }
+            guard count <= PictureDescriptionRecord.maximumPictures else { throw CocoaError(.fileReadCorruptFile) }
             result += markdown[copied..<insertion]
             copied = insertion
             for name in names { result += "\n\n" + PictureMarkdown.image("", source: name) }

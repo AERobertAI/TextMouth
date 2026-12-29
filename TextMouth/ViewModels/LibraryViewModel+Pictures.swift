@@ -348,6 +348,7 @@ extension LibraryViewModel {
                 let bytes = try DocumentByteLimit.contents(of: cache)
                 guard let text = ContentMarkdown.exactText(of: bytes) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
                 if let edit, access.hasher.digestOfData(bytes) != edit { throw EditedTextKept(bookTitle: book.title) }
+                try PictureMarkdown.checkForDescriptions(text)
                 return text
             }
             if edit != nil {
@@ -369,6 +370,7 @@ extension LibraryViewModel {
                             try MarkdownCacheService.extractedText(for: book, includesPages: true)
                         }
                     }
+                    if let latest { try PictureMarkdown.checkForDescriptions(latest.markdown) }
                     // A book without pictures need not be rewritten.
                     if unnamed {
                         if let latest, !PictureMarkdown.images(in: latest.markdown).isEmpty { return .refresh }

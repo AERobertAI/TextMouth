@@ -102,6 +102,40 @@ package enum PictureMarkdown {
         return found
     }
 
+    /// Refuse an unbounded number of references before allocating an
+    /// image, a key and a digest for each. Count even a malformed opener.
+    package static func checkForDescriptions(_ text: String) throws {
+        try DocumentByteLimit.check(byteCount: Int64(text.utf8.count))
+        var count = 0, previous = UInt8(0)
+        for byte in text.utf8 {
+            if previous == Ascii.exclamation, byte == Ascii.openBracket {
+                count += 1
+                guard count <= PictureDescriptionRecord.maximumPictures else { throw CocoaError(.fileReadCorruptFile) }
+            }
+            previous = byte
+        }
+    }
+
+    /// Charge every occurrence before building the lines. A tiny book
+    /// can repeat one long description thousands of times. Even a byte
+    /// order mark expands by less than three times when escaped.
+    struct Budget {
+        private var size: Int64 = 0
+
+        /// The whole book, including other chapters, shares one limit.
+        mutating func add(_ text: String) throws {
+            try checkForDescriptions(text)
+            size += Int64(text.utf8.count)
+            try DocumentByteLimit.check(byteCount: size)
+        }
+
+        /// Include the marker, surrounding spaces and escaped wording.
+        mutating func add(_ caption: PictureDescription) throws {
+            size += 80 + 3 * Int64(caption.mark.utf8.count + caption.text.utf8.count)
+            try DocumentByteLimit.check(byteCount: size)
+        }
+    }
+
     /// The references a run may visit, in their original order. A note or
     /// an earlier machine description in content.md is not author text.
     /// Keep the marker check here, beside the same check for Book Settings.
@@ -504,10 +538,10 @@ package enum PictureMarkdown {
     /// breaks no emphasis or link around the picture, and it goes with the
     /// description where that isn't read (`PictureLineFilter`).
     package static func weaving(
-        _ markdown: String, description: (_ destination: String) -> PictureDescription?
-    ) -> String {
+        _ markdown: String, description: (_ destination: String) throws -> PictureDescription?
+    ) rethrows -> String {
         let images = images(in: markdown)
-        let lines = images.map { $0.hasAlternativeText ? nil : description($0.destination).flatMap(line(of:)) }
+        let lines = try images.map { $0.hasAlternativeText ? nil : try description($0.destination).flatMap(line(of:)) }
         guard lines.contains(where: { $0 != nil }) else { return markdown }
         return writing(lines, at: images, in: markdown)
     }
@@ -518,11 +552,13 @@ package enum PictureMarkdown {
     /// code and every other byte outside the replacements alone.
     package static func weavingIntoEdit(
         _ markdown: String, references: [Int: String], record: PictureDescriptionRecord, words: ((Int) -> String)? = nil
-    ) -> String {
+    ) throws -> String {
         guard !references.isEmpty else { return markdown }
+        var budget = Budget()
+        try budget.add(markdown)
         let images = images(in: markdown), bytes = Array(markdown.utf8)
         let descriptions = record.descriptionsByDigest
-        var lines = images.enumerated().map { number, image -> (words: String, marker: String)? in
+        var lines = try images.enumerated().map { number, image -> (words: String, marker: String)? in
             guard let digest = references[number], let description = descriptions[digest],
                   mayDescribe(image, in: bytes) else { return nil }
             if let mark = marker(at: image.range.upperBound, in: bytes), mark.source == .machine {
@@ -530,6 +566,7 @@ package enum PictureMarkdown {
                 // old description to the new picture.
                 guard digest.hasPrefix(mark.digest) else { return nil }
             }
+            try budget.add(description)
             return line(of: description)
         }
         // One note may have spoken for several consecutive pictures.

@@ -458,6 +458,29 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertTrue(source.pictures(in: [(edited, "a/next")]).places.isEmpty)
     }
 
+    /// An image's bytes are digested once, but its caption can be
+    /// repeated across many chapters or an edit. Stop before expanding
+    /// more than the book's whole text allowance.
+    func testRepeatedCaptionsHaveOneTextLimit() throws {
+        let source = RecordingSource()
+        let image = Data("chart".utf8)
+        source.files = ["chart": image]
+        let digest = BookPicture.digest(of: image)
+        let line = PictureFixtures.machine(digest, String(repeating: "x", count: 100))
+        let record = PictureDescriptionRecord(pictures: [line])
+        let chapter = "![](<chart>)"
+        let book: [BookPictureText] = Array(repeating: (chapter, ""), count: 20)
+        let references = Dictionary(uniqueKeysWithValues: book.indices.map { ($0, digest) })
+        DocumentByteLimit.$current.withValue(1_024) {
+            XCTAssertThrowsError(try source.weaving(record, into: book)) { XCTAssertTrue($0 is DocumentTooLargeError) }
+            XCTAssertEqual(source.reads, ["chart"])
+            XCTAssertThrowsError(try PictureMarkdown.weavingIntoEdit(
+                String(repeating: chapter, count: book.count), references: references, record: record
+            )) { XCTAssertTrue($0 is DocumentTooLargeError) }
+            XCTAssertTrue(try source.weaving(record, into: [(chapter, "")]).wroteAny)
+        }
+    }
+
     /// The index for Edit Text names both appearances of one picture.
     /// A changed note, a broken marker, a code sample and the exact bytes
     /// of the rest of the text must survive, including its byte-order mark.
@@ -476,11 +499,11 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(list.places.count, 1)
         XCTAssertEqual(list.editedReferences.count, 2)
         let record = PictureDescriptionRecord(pictures: [chart])
-        let result = PictureMarkdown.weavingIntoEdit(markdown, references: list.editedReferences, record: record)
+        let result = try PictureMarkdown.weavingIntoEdit(markdown, references: list.editedReferences, record: record)
         let made = PictureMarkdown.weaving("![](<chart>)") { _ in chart }
         let expected = preface + made + " then " + made + tail
         XCTAssertEqual(Data(result.utf8), Data(expected.utf8))
-        XCTAssertEqual(PictureMarkdown.weavingIntoEdit(result, references: list.editedReferences, record: record), result)
+        XCTAssertEqual(try PictureMarkdown.weavingIntoEdit(result, references: list.editedReferences, record: record), result)
     }
 
     /// The old note covers a group. A description at either end, or
@@ -493,7 +516,7 @@ final class PictureDescriberTests: XCTestCase {
         let noted = PictureMarkdown.notingUndescribed(files.joined(separator: " "), words: words).markdown
         XCTAssertTrue(noted.contains("Still missing 3"))
         for (index, file) in files.enumerated() {
-            let result = PictureMarkdown.weavingIntoEdit(
+            let result = try PictureMarkdown.weavingIntoEdit(
                 noted, references: [index: description.digest], record: record, words: words
             )
             let count = PictureMarkdown.count(in: result, wordless: [])
@@ -503,7 +526,7 @@ final class PictureDescriberTests: XCTestCase {
             XCTAssertEqual(PictureMarkdown.unweaving(result), files.joined(separator: " "))
         }
         let changed = noted.replacingOccurrences(of: "Still missing", with: "My own note")
-        let kept = PictureMarkdown.weavingIntoEdit(changed, references: [1: description.digest], record: record, words: words)
+        let kept = try PictureMarkdown.weavingIntoEdit(changed, references: [1: description.digest], record: record, words: words)
         XCTAssertTrue(kept.contains("My own note 3"))
     }
 

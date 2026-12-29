@@ -249,24 +249,27 @@ extension BookPictureSource {
     /// pictures and not with their product.
     package func markdown(
         of chapters: [EPUBParser.PreparedChapter], describedBy record: PictureDescriptionRecord
-    ) -> (markdown: [String], wroteAny: Bool) {
-        weaving(record, into: chapters.map { ($0.markdown, $0.path) })
+    ) throws -> (markdown: [String], wroteAny: Bool) {
+        try weaving(record, into: chapters.map { ($0.markdown, $0.path) })
     }
 
     /// Both a book of chapters and a single document use the same digest
     /// lookup. Do not read any pictures when there is no record.
     package func weaving(
         _ record: PictureDescriptionRecord, into texts: [BookPictureText]
-    ) -> (markdown: [String], wroteAny: Bool) {
+    ) throws -> (markdown: [String], wroteAny: Bool) {
         let descriptions = record.descriptionsByDigest
         guard !descriptions.isEmpty else { return (texts.map { $0.markdown }, false) }
         var digests: [String: String?] = [:]
         var wroteAny = false
-        let woven = texts.map { chapter -> String in
-            let markdown = PictureMarkdown.weaving(chapter.markdown) { source in
+        var budget = PictureMarkdown.Budget()
+        let woven = try texts.map { chapter -> String in
+            try budget.add(chapter.markdown)
+            let markdown = try PictureMarkdown.weaving(chapter.markdown) { source in
                 guard let path = Self.path(ofPictureAt: source, inDocument: chapter.path),
-                      let digest = digest(atPath: path, known: &digests) else { return nil }
-                return descriptions[digest]
+                      let digest = digest(atPath: path, known: &digests), let caption = descriptions[digest] else { return nil }
+                try budget.add(caption)
+                return caption
             }
             if markdown != chapter.markdown { wroteAny = true }
             return markdown
