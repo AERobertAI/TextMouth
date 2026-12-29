@@ -2774,19 +2774,8 @@ extension ReaderViewModel {
         return true
     }
 
-    /// Starts the cursor's chapter once `seconds` have passed, real time,
-    /// whatever the speed: the pause after the chapter that ended, which the
-    /// cursor has left for the start of this one. The start waits as a work
-    /// item on the main queue, which is cancelled
-    /// (`stopWaitingOutChapterPause(because:)`) by whatever pauses the book
-    /// or stops it waiting to play (`stopAudioWaitingToPlay(because:)`: a
-    /// pause, Play/Pause, a sleep timer's stop), by a stop, by closing the
-    /// reader, which stops it, by a move of the book's package, and by any
-    /// start of playback (`playAudioChapter()`), so nothing ever starts
-    /// twice. A book paused during the pause rests at the start of the next
-    /// chapter, which Play then plays from its start.
-    ///
-    /// A manifest alone follows a cursor moved during the wait.
+    /// Wait in real time before moving to the heading. A manifest alone
+    /// follows the cursor. None can take effect after a cut was prepared.
     private func startCursorChapter(afterPause seconds: TimeInterval, heading: TextPlace?) {
         // A substitution may silence a chapter's lead. Its first spoken
         // heading then ends the timer here, just like an inline heading.
@@ -2802,6 +2791,7 @@ extension ReaderViewModel {
         chapterStartAfterPause = start
         isCurrentlyPlaying = true
         isCurrentlyPaused = false
+        if seconds == 0 { startChapterAfterPause(); return }
         DiagnosticLog.trace(.playback, "chapter \(currentChapterIndex) starts after a pause of \(seconds) s")
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: start)
         #if os(iOS)

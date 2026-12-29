@@ -531,6 +531,22 @@ final class ReaderHeadingPauseTests: XCTestCase {
         XCTAssertEqual(reader.speechService.currentText, "Tickets\nShow one.")
     }
 
+    /// A section cut before the choice changed finishes on its own path.
+    /// None means no scheduled wait or background hold at that old cut.
+    func testTurningOffPausesBeforeACutContinuesImmediately() throws {
+        let chapter = try headingPauseChapter("Terms\nWho can ride.\nFares\nPay here.", ["Terms", "Fares"])
+        let reader = try reader(.txt, chapters: [chapter])
+        reader.play()
+        XCTAssertEqual(reader.speechService.currentText, "Terms\nWho can ride.\n")
+        reader.book.localHeadingPause = 0
+        finishSpeech(reader)
+        XCTAssertNil(reader.chapterStartAfterPause)
+        XCTAssertNil(reader.headingAfterPause)
+        XCTAssertEqual(reader.currentCharacterOffset, chapter.headings.last?.characterOffset)
+        XCTAssertTrue(reader.speechService.isSpeaking)
+        XCTAssertEqual(reader.speechService.currentText, chapter.text)
+    }
+
     /// With None even the rendered text is the old full chapter. Reader
     /// time estimates count the same book content at every pause setting.
     func testNonePreservesWholeChaptersAndBookTime() throws {
