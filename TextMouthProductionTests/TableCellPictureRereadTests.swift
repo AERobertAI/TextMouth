@@ -360,7 +360,8 @@ final class TableCellPictureRereadTests: XCTestCase {
             XCTAssertEqual(mayChange(markdown), expected, markdown)
         }
         for (format, before) in [(BookFormat.epub, "1.0.4"), (.html, "1.0.6"), (.mobi, "1.1.3"), (.daisy, "1.0.2")] {
-            let book = Book(title: "Moorings", format: format, filePath: "/Users/reader/Moorings", md5Hash: "", pageReaderVersion: before)
+            let path = format == .daisy ? try daisyFile() : "/Users/reader/Moorings"
+            let book = Book(title: "Moorings", format: format, filePath: path, md5Hash: "", pageReaderVersion: before)
             let isChanged = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book), format.rawValue)
             for (markdown, expected) in [
                 ("Words.\n\n- An item\n\n1\\. A paragraph\n\n11. Eleven", false), ("![Pier](<p.png>)", false),
@@ -373,14 +374,17 @@ final class TableCellPictureRereadTests: XCTestCase {
 
     /// The old reader recorded a list's numbers, but only the source can
     /// say which were letters or Roman numerals, and one that can't be looked
-    /// through, as here, may have them. A plain book needs no read.
+    /// through, as here, may have them. A plain book needs no read, unless it
+    /// may be a DAISY 2.02 book, whose words can be split (B365).
     func testListsBeginningAboveOneCanHaveLettersToo() throws {
         for (format, version) in [(BookFormat.epub, "1.0.5"), (.html, "1.0.7"), (.mobi, "1.1.4"), (.daisy, "1.0.3"), (.slides, "1.1.0")] {
             let book = Book(title: "Talk", format: format, filePath: "/Users/reader/Talk.pptx", md5Hash: "m", pageReaderVersion: version)
             let changed = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book), format.rawValue)
             XCTAssertTrue(changed("# Text\n\n> 4. The fourth"), format.rawValue)
             XCTAssertTrue(changed("- Item\n  20) A part"), format.rawValue)
-            XCTAssertFalse(changed("A note\n\n4\\. Plain\n\n- Item\n\n1234567890. No list\n\n5.No list"), format.rawValue)
+            XCTAssertEqual(
+                changed("A note\n\n4\\. Plain\n\n- Item\n\n1234567890. No list\n\n5.No list"), format == .daisy, format.rawValue
+            )
         }
     }
 
@@ -413,7 +417,8 @@ final class TableCellPictureRereadTests: XCTestCase {
     @MainActor
     func testAChineseSourceBreakNeedsTheFileAndKeepsThePlacesAfterIt() async throws {
         for (format, version) in [(BookFormat.epub, "1.0.5"), (.html, "1.0.7"), (.mobi, "1.1.4"), (.daisy, "1.0.3")] {
-            let book = Book(title: "Ferry", format: format, filePath: "/Users/reader/Ferry", md5Hash: "m", pageReaderVersion: version)
+            let path = format == .daisy ? try daisyFile() : "/Users/reader/Ferry"
+            let book = Book(title: "Ferry", format: format, filePath: path, md5Hash: "m", pageReaderVersion: version)
             let change = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))
             XCTAssertTrue(change("停 车场"), format.rawValue)
             XCTAssertTrue(change("出 *発*"), format.rawValue)
@@ -436,6 +441,68 @@ final class TableCellPictureRereadTests: XCTestCase {
             let row = try await launched(saved)
             XCTAssertEqual(try String(contentsOf: MarkdownCacheService.cacheURL(for: row), encoding: .utf8), new, name)
             try assertPlaces(of: row, position: "ticket", bookmark: "desk", skipped: "Arrival")
+        }
+    }
+
+    /// The two old texts have exactly the same space. Only one was put
+    /// there by the printer (B365). Check a direct update and one that
+    /// skipped earlier versions, then find the places after the split. While
+    /// the book's volume is away, nothing says that its words were whole.
+    @MainActor
+    func testOnlyAPrintedSpaceMakesADAISYBookReadAgain() async throws {
+        for space in ["", " "] {
+            let file = try makeTemporaryZip(prefix: "DAISYSplitWord", entries: [
+                "ncc.htm": #"<html><body><h1><a href="p.smil#r">Trip</a></h1></body></html>"#,
+                "p.smil": #"<smil><body><par id="r"><text src="text.html#d"/></par></body></smil>"#,
+                "text.html": """
+                <html><body><div id="d"><h1>Arrival</h1>T\(space)<span>he</span> ferry was late.
+                Please take a ticket at the desk before boarding.</div></body></html>
+                """,
+            ].mapValues { Data($0.utf8) })
+            defer { try? FileManager.default.removeItem(at: file) }
+            let empty = try makeEmptyBook(format: .daisy, file: "trip.zip", tables: nil)
+            try FileManager.default.copyItem(at: file, to: empty.bookFileURL)
+            let old = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: empty, includesPages: false))
+            XCTAssertTrue(old.contains("T he ferry"))
+            var book = try reading(empty, as: old, byReader: "1.0.4", position: "ticket", bookmark: "desk", skipping: "Arrival")
+            for version in ["1.0.2", "1.0.3", "1.0.4"] {
+                book.pageReaderVersion = version
+                XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: book, access: .live), space.isEmpty ? .readAgain : .writtenWithPages, version)
+            }
+            let away = book.bookFileURL.appendingPathExtension("away")
+            try FileManager.default.moveItem(at: book.bookFileURL, to: away)
+            XCTAssertThrowsError(try LibraryViewModel.pageUpgradeCheck(of: book, access: .live))
+            try FileManager.default.moveItem(at: away, to: book.bookFileURL)
+            let row = try await launched(book)
+            let expected = old.replacingOccurrences(of: "T he", with: "T\(space)he")
+            XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), Data(expected.utf8))
+            try assertPlaces(of: row, position: "ticket", bookmark: "desk", skipped: "Arrival")
+            XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .daisy))
+            XCTAssertFalse(PageReaderVersions.isDueForPages(row))
+        }
+    }
+
+    /// The same old space before a page can be the writer's own. Only
+    /// the other book gets new text. Its bookmark moves with the words.
+    @MainActor
+    func testOnlyASpaceSuppliedByThePageNeedsNewText() async throws {
+        for space in ["", " "] {
+            let body = """
+            <dtbook><book><bodymatter><level1><h1>Arrival</h1>
+            <p>停\(space)<pagenum>12</pagenum>车场。</p>
+            <p>One ticket at the desk before boarding.</p></level1></bodymatter></book></dtbook>
+            """
+            let empty = try makeEmptyBook(format: .daisy, file: "trip.xml", tables: nil)
+            try Data(body.utf8).write(to: empty.bookFileURL)
+            let current = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: empty, includesPages: true))
+            XCTAssertTrue(current.contains("停\(space)<!-- page: 12 -->车场。"), current)
+            let old = current.replacingOccurrences(of: "停<!--", with: "停 <!--")
+            let saved = try reading(empty, as: old, byReader: "1.0.4", position: "ticket", bookmark: "desk", skipping: "Arrival")
+            XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: saved, access: .live), space.isEmpty ? .readAgain : .writtenWithPages)
+            let row = try await launched(saved)
+            XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), Data(current.utf8))
+            try assertPlaces(of: row, position: "ticket", bookmark: "desk", skipped: "Arrival")
+            XCTAssertFalse(PageReaderVersions.isDueForPages(row))
         }
     }
 
@@ -527,6 +594,14 @@ final class TableCellPictureRereadTests: XCTestCase {
         <level2><h2>Sources</h2><p>An old almanac.</p></level2></level1>
         </bodymatter></book></dtbook>
         """
+
+    /// The path of a DAISY 3 book's file, which says that no DAISY 2.02 page
+    /// can have split its words (B365).
+    private func daisyFile() throws -> String {
+        let file = try makeSandboxDirectory("DAISYText").appendingPathComponent("moorings.xml")
+        try Data(Self.daisyBook.utf8).write(to: file)
+        return file.path
+    }
 
     /// The book's file, with the pictures in its pages or without them.
     private func epub(withPictures: Bool) throws -> Data {

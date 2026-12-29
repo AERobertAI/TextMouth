@@ -180,4 +180,15 @@ extension XCTestCase {
         }
         return center
     }
+
+    /// A failure center of the test's own, cleared when the test ends. What a
+    /// center tells VoiceOver of a new failure waits for the main queue's next
+    /// turn: without this it could come in a later test that listens to what
+    /// is announced.
+    @MainActor
+    func makeFailureCenter() -> PersistenceFailureCenter {
+        let center = PersistenceFailureCenter()
+        addTeardownBlock { await MainActor.run { center.reset() } }
+        return center
+    }
 }

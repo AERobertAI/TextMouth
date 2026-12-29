@@ -234,7 +234,7 @@ extension AudioEditorModel {
             }
         }
         if let problem {
-            announce(problem)
+            announceRefusal(problem)
         } else if self.prompt == prompt {
             sheet = nil
         }

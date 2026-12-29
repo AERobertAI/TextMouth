@@ -164,12 +164,14 @@ A key or file the table does not name fails `BookDataTravelTests`, so no one add
   A name this TextMouth does not know is kept in the registers and applied to nothing, as a later TextMouth's.
 - A book new to a device takes the winners as its first reading (`setSharedValues`).
   A book this device has read is read again with a person's choice (`SyncApplication.sharedValueUpdates`, `SyncLibraryHost.syncApplySharedValue`, through `readTextAgain`); an import's guess changes no book already read, and a value this device can't use leaves the book as it is.
-  A spreadsheet's column names never replace a text edited on this device, and a book being edited waits (FR58).
+  [Column names before table cells](table-column-names.md) never replace a text edited on this device, and a book being edited waits.
   The key is applied only once the book follows it, and a busy book is tried at the next sync.
   A re-read that failed for a passing reason, such as a full disk (B93), retries after 10 minutes, then 20, up to a day, or at once with Sync Now.
   A device's first recording of its books stamps no shared value as a fresh choice (`hasRecordedSharedValues`).
-- Edit Text's edit travels as the file `.editedText.json` (`EditedTextEnvelope`: the whole text, its digest, and when it was taken; a drop when Redo Text Extraction or a re-read in another encoding replaced it).
+- Edit Text's edit travels as the file `.editedText.json` (`EditedTextEnvelope`: the whole text, its digest, when it was taken, and the edits it was written over; a drop when Redo Text Extraction or a re-read in another encoding replaced it).
   `EditedTextTravel.reconcile` writes the file from an edit made here or takes another device's through the check that moves the book's places by their words; text written here and unsaved to the file is kept beside content.md as a copy first, so sync never replaces it unseen.
+  A text that a sync brought here needs no copy where the next edit was written over it (`isContinued`), so a device that only takes edits keeps none.
+  The later edit wins, and one made here is always dated after what traveled here before it, so a wrong clock never brings the older text back (`time(in:now:)`).
   An audiobook's edit is in its transcript, which travels already.
 - `AudioEditHistory.policyAtLastEdit` travels with the edit history.
   `AudioOriginalPolicy.effective` takes the book's own choice first, then the saved policy.

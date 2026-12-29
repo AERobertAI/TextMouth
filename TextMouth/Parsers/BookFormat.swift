@@ -397,11 +397,30 @@ package enum BookFormat: String, Codable, CaseIterable {
     /// OpenDocument one, delimited text, or a Numbers one.
     package var isSpreadsheet: Bool { self == .spreadsheet || self == .csv || self == .iworkNumbers }
 
+    /// Whether the tables of a book of the format can say their columns' names
+    /// (`TableReading.columnNames`): a spreadsheet's (FR58), and those of a
+    /// format whose files may declare a table's header (FR25).
+    package var mayNameColumns: Bool {
+        switch self {
+        case .epub, .html, .webarchive, .daisy, .mobi, .kfx, .fictionBook, .markdown, .docx, .rtf, .rtfd, .doc, .odt, .wordml,
+             .slides, .iworkPages, .iworkKeynote:
+            return true
+        default: return isSpreadsheet
+        }
+    }
+
     /// Whether a comma stands between the cells of a row in every book of the
     /// format, also in one that doesn't record it (B26): in rich text and
     /// OpenDocument. A cell was a paragraph of its own there until a row
     /// became one (FR125), so nothing else would keep its cells apart.
     package var alwaysReadsTableCommas: Bool { self == .rtf || self == .rtfd || self == .odt }
+
+    /// Whether a content.md of the format doesn't say that its tables read
+    /// with commas: a deck's, and a Pages or a Keynote document's, whose
+    /// readers have always joined a row's cells so. A text of any other format
+    /// that has a table says it in its first line (`ContentMarkdown.TableLines`),
+    /// unless it was read before B26.
+    package var leavesTableCommasUnsaid: Bool { self == .slides || self == .iworkPages || self == .iworkKeynote }
 
     /// What the reader of this format can read of a document's margins: its
     /// headers and footers (DR16) and its comments (DR15). It has neither for

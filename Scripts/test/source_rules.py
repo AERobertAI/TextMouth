@@ -1,8 +1,9 @@
 """Check the working tree against source rules from the hosted tests (TL88).
 
 Read the data from the Swift tests themselves. If a fixture changes shape,
-stop and point to its test instead of silently checking an empty set. One
-rule has no such test: scroll_fields.py's, which reads the app's views.
+stop and point to its test instead of silently checking an empty set. Two
+rules have no such test: scroll_fields.py's, which reads the app's views, and
+debug_names, which reads what the app declares for Debug builds alone.
 """
 import ast
 import re
@@ -34,6 +35,9 @@ LITERALS = (
 )
 INDEX = "PublicationIndexFileImportTests.swift"
 ANSWERS = "BrailleFileCodeReplaceTests.swift"
+# The bundles that are compiled with the app, and what comes before a name that Swift declares.
+UNIT_TESTS = (TESTS, "TextMouthTests", "TextMouthiOSTests")
+DECLARED = r"\b(?:var|let|func|case|struct|class|enum|actor|protocol|typealias)\s+"
 
 
 def required(source, pattern):
@@ -244,6 +248,53 @@ def pinned_counts(app, test):
                    "Review what confines each change and update pinnedCounts with the code")
 
 
+def debug_lines(text):
+    """Each line's code, and whether only a Debug build compiles it."""
+    frames = []
+    for number, raw in enumerate(text.split("\n"), 1):
+        word, _, condition = raw.strip().partition(" ")
+        if word == "#if":
+            frames.append(condition)
+        elif word == "#elseif":
+            frames[-1:] = [condition]
+        elif word == "#else":
+            frames[-1:] = ["DEBUG" if frames[-1:] == ["!DEBUG"] else ""]
+        elif word == "#endif":
+            del frames[-1:]
+        else:
+            yield number, raw.partition("//")[0], any("||" not in each and re.search(r"(?<!!)\bDEBUG\b", each) for each in frames)
+
+
+def declares(text, name, labels=False):
+    """Whether `text` declares `name`, or, with `labels`, takes an argument of that name. Reading back from each place of the
+    name is quick, where a search for the declaration itself tries every word."""
+    return any(re.search(rf"{DECLARED}$", text[max(0, hit.start() - 16):hit.start()]) or labels and hit[1]
+               for hit in re.finditer(rf"{name}\b\s*(:?)", text))
+
+
+def debug_names(app, tests):
+    """A test that names what the app declares for Debug builds alone needs #if DEBUG too. A release candidate builds the
+    tests with the Release settings, and four such tests ended its run after 47 minutes."""
+    marked = {path: list(debug_lines(text)) for path, text in app.items() if "DEBUG" in text}
+    names = {name for lines in marked.values() for _, code, debug in lines if debug for name in re.findall(rf"{DECLARED}(\w+)", code)}
+    # A test names a member or a type. One that it declares itself isn't the app's.
+    everything = "\n".join(tests.values())
+    names = {name for name in names if (name if name[0].isupper() else f".{name}") in everything and not declares(everything, name)}
+    for path, text in app.items():
+        found = [name for name in names if name in text]
+        if found and path in marked:
+            text = "\n".join(code for _, code, debug in marked[path] if not debug)
+        # Release builds have it too.
+        names.difference_update([name for name in found if declares(text, name, labels=True)])
+    for path, text in tests.items():
+        found = [name for name in names if name in text]
+        for number, code, debug in debug_lines(text) if found else ():
+            code = re.sub(r'"(?:[^"\\]|\\.)*"', '""', code)
+            for name in found:
+                if not debug and re.search(rf"(?:\.|\b(?=[A-Z])){name}\b", code):
+                    yield f"{path}:{number}: a release candidate's tests: only Debug builds of the app have {name}, so put the test in #if DEBUG"
+
+
 class MissingFixture(Exception):
     """An older commit may have no Swift file defining one of the rules."""
 
@@ -280,6 +331,8 @@ def check_sources(read_folder):
         yield from import_answers(app, tests[fixture])
         folder, fixture = CONCURRENCY.split("/")
         yield from pinned_counts(app, sources(folder)[fixture])
+        folder, fixture = TESTS, "SourceScanTestSupport.swift"
+        yield from debug_names(app, {f"{name}/{path}": text for name in UNIT_TESTS for path, text in sources(name).items()})
         # Last, since a commit from before B145's cure lacks its container.
         folder, fixture = "TextMouth", scroll_fields.CONTAINER
         yield from scroll_fields.findings(app)

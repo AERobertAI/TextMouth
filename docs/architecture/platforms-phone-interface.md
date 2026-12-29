@@ -261,8 +261,8 @@ As the keyboard opens, UIKit holds Core Animation's lock and asks each view arou
 - `PhoneSheetButtonPlacement` has no probe: no launch variable changes the placement, and `placement` is a computed property, `.topBarTrailing`, since `ToolbarItemPlacement` is not `Sendable` and a stored one is not concurrency-safe.
 - This probe read the simulator's element tree.
   To check what a listener hears, use the [VoiceOver tests on GitHub](../developer/testing-voiceover.md).
-- A related fix from the same round: a `Slider` in a `PhoneSliderRow` is labeled by its label closure alone.
-  A `.accessibilityLabel` on top of it made VoiceOver read "Speed, Speed", so the extra modifier was removed.
+- A `PhoneSliderRow` is one element as a whole, with its name, value and hint: a labeled row hidden beside its slider
+  [stays a stop of its own](state/voiceover-behavior.md#lists-sliders-and-speed).
 
 ### Search in Book on the iPhone
 <!-- id: search-in-book-iphone-link; keys: Search in Book; src: TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift -->

@@ -104,7 +104,7 @@ final class FormattedTextMeasurementTests: XCTestCase {
             var offset = length / 2
             for _ in 0..<1_000 {
                 let rangesStart = Date()
-                let block = written.blockIndex(at: offset).map { written.blocks[$0].range }
+                let block = written.blockIndex(at: offset).map { written.blocks[$0] }
                 let ranges = FormattedTextFollowPolicy.ranges(in: chapter.text, at: offset, cached: cached, block: block)
                 rangesTime += Date().timeIntervalSince(rangesStart)
                 cached = ranges

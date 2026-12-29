@@ -516,6 +516,45 @@ final class FormattedMarkdownWriterTests: XCTestCase {
         XCTAssertEqual(body(commas.page), body(spaces.page))
     }
 
+    /// A table whose text says each cell's column before it (FR25) is
+    /// written as the same page as one that reads the cells alone: the names
+    /// stand in the header row, whose cells VoiceOver says by itself, so in
+    /// the cells they would be heard twice. Each cell knows where its name
+    /// begins, and a place in the name is the cell's.
+    func testATableThatSaysItsColumnsIsTheSamePage() throws {
+        let table = """
+        | Name | Port |
+        | --- | --- |
+        | Ada |  |
+        |  | 22 |
+        | Bo | 7 |
+        """
+        let alone = try written(ContentMarkdown.tableMarker + table)
+        let named = try written(ContentMarkdown.TableLines.headerNames.text + table)
+        XCTAssertEqual(named.chapter.text, "Name, Port\n\nName: Ada\n\nPort: 22\n\nName: Bo, Port: 7")
+        XCTAssertEqual(texts(named), texts(alone))
+        XCTAssertEqual(body(named.page), body(alone.page))
+        let names = named.chapter.columnNames
+        XCTAssertEqual(names.count, 4)
+        XCTAssertEqual(named.page.blocks.dropFirst(2).map { $0.spokenStart..<$0.range.lowerBound }, names)
+        for (index, name) in names.enumerated() {
+            XCTAssertEqual(named.page.blockIndex(at: name.lowerBound), index + 2)
+            XCTAssertEqual(named.page.blockIndex(at: name.upperBound - 1), index + 2)
+        }
+
+        // A page that begins with the last row's first name.
+        let part = try written(ContentMarkdown.TableLines.headerNames.text + table, range: names[2].lowerBound..<named.chapter.text.utf16Length)
+        XCTAssertEqual(texts(part), ["Bo", "7"])
+        XCTAssertEqual(part.page.blocks.map(\.spokenStart), names[2...].map(\.lowerBound))
+
+        // Where a row is a paragraph, as in an EPUB's table on TextMouth's own
+        // page, there is no header row, and the paragraph has the names.
+        let row = try written(ContentMarkdown.TableLines.markedNames.text + "Name\\: <!-- table column name ends: 6 -->Ada, 7")
+        XCTAssertEqual(row.chapter.columnNames, [0..<6])
+        XCTAssertEqual(texts(row), ["Name: Ada, 7"])
+        XCTAssertEqual(row.page.blocks.map(\.spokenStart), [0])
+    }
+
     /// A cell that takes two columns says so, and the cell its span covers
     /// is not written.
     func testACellThatSpansTwoColumns() throws {

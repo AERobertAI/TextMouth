@@ -133,7 +133,15 @@ enum PageReaderVersions {
             // is for a picture above its caption (B195, as EPUB's "1.0.5"), and
             // "1.0.4" for a numbered list's letters (FU127) and for lines that
             // end inside Chinese or Japanese (FU96, and B360 for DAISY 3).
-            return "1.0.4"
+            // "1.0.5" keeps a DAISY 2.02 block's words together across
+            // tags (B365), and the heading of a chapter named only by its
+            // page's number and the description of a picture that begins a
+            // page, and leaves out the number under an entry that says
+            // "Page 12" (FR113). It also puts the sentences of a paragraph or
+            // a heading together that the recording points at one by one
+            // (B373). A stored space can be the printer's or the author's,
+            // so compare candidates before replacing any text.
+            return "1.0.5"
         case .docx:
             // The DOCX reader follows the policy every document reader of
             // TextMouth follows: hidden text (w:vanish) is not read, a
@@ -451,8 +459,8 @@ enum PageReaderVersions {
 
     /// The page readers that only keep a picture alone in its table cell
     /// (B171), each with the version before it. Only the text of a table read
-    /// with commas (B26) differs, so for a book that records no such table the
-    /// older version is as good as the newer one
+    /// with commas (B26) differs, with names before its cells too (FR25), so
+    /// for a book that records no such table the older version is as good as the newer one
     /// (`reader(named:format:tables:brailleTable:)`).
     private static let cellPictureReaders: [BookFormat: (before: String, now: String)] = [
         .epub: ("1.0.3", "1.0.4"), .html: ("1.0.5", "1.0.6"), .mobi: ("1.1.2", "1.1.3"),
@@ -511,7 +519,7 @@ enum PageReaderVersions {
     /// (`LibraryViewModel.pageUpgradeCheck(of:access:)`).
     private static let toldByText: [BookFormat: (before: String, now: String)] = [
         .txt: ("1.1.0", "1.1.1"),
-        .epub: ("1.0.4", "1.0.6"), .html: ("1.0.6", "1.0.8"), .mobi: ("1.1.3", "1.1.5"), .daisy: ("1.0.2", "1.0.4"),
+        .epub: ("1.0.4", "1.0.6"), .html: ("1.0.6", "1.0.8"), .mobi: ("1.1.3", "1.1.5"), .daisy: ("1.0.2", "1.0.5"),
         .docx: ("1.6.0", "1.6.1"), .doc: ("1.4.0", "1.4.1"), .wordml: ("1.4.0", "1.4.1"),
         .rtf: ("1.4.0", "1.4.1"), .rtfd: ("1.5.0", "1.5.1"), .odt: ("1.3.0", "1.3.1"),
         .slides: ("1.1.0", "1.1.1"),
@@ -556,6 +564,19 @@ enum PageReaderVersions {
         return false
     }
 
+    /// A space the printer added (B365) can look exactly like one the
+    /// author typed. Only DAISY 2.02, recognized by its NCC, used that
+    /// printer. The launch compares the candidate's bytes to be sure.
+    private static func mayHaveSplitWords(_ markdown: String, in file: URL) -> Bool {
+        // The previous printer was already off for Chinese and Japanese.
+        // A row read alone could therefore lack even its cell separators.
+        guard markdown.containsUTF8Byte(32) || markdown.unicodeScalars.contains(where: WordScript.joinsAcrossLines) else { return false }
+        // A file that is gone, damaged or on a volume that is away can't
+        // say. The normal read says why, and whether to try again.
+        guard let package = try? DAISYParser.makeFileProvider(from: file) else { return true }
+        return DAISYParser.nccPath(in: package.listFiles()) != nil
+    }
+
     /// Whether a document in `file`, an EPUB or a DAISY 2.02 book, gives a
     /// numbered list letters or Roman numerals (FU127), which a text stored
     /// before doesn't tell. Few do, and looking takes far less time than
@@ -598,9 +619,20 @@ enum PageReaderVersions {
         // the strength of the table setting alone (FU36).
         if book.format == .html, stamp == "1.0.5", book.htmlArticleRequest != nil { return nil }
         let previous = self.reader(named: stamp, of: book)
-        if previous == decimalReaders[book.format] {
+        let wasDecimal = previous == decimalReaders[book.format]
+        let isDAISY = book.format == .daisy
+        if wasDecimal || (isDAISY && (previous == "1.0.4" || previous == reader.before)) {
             let file = book.bookFileURL
-            return { mayJoinLines($0) || (MarkdownMarkerWriter.hasNumberedList(in: $0, anyStart: true) && mayLetterLists(in: file)) }
+            return { markdown in
+                // An update may skip one or both of the earlier changes.
+                if previous == reader.before, textChanges(markdown) { return true }
+                // A page or a mark beside a tag can leave a space in
+                // Chinese or Japanese in either kind of DAISY book.
+                if mayJoinLines(markdown) { return true }
+                if wasDecimal, MarkdownMarkerWriter.hasNumberedList(in: markdown, anyStart: true),
+                   mayLetterLists(in: file) { return true }
+                return isDAISY && mayHaveSplitWords(markdown, in: file)
+            }
         }
         if book.format == .docx, previous == "1.5.0" {
             return { wordTextMayChange($0) || PictureMarkdown.hasLocalizedOfficeNote(in: $0) }
@@ -657,7 +689,7 @@ enum PageReaderVersions {
         let isReadBetter = brailleTable.map { tablesReadBetter.contains(BrailleTableSource.parse($0).fileName) } ?? false
         let unchanged: (before: String, now: String)? = format == .braille
             ? (isReadBetter ? nil : brailleTableReader)
-            : (tables == .commas ? nil : cellPictureReaders[format])
+            : (tables == nil ? cellPictureReaders[format] : nil)
         guard let reader = offeredReaders[format] ?? unchanged, reader.before == version else { return version }
         return reader.now
     }

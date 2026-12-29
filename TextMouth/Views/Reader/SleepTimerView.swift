@@ -212,7 +212,7 @@ struct SleepTimerView: View {
                     .multilineTextAlignment(.center)
                     .onSubmit {
                         customMinutes = Self.clampedCustomMinutes(customMinutes)
-                        setNewTimer(.minutes(customMinutes))
+                        setNewTimer(.minutes(customMinutes), fromField: true)
                     }
                     .accessibilityLabel(Self.customMinutesLabel)
                     .accessibilityValue(customMinutesSpoken)
@@ -278,7 +278,8 @@ struct SleepTimerView: View {
     /// Start (or restart) the timer and optionally dismiss the sheet.
     /// Plays the book if it isn't already playing — the user clearly
     /// intends to read until the timer fires.
-    private func setNewTimer(_ duration: SleepTimerDuration) {
+    /// - Parameter fromField: Whether Return in the minutes field set it.
+    private func setNewTimer(_ duration: SleepTimerDuration, fromField: Bool = false) {
         // Disable the one-time focus bridge before publishing the active timer
         // state. Otherwise SwiftUI may rebuild it for the new Current Timer
         // section and reactivate the sheet during dismissal.
@@ -286,7 +287,13 @@ struct SleepTimerView: View {
         viewModel.startSleepTimer(duration: duration, startPlaybackIfNeeded: true)
         // Announce so VoiceOver users know the timer was set even if
         // the sheet auto-dismisses immediately.
-        viewModel.announceToVoiceOver(Self.announcement(forSetting: duration))
+        let sentence = Self.announcement(forSetting: duration)
+        if fromField && !autoClose {
+            // The field stays, and its minutes are selected again: VoiceOver's word for that would cut the sentence off (B368).
+            VoiceOverAnnouncer.afterFieldSelectsItsText { [viewModel] in viewModel.announceToVoiceOverAfterCurrentSpeech(sentence) }
+        } else {
+            viewModel.announceToVoiceOver(sentence)
+        }
         if autoClose {
             closeSheet()
         }

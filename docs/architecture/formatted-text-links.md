@@ -39,9 +39,10 @@ What the person sees is in [Reader windows](../user/reader-windows.md#web-links-
   - `VOPROBE formatted-links question shown true, titled "Open example.com in your browser?"`;
   - `VOPROBE formatted-links moveForward 1 0.79 s: spoke "Open example.com in your browser?"`, then `moveForward 2 0.56 s: spoke "Cancel Button"`;
   - after a double tap on Cancel, `question closed true, TextMouth in front true`.
-- Left (FU46): after Cancel, VoiceOver is back in the text but on the word before the link.
-  The run's lines: `currentSpeech after Cancel 0.01 s: spoke "Read"`, then `moveBackward to read VoiceOver's place 1 0.52 s: spoke "Links sample opens here."`
-  Nobody has heard the Mac's links.
+- After Cancel in the iPhone's question, `cancelLinkQuestion()` gives the page's focus back to the link while VoiceOver runs (`focus(.link)`, as Go Back does).
+  By itself VoiceOver came back to the words before the link: the run above says "Read" there.
+  The page tells each pressed link's number (`link`), its place among the page's links, on TextMouth's own pages too; a load forgets it (`askedLink`).
+- Nobody has heard the Mac's links (FU46).
   That a right click on a Mac link shows no menu is the check's reading of WebKit, not run.
 
 ## Links within the book

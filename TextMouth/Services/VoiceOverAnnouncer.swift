@@ -87,6 +87,9 @@ enum VoiceOverAnnouncer {
         from window: PlatformWindow? = nil,
         priority: NSAccessibilityPriorityLevel = .high
     ) {
+        // An empty one says nothing, and on an iPhone it cuts off what
+        // VoiceOver is saying (26 of 26 on iOS 27.2).
+        guard !message.isEmpty else { return }
         poster(VoiceOverAnnouncement(message: message, priority: priority), window)
     }
 
@@ -129,15 +132,15 @@ enum VoiceOverAnnouncer {
         #endif
     }
 
-    /// Runs `ended` once VoiceOver is done with `message`, about to be
-    /// announced, with whether it said the words to their end. Only an iPhone tells
-    /// that, while VoiceOver runs: anywhere else this returns false, and
-    /// `ended` never runs.
+    /// Runs `ended` once VoiceOver is done with `message`, which the caller
+    /// announces in the same moment, with whether it said the words to their
+    /// end. Only an iPhone tells that, while VoiceOver runs: anywhere else
+    /// this returns false, and `ended` never runs.
     static func whenDone(saying message: String, _ ended: @escaping @MainActor (_ isWhole: Bool) -> Void) -> Bool {
         #if os(iOS)
         guard reportsCompletion else { return false }
         let limit = importWaitLimit(for: message)
-        PhoneAnnouncementWait.run(ended, after: message, atMost: limit, notificationCenter: .default)
+        PhoneAnnouncementWait.run(ended, after: message, atMost: limit, isPosted: true, notificationCenter: .default)
         return true
         #else
         return false
@@ -155,6 +158,12 @@ enum VoiceOverAnnouncer {
     /// beneath, so the closing never cuts the words off (REV11 F6).
     static let afterSheetDelay: TimeInterval = 0.6
 
+    /// How long the answer to Return waits in a field that keeps the
+    /// keyboard, in seconds. The Mac then selects the field's text, and
+    /// VoiceOver's "200 selected" cuts off what is said in the moment of
+    /// Return (B368, measured in Go to Page and Go to Percent).
+    static let fieldAnswerDelay: TimeInterval = 0.15
+
     /// The hosted test bundle ends the case even when the poster never
     /// changed. Some sheet callbacks do their own posting, or schedule
     /// another callback, so retire them at the common scheduling point.
@@ -169,8 +178,21 @@ enum VoiceOverAnnouncer {
     /// (`afterSheetDelay`): for a caller announcing its own way, as a test
     /// listening in does.
     static func afterSheetCloses(_ announce: @escaping @MainActor () -> Void) {
+        later(afterSheetDelay, announce)
+    }
+
+    /// Runs `announce`, which says why a field didn't take what was typed,
+    /// once the field has selected its text again (`fieldAnswerDelay`).
+    /// Words of medium priority then follow "200 selected", both whole.
+    static func afterFieldSelectsItsText(_ announce: @escaping @MainActor () -> Void) {
+        later(fieldAnswerDelay, announce)
+    }
+
+    /// Runs `announce` after `wait` seconds, unless the test that asked for
+    /// it has ended.
+    private static func later(_ wait: TimeInterval, _ announce: @escaping @MainActor () -> Void) {
         let generation = sheetGeneration
-        DispatchQueue.main.asyncAfter(deadline: .now() + afterSheetDelay) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
             guard generation == sheetGeneration else { return }
             announce()
         }
@@ -197,6 +219,22 @@ enum VoiceOverAnnouncer {
         return .unknown
         #endif
     }
+
+    #if os(iOS)
+    /// The page in front on the screen, as far as a result has to know.
+    enum Page: Equatable {
+        /// Nobody tells: no window of the app's has the keyboard.
+        case unknown
+        /// A page or a sheet comes in or goes.
+        case changing
+        /// The last page of a navigation stack, or else the sheet, or the
+        /// window's own screen.
+        case atRest(ObjectIdentifier)
+    }
+
+    /// The page in front now. A test says so itself.
+    static var pageInFront: @MainActor () -> Page = VoiceOverLanding.pageInFront
+    #endif
 
     /// How long an answer waits between two looks at where VoiceOver is, in
     /// seconds.
@@ -323,6 +361,8 @@ enum VoiceOverAnnouncer {
         _ message: String,
         priority: AttributeScopes.AccessibilityAttributes.AnnouncementPriorityAttribute.AnnouncementPriority
     ) {
+        // Of low priority, it is said after what is being said, and doesn't cut it off.
+        if priority == .low { PhoneAnnouncementWait.follow(with: message) }
         var spoken = AttributedString(message)
         spoken.accessibilitySpeechAnnouncementPriority = priority
         AccessibilityNotification.Announcement(spoken).post()
@@ -534,8 +574,9 @@ final class AnnouncementResults {
         if !waits { finish() }
     }
 
-    /// A missing notice counts as heard. A swipe or a key can interrupt
-    /// without changing the result. Yield to it and retry at low priority.
+    /// A missing notice counts as heard, unless VoiceOver went elsewhere
+    /// (`PhoneAnnouncementWait`). A swipe or a key can interrupt without
+    /// changing the result. Yield to it and retry at low priority.
     private func ended(_ whole: Bool) {
         guard let result = active else { return }
         if whole, let sentence = result.sentences.first { heard.insert(sentence) }
@@ -626,29 +667,55 @@ final class AnnouncementAfterSheet {
 /// VoiceOver has finished an announcement, with its words in the
 /// notification's `announcementStringValueUserInfoKey`, and in its
 /// `announcementWasSuccessfulUserInfoKey` whether it said them to their end.
-/// The observer is on the main queue, as every observer of the iPhone app is.
+/// Words that still wait behind an element's name as VoiceOver goes to
+/// another element are never said, and of these iOS tells only as the app
+/// announces something else (B372). So such a landing ends a wait too.
+/// And as the app posts another announcement behind the words, iOS tells at
+/// once that they were not said, though VoiceOver goes on to say them whole
+/// (53 of 53 on iOS 27.2). From then on only the last one's end tells of them.
+/// As a sheet opens or closes, VoiceOver falls silent in the middle of the
+/// words, and iOS tells that they were said (72 of 72). VoiceOver is on
+/// nothing in that moment, as it isn't at the end of words that were said.
+/// iOS tells the same as a page of a navigation stack comes in or goes (127 of
+/// 127), but while VoiceOver is still on the old one. Then another page is in
+/// front than at the post, or one is still on its way.
+/// The observers are on the main queue, as every observer of the iPhone app is.
 @MainActor
 final class PhoneAnnouncementWait {
+    /// How long after a landing the notice about words that it cut off may
+    /// still come, in seconds. It took half a second at most (55 measured on
+    /// iOS 27.2).
+    static let noticeDelay: TimeInterval = 1
     /// The words waited for.
     private let words: String
+    /// Where VoiceOver was as the words were posted, and the page in front,
+    /// nil if they come later.
+    private let start: (place: VoiceOverAnnouncer.Place, page: VoiceOverAnnouncer.Page)?
     /// The notification center observed for VoiceOver's finished announcement.
     private let notificationCenter: NotificationCenter
-    /// The work to run.
+    /// The work to run, nil once it has.
     private var work: (@MainActor (_ isWhole: Bool) -> Void)?
-    /// The notification observer, removed as the work runs.
-    private var observer: NSObjectProtocol?
-    /// The limit timer, cancelled if VoiceOver finishes first.
+    /// Whether iOS still owes the notice about an earlier post of the same
+    /// words, which were dropped: it comes as the words are posted again.
+    private var followsDropped = false
+    /// The announcement that the app posted last behind the words.
+    private var follower: String?
+    /// The notification observers, removed as the last notice is heard.
+    private var observers: [NSObjectProtocol] = []
+    /// Ends the wait without a notice, cancelled if one comes first.
     private var timeoutTask: Task<Void, Error>?
-    /// The waits under way, kept until each runs its work.
+    /// The waits under way, kept until each has heard its notice.
     private static var running: [ObjectIdentifier: PhoneAnnouncementWait] = [:]
 
     /// A wait for `words` on `notificationCenter`, to run `work`.
     private init(
         words: String,
+        start: (place: VoiceOverAnnouncer.Place, page: VoiceOverAnnouncer.Page)?,
         notificationCenter: NotificationCenter,
         work: @escaping @MainActor (_ isWhole: Bool) -> Void
     ) {
         self.words = words
+        self.start = start
         self.notificationCenter = notificationCenter
         self.work = work
     }
@@ -656,15 +723,25 @@ final class PhoneAnnouncementWait {
     /// Runs `work` once VoiceOver is done with `words` on
     /// `notificationCenter`, with whether it said them to their end, or after
     /// `limit` seconds, taking them as said.
+    ///
+    /// `isPosted` says that the words are posted in this very moment. Then
+    /// VoiceOver's landing on another element ends the wait too: without a
+    /// notice soon after it, the words were dropped. A landing before the
+    /// post would tell nothing of them.
     static func run(
         _ work: @escaping @MainActor (_ isWhole: Bool) -> Void,
         after words: String,
         atMost limit: TimeInterval,
+        isPosted: Bool = false,
         notificationCenter: NotificationCenter
     ) {
-        let wait = PhoneAnnouncementWait(words: words, notificationCenter: notificationCenter, work: work)
+        let start = isPosted ? (place: VoiceOverAnnouncer.place(), page: VoiceOverAnnouncer.pageInFront()) : nil
+        let wait = PhoneAnnouncementWait(words: words, start: start, notificationCenter: notificationCenter, work: work)
+        wait.followsDropped = running.values.contains {
+            $0.work == nil && $0.words == words && $0.notificationCenter === notificationCenter
+        }
         running[ObjectIdentifier(wait)] = wait
-        wait.observer = notificationCenter.addObserver(
+        wait.observers.append(notificationCenter.addObserver(
             forName: UIAccessibility.announcementDidFinishNotification,
             object: nil,
             queue: .main
@@ -674,31 +751,67 @@ final class PhoneAnnouncementWait {
             MainActor.assumeIsolated {
                 wait?.heard(said, isWhole: isWhole ?? true)
             }
+        })
+        if isPosted {
+            wait.observers.append(notificationCenter.addObserver(
+                forName: UIAccessibility.elementFocusedNotification, object: nil, queue: .main
+            ) { [weak wait] _ in
+                MainActor.assumeIsolated {
+                    guard let wait, wait.work != nil, VoiceOverAnnouncer.place() != wait.start?.place else { return }
+                    wait.finish(isWhole: false, after: noticeDelay)
+                }
+            })
         }
-        wait.timeoutTask = Task { @MainActor [weak wait] in
-            // Cancellation by a matching notice ends the task at the sleep.
-            try await Task.sleep(for: .seconds(limit))
-            wait?.finish(isWhole: true)
+        wait.finish(isWhole: true, after: limit)
+    }
+
+    /// Has each wait under way go by the end of `words`, which the app posts
+    /// behind its own.
+    static func follow(with words: String) {
+        for wait in running.values where wait.work != nil && wait.words != words {
+            wait.follower = words
         }
     }
 
     /// A matching notice ends the wait even if speech was interrupted.
-    /// Cancel only here so the timer never cancels its own callback.
+    /// Cancel only here, and as another timer takes over, so that the timer
+    /// never cancels its own callback.
     private func heard(_ said: String?, isWhole: Bool) {
-        guard said == words else { return }
+        guard let said, said == words || said == follower else { return }
+        // It tells of an earlier post, or only that another was posted behind
+        // this one.
+        if said == words, !isWhole, followsDropped || follower != nil {
+            followsDropped = false
+            return
+        }
         timeoutTask?.cancel()
-        finish(isWhole: isWhole)
+        for observer in observers { notificationCenter.removeObserver(observer) }
+        observers = []
+        Self.running[ObjectIdentifier(self)] = nil
+        // Whether VoiceOver has left its screen since the post and is on nothing yet, or the page that was in front goes or has gone.
+        // A page on its way takes the words with it, also those posted when it already was: there the notice came this early in 5 of 28.
+        let page = VoiceOverAnnouncer.pageInFront()
+        let isGone = start.map {
+            $0.place != .nowhere && VoiceOverAnnouncer.place() == .nowhere || page == .changing || page != $0.page
+        }
+        finish(isWhole: isWhole && isGone != true)
     }
 
-    /// Runs the work, once, and lets the wait go.
-    private func finish(isWhole: Bool) {
-        if let observer {
-            notificationCenter.removeObserver(observer)
+    /// Finishes after `seconds` without a notice.
+    private func finish(isWhole: Bool, after seconds: TimeInterval) {
+        timeoutTask?.cancel()
+        timeoutTask = Task { @MainActor [weak self] in
+            // Cancellation by a matching notice ends the task at the sleep.
+            try await Task.sleep(for: .seconds(seconds))
+            self?.finish(isWhole: isWhole)
         }
-        observer = nil
+    }
+
+    /// Runs the work, once. Without a notice the wait goes on hearing, since
+    /// one that comes late must not be taken for a later post's.
+    private func finish(isWhole: Bool) {
         let run = work
         work = nil
-        Self.running[ObjectIdentifier(self)] = nil
         run?(isWhole)
     }
 }

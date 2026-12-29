@@ -27,6 +27,10 @@ import TextMouthParsers
 ///   between them (B26), or one space in a book whose tables are read as
 ///   before, which the walk writes: the separator stands between two
 ///   blocks, as the blank lines between paragraphs do, so no cell shows it.
+///   Nor does it show its column's name, in a book whose text says one before
+///   each cell (FR25): the name is the header cell's, which VoiceOver says by
+///   itself, and the block only knows that speech begins to read it there
+///   (`FormattedBlock.spokenStart`).
 /// - A paragraph that is one picture is a `figure`, and a paragraph that a
 ///   heading of the chapter names (a contents entry's place) is a heading,
 ///   as in `FormattedChapterWriter`.
@@ -103,6 +107,8 @@ enum FormattedMarkdownWriter {
             isWritten = Array(repeating: false, count: events.count)
             // The chapter's headings by where they start: the first there wins.
             let headings = Dictionary(frame.chapter.headings.map { ($0.characterOffset, $0) }) { first, _ in first }
+            // Where the columns' names begin, by where they end: at the words of a cell.
+            let names = Dictionary(frame.chapter.columnNames.map { ($0.upperBound, $0.lowerBound) }) { first, _ in first }
             // The elements open, innermost last, by their events.
             var open: [Int] = []
             // The text block open, by its event, and its text so far.
@@ -152,7 +158,8 @@ enum FormattedMarkdownWriter {
                                 frame: frame
                             )
                             blockOf[opened] = blocks.count
-                            blocks.append(FormattedBlock(kind: kind, range: shown))
+                            let name = names[shown.lowerBound].map { max($0, frame.window.lowerBound) }
+                            blocks.append(FormattedBlock(kind: kind, range: shown, spokenStart: name))
                             isWritten[opened] = true
                         } else {
                             isWritten[opened] = false

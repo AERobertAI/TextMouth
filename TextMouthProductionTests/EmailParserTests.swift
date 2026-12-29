@@ -201,6 +201,7 @@ final class EmailParserTests: XCTestCase {
         let archive = try makeTemporaryZip(prefix: "MailZip", orderedEntries: [
             TestZIPEntry("Books/one.EML", first), TestZIPEntry("Books/two.mbox", second),
         ])
+        addTeardownBlock { try? FileManager.default.removeItem(at: archive) }
         let result = try FileImportService.importZip(from: archive)
         for book in result.books {
             addTeardownBlock { try? FileManager.default.removeItem(at: book.tmbDirectory) }

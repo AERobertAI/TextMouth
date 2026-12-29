@@ -75,7 +75,7 @@ The words are the same as in Plain Text, and so are the speech and the highlight
 
 - Lists keep their nesting and numbers, including skips, reverse order and starts partway through a chapter.
   Web pages, EPUBs and PowerPoint slides keep letters and Roman numerals too.
-- A table shows its cells without the commas that [new books](reads-pages-and-limits.md#tables) speak between them.
+- A table shows its cells without the commas that [new books](reads-pages-and-limits.md#tables) speak between them, and without [column names before cells](reads-pages-and-limits.md#column-names-before-cells).
   Its first row is the headers of its columns, which each cell below belongs to.
   A part of a long chapter that begins inside a table shows them again.
   A cell that takes more than one column or row covers them, and a cell with no words is empty.
@@ -117,7 +117,9 @@ That is where VoiceOver is only while "Synchronize keyboard focus and VoiceOver 
 With it off and VoiceOver moved away by its own keys, Move VoiceOver may pull it back, and Play / Pause may play from a paragraph VoiceOver has left.
 
 Whatever the settings, some of your own commands take VoiceOver along while it is in the text, playing or paused:
-- Skip Forward and Skip Backward by any unit, and Next and Previous Heading, take it to the paragraph they move the speech to, half a second after your last press, so several quick presses move it once.
+- Skip Forward and Skip Backward by any unit take it to the paragraph they move the speech to, half a second after your last press, so several quick presses move it once.
+- Next and Previous Heading take it to the heading at once, and VoiceOver reads it.
+  Quick presses that go on into another chapter move it once, half a second after the last.
 - Go to Page… asked for from the text returns there after Jump, to the page's first paragraph.
 - Go Back, Next and Previous Bookmark, and a choice in a list don't take it along, and neither does a skip button you press with VoiceOver.
 - Known limit: where VoiceOver's own keys took it to a chapter's heading, or back into the text from something that isn't a control, such as the total time, TextMouth may take you to have left the text, and these commands leave VoiceOver there.

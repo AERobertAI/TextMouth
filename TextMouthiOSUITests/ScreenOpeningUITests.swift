@@ -214,7 +214,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
     /// on the Mac it did not (B183). Neither key may open the link.
     func testEscapeAndReturnCancelTheQuestionBeforeAWebLink() throws {
         try requireSound("Sending keys to a web link's question")
-        typealias Sample = FormattedTextVoiceOverUITests
+        typealias Sample = FormattedTextLinksVoiceOverUITests
         let book = try writeFileToSend(named: "\(Sample.linksTitle).md", data: Data(Sample.linksText.utf8))
         let notes = try noteFolder()
         var read = Set<URL>()

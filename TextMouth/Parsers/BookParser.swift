@@ -68,7 +68,7 @@ package enum BookParser {
             // table's cells so, as the book's content.md does.
             return try MarkdownDocParser.parse(
                 markdown: text, title: url.deletingPathExtension().lastPathComponent,
-                usesTableCommas: TableExtraction.current != nil
+                tables: TableExtraction.current?.lines(isMarkdownFile: true)
             )
         case .webVTT, .subRip, .lrc, .ttml:
             let caption = try TimedTextReader.bookMarkdown(at: url, format: format, policy: encodingPolicy)

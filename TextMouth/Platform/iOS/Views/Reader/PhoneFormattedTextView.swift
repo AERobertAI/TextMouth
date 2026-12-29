@@ -282,10 +282,7 @@ final class PhoneFormattedFocusWatcher {
     /// screen presented in its window does not hold it.
     static func isCovered(_ view: UIView) -> Bool {
         guard let window = view.window else { return true }
-        guard var top = window.rootViewController else { return false }
-        while let presented = top.presentedViewController {
-            top = presented
-        }
+        guard let top = window.frontController else { return false }
         return !view.isDescendant(of: top.view)
     }
 }

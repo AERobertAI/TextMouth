@@ -19,6 +19,7 @@ final class ZipDecryptorTests: XCTestCase {
 
     override func setUpWithError() throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("ZipDecryptorTests-\(UUID().uuidString)")
+        addTeardownBlock { [folder] in try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("src/d"), withIntermediateDirectories: true)
         try "short words".write(to: folder.appendingPathComponent("src/a.txt"), atomically: true, encoding: .utf8)
         try longText.write(to: folder.appendingPathComponent("src/b.txt"), atomically: true, encoding: .utf8)

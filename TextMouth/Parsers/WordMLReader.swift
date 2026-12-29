@@ -103,9 +103,11 @@ package final class WordMLReader: OfficeXMLReader {
     }
     private var runs: [OpenRun] = []
 
-    /// The styles of the tables open (`w:tblStyle`), innermost last; nil for
-    /// one that names none, which takes the default table style.
-    private var tableStyles: [String?] = []
+    /// The tables open, innermost last: the style of each (`w:tblStyle`), nil
+    /// for one that names none, which takes the default table style, and
+    /// whether its row being read stands again at the top of each page
+    /// (`w:tblHeader`).
+    private var tables: [(style: String?, rowIsHeader: Bool)] = []
     /// Whether the part of a table style that is for some of its cells alone
     /// (`w:tblStylePr`, a header row's look, say) is open: it isn't read.
     private var inConditionalFormatting = false
@@ -189,7 +191,10 @@ package final class WordMLReader: OfficeXMLReader {
         case "w:trPr": inRowProperties = true; return
         default: break
         }
-        if inRowProperties { return }
+        if inRowProperties {
+            if name == "w:tblHeader", let table = tables.indices.last { tables[table].rowIsHeader = DOCXOnOff.isOn(attributes["w:val"]) }
+            return
+        }
         if inRunProperties {
             // The properties of a paragraph mark (inside `w:pPr`) are not the
             // paragraph's words'.
@@ -253,9 +258,9 @@ package final class WordMLReader: OfficeXMLReader {
             if runs.last?.isHidden == true { return skipSubtree() }
             drawings.append((DOCXDrawing(isVML: true, firstBox: 0), writer.waitingCount))
         case "w:tbl":
-            tableStyles.append(nil)
+            tables.append((nil, false))
             try writer.beginTable(startsPage: false, startsPageAfter: false)
-        case "w:tblStyle": if let table = tableStyles.indices.last { tableStyles[table] = attributes["w:val"] }
+        case "w:tblStyle": if let table = tables.indices.last { tables[table].style = attributes["w:val"] }
         default: break
         }
     }
@@ -293,9 +298,11 @@ package final class WordMLReader: OfficeXMLReader {
         case "w:footnote", "w:endnote": writer.endNote()
         case "w:trPr": inRowProperties = false
         case "w:tc": try writer.endCell()
-        case "w:tr": try writer.endRow()
+        case "w:tr":
+            try writer.endRow(isHeader: tables.last?.rowIsHeader == true)
+            if let table = tables.indices.last { tables[table].rowIsHeader = false }
         case "w:tbl":
-            _ = tableStyles.popLast()
+            _ = tables.popLast()
             try writer.endTable()
         default: break
         }
@@ -401,7 +408,7 @@ package final class WordMLReader: OfficeXMLReader {
         }
         runs[index].isHidden = settle(\.hidden) == true
         runs[index].font = direct.font ?? character.font ?? paragraphStyle.font
-            ?? tableStyles.last.flatMap { sheet.resolved(type: "table", id: $0).run.font } ?? sheet.defaultFont
+            ?? tables.last.flatMap { sheet.resolved(type: "table", id: $0.style).run.font } ?? sheet.defaultFont
         if runs[index].isHidden { writer.markHiddenText() }
         let size = direct.size ?? character.size ?? paragraphStyle.size
         writer.beginSpan(OfficeRun(size: size ?? 24).applying(bold: settle(\.bold) ?? false, italic: settle(\.italic) ?? false, size: nil))

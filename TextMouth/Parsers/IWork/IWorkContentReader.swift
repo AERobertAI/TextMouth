@@ -10,6 +10,9 @@ package enum IWorkBlock: Equatable {
     case heading(String, level: Int)
     /// A paragraph; a line feed in it is a line break.
     case paragraph(String)
+    /// A row of a table whose columns are named (FR25): the words of its
+    /// cells, and what is said before each, empty where nothing is.
+    case row(cells: [String], labels: [String])
     /// The beginning of a presentation's slide `number`, whose title is
     /// empty when it has none. What follows is what the slide holds.
     case slide(number: Int, title: String)
@@ -18,9 +21,11 @@ package enum IWorkBlock: Equatable {
     /// A picture, by the words its description is read as.
     case picture(String)
 
-    /// How many bytes (UTF-8) of text the block holds.
+    /// How many bytes (UTF-8) of text the block holds. The names in a row
+    /// are held to a limit of their own (`TableExtraction.takesNames`).
     package var textBytes: Int {
         switch self {
+        case .row(let cells, _): return cells.reduce(0) { $0 + $1.utf8.count + SheetBookWriter.cellSeparator.utf8.count }
         case .heading(let text, _), .paragraph(let text), .slide(_, let text), .picture(let text): return text.utf8.count
         case .speakerNotes: return 0
         }

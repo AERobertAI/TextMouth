@@ -239,8 +239,9 @@ enum FormattedTextScript {
     ///   is not shown, or whose words are, is not found, and `at` says where
     ///   the first words there or after it begin in the page's text (the
     ///   text's length with none). A name no element has gets no `at`.
-    /// - `focusLink(n)`: focuses the page's link `n`, which Go Back
-    ///   returns to. It answers whether the link took focus.
+    /// - `focusLink(n)`: focuses the page's link `n`, which Go Back, or
+    ///   Cancel in a web link's question, returns to. It answers whether
+    ///   the link took focus.
     ///
     /// Messages, each `{type, block}`:
     /// - `activate`: a block was pressed through accessibility (a click
@@ -301,7 +302,7 @@ enum FormattedTextScript {
       // A book's own document (phase 5). `kept` holds its text nodes with
       // a letter or a digit, `keptBlock` the number of each one's block
       // element, and `blockElements` those elements by number, as
-      // `prepare` found them; `links` are the page's links. `aligned` is
+      // `prepare` found them. `aligned` is
       // null until `setupAligned`, and then holds the words that lined up
       // (flat: chapter start, chapter length, page start, page length) and
       // each kept node's start in the page's text. `blockNumber` gives a
@@ -310,7 +311,6 @@ enum FormattedTextScript {
       let kept = [];
       let keptBlock = [];
       let blockElements = [];
-      let links = [];
       let aligned = null;
       const blockNumber = new Map();
       const waitStyle = window[Symbol.for('textmouth.waitStyle')];
@@ -535,7 +535,7 @@ enum FormattedTextScript {
         });
 
         // A footnote's link says what it is: "Footnote 3", not "3".
-        links = Array.from(document.querySelectorAll('a[href]'));
+        const links = allLinks();
         links.forEach((link) => {
           const text = link.textContent.trim();
           if (text && !link.getAttribute('aria-label') && isNoteLink(link)) {
@@ -893,9 +893,11 @@ enum FormattedTextScript {
       }
 
       function focusLink(number) {
-        const link = links[number];
+        const link = allLinks()[number];
         if (!link) { return false; }
         ownScroll = performance.now();
+        // A link that has the focus already would tell VoiceOver nothing.
+        if (document.activeElement === link) { link.blur(); }
         link.focus();
         return document.activeElement === link;
       }
@@ -1048,6 +1050,11 @@ enum FormattedTextScript {
         return Number.isInteger(index) && blocks[index] && blocks[index].element === element ? index : -1;
       }
 
+      // The page's links in order, by which a link has its number.
+      function allLinks() {
+        return Array.from(document.querySelectorAll('a[href]'));
+      }
+
       // The link that holds a node of the page, or null.
       function linkOf(node) {
         return node instanceof Element ? node.closest('a[href]') : null;
@@ -1058,12 +1065,11 @@ enum FormattedTextScript {
         post('focus', block);
         if (linkOf(event.target)) { post('linkfocus', block); }
       });
-      // A pressed link of a book's own document tells its number before
-      // the navigation it asks for, so Go Back can return to it.
+      // A pressed link tells its number before the navigation it asks for,
+      // so Go Back, or Cancel in a web link's question, can return to it.
       document.addEventListener('click', (event) => {
         const link = linkOf(event.target);
-        const number = link ? links.indexOf(link) : -1;
-        if (number >= 0) { post('link', number); }
+        if (link) { post('link', allLinks().indexOf(link)); }
       }, true);
       // A link's own menu is never shown: pressing the link asks first.
       document.addEventListener('contextmenu', (event) => {

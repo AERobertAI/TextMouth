@@ -62,11 +62,12 @@ Each result says how the place was found (TextAnchorFinder.Finding: unchanged, f
 
 Moving them across a rebuilt text (T06, branch C): PlaceRelocator (pure, Sendable) moves a book's reading position, bookmarks, and skipped headings from its old text (the old content.md as this build reads it) to its new one.
 It lines the two texts' fine words up once by a patience diff (PatienceDiff).
+Between a text with column names and one without, [each place goes with its cell](table-column-names.md#places-in-a-text-with-column-names) first.
 For each place it:
 
 - keeps it when its anchor still stands or marks the end of the book (TextAnchorFinder.settled);
 - finds it in the old text, at its numbers or else by its words;
-- carries it by the diff's rules (solid matches, a place keeping the words that follow it, like-for-like stretches, removals slid back, moved text followed into text the diff found put in, the end to the end);
+- carries it by the diff's rules (solid matches, a place keeping the words that follow it but never leaving a whole line, except a copy put in, for another's end, like-for-like stretches, removals slid back, moved text followed into text the diff found put in, the end to the end);
 - else asks the saved-words search, then guesses silently.
 
 A place goes to the new text's end only when it was at the old text's end (TextPlace.restsAtEnd, which Book.restsAtEnd also uses).
@@ -110,7 +111,7 @@ A skipped heading the new text no longer has waits: Book.waitingSkippedHeadings 
 It names a heading again only where that heading stands exactly as it was skipped, with saved words.
 Waiting skips are not a book's own settings (Book.hasOwnSettings).
 The debug log's lines are PLACES_NOT_KEPT, PLACES_NOT_MOVED, PLACES_RECOVERED, and PLACES_RELOCATED.
-The last counts how the places were found, and adds ", with their cells C" for a spreadsheet's places that went with their cells (FR58).
+The last counts how the places were found, and adds ", with their cells C" for the places that [went with their table cells](table-column-names.md#places-in-a-text-with-column-names).
 The recovery's finishPlaceMove gives the row moved.taken(by: committed), so a place the row changed meanwhile is kept (REV16 C1).
 The next launch's recovery of a committed text cache (committedTextCache) reads the book's record once (BookContentAnalysisService.recoveredTextCache) and brings its moved places to the row through ContentAnalysisSummary(recovered:record:):
 

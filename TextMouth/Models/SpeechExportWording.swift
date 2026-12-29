@@ -15,6 +15,66 @@ import TextMouthParsers
 /// sentence's own plural string, or, for a limit that never varies (the
 /// MP3's 255 chapters), a written number.
 enum SpeechExportWording {
+    // MARK: Chapters Already Spoken
+
+    /// How many chapters an earlier export of the book left spoken, and their
+    /// size (FR29); a sentence saying what Export does with them follows.
+    static func alreadySpoken(_ kept: SpeechExportKept) -> String {
+        // Translators: The spoken audio options in the Export dialog begin with this sentence when an earlier export of the book was cut short. %1$@ is how many chapters are spoken already and %2$@ how many there are, both written without digit grouping; %3$@ is the size of the spoken ones, as in "310 MB". The counts follow a label, so no word has to agree with them.
+        InterfaceText.line("speechExport.alreadySpoken.count", "Chapters already spoken: \(String(kept.spoken)) of \(String(kept.note.chapterCount)), \(kept.byteCount.interfaceFileSize()).")
+    }
+
+    /// Export speaks only the chapters after those kept.
+    static func goesOn(fromChapter number: Int) -> String {
+        // Translators: Follows "Chapters already spoken: 5 of 12, 310 MB." in the Export dialog. %@ is the number of the first chapter still to be spoken, written without digit grouping.
+        InterfaceText.line("speechExport.alreadySpoken.goesOn", "With these options, the export goes on from chapter \(String(number)).")
+    }
+
+    /// Every chapter is spoken, and Export only encodes them.
+    static var onlyFileLeft: String {
+        // Translators: Follows "Chapters already spoken: 12 of 12, 740 MB." in the Export dialog: every chapter is spoken, and only the audio file has not been made from them yet.
+        InterfaceText.line("speechExport.alreadySpoken.onlyFile", "With these options, only the audio file is left to make.")
+    }
+
+    /// The options differ from those the chapters were spoken with.
+    static var startsOver: String {
+        // Translators: Follows "Chapters already spoken: 5 of 12, 310 MB." in the Export dialog while other options are chosen than those chapters were spoken with; "them" are the chapters.
+        InterfaceText.line("speechExport.alreadySpoken.startsOver", "With these options, the export deletes them and starts over.")
+    }
+
+    /// The options are those the chapters were spoken with, but the book would
+    /// sound different now: its voice, text, skipped headings, substitutions,
+    /// or pauses have changed.
+    static var startsOverAsChanged: String {
+        // Translators: Follows "Chapters already spoken: 5 of 12, 310 MB." in the Export dialog when the book's text, its voice, or how its speech is prepared has changed since; "them" are the chapters.
+        InterfaceText.line("speechExport.alreadySpoken.changed", "The book's text or the way it is spoken has changed, so the export deletes them and starts over.")
+    }
+
+    /// The chapters kept are another book's, and this book's export deletes
+    /// them.
+    static func deletesAnotherBooks(_ kept: SpeechExportKept) -> String {
+        // Translators: The spoken audio options in the Export dialog begin with this sentence when a spoken audio export of another book was cut short: exporting this book deletes the chapters spoken of that one. %1$@ is the other book's title, %2$@ how many of its chapters are spoken, and %3$@ how many there are, both written without digit grouping; %4$@ is the size of the spoken ones, as in "310 MB". The counts follow a label, so no word has to agree with them.
+        InterfaceText.line("speechExport.alreadySpoken.anotherBook", "Exporting this book deletes the chapters already spoken of “\(kept.note.bookTitle)”: \(String(kept.spoken)) of \(String(kept.note.chapterCount)), \(kept.byteCount.interfaceFileSize()).")
+    }
+
+    /// The title of the button after the line, which deletes the chapters.
+    static var discard: String {
+        // Translators: The title of a button in the Export dialog, after "Chapters already spoken: 5 of 12, 310 MB." It deletes those chapters.
+        InterfaceText.line("speechExport.discard", "Discard Spoken Chapters")
+    }
+
+    /// What that button does.
+    static var discardHint: String {
+        // Translators: The hint of the button "Discard Spoken Chapters" in the Export dialog; "them" are the chapters.
+        InterfaceText.line("speechExport.discardHint", "Deletes them at once. The next export starts over.")
+    }
+
+    /// Said once the chapters are deleted, and shown until the next export.
+    static var discarded: String {
+        // Translators: Announced, and shown in the Export dialog, once the button "Discard Spoken Chapters" has deleted the chapters.
+        InterfaceText.line("speechExport.discarded", "Spoken chapters discarded.")
+    }
+
     // MARK: The Format
 
     /// The label of the pop-up that chooses the kind of audio file. Its items
@@ -140,7 +200,7 @@ enum SpeechExportWording {
     /// What the Speed slider sets.
     static var speedHint: String {
         // Translators: The hint of the Speed slider in the Export dialog's spoken audio options.
-        InterfaceText.line("speechExport.speedHint", "How fast the voice speaks in the file. It starts at the book's speed.")
+        InterfaceText.line("speechExport.speedHint", "How fast the voice speaks in the file.")
     }
 
     /// The label of the slider that sets how high the voice sounds.
@@ -156,7 +216,7 @@ enum SpeechExportWording {
     /// What the Pitch slider sets.
     static var pitchHint: String {
         // Translators: The hint of the Pitch slider in the Export dialog's spoken audio options.
-        InterfaceText.line("speechExport.pitchHint", "How high the voice sounds in the file. It starts at the book's pitch.")
+        InterfaceText.line("speechExport.pitchHint", "How high the voice sounds in the file.")
     }
 
     // MARK: The Voice and the Licence
@@ -246,59 +306,35 @@ enum SpeechExportWording {
     }
 
     /// The Stop button's hint while a speech export runs: unlike the file
-    /// other exports leave off making, its spoken chapters are kept, for as
-    /// long as they are. They are kept until the next launch sweeps them
-    /// (`SpeechExportStore.sweep`); a different speech export, of another
-    /// book, range, voice, speed, or pitch, removes them as it opens the
-    /// store; and a change to the book's voice, text, substitution rules, or
-    /// pauses changes what the same range would speak, so it speaks every
-    /// chapter again.
+    /// other exports leave off making, its spoken chapters are kept for a
+    /// week (`SpeechExportStore.launchKeepDuration`), through a quit too. A
+    /// different speech export, of another book, range, voice, speed, or
+    /// pitch, removes them as it opens the store; and a change to the book's
+    /// voice, text, substitution rules, or pauses changes what the same range
+    /// would speak, so it speaks every chapter again.
+    ///
+    /// Its ID, and those of `kept(done:total:)`, end in the name of the device that had these words first (an ID never
+    /// changes): both apps say them.
     static var stopHint: String {
-        stopHint(onPhone: SpeechRefusalWording.runsOnPhone)
-    }
-
-    /// Stop's hint in the words of the device: the Mac keeps the chapters until TextMouth quits; the iPhone, for a
-    /// week (`SpeechExportStore.keptOnPhone`), through a close of the app.
-    static func stopHint(onPhone: Bool) -> String {
-        if onPhone {
-            // Translators: The hint of the Stop button in the Export sheet while a spoken audio export runs, on the iPhone.
-            return InterfaceText.line("speechExport.stopHint.iphone", "Stops the export and keeps the chapters already spoken for a week, until a different spoken audio export starts, or until the book's voice, text, substitutions, or pauses change. Exporting the same range at the same speed and pitch goes on from them.")
-        }
-        // Translators: The hint of the Stop button in the Export dialog while a spoken audio export runs.
-        return InterfaceText.line("speechExport.stopHint", "Stops the export and keeps the chapters already spoken until TextMouth quits, a different spoken audio export starts, or the book's voice, text, substitutions, or pauses change. Exporting the same range at the same speed and pitch goes on from them.")
+        // Translators: The hint of the Stop button in the Export dialog (the Export sheet on the iPhone) while a spoken audio export runs.
+        InterfaceText.line("speechExport.stopHint.iphone", "Stops the export and keeps the chapters already spoken for a week, until a different spoken audio export starts, or until the book's voice, text, substitutions, or pauses change. Exporting the same range at the same speed and pitch goes on from them.")
     }
 
     /// The sentence an export that ended without its file adds to what the
     /// dialog says, telling what it kept, how to use it, and for how long:
     /// `done` of its `total` chapters are kept (`SpeechExportProgress.ended`).
     /// Nil when none is.
-    static func kept(done: Int, total: Int, onPhone: Bool = SpeechRefusalWording.runsOnPhone) -> String? {
+    static func kept(done: Int, total: Int) -> String? {
         guard done > 0 else { return nil }
-        if onPhone { return keptOnPhone(done: done, total: total) }
         guard done >= total else {
             // Chapter numbers name places in the book, so they are written without grouping.
-            // Translators: What the Export dialog says after a spoken audio export ended without its file and kept some of its chapters. %1$@ is how many chapters are kept, %2$lld how many there are, and %3$@ the number of the chapter to go on from, both written without digit grouping.
-            return InterfaceText.line("speechExport.kept.chaptersGo", "Kept \(String(done)) of \(number: total) chapters until TextMouth quits, a different spoken audio export starts, or the book's voice, text, substitutions, or pauses change. To go on from chapter \(String(done + 1)), export the same range at the same speed and pitch.")
-        }
-        return total == 1
-            // Translators: What the Export dialog says after a spoken audio export ended without its file and kept its only chapter.
-            ? InterfaceText.line("speechExport.kept.chapter", "Kept the spoken chapter until TextMouth quits, a different spoken audio export starts, or the book's voice, text, substitutions, or pauses change. To make the audio file from it, export the same range at the same speed and pitch.")
-            // Translators: What the Export dialog says after a spoken audio export ended without its file and kept every one of its chapters. %lld is the number of chapters, more than one.
-            : InterfaceText.line("speechExport.kept.them", "Kept all \(number: total) spoken chapters until TextMouth quits, a different spoken audio export starts, or the book's voice, text, substitutions, or pauses change. To make the audio file from them, export the same range at the same speed and pitch.")
-    }
-
-    /// What an export that ended without its file kept, on the iPhone, which keeps spoken chapters for a week where
-    /// the Mac keeps them until it quits. As `kept(done:total:onPhone:)` words the Mac's.
-    private static func keptOnPhone(done: Int, total: Int) -> String {
-        guard done >= total else {
-            // Chapter numbers name places in the book, so they are written without grouping.
-            // Translators: What the Export sheet says after a spoken audio export ended without its file and kept some of its chapters, on the iPhone. %1$@ is how many chapters are kept, %2$@ how many there are, and %3$@ the number of the chapter to go on from, each written without digit grouping. The counts follow a label, so no word has to agree with them.
+            // Translators: What the Export dialog (the Export sheet on the iPhone) says after a spoken audio export ended without its file and kept some of its chapters. %1$@ is how many chapters are kept, %2$@ how many there are, and %3$@ the number of the chapter to go on from, each written without digit grouping. The counts follow a label, so no word has to agree with them.
             return InterfaceText.line("speechExport.kept.chaptersGo.iphone", "Chapters kept for a week: \(String(done)) of \(String(total)). They stay until a different spoken audio export starts, or until the book's voice, text, substitutions, or pauses change. To go on from chapter \(String(done + 1)), export the same range at the same speed and pitch.")
         }
         return total == 1
-            // Translators: What the Export sheet says after a spoken audio export ended without its file and kept its only chapter, on the iPhone.
+            // Translators: What the Export dialog (the Export sheet on the iPhone) says after a spoken audio export ended without its file and kept its only chapter.
             ? InterfaceText.line("speechExport.kept.chapter.iphone", "The spoken chapter is kept for a week, until a different spoken audio export starts, or until the book's voice, text, substitutions, or pauses change. To make the audio file from it, export the same range at the same speed and pitch.")
-            // Translators: What the Export sheet says after a spoken audio export ended without its file and kept every one of its chapters, on the iPhone. %@ is the number of chapters, more than one, written without digit grouping. The count follows a label, so no word has to agree with it.
+            // Translators: What the Export dialog (the Export sheet on the iPhone) says after a spoken audio export ended without its file and kept every one of its chapters. %@ is the number of chapters, more than one, written without digit grouping. The count follows a label, so no word has to agree with it.
             : InterfaceText.line("speechExport.kept.them.iphone", "Chapters kept for a week: all \(String(total)). They stay until a different spoken audio export starts, or until the book's voice, text, substitutions, or pauses change. To make the audio file from them, export the same range at the same speed and pitch.")
     }
 

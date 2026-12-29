@@ -57,20 +57,38 @@ package struct RTFBlockBuilder {
         var table = RTFTable()
         var row: [[RTFBlock]] = []
         var cell: [RTFBlock] = []
-        /// Where the cells of each finished row begin, in twips.
+        /// Where the cells of each finished row begin and where it ends, in twips.
         var starts: [Int: [Int]] = [:]
+        var ends: [Int: Int] = [:]
+        /// How many columns the cells of the row being read cover, by their
+        /// place, for each one that says it covers those after it.
+        var widths: [Int: Int] = [:]
 
-        /// The cell being read ends.
-        mutating func endCell() {
+        /// The cell being read ends, which covers `width` columns: its own, and
+        /// those of the empty cells that follow it.
+        mutating func endCell(width: Int = 1) {
+            if width > 1 { widths[row.count] = width }
             row.append(cell)
             cell = []
         }
 
         /// The row being read ends, if it has a cell. `edges` are the right
-        /// edges of its cells, where the document says them all.
-        mutating func endRow(edges: [Int] = []) {
+        /// edges of its cells, where the document says them all; `isHeader` is
+        /// whether it is one of the header's, as the table's first rows are.
+        mutating func endRow(edges: [Int] = [], isHeader: Bool = false) {
             guard !row.isEmpty else { return }
-            if edges.count == row.count { starts[table.rows.count] = [Int(Int32.min)] + edges.dropLast() }
+            let index = table.rows.count
+            if isHeader, table.headerRows == index { table.headerRows += 1 }
+            if edges.count == row.count {
+                starts[index] = [Int(Int32.min)] + edges.dropLast()
+                // Only under a header does it matter how wide the last cell is
+                if table.headerRows > 0 { ends[index] = edges.last }
+            }
+            for (cell, width) in widths where table.headerRows > 0 {
+                // A covered cell with words stands in a column of its own
+                table.columns[index, default: [:]][cell] = cell..<cell + 1 + row[(cell + 1)...].prefix(width - 1).prefix(while: \.isEmpty).count
+            }
+            widths = [:]
             table.rows.append(row)
             row = []
         }
@@ -82,13 +100,22 @@ package struct RTFBlockBuilder {
         mutating func end() -> RTFTable? {
             if !cell.isEmpty { endCell() }
             endRow()
-            if starts.count == table.rows.count { table.rows = DocumentTable.aligned(table.rows, starts: starts, slack: 100) }
+            if starts.count == table.rows.count {
+                (table.rows, table.columns) = DocumentTable.aligned(
+                    table.rows, starts: starts, ends: ends, headerRows: table.headerRows, slack: 100)
+            } else if table.headerRows > 0, Set(table.rows.map(\.count)).count > 1 {
+                // Nothing says which of a header's columns the cells stand in
+                table.headerRows = 0
+            }
             return table.rows.contains { $0.contains { !$0.isEmpty } } ? table : nil
         }
     }
 
     /// The tables being read, outermost first, each in a cell of the one before.
     private var tables: [OpenTable] = []
+    /// Whether the tables' columns are to be named (FR25). In any other reading
+    /// no table is told to have a header, or how wide its cells are.
+    private let namesColumns = TableExtraction.current?.namesColumns == true
 
     /// How deep tables nest in what is read. HTML may nest 128 levels
     /// (`MarkupGuard`): a table takes four of them, and lists some more. The
@@ -481,7 +508,7 @@ package struct RTFBlockBuilder {
             let text: String
             switch inline {
             case .text(let words, _, _, _, _), .picture(let words, _): text = words
-            case .lineBreak, .pageBreak: continue
+            case .lineBreak, .pageBreak, .columnName: continue
             }
             if text.contains(where: { !$0.isWhitespace }) { resolveSectionBreak() }
             let words = Substring(text)
@@ -528,11 +555,14 @@ package struct RTFBlockBuilder {
 
     /// `\cell`: the cell of the table `depth` deep ends. Its paragraph, if it
     /// holds words, is the cell's last.
-    /// - Parameter kind: what that last paragraph is: one that `\cell` ends
-    ///   has no `\par` of its own.
+    /// - Parameters:
+    ///   - kind: what that last paragraph is: one that `\cell` ends has no
+    ///     `\par` of its own.
+    ///   - width: how many columns the cell covers, if it says so: the cells
+    ///     it covers follow it, empty.
     /// - Throws: `DocumentTooLargeError`: every cell is charged to the budget,
     ///   empty or not.
-    package mutating func endCell(lastParagraph kind: Kind = .body, depth: Int = 1) throws {
+    package mutating func endCell(lastParagraph kind: Kind = .body, depth: Int = 1, width: Int = 1) throws {
         // A cell costs what a paragraph does: it writes a `td`, and may write more
         try spend(Self.paragraphAllowance)
         let finished = takeParagraph()
@@ -540,21 +570,24 @@ package struct RTFBlockBuilder {
         try openTables(to: depth)
         if finished.hasWords { append(finished, as: kind) }
         followsLine = false
-        tables[depth - 1].endCell()
+        tables[depth - 1].endCell(width: width)
     }
 
     /// `\row`: the row of the table `depth` deep ends.
     /// - Parameters:
     ///   - kind: what the words not yet closed in a cell are.
     ///   - edges: the right edges of its cells, `\cellx`, in twips.
+    ///   - isHeader: whether the document says that it is a header's.
     /// - Throws: `DocumentTooLargeError`.
-    package mutating func endRow(lastParagraph kind: Kind = .body, depth: Int = 1, edges: [Int] = []) throws {
+    package mutating func endRow(
+        lastParagraph kind: Kind = .body, depth: Int = 1, edges: [Int] = [], isHeader: Bool = false
+    ) throws {
         closeTables(to: depth)
         // Words not yet closed in a cell are kept in one.
         if currentParagraphHasWords || (tables.count == depth && !tables[depth - 1].cell.isEmpty) {
             try endCell(lastParagraph: kind, depth: depth)
         }
-        if tables.count == depth { tables[depth - 1].endRow(edges: edges) }
+        if tables.count == depth { tables[depth - 1].endRow(edges: edges, isHeader: isHeader && namesColumns) }
     }
 
     /// Ends the document: an unfinished paragraph and the open tables are

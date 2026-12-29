@@ -108,7 +108,7 @@ The Mac app target copies it into Contents/MacOS, and only BrailleTranslator sta
 ## TextMouthFFmpeg, the FFmpeg helper
 <!-- id: ffmpeg-helper-program; keys: FFmpeg, WMA, Matroska, WebM, helper program, C program, libtmffmpeg; src: TextMouthFFmpeg/main.c, TextMouthFFmpeg/Session/session.c, TextMouthFFmpeg/include/TextMouthFFmpegProtocol.h, Scripts/vendor/ffmpeg/build.py, TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Platform/iOS/Services/FFmpegInProcessRun.swift -->
 
-TextMouthFFmpeg, a folder beside the TextMouth source folder, is the C source of a third program built into the app: the helper that runs FFmpeg 9.0.2 (Scripts/vendor/ffmpeg/build.py builds it, as a static library of the Mac and one of the iPhone) to read the formats macOS cannot.
+TextMouthFFmpeg, a folder beside the TextMouth source folder, is the C source of a third program built into the app: the helper that runs FFmpeg 9.0.3 (Scripts/vendor/ffmpeg/build.py builds it, as a static library of the Mac and one of the iPhone) to read the formats macOS cannot.
 Only FFmpegAudioConverter starts it, under WatchedProcess.runStreaming, and on the Mac it confines itself with a sandbox once its file is open (see [Imports: audio only FFmpeg reads](state/imports-audio-ffmpeg.md)).
 Its protocol with the app is defined once, in TextMouthFFmpeg/include/TextMouthFFmpegProtocol.h.
 The iPhone starts no program, so the app links the same session (TextMouthFFmpeg/Session/session.c, in the library FFmpeg_iOS).

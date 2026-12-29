@@ -4,7 +4,8 @@ Run with: python3 -I -B -m unittest discover -s Scripts/agents/tests
 
 They pin what the study of November 23, 2026 recommended (and left out), the shell-quoted form the Makefile
 reads, the flag the goldens' build leaves out, the profiles (full, light, and auto: full on GitHub Actions and
-light on a Mac), and that the iPhone build and the Makefile both use this list.
+light on a Mac), and that the iPhone build and the Makefile both use this list. One test builds a small program with
+the settings and runs it: the optimizer's step that they leave out let a change to a copy reach the original (B374).
 """
 import contextlib
 import importlib.util
@@ -12,8 +13,11 @@ import io
 import os
 import re
 import shlex
+import shutil
 import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from heavy_lock_case import AGENTS  # noqa: F401  (sets sys.path as the other script tests do)
@@ -51,6 +55,35 @@ def on_github(yes):
         else:
             os.environ.pop("GITHUB_ACTIONS", None)
         yield
+
+
+class OptimizerTests(unittest.TestCase):
+    """What Swift's optimizer makes of a copy that is changed inside a closure, in a program built as the apps are."""
+
+    # The ways to change a copy, which the apps' own tests use too, and a program that says which went wrong.
+    WAYS = SCRIPTS.parent / "TextMouthModuleTests" / "CopyInClosureWays.swift"
+    MAIN = """let wrong = await CopyInClosureWays.wrong(with: CommandLine.arguments.count)
+print(wrong.isEmpty ? "right" : "wrong: " + wrong.joined(separator: ", "))
+"""
+
+    def said(self, profile, without=()):
+        """What the program prints, built with the Swift flags of `profile` less those named in `without`."""
+        flags, = (item for item in size_settings.settings(without, profile) if item.startswith("OTHER_SWIFT_FLAGS="))
+        with tempfile.TemporaryDirectory() as folder:
+            main, program = Path(folder) / "main.swift", Path(folder) / "ways"
+            main.write_text(self.MAIN, encoding="utf-8")
+            command = ["xcrun", "swiftc", "-swift-version", "6", "-Osize", "-whole-module-optimization",
+                       *shlex.split(flags.partition("$(inherited) ")[2]), str(self.WAYS), str(main), "-o", str(program)]
+            built = subprocess.run(command, capture_output=True, text=True, cwd=folder)
+            self.assertEqual(built.returncode, 0, built.stderr)
+            return subprocess.run([str(program)], capture_output=True, text=True, check=True).stdout.strip()
+
+    @unittest.skipUnless(shutil.which("xcrun"), "needs Xcode's Swift compiler")
+    def test_a_copy_changed_in_a_closure_leaves_the_original_as_it_was(self):
+        for profile in (FULL, LIGHT):
+            self.assertEqual(self.said(profile), "right", profile)
+        if self.said(FULL, without=size_settings.LEFT_OUT_STEPS) == "right":
+            self.skipTest("this Xcode's optimizer is right by itself: LEFT_OUT_STEPS may no longer be needed (B374)")
 
 
 class SizeSettingsTests(unittest.TestCase):
@@ -141,9 +174,17 @@ class SizeSettingsTests(unittest.TestCase):
             action = path.read_text().partition("<BuildAction")[2].partition("</BuildAction>")[0]
             self.assertEqual(re.findall(r'BlueprintName = "(\w+)"', action), [scheme])
 
-    def test_leaving_out_every_flag_leaves_no_other_swift_flags(self):
-        found = size_settings.settings(without=size_settings.FRONTEND_FLAGS, profile=FULL)
-        self.assertFalse(any(item.startswith("OTHER_SWIFT_FLAGS") for item in found))
+    def test_leaving_out_every_flag_and_step_leaves_no_other_swift_flags(self):
+        named = (*size_settings.FRONTEND_FLAGS, *size_settings.LEFT_OUT_STEPS)
+        self.assertFalse(any(item.startswith("OTHER_SWIFT_FLAGS") for item in size_settings.settings(without=named, profile=FULL)))
+        self.assertIsNone(size_settings.swift_flags((), ()))
+        self.assertTrue(set(named) <= size_settings.known_names(), "each can be named on the command line")
+
+    def test_every_release_build_and_its_tests_leave_the_optimizers_step_out(self):
+        for profile in (FULL, LIGHT):
+            for found in (size_settings.settings(profile=profile), size_settings.testable(profile)):
+                flags, = (item for item in found if item.startswith("OTHER_SWIFT_FLAGS="))
+                self.assertIn("-Xllvm -sil-disable-pass=compute-escape-effects", flags, profile)
 
     def test_auto_is_full_on_github_actions_and_light_anywhere_else(self):
         self.assertEqual(size_settings.resolved(AUTO, {"GITHUB_ACTIONS": "true"}), FULL)

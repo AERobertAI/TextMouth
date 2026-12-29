@@ -429,8 +429,14 @@ struct StoreBackup: Sendable {
         // Before the copying, which may need their room. The package or the sync folder holds each of these blobs whole.
         removeLockedCopies(of: present.union(entries.map(\.blob)), in: bookFolder)
 
-        // The same book as the pointer names (no traveling file differs): its manifest stands, and nothing goes up.
-        if !changesKind, let pointer, present.contains(pointer.manifest),
+        // The same book as the pointer names (no traveling file differs): its manifest stands, and nothing goes up. But
+        // where the pointer names words that the package doesn't hold, somebody put back the ones they went on from. Then a
+        // version says so with the same files, or a device that has those words would send them again. So it is with the
+        // book's own file (B370), unless that is another device's, taken after all in the place of one made here (FU104).
+        let isPutBack = pointer?.carriedFrom?.contains { path, waiting in
+            entries.contains { $0.path == path && $0.sha256 != waiting.sha256 && !($0.isBookFile && pointer?.setsBookAside == true) }
+        } == true
+        if !changesKind, !isPutBack, let pointer, present.contains(pointer.manifest),
            pointer.files.filter(\.travels).map({ "\($0.path)\u{0}\($0.sha256)" }).sorted() == Self.travelingVersion(entries) {
             return try unchangedResult(for: pointer, in: package, times: modified, files: files)
         }
@@ -455,6 +461,12 @@ struct StoreBackup: Sendable {
             formatVersion: SyncFormats.currentVersion, bookID: bookID, files: entries,
             madeFrom: versions, madeWithout: pointer?.madeWithout(among: versions)
         )
+        // A carried correction may have been corrected again, or an earlier wording put back. Its history goes on while the
+        // file stays (B366). A version with none says so too, which tells it from an older TextMouth's (B369).
+        let histories = entries.compactMap { entry in
+            pointer.flatMap { $0.carriedFrom?[entry.path] == nil ? nil : (entry.path, $0.textChanged(at: entry.path, to: entry.sha256)) }
+        }
+        manifest.carriedFrom = Dictionary(uniqueKeysWithValues: histories)
         // Of several files that could open the book, the others are told which one does here (B237).
         let names = manifest.rowNames(in: package)
         if names.count > 1 { manifest.opens = names.first { $0 == source } }
@@ -515,8 +527,9 @@ struct StoreBackup: Sendable {
             entry.modified = time
             return entry
         }
-        // The book's file is that version's after all, so it wasn't made without it (FU104).
+        // The book's file is that version's after all, so it wasn't made without it (FU104), and no other waits.
         refreshed.madeWithout = refreshed.madeWithout(among: refreshed.madeFrom ?? [])
+        for file in refreshed.files where file.role == "content" && refreshed.hasWaiting(file.path) { refreshed.carriedFrom?[file.path] = nil }
         if refreshed != pointer { try StoreFetch.write(refreshed, in: package) }
         let stored = refreshed.contents
         return StoreBackupResult(
@@ -702,8 +715,10 @@ struct StoreBackup: Sendable {
             files: entries.map { entry in
                 entry.pointerEntry(here: found.contains(entry.path) || !away.contains(entry.path), modified: times[entry.path] ?? 0)
             } + retained,
+            // Of a deletion made before TextMouth was last started, only this tells (`StoreFetch.afterStop`).
+            deleted: previous?.deleted,
             // A restored library's copy, which didn't change, stays the version of the device that made it.
-            madeFrom: contents.madeFrom, madeWithout: contents.madeWithout,
+            madeFrom: contents.madeFrom, madeWithout: contents.madeWithout, carriedFrom: contents.carriedFrom,
             madeHere: previous?.manifest == manifest ? previous?.madeHere : true,
             unheld: unheld
         )
@@ -755,7 +770,8 @@ struct StoreBackup: Sendable {
         try StoreFetch.handOn(StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: bookID, manifest: result.manifestName,
             uploaded: result.manifestName, files: result.manifest.files.map { $0.pointerEntry(here: true, modified: 0) },
-            madeFrom: result.manifest.madeFrom, madeWithout: result.manifest.madeWithout, madeHere: true
+            madeFrom: result.manifest.madeFrom, madeWithout: result.manifest.madeWithout,
+            carriedFrom: result.manifest.carriedFrom, madeHere: true
         ), to: new)
     }
 

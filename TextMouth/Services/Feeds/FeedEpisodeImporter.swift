@@ -459,6 +459,9 @@ enum FeedEpisodeImporter {
             return article.contentHTML
         }
         guard let document = try? MarkupGuard.parse(html) else { return nil }
+        // SwiftSoup writes each tag in a div on a line of its own. The reader
+        // would take the line's end for a space: "T he" for T<b>he</b> (B371).
+        document.outputSettings().prettyPrint(pretty: false)
         for tag in ["article", "main"] {
             if let element = FeedHTMLWalk.first(tag, in: document), let inner = try? element.html() {
                 return inner

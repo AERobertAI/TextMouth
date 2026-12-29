@@ -37,9 +37,21 @@ How a Release build is made smaller, which settings it takes, how GitHub measure
   The six libraries and SwiftSoup hold no view and are built with `none` in project.yml, so each type they print writes its own text ([No reflection metadata](../architecture/libraries.md#no-reflection-metadata)).
 - **Turn one off.**
   - For one build, give the Makefile an empty list: `make build SIZE_SETTINGS=`.
+    That build also takes the optimizer's faulty step again (below), so it's for measuring only.
   - For good, delete its entry from `SETTINGS`, `FRONTEND_FLAGS`, or `LIGHT_FLAGS` in `Scripts/size_settings.py`, and both apps follow; `Scripts/agents/tests/test_size_settings.py` checks the list.
   - `python3 -I -B Scripts/size_settings.py --list --without NAME[,NAME]` leaves out settings by name or flags by flag.
     A name it does not know, or any other argument, is refused with exit status 2, so a typo cannot leave a setting in; `--help` prints the usage.
+
+### The optimizer's step that is left out
+<!-- id: left-out-optimizer-step; keys: LEFT_OUT_STEPS, compute-escape-effects, sil-disable-pass, copy on write, isKnownUniquelyReferenced, B374; src: Scripts/size_settings.py, Scripts/agents/tests/test_size_settings.py, TextMouthModuleTests/CopyInClosureWays.swift -->
+
+Every Release build, and every test of one, does without `compute-escape-effects`, a step of Swift's optimizer (`LEFT_OUT_STEPS` in the script).
+With that step, a change to a copy inside a closure could change the original too (B374).
+It reached arrays and values such as `Boxed` and `Book`, which copy their storage when they are written, and a Debug build shows nothing of it.
+
+- `test_size_settings.py` builds a small program with the settings and asks it; `CopyInClosureTests` asks a release candidate.
+- The first is skipped, with a note, once an Xcode is right by itself; then the step can come back.
+- To measure a build with the step, name it: `size_settings.py --list --without compute-escape-effects`.
 
 ### Comparing sizes
 <!-- id: comparing-build-sizes; keys: --compare-sizes, light, full, 30 MB, 40 MB, SIZE_PROFILE; src: Makefile, Scripts/check.sh, Scripts/check-selftest.sh, Scripts/ios/app-size.py -->
@@ -113,7 +125,10 @@ All six parts take the same commit.
   The test bundles go without it (`LTO_BUT_IN_TESTS`): with it, the Mac bundle's link alone needed over 27 GB and two hours on GitHub.
 - The four shares of the iPhone interface suite use Debug for its launch controls.
   Keep the ordinary Debug suite too, since tests under `#if DEBUG` have no Release counterpart.
-- Use the first run to measure what the builds cost on GitHub.
+- The first run (0.6.16) was stopped after 235 minutes, before any test: the test bundle then still had full link-time optimization.
+  The app compiled in 25 minutes and linked in 24 more, with 16.5 GB at the most.
+  The test bundle compiled in 58 minutes with 20.4 GB; its link had 27.4 GB and 4.7 GB of swap, and no end after 128 minutes.
+- Use the next run to measure what the builds cost on GitHub.
   Read each part's elapsed minutes in `part.json` and the two Release parts' samples of build memory and swap at the end of `part.log`.
   For the build alone, use the Mac's minute-by-minute progress in `part.log` and the iPhone's build time in `ios-summary.txt`.
   Check these against the runner's limits before relying on the list for a release.

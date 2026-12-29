@@ -527,6 +527,82 @@ package enum RealMediaHeader {
     }
 }
 
+// MARK: - The AVI Header
+
+/// Microsoft's AVI RIFF layout stores each stream's format in its own
+/// strl list inside hdrl. Only an auds stream uses a WAVE header (B362).
+package struct AVIHeader {
+    /// The formats to correct and the other sound streams that play as
+    /// they are. Stream numbers include video, as FFmpeg's do.
+    package private(set) var changes: [AudioHeaderChange] = []
+    private var unchanged: Set<Int> = []
+    private var streams = 0
+
+    /// Only a film with both kinds needs a choice before making a copy.
+    package var hasMixedSound: Bool { !changes.isEmpty && !unchanged.isEmpty }
+
+    /// Trust the selected stream's place only if both readers saw the
+    /// same number of streams and sound tracks.
+    package func needsNoCopy(stream: Int, total: Int, sound: Int) -> Bool {
+        total == streams && sound == changes.count + unchanged.count && unchanged.contains(stream)
+    }
+
+    /// The next format belongs to sound only after LIST hdrl, LIST strl
+    /// and strh auds, in that order. A video stream can have a strf too.
+    private enum Part { case file, headers, stream, sound }
+
+    /// A recorder may leave the outer RIFF or either LIST size wrong.
+    /// FFmpeg still uses the whole headers before movi. Follow those
+    /// markers, skipping each ordinary chunk by its own padded size.
+    package static func read(fileAt url: URL) -> AVIHeader {
+        var result = AVIHeader()
+        guard let file = OwnAudioBytes(localFile: url), let start = try? file.read(at: 0, count: 12),
+              start.holds("RIFF"), start.holds("AVI ", at: 8) else { return result }
+        var part = Part.file
+        var position = 12
+        for _ in 0..<10_000 {
+            let header = file.readUpTo(at: position, count: 12)
+            guard let size = header.littleEndian(UInt32.self, at: 4) else { break }
+            let body = position + 8
+            // No sample data, index or later OpenDML segment can declare
+            // the format of one of the film's original streams.
+            if header.holds("RIFF") { break }
+            if header.holds("LIST") {
+                if header.holds("movi", at: 8) { break }
+                if part == .file, header.holds("hdrl", at: 8) {
+                    part = .headers
+                    position = body + 4
+                    continue
+                }
+                if part != .file, header.holds("strl", at: 8) {
+                    result.streams += 1
+                    part = .stream
+                    position = body + 4
+                    continue
+                }
+            } else if part == .stream || part == .sound {
+                if header.holds("strh") {
+                    part = size >= 4 && header.holds("auds", at: 8) ? .sound : .headers
+                } else if header.holds("strf") {
+                    // Even a truncated chunk must hold all forty bytes,
+                    // including the full PCM GUID, before we use it.
+                    let count = Int(WaveHeader.formatLength)
+                    if part == .sound, Int(size) >= count, let format = try? file.read(at: body, count: count),
+                       let change = WaveHeader.embeddedDepthChange(format, at: body) {
+                        result.changes.append(change)
+                    } else if part == .sound {
+                        result.unchanged.insert(result.streams - 1)
+                    }
+                    part = .headers
+                }
+            }
+            guard Int(size) <= file.count - body else { break }
+            position = body + Int(size) + Int(size & 1)
+        }
+        return result
+    }
+}
+
 // MARK: - The Matroska Header
 
 /// What TextMouth reads of a Matroska or WebM file's header (B19): only

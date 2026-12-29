@@ -107,8 +107,8 @@ enum MarkdownCacheService {
     final class BatchWrite {
         private var journal: RereadJournal?
         private var previous: (text: PackageFileBeforeInstall, index: PackageFileBeforeInstall)?
-        /// Our write, once it is in place: the stamp it left, when, and whether it replaced an edit that travels by sync.
-        private var written: (stamp: FileStamp?, date: Date, dropsEdit: Bool)?
+        /// Our write, once it is in place: the stamp it left, and when it replaced an edit that travels by sync, if it did.
+        private var written: (stamp: FileStamp?, droppedAt: Date?)?
         /// What the book's Edit Text session, if one is open, knew of its files before our write.
         private var baseline: BookTextBaseline?
         private let access: MaintenanceFileAccess
@@ -118,12 +118,18 @@ enum MarkdownCacheService {
         /// A change of a library switch must leave a hand edit in place,
         /// including one saved during extraction. It never drops a synced edit.
         fileprivate let leavesEditedText: Bool
+        /// Whether the book is read again only to say its tables' column names
+        /// (FR25), so a text without any to say stays as it is.
+        fileprivate let isForColumnNames: Bool
 
         /// Redo may deliberately replace a dataless cache without downloading it (FR02).
-        init(access: MaintenanceFileAccess, requiresJournal: Bool = false, leavesEditedText: Bool = false) {
+        init(
+            access: MaintenanceFileAccess, requiresJournal: Bool = false, leavesEditedText: Bool = false, isForColumnNames: Bool = false
+        ) {
             self.access = access
             self.requiresJournal = requiresJournal || leavesEditedText
             self.leavesEditedText = leavesEditedText
+            self.isForColumnNames = isForColumnNames
         }
 
         /// Back up the text at the point of replacement, with the digest the index will use.
@@ -186,9 +192,9 @@ enum MarkdownCacheService {
             }
         }
 
-        /// Our text is in place. The sync drop waits until the record is durable.
-        fileprivate func didWrite(_ stamp: FileStamp?, dropsEdit: Bool) {
-            written = (stamp, Date(), dropsEdit)
+        /// Our text is `book`'s now. The sync drop waits until the record is durable.
+        fileprivate func didWrite(_ stamp: FileStamp?, of book: Book, dropsEdit: Bool) {
+            written = (stamp, dropsEdit ? EditedTextTravel.time(in: book.tmbDirectory) : nil)
         }
 
         /// End the journal on every normal exit. Restore only files that still hold
@@ -196,8 +202,8 @@ enum MarkdownCacheService {
         func finish(_ book: Book, committed: Bool) {
             if committed {
                 // Dated by the write, so that an edit saved since is the newer one on every device.
-                if let written, written.dropsEdit {
-                    EditedTextTravel.noteDropped(in: book.tmbDirectory, at: written.date)
+                if let droppedAt = written?.droppedAt {
+                    EditedTextTravel.noteDropped(in: book.tmbDirectory, at: droppedAt)
                 }
             } else if let previous, let written {
                 PackageFileBeforeInstall.putBack(
@@ -376,8 +382,9 @@ enum MarkdownCacheService {
     ///   content.md holds the text of an edit the user made (B12); nothing
     ///   is read or written then. `PagesNotReadAgain` when the reading would
     ///   take a page's words away, `PagesCameBackWithLess` when the listener is
-    ///   to say what becomes of it, and `HeldTextReading.Outdated` for a
-    ///   reading of another file or beside another text; nothing is written then.
+    ///   to say what becomes of it, `HeldTextReading.Outdated` for a
+    ///   reading of another file or beside another text, and `NoColumnNames`
+    ///   for a book read again only for them; nothing is written then.
     private static func writeCache(
         for book: Book, from source: TextSource, adoptingDocumentNames: Bool, replacingEditedText: Bool, decidingEncoding: Bool,
         adoptingTableCommas: Bool, batch: BatchWrite?
@@ -426,6 +433,8 @@ enum MarkdownCacheService {
                 throw PagesCameBackWithLess(reading: reading)
             }
             try requireWordsStay(in: book, read: extracted.report, keeping: earlierText?.markdown, isRedo: replacingEditedText)
+            if batch?.isForColumnNames == true, extracted.tableReading != .columnNames, cacheExists(for: book),
+               presentTableReading(of: book) != .columnNames { throw NoColumnNames() }
         }
 
         // The names the content is read under: the document's own when this
@@ -457,7 +466,7 @@ enum MarkdownCacheService {
         // A spreadsheet about to say its columns' names, or to stop, carries
         // its places by its cells (FR58), found before anything is written:
         // without them the places could only be guessed at.
-        let sheetCells = try extracted.sheet?.sheetCells(in: parsed)
+        let tableCells = try extracted.sheet?.tableCells(in: parsed)
         // Write exactly the bytes that are digested, as UTF-8 without a
         // byte-order mark, which is how a String's UTF-8 write stores them.
         let bytes = Data(extracted.markdown.utf8)
@@ -481,7 +490,7 @@ enum MarkdownCacheService {
             if let batch, followsSwitch {
                 // Include the cell map in the same move as the words.
                 var next = parsed
-                next.sheetCells = sheetCells
+                next.tableCells = tableCells
                 movedPlaces = try batch.movePlaces(of: book, from: snapshot, to: next, writing: bytes)
             }
             try batch?.checkForLateSave(of: book)
@@ -502,14 +511,14 @@ enum MarkdownCacheService {
         // An edit that travels is dropped on the listener's other devices too (FU26),
         // but never for a text that was not written or may yet be undone.
         if let batch {
-            batch.didWrite(index.textCacheFingerprint?.cache.stamp ?? FileStamp(of: cachePath), dropsEdit: dropsEdit)
+            batch.didWrite(index.textCacheFingerprint?.cache.stamp ?? FileStamp(of: cachePath), of: book, dropsEdit: dropsEdit)
         } else if dropsEdit {
             EditedTextTravel.noteDropped(in: book.tmbDirectory)
         }
         var content = DocumentContent(
             title: parsed.title, author: parsed.author, chapters: parsed.chapters, contentIndex: index
         )
-        content.sheetCells = sheetCells
+        content.tableCells = tableCells
         logIncompleteContent(extracted.report, of: book)
         // A switch already moved these before writing. An ordinary rebuild
         // can go ahead even if the old text is unavailable.
@@ -536,12 +545,19 @@ enum MarkdownCacheService {
         )
     }
 
+    /// Why a text stays as it is that was to say its tables' column names
+    /// (FR25): no table of the book's file declares a header with any. Even
+    /// spaces between its cells stay, as in a text from before B26.
+    struct NoColumnNames: Error {}
+
     /// Read the same table rule for both a rebuild and the launch comparison
     /// (B26). Only a fresh import, Storage's Redo, and a changed copy from
-    /// the web (B92) opt in (`adoptingTableCommas`). Every other reading (an
+    /// the web (B92) opt in (`adoptingTableCommas`), and with the cells' columns
+    /// named where this device's switch is on (FR25; a spreadsheet keeps its
+    /// own reading). Every other reading (an
     /// automatic repair, a picture rewrite, an encoding change) reads a
     /// book's tables as the book records (`Book.tableReading`), or as its
-    /// content.md's marker says, and a book that records neither as before
+    /// content.md's own lines say, and a book that records neither as before
     /// B26, but with commas where the format always has them
     /// (`BookFormat.alwaysReadsTableCommas`). A read without pages, which the
     /// launch compares with content.md to tell TextMouth's own text from an
@@ -555,17 +571,19 @@ enum MarkdownCacheService {
         adoptingTableCommas: Bool = false, keepingSheetRows: Bool = false, kindleHalf: MOBIBook.HybridChoice? = nil,
         keeping earlierRecognizedText: String? = nil, gradedBraille: EBrailleReader.Structure? = nil
     ) throws -> ExtractedCache {
-        // The book's own reading (B26) decides first: its row and record
-        // keep it when content.md is lost, emptied, or only in the cloud,
-        // where the marker cannot be read. The marker still counts, for a
-        // row that lost the reading its text was written in.
+        // The book's own reading (B26) decides: its row keeps it when content.md
+        // is lost, emptied, or only in the cloud, where its first lines cannot
+        // be read, and those lines keep it for a row that lost it.
         // A spreadsheet's cells are joined by commas whatever it records, and
         // follow their columns' names when it records that (FR58).
-        let (reading, changesRows) = book.tableReadingForReading()
+        let (recorded, changesRows) = book.tableReadingForReading()
+        let asNew = adoptingTableCommas && !book.format.isSpreadsheet
+            ? SpreadsheetPreferences.tableReading(ofNew: book.format, in: TextMouthRuntime.current.preferences) : nil
+        let reading = asNew ?? recorded
         // The rows are kept both ways where a text read the other way is
         // about to be replaced; a book just added has none yet.
         let keepsRows = keepingSheetRows || (changesRows && cacheExists(for: book))
-        let asked = adoptingTableCommas || keepsRows || reading != nil || hasTableMarker(for: book)
+        let asked = adoptingTableCommas || keepsRows || reading != nil
         let tables = asked ? TableExtraction(reading: reading ?? .commas, keepingSheetRows: keepsRows) : nil
         // What is read of its margins is the book's own reading too (DR15, DR16).
         var result = try MarginReading.$current.withValue(book.marginReadingForReading()) {
@@ -590,20 +608,40 @@ enum MarkdownCacheService {
                 ? (markdown: markdown, wroteAny: false)
                 : PictureMarkdown.notingUndescribed(markdown, words: pictureNotes(includesPages: includesPages))
             let isTyped = book.format == .markdown || book.format == .docx
-            return (tables?.marked(noted.markdown, mayContainPipeTables: isTyped) ?? noted.markdown, noted.wroteAny)
+            let marked = tables?.marked(
+                noted.markdown, mayContainPipeTables: isTyped, isMarkdownFile: book.format == .markdown
+            )
+            return (marked ?? noted.markdown, noted.wroteAny)
         }
         let text = finished(result.markdown)
         result.markdown = text.markdown
         // Then the chapters are read from the Markdown, as a later load reads them.
         if text.wroteNotes { result.chapters = nil }
         result.wholeMarkdown = result.wholeMarkdown.map { finished($0).markdown }
-        // Commas that a book has by its format alone (FR125) stay out of its
-        // record: the listener's other devices would read the book again for
-        // them, over an edit made there (`BookSharedValues.tableReading`).
-        let byFormatAlone = book.format.alwaysReadsTableCommas && book.tableReading == nil && !adoptingTableCommas
-        result.tableReading = book.format.isSpreadsheet ? reading : byFormatAlone ? nil : TableReading.recorded(in: result.markdown)
+        result.tableReading = book.format.isSpreadsheet
+            ? recorded : tableReadingToRecord(for: book, read: TableReading.recorded(in: result.markdown), asNew: adoptingTableCommas)
         result.sheet = keepsRows ? tables : nil
         return result
+    }
+
+    /// What `book`, no spreadsheet, is to record of how its tables are read,
+    /// once its new text says `reading` of itself; nil for nothing.
+    /// - Parameter asNew: Whether it was read as a book just added is.
+    private static func tableReadingToRecord(for book: Book, read reading: TableReading?, asNew: Bool) -> TableReading? {
+        switch reading {
+        case .columnNames:
+            return reading
+        case .commas:
+            // Commas that a book has by its format alone (FR125) stay out of its
+            // record: the listener's other devices would read the book again for
+            // them, over an edit made there (`BookSharedValues.tableReading`).
+            return book.format.alwaysReadsTableCommas && book.tableReading == nil && !asNew ? nil : reading
+        case nil:
+            // Its file has no table any more: names on record would stay there
+            // unless something takes their place.
+            return book.tableReading == .columnNames && book.tableReadingOfPresentText() == .columnNames
+                && cacheExists(for: book) ? .commas : nil
+        }
     }
 
     /// The content.md of `book`, a PDF or a book of pictures, of which the
@@ -678,28 +716,44 @@ enum MarkdownCacheService {
         )
     }
 
-    /// The map to `content`, the text of the spreadsheet `book` here, from
-    /// the text its file reads as the other way, with its columns' names or
-    /// without them (FR58): for places saved in that text, by another device
+    /// The map to `content`, the text of `book` here, from the text its file
+    /// reads as the other way, with its columns' names or without them (FR58,
+    /// FR25): for places saved in that text, by another device
     /// (`PlaceRelocator.relocate(_:within:cells:)`) or in the copy
-    /// this one replaces. Reads the book's file again. Nil for any other
-    /// book, for a file that can't be read now, and for a text that no
-    /// longer holds the file's rows, as one the listener edited may not.
-    static func sheetCells(of book: Book, in content: DocumentContent) -> SheetCellMap? {
-        guard book.format.isSpreadsheet else { return nil }
-        return try? extractCache(for: book, includesPages: false, keepingSheetRows: true).sheet?.sheetCells(in: content)
+    /// this one replaces. Reads the book's file again. Nil for a book whose
+    /// tables have no names, for a file that can't be read now, and for a text
+    /// that no longer holds the file's rows, as one the listener edited may
+    /// not. For a book that is no spreadsheet, `content` is a text without
+    /// names: one with them says itself where they stand.
+    static func tableCells(of book: Book, in content: DocumentContent) -> TableCellMap? {
+        if book.format.isSpreadsheet {
+            return try? extractCache(for: book, includesPages: false, keepingSheetRows: true).sheet?.tableCells(in: content)
+        }
+        // A text that says nothing of its tables has none.
+        guard book.format.mayNameColumns, presentTableReading(of: book) != nil,
+              TableHeaderSearch.mayFindHeader(in: book.bookFileURL, format: book.format) else { return nil }
+        var named = book
+        named.tableReading = .columnNames
+        return (try? extractCache(for: named, includesPages: true)).flatMap {
+            TableCellMap(to: content, fromNamesIn: parseMultiChapterMarkdown($0.markdown, bookTitle: "", bookAuthor: ""))
+        }
     }
 
-    /// Read just the leading comment without fetching a cloud file. A
-    /// missing cache supplies no evidence that a book opted into commas; the
-    /// book's own record of its reading does (`Book.tableReading`).
-    private static func hasTableMarker(for book: Book) -> Bool {
+    /// How the content.md of `book`, no spreadsheet, reads its tables, by the
+    /// lines it begins with, read without fetching a cloud file; one without
+    /// them reads with commas where its format never writes them for that
+    /// (`BookFormat.leavesTableCommasUnsaid`). Nil for any other text without
+    /// them, and for a missing or an emptied one, which supplies no evidence
+    /// that the book opted into commas or names; the book's own record does
+    /// (`Book.tableReading`).
+    static func presentTableReading(of book: Book) -> TableReading? {
         DatalessFiles.withoutDownloading {
             let url = cacheURL(for: book)
-            guard !DatalessFiles.isDataless(url), let handle = try? FileHandle(forReadingFrom: url) else { return false }
+            guard !DatalessFiles.isDataless(url), let handle = try? FileHandle(forReadingFrom: url) else { return nil }
             defer { try? handle.close() }
-            let marker = Data(ContentMarkdown.tableMarker.utf8)
-            return (try? handle.read(upToCount: marker.count)) == marker
+            let longest = ContentMarkdown.TableLines.allCases.map(\.text.utf8.count).max() ?? 0
+            guard let beginning = try? handle.read(upToCount: longest), !beginning.isEmpty else { return nil }
+            return ContentMarkdown.TableLines(ofBytes: beginning)?.reading ?? (book.format.leavesTableCommasUnsaid ? .commas : nil)
         }
     }
 
@@ -753,7 +807,7 @@ enum MarkdownCacheService {
     ///   another device (`Book.recordsNoReadingHere`), whose rows may read the
     ///   other way (FR58): lining the two texts up would guess between cells
     ///   that say the same. The places stay as that device saved them, and
-    ///   opening the book finds each in its cell (`sheetCells(of:in:)`).
+    ///   opening the book finds each in its cell (`tableCells(of:in:)`).
     ///   A switch has already verified the bytes against a local fingerprint
     ///   (`BatchWrite.begin`), even when only the package still holds it;
     /// - the book is not held by an Edit Text session, whose places that
@@ -897,8 +951,9 @@ enum MarkdownCacheService {
     /// A generation that read a table with commas, as an import, Redo Text
     /// Extraction, or a book that records them reads one, records them on
     /// `book` (`Book.tableReading`, B26), as it records the reading a
-    /// spreadsheet was read in (FR58), so every later reading of it reads its
-    /// tables alike; one that read none leaves the book's own.
+    /// spreadsheet was read in (FR58), or its columns' names (FR25), so every
+    /// later reading of it reads its tables alike; one that read none leaves
+    /// the book's own, unless that was names, of which its text has none.
     /// - Returns: nil for a book with no text cache.
     /// - Throws: why no cache could be written; `book` is then unchanged.
     ///   `EditedTextKept` when content.md holds the user's edit and
@@ -940,6 +995,8 @@ enum MarkdownCacheService {
         // How its tables were read is the book's reading from now on (B26, FR58).
         if let tableReading = generated.tableReading {
             book.tableReading = tableReading
+        } else if !book.format.isSpreadsheet, book.tableReading == .columnNames {
+            book.tableReading = nil
         }
         return generated
     }

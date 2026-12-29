@@ -750,7 +750,7 @@ final class BookTextEditSessions: Sendable {
             // newer one, and only while it is these bytes. content.md is
             // unchanged, so the reading text kept for it stays good.
             let edit = recordingEdit
-                ? EditedText(cacheDigest: cache.digest, takenAt: Date())
+                ? Self.record(ofEditWith: cache.digest, in: current, from: nil, access: access)
                 : Self.recordedEdit(of: current, access: access).flatMap { $0.cacheDigest == cache.digest ? $0 : nil }
             return try? LibraryPersistenceService.saveContentAnalysis(
                 for: current,
@@ -821,6 +821,26 @@ final class BookTextEditSessions: Sendable {
     /// (`recordedEdit(of:access:)`); nil when no edit is recorded.
     static func recordedEditDigest(of book: Book, access: MaintenanceFileAccess) -> String? {
         recordedEdit(of: book, access: access)?.cacheDigest
+    }
+
+    /// The record of the edit that has just left `book`'s content.md with
+    /// `digest`. One from another device (`traveling`, FU26) keeps the time
+    /// it was made there, so a newer edit is told from it, and the names of
+    /// the edits it was written over; one made here names the edit that it
+    /// replaces (`EditedText.namedByTheNext`), and is later than the one that
+    /// traveled here before it (`EditedTextTravel.time(in:now:)`).
+    private static func record(
+        ofEditWith digest: String, in book: Book, from traveling: EditedTextEnvelope?, access: MaintenanceFileAccess
+    ) -> EditedText {
+        guard let traveling else {
+            return EditedText(
+                cacheDigest: digest, takenAt: EditedTextTravel.time(in: book.tmbDirectory),
+                writtenOver: recordedEdit(of: book, access: access)?.namedByTheNext
+            )
+        }
+        return EditedText(
+            cacheDigest: digest, takenAt: traveling.takenAt, isFromAnotherDevice: true, writtenOver: traveling.writtenOver
+        )
     }
 
     /// Whether `book`'s content.md holds exactly the text of an edit taken
@@ -1036,6 +1056,8 @@ final class BookTextEditSessions: Sendable {
     ///   wrote, which the places were saved in; any other copy moves nothing,
     ///   as does a nil one. A transcript edit moves nothing. The moves are
     ///   silent, and `BookTextEdit.movedPlaces` holds those the record took.
+    /// - A text that a sync brought from another device (`traveling`, FU26)
+    ///   is recorded as the edit it was there.
     /// - `afterStep` lets the editor's memory test measure which part of a
     ///   save holds the peak. It receives only the step's name.
     ///
@@ -1048,7 +1070,7 @@ final class BookTextEditSessions: Sendable {
         readingTexts: ReadingTextCache,
         keepingTextAside: Bool = false,
         placesFrom oldText: PlaceSnapshot? = nil,
-        editTakenAt: Date? = nil,
+        from traveling: EditedTextEnvelope? = nil,
         afterStep: (StaticString) -> Void = { _ in }
     ) -> (found: BookTextEditCheck, baseline: BookTextBaseline?) {
         guard !book.tmbDirectoryName.isEmpty else { return (.missing, nil) }
@@ -1160,10 +1182,8 @@ final class BookTextEditSessions: Sendable {
                 cacheFormatVersion: MarkdownCacheService.currentCacheVersion,
                 movedPlaces: moved,
                 // The record that content.md holds this edit, so no
-                // automatic re-read replaces it (B12). An edit that came
-                // from another device keeps the time it was made there
-                // (`editTakenAt`, FU26), so a newer edit is told from it.
-                editedText: EditedText(cacheDigest: digest, takenAt: editTakenAt ?? Date())
+                // automatic re-read replaces it (B12).
+                editedText: record(ofEditWith: digest, in: book, from: traveling, access: access)
             )
         } catch {
             return refuse(.failed(error.localizedDescription), tag: "TEXT_EDIT_FAILED", error.localizedDescription)

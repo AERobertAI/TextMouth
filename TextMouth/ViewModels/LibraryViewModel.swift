@@ -547,11 +547,11 @@ final class LibraryViewModel: ObservableObject {
     /// (`refreshOutdatedMetadata(access:then:)`); a second is refused
     /// meanwhile.
     var isRefreshingMetadata = false
-    /// Hears of each change of the Spreadsheets switch (FR58,
+    /// Hears of each change of "Say column names before cells" (FR58, FR25,
     /// `observeColumnNamesSwitch()`).
     var columnNamesObserver: PreferenceObserver?
-    /// The library's spreadsheets being read again as the switch says, while
-    /// they are (`followColumnNamesSwitch(in:atLaunch:access:)`).
+    /// The library's books with tables being read again as the switch says,
+    /// while they are (`followColumnNamesSwitch(in:atLaunch:access:)`).
     var columnNamesPass: Task<Void, Never>?
     /// The same for the Documents switches (DR15, DR16,
     /// `followDocumentSwitches(in:atLaunch:access:)`).
@@ -805,8 +805,8 @@ final class LibraryViewModel: ObservableObject {
         observeImportProgressRequests()
         // Speak Download Progress, from any window (FR10's feed half).
         observeDownloadProgressRequests()
-        // The library's spreadsheets follow the Spreadsheets switch (FR58),
-        // and its documents the Documents switches (DR15, DR16).
+        // The library's tables follow "Say column names before cells"
+        // (FR58, FR25), and its documents the Documents switches (DR15, DR16).
         observeReadingSwitches()
         // Once the rows are measured, the books Books Finished counts at
         // 100 percent are put at their ends, once (TODO P07), and then

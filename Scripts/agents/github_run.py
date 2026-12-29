@@ -40,11 +40,13 @@ import fcntl
 import functools
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 # Importing this module must leave no __pycache__ folder in the repository.
 sys.dont_write_bytecode = True
@@ -114,13 +116,28 @@ MAIL_NOW_KEY = "mail_now"
 # What a list's folder keeps of the last run that the sender ended for want of Macs (TL112): {"run": its number, "listed": the
 # parts the list had then, "spent": those that were done or at work then}.
 ENDED_KEY = "ended"
+# The key of the folder's list under which it names the parts that a new plan left out (relist).
+LEFT_OUT_KEY = "left_out"
+# What the letter of a new plan says in its commit's message, which is public.
+RELIST_MESSAGE = "The rest of the list"
 # Only a result that left a recording on GitHub needs the ZIP's id and length beside its logs.
 RECORDING_FILE = ".recording.json"
 # What the message of a push's last commit must hold for GitHub to start no run for it (its page "Skip workflow runs"). GitHub's
 # announcement of 2021 says "any commit", but run 51652505945 started though a commit behind its own had the words.
 STARTS_NO_RUN = "[skip ci]"
-# The VoiceOver bench, which not every version has.
-BENCH = "Scripts/agents/runner_voiceover_focus.py"
+# What check_bench runs with the scripts of a version, whose folder is its argument: that version's own look at the VoiceOver parts
+# given on its input. It ends with BENCH_REFUSED, and says why, when they can't run.
+BENCH_REFUSED = 3
+BENCH_CHECK = f"""
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import shared_list
+try:
+    shared_list.check_voiceover([shared_list.read_part(entry) for entry in json.load(sys.stdin)])
+except ValueError as refusal:
+    print(refusal)
+    sys.exit({BENCH_REFUSED})
+"""
 # How often to ask GitHub how the run is going.
 POLL_SECONDS = 30
 # The lock every push holds (see `push`): its file's name, in the repository's common git folder, which all worktrees share.
@@ -1199,16 +1216,34 @@ def has_sender(destination):
         return True
 
 
+def export(cwd, source, names, folder):
+    """Puts the files `names` of `source`, a commit or tree, into the empty `folder`."""
+    git(cwd, "archive", "--format=tar", f"--output={folder}/files.tar", source, "--", *names)
+    unpacked = call(["tar", "-xf", "files.tar"], cwd=folder)
+    if unpacked.returncode:
+        raise RemoteFailure(f"the files of {source[:9]} can't be unpacked: {unpacked.stderr.strip()[:300]}")
+
+
 def check_bench(cwd, source, listed):
     """Refuses VoiceOver parts among `listed` that the bench they are done with wouldn't take: that of their own version, or else of
     `source`, a commit or tree. The plan would refuse the whole list for one of the latter, and a Mac would find out about one of the
-    former. This checkout's bench is asked, so theirs must be the same."""
-    shared_list.check_voiceover(listed)
-    for source in {part.version or source for part in listed if part.kind == "voiceover"}:
-        there = call(["git", "rev-parse", "--verify", "--quiet", f"{source}:{BENCH}"], cwd=cwd).stdout.strip()
-        if there != git(cwd, "hash-object", BENCH):
-            raise RemoteFailure(f"{source[:9]} has another VoiceOver bench than this checkout, or none: add the parts from a checkout of "
-                                "the version that they are to be done with, and name that version")
+    former. Each version's own scripts judge its parts, as for the classes a part runs (dealt)."""
+    # Without a bench: a part that asks for one under another kind.
+    shared_list.check_voiceover([part for part in listed if part.kind != "voiceover"])
+    by_version = {}
+    for part in listed:
+        if part.kind == "voiceover":
+            entry = {"name": part.name, "kind": part.kind, "request": part.request, "slice": list(part.slice)}
+            by_version.setdefault(part.version or source, []).append(entry)
+    for version, entries in by_version.items():
+        if not git(cwd, "ls-tree", "--name-only", version, "--", "Scripts/agents/shared_list.py"):
+            raise RemoteFailure(f"{entries[0]['name']}: this commit has no VoiceOver bench ({version[:9]})")
+        with tempfile.TemporaryDirectory() as folder:
+            export(cwd, version, ["Scripts"], folder)
+            said = call([sys.executable, "-I", "-B", "-c", BENCH_CHECK, f"{folder}/Scripts/agents"], input_text=json.dumps(entries))
+        if said.returncode:
+            why = (said.stdout if said.returncode == BENCH_REFUSED else said.stderr).strip().splitlines()[-1:]
+            raise RemoteFailure(f"the VoiceOver parts of {version[:9]} were refused: {' '.join(why)[:300]}")
 
 
 def dealt(cwd, source, asked):
@@ -1218,13 +1253,12 @@ def dealt(cwd, source, asked):
     with tempfile.TemporaryDirectory() as folder:
         files = [name for name in git(cwd, "ls-tree", "--name-only", source).splitlines()
                  if name in ("Scripts", "project.yml") or name.endswith("Tests")]
-        git(cwd, "archive", "--format=tar", f"--output={folder}/files.tar", source, "--", *files)
-        unpacked = call(["tar", "-xf", "files.tar"], cwd=folder)
+        export(cwd, source, files, folder)
         parts = {part.name: [part.kind, part.request, *part.slice] for part in asked}
         said = call([sys.executable, "-I", "-B", str(Path(__file__).resolve().parent / "dealt_classes.py"), folder, "--check-limits"],
                     input_text=json.dumps(parts))
-    if unpacked.returncode or said.returncode:
-        why = (unpacked.stderr or said.stderr).strip().splitlines()[-1:]
+    if said.returncode:
+        why = said.stderr.strip().splitlines()[-1:]
         raise RemoteFailure(f"{source[:9]} can't say which tests its parts would run: {' '.join(why)[:300]}")
     return json.loads(said.stdout)
 
@@ -1302,6 +1336,17 @@ def evaluate_mail(destination, run_id, request, added_names, *, already_kept=(),
     return shared_list.mail_or_keep(macs, waiting, added, new_jobs, before=before), len(macs) - queued, total
 
 
+def check_added(cwd, tree, request, added):
+    """Refuses, by a RemoteFailure or a ValueError, parts `added` to the list `request` that couldn't run with `tree`, the list's own
+    commit or tree, or with their own version: as `send` checks the parts of a new list."""
+    check_bench(cwd, tree, added)
+    # Only the added parts can lack a class now, but the list's own commit isn't known here, only its tree.
+    unknown = unknown_classes(cwd, tree, request)
+    if unknown:
+        raise RemoteFailure(f"no such test class: {', '.join(unknown)}")
+    check_dealt(cwd, tree, added)
+
+
 def add_parts(cwd, destination, entries, version=None, before=None, *, mail_now=False):
     """Adds the parts `entries` to the list that the folder `destination` belongs to: in front of the part named `before`, or at the end.
     With `version`, a commit, they are done with that one, and without it with the list's own. With `mail_now`, records them so the
@@ -1336,12 +1381,7 @@ def add_parts(cwd, destination, entries, version=None, before=None, *, mail_now=
             refusal = ListFull if len(entries) <= shared_list.MOST_PARTS else ValueError
             raise refusal(f"{shared_list.LIST_KEY} must hold 1 to {shared_list.MOST_PARTS} parts: "
                           f"{len(entries)} added, {places} free{by}")
-        check_bench(cwd, content["tree"], added)
-        # Only the added parts can lack a class now, but the list's own commit isn't known here, only its tree.
-        unknown = unknown_classes(cwd, content["tree"], request)
-        if unknown:
-            raise RemoteFailure(f"no such test class: {', '.join(unknown)}")
-        check_dealt(cwd, content["tree"], added)
+        check_added(cwd, content["tree"], request, added)
         updated = {**content, "request": request}
         if mail_now:
             updated[MAIL_NOW_KEY] = list(dict.fromkeys([*content.get(MAIL_NOW_KEY, []), *(e["name"] for e in entries)]))
@@ -1356,6 +1396,25 @@ def run_can_end(cwd, commit):
     return shown.returncode == 0 and "END_KEY" in shown.stdout
 
 
+def letter_commit(cwd, tip, letter, message):
+    """The commit that carries `letter` to a run on top of `tip`, TestBuild's last commit, once it may be pushed from here."""
+    made = commit_with_request(cwd, tip, letter, f"{message} {STARTS_NO_RUN}", already_published=(tip,))
+    check_push(cwd, made, also_allowed=(tip,))
+    return made
+
+
+def push_letter(cwd, made):
+    """Pushes the letter `made`, without --force, so that another push that came between refuses it."""
+    result = call(["git", "push", "--no-follow-tags", PUSH_REMOTE, f"{made}:refs/heads/{BRANCH}"], cwd=cwd)
+    if result.returncode != 0:
+        raise RemoteFailure(f"the mail was not pushed: {(result.stderr or result.stdout).strip()[:300]}")
+
+
+def letter_at(cwd, commit):
+    """The request that `commit` carries."""
+    return json.loads(git(cwd, "show", f"{commit}:{REQUEST_PATH}"))
+
+
 def mail(cwd, run_id, commit, listed, done, message, *, ends=False):
     """Sends the run, which `commit` started, the list `listed` if that has parts the run doesn't know, but for those that `done` names.
     Returns the names of the new ones. With `ends`, `listed` holds the parts at work alone, and is sent as it is, as the letter
@@ -1367,7 +1426,7 @@ def mail(cwd, run_id, commit, listed, done, message, *, ends=False):
     tip = git(cwd, "ls-remote", PUSH_REMOTE, f"refs/heads/{BRANCH}").partition("\t")[0]
     if not tip or call(["git", "merge-base", "--is-ancestor", commit, tip], cwd=cwd).returncode != 0:
         raise RemoteFailure(f"{BRANCH} no longer belongs to this run")
-    last = json.loads(git(cwd, "show", f"{tip}:{REQUEST_PATH}"))
+    last = letter_at(cwd, tip)
     # After the letter that ends a run, any other would bring parts back to it. The branch says so even to a sender that was
     # stopped before it could note that letter.
     if not ends and last.get(shared_list.MAIL_KEY) == str(run_id) and last.get(shared_list.END_KEY):
@@ -1379,12 +1438,212 @@ def mail(cwd, run_id, commit, listed, done, message, *, ends=False):
                   shared_list.LIST_KEY: [entry for entry in listed if ends or entry["name"] in known or entry["name"] in new]}
         if ends:
             letter[shared_list.END_KEY] = True
-        made = commit_with_request(cwd, tip, letter, f"{message} {STARTS_NO_RUN}", already_published=(tip,))
-        check_push(cwd, made, also_allowed=(tip,))
-        result = call(["git", "push", "--no-follow-tags", PUSH_REMOTE, f"{made}:refs/heads/{BRANCH}"], cwd=cwd)
-        if result.returncode != 0:
-            raise RemoteFailure(f"the mail was not pushed: {(result.stderr or result.stdout).strip()[:300]}")
+        push_letter(cwd, letter_commit(cwd, tip, letter, message))
     return new
+
+
+# ---------------------------------------------------------------------------
+# A new plan for a run at work (TL115).
+# ---------------------------------------------------------------------------
+
+
+class Relisted(NamedTuple):
+    """What a new plan does to a run: the names of the parts done and at work, which stay by themselves; the entries of the plan
+    still to do, in their order; those of the plan that are done or at work already; the (old, new) names of parts that have to be
+    renamed; the names left out; and the run's ActiveMacs."""
+
+    done: frozenset
+    at_work: frozenset
+    plan: list
+    skipped: list
+    renamed: list
+    left_out: list
+    macs: list
+
+
+def mac_lists(cwd, run_id, commit, tip, done):
+    """Every list that a Mac of the run `run_id`, which `commit` started, can hold: the run's first, and what each letter up to
+    `tip` made of each of those. A Mac reads its mail before a part, and may be at a long one since any letter."""
+    lists = [letter_at(cwd, commit)[shared_list.LIST_KEY]]
+    later = git(cwd, "rev-list", "--reverse", "--first-parent", f"{commit}..{tip}").splitlines()
+    for sent in later:
+        letter = letter_at(cwd, sent)
+        if letter.get(shared_list.MAIL_KEY) != str(run_id):
+            raise RemoteFailure(f"{BRANCH} holds {sent[:9]}, which is no letter to this run")
+        for known in list(lists):
+            # A Mac that can't use a letter goes on with what it had.
+            with contextlib.suppress(ValueError):
+                heard = shared_list.from_letter(letter, run_id, known, done=done)
+                if heard not in lists:
+                    lists.append(heard)
+    return lists, letter_at(cwd, tip)[shared_list.LIST_KEY]
+
+
+def stem_of(name):
+    """A part's name without the numbers that renaming it for a new plan added."""
+    return re.sub(r"(-again|-r\d+)+$", "", name)
+
+
+def next_name(name, taken):
+    """`name` with the next free number after it, "-r2" first: a name that no Mac knows."""
+    stem, turn = stem_of(name), 2
+    while f"{stem}-r{turn}" in taken:
+        turn += 1
+    return f"{stem}-r{turn}"
+
+
+def arrange(run_id, plan, lists, done, at_work, mailed, taken, stay):
+    """The entries of the new plan so that every Mac, whatever list it holds, goes on with them in the plan's order, as (entries,
+    renamed). `plan` holds the waiting entries, `lists` what Macs can hold (mac_lists), `mailed` the names that a Mac may know, `taken`
+    all the run's names, `stay` the entries done or at work.
+
+    A Mac puts the parts it knows first, in the order it knows (shared_list.from_letter). So the plan's parts keep their names only
+    up to some place, the longest for which every Mac gets the plan's order, and those known after it get new names."""
+    for keep in range(len(plan), -1, -1):
+        entries, renamed, used = [], [], set(taken)
+        for place, entry in enumerate(plan):
+            name = entry["name"]
+            same = all(other == entry for known in lists for other in known if other["name"] == name)
+            if name not in mailed or (place < keep and same):
+                entries.append(entry)
+                continue
+            new = next_name(name, used)
+            used.add(new)
+            renamed.append((name, new))
+            entries.append({**entry, "name": new})
+        letter = {shared_list.MAIL_KEY: str(run_id), shared_list.LIST_KEY: [*stay, *entries], shared_list.END_KEY: True}
+        wanted = [entry["name"] for entry in entries]
+        with contextlib.suppress(ValueError):
+            if all([each["name"] for each in shared_list.from_letter(letter, run_id, known, done=done)
+                    if each["name"] not in done and each["name"] not in at_work] == wanted for known in lists):
+                return entries, renamed
+    raise RemoteFailure("no letter gives every Mac this order")
+
+
+def check_no_mac_ends(macs, old, new, no_simulator):
+    """Refuses a plan of the waiting parts `new`, after `old`, that leaves a Mac without a part, which would end it for good."""
+    if not new:
+        raise RemoteFailure("the plan has no part for a Mac that ends its part: it would end for good")
+    for mac in macs:
+        free = mac.left - mac.busy
+        if any(part.minutes <= free for part in old) and not any(part.minutes <= free for part in new):
+            raise RemoteFailure(f"Mac {mac.number} would have no part that fits the {free:.0f} minutes it has left, and end for good")
+    if no_simulator and any(part.kind != "iphone-tests" for part in old) and all(part.kind == "iphone-tests" for part in new):
+        raise RemoteFailure("a Mac of this run can't boot a simulator, and the plan has only iPhone parts, so it would end for good")
+
+
+def without_name(entry):
+    """What the part `entry` does, apart from what it is called."""
+    return {key: value for key, value in entry.items() if key != "name"}
+
+
+def relist(cwd, destination, plan, *, do=False):
+    """Gives the run at work of the list in `destination` the plan `plan`, a list of names and new parts in the wanted order, by the
+    letter that ends a run (shared_list.END_KEY): parts may be left out, any number may wait, and the order is the plan's. Parts that
+    are done or at work stay by themselves. Refuses, by a RemoteFailure or a ValueError, what couldn't run or would leave a Mac
+    without a part. Only with `do` is anything written or pushed. Returns a Relisted.
+
+    After it the sender mails nothing more to this run (the folder's list says so, ENDED_KEY) and goes on collecting. It works on the
+    folder's list and record before the push, so that a sender that is started again agrees."""
+    destination = Path(destination)
+    pending = read_record(destination / PENDING_FILE, strict=True)
+    if not pending or not pending.get("commit") or not isinstance(pending.get("request"), dict):
+        raise RemoteFailure("the folder has no run at work: change the list's file and send it again")
+    run_id, commit = pending["run_id"], pending["commit"]
+    going = [str(run["databaseId"]) for run in active_runs()]
+    if going != [str(run_id)]:
+        raise RemoteFailure(f"the runs on {BRANCH} are {', '.join(going) or 'none'}, not {run_id} alone")
+    git(cwd, "fetch", "-q", "--no-tags", PUSH_REMOTE, BRANCH)
+    tip = git(cwd, "rev-parse", "FETCH_HEAD")
+    if call(["git", "merge-base", "--is-ancestor", commit, tip], cwd=cwd).returncode != 0:
+        raise RemoteFailure(f"{BRANCH} no longer belongs to this run")
+    if not run_can_end(cwd, commit):
+        raise RemoteFailure("the Macs of this run have older scripts, which take no letter that ends it")
+    # Whoever adds parts meanwhile waits, and finds the run ended.
+    with (destination / (LIST_FILE + ".lock")).open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _relist_locked(cwd, destination, plan, run_id, commit, tip, pending, do)
+
+
+def _relist_locked(cwd, destination, plan, run_id, commit, tip, pending, do):
+    """What relist does while it holds the list's lock."""
+    content = read_list(destination)
+    own = content["request"][shared_list.LIST_KEY]
+    left_out_before = content.get(LEFT_OUT_KEY, [])
+    lists, latest = mac_lists(cwd, run_id, commit, tip, set(shared_list.results(destination)))
+    entries = {entry["name"]: entry for known in [*lists, latest, own] for entry in known}
+    state = run_state(destination, run_id, {shared_list.LIST_KEY: list(entries.values())})
+    if state is None:
+        raise RemoteFailure("GitHub doesn't say what is at work")
+    _, done, at_work, macs, _, _ = state
+    at_work = set(at_work)
+    mailed = {entry["name"] for known in lists for entry in known} | set(left_out_before)
+    taken = set(entries) | mailed | done
+    waiting, skipped, seen = [], [], set()
+    for item in plan:
+        entry = entries.get(item) if isinstance(item, str) else item
+        if entry is None:
+            raise RemoteFailure(f"the list has no part {item}")
+        if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
+            raise ValueError(f"an entry of the plan is a name or a part, not {entry!r}")
+        name = entry["name"]
+        if name in seen:
+            raise RemoteFailure(f"the plan names {name} twice")
+        seen.add(name)
+        if name in done or name in at_work:
+            if entry != entries.get(name, entry):
+                raise RemoteFailure(f"{name} is done or at work: give the changed part another name")
+            skipped.append(name)
+        else:
+            waiting.append(entry)
+    stay = [entry for entry in latest if entry["name"] in done or entry["name"] in at_work]
+    arranged, renamed = arrange(run_id, waiting, lists, done, at_work, mailed, taken, stay)
+    listed = [*stay, *arranged]
+    found = shared_list.parts({shared_list.LIST_KEY: listed}, most=None)
+    old = [part for part in shared_list.parts({shared_list.LIST_KEY: latest}, most=None)
+           if part.name not in done and part.name not in at_work]
+    new = [part for part in found if part.name not in done and part.name not in at_work]
+    broken = latest_run(destination)
+    no_simulator = bool(broken) and any(result.get("verdict") == shared_list.NO_SIMULATOR
+                                        for result in shared_list.results(broken).values())
+    check_no_mac_ends(macs, old, new, no_simulator)
+    begun = shared_list.parts({shared_list.LIST_KEY: lists[0]}, most=None)
+    # A run of practice parts is on Linux, and can't get a Mac any more.
+    if shared_list.runner_for(begun) == shared_list.PRACTICE_RUNNER and shared_list.runner_for(found) != shared_list.PRACTICE_RUNNER:
+        raise RemoteFailure("the plan has a part that needs a Mac, which only the next run gets")
+    # Parts that the folder's list doesn't have yet are checked as `send` checks them. One that only got a new name is a part that
+    # the list has, so it was checked when it came.
+    known = [without_name(entry) for entry in own]
+    unchecked = [part for part, entry in zip(found, listed) if without_name(entry) not in known and part.name not in done]
+    for version in {part.version for part in unchecked if part.version}:
+        check_version(cwd, version, already_published=(tip,))
+    check_added(cwd, content["tree"], {shared_list.LIST_KEY: listed}, unchecked)
+    kept = [entry for entry in own if entry["name"] in done or entry["name"] in at_work or entry in listed]
+    fresh = kept + [entry for entry in listed if entry["name"] not in {each["name"] for each in kept}]
+    names = {entry["name"] for entry in fresh}
+    left_out = [name for name in dict.fromkeys([entry["name"] for entry in [*latest, *own]]) if name not in names]
+    letter = {shared_list.MAIL_KEY: str(run_id), shared_list.LIST_KEY: listed, shared_list.END_KEY: True}
+    made = letter_commit(cwd, tip, letter, RELIST_MESSAGE)
+    outcome = Relisted(frozenset(done), frozenset(at_work), arranged, skipped, renamed,
+                       [name for name in left_out if name not in {old for old, _ in renamed}], macs)
+    if not do:
+        return outcome
+    record = {"run": run_id, "listed": [entry["name"] for entry in fresh], "spent": sorted(done | at_work)}
+    updated = {**content, "request": {**content["request"], shared_list.LIST_KEY: fresh}, ENDED_KEY: record,
+               LEFT_OUT_KEY: [name for name in dict.fromkeys([*left_out_before, *left_out]) if name not in names]}
+    write_list(destination, updated)
+    # The note of the run, by which a sender that is started again knows it: its parts as the list has them now.
+    had = {entry["name"] for entry in pending["request"][shared_list.LIST_KEY]}
+    noted = [entry for entry in fresh if entry["name"] in had] or fresh
+    write_record(destination / PENDING_FILE, {**pending, "request": {**pending["request"], shared_list.LIST_KEY: noted}})
+    try:
+        push_letter(cwd, made)
+    except RemoteFailure:
+        # Nothing reached the Macs, so the folder says again what it said.
+        write_list(destination, content)
+        write_record(destination / PENDING_FILE, pending)
+        raise
+    return outcome
 
 
 class Collector:
@@ -1581,7 +1840,8 @@ class Collector:
                 self._wait_for_next_run(ended, [entry["name"] for entry in listed])
             elif going and self.mails and (listed, forced) != self.seen:
                 just_mailed = self._mail(run_id, commit, content["request"], forced)
-            wanted = {entry["name"] for entry in listed}
+            # A part that a new plan left out may have been taken a moment before: its results are collected all the same.
+            wanted = {entry["name"] for entry in listed} | set(content.get(LEFT_OUT_KEY, []))
             for folder in download_parts(run_id, self.folder, wanted, self._trouble if going else None,
                                          saved=self.saved, progress=self.progress):
                 for content in shared_list.results(folder).values():
@@ -1636,10 +1896,12 @@ def run_list(cwd, parent, request, destination, message, progress=list_progress)
 
 
 def check_list_folder(destination, key=None):
-    """Return the list and its checked pending record, allowing for added parts and parts already collected."""
+    """Return the list and its checked pending record, allowing for added parts, parts already collected, and parts that a new plan
+    left out (relist)."""
     destination = Path(destination)
     own = read_list(destination)
     pending = read_record(destination / PENDING_FILE, strict=True)
+    gone = set(own.get(LEFT_OUT_KEY, [])) - {entry["name"] for entry in own["request"][shared_list.LIST_KEY]}
     for source, record in ((destination, key), (destination / PENDING_FILE, pending)):
         if record is None:
             continue
@@ -1650,6 +1912,7 @@ def check_list_folder(destination, key=None):
         names = {part.name for part in shared_list.parts(request, most=None)}
         if not names:
             raise RemoteFailure(f"{source} has no list to resume")
+        request = {**request, shared_list.LIST_KEY: [entry for entry in request[shared_list.LIST_KEY] if entry["name"] not in gone]}
         # The previous request can be a subset, but each part's version, contents and order must still agree.
         subset = [entry for entry in own["request"][shared_list.LIST_KEY] if entry["name"] in names]
         if record.get("tree") != own.get("tree") or {**own["request"], shared_list.LIST_KEY: subset} != request:
@@ -1674,8 +1937,11 @@ def _send_until_done(cwd, parent, request, destination, message, progress):
         if (not missing and not left) or stopped or len(runs) == LIST_ROUNDS or fruitless == MOST_FRUITLESS:
             return {"done": done, "missing": missing, "runs": runs}
         if missing:
-            rest = {**request, shared_list.LIST_KEY: [entry for entry in request[shared_list.LIST_KEY] if entry["name"] in missing]}
-            progress(f"asking for {len(missing)} of {len(request[shared_list.LIST_KEY])} parts: {', '.join(missing)}")
+            # A new plan can leave more waiting than one request may hold: the run gets the first of them, and the rest by mail or
+            # in the run after it.
+            first = missing[:shared_list.MOST_PARTS]
+            rest = {**request, shared_list.LIST_KEY: [entry for entry in request[shared_list.LIST_KEY] if entry["name"] in first]}
+            progress(f"asking for {len(first)} of {len(request[shared_list.LIST_KEY])} parts: {', '.join(first)}")
         else:
             # Verify the original record without rewriting it as a request for zero parts.
             rest = left["request"]

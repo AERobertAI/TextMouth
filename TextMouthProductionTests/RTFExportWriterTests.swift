@@ -381,7 +381,7 @@ final class RTFExportWriterTests: XCTestCase {
         }
         XCTAssertEqual(read.count, 1, markdown)
         XCTAssertEqual(read.first?.rows, [["Name | alias", "Note", "Room"], ["A [B]", "", "9"], ["C", "", ""]])
-        let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, usesTableCommas: true)
+        let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, tables: .commas)
         XCTAssertEqual(chapter.text, "Name | alias, Note, Room\n\nA [B], 9\n\nC")
     }
 
@@ -401,7 +401,7 @@ final class RTFExportWriterTests: XCTestCase {
             try DocumentHTMLReader.extractMarkdown(from: url, bookFormat: .rtf)
         }
         XCTAssertTrue(markdown.contains("| First Second | After |\n| --- | --- |"), markdown)
-        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown, usesTableCommas: true).text, "First Second, After")
+        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown, tables: .commas).text, "First Second, After")
     }
 
     /// A table of 64 columns is written as paragraphs with tabs, since Word allows 63.

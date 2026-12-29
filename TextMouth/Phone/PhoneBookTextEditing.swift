@@ -32,10 +32,10 @@ import TextMouthSearch
 ///   text as it is then, as the Mac's `resumeEditing(of:)` does.
 /// - **A book replaced or removed under the editor:** Save says so, in the
 ///   Mac's words, and the text stays in the editor to copy.
-/// - **The table marker,** the line of TextMouth's own that begins the text
-///   of a book whose tables are read with commas, isn't shown, so VoiceOver
-///   doesn't read it at the top of the text (B92). Save writes it back. The
-///   Mac's editor opens the file itself, and shows it.
+/// - **The lines about tables,** TextMouth's own, which begin the text of a
+///   book and say how its tables read (`ContentMarkdown.TableLines`), aren't
+///   shown, so VoiceOver doesn't read them at the top of the text (B92). Save
+///   writes them back. The Mac's editor opens the file itself, and shows them.
 ///
 /// Shared code, so the Mac's test host tests it; only the iPhone app opens
 /// an editor.
@@ -344,13 +344,14 @@ final class PhoneBookTextEditing {
     }
 
     /// The bytes of the content.md that holds `text`, the text as the editor
-    /// has it, in place of `taken`: behind the table marker when `taken`
-    /// begins with it, which the editor didn't show. A draft an earlier
-    /// version kept can hold the marker, and gets no second one.
+    /// has it, in place of `taken`: behind the lines about tables that `taken`
+    /// begins with, if it does, which the editor didn't show. A draft an earlier
+    /// version kept can hold such a line; those of `taken` go in its place.
     private nonisolated static func bytes(of text: String, replacing taken: Data) -> Data {
-        let marker = Data(ContentMarkdown.tableMarker.utf8)
         let bytes = Data(text.utf8)
-        return taken.starts(with: marker) && !bytes.starts(with: marker) ? marker + bytes : bytes
+        guard let hidden = ContentMarkdown.TableLines(ofBytes: taken) else { return bytes }
+        let drafted = ContentMarkdown.TableLines(ofBytes: bytes)?.text.utf8.count ?? 0
+        return Data(hidden.text.utf8) + bytes.dropFirst(drafted)
     }
 
     /// An atomic write alone protects only until the rename. The expensive

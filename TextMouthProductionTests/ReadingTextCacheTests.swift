@@ -84,7 +84,25 @@ final class ReadingTextCacheTests: XCTestCase {
 
         let read = try XCTUnwrap(found(cache.chapters(for: book, key: key)))
         XCTAssertEqual(read.map(\.pictures), chapters.map(\.pictures))
-        XCTAssertEqual(ReadingTextCache.formatVersion, 4)
+    }
+
+    /// Where a chapter says its columns' names is read back exactly (FR25),
+    /// so a book opened from the kept text can carry its places between its
+    /// two readings as one parsed can.
+    func testKeptColumnNamesReadBackExactly() throws {
+        let cache = try makeCache()
+        let book = UUID()
+        let key = Self.key()
+        let chapters = [
+            Chapter(title: "One", text: "Name: 😀, Year: 1851", columnNames: [0..<6, 10..<16]),
+            Chapter(title: "Two", text: "No table here."),
+        ]
+
+        try cache.store(chapters, for: book, key: key)
+
+        let read = try XCTUnwrap(found(cache.chapters(for: book, key: key)))
+        XCTAssertEqual(read.map(\.columnNames), chapters.map(\.columnNames))
+        XCTAssertEqual(ReadingTextCache.formatVersion, 5)
     }
 
     /// A book is read back as often as it is asked for, and each store

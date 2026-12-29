@@ -189,9 +189,10 @@ enum BookSharedValues {
 
     // MARK: How a book's tables are read (B26, FR58)
 
-    /// How a book's tables are read, by its raw value: `"commas"`, once an import or Redo Text
+    /// How a book's tables are read: `"commas"`, once an import or Redo Text
     /// Extraction read a table of the book with commas; for a spreadsheet, `"columnNames"` or
-    /// `"commas"`, as the Spreadsheets switch of the device where it was last turned says. A book that
+    /// `"commas"`, as the switch of the device where it was last turned says, and for any other book
+    /// that says its columns' names, `namesInOtherBooks`. A book that
     /// records none reads one space between a row's cells, as before B26, or, a spreadsheet, commas and
     /// no names, or, a rich text or OpenDocument book, commas (`BookFormat.alwaysReadsTableCommas`),
     /// and projects no key, so only the books whose tables a device read with commas or
@@ -201,16 +202,29 @@ enum BookSharedValues {
     static let tableReading = BookSharedValue(
         name: "tableReading",
         rowKeys: ["tableReading"],
-        value: { book in book.tableReading.map { .string($0.rawValue) } },
+        value: { book in
+            book.tableReading.map { .string($0 == .columnNames && !book.format.isSpreadsheet ? namesInOtherBooks : $0.rawValue) }
+        },
         set: { value, book in
-            guard let reading = value.stringValue.flatMap(TableReading.init(rawValue:)) else { return false }
+            guard let reading = tableReading(from: value) else { return false }
             book.tableReading = reading
             return true
         },
         comparable: { $0 },
-        reread: { value in value.stringValue.flatMap(TableReading.init(rawValue:)).map { .tableReading($0) } },
-        isUsableHere: { value in value.stringValue.flatMap(TableReading.init(rawValue:)) != nil }
+        reread: { value in tableReading(from: value).map { .tableReading($0) } },
+        isUsableHere: { value in tableReading(from: value) != nil }
     )
+
+    /// The value of a book that is no spreadsheet and says its columns' names (FR25). TextMouth 0.6.17
+    /// and earlier have names for spreadsheets alone: with the spreadsheets' own value they would read
+    /// the book again without any and say so to every device, while a value they don't know they keep.
+    private static let namesInOtherBooks = "tableColumnNames"
+
+    /// The table reading a value holds, or nil for one this TextMouth does not know.
+    private static func tableReading(from value: JSONValue) -> TableReading? {
+        guard let name = value.stringValue else { return nil }
+        return name == namesInOtherBooks ? .columnNames : TableReading(rawValue: name)
+    }
 
     // MARK: What is read of a document's margins (DR15, DR16)
 

@@ -24,10 +24,13 @@
 # for and the login keychain is never touched; the others with stub security
 # and codesign commands.
 #
-# Usage: Scripts/check-selftest.sh [GROUP...]   (or: make check-selftest)
+# Usage: Scripts/check-selftest.sh [--no-keychain | GROUP...]   (or: make check-selftest)
 #
 # With the names of groups of cases, such as real_run_cases, only these run.
 # signing_identity_cases is the one group that makes a keychain.
+# --no-keychain runs every group but that one and install_cases, whose calls
+# of make install look like a real one to whoever watches this Mac: for a run
+# beside other work, before a release (TL117).
 #
 # Output: one "ok" or "not ok" line per case, with the reasons and the gate's
 # report under each failure, then the totals.
@@ -1835,11 +1838,14 @@ makefile_cases() {
   refute_report "-internalize-at-link"
   refute_report "SWIFT_LTO"
   refute_report "SWIFT_REFLECTION_METADATA_LEVEL"
-  # On GitHub Actions, every one, less that flag.
+  # On GitHub Actions, every one, less that flag, and the test bundles
+  # themselves without link-time optimization (LTO_BUT_IN_TESTS).
   output=$(env GITHUB_ACTIONS=true "$ROOT/Scripts/test/release-goldens.sh" --dry-run --no-slot 2>&1)
   status=$?
   expect_status 0
-  expect_report "SWIFT_LTO=YES"
+  # shellcheck disable=SC2016  # a build setting, expanded by Xcode
+  expect_report 'SWIFT_LTO=$(TEXTMOUTH_LTO_$(WRAPPER_EXTENSION):default=YES)'
+  expect_report "TEXTMOUTH_LTO_xctest=NO"
   expect_report "-Xfrontend -conditional-runtime-records"
   refute_report "-internalize-at-link"
   expect_report "-only-testing:TextMouthProductionTests/TextPipelineGoldenTests"
@@ -2146,11 +2152,15 @@ signing_identity_cases() {
   end_case
 }
 
-# main [group...]: runs every case, or those of the named groups, and prints the totals; succeeds only when all pass.
+# main [--no-keychain | group...]: runs every case, or those of the groups asked for, and prints the totals; succeeds only when
+# all pass.
 main() {
   local group
+  local -a beside_work=(dry_run_cases refusal_cases profile_cases real_run_cases catalog_check_cases makefile_cases)
   if (( $# == 0 )); then
-    set -- dry_run_cases refusal_cases profile_cases real_run_cases catalog_check_cases makefile_cases install_cases signing_identity_cases
+    set -- "${beside_work[@]}" install_cases signing_identity_cases
+  elif [[ $* == --no-keychain ]]; then
+    set -- "${beside_work[@]}"
   fi
   for group in "$@"; do
     if [[ $group != *_cases ]] || ! declare -F "$group" > /dev/null; then

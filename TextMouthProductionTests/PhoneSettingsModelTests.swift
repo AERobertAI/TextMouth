@@ -15,14 +15,14 @@ final class PhoneSettingsModelTests: XCTestCase {
     /// reviews left it: Navigation in Skip Controls' place, Reading, new,
     /// after Sleep Timer, Audiobooks (FR74) after End of Book, and Feeds
     /// (FR53, phase F2) after Transcription (FU54), which follows Pictures,
-    /// and Spreadsheets (FR58) before them.
+    /// and Tables and Spreadsheets (FR58, FR25) before them.
     func testTheSectionsAreInTheSpecsOrderAndWords() {
         XCTAssertEqual(
             // Text (DR32) is placed by a test of its own, `PhoneTextRulesModelTests.testTheTextSectionFollowsPunctuationPauses`.
             PhoneSettingsSection.allCases.filter { $0 != .text }.map(\.title),
             [
                 "Voice", "Navigation", "Rewind on Resume", "Punctuation Pauses", "End of Book", "Audiobooks", "Sleep Timer",
-                "Reading", "Braille", "Times", "Pages", "Documents", "Spreadsheets", "Pictures", "Transcription", "Feeds", "Removal Behavior", "Storage", "Library", "Titles", "Statistics",
+                "Reading", "Braille", "Times", "Pages", "Documents", "Tables and Spreadsheets", "Pictures", "Transcription", "Feeds", "Removal Behavior", "Storage", "Library", "Titles", "Statistics",
                 "Interface Language", "About", "Sync",
             ]
         )
@@ -315,8 +315,8 @@ final class PhoneSettingsModelTests: XCTestCase {
             ),
             (
                 .nameSpreadsheetColumns, "Say column names before cells", "Say column names before cells",
-                "Reads a row as “Product: Rope, Amount: 40” instead of “Rope, 40”. "
-                    + "Changing it reads your spreadsheets again and keeps your places in them.",
+                "Reads a row as “Product: Rope, Amount: 40” instead of “Rope, 40”, in spreadsheets and in tables with a header row. "
+                    + "Changing it reads your spreadsheets and the books with such tables again, and keeps your places in them.",
                 true
             ),
             // The three under Documents (DR15, DR16).

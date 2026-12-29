@@ -9,7 +9,7 @@ import XCTest
 @MainActor
 final class StorageStatusHonestyTests: XCTestCase {
     /// A center of this test's own, for everything but the library model.
-    private let center = PersistenceFailureCenter()
+    private lazy var center = makeFailureCenter()
 
     // MARK: - Outcomes
 
@@ -192,7 +192,7 @@ final class StorageStatusHonestyTests: XCTestCase {
             ["Retry did not succeed. Settings could not be saved: The volume is read-only."]
         )
 
-        let other = PersistenceFailureCenter()
+        let other = makeFailureCenter()
         other.recordFailure(.libraryIndex, path: "/data/library.json", error: WriteRefused()) { _ in
             other.recordSuccess(.libraryIndex)
         }

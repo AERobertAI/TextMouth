@@ -211,7 +211,7 @@ enum BookContentAnalysisService {
     /// moved ride along for the caller to commit.
     private static func regenerated(_ generated: MarkdownCacheService.GeneratedCache) -> Result {
         Result(
-            content: generated.content.withoutSheetCells(),
+            content: generated.content.withoutTableCells(),
             index: generated.content.contentIndex,
             audioFilePaths: nil,
             audioSegments: nil,

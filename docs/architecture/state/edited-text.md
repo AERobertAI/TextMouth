@@ -28,6 +28,7 @@ The user edits it in an editor of their own (Edit Text in Default Editor and Edi
   So a re-read that is refused begins it again and one that goes ahead leaves it ended, with BookTextEditWording.stoppedBookReadAgain in the announcement.
   It also ends when TextMouth quits.
   The record of an edit taken, for a text book, is Book.editedText (B12-OCT): an EditedText, the digest of the content.md the edit left and when it was taken.
+  It also says whether [a sync brought it](library-sync.md#a-books-data-and-its-shared-values) (`isFromAnotherDevice`), and names the edits it was written over (`writtenOver`, the last 50).
   The check that takes the edit sets it (LibraryPersistenceService.saveContentAnalysis(…editedText:)).
   The package record keeps it (BookInfo.state.editedText), so a library rebuilt from its records still keeps the user's text.
   It is an analysis-owned field, which Book.applyContentAnalysis drops once an analysis records a content.md digest other than the edit's, as when Redo Text Extraction wrote the source's text or another edit was taken.
@@ -126,6 +127,7 @@ The iPhone edits content.md, manifest.json, interface_text.json, and the [transc
 Both apps' lists stand on `KeptCopiesModel`.
 Book Settings opens either list (`BookSettingsSheet`) and counts the copies again once it closes.
 On the Mac, `KeptCopiesSheet` asks to return VoiceOver on close (`VoiceOverFocus(returnsVoiceOverOnClose: true)`) and asks nothing as it opens.
+After a deletion it marks the next copy's row, the one before, or Done (`KeptCopiesModel.returnRow`), and says the deletion once VoiceOver is there (B326).
 On the Mac, Put Back pauses an Edit Text session open in another app and resumes it (`BookTextEditor.pauseEditing`).
 On the iPhone, on return from a share or a completed change, the refreshed list asks for the same copy, a neighbor if that copy has gone, or the title if the list is empty.
 Closing the list returns to Kept Copies in Book Settings if that row remains.

@@ -39,7 +39,7 @@ Every build of it reads the file in the encoding the book recorded when it was i
   The two places that read a text file for a book both ask it: writeCache, which every generation passes through (the import, startup maintenance, Redo Text Extraction, the legacy migration, and the reader's regeneration), and extractedText(for:includesPages:).
   The launch's re-read for pages compares content.md with the text extractedText(for:includesPages:) reads, so the compare reads the file as the generation that wrote content.md did.
   When BookContentAnalysisService.load cannot write a cache for a book that has none, it parses the file straight (BookParser.parse(url:format:...encodingPolicy:)) with the same recorded policy, so the direct parse and the cache never start from different text.
-  That direct parse runs under `TableExtraction` with the reading the book records, so every format reads its tables as content.md does; a Markdown book's reaches `MarkdownDocParser.parse` as `usesTableCommas`.
+  That direct parse runs under `TableExtraction` with the reading the book records, so every format reads its tables as content.md does; a Markdown book's reaches `MarkdownDocParser.parse` as `tables`.
   A book with no recorded encoding is read by the fallback, as every book was before guesses, so no rebuild changes a book already in the library.
   A recorded encoding that the bytes are not valid in, as a file changed since is, leaves them to the fallback too, and so does a book that lost the encoding from its row and its record both, as an older TextMouth's saves leave it: its next rebuild reads Windows-1252.
   A chosen encoding that the bytes are not valid in, as a file changed since is, is refused instead (TextEncodingError.invalidForChosenEncoding), never read by the fallback.
@@ -89,14 +89,14 @@ A segmented audiobook's sections restored from the index (restoredAudioSegments(
 <!-- id: table-reading-commas; keys: B26, tableReading, table commas, TableExtraction, cellSeparator, TableRowMarkdown; src: TextMouth/Parsers/ContentMarkdown.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Models/Book.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouthProductionTests/MarkdownTableReadingTests.swift, TextMouthProductionTests/TableCellPictureTests.swift, TextMouthProductionTests/TableCellPictureRereadTests.swift -->
 
 - New imports, new feed articles, Reload from Web and Storage's Redo Text Extraction opt into `TableExtraction`.
-  Automatic rebuilds follow `Book.tableReading`, else the marker in content.md.
+  Automatic rebuilds follow `Book.tableReading`, else the lines content.md begins with.
   Rich text and OpenDocument always have commas (`BookFormat.alwaysReadsTableCommas`, FR125), and a book that never recorded them still doesn't, so no other device reads it again.
-  A recorded reading holds even when content.md has lost its marker, and a Markdown file's own marker decides nothing (B92).
-  Spreadsheets have a [reading of their own](imports-slides-sheets.md#the-column-names-switch).
+  A recorded reading holds even when content.md has lost those lines, and a Markdown file's own marker decides nothing (B92).
+  With another reading, spreadsheets and all other books say [column names before cells](table-column-names.md).
   Replace Existing takes the new copy's reading.
-- `TableExtraction.marked` prefixes `ContentMarkdown.tableMarker` when conversion encountered a table or a source supporting pipe tables contains a pipe.
-  The marker travels with the text in a place snapshot and changes the cache digest.
-  `TableReading.recorded(in:)` recovers the choice from that prefix.
+- `TableExtraction.marked` puts the lines of `ContentMarkdown.TableLines` in front when conversion encountered a table or a source supporting pipe tables contains a pipe.
+  They travel with the text in a place snapshot and change the cache digest.
+  `TableReading.recorded(in:)` recovers the choice from them.
 - `TableRowMarkdown` joins cells with words using `SheetBookWriter.cellSeparator`, a comma and a space.
   A page or destination at the start of a cell follows the separator.
   Blocks needing their own lines stand apart except in a heading label.

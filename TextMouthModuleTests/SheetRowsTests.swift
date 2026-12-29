@@ -1,6 +1,12 @@
 import XCTest
 @testable import TextMouthParsers
 
+private extension SheetRow {
+    /// Where a place in one of the row's lines stands in the other, by the
+    /// row's own cells, as if each line were a whole text.
+    func offset(_ offset: Int, toNames: Bool) -> Int { cells(alone: 0, named: 0).offset(offset, toNames: toNames) }
+}
+
 /// One row of a spreadsheet read both ways (FR58): its cells alone, and each
 /// after its column's name, with every place of one found in the other.
 final class SheetRowsTests: XCTestCase {
@@ -118,7 +124,7 @@ final class SheetRowsTests: XCTestCase {
     /// the other.
     private struct Workbook {
         /// The text read as each reading says, and the map to it.
-        private var texts: [TableReading: (content: DocumentContent, cells: SheetCellMap)] = [:]
+        private var texts: [TableReading: (content: DocumentContent, cells: TableCellMap)] = [:]
 
         /// Reads what `fill` writes both ways, as a rebuild that changes its
         /// book's reading does.
@@ -131,7 +137,7 @@ final class SheetRowsTests: XCTestCase {
                     return try writer.finish()
                 }
                 let content = ContentMarkdown.parseMultiChapterMarkdown(markdown, bookTitle: "Stock", bookAuthor: "")
-                texts[reading] = (content, try XCTUnwrap(extraction.sheetCells(in: content)))
+                texts[reading] = (content, try XCTUnwrap(extraction.tableCells(in: content)))
             }
         }
 
@@ -336,7 +342,7 @@ final class SheetRowsTests: XCTestCase {
             let content = DocumentContent(
                 title: "Stock", author: "", chapters: [Chapter(title: "Stock", text: lines.joined(separator: "\n\n"))]
             )
-            XCTAssertThrowsError(try extraction.sheetCells(in: content), "\(lines)") { XCTAssertEqual($0 as? SheetCellMap.Refusal, .rowMissing) }
+            XCTAssertThrowsError(try extraction.tableCells(in: content), "\(lines)") { XCTAssertEqual($0 as? TableCellMap.Refusal, .rowMissing) }
         }
     }
 }

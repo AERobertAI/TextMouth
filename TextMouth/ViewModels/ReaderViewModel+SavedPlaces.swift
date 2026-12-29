@@ -246,7 +246,7 @@ extension ReaderViewModel {
     /// position isn't found so. In a spreadsheet nothing is looked for: a
     /// place saved in the other reading of the rows (FR58) goes with its
     /// cell, which only the book's file tells, at the next opening
-    /// (`MarkdownCacheService.sheetCells`).
+    /// (`MarkdownCacheService.tableCells`).
     ///
     /// This runs on the main actor, once for each place taken. The book's
     /// words are read only when some place doesn't stand, which takes about

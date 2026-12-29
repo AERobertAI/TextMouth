@@ -38,7 +38,12 @@ package enum CAFMarkerReader {
         ///   chunk or no whole packet of audio.
         /// - The depth of whole numbers that don't fill the bytes each takes
         ///   up (`AudioSampleForm.depthForFFmpeg(bits:bytes:)`).
+        /// - The generic AAC name for AAC-ELD, and the cookie's prefix
+        ///   when a low-delay stream puts its decoder at another offset.
         package let headerChanges: [AudioHeaderChange]
+        /// A low-delay AAC variant for which the iPhone must still suggest
+        /// adding the book on a Mac, even if a decoder accepts the packets.
+        package let requiresAppleAAC: Bool
         /// Text from the file's information chunk, for the converted file's tags.
         package var tags = OwnAudioTags()
         /// How the samples are stored, from the `desc` chunk; nil for coded
@@ -97,11 +102,20 @@ package enum CAFMarkerReader {
         static let strings = fourCharacterCode("strg")
         static let information = fourCharacterCode("info")
         static let packetTable = fourCharacterCode("pakt")
+        static let cookie = fourCharacterCode("kuki")
         static let file = fourCharacterCode("caff")
     }
 
     /// The codec of the `desc` chunk that is none: linear PCM.
     private static let linearPCM = fourCharacterCode("lpcm")
+    /// A low-delay stream may use the generic AAC name too. The last two
+    /// names use spectral band replication (SBR) and may say ELD instead.
+    private static let aac = fourCharacterCode("aac ")
+    private static let aacLD = fourCharacterCode("aacl")
+    private static let aacELD = fourCharacterCode("aace")
+    private static let aacFormats: Set<UInt32> = [aac, aacLD, aacELD, fourCharacterCode("aacf"), fourCharacterCode("aacg")]
+    /// The cookies afconvert wrote for these profiles took 40 to 49 bytes.
+    private static let maxCookieLength: UInt64 = 4_096
 
     // MARK: - Reading a file
 
@@ -113,8 +127,10 @@ package enum CAFMarkerReader {
     /// The contents of the CAF file at `url`; nil when it is not a CAF file
     /// of version 1, its chunks cannot be walked (one runs past the file's
     /// end, or its size is negative but for a last `data` chunk's -1), it has
-    /// no usable `desc` chunk, or its `mark` chunk is damaged.
-    package static func read(at url: URL) -> Contents? {
+    /// no usable `desc` chunk, or its `mark` chunk is damaged. For conversion,
+    /// skip tags and markers. A bad marker must never hide an AAC profile
+    /// the decoder reads as silence, even if the marker runs past the end.
+    package static func read(at url: URL, includingMetadata: Bool = true) -> Contents? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         guard let fileEnd = try? handle.seekToEnd(),
@@ -126,6 +142,8 @@ package enum CAFMarkerReader {
         var headerChanges: [AudioHeaderChange] = []
         var bytesPerPacket: UInt32 = 0
         var framesPerPacket: UInt32 = 0
+        var aacDescription: (codec: UInt32, offset: UInt64, channels: UInt32)?
+        var cookie: (offset: UInt64, bytes: [UInt8])?
         var validFrames: Int64?
         // Where the packet table's count of packets is, and the count it states.
         var statedPackets: (offset: UInt64, count: Int64)?
@@ -145,16 +163,18 @@ package enum CAFMarkerReader {
             // A negative size means the audio runs to the file's end, and
             // only the last `data` chunk may say so (-1); any other is damage.
             let length: UInt64
-            if size < 0 {
-                guard type == ChunkType.data, size == -1 else { return nil }
+            if type == ChunkType.data, size == -1 {
                 length = fileEnd - body
-            } else {
+            } else if size >= 0, UInt64(size) <= fileEnd - body {
                 length = UInt64(size)
+            } else if !includingMetadata, aacDescription != nil {
+                break
+            } else {
+                return nil
             }
-            guard length <= fileEnd - body else { return nil }
 
             switch type {
-            case ChunkType.description:
+            case ChunkType.description where includingMetadata || sampleRate == nil:
                 guard length >= UInt64(descriptionLength),
                       let chunk = handle.exactBytes(at: body, count: descriptionLength) else { return nil }
                 let rate = Double(bitPattern: BigEndianBytes.uint64(chunk, at: 0))
@@ -164,6 +184,16 @@ package enum CAFMarkerReader {
                 headerChanges = depthChanges(inDescription: chunk, at: body, form: sampleForm)
                 bytesPerPacket = BigEndianBytes.uint32(chunk, at: 16)
                 framesPerPacket = BigEndianBytes.uint32(chunk, at: 20)
+                let codec = BigEndianBytes.uint32(chunk, at: 8)
+                aacDescription = aacFormats.contains(codec) ? (codec, body + 8, BigEndianBytes.uint32(chunk, at: 24)) : nil
+            case ChunkType.cookie where aacDescription != nil:
+                // The descriptors must fit in the prefix. Room left after
+                // them is harmless. Two cookies can contradict one another.
+                if cookie == nil {
+                    cookie = (body, handle.exactBytes(at: body, count: Int(min(length, maxCookieLength))) ?? [])
+                } else {
+                    cookie = (body, [])
+                }
             case ChunkType.packetTable:
                 if length >= UInt64(packetTableHeaderLength),
                    let chunk = handle.exactBytes(at: body, count: packetTableHeaderLength) {
@@ -172,12 +202,12 @@ package enum CAFMarkerReader {
                 }
             case ChunkType.data:
                 audioBytes = length >= editCountLength ? length - editCountLength : 0
-            case ChunkType.markers:
+            case ChunkType.markers where includingMetadata:
                 guard let chunk = handle.exactBytes(at: body, count: Int(min(length, UInt64(maxMarkChunkLength)))) else { return nil }
                 markChunk = (chunk, length)
-            case ChunkType.strings where length <= UInt64(maxStringsChunkLength):
+            case ChunkType.strings where includingMetadata && length <= UInt64(maxStringsChunkLength):
                 stringsChunk = handle.exactBytes(at: body, count: Int(length))
-            case ChunkType.information where tags == nil:
+            case ChunkType.information where includingMetadata && tags == nil:
                 // The chunk may reserve space after its entries. Read only a bounded prefix.
                 let count = Int(min(length, UInt64(OwnAudioTagReader.maximumTagBytes)))
                 tags = handle.exactBytes(at: body, count: count).map(information)
@@ -211,11 +241,96 @@ package enum CAFMarkerReader {
             let packets = Int64(clamping: audioBytes / UInt64(bytesPerPacket))
             headerChanges.append(AudioHeaderChange(offset: statedPackets.offset, bytes: withUnsafeBytes(of: packets.bigEndian, Array.init)))
         }
+        var requiresAppleAAC = false
+        if let description = aacDescription {
+            let config = cookie.flatMap { MPEG4SoundTracks.audioSpecificConfig(in: $0.bytes) }
+            switch aacProfile(description.codec, rate: sampleRate, channels: description.channels,
+                              frames: framesPerPacket, config: config?.bytes) {
+            case .ordinary: break
+            case .requiresMac: requiresAppleAAC = true
+            case .lowDelay:
+                // FFmpeg 9.0.3 knows aacl. Any of the names can come with
+                // an unprefixed cookie that needs its descriptor moved.
+                if description.codec == aacELD {
+                    headerChanges.append(AudioHeaderChange(offset: description.offset, bytes: Array("aac ".utf8)))
+                }
+                if let cookie, let prefix = config?.prefix {
+                    headerChanges.append(AudioHeaderChange(offset: cookie.offset, bytes: prefix))
+                }
+            }
+        }
         return Contents(sampleRate: sampleRate, frames: frames, markers: markers, headerChanges: headerChanges,
-                        tags: tags ?? OwnAudioTags(), sampleForm: sampleForm)
+                        requiresAppleAAC: requiresAppleAAC, tags: tags ?? OwnAudioTags(), sampleForm: sampleForm)
     }
 
     // MARK: - Reading the chunks
+
+    /// The tested low-delay rates and the channel configurations the
+    /// FFmpeg 9.0.3 error-resilient frame decoder reads (ISO/IEC 14496-3).
+    /// Configuration zero puts a program config element in the LD header.
+    /// The decoder reads that header but gives silence for every packet.
+    private static let rates: [Int: Double] = [3: 48_000, 4: 44_100, 5: 32_000, 6: 24_000, 7: 22_050]
+    private static let channelCounts: [Int: UInt32] = [1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 8, 11: 7, 12: 8]
+
+    /// A generic AAC name can hold ordinary AAC or either low-delay kind.
+    private enum AACProfile { case ordinary, lowDelay, requiresMac }
+
+    /// Check only low-delay AudioSpecificConfig records (B363). Leave
+    /// ordinary AAC to the decoder even when its cookie isn't understood.
+    private static func aacProfile(
+        _ codec: UInt32, rate: Double, channels: UInt32, frames: UInt32, config: [UInt8]?
+    ) -> AACProfile {
+        let other: AACProfile = codec == aac ? .ordinary : .requiresMac
+        guard let config else { return other }
+        var bit = 0
+        /// The next field, most significant bit first. Check the end
+        /// after every variable-length part before indexing the cookie.
+        func take(_ count: Int) -> Int? {
+            guard bit + count <= config.count * 8 else { return nil }
+            var value = 0
+            for _ in 0..<count {
+                value = value << 1 | Int(config[bit / 8] >> (7 - bit % 8) & 1)
+                bit += 1
+            }
+            return value
+        }
+        // LD is object 23. ELD is object 39, escaped as 31 then 39 - 32.
+        let object = take(5)
+        let ld = object == 23
+        guard ld || (object == 31 && take(6) == 7) else { return other }
+        guard codec == aac || codec == (ld ? aacLD : aacELD),
+              let index = take(4), rates[index] == rate, let layout = take(4), channelCounts[layout] == channels,
+              let short = take(1), frames == 0 || frames == (short == 0 ? 512 : 480) else { return .requiresMac }
+        if ld {
+            // LD with 480 frames gave noise. GASpecificConfig may put a
+            // core coder delay before its extension and resilience flags.
+            guard short == 0, let depends = take(1) else { return .requiresMac }
+            if depends == 1 { bit += 14 }
+            guard let extended = take(1) else { return .requiresMac }
+            if extended == 1 {
+                guard take(3) == 0 else { return .requiresMac }
+                bit += 1 // extensionFlag3
+            }
+        } else {
+            // ELD puts its three resilience flags and ldSbrPresentFlag
+            // first. Each optional extension states its length in bytes.
+            guard take(4) == 0 else { return .requiresMac }
+            while take(4) != 0 {
+                guard var length = take(4) else { return .requiresMac }
+                if length == 15 {
+                    guard let more = take(8) else { return .requiresMac }
+                    length += more
+                    if more == 255 {
+                        guard let extra = take(16) else { return .requiresMac }
+                        length += extra
+                    }
+                }
+                bit += length * 8
+            }
+        }
+        // Neither profile's decoder supports error protection.
+        return take(2) == 0 ? .lowDelay : .requiresMac
+    }
 
     /// The form of the samples `chunk`, a `desc` chunk's `descriptionLength`
     /// bytes, describes, or nil when they are coded or it names no form. The

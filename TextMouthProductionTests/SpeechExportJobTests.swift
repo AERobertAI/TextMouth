@@ -275,6 +275,47 @@ final class SpeechExportJobTests: XCTestCase {
         XCTAssertEqual(finishedLines, ["SPEECH_EXPORT: finished after 4 of 4 chapters (2 kept from an earlier export) in # s"])
     }
 
+    /// A stopped export leaves the note of what it was asked for beside its
+    /// chapters, and the key that the Export dialog makes of the same speech is
+    /// theirs, in any format. Another pitch, voice, range, or text makes
+    /// another key, and a request that the export would refuse makes none: it
+    /// would leave the chapters as they are (FR29).
+    func testTheDialogFindsAStoppedExportsChaptersByTheirKey() async throws {
+        let sandbox = try makeSandbox()
+        let stop = await stopAtTheThirdChapter(Self.request(format: .mp3), in: sandbox, to: sandbox.destination(.mp3))
+        XCTAssertTrue(stop is CancellationError, "\(String(describing: stop))")
+
+        let kept = try XCTUnwrap(SpeechExportStore.kept(in: sandbox.storeRoot), "the stopped export left no note")
+        XCTAssertEqual(kept.spoken, 2)
+        XCTAssertEqual(kept.note, SpeechExportNote(
+            bookID: Self.bookID, bookTitle: Self.bookTitle, range: .wholeBook, wordsPerMinute: Self.wordsPerMinute, pitch: Self.pitch,
+            format: .mp3, chapterCount: 4
+        ))
+
+        /// The key of `request`, with the book's text as it is or `text`.
+        func key(_ request: SpeechExportRequest, text: String? = nil) throws -> String {
+            try SpeechExportJob.key(
+                of: request, markdown: Data((text ?? Self.markdown).utf8), source: sandbox.source, lookingUp: { TestVoices.info($0) }
+            )
+        }
+        for format in SpeechExportFormat.allCases {
+            XCTAssertEqual(try key(Self.request(format: format)), kept.key, format.title)
+        }
+        let tides = try headingID("Tides", in: sandbox)
+        let others = try [
+            "pitch": key(Self.request(pitch: 1.25)),
+            "range": key(Self.request(range: SpeechExportRange(fromHeadingID: tides, throughHeadingID: nil))),
+            "skipped heading": key(Self.request(skipped: [tides])),
+            "text": key(Self.request(), text: Self.markdown.replacingOccurrences(of: "eels", with: "herring"))
+        ]
+        for (change, other) in others { XCTAssertNotEqual(other, kept.key, change) }
+        let gone = SpeechExportRange(fromHeadingID: "no such heading", throughHeadingID: nil)
+        for refused in [Self.request(voice: nil), Self.request(voice: TestVoices.personal), Self.request(range: gone)] {
+            XCTAssertThrowsError(try key(refused))
+        }
+        XCTAssertEqual(try keptChapterNames(in: sandbox), ["0001.caf", "0002.caf"], "looking for the key changed the chapters")
+    }
+
     /// An export stopped partway goes on in another format: the MP3 asked
     /// for next speaks only the chapters after the two kept, and has every
     /// chapter.
@@ -301,8 +342,8 @@ final class SpeechExportJobTests: XCTestCase {
         let sandbox = try makeSandbox()
         let stop = await stopAtTheThirdChapter(Self.request(pitch: 1), in: sandbox, to: sandbox.destination())
         XCTAssertTrue(stop is CancellationError, "\(String(describing: stop))")
+        XCTAssertEqual(try keptChapterNames(in: sandbox), ["0001.caf", "0002.caf"])
         let oldFolder = try XCTUnwrap(try storeFolders(in: sandbox).first, "the stopped export kept nothing")
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: oldFolder.path).sorted(), ["0001.caf", "0002.caf"])
 
         // Whether the old chapters were still there as each utterance began.
         let oldChaptersSeen = OSAllocatedUnfairLock<[Bool]>(initialState: [])
@@ -958,13 +999,16 @@ final class SpeechExportJobTests: XCTestCase {
         return try FileManager.default.contentsOfDirectory(at: sandbox.storeRoot, includingPropertiesForKeys: nil)
     }
 
-    /// The names of the files kept in the store's one export folder, sorted.
-    /// The test fails when the root holds other than one folder.
+    /// The names of the chapters kept in the store's one export folder, sorted.
+    /// The test fails when the root holds other than one folder, or the folder
+    /// no note of its export (FR29).
     private func keptChapterNames(in sandbox: Sandbox, file: StaticString = #filePath, line: UInt = #line) throws -> [String] {
         let folders = try storeFolders(in: sandbox)
         XCTAssertEqual(folders.count, 1, "\(folders.map(\.lastPathComponent))", file: file, line: line)
         let folder = try XCTUnwrap(folders.first, "nothing was kept", file: file, line: line)
-        return try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+        XCTAssertEqual(names.last, "Export.json", "the chapters have no note", file: file, line: line)
+        return names.dropLast()
     }
 
     /// The tag that begins a speech export's line in the debug log.

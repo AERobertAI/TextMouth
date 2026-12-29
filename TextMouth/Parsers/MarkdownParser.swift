@@ -4,16 +4,15 @@ import TextMouthBase
 package enum MarkdownDocParser {
 
     /// `markdown` as a book of one chapter titled `title`.
-    /// - Parameter usesTableCommas: Whether a table's cells are read with a
-    ///   comma and a space between them (B26), as a content.md that begins
-    ///   with the table marker reads them; false reads one space, as every
-    ///   book read before B26 does.
+    /// - Parameter tables: How the tables read, as the lines a content.md
+    ///   begins with say (B26, FR25); nil reads a row's cells with one space
+    ///   between them, as every book read before B26 does.
     package static func parse(
         markdown: String,
         title: String = "Untitled", // l10n: no (stored id: the placeholder title a book is saved with, question 9)
-        usesTableCommas: Bool = false
+        tables: ContentMarkdown.TableLines? = nil
     ) throws -> DocumentContent {
-        let chapter = try parseChapter(markdown: markdown, title: title, usesTableCommas: usesTableCommas)
+        let chapter = try parseChapter(markdown: markdown, title: title, tables: tables)
         return DocumentContent(
             title: chapter.title,
             author: AuthorPlaceholder.unknownAuthor,
@@ -39,13 +38,14 @@ package enum MarkdownDocParser {
     /// - Parameter includeNavigationHeadings: Whether the generated markers of
     ///   content.md are read: heading annotations, which add navigation
     ///   headings, and page markers (PG01), which add pages. Everywhere else
-    ///   they are ordinary comments, unseen.
+    ///   they are ordinary comments, unseen. The marks of columns' names are
+    ///   read as `tables` says, since the reading text depends on them.
     /// - Throws: `MarkupRefusal.nestedTooDeeply` when the Markdown nests past the limit.
     package static func parseChapter(
         markdown: String,
         title: String = "Untitled", // l10n: no (stored id: the placeholder title a book is saved with, question 9)
         includeNavigationHeadings: Bool = false,
-        usesTableCommas: Bool = false
+        tables: ContentMarkdown.TableLines? = nil
     ) throws -> Chapter {
         // The limits in force are task-local, which a thread of its own does not
         // inherit, so they are read here and handed on.
@@ -57,7 +57,7 @@ package enum MarkdownDocParser {
         return try MarkupGuard.onLargeStack {
             try readChapter(
                 markdown: markdown, title: title, includeNavigationHeadings: includeNavigationHeadings,
-                usesTableCommas: usesTableCommas, limits: limits, cancellation: cancellation
+                tables: tables, limits: limits, cancellation: cancellation
             ).chapter
         }
     }
@@ -75,7 +75,7 @@ package enum MarkdownDocParser {
         markdown: String,
         title: String = "Untitled", // l10n: no (stored id: the placeholder title a book is saved with, question 9)
         includeNavigationHeadings: Bool = false,
-        usesTableCommas: Bool = false
+        tables: ContentMarkdown.TableLines? = nil
     ) throws -> (chapter: Chapter, structure: MarkdownStructure) {
         let limits = MarkupGuard.limits
         let cancellation = ImportCancellation.current
@@ -86,7 +86,7 @@ package enum MarkdownDocParser {
             let recorder = MarkdownStructureRecorder()
             let read = try readChapter(
                 markdown: markdown, title: title, includeNavigationHeadings: includeNavigationHeadings,
-                usesTableCommas: usesTableCommas, limits: limits, cancellation: cancellation,
+                tables: tables, limits: limits, cancellation: cancellation,
                 observer: recorder
             )
             let structure = recorder.structure(
@@ -110,7 +110,7 @@ package enum MarkdownDocParser {
         markdown: String,
         title: String,
         includeNavigationHeadings: Bool,
-        usesTableCommas: Bool,
+        tables: ContentMarkdown.TableLines?,
         limits: MarkupGuard.Limits,
         cancellation: ImportCancellation?,
         observer: (any MarkdownWalkObserver)? = nil
@@ -119,7 +119,7 @@ package enum MarkdownDocParser {
         // labels afterwards can bind a heading to an earlier body paragraph.
         var textExtractor = PlainTextExtractor(
             includeNavigationHeadings: includeNavigationHeadings,
-            usesTableCommas: usesTableCommas, limits: limits, observer: observer
+            tables: tables, limits: limits, observer: observer
         )
         MarkdownTree.read(markdown) { document in textExtractor.visit(document) }
         // A tree deeper than the limit was not walked past it: the text read is partial, so refuse it.
@@ -148,6 +148,13 @@ package enum MarkdownDocParser {
                 source: picture.marker?.readSource(ofText: picture.text) ?? .author,
                 digest: picture.marker?.digest
             )
+        }
+
+        // The columns' names too, each up to where the text now ends.
+        let columnNames: [Range<Int>] = textExtractor.columnNames.compactMap { name in
+            let start = max(0, name.lowerBound - trimmedPrefixLength)
+            let end = min(textLength, name.upperBound - trimmedPrefixLength)
+            return start < end ? start..<end : nil
         }
 
         // An anchor at an existing semantic heading must not create a duplicate
@@ -185,7 +192,9 @@ package enum MarkdownDocParser {
             PageBreak(label: page.label, characterOffset: start, printLabel: page.printLabel)
         }
 
-        let chapter = Chapter(title: docTitle, text: plainText, headings: headings, pages: pages, pictures: pictures)
+        let chapter = Chapter(
+            title: docTitle, text: plainText, headings: headings, pages: pages, pictures: pictures, columnNames: columnNames
+        )
         return (chapter, trimmedPrefixLength)
     }
 
@@ -238,10 +247,30 @@ private struct PlainTextExtractor {
     /// Its first words are kept apart from the words before them in its row
     /// (`append(_:)`), so an empty cell writes nothing, not even a space.
     private var cellBoundaryIsPending = false
+    /// How the text's tables read; nil for cells a space apart, as before B26.
+    private let tables: ContentMarkdown.TableLines?
     /// A marked cache separates cells even when a word spans several inline runs.
-    private let usesTableCommas: Bool
+    private var usesTableCommas: Bool { tables != nil }
     /// Whether an earlier cell of this row wrote any text.
     private var rowHasText = false
+    /// Where the text says a column's name before a cell (FR25), its colon
+    /// and space included, in reading order.
+    private(set) var columnNames: [Range<Int>] = []
+    /// What the cell that has begun says before its first words, if it holds
+    /// any: its column's name, a colon, and a space. Empty for none.
+    private var pendingName = ""
+    /// The names that the header row of the Markdown file's table being read
+    /// gives its columns; nil in every other table.
+    private var headerNames: TableColumnNames?
+    /// How many bytes such names may still take in this text: a crafted table
+    /// of empty cells could otherwise read as hundreds of times its size.
+    private var roomForNames = DocumentByteLimit.standard
+    /// The cells of that header row while it is read; nil at any other time.
+    private var header: [TableColumnNames.HeaderCell]?
+    /// The column of the row's next cell in such a table.
+    private var column = 0
+    /// Where the words of the cell being read begin in `bytes`; nil without any yet.
+    private var cellWordsStart: Int?
     /// Whether the rest of a marker-led HTML block (ST05) is being visited.
     /// A container in that rest (a block quote or a list item) can hold
     /// another marker-led block, and a crafted line such as
@@ -268,9 +297,12 @@ private struct PlainTextExtractor {
 
     /// Only generated cache/EPUB Markdown opts into navigation annotations
     /// and page markers (PG01).
-    init(includeNavigationHeadings: Bool, usesTableCommas: Bool, limits: MarkupGuard.Limits, observer: (any MarkdownWalkObserver)? = nil) {
+    init(
+        includeNavigationHeadings: Bool, tables: ContentMarkdown.TableLines?, limits: MarkupGuard.Limits,
+        observer: (any MarkdownWalkObserver)? = nil
+    ) {
         self.includeNavigationHeadings = includeNavigationHeadings
-        self.usesTableCommas = usesTableCommas
+        self.tables = tables
         self.limits = limits
         self.observer = observer
     }
@@ -360,10 +392,7 @@ private struct PlainTextExtractor {
         case .tableHeader, .tableRow:
             readRow(node)
         case .tableCell:
-            // A cell's first words, when it has any, stand apart from the
-            // words before them in its row (`cellBoundaryIsPending`).
-            cellBoundaryIsPending = true
-            descend(into: node)
+            readCell(node)
         case .image:
             readImage(node)
         case .document, .blockQuote, .list, .listItem, .thematicBreak, .emphasis, .strong, .strikethrough, .link,
@@ -379,11 +408,19 @@ private struct PlainTextExtractor {
     /// image with no alternative text reads as nothing and is not noted.
     private mutating func readImage(_ image: MarkdownNode) {
         // The first word of this picture may also flush the pending
-        // separator. It belongs to the row, outside the description and
-        // the digest that tells whether the description has been edited.
-        let followsCell = usesTableCommas && cellBoundaryIsPending && rowHasText
-        let startByte = bytes.count + (followsCell ? Self.cellSeparator.count : 0)
-        let start = utf16Length + (followsCell ? SheetBookWriter.cellSeparator.utf16.count : 0)
+        // separator and the column's name. They belong to the row, outside the
+        // description and the digest that tells whether the description has
+        // been edited.
+        var startByte = bytes.count
+        var start = utf16Length
+        if usesTableCommas, cellBoundaryIsPending {
+            if rowHasText {
+                startByte += Self.cellSeparator.count
+                start += SheetBookWriter.cellSeparator.utf16.count
+            }
+            startByte += pendingName.utf8.count
+            start += pendingName.utf16Length
+        }
         descend(into: image)
         guard utf16Length > start, bytes.count > startByte else { return }
         pictures.append((start, utf16Length, String(decoding: bytes[startByte...], as: UTF8.self), nil))
@@ -431,6 +468,8 @@ private struct PlainTextExtractor {
                 if isBookText {
                     if rowHasText { separateCells() }
                     rowHasText = true
+                    sayPendingName()
+                    cellWordsStart = bytes.count
                 }
             } else if runsOn(into: text) {
                 write(" ")
@@ -473,6 +512,39 @@ private struct PlainTextExtractor {
             guard navigationHeadings[target].offset == endOfWords else { break }
             navigationHeadings[target].offset = utf16Length
         }
+    }
+
+    /// Writes the name of the column whose cell's first words are about to be
+    /// written, if it has one. The pages and heading targets that name those
+    /// words stand before it, so a move to one of them hears it too. No
+    /// observer is told: the name is in no element of the text, so that a
+    /// table shown or exported as a table doesn't have it twice.
+    private mutating func sayPendingName() {
+        guard !pendingName.isEmpty else { return }
+        let start = utf16Length
+        var name = pendingName
+        pendingName = ""
+        name.withUTF8 { write(UnsafeRawBufferPointer($0)) }
+        columnNames.append(start..<utf16Length)
+    }
+
+    /// Notes the column's name of `length` units that the row says in its own
+    /// words right here (`ColumnNameMark.end`). A mark that the
+    /// words before it don't bear out, as after an edit, is passed over: a
+    /// name follows a space or begins a paragraph, and ends with a space.
+    private mutating func noteName(ofLength length: Int) {
+        let space = UInt8(ascii: " ")
+        var start = bytes.count
+        var units = 0
+        while units < length, start > 0, bytes[start - 1] != Self.lineFeed {
+            start -= 1
+            // Counted as `write(_:)` counts them, at each scalar's first byte.
+            if bytes[start] & 0xC0 != 0x80 { units += bytes[start] >= 0xF0 ? 2 : 1 }
+        }
+        guard units == length, bytes.last == space,
+              start == 0 || bytes[start - 1] == space || bytes[start - 1] == Self.lineFeed,
+              columnNames.last.map({ $0.upperBound <= utf16Length - length }) ?? true else { return }
+        columnNames.append(utf16Length - length..<utf16Length)
     }
 
     /// Whether the UTF-8 `text` holds a scalar that is not whitespace
@@ -570,7 +642,10 @@ private struct PlainTextExtractor {
         separateBlock()
         var row = table.firstChild
         if let head = row, head.kind == .tableHeader {
+            header = tables == .headerNames ? [] : nil
             visit(head)
+            headerNames = header.map { TableColumnNames(header: [$0]) }
+            header = nil
             row = head.next
         } else if enterLevel() {
             // No header row (cmark always makes one): the head read then was
@@ -586,6 +661,7 @@ private struct PlainTextExtractor {
             }
             leaveLevel()
         }
+        headerNames = nil
         cellBoundaryIsPending = false
         separateBlock()
     }
@@ -596,7 +672,31 @@ private struct PlainTextExtractor {
         separateBlock()
         cellBoundaryIsPending = false
         rowHasText = false
+        column = 0
         descend(into: row)
+    }
+
+    /// Reads one cell of a row. Its first words, when it has any, stand apart
+    /// from the words before them in its row (`cellBoundaryIsPending`), after
+    /// its column's name where it has one: the header row's over it, or the
+    /// one that a mark in the cell gives (`readInlineHTML(_:)`).
+    private mutating func readCell(_ cell: MarkdownNode) {
+        cellBoundaryIsPending = true
+        pendingName = ""
+        guard tables == .headerNames else { return descend(into: cell) }
+        // cmark gives every row a cell for each column: one that another
+        // covers is empty, so it says nothing.
+        let columns = column..<column + max(1, cell.tableCellSpan.columns)
+        column += 1
+        if let name = headerNames?.label(over: columns), name.utf8.count <= roomForNames {
+            pendingName = name
+            roomForNames -= Int64(name.utf8.count)
+        }
+        cellWordsStart = nil
+        descend(into: cell)
+        // A header cell without words names nothing, but its column is one of the table's.
+        let words = cellWordsStart.map { String(decoding: bytes[$0...], as: UTF8.self) }
+        header?.append(.init(words ?? "", over: columns))
     }
 
     // MARK: Headings
@@ -702,7 +802,8 @@ private struct PlainTextExtractor {
     /// always has. So does any HTML block inside such a rest
     /// (`isReadingRestOfMarkerLine`): the re-parsing goes one level deep.
     private mutating func readHTMLBlock(_ rawHTML: String) {
-        if !isReadingRestOfMarkerLine, let (markers, rest) = MarkdownMarker.leading(of: rawHTML) {
+        if !isReadingRestOfMarkerLine,
+           let (markers, rest) = MarkdownMarker.leading(of: rawHTML, withColumnNames: tables == .markedNames) {
             if includeNavigationHeadings {
                 for marker in markers { record(marker) }
             }
@@ -748,10 +849,25 @@ private struct PlainTextExtractor {
     /// current paragraph.
     /// Inside a heading an anchor names the heading itself, so it shares the
     /// heading's offset instead of adding a row partway through its label.
+    ///
+    /// The marks of columns' names are read in a text whose first lines say it
+    /// has them, for a reader that asks for no headings or pages too: they
+    /// change the reading text, which every reader must count alike.
     private mutating func readInlineHTML(_ html: MarkdownNode) {
         // Raw HTML is read only for the markers it may be: no string is made
         // of it for a reader that reads none.
-        guard includeNavigationHeadings, let marker = MarkdownMarker.decode(html.literal) else { return }
-        record(marker, inline: true)
+        guard includeNavigationHeadings || tables == .markedNames else { return }
+        let comment = html.literal
+        if tables == .markedNames, let mark = ColumnNameMark(comment) {
+            switch mark {
+            case .name(let name):
+                // One after a cell's first words comes too late to be said before them.
+                if cellBoundaryIsPending { pendingName = TableColumnNames.label(of: name) }
+            case .end(let length):
+                noteName(ofLength: length)
+            }
+        } else if includeNavigationHeadings, let marker = MarkdownMarker.decode(comment) {
+            record(marker, inline: true)
+        }
     }
 }

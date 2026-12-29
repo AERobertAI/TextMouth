@@ -26,6 +26,7 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
   An OpenDocument presentation shows a number as a bullet.
   Any other list has the numbers the deck gives it: Formatted Text shows them, and they are not spoken, as in every other book.
 - A table is read a row at a time, each row one paragraph of its cells joined by ", ".
+  Its header row can give [column names before cells](reads-pages-and-limits.md#column-names-before-cells).
 - A picture is read by its description, or else its title; one with neither, or only its file's name, reads "Image, no description.", and pictures side by side share one note (see [Where a description shows](describing-pictures.md#where-a-description-shows)).
   One marked decorative, in a described group, or shown three times or more is silent, except in a flat .fodp file, where an ornament is noted every time; in an old .ppt, a recording's still picture is noted as a picture.
   The "Pictures read" setting applies to it.
@@ -56,7 +57,7 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
   A .csv or .tsv has no print headers or footers.
 - Each row is one paragraph, its cells joined by ", ", the header row first as the sheet has it.
 - An empty cell between two others keeps its place ("Pens, , 12"); empty cells at a row's end and rows with no words are dropped.
-- With "Say column names before cells" on, in [Settings](settings.md#spreadsheets), each cell follows its column's name ("Item: Pens, Count: 12"), and an empty cell says nothing.
+- With "Say column names before cells" on, in [Settings](settings.md#tables-and-spreadsheets), each cell follows its column's name ("Item: Pens, Count: 12"), and an empty cell says nothing.
   The names are the first row in which two or more cells say something.
   That row, and a title above it, is read as its cells alone.
 - A cell's line breaks and runs of spaces are one space.

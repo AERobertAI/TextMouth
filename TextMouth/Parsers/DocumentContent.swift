@@ -15,8 +15,9 @@ package struct DocumentContent {
     /// without them, over a text read the other way (FR58): where each place
     /// of that text stands in this one, which `PlaceRelocator` carries the
     /// book's places and an open reader's cursor by. Nil for every other
-    /// text, and once a reader shows it.
-    package var sheetCells: SheetCellMap? = nil
+    /// text, and once a reader shows it. (The text of any other book that says
+    /// its columns' names tells where they stand by itself, `saysColumnNames`.)
+    package var tableCells: TableCellMap? = nil
     /// The book's pages in book order, each break with its chapter's index in
     /// `chapters` (PG01), and a page after a chapter's last word moved to the
     /// next chapter's first (`pageBreaks(of:)`). Built once, here, because the
@@ -54,10 +55,10 @@ package struct DocumentContent {
     }
 
     /// This text as a reader keeps it, without the map its places were
-    /// carried by (`sheetCells`), which holds the text a second time.
-    package func withoutSheetCells() -> DocumentContent {
+    /// carried by (`tableCells`), which holds the text a second time.
+    package func withoutTableCells() -> DocumentContent {
         var content = self
-        content.sheetCells = nil
+        content.tableCells = nil
         return content
     }
 
@@ -170,6 +171,12 @@ package struct DocumentContent {
         contentIndex.totalWordCount
     }
 
+    /// Whether the text says a column's name before a table's cell anywhere
+    /// (`Chapter.columnNames`, FR25).
+    package var saysColumnNames: Bool {
+        chapters.contains { !$0.columnNames.isEmpty }
+    }
+
     package var allHeadings: [Heading] {
         contentIndex.allHeadings
     }
@@ -237,6 +244,11 @@ package struct Chapter {
     /// who wrote it (`PictureLine`). A picture that reads as nothing is not
     /// among them.
     package var pictures: [PictureLine]
+    /// Where the text says a column's name before a table's cell (FR25), its
+    /// colon and space included, in UTF-16 units and in reading order. Empty
+    /// for a text read without them. A spreadsheet's names (FR58) are not
+    /// here: its rows are kept both ways instead (`TableCellMap`).
+    package var columnNames: [Range<Int>]
 
     /// Character ranges for each heading within this chapter's text
     package var headingRanges: [(heading: Heading, range: Range<String.Index>)]
@@ -277,7 +289,8 @@ package struct Chapter {
         headings: [Heading] = [],
         headingRanges: [(heading: Heading, range: Range<String.Index>)] = [],
         pages: [PageBreak] = [],
-        pictures: [PictureLine] = []
+        pictures: [PictureLine] = [],
+        columnNames: [Range<Int>] = []
     ) {
         self.title = title
         self.text = text
@@ -285,6 +298,7 @@ package struct Chapter {
         self.headingRanges = headingRanges
         self.pages = pages
         self.pictures = pictures
+        self.columnNames = columnNames
     }
 }
 

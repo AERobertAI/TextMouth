@@ -1155,7 +1155,7 @@ final class SettingsViewModel: ObservableObject {
             // more sum here takes the type checker past its time limit.
             + [BookExportPreferences.showInReaderToolbar.key, LibraryViewDefinitionStore.preference.key]
         // What a title's leading article does in the Library's lists
-        // (November 13, 2026), whether spreadsheets say their column names
+        // (November 13, 2026), whether tables say their column names
         // (FR58), and what is read of documents' margins (DR15, DR16), typed
         // apart to keep the sum below quick.
         let library: [String] = [
@@ -1172,7 +1172,7 @@ final class SettingsViewModel: ObservableObject {
     /// The keys of the preferences other services keep that this model
     /// shows (the log location, the reader toolbar's Export button, the
     /// feed settings, the transcription settings, the braille table, the
-    /// braille file characters, the spreadsheets' column names, the
+    /// braille file characters, the tables' column names, the
     /// documents' margins, and the Library's leading articles), whose changes
     /// it announces wherever they are made, such as in config.json, so the
     /// controls showing them, and the Library windows, follow.
@@ -1266,10 +1266,11 @@ final class SettingsViewModel: ObservableObject {
         }
     }
 
-    /// Whether a spreadsheet's cell is read after its column's name (FR58),
-    /// in Playback settings' Spreadsheets group. Imports and the library
-    /// read it from the store (`SpreadsheetPreferences.namesColumns`), and
-    /// config.json follows it through the observer below.
+    /// Whether a table's cell is read after its column's name, in a
+    /// spreadsheet (FR58) and in any other book (FR25), in Playback settings'
+    /// Tables and Spreadsheets group. Imports and the library read it from
+    /// the store (`SpreadsheetPreferences.namesColumns`), and config.json
+    /// follows it through the observer below.
     var namesSpreadsheetColumns: Bool {
         get { SpreadsheetPreferences.namesColumns.read(from: preferences) }
         set {
@@ -1476,7 +1477,7 @@ final class SettingsViewModel: ObservableObject {
         // Pictures: which descriptions are spoken, and the user's instructions.
         config.pictureReading = PicturePreferences.reading.read(from: preferences).rawValue
         config.pictureDescriptionInstructions = PicturePreferences.instructions.read(from: preferences)
-        // Spreadsheets: whether each cell follows its column's name.
+        // Tables and Spreadsheets: whether each cell follows its column's name.
         config.namesSpreadsheetColumns = SpreadsheetPreferences.namesColumns.read(from: preferences)
         // Documents: whether their headers and footers, and their comments, are read.
         config.readsHeadersAndFooters = DocumentPreferences.readsHeadersAndFooters.read(from: preferences)

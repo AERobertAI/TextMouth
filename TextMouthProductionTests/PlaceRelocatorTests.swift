@@ -509,6 +509,60 @@ final class PlaceRelocatorTests: XCTestCase, MillBookReading {
         }
     }
 
+    /// A row put in below a place's own row doesn't take the place, though it
+    /// ends in the same words, and what followed the place follows them now:
+    /// every word of a list stays in its row when the list gains one anywhere,
+    /// its cells read alone or after their columns' names.
+    func testARowPutInBelowAPlacesRowDoesNotTakeIt() throws {
+        let rows = [["Oak", "40 metres", "in stock"], ["Elm", "40 metres", "in stock"], ["Ash", "9 metres", "sold out"], ["Larch", "40 metres", "in stock"]]
+        for names in [["", "", ""], ["Wood: ", "Length: ", "State: "]] {
+            let list = { (rows: [[String]]) in
+                (["Timber", "Wood, Length, State"] + rows.map { zip(names, $0).map(+).joined(separator: ", ") }).joined(separator: "\n\n")
+            }
+            let old = list(rows)
+            for index in 0...rows.count {
+                for row in [["Pine", "40 metres", "in stock"], ["Pine", "9 metres", "sold out"]] {
+                    let new = list(rows.prefix(index) + [row] + rows.dropFirst(index))
+                    let putIn = list(Array(rows.prefix(index))).utf16.count, length = new.utf16.count - old.utf16.count
+                    assertEveryWordLands(from: [old], to: [new], exactly { place in
+                        TextPlace(chapter: 0, offset: place.offset < putIn ? place.offset : place.offset + length)
+                    })
+                }
+            }
+        }
+    }
+
+    /// A line that stands in the text put in as well is no reason to stay:
+    /// "BOOK ONE." above "CHAPTER III." goes on with its chapter when chapter
+    /// II comes back below a "BOOK ONE." of its own.
+    func testALineRepeatedInTextPutInKeepsTheWordsThatFollowIt() throws {
+        let chapter = { (number: String, body: String) in "BOOK ONE.\n\nCHAPTER \(number).\n\n\(body)" }
+        let one = chapter("I", "The shop on Tanner Lane had printed handbills for forty years before Ottilie bought it.")
+        let two = chapter("II", "Desmond arrived in March with a cardboard suitcase and a letter from the parish clerk.")
+        let three = chapter("III", "When the dockers walked out in August, every union hall in the city wanted leaflets by morning.")
+        let putIn = one.utf16.count + 2, length = two.utf16.count + 2
+        assertEveryWordLands(from: [[one, three].joined(separator: "\n\n")], to: [[one, two, three].joined(separator: "\n\n")], exactly { place in
+            TextPlace(chapter: 0, offset: place.offset < putIn ? place.offset : place.offset + length)
+        })
+    }
+
+    /// A longer line that holds all of a place's line is the place's own when
+    /// the lines read differently now: "CHAPTER I." goes with its chapter,
+    /// whose heading a new reading joins to its title, and not to a list of
+    /// the chapters that it puts in above. Where the next line follows as it
+    /// did, the longer line is another one, and the place's row stays its own.
+    func testALongerLineTakesAPlaceOnlyWhereTheLinesChanged() throws {
+        let story = "CHAPTER I.\n\nThe Press\n\nThe shop on Tanner Lane had printed handbills for forty years.\n\n"
+            + "CHAPTER II.\n\nThe Apprentice\n\nDesmond arrived in March with a cardboard suitcase."
+        let joined = try ["\n\nThe Press", "\n\nThe Apprentice"].map { Edit(at: try Phrase.offset(of: $0, in: story), inserted: " ", removed: 2) }
+        let goods = "Elm, 3 metres\n\nOak, 40 metres\n\nAsh, 9 metres, sold out"
+        let row = Edit(at: try Phrase.offset(of: "Ash", in: goods), inserted: "Oak, 40 metres, planed\n\n")
+        for (old, edits) in [(story, [Edit(at: 0, inserted: "CHAPTER I.\n\nCHAPTER II.\n\n")] + joined), (goods, [row])] {
+            let new = rebuilding(old, edits)
+            assertEveryWordLands(from: [old], to: [new.text], truth(of: [new]))
+        }
+    }
+
     /// A kept place never jumps back across a solid match to an earlier copy
     /// of its words (REV15, V15): a place in the second of two copies of a
     /// line, which the new text removes, goes where the text after the

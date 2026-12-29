@@ -364,29 +364,33 @@ final class MarkdownTableReadingTests: XCTestCase {
     }
 
     /// A feed's new article is a new book (B26): its table is read with
-    /// commas, as a file the listener adds is, and the book records that it
-    /// was.
-    func testAFeedsNewArticleReadsItsTableWithCommas() throws {
+    /// commas, as a file the listener adds is, with its columns' names too
+    /// where their switch is on (FR25), and the book records that it was.
+    func testAFeedsNewArticleReadsItsTableAsABookAddedNow() throws {
+        let store = preservedColumnNamesSwitch()
         let feed = Feed(
             feedURL: try XCTUnwrap(URL(string: "https://example.com/harbour-notices.xml")),
             folderID: UUID(),
             subscribedDate: Date(timeIntervalSince1970: 1_790_000_000)
         )
-        let item = FeedItem(id: "fares-winter", title: "Winter Fares", firstSeen: Date(timeIntervalSince1970: 1_790_000_000))
         // A feed's downloads go to a folder of the feed's own (FR11).
         addTeardownBlock { try? FileManager.default.removeItem(at: FeedPaths.itemsFolder(of: feed.id, in: TextMouthPaths.root)) }
-        let table = "<table><tr><td>Port</td><td>Fee</td></tr><tr><td>Alder Quay</td><td>4.2</td></tr></table>"
+        let table = "<table><tr><th>Port</th><th>Fee</th></tr><tr><td>Alder Quay</td><td>4.2</td></tr></table>"
 
-        let article = try FeedEpisodeImporter.importArticle(
-            html: FeedEpisodeImporter.articleHTML(for: item, of: feed, body: table),
-            item: item,
-            of: feed,
-            dateAdded: Date()
-        ).book
+        for (names, reading, row) in [(false, TableReading.commas, "Alder Quay, 4.2"), (true, .columnNames, "Port: Alder Quay, Fee: 4.2")] {
+            SpreadsheetPreferences.namesColumns.write(names, to: store)
+            let item = FeedItem(id: "fares-\(reading)", title: "Winter Fares", firstSeen: Date(timeIntervalSince1970: 1_790_000_000))
+            let article = try FeedEpisodeImporter.importArticle(
+                html: FeedEpisodeImporter.articleHTML(for: item, of: feed, body: table),
+                item: item,
+                of: feed,
+                dateAdded: Date()
+            ).book
 
-        XCTAssertEqual(article.tableReading, .commas)
-        let text = try MarkdownCacheService.loadFromCache(for: article).chapters.map(\.text).joined(separator: "\n\n")
-        XCTAssertTrue(text.contains("Port, Fee\n\nAlder Quay, 4.2"), text)
+            XCTAssertEqual(article.tableReading, reading)
+            let text = try MarkdownCacheService.loadFromCache(for: article).chapters.map(\.text).joined(separator: "\n\n")
+            XCTAssertTrue(text.contains("Port, Fee\n\n\(row)"), text)
+        }
     }
 
     /// The reading a new import records (B26): in its row and its record,
@@ -613,7 +617,7 @@ final class MarkdownTableReadingTests: XCTestCase {
     func testAPipeTableCellOfOnlyANoBreakSpaceAddsNoComma() throws {
         let pipes = "| Port | Space | Fee |\n| --- | --- | --- |\n| Alder Quay | &nbsp; | 4.2 |"
 
-        let chapter = try MarkdownDocParser.parseChapter(markdown: pipes, usesTableCommas: true)
+        let chapter = try MarkdownDocParser.parseChapter(markdown: pipes, tables: .commas)
 
         XCTAssertEqual(chapter.text, "Port, Space, Fee\n\nAlder Quay, 4.2")
     }

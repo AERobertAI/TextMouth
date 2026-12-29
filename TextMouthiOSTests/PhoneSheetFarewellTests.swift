@@ -1,5 +1,6 @@
 import Accessibility
 import Combine
+import SwiftUI
 import UIKit
 import XCTest
 @testable import TextMouth
@@ -454,6 +455,206 @@ final class PhoneSheetFarewellTests: XCTestCase {
         XCTAssertEqual(told, [true, false])
         await fulfillment(of: [ended], timeout: 10)
         XCTAssertEqual(told, [true, false, true])
+    }
+
+    /// A result that still waits behind a name as VoiceOver goes to another
+    /// element is never said, and iOS tells so only as the next words are
+    /// posted (B372). So it is said again a moment after the landing, and
+    /// that late notice doesn't count for the second post. VoiceOver landing
+    /// where it is tells nothing.
+    func testAResultDroppedByALandingIsSaidAgain() async {
+        let place = VoiceOverAnnouncer.place
+        VoiceOverAnnouncer.place = { .element(ObjectIdentifier(UIButton.self)) }
+        defer { VoiceOverAnnouncer.place = place }
+        let words = "Bookmark added."
+        var posts: [ContinuousClock.Instant] = []
+        let again = expectation(description: "the result was posted a second time")
+        let queue = AnnouncementResults(
+            reports: { true }, playing: { false },
+            wait: { [center] words, done in
+                PhoneAnnouncementWait.run(done, after: words, atMost: 60, isPosted: true, notificationCenter: center)
+                return true
+            },
+            settle: { $0() }
+        )
+        queue.say(words, post: { _ in
+            posts.append(.now)
+            if posts.count == 2 { again.fulfill() }
+        })
+        center.post(name: UIAccessibility.elementFocusedNotification, object: nil)
+        try? await Task.sleep(for: .seconds(PhoneAnnouncementWait.noticeDelay + 0.3))
+        XCTAssertEqual(posts.count, 1, "A landing where VoiceOver was already ended the wait")
+
+        VoiceOverAnnouncer.place = { .element(ObjectIdentifier(UISlider.self)) }
+        center.post(name: UIAccessibility.elementFocusedNotification, object: nil)
+        let landed = ContinuousClock.now
+        await fulfillment(of: [again], timeout: 10)
+        XCTAssertGreaterThanOrEqual(posts[1] - landed, .seconds(PhoneAnnouncementWait.noticeDelay), "It didn't wait for iOS's notice")
+        postFinished(words, successful: false)
+        XCTAssertEqual(posts.count, 2, "The notice about the first post was taken for the second's")
+        postFinished(words, successful: false)
+        XCTAssertEqual(posts.count, 3, "The second post was cut off, and not said again")
+        postFinished(words)
+        XCTAssertFalse(queue.waitForResults {}, "The result was said, and still holds its place")
+        XCTAssertEqual(posts.count, 3)
+    }
+
+    /// As the app posts another announcement behind a result, iOS tells at
+    /// once that the result was not said, though VoiceOver goes on to say both
+    /// (B372). So the result isn't said twice. The end of the last one tells of
+    /// both: words that a landing cut off are said again.
+    func testAResultIsNotSaidTwiceAsAnotherAnnouncementFollowsIt() {
+        for isWhole in [true, false] {
+            var posts: [String] = []
+            let queue = AnnouncementResults(
+                reports: { true }, playing: { false },
+                wait: { [center] words, done in
+                    PhoneAnnouncementWait.run(done, after: words, atMost: 60, isPosted: true, notificationCenter: center)
+                    return true
+                },
+                settle: { $0() }
+            )
+            queue.say("Bookmark added.", post: { posts.append($0) })
+            for follower in ["2 books left to import.", "1 book left to import."] {
+                PhoneAnnouncementWait.follow(with: follower)
+                postFinished("Bookmark added.", successful: false)
+            }
+            postFinished("2 books left to import.", successful: false)
+            XCTAssertEqual(posts, ["Bookmark added."], "The result was said twice")
+            XCTAssertTrue(queue.waitForResults {}, "The result gave up its place before it was said")
+            postFinished("1 book left to import.", successful: isWhole)
+            XCTAssertEqual(posts.count, isWhole ? 1 : 2)
+            postFinished("Bookmark added.")
+            XCTAssertFalse(queue.waitForResults {}, "The result was said, and still holds its place")
+        }
+    }
+
+    /// As a sheet opens or closes, VoiceOver falls silent in the middle of a
+    /// result, and iOS tells that the result was said (B372). VoiceOver is on
+    /// nothing then, so the result is said again. Where VoiceOver was on
+    /// nothing before the result too, iOS's word counts.
+    func testAResultThatANewScreenCutsOffIsSaidAgain() {
+        let (place, lookLater) = (VoiceOverAnnouncer.place, VoiceOverAnnouncer.lookLater)
+        defer { (VoiceOverAnnouncer.place, VoiceOverAnnouncer.lookLater) = (place, lookLater) }
+        VoiceOverAnnouncer.lookLater = { _, look in look() }
+        for (start, expected) in [(VoiceOverAnnouncer.Place.element(ObjectIdentifier(UIButton.self)), 2), (.nowhere, 1)] {
+            VoiceOverAnnouncer.place = { start }
+            var posts = 0
+            let queue = AnnouncementResults(
+                reports: { true }, playing: { false },
+                wait: { [center] words, done in
+                    PhoneAnnouncementWait.run(done, after: words, atMost: 60, isPosted: true, notificationCenter: center)
+                    return true
+                },
+                settle: { $0() }
+            )
+            queue.say("Bookmark added.", post: { _ in posts += 1 })
+            XCTAssertEqual(posts, 1)
+            VoiceOverAnnouncer.place = { .nowhere }
+            postFinished("Bookmark added.")
+            XCTAssertEqual(posts, expected, "VoiceOver was on \(start) as the result was posted")
+            postFinished("Bookmark added.")
+            XCTAssertEqual(posts, expected)
+            XCTAssertFalse(queue.waitForResults {}, "The result was said, and still holds its place")
+        }
+    }
+
+    /// A page of a navigation stack that comes in or goes cuts a result off as
+    /// well, and iOS tells that it was said while VoiceOver is still on the old
+    /// page (B372). The result is said again: if another page is there by then,
+    /// or is on its way, and also if the result was posted as one was on its
+    /// way. With the same page in front it was said, as where no window tells.
+    func testAResultThatANewPageCutsOffIsSaidAgain() {
+        let (place, pageInFront) = (VoiceOverAnnouncer.place, VoiceOverAnnouncer.pageInFront)
+        defer { (VoiceOverAnnouncer.place, VoiceOverAnnouncer.pageInFront) = (place, pageInFront) }
+        VoiceOverAnnouncer.place = { .element(ObjectIdentifier(UIButton.self)) }
+        let library = VoiceOverAnnouncer.Page.atRest(ObjectIdentifier(UITableView.self))
+        let reader = VoiceOverAnnouncer.Page.atRest(ObjectIdentifier(UITextView.self))
+        let tries: [(before: VoiceOverAnnouncer.Page, after: VoiceOverAnnouncer.Page, expected: Int)] = [
+            (library, reader, 2), (library, .changing, 2), (.changing, reader, 2), (.changing, .changing, 2),
+            (library, library, 1), (.unknown, .unknown, 1),
+        ]
+        for (before, after, expected) in tries {
+            VoiceOverAnnouncer.pageInFront = { before }
+            var posts = 0, sayAgain: (@MainActor () -> Void)?
+            let queue = AnnouncementResults(
+                reports: { true }, playing: { false },
+                wait: { [center] words, done in
+                    PhoneAnnouncementWait.run(done, after: words, atMost: 60, isPosted: true, notificationCenter: center)
+                    return true
+                },
+                settle: { sayAgain = $0 }
+            )
+            queue.say("Bookmark added.", post: { _ in posts += 1 })
+            VoiceOverAnnouncer.pageInFront = { after }
+            postFinished("Bookmark added.")
+            XCTAssertEqual(sayAgain != nil, expected == 2, "before: \(before), after: \(after)")
+            // By the time it is said again the new page has come to rest.
+            VoiceOverAnnouncer.pageInFront = { reader }
+            sayAgain?()
+            XCTAssertEqual(posts, expected)
+            postFinished("Bookmark added.")
+            XCTAssertEqual(posts, expected)
+            XCTAssertFalse(queue.waitForResults {}, "The result was said, and still holds its place")
+        }
+    }
+
+    /// No page is in front for as long as one of SwiftUI's navigation stack
+    /// comes in or goes. Then it is another one, and after Back the first again.
+    func testThePageInFrontIsTheStacksLastOne() throws {
+        /// A stack whose pages a test chooses, and the page that came last.
+        final class Pages: ObservableObject {
+            @Published var shown: [Int] = []
+            var arrived: Int?
+        }
+        /// The stack: page 0, and one for each number.
+        struct Stack: View {
+            @ObservedObject var pages: Pages
+            var body: some View {
+                NavigationStack(path: $pages.shown) {
+                    page(0).navigationDestination(for: Int.self, destination: page)
+                }
+            }
+            /// A page, which tells of its arrival. SwiftUI doesn't always tell of page 0 after Back.
+            func page(_ number: Int) -> some View {
+                Text(verbatim: "Berth \(number)").onAppear { pages.arrived = number }
+            }
+        }
+        let pages = Pages(), windows = PhoneTestWindows()
+        defer { windows.closeAll() }
+        _ = try windows.show(Stack(pages: pages), isKey: true)
+        // A page chosen before the stack is on the screen comes with it, and nothing moves. SwiftUI tells of page 0 before it is there. So the
+        // first page proves nothing, and has a second to come to rest, twice as long as a page takes.
+        pages.shown = [1]
+        XCTAssertTrue(runMainLoop(for: 10) { pages.arrived == 1 }, "The stack never came")
+        _ = runMainLoop(for: 1) { false }
+        var inFront = [VoiceOverLanding.pageInFront()]
+        for shown in [[], [2], []] {
+            pages.shown = shown
+            XCTAssertTrue(runMainLoop(for: 10) { VoiceOverLanding.pageInFront() == .changing }, "Nothing told of the page: \(shown)")
+            XCTAssertTrue(runMainLoop(for: 10) { VoiceOverLanding.pageInFront() != .changing }, "The page never came to rest: \(shown)")
+            inFront.append(VoiceOverLanding.pageInFront())
+        }
+        XCTAssertEqual(inFront[1], inFront[3], "After Back another page than the first was in front")
+        XCTAssertNotEqual(inFront[0], inFront[1])
+        XCTAssertNotEqual(inFront[1], inFront[2])
+    }
+
+    /// A sheet's farewell is posted a moment after its wait begins. Until
+    /// then VoiceOver may land as the sheet closes, which says nothing about
+    /// words that weren't posted yet.
+    func testALandingBeforeTheWordsArePostedEndsNoWait() async throws {
+        let place = VoiceOverAnnouncer.place
+        VoiceOverAnnouncer.place = { .element(ObjectIdentifier(UIButton.self)) }
+        defer { VoiceOverAnnouncer.place = place }
+        var starts = 0
+        say(["Timer set."], expecting: "Timer set.") { starts += 1 }
+        VoiceOverAnnouncer.place = { .element(ObjectIdentifier(UISlider.self)) }
+        center.post(name: UIAccessibility.elementFocusedNotification, object: nil)
+        try await Task.sleep(for: .seconds(PhoneAnnouncementWait.noticeDelay + 0.3))
+        XCTAssertEqual(starts, 0, "The book started before the words were said")
+        postFinished("Timer set.")
+        XCTAssertEqual(starts, 1)
     }
 
     /// Empty input and an all-blank list both skip the announcement and wait.

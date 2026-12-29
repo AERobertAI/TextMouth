@@ -83,6 +83,8 @@ package enum HTMLToMarkdownConverter {
     /// other reasons need not parse it again. Removing duplicate navigation
     /// changes `document`. Only the rich text and OpenDocument readers
     /// supply `fromRichDocument`, for the markup they generate themselves.
+    /// The DAISY reader can have joined lines already, before separating
+    /// a row from its table and losing the boundaries of the cells.
     package static func convert(
         document: Document,
         readingFlow: PublicationSemantics.ReadingFlow,
@@ -91,13 +93,14 @@ package enum HTMLToMarkdownConverter {
         pages: HTMLPageTargets = HTMLPageTargets(),
         includesPages: Bool = true,
         notesPictures: Bool? = nil,
-        fromRichDocument: Bool = false
+        fromRichDocument: Bool = false,
+        linesJoined: Bool = false
     ) throws -> String {
         let body = document.body() ?? document
         if stripDuplicateNavigation {
             try removeDuplicateNavigation(from: body, readingFlow: readingFlow)
         }
-        if !fromRichDocument { HTMLReadingText.joinLines(in: body, flow: readingFlow) }
+        if !fromRichDocument && !linesJoined { HTMLReadingText.joinLines(in: body, flow: readingFlow) }
 
         var result = ""
         convertNode(
@@ -311,6 +314,11 @@ package enum HTMLToMarkdownConverter {
         /// What the cells of the outermost row being converted hold; nil
         /// outside the rows read with commas, where nothing asks.
         var tally: Tally?
+        /// What is said before the cells of the table being converted (FR25);
+        /// empty outside a table whose columns are named.
+        var columnNames: [ObjectIdentifier: String] = [:]
+        /// Whether a table's cells follow their columns' names here.
+        let namesColumns = TableExtraction.current?.namesColumns == true
 
         /// This context for a buffer of its own, with memories of its own: one
         /// that is to stand at the end of `buffer`, or, without it, inside an
@@ -495,6 +503,16 @@ package enum HTMLToMarkdownConverter {
         case "table" where context.fromRichDocument:
             result += documentTable(element, context: context).markdown ?? ""
 
+        // A table whose cells follow the names that its header gives their columns.
+        case "table" where context.namesColumns:
+            var inner = context
+            inner.columnNames = HTMLTableNames(of: element, flow: context.readingFlow).labels
+            convertNode(element, into: &result, context: inner)
+
+        // Such a name in a row that a reader of slides or Pages documents wrote.
+        case "span" where context.namesColumns && element.hasAttr(ColumnNameMark.attribute):
+            result += ColumnNameMark.said((try? element.attr(ColumnNameMark.attribute)) ?? "")
+
         // Convert a cell on its own so the paragraph wrappers Word and
         // rich text put inside it do not put every cell on another line.
         case "tr" where TableExtraction.current != nil:
@@ -572,7 +590,7 @@ package enum HTMLToMarkdownConverter {
     private static func pictureSource(of image: Element, context: Context) -> String {
         let source = (try? image.attr("src")) ?? ""
         guard source.isEmpty, context.notesPictures, let number = try? image.attr("recindex"), !number.isEmpty else { return source }
-        return "recindex:" + number // l10n: no (an address in the stored text)
+        return KindlePictures.olderScheme + number
     }
 
     /// A table that `RTFHTMLWriter` wrote, read as a Word document's is:
@@ -580,8 +598,19 @@ package enum HTMLToMarkdownConverter {
     /// put the rows in a `tbody`. Each cell is converted once, since
     /// conversion emits pages once.
     private static func documentTable(_ table: Element, context: Context) -> DocumentTable {
-        let rows = table.children().array().flatMap { child in
+        let groups = table.children().array()
+        let rows = groups.flatMap { child in
             child.tagName() == "tr" ? [child] : child.children().array()
+        }
+        // The header, and the columns that a cell stands in, are written for
+        // an extraction that names them.
+        let headerRows = groups.first { $0.tagName() == "thead" }?.children().count ?? 0
+        var columns: [Int: [Int: Range<Int>]] = [:]
+        for (index, row) in rows.enumerated() where headerRows > 0 {
+            for (place, cell) in row.children().array().enumerated() where cell.hasAttr("data-columns") {
+                let numbers = ((try? cell.attr("data-columns")) ?? "").split(separator: " ").compactMap { Int($0) }
+                if numbers.count == 2 { columns[index, default: [:]][place] = numbers[0]..<numbers[0] + numbers[1] }
+            }
         }
         return DocumentTable(rows: rows.map { row in
             row.children().array().map { cell in
@@ -600,7 +629,7 @@ package enum HTMLToMarkdownConverter {
                 }
                 return contents + [.text(DocumentTable.line(of: [words]))]
             }
-        })
+        }, columns: columns, headerRows: headerRows)
     }
 
     /// Write one row of a table read with commas (B26). Each cell is
@@ -620,7 +649,10 @@ package enum HTMLToMarkdownConverter {
             local.tally = tally
             let (words, ownLineBlocks) = (tally.words, tally.ownLineBlocks)
             convertChild(child, into: &cell, context: local)
-            joined.append(cell, readsWords: tally.words > words, standsApart: tally.ownLineBlocks > ownLineBlocks, to: &result)
+            joined.append(
+                cell, label: context.columnNames[ObjectIdentifier(child)] ?? "",
+                readsWords: tally.words > words, standsApart: tally.ownLineBlocks > ownLineBlocks, to: &result
+            )
             context.lastNumberedList.take(local.lastNumberedList, endOf: cell, in: result)
         }
         joined.finish(&result)

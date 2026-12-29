@@ -32,6 +32,14 @@ struct EditedText: Codable, Hashable, Sendable, KeepsUnknownKeys {
     var cacheDigest: String
     /// When TextMouth took the edit as the book's text.
     var takenAt: Date
+    /// True for an edit made on another device, which a sync brought here
+    /// (`EditedTextTravel`). Nil for one made here, and for one that
+    /// TextMouth 0.6.17 or earlier took.
+    var isFromAnotherDevice: Bool?
+    /// The digests of the edits that this one was written over, the newest
+    /// first (`namedByTheNext`). Nil for a book's first edit, and for one
+    /// that TextMouth 0.6.17 or earlier took.
+    var writtenOver: [String]?
     /// The keys of the stored record that this TextMouth does not know
     /// (V04), written back as they were; none in a record made here.
     var unknownKeys = UnknownKeys()
@@ -41,7 +49,7 @@ struct EditedText: Codable, Hashable, Sendable, KeepsUnknownKeys {
 // initializer.
 extension EditedText {
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case cacheDigest, takenAt
+        case cacheDigest, takenAt, isFromAnotherDevice, writtenOver
     }
 
     /// The names of the record's keys that this version knows.
@@ -51,12 +59,22 @@ extension EditedText {
     /// can hold unknown keys (`StoredKeyScan`).
     static let keySchema = StoredKeySchema(names: knownKeyNames)
 
-    /// Reads a record as the synthesized decoder read it, both fields
-    /// required, and keeps every other key as it is (V04).
+    /// What an edit written over this one says of the edits before it
+    /// (`writtenOver`): this one, and those this one names. Each save in a
+    /// text editor is an edit, and each name takes 35 bytes in the library's
+    /// index, so at most 50 are named.
+    var namedByTheNext: [String] {
+        Array(([cacheDigest] + (writtenOver ?? [])).prefix(50))
+    }
+
+    /// Reads a record as the synthesized decoder read it, the digest and
+    /// the time required, and keeps every other key as it is (V04).
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         cacheDigest = try container.decode(String.self, forKey: .cacheDigest)
         takenAt = try container.decode(Date.self, forKey: .takenAt)
+        isFromAnotherDevice = try container.decodeIfPresent(Bool.self, forKey: .isFromAnotherDevice)
+        writtenOver = try container.decodeIfPresent([String].self, forKey: .writtenOver)
         unknownKeys = UnknownKeys(from: decoder, besides: Self.knownKeyNames)
     }
 
@@ -67,6 +85,8 @@ extension EditedText {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(cacheDigest, forKey: .cacheDigest)
         try container.encode(takenAt, forKey: .takenAt)
+        try container.encodeIfPresent(isFromAnotherDevice, forKey: .isFromAnotherDevice)
+        try container.encodeIfPresent(writtenOver, forKey: .writtenOver)
     }
 }
 
@@ -622,11 +642,12 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// Only such a reading sets it, and nothing clears it but Replace Existing,
     /// whose new copy brings its own.
     ///
-    /// A spreadsheet's says whether each cell is read after its column's
-    /// name (`.columnNames`, FR58): its import sets it as the Spreadsheets
-    /// switch says, and a change of the switch, here or on another device,
-    /// reads the book again and sets it anew, to `.commas` when the names
-    /// go. Its cells are joined by commas whichever it records, and with
+    /// `.columnNames` has each cell read after its column's name, in a
+    /// spreadsheet (FR58) and in any other book's table that declares a
+    /// header (FR25): an import sets it as "Say column names before cells"
+    /// says, and a change of that switch, here or on another device, reads the
+    /// book again and sets it anew, to `.commas` when the names go. A
+    /// spreadsheet's cells are joined by commas whichever it records, and with
     /// none. A value that cannot be read, as a later TextMouth's may be,
     /// counts as none. Kept in the row and the record.
     var tableReading: TableReading? {
@@ -1849,17 +1870,20 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     }
 
     /// How a reading of this book's file reads its tables (B26, FR58): as its
-    /// row says, or, for a spreadsheet whose row records nothing, as its
-    /// package's record does, so a row an older index or build left without
-    /// its reading doesn't lose its columns' names. (Any other book's
-    /// content.md says the same of itself, `ContentMarkdown.tableMarker`.)
-    /// Rich text and OpenDocument have commas in any case (FR125).
+    /// row says, or, when the row records nothing, as a spreadsheet's package
+    /// records and as any other book's content.md says of itself
+    /// (`ContentMarkdown.TableLines`), so a row an older index or build left
+    /// without its reading doesn't lose its columns' names. Rich text and
+    /// OpenDocument have commas at least (FR125).
     ///
     /// `changesRows` is whether that reads a spreadsheet's rows another way
     /// than its text now has them, which the record describes until the new
-    /// text is committed: the places then go by their cells (`SheetCellMap`).
+    /// text is committed: the places then go by their cells (`TableCellMap`).
     func tableReadingForReading() -> (reading: TableReading?, changesRows: Bool) {
-        guard format.isSpreadsheet else { return (format.alwaysReadsTableCommas ? .commas : tableReading, false) }
+        guard format.isSpreadsheet else {
+            let reading = tableReading ?? MarkdownCacheService.presentTableReading(of: self)
+            return (reading ?? (format.alwaysReadsTableCommas ? .commas : nil), false)
+        }
         let recorded = ownStoredMetadata()?.tableReading
         let reading = tableReading ?? recorded
         return (reading, (reading == .columnNames) != (recorded == .columnNames))
@@ -1874,9 +1898,15 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         return recorded.tableReading
     }
 
-    /// Whether this book is a spreadsheet read with each column's name
-    /// before its cells (FR58).
-    var saysColumnNames: Bool { format.isSpreadsheet && tableReadingForReading().reading == .columnNames }
+    /// Whether this book is read with each column's name before its cells: a
+    /// spreadsheet as its row and record say (FR58), and any other book as its
+    /// text here says of itself, or else as its row does (FR25). It looks at
+    /// the package, so ask off the main thread.
+    var saysColumnNames: Bool {
+        guard format.mayNameColumns else { return false }
+        if format.isSpreadsheet { return tableReadingForReading().reading == .columnNames }
+        return (MarkdownCacheService.presentTableReading(of: self) ?? tableReading) == .columnNames
+    }
 
     /// What a reading of this book's file reads of its margins (DR15, DR16):
     /// as its row says, or, when the row records nothing, as its package's

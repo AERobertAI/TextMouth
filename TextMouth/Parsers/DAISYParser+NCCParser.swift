@@ -47,6 +47,10 @@ package struct NCCPage {
 /// first, and with it the closing `</body>` and `</html>` tags, so a file
 /// missing both is reported instead of being read as a shorter book.
 package struct DAISY202NCCParser {
+    /// The unaltered labels of the NCC entries that point to each
+    /// fragment of one content file. Several may point at the same one.
+    typealias PageLabels = [String: [String]]
+
     /// The file's text.
     package let html: String
     /// The file's path inside the package, named in errors.
@@ -131,14 +135,37 @@ package struct DAISY202NCCParser {
         node.getChildNodes().reversed().compactMap { $0 as? Element }
     }
 
-    /// Whether `element`'s `class` attribute lists a page class. The
-    /// attribute is a space-separated list, matched without regard to case.
-    private static func isPageEntry(_ element: Element) -> Bool {
+    /// Whether a span in the NCC or the recorded text lists a page
+    /// class. Match whole class names without regard to case.
+    static func isPageEntry(_ element: Element) -> Bool {
         let classes = ((try? element.attr("class")) ?? "")
             .lowercased()
             .split(whereSeparator: { $0.isWhitespace })
             .map(String.init)
         return classes.contains(where: pageClasses.contains)
+    }
+
+    /// Whether `element` of the recorded text, at which page entries with the
+    /// words `labels` point, says no more than the page's number, so that it
+    /// isn't read (`MarkdownPageMarker.isNoMoreThanLabel`). A link can be
+    /// faulty, so any other words are heard: a caption such as "Page 12" or
+    /// the description of a picture. So is a heading, since a chapter may
+    /// have the number of its page ("1" on page 1), unless its class calls
+    /// it a page.
+    static func isPageNumber(_ element: Element, labels: [String]) -> Bool {
+        /// Whether one of the labels is all that `element` says. Under the
+        /// entry "Page 12" the number alone is the page's too.
+        func saysLabel(_ element: Element) -> Bool {
+            let words = element.tagName().lowercased() == "img"
+                ? HTMLReadingText.alternativeText(of: element) ?? "" : HTMLReadingText.inlineText(of: element)
+            return labels.flatMap { [$0, MarkdownPageMarker.withoutPagePrefix($0)] }
+                .contains { MarkdownPageMarker.isNoMoreThanLabel(words, label: $0) }
+        }
+        guard !labels.isEmpty, saysLabel(element) else { return false }
+        guard !isPageEntry(element) else { return true }
+        // The link may name the sentence that is all of the heading.
+        let heading = sequence(first: element, next: { $0.parent() }).first { headingLevels[$0.tagName().lowercased()] != nil }
+        return heading.map { !saysLabel($0) } ?? true
     }
 
     /// The navigation entry for a page: its words and the destination of its

@@ -29,19 +29,38 @@ final class FormattedTextFollowTests: XCTestCase {
         XCTAssertEqual(Policy.ranges(in: text, at: 2, cached: nil), Policy.Ranges(sentence: 0..<7, word: 0..<5))
     }
 
+    /// A paragraph of a page whose text stands at `range`.
+    private func block(_ range: Range<Int>) -> FormattedBlock { FormattedBlock(kind: .paragraph, range: range) }
+
     /// The block that holds the place bounds its sentence, so a table's cell
     /// without a full stop does not run on into the next cell, nor a
     /// paragraph's last sentence into the blank lines; a block the place is
     /// not in bounds nothing.
     func testTheBlockBoundsTheSentence() {
-        XCTAssertEqual(Policy.ranges(in: "Rope, 40 metres", at: 2, cached: nil, block: 0..<4).sentence, 0..<4)
-        XCTAssertEqual(Policy.ranges(in: text, at: 2, cached: nil, block: 0..<5), Policy.Ranges(sentence: 0..<5, word: 0..<5))
-        XCTAssertEqual(Policy.ranges(in: text, at: 9, cached: nil, block: paragraph).sentence, 7..<18)
-        XCTAssertEqual(Policy.ranges(in: text, at: 20, cached: nil, block: paragraph).sentence, 18..<34)
-        XCTAssertEqual(Policy.ranges(in: text, at: 20, cached: nil, block: 0..<5).sentence, 18..<36)
+        XCTAssertEqual(Policy.ranges(in: "Rope, 40 metres", at: 2, cached: nil, block: block(0..<4)).sentence, 0..<4)
+        XCTAssertEqual(Policy.ranges(in: text, at: 2, cached: nil, block: block(0..<5)), Policy.Ranges(sentence: 0..<5, word: 0..<5))
+        XCTAssertEqual(Policy.ranges(in: text, at: 9, cached: nil, block: block(paragraph)).sentence, 7..<18)
+        XCTAssertEqual(Policy.ranges(in: text, at: 20, cached: nil, block: block(paragraph)).sentence, 18..<34)
+        XCTAssertEqual(Policy.ranges(in: text, at: 20, cached: nil, block: block(0..<5)).sentence, 18..<36)
         // A block that ends between a carriage return and its line feed, as
         // the writer cuts Windows line ends, keeps its last unit.
-        XCTAssertEqual(Policy.ranges(in: "One.\r\n\r\nTwo.", at: 1, cached: nil, block: 0..<5).sentence, 0..<5)
+        XCTAssertEqual(Policy.ranges(in: "One.\r\n\r\nTwo.", at: 1, cached: nil, block: block(0..<5)).sentence, 0..<5)
+    }
+
+    /// While the name of a cell's column is said (FR25), which the page has
+    /// in its header row and not in the cell, the cell's first sentence is
+    /// painted, and no word. It stays the same sentence as the cell's own
+    /// words begin. A place before the name is none of the cell's.
+    func testWhileAColumnIsNamedItsCellIsPainted() {
+        // "Port: " at 4..<10, "Northquay at noon. " at 10..<29, "Calm" at 29..<33.
+        let row = "Bo, Port: Northquay at noon. Calm"
+        let cell = FormattedBlock(kind: .cell(isHeader: false), range: 10..<33, spokenStart: 4)
+        let naming = Policy.ranges(in: row, at: 4, cached: nil, block: cell)
+        XCTAssertEqual(naming, Policy.Ranges(sentence: 10..<29, word: 0..<0))
+        XCTAssertEqual(Policy.ranges(in: row, at: 9, cached: naming, block: cell), naming)
+        XCTAssertEqual(Policy.ranges(in: row, at: 10, cached: naming, block: cell), Policy.Ranges(sentence: 10..<29, word: 10..<19))
+        XCTAssertEqual(Policy.ranges(in: row, at: 30, cached: naming, block: cell).sentence, 29..<33)
+        XCTAssertNotEqual(Policy.ranges(in: row, at: 1, cached: nil, block: cell).word, 0..<0, "speech in the cell before was taken for the name")
     }
 
     /// The sentence is sought in its block's text alone. In a chapter with
@@ -55,9 +74,9 @@ final class FormattedTextFollowTests: XCTestCase {
         let stride = paragraph.utf16.count + 2
         let started = Date()
         for index in 0..<2_000 {
-            let block = (index * stride)..<(index * stride + paragraph.utf16.count)
-            let sentence = Policy.ranges(in: poem, at: block.lowerBound + 7, cached: nil, block: block).sentence
-            if sentence != block { return XCTFail("block \(index): the sentence is \(sentence)") }
+            let range = (index * stride)..<(index * stride + paragraph.utf16.count)
+            let sentence = Policy.ranges(in: poem, at: range.lowerBound + 7, cached: nil, block: block(range)).sentence
+            if sentence != range { return XCTFail("block \(index): the sentence is \(sentence)") }
         }
         let seconds = Date().timeIntervalSince(started)
         XCTAssertLessThan(seconds, TestMachine.allowed(2), "2,000 blocks took \(seconds) seconds: the search left its block")

@@ -34,7 +34,7 @@ Nothing in TextMouth opens these files; Export copies them out (see [Exporting b
 bookInfo.json: the book's record, with its metadata (for an EPUB, its publisher, publication date, ISBN, language, identifier, and EPUB version, read at import or, for a book imported before TextMouth kept them, the first time a reader opens it;
 
 - for a braille book, the braille table it is read with, such as en-ueb-g2.ctb, or "mac:" and the file name of one of this Mac's tables, such as mac:fr-bfu-g2.ctb, with the liblouis version of this Mac's tables, such as 3.34.0, when it is one of them, all of which its row in library.json holds too),
-- how to read tables, `tableReading` set to "commas" for the new reading, or for a spreadsheet to "columnNames", also kept in the library row and removedFromLibrary.json, and kept by an older TextMouth that doesn't know it,
+- how to read tables, `tableReading` set to "commas" for the new reading, or to "columnNames" with column names before cells, also kept in the library row and removedFromLibrary.json, and kept by an older TextMouth that doesn't know it,
 - which [Documents settings](settings.md#documents) the book uses, in `marginReading`.
   With no choice recorded, TextMouth skips headers, footers, and comments and includes slide numbers when it rebuilds the text.
 - which of its metadata fields you edited by hand, reading position, bookmarks, and per-book settings, written within half a second of each change, and every 30 seconds while the book plays.
@@ -99,7 +99,7 @@ Earlier versions of TextMouth kept the index inside bookInfo.json: TextMouth mov
 <!-- id: library-content-md-text-cache; keys: text cache, Markdown, rebuild, Redo Text Extraction; src: TextMouth/Services/MarkdownCacheService.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
 
 content.md: the text cache, the book's text as Markdown, so a text book opens without parsing its source again.
-For the new table reading it begins with `<!-- TextMouth: table commas -->` and a blank line.
+For the new table reading it begins with `<!-- TextMouth: table commas -->` and a blank line, and a second such line says that its tables have column names.
 TextMouth rebuilds it when the source file changes or when a newer version of TextMouth reads that format better, but these automatic rebuilds keep text you changed with Edit Text.
 Redo Text Extraction, a button in Storage settings on the Mac and the iPhone, rebuilds it on request for every text book (see [Editing a book's text](editing-book-text.md) for what it does to that text).
 If TextMouth needs to move your places and content.md is only in the cloud, it skips that book until the file is on this Mac and you run the command again.
@@ -205,6 +205,9 @@ A book read again keeps no copy of its old text, unless that text is from before
 
 The first launch of version 0.4.7 reads every DAISY book again, once, in the way just described: only a DAISY 3 book of several DTBook files, with a page that holds no words, ends with another text (see [What TextMouth reads](reads-pages-and-limits.md)).
 The first launch of version 0.6.11 reads them all once more, for [a DAISY 3 book's words, list numbers, producer's notes, pictures, links, and captions](reads-daisy-and-braille.md#daisy-books), a DAISY 2.02 book's line breaks and sentence numbers, and a picture alone in a table cell.
+The first launch of version 0.6.18 compares a DAISY 2.02 book's text with its file, for [words, paragraphs, table rows](reads-daisy-and-braille.md#daisy-books), and [headings](reads-pages-and-limits.md#pages-in-daisy-books) that read differently now.
+It compares a DAISY 3 book only where its text has a space between Chinese or Japanese characters.
+A text that comes out the same is left as it is.
 
 ### Pictures and comics read again
 <!-- id: pictures-comics-read-again; keys: comic, CBZ, picture of a page, text recognition, lost lines; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
@@ -251,7 +254,7 @@ It also lists a damaged or replaced record, index, or transcript, which TextMout
 <!-- id: editedtext-json-traveling-edit; keys: Edit Text, library sync, edited text, hidden file; src: TextMouth/Services/Sync/EditedTextTravel.swift -->
 
 Sync sends a text book's edits to [your other devices](syncing-your-library.md#when-a-book-changes-later) in .editedText.json.
-It holds the whole text you saved with Edit Text and the date and time TextMouth took it.
+It holds the whole text you saved with Edit Text, the date and time TextMouth took it, and the digests of the 50 edits before it.
 Stopping sync leaves this file in the book's package.
 When you replace the edit with the book's own text, as with Redo Text Extraction, the file records when you did so instead.
 An audiobook's edit travels in transcript.json instead.
@@ -362,7 +365,7 @@ Its leading dot keeps it out of export and out of the files a book is said to ha
 ## storeCopy.edited- files kept beside the book
 <!-- id: storecopy-edited-kept-files; keys: kept copy, changed on two devices, conflict, earlier download, digest, com.textmouth.keptCopy; src: TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Parsers/PackageFileNames.swift, TextMouth/Services/KeptCopyNote.swift -->
 
-storeCopy.edited- followed by 64 letters and digits: a book file that a sync kept when another took its place, as after the book [changed on two devices at once](syncing-your-library.md#when-a-book-changes-later).
+storeCopy.edited- followed by 64 letters and digits: a book file, picture descriptions, or a transcript that a sync kept when another took its place, as after the book [changed on two devices at once](syncing-your-library.md#when-a-book-changes-later).
 It is the whole file, without its extension.
 To open it, export it from [Kept Copies](kept-copies.md), which gives it its old name and extension.
 The name is noted on the file as the extended attribute `com.textmouth.keptCopy`.

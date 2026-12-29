@@ -230,7 +230,7 @@ targetTemplates:
         # have a config.h of their own, and cmark-gfm_config.h looks for one only when CMARK_USE_CMAKE_HEADERS is set).
         USE_HEADERMAP: NO
 
-  # FFmpeg 9.0.2 (FMT50), the decoders of the formats macOS and iOS cannot read, and TextMouth's
+  # FFmpeg 9.0.3 (FMT50), the decoders of the formats macOS and iOS cannot read, and TextMouth's
   # own session around it (TextMouthFFmpeg/Session/session.c, TextMouthFFmpegSession.h): one
   # static library for each platform, FFmpeg for the Mac and FFmpeg_iOS for the iPhone. FFmpeg's
   # code is not in the repository: the build phase runs Scripts/vendor/ffmpeg/build.py, which
@@ -1500,6 +1500,7 @@ targets:
       # by path so that both bundles compile them (as TextMouthiOSTests shares
       # Mac files); each needs nothing of the app.
       - TextMouthProductionTests/SourceScanTestSupport.swift
+      - TextMouthProductionTests/TableDocuments.swift
       - TextMouthProductionTests/ImportFuzzMutator.swift
       - TextMouthProductionTests/HostedSandboxCleanup.swift
       - TextMouthProductionTests/HostedTestIsolationSupport.swift
@@ -1643,6 +1644,8 @@ targets:
       - TextMouthProductionTests/BrailleUebFixesTests.swift
       - TextMouthProductionTests/BritishBrailleTests.swift
       - TextMouthModuleTests/CAFMarkerReaderTests.swift
+      - TextMouthModuleTests/CopyInClosureTests.swift
+      - TextMouthModuleTests/CopyInClosureWays.swift
       - TextMouthProductionTests/ChapterNameRulesTests.swift
       - TextMouthProductionTests/ChapterNamingStepTests.swift
       - TextMouthProductionTests/ChapterNamingTestSupport.swift
@@ -1657,6 +1660,11 @@ targets:
       - TextMouthModuleTests/DelimitedTextReaderTests.swift
       - TextMouthModuleTests/DAISYAudioFileTests.swift
       - TextMouthProductionTests/DAISYPackageFixtures.swift
+      - TextMouthModuleTests/DocumentTableNamesTests.swift
+      - TextMouthModuleTests/HTMLTableNamesTests.swift
+      - TextMouthModuleTests/TableNamesReading.swift
+      - TextMouthProductionTests/TableDocuments.swift
+      - TextMouthProductionTests/WordDocumentTestSupport.swift
       - TextMouthModuleTests/DOCXEmphasisTests.swift
       - TextMouthModuleTests/DOCXHiddenTextTests.swift
       - TextMouthModuleTests/DOCXLineBreakTests.swift

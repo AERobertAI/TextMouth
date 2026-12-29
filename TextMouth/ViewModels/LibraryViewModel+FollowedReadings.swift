@@ -5,11 +5,12 @@ import TextMouthParsers
 // MARK: - The Library Follows the Switches of a Reading (FR58, DR15, DR16)
 
 /// Changing "Say column names before cells" (`SpreadsheetPreferences.namesColumns`)
-/// reads the spreadsheets already in the library again, one after another,
+/// reads the spreadsheets already in the library again, and then the other
+/// books that have such tables (`BookTableReading`, FR25), one after another,
 /// each as Book Settings' own choices read a book again
-/// (`readTextAgain`): its places go with their cells (`SheetCellMap`), a
+/// (`readTextAgain`): its places go with their cells (`TableCellMap`), a
 /// reader that has it open shows the new text, and a stop half-way is undone
-/// at the next launch. A new spreadsheet is read as the switch says when it
+/// at the next launch. A new book is read as the switch says when it
 /// is added.
 ///
 /// Changing "Read headers and footers", "Read comments" or "Read slide numbers"
@@ -27,15 +28,16 @@ extension LibraryViewModel {
         }
     }
 
-    /// Follows the Spreadsheets switch in `preferences` from now on.
+    /// Follows "Say column names before cells" in `preferences` from now on.
     func observeColumnNamesSwitch(in preferences: UserDefaults = TextMouthRuntime.current.preferences) {
         columnNamesObserver = PreferenceObserver(keys: TableReading.switches.map(\.key), in: preferences) { [weak self] _ in
             self?.followColumnNamesSwitch(in: preferences)
         }
     }
 
-    /// Has every spreadsheet of the library read as the switch in
-    /// `preferences` now says, in the background (`follow(_:in:atLaunch:access:)`).
+    /// Has the tables of every book of the library, the spreadsheets first,
+    /// read as the switch in `preferences` now says, in the background
+    /// (`follow(_:in:atLaunch:access:)`), and then says once what that did.
     /// Nothing begins while a pass runs, which sees the change by itself
     /// between two books.
     func followColumnNamesSwitch(
@@ -50,7 +52,19 @@ extension LibraryViewModel {
         columnNamesPass = Task {
             defer { columnNamesPass = nil }
             await earlier?.value
-            await follow(TableReading.self, in: preferences, atLaunch: atLaunch, access: access)
+            // Turned while either kind is read, the switch is followed by
+            // both, and only the last of what each came to is told.
+            var isLaunchLook = atLaunch
+            var sheets: Followed?, others: Followed?
+            while true {
+                let nowSheets = await follow(TableReading.self, in: preferences, atLaunch: isLaunchLook, access: access)
+                let nowOthers = await follow(BookTableReading.self, in: preferences, atLaunch: isLaunchLook, access: access)
+                guard nowSheets != nil || nowOthers != nil else { break }
+                sheets = nowSheets ?? sheets
+                others = nowOthers ?? others
+                isLaunchLook = false
+            }
+            announce([sheets, others])
         }
     }
 
@@ -67,27 +81,43 @@ extension LibraryViewModel {
         documentSwitchesPass = Task {
             defer { documentSwitchesPass = nil }
             await earlier?.value
-            await follow(MarginReading.self, in: preferences, atLaunch: atLaunch, access: access)
+            announce([await follow(MarginReading.self, in: preferences, atLaunch: atLaunch, access: access)])
         }
+    }
+
+    /// What it came to that books of one kind followed their switches.
+    private struct Followed {
+        /// What the listener is told of it; nil for nothing.
+        let outcome: String?
+    }
+
+    /// Says what following the switches came to, in one announcement.
+    private func announce(_ followed: [Followed?]) {
+        let outcomes = followed.compactMap { $0?.outcome }
+        guard !outcomes.isEmpty else { return }
+        VoiceOverAnnouncer.announce(SentenceWording.joined(outcomes))
     }
 
     /// Has every book of the library that `Reading` concerns read as its
     /// switches in `preferences` now say, when one changed since the library
-    /// last followed them, and then says what that did. While the library
-    /// can't be used, the change is left to the next launch.
+    /// last followed them. While the library can't be used, the change is left
+    /// to the next launch.
     /// - Parameters:
     ///   - atLaunch: Whether this is a launch's own look, which also tries
-    ///     the books an earlier pass couldn't read, and says nothing, since
-    ///     nobody has just turned a switch.
+    ///     the books an earlier pass couldn't read, and has nothing to say,
+    ///     since nobody has just turned a switch.
     ///   - access: How the books' files are reached (FR02).
+    /// - Returns: What it came to; nil when there was nothing to do.
     private func follow<Reading: FollowedReading>(
         _ reading: Reading.Type, in preferences: UserDefaults, atLaunch: Bool, access: MaintenanceFileAccess
-    ) async {
+    ) async -> Followed? {
         var isLaunchLook = atLaunch
+        var followed: Followed?
         while let pass = await nextPass(of: reading, in: preferences, takingWhatWaits: isLaunchLook) {
-            await readBooksAgain(pass, in: preferences, announcing: !isLaunchLook, access: access)
+            followed = Followed(outcome: await readBooksAgain(pass, in: preferences, announcing: !isLaunchLook, access: access))
             isLaunchLook = false
         }
+        return followed
     }
 
     /// What is to be read again now: every book that doesn't read as the
@@ -115,15 +145,17 @@ extension LibraryViewModel {
         }
     }
 
-    /// Reads the books of `pass` again, in order, and says what came of it
-    /// when `announcing`. What is left is on disk from before the first is
-    /// read, so a quit in the middle leaves it to the next launch.
+    /// Reads the books of `pass` again, in order, and returns what the
+    /// listener is to be told of it when `announcing`. What is left is on disk
+    /// from before the first is read, so a quit in the middle leaves it to the
+    /// next launch.
     private func readBooksAgain<Reading: FollowedReading>(
         _ pass: ReadingProgress<Reading>, in preferences: UserDefaults, announcing: Bool, access: MaintenanceFileAccess
-    ) async {
+    ) async -> String? {
         Reading.progress.write(pass, to: preferences)
         var changed = 0
         var kept = 0
+        var waiting = 0
         var remaining = ReadingProgress(reading: pass.reading)
         for id in pass.waiting {
             let change = pass.changes[id]
@@ -132,19 +164,18 @@ extension LibraryViewModel {
             case .kept: kept += 1
             // The next launch tries it again, as the listener is told, and
             // is the last to: no launch reads the same file for ever.
-            case .refused where !announcing, .gone: break
-            case .waits, .refused:
+            case .refused where !announcing, .gone, .unconcerned: break
+            case let step:
+                if step != .unseen { waiting += 1 }
                 remaining.waiting.append(id)
                 remaining.changes[id] = change
             }
             // Turned again meanwhile: the next pass looks at every book
             // afresh, and says what the two did together.
-            guard Reading.chosen(in: preferences) == pass.reading else { return }
+            guard Reading.chosen(in: preferences) == pass.reading else { return nil }
         }
         Reading.progress.write(remaining, to: preferences)
-        if announcing, let outcome = pass.reading.outcome(changed: changed, kept: kept, waiting: remaining.waiting.count) {
-            VoiceOverAnnouncer.announce(outcome)
-        }
+        return announcing ? pass.reading.outcome(changed: changed, kept: kept, waiting: waiting) : nil
     }
 
     /// What became of one book in a pass.
@@ -162,6 +193,12 @@ extension LibraryViewModel {
         case refused
         /// It left the library or a newer reading superseded this change.
         case gone
+        /// It stays as it is, having nothing that the switches concern, and
+        /// the listener isn't told of it.
+        case unconcerned
+        /// Whether the switches concern it can't be told before its file is
+        /// here. The next launch looks again, and the listener isn't told.
+        case unseen
     }
 
     /// How to apply a switch to a book whose row records no reading.
@@ -210,17 +247,21 @@ extension LibraryViewModel {
         await textExtraction.ended()
         await textRereads.ended(id)
         guard let book = bookByID(id), type(of: reading).concerns(book.format) else { return .gone }
-        let (present, state) = await OffMainWork.run {
-            DatalessFiles.withoutDownloading { () -> (Reading, FirstSwitchReading) in
+        let (present, mayChange, state) = await OffMainWork.run {
+            DatalessFiles.withoutDownloading { () -> (Reading, Bool?, FirstSwitchReading) in
                 let current = Reading.present(in: book)
-                if book.recordsNoReadingHere { return (current, Self.firstSwitchReading(of: book, access: access)) }
+                let mayChange = current == reading ? true : reading.mayChange(book, access: access)
+                guard mayChange == true else { return (current, mayChange, .waits) }
+                if book.recordsNoReadingHere { return (current, true, Self.firstSwitchReading(of: book, access: access)) }
                 let stays = book.isPasswordProtected || (try? Self.hasEditedText(book, access: access)) == true
-                return (current, stays ? .kept : .reread)
+                return (current, true, stays ? .kept : .reread)
             }
         }
         // Already read before a quit, or superseded by a later sync.
         if present == reading { return .changed }
         if let original, original != present { return .gone }
+        guard let mayChange else { return .unseen }
+        guard mayChange else { return .unconcerned }
         if state == .kept { return .kept }
         if state == .waits { return .waits }
         // The row can take a newer reading while its files are checked.
@@ -241,12 +282,16 @@ extension LibraryViewModel {
         }
         let choice = reading.choice(for: book)
         var isRefused = false
+        var hasNoNames = false
         let outcome = await readTextAgain(
-            bookID: id, choosing: choice, quietly: true, access: access, notingLastingRefusal: { isRefused = true }
+            bookID: id, choosing: choice, quietly: true, access: access,
+            notingNoColumnNames: { hasNoNames = true }, notingLastingRefusal: { isRefused = true }
         )
         switch outcome {
         case .success:
             return .changed
+        case .failure where hasNoNames:
+            return .unconcerned
         case .failure(let reason):
             DiagnosticLog.event(.storage, "\(choice.logTag): \(book.title): not read again (\(reason))") // l10n: no (debug log text)
             // A save between the first check and the write is kept for

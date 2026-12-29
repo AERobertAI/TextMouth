@@ -398,7 +398,8 @@ struct StoreRemoval: Sendable {
     /// Writes the pointer so every file of the book's own is away and the rest are as they are here. Written
     /// atomically, after the proof and before any file goes. TextMouth may have deleted another file that travels, such as
     /// a transcript, and not sent the deletion yet. It stays listed as here (`StorePointer.deleted`): the next download
-    /// leaves it deleted, and the backup after that uploads the deletion (B38).
+    /// leaves it deleted, and the backup after that uploads the deletion (B38). One that is away stays away, though a person
+    /// may have written another in its place: the next download finds that, and keeps both (B369).
     private func writePointer(for manifest: StoreManifest, manifestName: String, in package: URL, previous: StorePointer) throws {
         let previous = previous.listingFilesThatWaited(in: package)
         let held = manifest.files.filter { file in previous.unheld?.contains { $0.path == file.path } != true }
@@ -409,14 +410,16 @@ struct StoreRemoval: Sendable {
             // or that version's next omission would drop its digest (B141).
             var file = file
             if known?.isCacheNamedSource == true { file.cacheNamedSource = true }
-            let exists = FileManager.default.fileExists(atPath: package.appendingPathComponent(file.path).path)
-            let deletedHere = !exists && file.travels && known?.onThisDevice == true
-            return file.pointerEntry(here: !file.isBookFile && (exists || deletedHere), modified: known?.modified ?? 0)
+            // Of a file that travels the pointer tells, and of any other the package.
+            let wasHere = file.travels ? known?.onThisDevice : nil
+            let isHere = wasHere ?? FileManager.default.fileExists(atPath: package.appendingPathComponent(file.path).path)
+            return file.pointerEntry(here: !file.isBookFile && isHere, modified: known?.modified ?? 0)
         }
         let pointer = StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: manifest.bookID,
             manifest: manifestName, uploaded: manifestName, files: files, deleted: previous.deleted,
-            madeFrom: manifest.madeFrom, madeWithout: manifest.madeWithout, madeHere: previous.madeHere, unheld: previous.unheld
+            madeFrom: manifest.madeFrom, madeWithout: manifest.madeWithout, carriedFrom: manifest.carriedFrom,
+            madeHere: previous.madeHere, unheld: previous.unheld
         )
         try StoreFetch.write(pointer, in: package)
     }

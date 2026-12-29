@@ -16,11 +16,12 @@ The rest of the audio import is in [Imports: audio](imports-audio.md).
   FFmpegContainer reads only the first bytes (AudioContentSniffer.firstBytes).
   ASFHeader.isCopyProtected walks the ASF header for the four protection objects, PlayReady's among them: every object at least 24 bytes and inside its parent, at most 10,000 objects, at most 16 MB (maximumHeaderBytes), one nested level.
   A protected file is refused before the helper is started, or on the iPhone before any file is converted (`PhoneImportRefusal.refuseConversion`).
-  ASF is checked by its header, and Matroska and WebM by their Tracks (`FFmpegContainer`, RFC 9559): a file whose every sound track has a ContentEncryption under ContentEncodingType 1 is told as protected too, on both platforms.
+  Both apps refuse a Matroska or WebM file when every sound track names a nonzero encryption algorithm under ContentEncodingType 1 (`MatroskaHeader`, RFC 9559).
+  Compression alone sets no encryption mark.
   When the track list follows the sound, `MatroskaHeader` looks it up in the [segment index](https://www.rfc-editor.org/rfc/rfc9559.html#section-6.1) or steps over clusters of known size.
   `RealMediaHeader` checks the MIME field of each [Media Properties header](https://multimedia.cx/rmff.htm) for [the encrypted RealAudio type](https://github.com/MediaArea/MediaInfoLib/blob/master/Source/MediaInfo/Multiple/File_Rm.cpp).
   A plain audio stream in the same file still goes to the converter.
-  Of a file with both, `FFmpegContainer.encryptedSound(fileAt:)` tells the session which sound tracks are encrypted, and it takes none of those (FU05).
+  For a file with both, `FFmpegContainer.encryptedSound(fileAt:)` passes the marks to [the session](#the-helper-and-its-stream).
 - For Musepack 8, the [stream header](https://mutagen-specs.readthedocs.io/en/latest/mpc/sv8.html#stream-header-packet) counts the samples in the final packet even when it is only partly filled.
   FFmpeg counted just the two full packets of a 4.5-second recording, giving 3.344 seconds.
   For conversion and cue sheets, TextMouth checks the header's CRC and takes the sample count less any samples to skip at the start.
@@ -33,10 +34,40 @@ The rest of the audio import is in [Imports: audio](imports-audio.md).
 - The iPhone starts no program, so it runs the same session inside the app ([The in-app run](#the-in-app-run)), and its files are converted as the Mac's are; the build is in [Building TextMouth](../../developer/building.md).
   It converts with that session the audio the Mac hands to afconvert too ([below](#the-audio-the-mac-hands-to-afconvert)).
 
+## How many bytes a film gives each sample
+<!-- id: film-pcm-width; keys: B362, AVIHeader, A_MS/ACM, WAVEFORMATEXTENSIBLE, OpenDML, CodecPrivate, APFS; src: TextMouth/Parsers/AudioSampleForm.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouthFFmpeg/Session/session.c -->
+
+Reading the top 24 bits of a four-byte sample as a three-byte sample gives noise a third too long.
+Both apps use the stored width for integer PCM.
+
+- In AVI, `AVIHeader` reads up to 10,000 chunk headers and the first 40 bytes of each sound format before the movie data or another RIFF segment.
+  A recorder can leave the list sizes wrong, so the reader follows `hdrl`, `strl` and `strh`, requiring a complete PCM format in `strf` and a frame size that agrees with the stored width.
+  The temporary copy sets the valid bits to the full width.
+  When only some sound tracks need a copy, TextMouth probes the original first.
+  It reuses that probe and reads the original if the chosen track needs no change and the readers agree on the counts of all streams and of sound tracks.
+  Otherwise it probes the copy for its own depth and timing.
+- In Matroska and WebM, FFmpeg restores the WAVE extension even from a compressed header.
+  It reports the valid bits in place of the stored depth.
+  Before FFmpeg times the first packet, `use_matroska_pcm_width` takes the width from the frame size and channel count, checking the PCM identifier, valid bits and any stated byte rate.
+  This needs no copy and leaves the encryption check alone.
+
+## Temporary copies for FFmpeg
+<!-- id: ffmpeg-temporary-copies; keys: readableCopy, fclonefileat, O_EXCL, audio-readable.caf, freeSpaceReserve; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/ImportScratchSpace.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Base/FileStamp.swift, TextMouth/Parsers/FileDigest.swift -->
+
+`FFmpegAudioConverter.readableCopy` puts a hidden file beside the source when FFmpeg needs a different header.
+When the source is a symbolic link, TextMouth opens the file it points to.
+For a change of a few bytes it first tries to clone the open file on a volume that supports it.
+If the copy's name is taken, the conversion fails and leaves that entry alone.
+If the clone fails, an AVI needs room for the whole film plus the 1 GB import reserve when free space is known.
+The full copy checks for cancellation before each piece of at most 1 MiB.
+Failure, cancellation and completion all remove the copy only if the name still has the same file identity.
+After an interruption, `removeLeftovers` recognizes a readable copy by its hidden UUID name and `.audio-readable.caf` suffix.
+It removes this device's own copies and those unchanged for more than a day (`ImportScratchSpace.isAbandoned`).
+
 ## The helper and its stream
 <!-- id: ffmpeg-helper-and-stream; keys: TextMouthFFmpeg, FFmpegHelperStream, FFmpegReport, protocol, HEAD, INFO, PCM, END; src: TextMouthFFmpeg/main.c, TextMouthFFmpeg/Session/session.c, TextMouthFFmpeg/include/TextMouthFFmpegProtocol.h, TextMouth/Services/FFmpegHelperStream.swift, TextMouth/Services/FFmpegReport.swift -->
 
-- The helper: FFmpeg 9.0.2 is built into TextMouthFFmpeg, a program in the app's Contents/MacOS (FFmpegAudioConverter.locateBundled finds it; none on iOS), and an ffmpeg installed on the Mac is never used for the import (the editor's filters still use one: FFmpeg.locate).
+- The helper: FFmpeg 9.0.3 is built into TextMouthFFmpeg, a program in the app's Contents/MacOS (FFmpegAudioConverter.locateBundled finds it; none on iOS), and an ffmpeg installed on the Mac is never used for the import (the editor's filters still use one: FFmpeg.locate).
   One run is one file: "probe" says what the file holds, "decode" adds its sound as plain samples, each as a stream of records on the helper's standard output that TextMouthFFmpegProtocol.h defines (HEAD, INFO, TAG, STAG, CHAP, PCM, END).
   FFmpegHelperStream reads them against the protocol's limits, so a helper that writes nonsense costs a failed import: a record over its kind's size, out of order, an empty PCM record, samples that are not whole frames, or an END that counts other frames.
   The helper's optional last argument says of each sound track whether it is encrypted, as in "10" for an encrypted one and then a plain one.
@@ -67,7 +98,7 @@ The rest of the audio import is in [Imports: audio](imports-audio.md).
   The processor's features are asked first (tmff_session_prepare), since the sandbox blocks sysctl and FFmpeg found fewer afterwards.
   Every fatal signal ends the helper with _exit on a stack of its own (status 70, so no crash report), and SIGXCPU with 71.
   The session sets thread_count to 1 before the decoder opens, and av_max_alloc to 256 MB.
-  It also sets the decoder's max_samples to 16,777,216 samples over all channels (MAX_DECODED_SAMPLES), kept by the session's own buffer callback.
+  The session's `frame_buffer` callback limits a decoded frame to 16,777,216 samples across all channels (`MAX_DECODED_SAMPLES`).
   A frame past it ends the decode with exit status 13 (TMFF_EXIT_FRAME_TOO_LARGE, `FFmpegImportWording.frameTooLarge`) before any allocation, and is never skipped as damaged; the iPhone has the same bound.
 - Watching it: FFmpegAudioConverter.probe and decode run the helper under WatchedProcess.runStreaming, whose watchdog looks every 0.25 s.
   - The decode gets a minute plus a tenth of the length, 1 GB, and a stall of 60 s; the probe 30 s plus the size at 20 MB/s, 512 MB, and a stall as long as that.
@@ -140,14 +171,20 @@ The iPhone starts no afinfo and no afconvert, so its import converts their forma
 - **Cue sheets:** no file of these formats but Ogg is measured before its conversion, since `ImportAudioConverter.inspect(_:using:)` asks afinfo for the others, so a sheet that runs past its audio is found only afterwards.
 
 ### Where the iPhone's conversion differs
-<!-- id: iphone-conversion-differences; keys: readableCopy, iLBC, IMA4, 24 bits in 4 bytes, writeCAF, AVAssetWriter, undecodedSound, refusal; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/CAFMarkerReader.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Parsers/AudioSampleForm.swift, TextMouth/Parsers/OwnAudio/OwnAudioSamples.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift -->
+<!-- id: iphone-conversion-differences; keys: readableCopy, iLBC, IMA4, 24 bits in 4 bytes, cafHeader, AVAssetWriter, undecodedSound, refusal; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/CAFMarkerReader.swift, TextMouth/Parsers/MPEG4SoundTracks.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Parsers/AudioSampleForm.swift, TextMouth/Parsers/OwnAudio/OwnAudioSamples.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift -->
 
-- **The copy FFmpeg reads** (`FFmpegAudioConverter.readableCopy(of:as:)`): three kinds of file hold sound that FFmpeg decodes, but not as the file stands, so the session reads a hidden copy, removed at the end.
+- The iPhone also uses [temporary copies](#temporary-copies-for-ffmpeg) for these recordings.
   - A CAF of IMA4 or iLBC from afconvert has a packet table that states no packets, and the copy's states them.
   - A CAF, Wave64, or misnamed WAVE of whole numbers that don't fill the bytes each takes up, such as 24 bits in 4 bytes, would sound as noise, since FFmpeg goes by the bits and Core Audio by the bytes.
     The copy states the depth of all those bytes (`AudioSampleForm.depthForFFmpeg(bits:bytes:)`), and the .m4a gets the depth afinfo gives the Mac (`ReadableCopy`).
   - An AIFF-C of iLBC has its packets copied into a new CAF, since FFmpeg's AIFF demuxer doesn't take the codec.
     Its tags and markers are read from the AIFF-C itself.
+- For [low-delay AAC in CAF](../../user/reads-audiobooks.md#converted-audio-on-the-iphone), `CAFMarkerReader` checks the rate, channel layout and packet length against the AudioSpecificConfig in `kuki`.
+  The conversion skips marker and tag bodies so damage there cannot hide the profile.
+  FFmpeg reads `aacl` directly, while the copy changes `aace` to the generic AAC name (`aac` followed by a space).
+  For either profile, `MPEG4SoundTracks` can reposition the decoder descriptor in the copy when a short length or optional field changes its offset.
+  The packets and the delay and padding in `pakt` stay as recorded.
+  A program config element can decode to silence and a short LD packet to noise, so these and unsupported profiles keep the advice to use a Mac.
 - **What differs from afconvert's file:**
   - The encoder is AVAssetWriter's, not afconvert's, given the same codec, rate, channels, and bit rate.
   - More than two channels are mixed by `OwnAudioSamples.stereoGains`, from the loudspeakers the file names (`channel_mask`), in whose order the session writes them whatever the file's own is (`settle_channels`).
@@ -176,7 +213,9 @@ The iPhone starts no afinfo and no afconvert, so its import converts their forma
 
 - The plan (FFmpegAudioConverter.plan(for:fileName:)): the session chose the first sound stream the build decodes that the file marks as default, else the first, less any it was told is encrypted.
   A lossless codec (isLossless(codec:)) becomes Apple Lossless at its depth; anything else, AAC included, is decoded and written again as AAC at its own bit rate (OwnAudioConverter.writeBlocks, the writer TextMouth's own readers use), mixed to stereo when it has more channels.
-  The book's tags come from FFmpegReport.bookTags: the title, the artist (or author, or album_artist), the album, the genre, and the date, each cut at 4 KB, and a value holding U+FFFD is missing; stream tags count only for Ogg.
+  `FFmpegReport.bookTags` keeps the title, artist or author, album, genre, date, series and narrator.
+  The session limits each value to 4 KB and the reader leaves out a value containing `U+FFFD`.
+  Only Ogg uses a stream's tags for fields the file leaves out.
 - Sound that changes its form partway (joined recordings) is converted: the session sends each later frame of another rate, channel layout, or sample format through libswresample into the first frame's form, so the stream keeps one form and END counts the frames of that form.
   - The first frame after a change of rate takes the decoder's rate, which FFmpeg's MP3 decoder leaves on the frame one step late.
   - The channel layouts are compared, not only the counts, so 6.0 after 5.1 is converted.

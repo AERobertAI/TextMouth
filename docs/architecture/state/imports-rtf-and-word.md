@@ -28,6 +28,7 @@ The router switches on the format as reading(of:) found it, not as the book's na
 What the reader hands back: one HTML document in the form OwnDocumentReaders describes.
 Its head names the title (title) and the author (meta name author) the file gives, which DocumentHTMLReader.metadata(in:) reads.
 Its body holds h1 to h6, p, em and strong, ul, ol, and li, and table, tr, and td, all text escaped, and for rich text and OpenDocument text also a (a link), hr (a drawn line), and an ol's start.
+Where [column names](table-column-names.md) are asked for, a table's declared header is a `thead`, and a wide cell has its `colspan`, with the cells it covers still written after it.
 When includesPages is true, it also holds an empty span with role doc-pagebreak and an aria-label of the page's number before each page's first letter or digit, page 1 at the start of the body of a document that holds a letter or digit.
 A document with 100,000 breaks or more (PageBreakMarkup.maximumPages, which is MarkdownPageMarker.maximumPagesPerBook) is written without pages.
 

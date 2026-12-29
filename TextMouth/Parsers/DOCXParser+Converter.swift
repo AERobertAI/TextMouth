@@ -239,6 +239,9 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// The tables being read, outermost first. A table inside a cell is read
     /// above the table holding it and, once finished, becomes part of that cell.
     private var tables: [TableInProgress] = []
+    /// Whether the cells are to be read after their columns' names (FR25), so
+    /// that it matters which of a table's rows is its header.
+    private let namesColumns = TableExtraction.current?.namesColumns == true
 
     /// Numbers the list paragraphs from the package's list definitions.
     private var listCounter: DOCXListCounter
@@ -632,6 +635,11 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             // The innermost table's style, which may hide its text (not the
             // style of a record of a change, which is nested deeper)
             tables[tables.count - 1].style = attributes["w:val"] ?? ""
+        case "tblLook" where elementStack.suffix(3) == ["tbl", "tblPr", "tblLook"] && !tables.isEmpty && !readingFlatTable:
+            tables[tables.count - 1].looksForHeader = Self.looksForHeader(attributes)
+        case "tblHeader" where elementStack.suffix(3) == ["tr", "trPr", "tblHeader"] && !tables.isEmpty && !readingFlatTable:
+            // The row stands again at the top of each page
+            tables[tables.count - 1].isHeaderRow = DOCXOnOff.isOn(attributes["w:val"])
         case "tbl":
             // A table may begin a section, and a page pending when an
             // outermost one begins is written before it (PG07)
@@ -1353,6 +1361,9 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         }
         guard !text.isEmpty else { return }
         beginFieldLink()
+        if namesColumns, let table = tables.indices.last, text.contains(where: { !$0.isWhitespace }) {
+            tables[table].noteWords(areBold: paragraph.runIsBold)
+        }
 
         // A word that touches a picture is not part of its description
         if paragraph.followsPicture {
@@ -1583,10 +1594,81 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         /// the one that the next cell begins in.
         var starts: [Int] = []
         var nextColumn = 0
+        /// The same of the rows before, where the table is to be aligned by it
+        /// (`DocumentTable.aligned`).
+        private var rowStarts: [Int: [Int]] = [:]
+        private var rowEnds: [Int: Int] = [:]
         /// The table's style (`w:tblStyle`), empty when it names none.
         var style = ""
         /// How many tables past `maximumNestedTables` are open inside this one.
         var flatTables = 0
+
+        /// Whether the table's look (`w:tblLook`) has Word's Header Row ticked.
+        var looksForHeader = false
+        /// Whether the row in progress repeats at the top of each page (`w:tblHeader`).
+        var isHeaderRow = false
+        /// Whether the row in progress has words in bold, and words that aren't.
+        private var rowHasBoldWords = false
+        private var rowHasPlainWords = false
+        /// Whether the first row's words are all in bold, and whether a later
+        /// row has words that aren't.
+        private var firstRowIsBold = false
+        private var laterRowIsPlain = false
+
+        /// Notes that the row in progress has words, which `areBold` or not.
+        mutating func noteWords(areBold: Bool) {
+            if areBold { rowHasBoldWords = true } else { rowHasPlainWords = true }
+        }
+
+        /// Starts a row.
+        mutating func startRow() {
+            row = []
+            starts = []
+            nextColumn = 0
+            isHeaderRow = false
+            rowHasBoldWords = false
+            rowHasPlainWords = false
+        }
+
+        /// Adds the row in progress to the table, when there is one.
+        mutating func endRow() {
+            guard let row else { return }
+            let index = table.rows.count
+            // Content outside the cells of a malformed row begins in no column
+            if starts.count == row.count, let last = starts.last {
+                if last >= row.count { rowStarts[index] = starts }
+                if nextColumn > row.count { rowEnds[index] = nextColumn }
+            }
+            // The rows that repeat are the first ones; any other doesn't
+            if isHeaderRow, table.headerRows == index { table.headerRows += 1 }
+            if index == 0 {
+                firstRowIsBold = rowHasBoldWords && !rowHasPlainWords
+            } else if rowHasPlainWords {
+                laterRowIsPlain = true
+            }
+            table.rows.append(row)
+            self.row = nil
+        }
+
+        /// The table, once its last row has ended. Without rows that repeat, the
+        /// first is its header where Header Row is ticked and can be seen: in
+        /// the style's look for the first row (`styleShowsHeader`), or as the one
+        /// row that is all in bold. The tick alone says nothing, since Word
+        /// makes every table with it, one without a header too.
+        func finished(styleShowsHeader: Bool) -> DocumentTable {
+            var table = table
+            let showsHeader = styleShowsHeader || (firstRowIsBold && laterRowIsPlain)
+            if table.headerRows == 0, looksForHeader, showsHeader { table.headerRows = 1 }
+            (table.rows, table.columns) = DocumentTable.aligned(table.rows, starts: rowStarts, ends: rowEnds, headerRows: table.headerRows)
+            return table
+        }
+    }
+
+    /// Whether `attributes`, those of a `w:tblLook`, tick Word's Header Row: as
+    /// a name of its own, or in files of Word 2007 as a bit of a number.
+    private static func looksForHeader(_ attributes: [String: String]) -> Bool {
+        if let isTicked = attributes["w:firstRow"] { return DOCXOnOff.isOn(isTicked) }
+        return attributes["w:val"].flatMap { Int($0, radix: 16) }.map { $0 & 0x20 != 0 } ?? false
     }
 
     /// The most tables read one inside another. A table is a value holding
@@ -1606,9 +1688,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     private func startTableRow() {
         guard !tables.isEmpty else { return }
         endTableRow()
-        tables[tables.count - 1].row = []
-        tables[tables.count - 1].starts = []
-        tables[tables.count - 1].nextColumn = 0
+        tables[tables.count - 1].startRow()
     }
 
     /// Passes over `count` columns of the innermost table's grid, less those
@@ -1641,15 +1721,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     private func endTableRow() {
         guard let innermost = tables.indices.last else { return }
         endTableCell()
-        if let row = tables[innermost].row {
-            // Content outside the cells of a malformed row begins in no column
-            let starts = tables[innermost].starts
-            if starts.count == row.count, let last = starts.last, last >= row.count {
-                tables[innermost].table.starts[tables[innermost].table.rows.count] = starts
-            }
-            tables[innermost].table.rows.append(row)
-            tables[innermost].row = nil
-        }
+        tables[innermost].endRow()
     }
 
     /// Finish the innermost table, and any row left open in it. A table
@@ -1658,7 +1730,10 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     private func endTable() {
         guard !tables.isEmpty else { return }
         endTableRow()
-        let finished = tables.removeLast().table
+        let showsHeader = styles.headerStyles.contains(tableStyle)
+        var finished = tables.removeLast().finished(styleShowsHeader: showsHeader)
+        // A page's margin is lines of words, with nothing said before them
+        if marginFields != nil { finished.headerRows = 0 }
         if tables.isEmpty {
             if capture != nil {
                 capture?.append(contentsOf: finished.rowParagraphs)

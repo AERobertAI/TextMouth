@@ -18,6 +18,17 @@ enum AppleConvertedSamples {
 
     // MARK: - CAF
 
+    /// The low-delay AAC files made with afconvert from 437 ms sweeps.
+    /// The last column is the RMS difference between Apple's float decode
+    /// and the original sweep, rounded to the nearest thousandth.
+    static let lowDelaySweeps: [(sample: String, rate: Double, channels: Int, appleRMS: Double)] = [
+        ("format-samples/caf/sweep-aac-ld.caf", 48_000, 1, 0.053),
+        // Priming takes a whole 512-frame packet and 17 frames of the next.
+        ("format-samples/caf/sweep-aac-ld-24.caf", 24_000, 1, 0.167),
+        ("format-samples/caf/sweep-aac-eld.caf", 48_000, 2, 0.048),
+        ("format-samples/caf/sweep-aac-eld-480.caf", 32_000, 2, 0.088),
+    ]
+
     /// A CAF chunk: its four-letter type, its size, then `body`.
     private static func cafChunk(_ type: String, _ body: [UInt8]) -> [UInt8] {
         Array(type.utf8) + big(Int64(body.count)) + body
@@ -112,7 +123,7 @@ enum AppleConvertedSamples {
     /// its own (`channelTone(_:)`), in whole numbers of `bits` bits, 32 at
     /// most: the top ones of `bytes` bytes, whose most significant comes first
     /// unless `isLittleEndian`.
-    private static func tones(channels: Int, bits: Int = 16, bytes: Int = 2, isLittleEndian: Bool = false) -> [UInt8] {
+    static func tones(channels: Int, bits: Int = 16, bytes: Int = 2, isLittleEndian: Bool = false) -> [UInt8] {
         let level = channelToneLevel * Double((Int64(1) << (bits - 1)) - 1)
         var samples: [UInt8] = []
         for frame in 0..<Int(cafSampleRate) {
@@ -259,21 +270,60 @@ enum AppleConvertedSamples {
     /// that begins with the same four letters, counts a chunk's header in its
     /// size, which has 64 bits, and pads it to 8 bytes, not to 2.
     static func waveFile(_ chunks: [(name: String, body: [UInt8])], isWave64: Bool) -> [UInt8] {
+        guard isWave64 else {
+            return riff("RIFF", Array("WAVE".utf8) + chunks.flatMap { riff($0.name, $0.body) })
+        }
         // What ends the GUID of every chunk, and of the file's type.
-        let nameEnd: [UInt8] = isWave64 ? [0xF3, 0xAC, 0xD3, 0x11, 0x8C, 0xD1, 0, 0xC0, 0x4F, 0x8E, 0xDB, 0x8A] : []
-        let step = isWave64 ? 8 : 2
+        let nameEnd: [UInt8] = [0xF3, 0xAC, 0xD3, 0x11, 0x8C, 0xD1, 0, 0xC0, 0x4F, 0x8E, 0xDB, 0x8A]
+        let step = 8
         var content: [UInt8] = []
         for chunk in chunks {
-            let size = isWave64 ? little(UInt64(24 + chunk.body.count)) : little(UInt32(chunk.body.count))
+            let size = little(UInt64(24 + chunk.body.count))
             let padding = [UInt8](repeating: 0, count: (step - chunk.body.count % step) % step)
             content += joinedBytes(Array(chunk.name.utf8), nameEnd, size, chunk.body, padding)
-        }
-        guard isWave64 else {
-            return joinedBytes(Array("RIFF".utf8), little(UInt32(4 + content.count)), Array("WAVE".utf8), content)
         }
         return joinedBytes(
             Array("riff".utf8), [0x2E, 0x91, 0xCF, 0x11, 0xA5, 0xD6, 0x28, 0xDB, 0x04, 0xC1, 0, 0],
             little(UInt64(40 + content.count)), Array("wave".utf8), nameEnd, content)
+    }
+
+    /// A WAVE or AVI chunk. Its length excludes the header and the one
+    /// padding byte that follows an odd number of payload bytes.
+    static func riff(_ name: String, _ body: [UInt8]) -> [UInt8] {
+        joinedBytes(Array(name.utf8), little(UInt32(clamping: body.count)), body, body.count.isMultiple(of: 2) ? [] : [0])
+    }
+
+    // MARK: - WAVE sound in a film (B362)
+
+    /// Two distinct tones in 24-bit samples at the top of 32-bit words.
+    static let filmSound = tones(channels: 2, bits: 24, bytes: 4, isLittleEndian: true)
+    static let filmFormat = waveFormat(tag: 1, bits: 24, bytes: 4, channels: 2, isExtensible: true)
+
+    /// One stream header list, with an odd-sized chunk before the format.
+    /// A video stream can carry the same bytes there without naming sound.
+    static func aviStream(_ type: String, format: [UInt8] = filmFormat) -> [UInt8] {
+        let rate = UInt32(cafSampleRate)
+        let fields: [UInt32] = [0, 1, rate, 0, rate, UInt32(filmSound.count), .max, 8]
+        let header = joinedBytes(
+            Array(type.utf8), Array(repeating: 0, count: 12), fields.flatMap { little($0) }, Array(repeating: 0, count: 8))
+        return riff("LIST", joinedBytes(
+            Array("strl".utf8), riff("strh", header), riff("JUNK", [1, 2, 3]), riff("strf", format)))
+    }
+
+    /// One second of stereo in an AVI. In a mixed film the first track
+    /// holds the tones in full words and only the silent second needs a copy.
+    static func avi(in folder: URL, mixed: Bool = false) throws -> URL {
+        let main: [UInt32] = [0, UInt32(filmSound.count), 0, 0, 0, 0, mixed ? 2 : 1, UInt32(filmSound.count), 0, 0, 0, 0, 0, 0]
+        var streams = aviStream("auds")
+        var blocks = riff("00wb", filmSound)
+        if mixed {
+            let full = waveFormat(tag: 1, bits: 32, bytes: 4, channels: 2, isExtensible: true)
+            streams = aviStream("auds", format: full) + streams
+            blocks += riff("01wb", Array(repeating: 0, count: filmSound.count))
+        }
+        let headers = riff("LIST", joinedBytes(Array("hdrl".utf8), riff("avih", main.flatMap { little($0) }), streams))
+        let movie = riff("LIST", Array("movi".utf8) + blocks)
+        return try write(riff("RIFF", joinedBytes(Array("AVI ".utf8), headers, movie)), named: "Clip.avi", in: folder)
     }
 
     // MARK: - AIFF-C

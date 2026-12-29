@@ -35,6 +35,9 @@ final class HostedSandboxCleanup: NSObject, XCTestObservation, @unchecked Sendab
         sawBundleStart = true
         DispatchQueue.global(qos: .userInitiated).async(group: sweep) {
             TextMouthRuntime.removeAbandonedSandboxes()
+            #if os(macOS)
+            TextMouthRuntime.removeAbandonedSandboxes(in: TextMouthRuntime.processPreferencesParent)
+            #endif
         }
     }
 

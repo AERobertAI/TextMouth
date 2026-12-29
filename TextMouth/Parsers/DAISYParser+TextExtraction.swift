@@ -208,10 +208,20 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     /// The rows being written in a table read with commas, innermost last,
     /// each joining its cells' Markdown (`TableRowMarkdown`).
     private var openRows: [TableRowMarkdown] = []
+    /// How many cells have begun in tables read with commas.
+    private var cellsRead = 0
+    /// What is said before each cell that has a name (FR25), by its number
+    /// among them.
+    private var cellLabels: [Int: String] = [:]
+    /// What this reading notes of the tables' headers, in a first reading of
+    /// the file for the names alone.
+    private var tableNames: DTBookTableNames?
 
     /// What has been read of a cell being written on its own in a table read
     /// with commas.
     private struct OpenCell {
+        /// Its number among the file's cells.
+        let number: Int
         /// Whether any words have been read in the cell: text, or a
         /// picture's description.
         var holdsWords = false
@@ -231,8 +241,8 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
 
     /// DTBook's blocks: the words before and after one belong to other
     /// paragraphs. A line of a poem or an address is one too, as a file with
-    /// each on a line of its own always had them. Four more depend on where
-    /// they stand (`separateAtEdge(of:)`).
+    /// each on a line of its own always had them. More rules are in
+    /// `boundary(of:isCited:)`.
     private static let paragraphElements: Set<String> = [
         "frontmatter", "bodymatter", "rearmatter",
         "level", "level1", "level2", "level3", "level4", "level5", "level6",
@@ -249,9 +259,13 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
 
     /// The text since the last tag, which the parser hands over in pieces.
     private var textRead = ""
-    /// The white space after the words written last, while the next text is of
-    /// the same sentence as far as the tags tell.
-    private var whiteSpace = WhiteSpaceRun()
+    /// A mark can be the only thing inside emphasis or a link. Keep
+    /// those tags with their words until the next letter decides the
+    /// space, before writing any Markdown or measuring a span's start.
+    private enum Inline {
+        case words, emphasis(String), link(String), endSpan, page(String)
+    }
+    private var whiteSpace = WhiteSpaceRun<Inline>(throughMarks: true)
     /// How deep inside an element that keeps its white space the reading is.
     private var preservedDepth = 0
 
@@ -259,7 +273,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     /// end at those of any other element.
     private static let phraseElements: Set<String> = [
         "em", "strong", "dfn", "kbd", "cite", "abbr", "acronym", "a", "q", "sub", "sup", "span", "bdo",
-        "sent", "w", "noteref", "annoref",
+        "sent", "w", "noteref", "annoref", "pagenum",
     ]
 
     // MARK: Pages (PG08)
@@ -327,11 +341,19 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     /// - Throws: `DAISYParserError.malformedXML` naming the file when it is
     ///   damaged before any text.
     package func convert() throws -> DTBookConversion {
+        if tableNames == nil, TableExtraction.current?.namesColumns == true, data.withUnsafeBytes(TableHeaderSearch.hasHeaderTag) {
+            let first = DTBookToMarkdownConverter(data: data, file: file, includesPages: includesPages, pagesBefore: pagesRead)
+            first.tableNames = DTBookTableNames()
+            // What stops it stops the second reading too, which says so.
+            _ = try? first.convert()
+            cellLabels = first.tableNames?.labels ?? [:]
+        }
         var diagnostic: DAISYParserError?
         do {
             try parseDocument()
         } catch let damage as DAISYParserError {
             writeText()
+            whiteSpace.finish(writeInline)
             guard producedText else { throw damage }
             closeOpenElements()
             diagnostic = damage
@@ -347,7 +369,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         writeText()
         let localName = ParserUtilities.stripNamespacePrefix(elementName).lowercased()
         elementStack.append(localName)
-        if preservedDepth > 0 || Self.preservesSpace(localName, attributes) { preservedDepth += 1 }
+        if preservedDepth > 0 || Self.preservesSpace(localName, xmlSpace: attributes["xml:space"]) { preservedDepth += 1 }
 
         // If we're inside a skipped element, just count depth
         if skipDepth > 0 { skipDepth += 1; return }
@@ -364,6 +386,10 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         // Skip the head element and its children
         case "head":
             skipDepth = 1
+
+        // A note's number is no part of a column's name
+        case "noteref", "annoref":
+            if tableNames != nil { skipDepth = 1 }
 
         // Book author → italic paragraph
         case "docauthor":
@@ -384,8 +410,8 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             ensureBlankLine()
 
         // Emphasis and strong
-        case "em": beginEmphasis("*")
-        case "strong": beginEmphasis("**")
+        case "em": readInline(.emphasis("*"))
+        case "strong": readInline(.emphasis("**"))
 
         // Lists
         case "list":
@@ -407,7 +433,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
 
         // Links
         case "a":
-            beginLink(to: attributes["href"] ?? "")
+            readInline(.link(attributes["href"] ?? ""))
 
         // Images
         case "img":
@@ -446,6 +472,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         case "table":
             ensureBlankLine()
             tableDepth += 1
+            tableNames?.beginTable()
         case "tr":
             ensureBlankLine()
             if TableExtraction.current != nil {
@@ -457,7 +484,9 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
                 // when it ends (`TableRowMarkdown`).
                 extraction.noteTable()
                 writeNumberAlone()
-                openCells.append(OpenCell())
+                cellsRead += 1
+                openCells.append(OpenCell(number: cellsRead))
+                tableNames?.beginCell(cellsRead, isHeader: localName == "th", attributes: attributes)
                 setMarkdownAside()
             } else {
                 separateWords()
@@ -506,8 +535,35 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     /// doesn't tell what stands on both sides of a line's end.
     private func writeText() {
         guard !textRead.isEmpty else { return }
-        let string = includesPages ? joiningLines(textRead) : textRead
+        readInline(.words, text: textRead)
         textRead = ""
+    }
+
+    /// A run cannot pass through a block or a piece of preformatted
+    /// text. The format from before pages never joined lines.
+    private func readInline(_ part: Inline, text: String = "", page: Bool = false) {
+        if includesPages && preservedDepth == 0 {
+            whiteSpace.read(part, text: text, page: page, write: writeInline)
+        } else {
+            writeInline(part, text, false)
+        }
+    }
+
+    /// Write the tags and the text in their original order. Only a
+    /// page marker supplies a space that was absent from the file.
+    private func writeInline(_ part: Inline, _ string: String, _ joined: Bool) {
+        switch part {
+        case .emphasis(let delimiter): beginEmphasis(delimiter)
+        case .link(let address): beginLink(to: address)
+        case .endSpan: endSpan()
+        case .page(let marker): writePageMarker(marker, keepingWordsApart: !joined)
+        case .words: writeWords(string)
+        }
+    }
+
+    /// Append the words, taking account of indentation and the
+    /// beginning of a list item or table cell.
+    private func writeWords(_ string: String) {
         let text = includesPages || tableDepth > 0 ? literalText(string) : string
         if !text.isEmpty { noteStartOfItem(string) }
         markdown += text
@@ -552,6 +608,8 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             return
         }
 
+        // A block's words must be written before its closing marks.
+        if !Self.phraseElements.contains(localName) { whiteSpace.finish(writeInline) }
         switch localName {
         case "docauthor":
             endSpan()
@@ -572,7 +630,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             endParagraph()
 
         case "em", "strong", "a":
-            endSpan()
+            readInline(.endSpan)
 
         case "list":
             _ = openLists.popLast()
@@ -587,7 +645,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
 
         case "pagenum":
             if includesPages {
-                writePageMarker()
+                readPageMarker()
             } else {
                 markdown += "]\n"
             }
@@ -600,9 +658,14 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         // stay apart from whatever follows them in the row.
         case "table":
             tableDepth = max(0, tableDepth - 1)
+            tableNames?.endTable()
             ensureBlankLine()
 
+        case "thead", "tbody", "tfoot":
+            tableNames?.endGroup(isHead: localName == "thead")
+
         case "tr":
+            tableNames?.endRow(inHead: elementStack.dropLast().last == "thead")
             // A row read with commas writes at its end what its cells held
             // that reads as no words (`TableRowMarkdown`).
             if var row = openRows.popLast() {
@@ -618,6 +681,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
                 // holds no words. The indentation between cells and the
                 // paragraph wrappers of a cell add nothing.
                 let written = takeUpMarkdown()
+                tableNames?.endCell(cell.number, markdown: written)
                 // A nested table's words are words of the cell holding it.
                 if cell.holdsWords, !openCells.isEmpty {
                     openCells[openCells.count - 1].holdsWords = true
@@ -629,7 +693,8 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
                     lone.finish(&markdown)
                 } else {
                     openRows[openRows.count - 1].append(
-                        written, readsWords: cell.holdsWords, standsApart: cell.standsApart, to: &markdown
+                        written, label: cellLabels[cell.number] ?? "", readsWords: cell.holdsWords, standsApart: cell.standsApart,
+                        to: &markdown
                     )
                 }
             } else {
@@ -649,26 +714,30 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
 
     // MARK: - Pages (PG08)
 
-    /// Write the page marker for the `pagenum` that just ended, labelled by
+    /// Read the page marker for the `pagenum` that just ended, labelled by
     /// the words it held (or its ordinal when it held none), and leave the
     /// page number itself unwritten.
-    ///
-    /// The shared writer places it (`MarkdownMarkerWriter.write`): between
-    /// blocks, and at the beginning of a list item, a quotation, or a cell,
-    /// which are written on their own, as a block of its own, which names the
-    /// same place as the block after it; in running text and in a heading
-    /// where it stands, with a space first when none is there, so
-    /// "before<pagenum>12</pagenum>after" reads "before after"; after a line
-    /// break or a list item, at the end of the line before, so that neither
-    /// the paragraph nor the list is broken in two.
-    private func writePageMarker() {
+    private func readPageMarker() {
         pagesRead += 1
         let marker = MarkdownPageMarker(label: pageLabel, ordinal: pagesRead).markdown
         pageLabel = ""
         pageLabelDepth = 0
+        readInline(.page(marker), page: true)
+    }
 
+    /// The shared writer places it (`MarkdownMarkerWriter.write`): between
+    /// blocks, and at the beginning of a list item, a quotation, or a cell,
+    /// which are written on their own, as a block of its own, which names the
+    /// same place as the block after it; in running text and in a heading
+    /// where it stands, with a space first when the words need it, so
+    /// "before<pagenum>12</pagenum>after" reads "before after"; after a line
+    /// break or a list item, at the end of the line before, so that neither
+    /// the paragraph nor the list is broken in two.
+    private func writePageMarker(_ marker: String, keepingWordsApart: Bool) {
         let lengthBefore = markdown.utf8.count
-        MarkdownMarkerWriter.write(marker, inline: true, keepingWordsApart: true, remembering: &markerRun, into: &markdown)
+        MarkdownMarkerWriter.write(
+            marker, inline: true, keepingWordsApart: keepingWordsApart, remembering: &markerRun, into: &markdown
+        )
         lengthAfterMarker = markdown.utf8.count
         // Emphasis or a link that has no words yet begins after the marker.
         moveOpenSpans(from: lengthBefore)
@@ -979,23 +1048,39 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     /// it always did.
     private func separateAtEdge(of name: String) {
         guard includesPages else { return }
-        if !Self.phraseElements.contains(name) { whiteSpace = WhiteSpaceRun() }
+        if preservedDepth > 0 || !Self.phraseElements.contains(name) { whiteSpace.finish(writeInline) }
         switch name {
-        case "lic", "linenum", "prodnote":
-            // A list item's columns, as in a table of contents, the number of
-            // a poem's line, and the words around a note, which may be
-            // read after them.
+        case "prodnote":
+            // The words around a note, which may be read after them.
             separateWords()
-        case "title", "author":
-            // Those that a citation names are words of its sentence.
-            if !elementStack.contains("cite") { ensureBlankLine() }
         case "imggroup" where isInTableCell, "caption" where isInTableCell:
             // In a table's cell a picture and its caption stay in the row. A
             // space after a picture with no description would be the cell's
             // first word.
             if openCells.last?.holdsWords ?? true { separateWords() }
         default:
-            if Self.paragraphElements.contains(name) { ensureBlankLine() }
+            switch Self.boundary(of: name, isCited: elementStack.contains("cite")) {
+            case .word: separateWords()
+            case .paragraph: ensureBlankLine()
+            default: break
+            }
+        }
+    }
+
+    /// How DTBook's element `name` separates the words around it, in the
+    /// book's text and in a recording's timed words
+    /// (`HTMLReadingBoundary.of(_:tag:daisy:)`). Nil for the elements that
+    /// have no rule here, such as a table's row or a word in italics.
+    static func boundary(of name: String, isCited: @autoclosure () -> Bool) -> HTMLReadingBoundary? {
+        switch name {
+        // A list item's columns, as in a table of contents, and the number
+        // of a poem's line.
+        case "lic", "linenum": .word
+        // Those that a citation names are words of its sentence.
+        case "title", "author": isCited() ? HTMLReadingBoundary.none : .paragraph
+        // A producer's note is paragraphs of its own (`writeNote(_:)`).
+        case "prodnote": .paragraph
+        default: paragraphElements.contains(name) ? .paragraph : nil
         }
     }
 
@@ -1068,28 +1153,8 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
 
     /// Whether the element `name` keeps the white space of the file as it is:
     /// it says so (`xml:space`), or DTBook's standard says it of its kind.
-    private static func preservesSpace(_ name: String, _ attributes: [String: String]) -> Bool {
-        attributes["xml:space"].map { $0 == "preserve" } ?? (name == "code" || name == "samp")
-    }
-
-    /// `text`, all that stands between two tags, without the ends of the
-    /// file's lines between two characters that take no space
-    /// (`HTMLReadingText.joiningLines`). Where one stands at a tag, the
-    /// characters on both sides are known only now, and the space written for
-    /// it before the tag is taken back.
-    private func joiningLines(_ text: String) -> String {
-        guard preservedDepth == 0 else {
-            whiteSpace = WhiteSpaceRun()
-            return text
-        }
-        // White space alone is decided by the next words.
-        guard let read = whiteSpace.read(text) else { return text }
-        if read.joins, markdown.utf8.last == UInt8(ascii: " ") {
-            let length = markdown.utf8.count
-            markdown.unicodeScalars.removeLast()
-            moveOpenSpans(from: length)
-        }
-        return read.text
+    static func preservesSpace(_ name: String, xmlSpace: String?) -> Bool {
+        xmlSpace.map { $0 == "preserve" } ?? (name == "code" || name == "samp")
     }
 
     /// `text` as a paragraph holds it. Each run of whitespace is one space,

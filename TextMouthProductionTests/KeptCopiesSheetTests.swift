@@ -25,6 +25,34 @@ final class KeptCopiesSheetTests: XCTestCase {
         return (world, book, try keepFile("early", digit: "a", note: note, in: book.tmbDirectory))
     }
 
+    /// Notes in `asked` where VoiceOver is asked to go from now on, as if it ran and each window were in front: a recorder stands in
+    /// for what moves VoiceOver. Gives what ends it.
+    private func noteWhatIsAsked() -> @MainActor () -> Void {
+        let saved = (VoiceOverLanding.mover, VoiceOverLanding.keyboardMover, VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront)
+        let record: VoiceOverLanding.Mover = { [weak self] target, _ in
+            self?.asked.append(self?.appName(of: target as AnyObject) ?? "no name")
+        }
+        (VoiceOverLanding.mover, VoiceOverLanding.keyboardMover) = (record, record)
+        VoiceOverLanding.voiceOverRuns = { true }
+        VoiceOverLanding.isFront = { _ in true }
+        VoiceOverLanding.shared.start()
+        return {
+            (VoiceOverLanding.mover, VoiceOverLanding.keyboardMover, VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront) = saved
+        }
+    }
+
+    /// Deletes the copy `label` in `list` by its row's own action and the question's Delete, and waits until the question has closed.
+    private func delete(_ label: String, in list: NSView) throws {
+        let window = try XCTUnwrap(list.window)
+        let actions = accessibilityElements(labelled: label, in: list).first?.accessibilityCustomActions()
+        try XCTUnwrap(actions?.first { $0.name == LibraryViewsSettingsWording.deleteAction }, "\(label) has no Delete…").perform()
+        XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet?.contentView != nil }, "No question about \(label)")
+        let question = try XCTUnwrap(window.attachedSheet?.contentView)
+        let answer = descendants(of: question, as: NSButton.self).first { $0.title == CommonWording.delete }
+        try XCTUnwrap(answer, "The question has no Delete").performClick(nil)
+        XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "The question stayed")
+    }
+
     /// Whether `view` has a button called `name`.
     private func hasButton(_ name: String, in view: NSView) -> Bool {
         accessibilityElements(labelled: name, in: view).contains { $0.accessibilityRole() == .button }
@@ -146,22 +174,15 @@ final class KeptCopiesSheetTests: XCTestCase {
     /// it lands as Book Settings opens. A recorder stands in for what moves VoiceOver.
     func testVoiceOverGoesBackToTheButtonAsTheListCloses() throws {
         try TestMachine.skipUnlessGitHubRunner("The list opens on screen")
-        let saved = (VoiceOverLanding.mover, VoiceOverLanding.keyboardMover, VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront)
-        defer { (VoiceOverLanding.mover, VoiceOverLanding.keyboardMover, VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront) = saved }
-        let record: VoiceOverLanding.Mover = { [weak self] target, _ in
-            self?.asked.append((target as AnyObject).accessibilityLabel?() ?? "no label")
-        }
-        (VoiceOverLanding.mover, VoiceOverLanding.keyboardMover) = (record, record)
-        VoiceOverLanding.voiceOverRuns = { true }
-        VoiceOverLanding.isFront = { _ in true }
-        VoiceOverLanding.shared.start()
+        let end = noteWhatIsAsked()
+        defer { end() }
 
         let (world, book, copy) = try makeBook("Kept Copies Return")
         let label = try XCTUnwrap(PhoneKeptCopy.list(in: book.tmbDirectory).first?.label)
         /// VoiceOver lands on what `view` calls `name`.
         func land(on name: String, in view: NSView) throws {
             XCTAssertFalse(accessibilityElements(labelled: name, in: view).isEmpty, name)
-            let element = appElement(under: view) { $0.accessibilityLabel?() == name }
+            let element = appElement(called: name, under: view)
             VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(element, name))
         }
         let sheet = try bookSettingsSheet(of: book, in: world.library, settings: world.settings)
@@ -188,6 +209,89 @@ final class KeptCopiesSheetTests: XCTestCase {
                 try land(on: BookSettingsWording.editDetailsButton, in: hosting)
                 XCTAssertEqual(asked, [lastCopyGoes ? ReaderViewWording.selectVoiceLabel : Self.row])
             }
+        }
+    }
+
+    /// After a deletion, once its question has closed, VoiceOver is brought to the next copy, to the one before after the last in the
+    /// list, and to Done after the only one. The words about the deletion wait until it is there. Where macOS has brought it there by
+    /// itself, as to the next copy here once, nothing is asked (B326).
+    func testAfterADeletionVoiceOverGoesToTheNextCopy() throws {
+        try TestMachine.skipUnlessGitHubRunner("The question's alert opens on screen")
+        let end = noteWhatIsAsked(), poster = VoiceOverAnnouncer.poster
+        defer {
+            end()
+            VoiceOverAnnouncer.poster = poster
+        }
+        var heard: [String] = []
+        VoiceOverAnnouncer.poster = { line, _ in heard.append(line.message) }
+
+        let (world, book, _) = try makeBook("Kept Copies Next")
+        for digit in "bcd" {
+            _ = try keepFile("early", digit: digit, note: KeptCopyNote(path: "\(digit).txt", version: "manifest-\(digit)"), in: book.tmbDirectory)
+        }
+        var labels = try PhoneKeptCopy.list(in: book.tmbDirectory).map(\.label)
+        XCTAssertEqual(labels.count, 4)
+        try withHostedView(KeptCopiesSheet(book: book, library: world.library), size: NSSize(width: 560, height: 360), until: { view in
+            labels.allSatisfy { !self.accessibilityElements(labelled: $0, in: view).isEmpty }
+        }) { hosting in
+            let window = try XCTUnwrap(hosting.window)
+            window.orderFrontRegardless()
+            for (name, place, comesByItself) in [("first", 0, false), ("middle", 1, true), ("last", 1, false), ("only", 0, false)] {
+                let label = labels.remove(at: place)
+                let next = labels.isEmpty ? CommonWording.done : labels[min(place, labels.count - 1)]
+                (asked, heard) = ([], [])
+                try delete(label, in: hosting)
+                /// VoiceOver lands on the control called `next`, once the list shows it. SwiftUI makes its elements as a client asks.
+                @MainActor func landOnNext() throws {
+                    XCTAssertTrue(waitUntil(timeout: 10) { !self.accessibilityElements(labelled: next, in: hosting).isEmpty }, next)
+                    let element = appElement(called: next, under: hosting)
+                    VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(element, next))
+                }
+                if comesByItself { try landOnNext() } else { VoiceOverLanding.shared.voiceOverLanded(on: window) }
+
+                XCTAssertTrue(waitUntil(timeout: 10) {
+                    self.accessibilityElements(identified: voiceOverFocusID, in: hosting).map { $0.accessibilityLabel() } == [next]
+                }, "After the \(name) copy, \(next) isn't VoiceOver's place")
+                if !comesByItself {
+                    XCTAssertTrue(waitUntil(timeout: 10) { !self.asked.isEmpty }, "VoiceOver was left where it was after the \(name) copy")
+                    XCTAssertEqual(heard, [], "The words didn't wait for VoiceOver after the \(name) copy")
+                    try landOnNext()
+                }
+                XCTAssertTrue(waitUntil(timeout: 10) { !heard.isEmpty }, "Nothing was said of the \(name) copy")
+                XCTAssertEqual(heard, [LibraryViewsSettingsWording.deleted(name: label)])
+                XCTAssertEqual(asked, comesByItself ? [] : [next], "The \(name) copy")
+            }
+        }
+    }
+
+    /// A list that closes right after a deletion, before VoiceOver has gone on, leaves the words to be said: the copy is gone (B326).
+    func testADeletionIsToldThoughTheListCloses() throws {
+        try TestMachine.skipUnlessGitHubRunner("The question's alert opens on screen")
+        let poster = VoiceOverAnnouncer.poster
+        defer { VoiceOverAnnouncer.poster = poster }
+        var heard: [String] = []
+        VoiceOverAnnouncer.poster = { line, _ in heard.append(line.message) }
+
+        let (world, book, copy) = try makeBook("Kept Copies Closed")
+        let label = try XCTUnwrap(PhoneKeptCopy.list(in: book.tmbDirectory).first?.label)
+        let sheet = try bookSettingsSheet(of: book, in: world.library, settings: world.settings)
+        try withHostedView(sheet, until: { self.hasButton(Self.row, in: $0) }) { hosting in
+            let window = try XCTUnwrap(hosting.window)
+            window.orderFrontRegardless()
+            try pressButton(named: Self.row, in: hosting)
+            XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet?.contentView != nil }, "Kept Copies never opened")
+            let list = try XCTUnwrap(window.attachedSheet?.contentView)
+            XCTAssertTrue(waitUntil(timeout: 10) { !self.accessibilityElements(labelled: label, in: list).isEmpty }, "The copy isn't listed")
+            try delete(label, in: list)
+            XCTAssertTrue(waitUntil(timeout: 10) { !FileManager.default.fileExists(atPath: copy.path) }, "The copy stayed")
+            // Done can't be pressed while the list still works on the deletion.
+            XCTAssertTrue(waitUntil(timeout: 10) {
+                self.accessibilityElements(labelled: CommonWording.done, in: list).first?.isAccessibilityEnabled() == true
+            }, "Done stayed dimmed")
+            try pressButton(named: CommonWording.done, in: list)
+            XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "Done left the list open")
+            XCTAssertTrue(waitUntil(timeout: 10) { !heard.isEmpty }, "The deletion was never told")
+            XCTAssertEqual(heard, [LibraryViewsSettingsWording.deleted(name: label)])
         }
     }
 

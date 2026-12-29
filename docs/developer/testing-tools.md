@@ -90,9 +90,8 @@ The checks compare with `main`, or with REF by `LINT_BASE=REF`.
 
 - `make lint-tests` runs
   - `source_rules.py`, which holds the whole working tree to rules from the Swift tests: where shared code may name iPhone types, which helpers tests use, how imports carry the Reading List choice.
-    It also refuses [a text field in a `ScrollView`](../architecture/platforms-phone-interface.md#phonefieldscrollview-a-scrolling-panel-with-a-text-field) on the iPhone, in the app's own containers too.
-    Run it before preparing the list.
-    `make check` and the merge script run it too.
+    It also refuses [a text field in a `ScrollView`](../architecture/platforms-phone-interface.md#phonefieldscrollview-a-scrolling-panel-with-a-text-field) on the iPhone, in the app's own containers too, and, outside `#if DEBUG`, a test of what only Debug builds have.
+    Run it before preparing the list; `make check` and the merge script run it too.
   - `trap-lint.py` flags tests that can crash the host, play sound, record or touch the real library.
     Three rules include iPhone unit tests.
     - `byte-chain` flags four or more terms joined by `+` with a numeric array literal for review.
@@ -104,6 +103,7 @@ The checks compare with `main`, or with REF by `LINT_BASE=REF`.
     Use `TextMouthUITestCase.repeatUntil` instead ([Scrolling to a run of rows](testing-iphone-shared.md#scrolling-to-a-run-of-rows)).
     It takes `lint-ok`, `--all`, `--counts` and `--rule`, as `trap-lint.py` does (below).
   - `test-diff.py` lists tests removed, renamed or moved, assertions changed or removed, new skips and expected failures, raised timeouts, commented-out code and fixture changes.
+- The `left-behind` rule of `trap-lint.py` is an error for a file or folder named in the temporary folder that neither the line's function nor the file's `tearDown` removes; take `makeSandboxDirectory(_:)`.
 - The `real-speech` rule of `trap-lint.py` is an error for a line that makes a real `SpeechService`, or a reader or iPhone session that makes one.
   It passes when the line's function silences speech or keeps the test to GitHub (`silenceDirectSpeechForTesting()`, `silenceSpeechForTesting()`, `TestMachine.skipUnlessGitHubRunner`), or when nothing in the file asks anything to speak.
   It fails a bare `PhoneAppModel()` too.

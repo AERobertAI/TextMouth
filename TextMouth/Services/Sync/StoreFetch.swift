@@ -182,13 +182,48 @@ extension StorePointer {
     var contents: StoreManifest {
         StoreManifest(
             formatVersion: SyncFormats.currentVersion, bookID: bookID, files: files.map(\.manifestEntry), madeFrom: madeFrom,
-            madeWithout: madeWithout
+            madeWithout: madeWithout, carriedFrom: carriedFrom
         )
     }
 
     /// What a version made from the one this pointer names was made from (`StoreManifest.madeFrom`).
     var versionsSoFar: [String] {
         Array(([manifest] + (madeFrom ?? [])).prefix(StoreManifest.mostVersionsNamed))
+    }
+
+    /// Whether the file that `carriedFrom` names for `path` still has to go up: the version named here hasn't got it. A file of
+    /// the book that stays in the place of one with another name is listed as it was before, and waits all the same.
+    func hasWaiting(_ path: String) -> Bool {
+        guard let waiting = carriedFrom?[path] else { return false }
+        return setsBookAside && !Self.correctableFiles.contains(path)
+            || !files.contains { $0.path == path && $0.sha256 == waiting.sha256 }
+    }
+
+    /// Earlier versions of the words just edited at this path (B366). If they had come from a different
+    /// line of versions, add this one to that line only once its pointer actually names those words. The line of the book's
+    /// own file names each version that has it, also unchanged, since somebody can have chosen it over another's there (B370).
+    func textChanged(at path: String, to digest: String) -> StoreManifest.CarriedFile {
+        guard let old = carriedFrom?[path] else {
+            return .init(sha256: digest, versions: versionsSoFar.filter { $0 != StoreManifest.beginning })
+        }
+        let isNew = old.sha256 != digest || !Self.correctableFiles.contains(path)
+        let versions = !hasWaiting(path) && isNew ? [manifest] + old.versions : old.versions
+        return .init(sha256: digest, versions: Array(versions.prefix(StoreManifest.mostVersionsNamed)))
+    }
+
+    /// Whether a file made here stays in the place of the one that the version named here has, which was kept (FU104).
+    var setsBookAside: Bool { madeWithout?.contains(manifest) == true }
+
+    /// Has the book's own file here go on without any of the versions so far, where nothing tells what it was made from. Each
+    /// device that holds one of them then keeps its file (FU104), and this one takes over no line of theirs (B370).
+    mutating func setAllVersionsAside() {
+        madeWithout = versionsSoFar.filter { $0 != StoreManifest.beginning }
+        for file in files where file.role == "content" { carriedFrom?[file.path] = nil }
+    }
+
+    /// `versionsSoFar` of the book's one file alone (`StoreManifest.bookLine`, B370).
+    var bookVersionsSoFar: [String] {
+        Array(((setsBookAside ? [] : [manifest]) + contents.bookLine).prefix(StoreManifest.mostVersionsNamed))
     }
 
     /// Those of `versions`, which a version is made from, that its book's file was made without; nil for none.
@@ -266,13 +301,15 @@ extension StorePointer {
     /// another version's is, as here.
     func leavingOutFilesSetAside(of version: StoreManifest) -> StoreManifest {
         // Once the file made here is lost, all that it replaced counts as away, and the version's own comes after all.
-        guard madeWithout?.contains(manifest) == true, files.contains(where: { $0.onThisDevice && $0.role == "content" }) else { return version }
+        guard setsBookAside, files.contains(where: { $0.onThisDevice && $0.role == "content" }) else { return version }
         /// Whether `file` is the book's own, or was read from that.
         func isOfBook(_ file: StoreManifest.File) -> Bool {
             file.isBookFile ? !StoreBackup.couldBeCacheNamedSource(file.path) : StoreBackup.isReadFromContent(file.path)
         }
         let listed = Dictionary(files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         var version = version
+        // Its line is of that file as well, and not of the one here (B370).
+        for file in version.files where file.isBookFile { version.carriedFrom?[file.path] = nil }
         version.files.removeAll { file in
             isOfBook(file) && (listed[file.path].map { $0.onThisDevice && $0.sha256 != file.sha256 } ?? true)
         }
@@ -305,6 +342,24 @@ extension StoreManifest {
         let setAside = Set(madeWithout ?? [])
         guard setAside.contains(version) else { return version }
         return madeFrom?.drop { $0 != version }.first { !setAside.contains($0) }
+    }
+
+    /// Whether the book's own file stayed in the place of the one that the version before this has (FU104).
+    var setsBookAside: Bool { madeFrom?.first.map { madeWithout?.contains($0) == true } == true }
+
+    /// The book's one file; nil for a book of several, such as an audiobook's tracks, or with none here.
+    var bookFile: File? {
+        let own = files.filter(\.isBookFile)
+        return own.count == 1 ? own[0] : nil
+    }
+
+    /// The versions that `bookFile` went on from, the newest first: its own line where a device kept it as another device's
+    /// version came (`carriedFrom`, B370), else this version's, but for those it was made without. Nothing says this of one
+    /// file among several.
+    var bookLine: [String] {
+        guard let bookFile else { return [] }
+        return carriedFrom?[bookFile.path]?.versions
+            ?? madeFrom?.filter { $0 != Self.beginning && madeWithout?.contains($0) != true } ?? []
     }
 
     /// The first of the book's own files, by path.
@@ -396,7 +451,8 @@ struct StoreFetch: Sendable {
         StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: manifest.bookID,
             manifest: manifestName, uploaded: manifestName,
-            files: manifest.files.map { $0.pointerEntry(here: false) }, madeFrom: manifest.madeFrom, madeWithout: manifest.madeWithout
+            files: manifest.files.map { $0.pointerEntry(here: false) }, madeFrom: manifest.madeFrom, madeWithout: manifest.madeWithout,
+            carriedFrom: manifest.carriedFrom
         )
     }
 
@@ -491,7 +547,9 @@ struct StoreFetch: Sendable {
                 .mapValues { gone.contains($0) ? other : $0 }
                 .merging(gone.map { ($0, other) }) { _, new in new }
             noted[key] = notes
-            if let pointer, pointer.files.contains(where: { notes[$0.path] != nil }) { try? write(pointer, in: package, noting: &noted) }
+            if let pointer, pointer.recording != nil || pointer.files.contains(where: { notes[$0.path] != nil }) {
+                try? write(pointer, in: package, noting: &noted)
+            }
         }
     }
 
@@ -541,6 +599,10 @@ struct StoreFetch: Sendable {
 
     /// Does what `write(_:in:)` says, one pointer at a time. A deletion stays noted while the pointer lists the file as
     /// here and it is gone: one that another version brought back, or that was made again, can go missing like any other.
+    ///
+    /// While a version made here is being recorded, the pointer doesn't list that one's files yet. After a stop there it does
+    /// so only at the next sync (`afterStop`), and TextMouth can be quit before. So any file that is gone stays noted, or one
+    /// that was replaced meanwhile would pass for lost, and come back in the place of the new one (B236).
     private static func write(_ pointer: StorePointer, in package: URL, noting noted: inout [String: [String: String]]) throws {
         let key = package.standardizedFileURL.path
         noted[key] = noted[key]?.filter { isGone($0.key, in: package) }
@@ -548,7 +610,7 @@ struct StoreFetch: Sendable {
         var deleted = (pointer.deleted ?? [:]).merging(noted[key] ?? [:]) { _, new in new }
         if !deleted.isEmpty {
             let here = Set(pointer.files.lazy.filter(\.onThisDevice).map(\.path))
-            deleted = deleted.filter { here.contains($0.key) && isGone($0.key, in: package) }
+            deleted = deleted.filter { (pointer.recording != nil || here.contains($0.key)) && isGone($0.key, in: package) }
         }
         pointer.deleted = deleted.isEmpty ? nil : deleted
         try SavedFile.write(SyncFormats.encode(pointer), to: package.appendingPathComponent(StorePointer.fileName))
@@ -788,6 +850,9 @@ struct StoreFetch: Sendable {
         pointer.files += unlisted
         // A placeholder made from a row alone doesn't know these yet.
         pointer.madeFrom = manifest.madeFrom
+        // Where what waited to go up is lost, this brings the version's file. Nobody has put that back.
+        for file in pointer.files where !file.onThisDevice && pointer.hasWaiting(file.path) { pointer.carriedFrom?[file.path] = nil }
+        pointer.carriedFrom = pointer.carryingFiles(into: manifest)
         // A track changed here stays in use while the missing ones come, so the next version still says what it was made
         // without (FU104).
         if try pointer.madeWithout == nil || Self.changedBookFiles(pointer, in: package).isEmpty { pointer.madeWithout = manifest.madeWithout }
@@ -846,7 +911,15 @@ struct StoreFetch: Sendable {
             case .install, .keepBeforeInstalling: modified = Self.modified(destination)
             // Like StoreUpdatePlan, keep the manifest digest but no matching
             // time for a local edit. The next backup must hash it even at the same size.
-            case .changedHere: modified = 0
+            case .changedHere:
+                modified = 0
+                // Whoever wrote words here while these were away never saw them. They stay beside those here (B369). A damaged
+                // copy leaves nothing to keep, and the book must not stay away for it.
+                if StorePointer.correctableFiles.contains(file.path) {
+                    do {
+                        try await keepCopies(of: [file], from: pointer.manifest, of: pointer.bookID, in: package, holding: pointer)
+                    } catch SyncProblem.damaged {}
+                }
             }
             let entry = file.pointerEntry(here: true, modified: modified)
             if let existing { pointer.files[existing] = entry } else { pointer.files.append(entry) }

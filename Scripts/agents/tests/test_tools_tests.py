@@ -33,7 +33,8 @@ MEETS = """    def test_meets(self):
             time.sleep(0.02)
 """
 # Passes only at a lower priority than the one this file was written with, or at the lowest (19 on Linux, 20 on the Mac).
-IS_NICER = "    def test_is_nicer(self):\n        self.assertGreaterEqual(os.nice(0), min({nice} + 1, 19))\n"
+IS_NICER = ("    def test_is_nicer(self):\n"
+            "        self.assertGreaterEqual(os.getpriority(os.PRIO_PROCESS, 0), min({nice} + 1, 19))\n")
 
 
 class ToolsTestsRunnerTests(unittest.TestCase):
@@ -134,11 +135,13 @@ class ToolsTestsRunnerTests(unittest.TestCase):
         self.assertEqual(tools_tests.lock_path(), Path(common) / "textmouth-tools-tests.lock")
 
     def test_a_run_lowers_its_priority(self):
-        # The whole script with --now: the tools tests that run this test hold the turn themselves.
-        self.write("test_nice.py", IS_NICER.format(nice=os.nice(0)))
-        done = subprocess.run([sys.executable, "-I", "-B", tools_tests.__file__, "--now", "--folder", str(self.folder)],
-                              capture_output=True, text=True, check=False)
-        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        # The whole script with --now: the tools tests that run this test hold the turn themselves. At the lowest
+        # priority there is, a run goes on at it (TL116).
+        self.write("test_nice.py", IS_NICER.format(nice=os.getpriority(os.PRIO_PROCESS, 0)))
+        run = [sys.executable, "-I", "-B", tools_tests.__file__, "--now", "--folder", str(self.folder)]
+        for before in ([], ["nice", "-n", "20"]):
+            done = subprocess.run([*before, *run], capture_output=True, text=True, check=False)
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
     def test_the_default_folder_is_the_tools_tests(self):
         self.assertEqual(tools_tests.TESTS, Path(__file__).resolve().parent)

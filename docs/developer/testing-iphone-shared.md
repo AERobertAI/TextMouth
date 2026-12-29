@@ -55,7 +55,8 @@ A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py`
 - `BrailleSampleInAnotherCode.swift` holds `copyOfBrailleSample(_:writtenIn:)`, moved out of `BrailleFileCodeImportTests` so both bundles write a sample in another code one way.
 - `PhoneBookRereadTests` (3 tests, the iPhone's own): the row lists only the pack's tables; a Mac's value the pack has selects the pack's row; a Mac's own table is named, refused by the reader, and replaced by a chosen table.
 - `BookInfoRereadUITests` has two tests of the rows, since with them `ScreenOrderUITests` took its job past the runner's time limit: a text file sent to the app is read again as Windows-1252 through the row, its list, and the alert, and a BRF's two rows and lists are read.
-  Neither runs the accessibility audit.
+  A third turns "Say column names before cells" on and off in Settings, and a table's row follows in the reader (FR25).
+  None runs the accessibility audit.
 
 ## The eBraille classes the iPhone shares
 <!-- id: ebraille-classes-iphone-shares; keys: FU40, eBraille, .ebrl, Mac-only braille table, PhoneImportRefusal, braille unit tests; src: project.yml, TextMouthProductionTests/EBrailleImportTests.swift, TextMouthProductionTests/EBraillePackageTests.swift, TextMouthProductionTests/EBrailleReaderTests.swift, TextMouthProductionTests/EBrailleTableChoiceTests.swift, TextMouthProductionTests/EBrailleFixtures.swift, TextMouthProductionTests/DAISYPackageFixtures.swift, TextMouthProductionTests/PublicationFolderFixtures.swift, TextMouthiOSTests/EBrailleMacTableRefusalTests.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift -->
@@ -158,6 +159,7 @@ Never swipe a fixed number of times to a row: the rows above it, the text size, 
 
 XCUITest counts a row of `PhoneSliderRow` or `PhoneStepperRow` among the other elements, so ask for `app.otherElements[name]`.
 `app.sliders[name]` finds nothing, shown or not, since the slider inside has no name; a `HintedSlider` is a slider to it.
+It also lists the words drawn inside such a row, where VoiceOver never stops, so only a VoiceOver test can count a row's stops.
 
 Every other search that swipes or taps until an element shows uses `repeatUntil(_:atMost:step:)` of `TextMouthUITestCase`, or `repeatUntilOrStopped` when its step can give up, as when the sheet it swipes is gone.
 Each asks its condition before each step and once after the last, never again once it holds, and returns whether it held.

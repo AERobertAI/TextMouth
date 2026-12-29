@@ -58,6 +58,7 @@ final class DTBookTextTests: XCTestCase {
             ("<sent>春は曙。</sent>\n  <sent>やうやう白く</sent>", "春は曙。やうやう白く"),
             ("<sent>春は曙。\n</sent>\n<sent>\n<w>やう</w>\n<w>やう</w>白く</sent>", "春は曙。やうやう白く"),
             ("<em>山\n</em><em>ぎは</em>", "山ぎは"), ("海<a href=\"#a\"> \n岸</a>\nへ", "海岸へ"),
+            ("前\n<pagenum>4</pagenum>\n後", "前後"),
             // Marks of any script say nothing, and the parser hands each over by itself.
             ("他说：&#8220;好&#8230;&#8230;&#8221;\n&#8220;那就这样吧。&#8221;", "他说：“好……”“那就这样吧。”"),
             ("日本 語", "日本 語"), ("日本<em> 語</em>", "日本 語"), ("도서관\n앞에서", "도서관 앞에서"),
@@ -67,13 +68,35 @@ final class DTBookTextTests: XCTestCase {
         }
     }
 
+    /// Give a neutral mark no script of its own just because a tag
+    /// separates it from the word that tells. Look both ways through
+    /// links and emphasis, including when the break is inside one.
+    func testAQuotationMarkOrDashBesideATagDoesNotDecideTheSpace() throws {
+        for mark in ["”", "“", "—", "……", "·"] {
+            for words in [
+                "海<span>\(mark)</span>\n岸", "海\n<em>\(mark)</em>岸",
+                "<w>海</w>\(mark)\n岸", "海\n\(mark)<w>岸</w>",
+                "<a href=\"#a\">海\n</a><span>\(mark)</span><strong>岸</strong>",
+            ] {
+                XCTAssertEqual(try reading("<p>\(words)</p>"), "海\(mark)岸", words)
+            }
+        }
+        for (words, expected) in [
+            ("海<span>”</span> 岸", "海” 岸"), ("海\n<span>“</span>York", "海 “York"),
+            ("York<span>—</span>\n岸", "York— 岸"), ("海\n<span>“</span> 岸", "海 “ 岸"),
+            ("海\n<span>“</span>", "海 “"), ("海\n<span>“</span><br/>岸", "海 “\n岸"),
+        ] {
+            XCTAssertEqual(try reading("<p>\(words)</p>"), expected, words)
+        }
+    }
+
     /// Text that keeps its white space keeps a line's end, as a space, and so
     /// does whatever the words of a sentence don't go on across.
     func testALinesEndBetweenPartsStays() throws {
         for (body, expected) in [
             ("<p><code>前\n後</code></p>", "前 後"), ("<p>前\n<samp>中</samp>\n後</p>", "前 中 後"),
             ("<p xml:space=\"preserve\">前\n<em>中\n後</em></p>", "前 中 後"), ("<p><code xml:space=\"default\">前\n後</code></p>", "前後"),
-            ("<p>前<br/>\n後</p>", "前\n後"), ("<p>前\n<pagenum>4</pagenum>\n後</p>", "前 後"),
+            ("<p>前<br/>\n後</p>", "前\n後"),
             ("<p>前\n<img src=\"a.png\" alt=\"中\"/>\n後</p>", "前 中 後"),
             ("<poem><line>前</line>\n<line>後</line></poem>", "前\n\n後"), ("<p>前</p>\n<p>後</p>", "前\n\n後"),
             ("<list type=\"pl\"><li><lic>前</lic>\n<lic>後</lic></li></list>", "前 後"),

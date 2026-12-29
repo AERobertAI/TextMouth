@@ -175,7 +175,7 @@ Its `@AppStorage` properties use other keys.
   `PhoneLibraryRows` follows the last two to update the index, spoken titles and search results together.
 - Transcription uses `transcriptionLocale` and `offerTranscriptionAfterImport`.
 - Reading and export use `brailleTable`, `brailleFileCode`, `pictureReading`, `pictureDescriptionInstructions` and `showExportInReaderToolbar`.
-- Spreadsheets use `namesSpreadsheetColumns`, and documents `readsHeadersAndFooters`, `readsDocumentComments` and `readsSlideNumbers`.
+- Tables and spreadsheets use `namesSpreadsheetColumns`, and documents `readsHeadersAndFooters`, `readsDocumentComments` and `readsSlideNumbers`.
 - Logs use `logLocation`.
 
 Outside that list, the iPhone watches `phoneDownloadsFeedsOnCellular` and the [six primary skip and fallback keys](../platforms.md#readerphonehooksunitinforce).

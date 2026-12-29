@@ -836,8 +836,9 @@ final class OnDiskContractTests: XCTestCase {
                     // 1.1.1 recognizes numbered Chinese, Japanese and Korean chapter lines (FU96).
                     "txt": "1.1.1",
                     // DAISY was at 1.0.1: a page with no words is labelled by its place in the
-                    // whole book, not in its DTBook file.
-                    "daisy": "1.0.4",
+                    // whole book, not in its DTBook file. At 1.0.5 a DAISY
+                    // 2.02 block keeps its words whole across tags (B365).
+                    "daisy": "1.0.5",
                     // Braille reached 1.1.2 on November 23, 2026: a running head that
                     // repeats on three or more pages is left out of the text (one
                     // that differs only by a part number counts as the same), a
@@ -896,11 +897,12 @@ final class OnDiskContractTests: XCTestCase {
     /// a newer TextMouth could write, and an older one would refuse or
     /// ignore.
     func testTheLayoutVersions() {
-        // 4 since a braille page can carry its print name (FR68). An old
+        // 4 since a braille page can carry its print name (FR68), 5 since a
+        // chapter says where its tables' columns are named (FR25). An old
         // reading text is parsed from content.md again once.
         XCTAssertEqual(
             ReadingTextCache.formatVersion,
-            4,
+            5,
             Self.because("the reading-text cache's layout version", "this Mac's kept reading texts are dropped")
         )
         let forces = "an older TextMouth refuses or ignores what a newer one wrote"
@@ -1197,6 +1199,20 @@ final class OnDiskContractTests: XCTestCase {
         var setAside = pointer
         setAside.madeWithout = ["l"]
         XCTAssertEqual(Set(try Self.object(from: SyncFormats.encode(setAside)).keys).subtracting(pointerKeys.keys), ["madeWithout"])
+        // Only a carried correction names earlier versions of that file alone. Older apps pass over it (B366).
+        var combined = manifest, holding = pointer
+        let path = TextMouthPaths.transcriptFileName
+        combined.carriedFrom = [path: .init(sha256: "b", versions: ["l"])]
+        holding.carriedFrom = combined.carriedFrom
+        for (data, usual) in [(try SyncFormats.encode(combined), manifestKeys), (try SyncFormats.encode(holding), pointerKeys)] {
+            let encoded = try Self.object(from: data)
+            XCTAssertEqual(Set(encoded.keys), Set(usual.keys).union(["carriedFrom"]))
+            let files = try XCTUnwrap(encoded["carriedFrom"] as? [String: [String: Any]])
+            let entry = try XCTUnwrap(files[path])
+            XCTAssertEqual(Set(entry.keys), ["sha256", "versions"])
+            XCTAssertEqual(entry["sha256"] as? String, "b")
+            XCTAssertEqual(entry["versions"] as? [String], ["l"])
+        }
         // Only while a step is under way that a stop can leave half done. 0.6.11 and earlier pass over them (B236).
         var underWay = pointer
         underWay.recording = StorePointer.Recording(manifest: "n", isReplaced: true)

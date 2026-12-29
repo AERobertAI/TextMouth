@@ -383,7 +383,8 @@ final class AudioEditorEditingTests: XCTestCase {
         XCTAssertEqual(model.prompt, .insertChapter)
         harness.player.finishPlaying(at: 10)
         XCTAssertEqual(model.answer(.insertChapter, with: "Quay"), refusal)
-        XCTAssertEqual(harness.announcements.sentences.last, refusal)
+        let isSaidAgain = await eventuallyHolds { harness.announcements.sentences.filter { $0 == refusal }.count == 2 }
+        XCTAssertTrue(isSaidAgain, "\(harness.announcements.sentences)")
         XCTAssertEqual(model.prompt, .insertChapter, "the sheet closed on a title that wasn't taken")
         XCTAssertTrue(model.chapters.isEmpty)
         XCTAssertFalse(model.session.canUndo)

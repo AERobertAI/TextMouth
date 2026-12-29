@@ -124,8 +124,9 @@ class CommandTests(unittest.TestCase):
         def passed(flags):
             """The value of the setting that carries the flags, or None."""
             return next((word for word in self.command(flags=flags) if word.startswith(trial.FLAGS_SETTING)), None)
-        self.assertIsNone(passed(()))
-        self.assertEqual(passed(("-one", "-two")), "OTHER_SWIFT_FLAGS=$(inherited) -Xfrontend -one -Xfrontend -two")
+        steps = "-Xllvm -sil-disable-pass=compute-escape-effects"
+        self.assertEqual(passed(()), f"OTHER_SWIFT_FLAGS=$(inherited) {steps}", "no trial takes that step back")
+        self.assertEqual(passed(("-one", "-two")), f"OTHER_SWIFT_FLAGS=$(inherited) -Xfrontend -one -Xfrontend -two {steps}")
         for flag in (trial.ONE_UNIT, trial.RECORDS, trial.INTERNALIZE):
             self.assertIn(flag, passed(None), "the branch's own light build")
 

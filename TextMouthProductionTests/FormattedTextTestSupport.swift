@@ -164,7 +164,8 @@ enum FormattedTextFixtures {
     /// apart, each block's text in the document is the reading text at its
     /// offsets, and nothing a person would see or hear lies outside them,
     /// but for the separator between two cells of a table's row
-    /// (`isCellSeparator(_:_:before:in:)`).
+    /// (`isCellSeparator(_:_:before:in:)`) and the name of a cell's column
+    /// before it (FR25), which the page's header row has.
     static func assertInvariant(
         _ written: FormattedChapter,
         of text: String,
@@ -178,16 +179,19 @@ enum FormattedTextFixtures {
         let units = Array(text.utf16)
         var end = written.range.lowerBound
         for (index, block) in written.blocks.enumerated() {
-            guard block.range.lowerBound >= end, block.range.upperBound <= written.range.upperBound,
-                  !block.range.isEmpty, index < texts.count else {
+            guard block.spokenStart >= end, block.range.lowerBound >= block.spokenStart,
+                  block.range.upperBound <= written.range.upperBound, !block.range.isEmpty, index < texts.count else {
                 return XCTFail("\(context): block \(index) at \(block.range) is out of order or out of the window", file: file, line: line)
+            }
+            if block.kind != .cell(isHeader: false) {
+                XCTAssertEqual(block.spokenStart, block.range.lowerBound, "\(context): block \(index), no cell, has a name", file: file, line: line)
             }
             XCTAssertTrue(
                 sameUnits(texts[index], pageText(units, block.range)),
                 "\(context): block \(index) at \(block.range) does not hold the reading text there",
                 file: file, line: line
             )
-            let gap = end..<block.range.lowerBound
+            let gap = end..<block.spokenStart
             if !isCellSeparator(units, gap, before: index, in: written) {
                 assertBlank(units, gap, "\(context): before block \(index)", file: file, line: line)
             }

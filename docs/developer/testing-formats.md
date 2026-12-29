@@ -234,27 +234,35 @@ Both platforms test take-back, adoption, a package with only a page file, cloud 
 - Not covered: other programs reading the markers written, cue sheets from the wild, and the labels checkbox with VoiceOver.
 
 ## Formats only ffmpeg reads
-<!-- id: tests-ffmpeg-import; keys: FFmpegImportSnifferTests, FFmpegImportPlanTests, FFmpegHelperStreamTests, FFmpegHelperHostileFileTests, stand-in helper, PlayReady; src: TextMouthiOSTests/FFmpegInAppTests.swift, TextMouthProductionTests/RunningClockTests.swift, TextMouthProductionTests/FFmpegImportSnifferTests.swift, TextMouthProductionTests/FFmpegImportPlanTests.swift, TextMouthProductionTests/FFmpegImportConversionTests.swift, TextMouthProductionTests/FFmpegImportRealTests.swift, TextMouthProductionTests/FFmpegHelperProtocolTests.swift, TextMouthProductionTests/FFmpegHelperStreamTests.swift, TextMouthProductionTests/FFmpegHelperHostileFileTests.swift, TextMouthProductionTests/FFmpegTestSupport.swift, Scripts/make-form-change-sample.sh, Scripts/make-big-frame-sample.sh, Scripts/make-bad-packet-samples.py, Scripts/vendor/ffmpeg/test_build.py, TextMouthProductionTests/RefusedFormatAdviceTests.swift; -->
+<!-- id: tests-ffmpeg-import; keys: FFmpegImportSnifferTests, FFmpegImportPlanTests, FFmpegHelperStreamTests, FFmpegHelperHostileFileTests, stand-in helper, PlayReady; src: TextMouthiOSTests/FFmpegInAppTests.swift, TextMouthProductionTests/RunningClockTests.swift, TextMouthProductionTests/FFmpegImportSnifferTests.swift, TextMouthProductionTests/FFmpegImportPlanTests.swift, TextMouthProductionTests/FFmpegImportConversionTests.swift, TextMouthProductionTests/FFmpegImportRealTests.swift, TextMouthProductionTests/FFmpegHelperProtocolTests.swift, TextMouthProductionTests/FFmpegHelperStreamTests.swift, TextMouthProductionTests/FFmpegHelperHostileFileTests.swift, TextMouthProductionTests/FFmpegTestSupport.swift, Scripts/make-form-change-sample.sh, Scripts/make-big-frame-sample.sh, Scripts/make-bad-packet-samples.py, Scripts/vendor/ffmpeg/test_build.py, TextMouthProductionTests/RefusedFormatAdviceTests.swift, TextMouthProductionTests/AppleConvertedImportTests.swift, TextMouthProductionTests/AppleConvertedSamples.swift, TextMouthiOSTests/AppleConvertedInAppTests.swift, TestData/format-samples/samples.tsv -->
 
 - The Mac carries its FFmpeg helper (TextMouthFFmpeg) and the iPhone links the same session, so every test of the import, the real ones too, runs on GitHub's runners as on a Mac, and none needs an installed ffmpeg.
   The FFmpeg classes below are shared with the iPhone's unit bundle, so each shows that both platforms make the same stream, book, and sentences from each sample.
 - FFmpegImportSnifferTests tell each sample's container from its first bytes and pin the protection check of ASF files on bytes made in the test, one object at a time, PlayReady's among them.
 - FFmpegHelperStreamTests read streams written by hand (FFmpegTestStream, which spells the protocol's letters and numbers out, so a change to the header that its comment does not follow fails them) and refuse every way a stream can break the protocol, each by name.
 - FFmpegHelperProtocolTests run the real helper on real samples: the stream it writes, the exit status of each refusal, the 4 KB cut of a tag, and the import's Stop.
+  Stop during decoding must remove the temporary copy and leave the film alone.
   Its Debug-only `confinement` mode proves that the sandbox leaves the open file readable and refuses the hosts file and a network connection.
   A test starts the helper inside an allow-everything `sandbox-exec` sandbox, where its own confinement is refused, and expects exit status 12 and no output in a probe and a decode.
 - FFmpegImportPlanTests are pure functions of the helper's reports: the target of each sound, the limits of a source with no length, the formats' names, the failure each way a run can end in, and every sentence a listener hears.
 - FFmpegImportConversionTests drive the import through FFmpegAudioConverter.Tool stand-ins, a script in front of the real helper where a run must end otherwise (a probe written by hand, a hang, a crash, an early end, a damaged stream).
   They cover the tracks a book leaves out, with and without the helper.
+  A short read or a failed probe must also remove the copy.
+- `AppleConvertedImportTests` build AVI and Matroska files with a different tone in each channel and 24 bits in four bytes.
+  They check the length and both tones, including a compressed WAVE header in Matroska and an unused second track in AVI.
+- `AppleConvertedInAppTests` compare the four recordings in `TestData/format-samples/caf/sweep-aac-*.caf` with the original sweeps before re-encoding.
+  A one-frame shift after trimming the encoder delay must fail the comparison.
 - FFmpegImportRealTests import every sample with the real helper, confined as in the app: each becomes an .m4a of the codec its source calls for, with its chapters and tags, as long as its sound.
   The samples are in TestData/format-samples, among them a WMA 1 and 2, a WMV, an AVI, an FLV, WebM, Matroska with chapters and several tracks, Speex, Musepack (made with `mpcenc`), and RealMedia (.rm).
 - FFmpegHelperHostileFileTests give the helper a damaged copy of every sample (cut, bytes flipped, a stretch zeroed or repeated) and demand an end by the protocol and an import that ends in a conversion or a failure by name.
+  A Matroska block one frame over the sample limit must end with status 13 before allocation.
   A damaged file could crash the helper, so they run on GitHub only (`TestMachine.skipUnlessGitHubRunner`; see [The hosted test suite](testing.md)).
 - `Scripts/vendor/ffmpeg/test_build.py`, in `make check-selftest`, tests the build script without downloading.
   It covers the pins and the second source, a release that matches no pin, the patches' order and place in the key, the configure line, and that no path of the building Mac is left in the result.
 - PhoneImportBranchTests pin that a book of several tracks leaves out what only FFmpeg reads and can't convert, and that the iPhone's one audio refusal comes from the conversion itself (FMT55).
   RefusedFormatAdviceTests pin the copy-protection sentence, with an .aax as its example.
-- Not run anywhere yet: a real PlayReady file, and the guard on the decoder's errors in a row, which no file can reach (see Confining and watching the helper in [Exports: audio only FFmpeg reads](../architecture/state/imports-audio-ffmpeg.md)).
+- A real PlayReady file is untested.
+  No file reaches the guard on consecutive errors (see [What is written](../architecture/state/imports-audio-ffmpeg.md#what-is-written)).
 - The form-change and edge samples, each made on this Mac by a script that only makes the file (the import reads it with the app's own FFmpeg):
   - `mka/mp3-form-changes.mka` (`Scripts/make-form-change-sample.sh`, which needs an ffmpeg with LAME): three one-second MP3 stretches joined byte for byte, 22,050 Hz mono (440 Hz), 44,100 Hz stereo (880 Hz), and 22,050 Hz mono (660 Hz).
     `FFmpegHelperProtocolTests` expect it converted to 22,050 Hz mono, exactly 70,272 frames (END's count equal, within 2), each stretch's pitch and the 880 Hz tone ending within 6 frames of frame 46,656, and `FFmpegImportRealTests` a book of 3.19 s within 0.02 s.
@@ -271,12 +279,11 @@ Both platforms test take-back, adoption, a package with only a page file, cloud 
 
 - FFmpegInAppTests (`TextMouthiOSTests`) test what is the iPhone's own, on GitHub's simulator only:
   - where the session runs and its engine;
-  - the MPEG-4 check on a chaptered M4B header, a memory stop and a stop at each check of a long PCM track before Opus, all interruptions reported as stopped;
+  - skipping picture data after the end of an MP4's sound;
   - the stop check that reads, seeks, and FFmpeg's interrupt callback ask;
   - a call that hangs abandoned and every later call refused;
   - each call's time and the run's whole time;
-  - the memory floor, where 0 left means no limit only in the simulator;
-  - a frame past the bound refused before any allocation (exit status 13).
+  - the memory floor, where 0 left means no limit only in the simulator.
   Every call goes through an engine of the test's own (the app's is never refused for the tests after one), and hung work waits on a gate the test opens at its end.
 - RunningClockTests (shared with the iPhone) script the clock's uptime to prove that a gap longer than a step counts only the step, and test the heartbeat with two holders and a hold right after a release.
 - FFmpegTestSupport makes what a test needs of any size or count:

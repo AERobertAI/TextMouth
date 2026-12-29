@@ -69,11 +69,13 @@ package enum PackageFileNames {
 
     /// Whether `name`, an entry at the top of a package, is a copy kept
     /// beside a later save of any of the book's files: its text, its
-    /// transcript, its record, its index, or a file found during download.
+    /// transcript, its picture descriptions, its record, its index, or a
+    /// file found during download.
     /// It goes along when another package takes the place of this one.
     package static func isKeptCopy(_ name: String, source: String? = nil) -> Bool {
-        guard isKeptTextCopy(name) || isKeptMetadataCopy(name)
-                || name.hasPrefix(transcriptFileName + keptTextCopyMarker) || isKeptDownload(name) else { return false }
+        guard isKeptTextCopy(name) || isKeptMetadataCopy(name) || isKeptDownload(name)
+                || [transcriptFileName, pictureDescriptionsFileName].contains(where: { name.hasPrefix($0 + keptTextCopyMarker) })
+        else { return false }
         // A folder document owns its descendants too.
         return !isSource(topLevelName(name), of: source)
     }

@@ -38,11 +38,11 @@ enum PhoneSettingsSection: CaseIterable, Identifiable {
     case times
     case pages
     /// Whether documents' headers and footers, and the comments on them, are
-    /// read (DR15, DR16), before Spreadsheets as on the Mac.
+    /// read (DR15, DR16), before Tables and Spreadsheets as on the Mac.
     case documents
-    /// Whether spreadsheets say their column names (FR58), before Pictures as
-    /// on the Mac.
-    case spreadsheets
+    /// Whether spreadsheets, and the tables of other books, say their column
+    /// names (FR58, FR25), before Pictures as on the Mac.
+    case tables
     /// Which descriptions of pictures are spoken, and the instructions to
     /// the language model that describes them, after Pages as on the Mac.
     case pictures
@@ -77,7 +77,7 @@ enum PhoneSettingsSection: CaseIterable, Identifiable {
         case .times: return ReaderTimeWording.settingSection
         case .pages: return ReaderPageWording.settingSection
         case .documents: return DocumentWording.settingsTitle
-        case .spreadsheets: return SpreadsheetWording.settingsTitle
+        case .tables: return SpreadsheetWording.settingsTitle
         case .pictures: return PictureWording.settingsTitle
         case .feeds: return FeedSettingsWording.tabTitle
         case .reading: return PhoneSettingsWording.readingSection
@@ -572,7 +572,7 @@ struct PhoneSettingsSwitch: Sendable {
         )
     }
 
-    /// Under Spreadsheets (FR58), in the Mac's own words.
+    /// Under Tables and Spreadsheets (FR58, FR25), in the Mac's own words.
     static var nameSpreadsheetColumns: PhoneSettingsSwitch {
         PhoneSettingsSwitch(
             title: SpreadsheetWording.namesColumns,

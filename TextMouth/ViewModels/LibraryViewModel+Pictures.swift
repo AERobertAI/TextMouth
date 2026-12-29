@@ -106,7 +106,7 @@ extension LibraryViewModel {
         // is read again, and while a text extraction runs.
         if let busy = readingAgainRefusal() { return PictureWording.failed(busy) }
         guard !isExtracting, PictureDescriptionJobs.shared.begin(book.id) else {
-            return PictureWording.failed(Self.tryAgainSentence)
+            return PictureWording.failed(PictureWording.tryAgain)
         }
         defer { PictureDescriptionJobs.shared.end(book.id) }
 
@@ -139,13 +139,13 @@ extension LibraryViewModel {
         if changed {
             // The record is written as storage work, in the package where
             // the book is now, before the text that is written from it,
-            // and with the edits of descriptions taken while the run went on.
+            // and with what came in there while the run went on.
             do {
                 try await OffMainWork.runThrowing {
                     let boundary = StorageBoundary.shared
                     try boundary.perform(.textExtraction) { _ in
                         try PictureDescriptionStore.writeDescribed(
-                            record, into: boundary.rebasedToCurrent(book).tmbDirectory
+                            record, since: existing, for: boundary.rebasedToCurrent(book)
                         )
                     }
                 }
@@ -175,19 +175,12 @@ extension LibraryViewModel {
         }
         // The descriptions are saved either way; a text that could not be
         // written now takes them when the book's text is next read again.
-        guard wasLeft == false else { return PictureWording.failed(Self.tryAgainSentence) }
+        guard wasLeft == false else { return PictureWording.failed(PictureWording.tryAgain) }
         // A run that ended early says how many pictures it left, or the
         // user would take a long book for described.
         return PictureWording.finished(
             described: outcome.describedCount, left: outcome.leftCount, stop: outcome.recognitionStop
         )
-    }
-
-    /// The sentence that asks the user to try again shortly, as the cloud
-    /// refusals end.
-    private nonisolated static var tryAgainSentence: String {
-        // Translators: Last sentence of why a cloud operation was refused for now: wait and try again.
-        InterfaceText.line("common.tryAgainInAMoment", "Try again in a moment.")
     }
 
     /// Whether `book`'s text is being edited in Edit Text, or holds an edit
@@ -251,7 +244,7 @@ extension LibraryViewModel {
                 case .missing, .unusable: return .ready(places: places, existing: nil)
                 // Descriptions only in the cloud, or written by a later
                 // TextMouth, are never written over.
-                case .inCloud: return .failed(tryAgainSentence)
+                case .inCloud: return .failed(PictureWording.tryAgain)
                 case .unsupportedVersion: return .failed(PictureWording.newerVersion)
                 }
             } catch {

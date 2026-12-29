@@ -457,6 +457,22 @@ class ResultTests(MacCase):
         self.assertIs(world.actors[0].ended, False, "NO SIMULATOR must never read as passed")
         self.assertIn("phone: NO SIMULATOR in ", shared_list.result_line(result))
 
+    def test_a_platform_script_that_gets_no_answer_gives_no_simulator_and_the_tests_are_not_begun(self):
+        # TL118: download-ios-platform.sh ends with its own status when the simulator doesn't answer.
+        phone = {"name": "phone", "kind": "iphone-tests", "request": {"ios_ui": True}}
+
+        def outcome(command):
+            if any(runner_list.PLATFORM_SCRIPT in word for word in command):
+                return 300, runner_list.NO_ANSWER_STATUS
+            return 1, 1 if command[0] == "pgrep" else 0
+
+        world = self.work(phone, {"name": "speed", "kind": "speed"}, outcome=outcome)
+        self.assertEqual(world.results()["phone"]["verdict"], shared_list.NO_SIMULATOR)
+        commands = self.commands(world)
+        self.assertEqual([line for line in commands if "run-ios-build.py" in line or "simctl" in line], [],
+                         "nothing is built, and a simulator that didn't answer isn't asked again before the next part")
+        self.assertIn(f"sudo killall -9 {runner_list.SIMULATOR_SERVICE}", commands)
+
     def test_a_mac_with_no_simulator_skips_further_iphone_parts_and_does_other_kinds(self):
         # TL103: Mac 1 fails to boot a simulator on phone-1, skips phone-2 (left to Mac 2), and still runs speed.
         no_sim = f"iOS UI tests: FAILED\nReason: {runner_list.NO_SIMULATOR_WORDS}: broken audio: no test was run\n"

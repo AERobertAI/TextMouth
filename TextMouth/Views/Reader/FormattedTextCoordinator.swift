@@ -277,6 +277,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// while nothing is asked.
     @Published private(set) var linkQuestion: FormattedTextLinkPolicy.WebLink?
 
+    /// The link of `linkQuestion`, which Cancel brings VoiceOver back to; nil
+    /// once the page shows another text.
+    private var askedLink: LinkReturn?
+
     /// The link last opened at once, with the question off, and when: the
     /// second click of a double click on it is passed over
     /// (`FormattedTextLinkPolicy.isRepeatedPress`).
@@ -330,10 +334,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// The writer gives each new page its braille names first.
     private var showsPrintNumbers = false
 
-    /// Where that block stands in the chapter's reading text; nil for none.
+    /// Where speech reads that block in the chapter's reading text; nil for
+    /// none.
     private var focusedBlockRange: Range<Int>? {
         guard let focusedBlock, let blocks = chapter?.blocks, blocks.indices.contains(focusedBlock) else { return nil }
-        return blocks[focusedBlock].range
+        return blocks[focusedBlock].spokenRange
     }
 
     /// Whether the page's focus is on Previous part or Next part, as the
@@ -380,9 +385,8 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// changes. The text shares the chapter's storage.
     private var ownRefused: [Int: String] = [:]
 
-    /// The link of the own document pressed last, by its number in the
-    /// page, and when: the navigation that follows is that link's
-    /// (`bookLinkPressed`).
+    /// The link pressed last, by its number in the page, and when: the
+    /// navigation that follows is that link's (`takePressedLink()`).
     private var pressedLink: (index: Int, at: Date)?
 
     /// Where Go Back returns the view to: the link within the book that
@@ -484,6 +488,13 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// presses to end (`commandMoved(to:)`).
     private(set) var landing: Task<Void, Never>?
 
+    /// Whether that landing, or the last one, needn't wait for the end of the
+    /// presses (`commandMoved(to:toHeading:)`).
+    private var landsAtOnce = false
+
+    /// When the listener's last command moved speech, by the system's uptime.
+    private var lastMove = -TimeInterval.infinity
+
     /// The block last clicked once, and when: a second click on it soon
     /// after makes a double tap (`doubleTapSeconds`).
     private var lastClick: (block: Int, at: Date)?
@@ -545,6 +556,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// replaced book text changed it. It shares the chapter's storage, so it
     /// costs no memory, and comparing it with the same text again is instant.
     private var shownText = ""
+
+    /// Where that text says the names of a table's columns
+    /// (`Chapter.columnNames`), which the book's own document doesn't.
+    private var shownNames: [Range<Int>] = []
 
     /// The book's pages as they were when the page shown was loaded; nil for
     /// one that shows a chapter (`Reader.pages`).
@@ -668,11 +683,20 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// other press has come for `landingDelay`, so that VoiceOver is never on
     /// a page that has gone meanwhile, and quick presses make one landing.
     /// Speech that moves by itself never comes here.
-    func commandMoved(to place: ReaderSpokenPlace) {
-        sayIfVoiceOverStays = nil
+    ///
+    /// On the Mac a jump `toHeading` lands at once, where the page shown has
+    /// the heading or no other press came just before: VoiceOver reads it
+    /// then, and the app needs no words of its own (`isReadAtOnce`, B367).
+    func commandMoved(to place: ReaderSpokenPlace, toHeading: Bool = false) {
+        // A skip by heading comes here twice, as a jump and as a skip.
+        if landsAtOnce, landing != nil, self.place == place { return }
+        (sayIfVoiceOverStays, landsAtOnce) = (nil, false)
+        let now = ProcessInfo.processInfo.systemUptime
+        let isQuick = now - lastMove < landingDelay
+        lastMove = now
         guard holdsListener else { return }
         self.place = place
-        landWhenQuiet()
+        landWhenQuiet(atOnce: toHeading && !landingsAreTold && (isShown(place) || !isQuick))
     }
 
     /// A skip key was pressed again too soon to skip
@@ -686,15 +710,25 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// there without the app's knowing, `sayIfVoiceOverStays` says them.
     var landsOnAnotherParagraph: Bool {
         guard landing != nil, let place else { return false }
-        let isShown = isReady && shown?.chapterIndex == place.chapterIndex && shown?.window.contains(place.offset) == true
-        return !isShown || focusedBlock != spokenBlock
+        return !isShown(place) || focusedBlock != spokenBlock
     }
 
-    /// Lands `landingDelay` from now, in place of any landing that waits.
-    private func landWhenQuiet() {
+    /// Whether VoiceOver goes to another paragraph at once and reads it: words
+    /// of the app's said now would only be cut off by that (B367).
+    var isReadAtOnce: Bool { landsAtOnce && landsOnAnotherParagraph }
+
+    /// Whether the page shown has `place`.
+    private func isShown(_ place: ReaderSpokenPlace) -> Bool {
+        isReady && shown?.chapterIndex == place.chapterIndex && shown?.window.contains(place.offset) == true
+    }
+
+    /// Lands `landingDelay` from now, or `atOnce`, in the main queue's next
+    /// turn, in place of any landing that waits.
+    private func landWhenQuiet(atOnce: Bool = false) {
         endLanding()
+        landsAtOnce = atOnce
         landing = Task { [weak self, landingDelay] in
-            try? await Task.sleep(for: .seconds(landingDelay))
+            if !atOnce { try? await Task.sleep(for: .seconds(landingDelay)) }
             guard !Task.isCancelled else { return }
             self?.land()
         }
@@ -805,7 +839,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             block = chapter.blocks.indices.first
         case .link(let link, let offset):
             block = chapter.blockIndex(at: offset)
-            if ownPage != nil, let link {
+            if let link {
                 let generation = generation
                 call("return textmouth.focusLink(link)", ["link": link]) { [weak self] result in // l10n: no (script)
                     // A link on the paragraph's other page can't take focus.
@@ -996,7 +1030,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             // The block of the page shown that holds the place bounds its
             // sentence.
             let spokenBlock = self.spokenBlock
-            let block = spokenBlock.flatMap { self.chapter?.blocks[$0].range }
+            let block = spokenBlock.flatMap { self.chapter?.blocks[$0] }
             paint(
                 FormattedTextFollowPolicy.ranges(in: chapter.text, at: place.offset, cached: painted, block: block),
                 following: following,
@@ -1217,7 +1251,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         ownPage = nil
         alignment = nil
         pressedLink = nil
+        askedLink = nil
         shownText = chapter.text
+        shownNames = chapter.columnNames
         shownPages = reader?.pages()
         shown = FormattedTextFollowPolicy.Shown(
             // A document's range is its window clamped to the chapter.
@@ -1317,7 +1353,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     private func prepareOwnPage() {
         guard let ownPage, let shown else { return }
         let generation = generation
-        let (readings, index) = readings(of: ownPage, shown: shown)
+        let (readings, names, index) = readings(of: ownPage, shown: shown)
         let options: [String: Any] = [
             // A web archive's own pictures and style sheets, by number.
             "base": ownWebFiles?.base ?? "", // l10n: no (script)
@@ -1341,7 +1377,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             let began = Date()
             self.loadTask = Task { [weak self] in
                 let aligned = await Task.detached(priority: .userInitiated) {
-                    FormattedTextAlignment.align(chapter: index, of: readings, page: page)
+                    FormattedTextAlignment.align(chapter: index, of: readings, names: names, page: page)
                 }.value
                 guard let self, generation == self.generation else { return }
                 let milliseconds = Int((Date().timeIntervalSince(began) * 1000).rounded())
@@ -1350,21 +1386,24 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         }
     }
 
-    /// The reading texts `ownPage` is lined up with, and which of them is
-    /// the chapter `shown`: the chapter's own text alone, or, for a document
-    /// every chapter of the book was read from (`FormattedBookFiles
-    /// .Document.isShared`), every chapter's text in order, the shown one
-    /// as it is shown (`FormattedTextAlignment.align(chapter:of:page:)`).
+    /// The reading texts `ownPage` is lined up with, the columns' names in
+    /// each, and which of them is the chapter `shown`: the chapter's own text
+    /// alone, or, for a document every chapter of the book was read from
+    /// (`FormattedBookFiles.Document.isShared`), every chapter's text in
+    /// order, the shown one as it is shown
+    /// (`FormattedTextAlignment.align(chapter:of:names:page:)`).
     private func readings(
         of ownPage: OwnPage,
         shown: FormattedTextFollowPolicy.Shown
-    ) -> (readings: [String], index: Int) {
+    ) -> (readings: [String], names: [[Range<Int>]], index: Int) {
         let count = reader?.ownMarkup?.chapterCount() ?? 0
-        guard ownPage.isShared, (0..<count).contains(shown.chapterIndex) else { return ([shownText], 0) }
-        let readings = (0..<count).map { index in
-            index == shown.chapterIndex ? shownText : reader?.chapter(index)?.text ?? ""
+        guard ownPage.isShared, (0..<count).contains(shown.chapterIndex) else { return ([shownText], [shownNames], 0) }
+        let chapters = (0..<count).map { index in
+            index == shown.chapterIndex
+                ? (text: shownText, names: shownNames)
+                : reader?.chapter(index).map { (text: $0.text, names: $0.columnNames) } ?? (text: "", names: [])
         }
-        return (readings, shown.chapterIndex)
+        return (chapters.map(\.text), chapters.map(\.names), shown.chapterIndex)
     }
 
     /// The own document's words are lined up: a chapter that lined up well
@@ -1469,14 +1508,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// document left out of the reading order) goes nowhere, and VoiceOver
     /// says so, since nothing else tells that the press was heard (B351).
     func bookLinkPressed(path: String, anchor: String?) {
-        guard isReady, let ownPage, let shown, let files = reader?.ownMarkup?.files else { return }
-        let pressed = pressedLink.flatMap { now().timeIntervalSince($0.at) < 2 ? $0.index : nil }
-        pressedLink = nil
-        let origin = LinkReturn(
-            chapterIndex: shown.chapterIndex,
-            offset: focusedBlockRange?.lowerBound ?? shown.window.lowerBound,
-            link: pressed
-        )
+        guard isReady, let ownPage, let files = reader?.ownMarkup?.files, let origin = takePressedLink() else { return }
         guard path != ownPage.path else {
             goToAnchor(anchor, from: origin)
             return
@@ -1826,7 +1858,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         lastClick = nil
         guard let reader, reader.isPaused(), let shown, let chapter,
               chapter.blocks.indices.contains(block) else { return }
-        reader.play(ReaderSpokenPlace(chapterIndex: shown.chapterIndex, offset: chapter.blocks[block].range.lowerBound))
+        reader.play(ReaderSpokenPlace(chapterIndex: shown.chapterIndex, offset: chapter.blocks[block].spokenStart))
     }
 
     /// The page's focus, and VoiceOver's cursor with it, came to `block` of
@@ -1890,6 +1922,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         }
         guard let link = FormattedTextLinkPolicy.webLink(to: url?.absoluteString), linkQuestion == nil else { return }
         guard !links.asksFirst() else {
+            askedLink = takePressedLink()
             linkQuestion = link
             return
         }
@@ -1897,6 +1930,28 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         guard !FormattedTextLinkPolicy.isRepeatedPress(of: link.url, after: lastLinkPress, now: pressed) else { return }
         lastLinkPress = (link.url, pressed)
         links.open(link.url)
+    }
+
+    /// The place of the link that was pressed just now, by its number where
+    /// the page told it; nil while no text is shown.
+    private func takePressedLink() -> LinkReturn? {
+        let pressed = pressedLink.flatMap { now().timeIntervalSince($0.at) < 2 ? $0.index : nil }
+        pressedLink = nil
+        return shown.map {
+            LinkReturn(
+                chapterIndex: $0.chapterIndex, offset: focusedBlockRange?.lowerBound ?? $0.window.lowerBound, link: pressed
+            )
+        }
+    }
+
+    /// The person answered Cancel to the question about a web link, on the
+    /// iPhone. VoiceOver goes back to the link, where by itself it lands on
+    /// the word before it (FU46).
+    func cancelLinkQuestion() {
+        let asked = askedLink
+        endLinkQuestion()
+        guard voiceOverRuns(), let asked, asked.link != nil else { return }
+        focus(.link(asked.link, offset: asked.offset))
     }
 
     /// The person answered Open to the question about `link`, which opens

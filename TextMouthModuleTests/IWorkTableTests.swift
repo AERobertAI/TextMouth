@@ -480,25 +480,42 @@ final class IWorkTableTests: XCTestCase {
         XCTAssertEqual(try rows(extra), ["in"])
     }
 
-    /// In a book that names its columns (FR58) a Numbers table's cells follow
-    /// their columns' names; a table in a Pages document, which is no sheet,
-    /// reads as it always does.
-    func testColumnNamesInANumbersTable() throws {
-        let table = IWorkFixture.table(
-            base: 500, columns: 3,
-            tiles: [(0, [
-                IWorkFixture.row(0, [0: text(1), 2: text(2)], columns: 3),
-                IWorkFixture.row(1, [0: text(3), 2: text(4)], columns: 3),
-                IWorkFixture.row(2, [2: text(4)], columns: 3),
-            ])],
-            strings: [1: "Material", 2: "Amount", 3: "Linen", 4: "40 metres"]
-        )
-        let floating = IWorkFixtureObject(300, 10_012, [.message(1, [.int(1, 0), .message(4, [.reference(1, 500)])])])
-        try TableExtraction.$current.withValue(TableExtraction(reading: .columnNames)) {
-            XCTAssertEqual(try rows(table), ["Material, , Amount", "Material: Linen, Amount: 40 metres", "Amount: 40 metres"])
-            let inPages = try IWorkFixture.lines([IWorkFixtureObject(1, 10_000, [.reference(3, 300)]), floating] + table, expecting: .pages)
-            XCTAssertEqual(inPages.suffix(3), ["P: Material, , Amount", "P: Linen, , 40 metres", "P: , , 40 metres"])
+    /// In a book that names its columns, the first row of a Numbers table names
+    /// them, as in any sheet (FR58). A table in a Pages document, which is no
+    /// sheet, has names only from the header rows that its file states, and
+    /// none from one that is hidden (FR25).
+    func testColumnNamesInANumbersAndInAPagesTable() throws {
+        /// The table, whose file states `headerRows`.
+        func table(headerRows: Int, hiddenRows: [Int] = []) -> [IWorkFixtureObject] {
+            IWorkFixture.table(
+                base: 500, columns: 3,
+                tiles: [(0, [
+                    IWorkFixture.row(0, [0: text(1), 2: text(2)], columns: 3),
+                    IWorkFixture.row(1, [0: text(3), 2: text(4)], columns: 3),
+                    IWorkFixture.row(2, [2: text(4)], columns: 3),
+                ])],
+                strings: [1: "Material", 2: "Amount", 3: "Linen", 4: "40 metres"], hiddenRows: hiddenRows, headerRows: headerRows
+            )
         }
+        /// The lines of a Pages document of `table` alone.
+        func inPages(_ table: [IWorkFixtureObject]) throws -> [String] {
+            let floating = IWorkFixtureObject(300, 10_012, [.message(1, [.int(1, 0), .message(4, [.reference(1, 500)])])])
+            return try IWorkFixture.lines([IWorkFixtureObject(1, 10_000, [.reference(3, 300)]), floating] + table, expecting: .pages)
+        }
+        let plain = ["P: Material, , Amount", "P: Linen, , 40 metres", "P: , , 40 metres"]
+        try TableExtraction.$current.withValue(TableExtraction(reading: .columnNames)) {
+            for headerRows in [0, 1] {
+                XCTAssertEqual(
+                    try rows(table(headerRows: headerRows)), ["Material, , Amount", "Material: Linen, Amount: 40 metres", "Amount: 40 metres"]
+                )
+            }
+            XCTAssertEqual(try inPages(table(headerRows: 0)), plain)
+            XCTAssertEqual(
+                try inPages(table(headerRows: 1)), [plain[0], "row: Material: Linen, , Amount: 40 metres", "row: , , Amount: 40 metres"]
+            )
+            XCTAssertEqual(try inPages(table(headerRows: 1, hiddenRows: [0])), Array(plain.dropFirst()))
+        }
+        XCTAssertEqual(try inPages(table(headerRows: 1)), plain, "with the switch off")
     }
 
     // MARK: - Limits

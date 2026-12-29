@@ -726,6 +726,30 @@ final class GoToPageTests: XCTestCase {
         }
     }
 
+    /// Return selects the field's text again, and VoiceOver's "400 selected" would cut off what is said in that moment
+    /// (B368, measured on GitHub's Mac): why the page is refused comes a little later, and waits for VoiceOver's own words.
+    /// The panel's button does what Return does (`JumpFieldPanel.take`).
+    func testWhyAPageIsRefusedWaitsForVoiceOversWordOnTheField() throws {
+        let reader = makePagedReader(pages: Self.sixPages)
+        defer { reader.close() }
+        reader.currentChapterIndex = 0
+        reader.currentCharacterOffset = 100
+        let panel = JumpToPagePanel(viewModel: reader, onJump: { _ in }, onCancel: {})
+        let refusal = VoiceOverAnnouncement(
+            message: "There is no page 400 in this book. Its pages run from i to 300.", priority: .medium
+        )
+        try withHostedField(panel, holding: "1") { field, _ in
+            let textField = try XCTUnwrap(editableTextFields(in: field.hostingView).first, "the field was not drawn")
+            try typeReplacingText("400", in: textField, of: field.hostingView)
+            try recordingAnnouncementsAsHeard { recorder in
+                try pressButton(named: JumpInputValidator.jumpTitle, in: field.hostingView)
+                XCTAssertEqual(recorder.announcements, [], "said in the moment of the press")
+                XCTAssertTrue(waitUntil { !recorder.announcements.isEmpty }, "the refusal was never said")
+                XCTAssertEqual(recorder.announcements, [refusal])
+            }
+        }
+    }
+
     /// The field starts at the current page's label, and empty before the
     /// first page.
     func testTheStartingTextIsTheCurrentPagesLabel() {
@@ -1038,7 +1062,7 @@ final class GoToPageTests: XCTestCase {
                     case "the book's text", "the book's text, past Cancel":
                         let area = appElement(under: view) { $0.accessibilityIdentifier?() == ReaderTextArea.accessibilityID }
                         return area.flatMap { appElement(under: $0) { $0.accessibilityRole?() == .staticText } }
-                    case "the total time": return appElement(under: view) { spokenWords(of: $0) == total }
+                    case "the total time": return appElement(under: view) { appName(of: $0) == total }
                     default: return appElement(under: view) { $0.accessibilityHelp?() == ReaderViewWording.switchTimeHint }
                     }
                 }
@@ -1058,11 +1082,11 @@ final class GoToPageTests: XCTestCase {
                     XCTAssertTrue(isTypedIn, "the panel's field never got the keyboard: \(what)")
                     VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(editableTextFields(in: view).first?.cell, "no field"))
                     var words: [String] = []
-                    _ = appElement(under: view) { words += [spokenWords(of: $0)].compactMap { $0 }; return false }
+                    _ = appElement(under: view) { words += [appName(of: $0)].compactMap { $0 }; return false }
                     let next = try XCTUnwrap(spot(in: view), "VoiceOver has nothing to go on to: \(what); the window says \(words)")
                     if place.hasSuffix("past Cancel"), NSApp.isFullKeyboardAccessEnabled {
                         // VoiceOver takes the keyboard along to the panel's buttons, which it passes on its way, and there it stays.
-                        let cancel: AnyObject? = appElement(under: view) { $0.accessibilityLabel?() == CommonWording.cancel }
+                        let cancel: AnyObject? = appElement(called: CommonWording.cancel, under: view)
                         cancel?.setAccessibilityFocused?(true)
                         let isOnCancel = waitUntil(timeout: 5) { cancel?.isAccessibilityFocused?() == true }
                         XCTAssertTrue(isOnCancel && VoiceOverLanding.keyboardIsInside(panel, in: window), "the keyboard isn't on Cancel: \(what)")
@@ -1146,15 +1170,6 @@ final class GoToPageTests: XCTestCase {
                 XCTAssertTrue(asked.isEmpty, "VoiceOver was fetched out of the text")
             }
         }
-    }
-
-    /// The words of the app's own `element` as VoiceOver has them, nil without any: SwiftUI gives those of a text as its
-    /// value, plain or attributed, and those of other elements as their label.
-    @MainActor
-    private func spokenWords(of element: AnyObject) -> String? {
-        let value = NSSelectorFromString("accessibilityValue")
-        let given = (element as? NSObject).flatMap { $0.responds(to: value) ? $0.perform(value)?.takeUnretainedValue() : nil }
-        return (given as? NSAttributedString)?.string ?? given as? String ?? element.accessibilityLabel?() ?? nil
     }
 
     /// The labels of the buttons the status row of `reader` exposes,

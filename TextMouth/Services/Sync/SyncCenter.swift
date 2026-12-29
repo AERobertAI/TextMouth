@@ -1681,7 +1681,9 @@ struct SyncCenterEnvironment {
                     let fetch = StoreFetch(folder: SyncFolder(root: root, access: access), storeID: storeID, staging: staging)
                     // With its pointer damaged, only the package's files tell which version it holds (FU80).
                     if StoreFetch.isPointerDamaged(in: package.url) {
-                        try await fetch.mendPointer(in: package.url, of: id, newest: update.content.manifest, mayReplace: mayReplace)
+                        try await fetch.mendPointer(
+                            in: package.url, of: id, newest: update.content.manifest, mayFetch: mayFetch, mayReplace: mayReplace
+                        )
                     }
                     // Two books can share a package, whose pointer names one of them. Once that one has left it, the
                     // other takes it over. Until then it waits, since the files are of the one that is named (B328).
@@ -1772,7 +1774,7 @@ struct SyncCenterEnvironment {
             let package = book.tmbDirectory
             guard book.format.isAudio, content.format.isAudio, content.audioImportHash == book.audioTrackSourceHash,
                   let pointer = StoreFetch.pointer(in: package), pointer.bookID == book.id,
-                  pointer.manifest == content.manifest, pointer.keptBothUsingOwnFile != true,
+                  pointer.manifest == content.manifest, !pointer.setsBookAside,
                   let files = try? StoreBackup.files(of: package, source: book.fileInPackage) else { return false }
             let folder = book.fileInPackage + "/"
             let local = Set(files.lazy.map(\.path).filter { $0.hasPrefix(folder) })
