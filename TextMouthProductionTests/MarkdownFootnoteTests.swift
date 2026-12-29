@@ -101,6 +101,26 @@ final class MarkdownFootnoteTests: XCTestCase {
         XCTAssertEqual(numbers, [1, 1, 2])
     }
 
+    /// The writing of the assigned number takes no space away from a
+    /// continuation. A hundredth note has exactly the same grammar as one.
+    @MainActor
+    func testLongNoteNumbersDoNotTurnIndentedProseIntoCode() throws {
+        let marks = (1...100).map { "[^n\($0)]" }.joined()
+        let bodies = (1...100).map { "[^n\($0)]: Entry \($0).\n\n    **Tuesday.**" }.joined(separator: "\n\n")
+        let source = "Dates\(marks)\n\n\(bodies)"
+        let read = try MarkdownDocParser.parseChapterWithStructure(markdown: source)
+        XCTAssertFalse(read.chapter.text.contains("*"), read.chapter.text)
+        XCTAssertEqual(read.chapter.text.components(separatedBy: "Tuesday.").count, 101)
+        let page = try XCTUnwrap(FormattedMarkdownWriter.write(read.chapter, structure: read.structure))
+        XCTAssertEqual(page.notes.count, 100)
+        XCTAssertTrue(page.html.contains("id=\"fn100\""))
+        XCTAssertFalse(page.html.contains("<pre"))
+        let written = try ExportDocumentWalker.document(fromMarkdown: source, book: ExportBookDetails(title: "Dates"))
+        guard case .list(let notes)? = written.blocks.last else { return XCTFail("The note lost its second paragraph") }
+        XCTAssertEqual(notes.numbers, Array(1...100))
+        XCTAssertEqual(notes.items.last?.blocks.count, 2)
+    }
+
     /// Both fenced and indented code, escaped brackets, and link or
     /// picture text stay literal even when the label also has a real use.
     func testOnlyProseMakesAMark() throws {

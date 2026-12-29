@@ -564,7 +564,7 @@ private struct Walk {
             // list a start of at most nine digits (a longer number is no
             // list), and cmark never gives one below 0.
             let isOrdered = block.isOrderedList
-            let start = isOrdered ? max(block.listStart, 0) : 1
+            let start = isOrdered ? max(chapterNotes?.listStart(of: block) ?? block.listStart, 0) : 1
             return try listBlocks(of: block, isOrdered: isOrdered, start: start, nesting: nesting, listDepth: listDepth)
 
         case .blockQuote:

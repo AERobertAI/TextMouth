@@ -47,13 +47,13 @@ package enum MarkdownWalkElement: Equatable, Sendable {
     /// The element `node` is, or nil for a node that is none: a text, a
     /// break, raw HTML, the document, and what the walk reads only as what
     /// it holds.
-    init?(_ node: MarkdownNode) {
+    init?(_ node: MarkdownNode, notes: MarkdownFootnotes) {
         switch node.kind {
         case .paragraph: self = .paragraph
         case .heading: self = .heading(level: node.headingLevel)
         case .codeBlock: self = .codeBlock
         case .blockQuote: self = .blockQuote
-        case .list: self = .list(ordered: node.isOrderedList, start: node.listStart, style: node.numberStyle)
+        case .list: self = .list(ordered: node.isOrderedList, start: notes.listStart(of: node), style: node.numberStyle)
         case .listItem: self = .listItem(task: node.isTaskListItem ? node.isCheckedTask : nil)
         case .table: self = .table
         case .tableHeader: self = .tableRow(isHeader: true)

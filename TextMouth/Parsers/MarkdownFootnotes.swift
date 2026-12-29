@@ -29,6 +29,15 @@ package struct MarkdownFootnotes {
         return (number, kind == "d")
     }
 
+    /// Every note has a four-column list marker so cmark sees the same
+    /// indentation even at note 100. Its opening link gives both walks
+    /// the real number. A list of the author's takes its own start.
+    package func listStart(of list: MarkdownNode) -> Int {
+        guard !definitions.isEmpty, let first = list.firstChild?.firstChild?.firstChild,
+              let note = note(at: first), note.isDefinition else { return list.listStart }
+        return note.number
+    }
+
     /// One possible use of a label. A definition's range includes its colon.
     private struct Candidate {
         let range: Range<Int>
@@ -136,7 +145,7 @@ package struct MarkdownFootnotes {
                 // A fresh list takes this number even after another list.
                 // The writers join adjoining numbered parts again.
                 result += divider.utf8
-                result += "\(number). [](#\(name)-d\(number))".utf8
+                result += "1.  [](#\(name)-d\(number))".utf8
                 next = body.lowerBound
                 if body.upperBound < bytes.count { endOfItem = body.upperBound }
             } else if !candidate.isDefinition, let number {

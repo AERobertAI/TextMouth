@@ -363,7 +363,7 @@ private struct PlainTextExtractor {
         // An observer hears an element open before anything of it is read
         // and close after everything of it was. The element is made only
         // for an observer, so a walk without one does no more than before.
-        guard let observer, let element = MarkdownWalkElement(node) else {
+        guard let observer, let element = MarkdownWalkElement(node, notes: notes) else {
             read(node)
             return
         }
