@@ -562,8 +562,9 @@ package final class TranscriptText: Sendable {
         // Text starts with the cut words at zero unless the listener
         // chose the sentence that still has its recording.
         let previous = sentences[entry - 1]
-        guard (previous.endMilliseconds == 0 && words.startMilliseconds == 0)
-                || (previous.unrecorded != nil && sentence(atAudioOffset: audioOffset, inChapter: chapterIndex) != words)
+        guard previous.unrecorded == nil
+                ? previous.endMilliseconds == 0 && audioOffset == 0
+                : sentence(atAudioOffset: audioOffset, inChapter: chapterIndex) != words
         else { return nil }
         return TranscriptPassagePlace(entry: entry, offset: 0)
     }
