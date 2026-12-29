@@ -957,6 +957,9 @@ extension AudioEditSession {
                 throw AudioEditError.anotherFile
             }
             let back = list.goingOn(in: audio.path, holding: audio.checksum, over: today)
+            if let original = back.original {
+                _ = try Self.sectionMarks(of: back, lasting: original.sections?.clock.duration ?? 0, place: place)
+            }
             let same = today?.isSameState(as: back) == true
             let setsAside = !same && (today?.hasEdits == true || today?.original != nil || today?.lastRenderedAt != nil)
             // Don't strand an older list that has no proven way back.

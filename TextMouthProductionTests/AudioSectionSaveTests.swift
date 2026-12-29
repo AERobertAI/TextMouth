@@ -385,6 +385,44 @@ final class AudioSectionSaveTests: XCTestCase {
         XCTAssertEqual(manifest.segments?.map(\.endTime), [1, 2, 3])
     }
 
+    /// Edits set aside keep the section times of their own last save. After
+    /// a later save they can still be heard, and go on from today's times.
+    func testEarlierEditsOfASectionBookCanBeHeardAndPutBack() async throws {
+        let (model, book, package) = try sectionBook()
+        let file = "audio/a.wav"
+        /// The edits as the book keeps them now.
+        func edits() throws -> AudioEditList {
+            guard case .found(let history, _) = AudioEditHistoryStore.read(fromPackage: package, bookFile: book.fileInPackage)
+            else { throw AudioEditError.sectionTiming }
+            return try XCTUnwrap(history.list(for: file))
+        }
+        try await withSession(of: book, audioFile: file, in: model) { session in
+            try await session.perform(.cut(.init(start: 0.25, end: 0.75)))
+            try await session.save()
+        }
+        let earlier = try edits()
+        try await withSession(of: book, audioFile: file, in: model) { session in
+            try await session.perform(.trimStart(to: 0.5))
+            try await session.save()
+        }
+        let now = try XCTUnwrap(model.bookByID(book.id))
+        let scratch = AudioEditCaches.newClipFolder()
+        defer { AudioEditCaches.endClipFolder(scratch) }
+        let makeProcessor = model.audioEditProcessorFactory()
+        let heard = try await AudioEditSession.preview(ofSetAside: earlier, in: now, scratch: scratch, makeProcessor: makeProcessor)
+        XCTAssertEqual(Double(heard.frames) / heard.sampleRate, 2.5, accuracy: 0.001)
+        let outcome = try await AudioEditSession.putBack(earlier, in: now, makeProcessor: makeProcessor, requiring: {})
+        XCTAssertEqual(outcome, .done(setAside: true))
+        try await withSession(of: now, audioFile: file, in: model) { session in
+            XCTAssertEqual(session.sectionMarks.map(\.time), [0, 0.5, 1.5])
+            XCTAssertTrue(session.hasUnsavedEdits)
+            try await session.save()
+        }
+        let sections = try XCTUnwrap(AudioManifest.read(inAudioFolder: book.bookFileURL)?.manifest.segments)
+        XCTAssertEqual(sections.map(\.startTime), [0, 0.5, 1.5])
+        XCTAssertEqual(sections.map(\.endTime), [0.5, 1.5, 2.5])
+    }
+
     /// After a hand edit of the manifest the kept times no longer fit. The
     /// editor says so as for any other audio, so that it can offer to start
     /// over, and then shows the sections as they are now.

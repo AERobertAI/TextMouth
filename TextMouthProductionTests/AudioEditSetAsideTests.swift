@@ -1188,6 +1188,14 @@ final class AudioEditSetAsideTests: XCTestCase {
         var today = AudioEditList(audioFile: "old.wav")
         today.keepOriginal(AudioOriginal(file: "audioEdits/originals/old.wav", lastEditedAt: date))
         XCTAssertEqual(list.goingOn(in: "old.wav", holding: "another", over: today).renderedCursor, 0)
+        // Today's list knows how the last save left the book's sections.
+        list.original?.sections = AudioSectionHistory(clock: .init(duration: 9))
+        today.original?.sections = AudioSectionHistory(clock: .init(duration: 9), passages: [40])
+        for checksum in ["mine", "another"] {
+            let back = list.goingOn(in: "old.wav", holding: checksum, over: today)
+            XCTAssertEqual(back.original?.sections, today.original?.sections)
+        }
+        XCTAssertEqual(list.goingOn(in: "old.wav", holding: "mine").original?.sections, list.original?.sections)
     }
 
     /// A list without a checksum has no evidence of a prior render in

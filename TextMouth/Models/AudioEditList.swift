@@ -467,6 +467,10 @@ struct AudioEditList: Hashable, Sendable {
             let editedAt = today.flatMap { $0.renderedCursor == 0 ? nil : $0.lastRenderedAt }
             list.file = AudioEditedFile(path: path, checksum: checksum, renderedAt: editedAt)
         }
+        // The times of a book's sections are those of its last save.
+        if let today, let sections = today.original?.sections, today.original?.file == original?.file {
+            list.original?.sections = sections
+        }
         list.entries = entries.map { AudioEditEntry(id: UUID(), madeAt: $0.madeAt, edit: $0.edit) }
         list.markers = markers.map { AudioEditMarker(id: UUID(), time: $0.time, name: $0.name) }
         list.noteEdited(at: date)
