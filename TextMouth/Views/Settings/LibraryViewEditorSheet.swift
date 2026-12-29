@@ -19,7 +19,7 @@ final class LibraryFolderChoices {
     // A library without folder conditions need never sort its folders.
     // Preserve the first match for a repeated ID, as the old lookup did.
     private lazy var folders = load()
-    private lazy var paths = Dictionary(folders.map { ($0.id, $0.path) }, uniquingKeysWith: { first, _ in first })
+    private lazy var paths = folders.dictionaryKeepingFirst { ($0.id, $0.path) }
 
     /// Keep the source array as it stood when the list of views was drawn.
     init(in library: Library) {

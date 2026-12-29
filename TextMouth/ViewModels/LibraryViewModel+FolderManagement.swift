@@ -521,10 +521,7 @@ extension LibraryViewModel {
     /// edit moved. Spellings are compared exactly: a case-only or
     /// normalization-only change still counts and rewrites the package record.
     func bookIDsChangingFolder(in proposed: Library) -> Set<UUID> {
-        let currentFolderPaths = Dictionary(
-            library.books.map { ($0.id, $0.folderPath) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        let currentFolderPaths = library.books.dictionaryKeepingFirst { ($0.id, $0.folderPath) }
         return Set(proposed.books.compactMap { book in
             guard let currentPath = currentFolderPaths[book.id],
                   !BookFolder.spellingsMatch(currentPath, book.folderPath) else { return nil }

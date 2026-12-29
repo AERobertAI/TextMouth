@@ -325,7 +325,7 @@ struct DuplicateISBNCache {
         for book in read {
             entries[book.id] = Entry(book: book, isbn: isbns[book.id])
         }
-        let files = Dictionary(books.map { ($0.id, $0.md5Hash) }, uniquingKeysWith: { first, _ in first })
+        let files = books.dictionaryKeepingFirst { ($0.id, $0.md5Hash) }
         entries = entries.filter { files[$0.key] == $0.value.book.md5Hash }
     }
 }

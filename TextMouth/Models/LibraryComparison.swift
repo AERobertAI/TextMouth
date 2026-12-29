@@ -221,8 +221,8 @@ extension LibraryComparison {
     /// but whose path the other holds under another identifier is the same
     /// folder made twice, and is no difference.
     private static func folderDifferences(this: Library, other: Library) -> [LibraryDifference] {
-        let otherByID = Dictionary(other.folders.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let thisByID = Dictionary(this.folders.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let otherByID = other.folders.dictionaryKeepingFirst { ($0.id, $0) }
+        let thisByID = this.folders.dictionaryKeepingFirst { ($0.id, $0) }
         let equivalence = FolderPathEquivalence.caseInsensitive
         let thisPaths = Set(this.folders.map { equivalence.comparisonKey(for: $0.fullPath) })
         let otherPaths = Set(other.folders.map { equivalence.comparisonKey(for: $0.fullPath) })
@@ -397,7 +397,7 @@ private struct BookComparison {
     /// The bookmarks only one copy holds, and those both hold that differ,
     /// by each bookmark's ID, in number order.
     private static func bookmarkDifferences(of name: LibraryBookName, _ here: Held, _ there: Held) -> [LibraryDifference] {
-        let thereByID = Dictionary(there.bookmarks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let thereByID = there.bookmarks.dictionaryKeepingFirst { ($0.id, $0) }
         let hereIDs = Set(here.bookmarks.map(\.id))
         var found: [LibraryDifference] = []
         for bookmark in here.bookmarks {

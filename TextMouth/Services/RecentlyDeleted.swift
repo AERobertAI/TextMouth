@@ -271,7 +271,7 @@ struct RecentlyDeleted: Sendable {
         init(_ index: Library) {
             ids = Self.unlistedIDs(in: index).union(index.books.lazy.map(\.id))
             packages = Set(index.books.lazy.filter { !$0.isFeedItem }.map(Self.key))
-            folders = Dictionary(index.folders.map { ($0.id, $0.fullPath) }, uniquingKeysWith: { first, _ in first })
+            folders = index.folders.dictionaryKeepingFirst { ($0.id, $0.fullPath) }
             kept = index.keptRowPackages
         }
 

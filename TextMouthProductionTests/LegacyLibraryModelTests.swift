@@ -7,6 +7,24 @@ final class LegacyLibraryModelTests: XCTestCase {
         Book(title: title, format: .txt, filePath: "/tmp/\(hash).txt", md5Hash: hash, folderPath: folder)
     }
 
+    /// A repeated ID must resolve to the same book as a forward search,
+    /// whether the index holds whole rows or just their positions.
+    func testRowAndPositionIndexesKeepTheSameFirstBook() {
+        let first = book("Original", hash: "one")
+        var repeated = first
+        repeated.title = "Repeated"
+        let other = book("Other", hash: "two")
+        let books = [first, other, repeated]
+        let rows = books.dictionaryKeepingFirst { ($0.id, $0) }
+        let positions = books.enumerated().dictionaryKeepingFirst { ($0.element.id, $0.offset) }
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertEqual(rows[first.id]?.title, first.title)
+        XCTAssertEqual(rows[other.id]?.title, other.title)
+        XCTAssertEqual(positions.count, 2)
+        XCTAssertEqual(positions[first.id], 0)
+        XCTAssertEqual(positions[other.id], 1)
+    }
+
     func testBookFolderDepthAndFullPath() {
         XCTAssertEqual(BookFolder(name: "Fiction").depth, 1)
         XCTAssertEqual(BookFolder(name: "SciFi", parentPath: "Fiction").fullPath, "Fiction/SciFi")

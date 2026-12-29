@@ -567,7 +567,7 @@ extension FeedCenter {
         // actor would pay once for each unopened episode removed. Only the
         // packages held whole are read, since a package only in the cloud is
         // left alone and reading it could download it.
-        let packageURLs = Dictionary(due.map { ($0.book.id, $0.book.tmbDirectory) }, uniquingKeysWith: { first, _ in first })
+        let packageURLs = due.dictionaryKeepingFirst { ($0.book.id, $0.book.tmbDirectory) }
         let (heldWhole, listenersFilesHeld) = await OffMainWork.run(on: .global(qos: .utility)) { () -> (Set<UUID>, [UUID: Bool]) in
             let whole = Self.packagesHeldWhole(packages, storage: storage)
             return (whole, FeedItemPackage.listenersFilesHeld(in: packageURLs.filter { whole.contains($0.key) }))

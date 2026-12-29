@@ -231,7 +231,7 @@ enum AudioEditPlaces {
         init(of book: Book, along route: AudioEditorTimeMap.Route) {
             bookHash = book.md5Hash
             self.route = route
-            bookmarks = Dictionary(book.bookmarks.map { ($0.id.uuidString, $0.place) }, uniquingKeysWith: { first, _ in first })
+            bookmarks = book.bookmarks.dictionaryKeepingFirst { ($0.id.uuidString, $0.place) }
             position = book.readingPosition?.place
         }
     }
