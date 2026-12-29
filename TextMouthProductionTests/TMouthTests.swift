@@ -359,6 +359,28 @@ final class TMouthTests: XCTestCase {
         XCTAssertTrue(try String(contentsOf: saved, encoding: .utf8).contains("starts at nine"))
     }
 
+    /// Entering a password can take longer than the conversion. A save
+    /// during that wait never becomes the file --force agreed to replace.
+    func testForceKeepsAFileSavedDuringThePasswordPrompt() throws {
+        let input = try copyOfFormatSample("protected/libreoffice-aes-sha256.odt")
+        let folder = try TextPipelineFixtures.temporaryFolder(for: self)
+        let target = folder.appendingPathComponent("Notes.txt")
+        let args = ["convert", input.path, "--to", "txt", "--out", target.path, "--force"]
+        for note in ["First save", "Revised notes"] {
+            var asked = false
+            let result = call(args) {
+                asked = true
+                do { try Data(note.utf8).write(to: target, options: .atomic) }
+                catch { XCTFail("Could not save the note during the prompt: \(error)") }
+                return Secret("password")
+            }
+            XCTAssertTrue(asked)
+            refused(result)
+            XCTAssertEqual(result.error, TMouthWording.destination + "\n")
+            XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), note)
+        }
+    }
+
     /// A new or changed file is someone else's, even if its name was
     /// free or --force referred to an earlier file at the same name.
     func testWriterFailureAndChangedDestinationKeepTheOtherFile() throws {

@@ -95,9 +95,11 @@ extension TMouth {
         let source = URL(fileURLWithPath: file)
         let sibling = source.deletingPathExtension().appendingPathExtension(writer?.fileExtension ?? "txt")
         let target = try request.destination(default: sibling, protecting: source)
-        let reading = try book(at: source)
-        guard let markdown = reading.markdown else { throw FileImportError.noTextToRead }
+        // Capture the folder and file before a potentially long read or
+        // password prompt. A save during either belongs to the listener.
         try publish(target, replacing: request.options["--force"] != nil, source: source) { scratch, token in
+            let reading = try book(at: source)
+            guard let markdown = reading.markdown else { throw FileImportError.noTextToRead }
             guard let writer else {
                 let text = BookExportService.plainText(of: reading.chapters)
                 try Data(text.utf8).write(to: scratch, options: .withoutOverwriting)
