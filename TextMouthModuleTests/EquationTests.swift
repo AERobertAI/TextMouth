@@ -496,6 +496,27 @@ final class EquationTests: XCTestCase {
         }
     }
 
+    /// ISO/IEC 29500-1 §22.1.2 distinguishes a missing property from
+    /// a character property present with no value. Only switches turn on.
+    func testOfficeCharacterDefaultsDoNotInventDigits() throws {
+        let base = "<m:e><m:r><m:t>x</m:t></m:r></m:e>"
+        let pair = base + base
+        for (source, expected) in [
+            ("<m:d>\(pair)</m:d>", "(x|x)"),
+            ("<m:d><m:dPr><m:begChr/><m:sepChr/><m:endChr/></m:dPr>\(pair)</m:d>", "xx"),
+            ("<m:d><m:dPr><m:begChr m:val=\"{\"/><m:endChr/></m:dPr>\(base)</m:d>", "{x"),
+            ("<m:acc><m:accPr><m:chr/></m:accPr>\(base)</m:acc>", "x"),
+            ("<m:acc>\(base)</m:acc>", "x\u{302}"),
+            ("<m:bar>\(base)</m:bar>", "x\u{305}"),
+            ("<m:bar><m:barPr><m:pos/></m:barPr>\(base)</m:bar>", "x\u{332}"),
+            ("<m:groupChr>\(base)</m:groupChr>", "x_(⏟)")
+        ] {
+            let value = try read(source, office: true)
+            XCTAssertEqual(value.reading, expected, source)
+            XCTAssertEqual(EquationXML.equation(in: Data(value.mathML.utf8))?.reading, expected, source)
+        }
+    }
+
     /// Office Math's noBar and MathML 3 §3.3.2 allow a stack without a
     /// fraction bar. Inserting one would turn a binomial into division.
     func testAStackWithoutABarKeepsItsTwoRows() throws {

@@ -52,12 +52,17 @@ final class EquationReader {
             if stack[parent].prescripts != nil { exceeded = true }
             stack[parent].prescripts = stack[parent].parts.count
         } else if office, name.hasSuffix("Pr") {
+            // Without barPr a bar is above its base. Inside barPr an
+            // omitted position, like an empty m:pos, means below.
+            if name == "barPr", let owner = stack.indices.last { stack[owner].options["pos"] = "bot" }
             stack.append(Frame(name: name))
         } else if office, stack.last?.name.hasSuffix("Pr") == true {
             // OMML properties live one level below their owner's property
             // element. Take just the scalar values we use, never layout.
             if stack.count > 1 {
-                let value = attributes["m:val"] ?? attributes["w:val"] ?? attributes["val"] ?? "1"
+                // Empty character properties suppress that character.
+                // The presence of an on/off property still turns it on.
+                let value = attributes["m:val"] ?? attributes["w:val"] ?? attributes["val"] ?? ""
                 if value.utf8.count <= 16 { stack[stack.count - 2].options[name] = value }
             }
         } else {
@@ -226,8 +231,15 @@ final class EquationReader {
                 ), parts[2]])
             case "acc", "bar", "groupChr":
                 guard let base = parts.first else { return nil }
-                let mark = Equation.token(options["chr"] ?? (name == "acc" ? "\u{302}" : "¯"))
-                let below = options["pos"] == "bot"
+                let usual = switch name {
+                case "acc": "\u{302}"
+                case "groupChr": "⏟"
+                default: "¯"
+                }
+                let character = options["chr"] ?? usual
+                guard !character.isEmpty else { return base }
+                let mark = Equation.token(character)
+                let below = options["pos"].map { $0 != "top" } ?? (name == "groupChr")
                 return base.accent(mark, below: below)
                     ?? base.scripts(lower: below ? mark : nil, upper: below ? nil : mark, limits: true)
             case "mfenced", "d":
