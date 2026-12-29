@@ -805,7 +805,43 @@ extension ReaderViewModel {
     func loadedSpeechHasSpeakableText(afterOriginalOffset offset: Int) -> Bool {
         guard let spokenText = currentTransformation?.modifiedText else { return true }
         let spokenOffset = currentOffsetMap?.toModified(offset) ?? offset
+        if let utteranceRange {
+            return utteranceRange.contains(spokenOffset)
+                && Self.hasSpeakableText(in: speechService.currentText, fromSpokenOffset: spokenOffset - utteranceRange.lowerBound)
+        }
         return Self.hasSpeakableText(in: spokenText, fromSpokenOffset: spokenOffset)
+    }
+
+    /// Find a heading at the first spoken word on automatic chapter advance,
+    /// or strictly after that word when preparing the speech that ends there.
+    private func pauseHeading(in start: SpeechStart, atOpening: Bool) -> (place: TextPlace, cut: Int)? {
+        let speech = start.speech
+        guard headingPause > 0, let content,
+              let first = Self.firstSpeakableOffset(in: speech.text, fromSpokenOffset: start.offset) else { return nil }
+        let skipped = skippedHeadingIDs
+        for i in headings.indices where headings[i].chapterIndex == speech.chapterIndex {
+            let heading = headings[i]
+            guard !skipped.contains(heading.id) else { continue }
+            let cut = heading.characterOffset == 0 ? 0 : speech.offsetMap.toModified(heading.characterOffset)
+            guard (cut <= first) == atOpening,
+                  Self.hasSpeakableText(in: speech.text, fromSpokenOffset: cut),
+                  ChapterPauses.beginsGroup(at: i, among: headings, in: content) else { continue }
+            return (TextPlace(chapter: speech.chapterIndex, offset: heading.characterOffset), cut)
+        }
+        return nil
+    }
+
+    /// Cut only at a natural speech end, on either path. Keep the full
+    /// chapter in the cache and map callbacks from this section back into it.
+    private func speechSection(_ start: SpeechStart) -> (text: String, range: Range<Int>?, next: TextPlace?) {
+        let text = start.speech.text
+        guard headingPause > 0 else { return (text, nil, nil) }
+        let next = pauseHeading(in: start, atOpening: false)
+        guard next != nil || start.offset > 0 else { return (text, nil, nil) }
+        let begin = text.index(atUTF16Offset: start.offset)
+        let end = next.map { text.index(atUTF16Offset: $0.cut) } ?? text.endIndex
+        let range = text.utf16Offset(of: begin)..<text.utf16Offset(of: end)
+        return (String(text[begin..<end]), range, next?.place)
     }
 
     /// Speak `start`'s chapter from its offset, in a new chapter play, then
@@ -825,23 +861,25 @@ extension ReaderViewModel {
             currentCharacterOffset = 0
         }
         let play = beginChapterPlay()
-        listenForSpeechEnd(of: play)
+        let section = speechSection(start)
+        listenForSpeechEnd(of: play, before: section.next)
         DiagnosticLog.trace(.playback, "startSpeaking: chapter=\(currentChapterIndex) offset=\(currentCharacterOffset) gen=\(play.generation)")
         // A new play ends any pause, however long it had lasted.
         endLongPause()
 
         currentTransformation = speech.transformation
         currentOffsetMap = speech.offsetMap
-        utteranceBaseOffset = 0
+        utteranceRange = section.range
+        let offset = section.range == nil ? start.offset : 0
         if let preRenderedEngine {
             DiagnosticLog.trace(.playback, "using pre-rendered engine for chapter \(speech.chapterIndex)")
-            speechService.usePreRenderedEngine(preRenderedEngine, text: speech.text, fromCharOffset: start.offset)
+            speechService.usePreRenderedEngine(preRenderedEngine, text: section.text, fromCharOffset: offset)
         } else {
-            speechService.speak(speech.text, fromCharOffset: start.offset)
+            speechService.speak(section.text, fromCharOffset: offset)
         }
 
         // Pre-render the next chapter so it can start instantly when this one ends
-        preRenderNextChapter()
+        if section.next == nil { preRenderNextChapter() }
     }
 
     /// End the book because nothing speakable remains from the cursor. The
@@ -914,9 +952,9 @@ extension ReaderViewModel {
     }
 
     /// Take the end the speech service reports next as the end of `play`.
-    func listenForSpeechEnd(of play: ChapterPlay) {
+    func listenForSpeechEnd(of play: ChapterPlay, before heading: TextPlace? = nil) {
         speechService.onUtteranceFinished = { [weak self] in
-            self?.speechDidFinish(play)
+            self?.speechDidFinish(play, before: heading)
         }
     }
 
@@ -946,11 +984,23 @@ extension ReaderViewModel {
     /// sections changed is discarded, and the chapter is spoken from its
     /// current text. The speech the look-ahead chose is carried here, so a
     /// chapter whose inputs did not change is not prepared again.
-    private func speechDidFinish(_ play: ChapterPlay) {
+    private func speechDidFinish(_ play: ChapterPlay, before heading: TextPlace?) {
         DiagnosticLog.trace(.playback, "speech finished: chapter=\(play.chapterIndex) offset=\(currentCharacterOffset) gen=\(play.generation)")
         guard endsPlayUnderWay(play, reportedBy: "speech") else { return }
         savePosition()
         guard content != nil else { return }
+        if let heading {
+            // The voice has stopped just short of the timer's next word.
+            if let end = sleepTimerNextHeading, end.startsAtOrBefore(chapterIndex: heading.chapter, characterOffset: heading.offset),
+               sleepTimerService.expireAtHeadingEnd(by: readerID) {
+                sleepTimerNextHeading = nil
+                stopPlaybackForSleepTimer(waitingAt: TextPlace(chapter: end.chapterIndex, offset: end.characterOffset))
+                announceToVoiceOver(Self.sleepTimerStoppedAtHeadingEndAnnouncement)
+            } else {
+                startCursorChapter(afterPause: chapterPauses.pause(afterChapter: nil, headingPause: headingPause), heading: heading)
+            }
+            return
+        }
         guard let speech = nextSpeakableChapterSpeech(from: play.chapterIndex + 1) else {
             DiagnosticLog.trace(.playback, "no more speakable chapters, book ended")
             handleEndOfBook()
@@ -960,10 +1010,15 @@ extension ReaderViewModel {
             stopForSleepTimerAtChapterEnd(of: play, nextChapterIndex: speech.chapterIndex)
             return
         }
+        let start = SpeechStart(speech: speech, offset: 0)
+        if pauseHeading(in: start, atOpening: true) != nil {
+            startCursorChapter(afterPause: pauseAfterChapter(play.chapterIndex), heading: TextPlace(chapter: speech.chapterIndex, offset: 0))
+            return
+        }
         DiagnosticLog.trace(.playback, "advancing to chapter \(speech.chapterIndex) (from \(play.chapterIndex))")
         currentChapterIndex = speech.chapterIndex
         currentCharacterOffset = 0
-        startSpeaking(SpeechStart(speech: speech, offset: 0), playing: takeLookAheadEngine(for: speech))
+        startSpeaking(start, playing: takeLookAheadEngine(for: speech))
     }
 
     /// The audio of `play` played to its end. Save the position, and play
@@ -1432,7 +1487,7 @@ extension ReaderViewModel {
     /// What rendering `speech` asks of the synthesizer now
     /// (`SpeechService.renderRequest(for:)`).
     func renderRequest(for speech: ChapterSpeech) -> SpeechRenderRequest {
-        speechService.renderRequest(for: speech.text)
+        speechService.renderRequest(for: speechSection(SpeechStart(speech: speech, offset: 0)).text)
     }
 
     /// The signature that audio for chapter `chapterIndex` must carry to be

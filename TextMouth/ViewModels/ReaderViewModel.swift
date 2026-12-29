@@ -798,8 +798,8 @@ final class ReaderViewModel: ObservableObject {
     /// by `announcePendingJump()`.
     var pendingJumpAnnouncement: String?
 
-    /// Base offset for word-spoken callback tracking
-    var utteranceBaseOffset: Int = 0
+    /// The part of the prepared chapter handed to the voice, or nil for a whole chapter.
+    var utteranceRange: Range<Int>?
     private var cancellables = Set<AnyCancellable>()
     /// Coalesces rapid playback cursor changes into a single UI refresh.
     private var playbackUIRefreshWorkItem: DispatchWorkItem?
@@ -1326,11 +1326,8 @@ final class ReaderViewModel: ObservableObject {
             // Map from modified-text (speech service) offset back to original-text offset
             // using the full composed offset map that tracks all transformation stages
             // (filtering, punctuation pauses, substitutions).
-            if let map = self.currentOffsetMap, map.hasChanges {
-                self.currentCharacterOffset = map.toOriginal(range.location)
-            } else {
-                self.currentCharacterOffset = range.location
-            }
+            let offset = range.location + (self.utteranceRange?.lowerBound ?? 0)
+            self.currentCharacterOffset = self.currentOffsetMap?.toOriginal(offset) ?? offset
         }
 
         // Each chapter's speech, once it starts, reports its end for its own
@@ -2846,6 +2843,7 @@ final class ReaderViewModel: ObservableObject {
         speechService.releaseSpeech()
         currentTransformation = nil
         currentOffsetMap = nil
+        utteranceRange = nil
         pendingPlaybackUIRefresh = nil
         visibleTextWindowState = nil
         displayVisibleTextWindow = ""

@@ -89,6 +89,7 @@ extension ReaderViewModel {
         // skipped sections, and pauses; the reader's map leads back to the
         // book's own text.
         let map = currentOffsetMap
+        let base = utteranceRange?.lowerBound ?? 0
         let position = currentHeadingPosition
         return SpeechRefusalReport(
             bookTitle: book.title,
@@ -105,7 +106,7 @@ extension ReaderViewModel {
             chapterCount: content.chapters.count,
             chapterTitle: chapter.title,
             chapterText: chapter.text,
-            toChapterOffset: { map?.toOriginal($0) ?? $0 },
+            toChapterOffset: { map?.toOriginal(base + $0) ?? base + $0 },
             refusal: refusal,
             systemVersion: ProcessInfo.processInfo.operatingSystemVersionString,
             build: .current,

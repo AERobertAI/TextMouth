@@ -103,7 +103,9 @@ extension ReaderViewModel {
     /// Falls back to using the offset directly if no transformation pipeline is active.
     func seekSpeechService(toOriginalOffset offset: Int) {
         let seekOffset = currentOffsetMap?.toModified(offset) ?? offset
-        speechService.seek(toCharOffset: seekOffset)
+        // Rewind on Resume can leave this section. Resume then restarts at the cursor.
+        if let utteranceRange, !utteranceRange.contains(seekOffset) { return }
+        speechService.seek(toCharOffset: seekOffset - (utteranceRange?.lowerBound ?? 0))
     }
 
     /// Whether a move to `offset` in chapter `chapterIndex` can seek the
@@ -124,7 +126,7 @@ extension ReaderViewModel {
     private func canSeekLoadedSpeech(toChapter chapterIndex: Int, offset: Int, whilePlaying isPlaying: Bool) -> Bool {
         guard speechService.isSpeaking || speechService.isPaused else { return false }
         return chapterIndex == currentChapterIndex
-            && (!isPlaying || loadedSpeechHasSpeakableText(afterOriginalOffset: offset))
+            && ((!isPlaying && utteranceRange == nil) || loadedSpeechHasSpeakableText(afterOriginalOffset: offset))
     }
 
     /// Skip forward by the configured unit (or shift-unit if shift is held).
