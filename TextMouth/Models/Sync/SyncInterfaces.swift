@@ -189,7 +189,10 @@ struct SyncEpisode: Hashable, Sendable {
 extension SyncEpisode {
     /// Use the identity the record kept through refreshes, never today's enclosure.
     init(feedID: UUID, itemID: String) {
-        self.init(feedID: feedID, digest: String(WebFetcher.digest(ofText: itemID).prefix(Self.length)))
+        // The feed matcher compares Swift strings. Give canonically equal
+        // IDs the same UTF-8 bytes even if each device kept a different spelling.
+        let identity = itemID.precomposedStringWithCanonicalMapping
+        self.init(feedID: feedID, digest: String(WebFetcher.digest(ofText: identity).prefix(Self.length)))
     }
 }
 

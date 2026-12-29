@@ -153,6 +153,22 @@ final class SyncFeedTests: XCTestCase {
         XCTAssertEqual(registers.entries.count, entries.count)
     }
 
+    /// A feed can issue the same ID with a composed or combining accent.
+    /// The matcher keeps the first spelling it saw, which can differ by device.
+    func testEpisodeKeysMatchTheFeedMatchersUnicodeEquality() {
+        let feedID = Fixtures.id(8)
+        let first = SyncEpisode(feedID: feedID, itemID: "guid:café/東京")
+        let second = SyncEpisode(feedID: feedID, itemID: "guid:cafe\u{301}/東京")
+        XCTAssertEqual(first, second)
+        XCTAssertNotEqual(first, SyncEpisode(feedID: feedID, itemID: "guid:cafe/東京"))
+        XCTAssertNotEqual(first, SyncEpisode(feedID: feedID, itemID: "guid:CAFÉ/東京"))
+        let prefix = "feedItem/\(feedID.uuidString)/"
+        for invalid in ["", String(repeating: "f", count: 31), String(repeating: "f", count: 33),
+                        String(repeating: "é", count: 16), String(repeating: "A", count: 32)] {
+            XCTAssertNil(SyncKey(text: prefix + invalid + "/position"))
+        }
+    }
+
     /// A visit on a fast recorder cannot pass an unseen newer place. Once heard, even an
     /// entry beyond the clock's limit gives way to the next checkpoint, just as a book's does.
     func testEpisodeCheckpointsUseTheBookClock() {
