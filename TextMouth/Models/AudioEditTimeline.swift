@@ -56,6 +56,8 @@ struct AudioEditTimeline: Equatable, Sendable {
         var sourceStart: Int64
         /// How long it lasts, in frames at the timeline's rate.
         var length: Int64
+        /// Removed frames in this filter's input, consumed at the splice.
+        var silences: [Range<Int64>]? = nil
     }
 
     /// One chapter marker.
@@ -73,6 +75,8 @@ struct AudioEditTimeline: Equatable, Sendable {
     /// The chapter markers, in order, at most one at each frame and none at
     /// or after the end.
     private(set) var chapters: [Chapter]
+    /// Only a book playing stretches of files needs a section clock.
+    var sectionClock: AudioSectionClock?
 
     /// The audio the edits start from, unedited: `frames` frames of the base
     /// source at `sampleRate`, with the markers `chapters`.
@@ -283,10 +287,18 @@ struct AudioEditTimeline: Equatable, Sendable {
             .filter { frames.contains($0.frame) }
             .map { Chapter(frame: $0.frame - frames.lowerBound, title: $0.title) }
         chapters.removeAll { frames.contains($0.frame) }
-        splice(frames, with: [])
         let removed = frames.upperBound - frames.lowerBound
         let destination = place > frames.lowerBound ? place - removed : place
-        splice(destination..<destination, with: moved, carrying: carried)
+        // The movement is one change on the clock, so a word or place
+        // inside the moved sound can follow it to its destination.
+        if sectionClock != nil {
+            let step = AudioSectionClock.Step(
+                old: times(frames), new: times(destination..<(destination + removed)), append: place == length
+            )
+            sectionClock?.steps.append(step)
+        }
+        splice(frames, with: [], moving: true)
+        splice(destination..<destination, with: moved, carrying: carried, moving: true)
     }
 
     /// Renders `range`, or the whole audio when it is nil, through `chain`
@@ -298,9 +310,27 @@ struct AudioEditTimeline: Equatable, Sendable {
     ) async throws {
         let frames = try range.map(frameRange) ?? 0..<length
         guard let processor else { throw AudioEditError.processingUnavailable }
-        let processed = try await processor.process(excerpt(frames), chain: chain)
+        var processed = try await processor.process(excerpt(frames), chain: chain)
         guard processed.length > 0 else { throw AudioEditError.invalidEdit(AudioEditWording.filterLeftNoSound) }
-        splice(frames, with: [processed])
+        // A filter with an unexplained change in length cannot safely
+        // move sections, even when its output plays successfully.
+        var gaps: [AudioSectionClock.Gap] = []
+        if sectionClock != nil {
+            var lost: Int64 = 0
+            var previousEnd: Int64 = 0
+            let count = frames.upperBound - frames.lowerBound
+            for gap in processed.silences ?? [] {
+                guard gap.lowerBound >= previousEnd, gap.upperBound <= count else { throw AudioEditError.sectionTiming }
+                previousEnd = gap.upperBound
+                let start = frames.lowerBound + gap.lowerBound
+                gaps.append(.init(start: seconds(at: start), end: seconds(at: frames.lowerBound + gap.upperBound),
+                                  join: seconds(at: start - lost)))
+                lost += gap.upperBound - gap.lowerBound
+            }
+            guard count - lost == processed.length else { throw AudioEditError.sectionTiming }
+        }
+        processed.silences = nil
+        splice(frames, with: [processed], gaps: gaps)
     }
 
     // MARK: Validation
@@ -380,12 +410,27 @@ struct AudioEditTimeline: Equatable, Sendable {
         return segments.count
     }
 
+    /// The exact sample boundaries in a manifest's units.
+    private func times(_ range: Range<Int64>) -> AudioTimeRange {
+        AudioTimeRange(start: seconds(at: range.lowerBound), end: seconds(at: range.upperBound))
+    }
+
     /// Puts `pieces` in place of `range`, an empty range for an insertion,
     /// and moves the markers as the type describes. `carried` are the markers
     /// moving with `pieces`, by their frames from its start.
-    private mutating func splice(_ range: Range<Int64>, with pieces: [Segment], carrying carried: [Chapter] = []) {
+    private mutating func splice(
+        _ range: Range<Int64>, with pieces: [Segment], carrying carried: [Chapter] = [],
+        moving: Bool = false, gaps: [AudioSectionClock.Gap] = []
+    ) {
         let oldLength = range.upperBound - range.lowerBound
         let newLength = pieces.reduce(0) { $0 + $1.length }
+        if !moving, oldLength != newLength, sectionClock != nil {
+            let step = AudioSectionClock.Step(
+                old: times(range), new: times(range.lowerBound..<(range.lowerBound + newLength)),
+                append: range.lowerBound == length, gaps: gaps.isEmpty ? nil : gaps
+            )
+            sectionClock?.steps.append(step)
+        }
         let start = split(at: range.lowerBound)
         let end = split(at: range.upperBound)
         segments.replaceSubrange(start..<end, with: pieces)

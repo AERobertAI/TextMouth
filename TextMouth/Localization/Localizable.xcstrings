@@ -6709,6 +6709,162 @@
         }
       }
     },
+    "audioEdit.sectionTiming" : {
+      "comment" : "Audio edit refused to keep sections in sync.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "قد يؤدي هذا التعديل إلى اختلال التزامن بين أقسام الكتاب والتسجيل."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই সম্পাদনার ফলে বইয়ের বিভাগগুলোর সময় রেকর্ডিংয়ের সঙ্গে না-ও মিলতে পারে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Durch diese Bearbeitung könnten die Abschnitte des Buchs nicht mehr mit der Aufnahme übereinstimmen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This edit could put the book’s sections out of sync with the recording."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este cambio podría desincronizar las secciones del libro y la grabación."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این ویرایش ممکن است هماهنگی بخش‌های کتاب با صدای ضبط‌شده را به هم بزند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cette modification risque de désynchroniser les sections du livre et l’enregistrement."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "העריכה עלולה לשבש את הסנכרון בין מקטעי הספר להקלטה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस बदलाव से किताब के खंडों का समय रिकॉर्डिंग से मेल खाना बंद कर सकता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Perubahan ini bisa membuat bagian-bagian buku tidak sinkron dengan rekaman."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Questa modifica potrebbe far perdere la sincronizzazione tra le sezioni del libro e la registrazione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "この編集により、ブックの各セクションと録音のタイミングがずれるおそれがあります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이렇게 편집하면 책의 각 섹션과 녹음의 타이밍이 어긋날 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Door deze bewerking lopen de secties van het boek mogelijk niet meer synchroon met de opname."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ta zmiana może zaburzyć synchronizację sekcji książki z nagraniem."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Esta edição pode fazer com que as seções do livro percam a sincronia com a gravação."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "После этой правки разделы книги могут перестать совпадать по времени с записью."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Den här ändringen kan göra att bokens sektioner hamnar ur synk med inspelningen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การแก้ไขนี้อาจทำให้เวลาของส่วนต่าง ๆ ในหนังสือไม่ตรงกับการบันทึกเสียง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu düzenleme kitabın kısımları ile kayıt arasındaki eşzamanlamayı bozabilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Після цього редагування розділи книги можуть не збігатися в часі із записом."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ممکن ہے اس ترمیم کے بعد کتاب کے حصے ریکارڈنگ کے ساتھ ہم وقت نہ رہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Thay đổi này có thể khiến các phần của sách không còn đồng bộ với bản ghi âm."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "这项编辑可能会使图书中的各节与录音不同步。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "這項編輯可能會讓書中各區段與錄音不同步。"
+          }
+        }
+      }
+    },
     "audioEdit.signedDecibels" : {
       "comment" : "Signed decibel change (\"+3 dB\"). %1$@: \"+\", \"-\", or empty. %2$@: formatted number.",
       "extractionState" : "manual",
@@ -47629,6 +47785,162 @@
         }
       }
     },
+    "audioEditor.saveCancelled" : {
+      "comment" : "The audio editor kept the pending edits after the save was cancelled.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أُلغي الحفظ. ما زالت تعديلاتك في المحرّر."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সংরক্ষণ বাতিল করা হয়েছে। আপনার সম্পাদনাগুলো এখনও এডিটরে আছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Speichern abgebrochen. Deine Änderungen sind noch im Editor."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save cancelled. Your edits are still in the editor."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se canceló el guardado. Tus cambios siguen en el editor."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ذخیره لغو شد. تغییرات شما هنوز در ویرایشگر هستند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Enregistrement annulé. Vos modifications sont toujours dans l’éditeur."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "השמירה בוטלה. השינויים שלך עדיין בעורך."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सहेजना रद्द कर दिया गया। आपके बदलाव अभी भी एडिटर में हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Penyimpanan dibatalkan. Perubahan Anda masih ada di editor."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Salvataggio annullato. Le modifiche sono ancora nell’editor."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "保存をキャンセルしました。編集内容はエディタに残っています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "저장을 취소했습니다. 편집 내용은 편집기에 그대로 남아 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opslaan geannuleerd. Je wijzigingen staan nog in de editor."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Anulowano zapis. Zmiany są nadal w edytorze."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Salvamento cancelado. Suas alterações continuam no editor."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Сохранение отменено. Ваши изменения остались в редакторе."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Du avbröt sparandet. Dina ändringar finns kvar i redigeraren."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ยกเลิกการบันทึกแล้ว การแก้ไขของคุณยังอยู่ในตัวแก้ไข"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kaydetme iptal edildi. Değişiklikleriniz hâlâ düzenleyicide."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Збереження скасовано. Ваші зміни залишилися в редакторі."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "محفوظ کرنا منسوخ کر دیا گیا۔ آپ کی تبدیلیاں اب بھی ایڈیٹر میں موجود ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đã hủy lưu. Các thay đổi của bạn vẫn còn trong trình chỉnh sửa."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已取消保存。你的更改仍在编辑器中。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已取消儲存。你的修改仍保留在編輯器中。"
+          }
+        }
+      }
+    },
     "audioEditor.saveFailed" : {
       "comment" : "Audio editor save error; reason follows.",
       "extractionState" : "manual",
@@ -48873,162 +49185,6 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "正在儲存"
-          }
-        }
-      }
-    },
-    "audioEditor.sectionsNotEditable" : {
-      "comment" : "Edit Audio… error: sections are slices of tracks. %@: book title.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "يشغّل %@ أقسامًا هي أجزاء من مقاطعه، لذا لا يمكن تحرير مقاطعه بعد."
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@-এর বিভাগগুলো এর ট্র্যাকের অংশ থেকে চলে, তাই এর ট্র্যাক এখনও সম্পাদনা করা যায় না।"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ gibt Abschnitte wieder, die Teile seiner Tracks sind, daher können seine Tracks noch nicht bearbeitet werden."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ plays sections that are stretches of its tracks, so its tracks can't be edited yet."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ reproduce secciones que son tramos de sus pistas, así que todavía no se pueden editar sus pistas."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ بخش‌هایی پخش می‌کند که تکه‌هایی از تراک‌های آن هستند، پس هنوز نمی‌توان تراک‌های آن را ویرایش کرد."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ lit des sections qui sont des portions de ses pistes, donc ses pistes ne peuvent pas encore être modifiées."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ מנגן מקטעים שהם קטעים מתוך הרצועות שלו, ולכן עדיין אי אפשר לערוך את הרצועות."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ के खंड इसके ट्रैक के हिस्से हैं, इसलिए इसके ट्रैक अभी संपादित नहीं किए जा सकते।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ memutar bagian yang merupakan potongan dari treknya, sehingga treknya belum dapat diedit."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Il libro %@ riproduce sezioni che sono parti delle sue tracce, quindi per ora le sue tracce non si possono modificare."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@は複数のトラックの一部の区間を再生するため、そのトラックはまだ編集できません。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@은(는) 트랙의 일부 구간을 섹션으로 재생하므로, 아직 트랙을 편집할 수 없습니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ speelt secties af die delen van de tracks zijn, dus de tracks kunnen nog niet worden gewijzigd."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Książka %@ odtwarza sekcje będące fragmentami jej ścieżek, więc nie można jeszcze edytować jej ścieżek."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ reproduz seções que são trechos de suas faixas, então as faixas ainda não podem ser editadas."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Книга «%@» воспроизводится по разделам, которые являются отрезками её дорожек, поэтому дорожки пока нельзя изменить."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ spelar upp sektioner som är delar av dess spår, så spåren kan inte redigeras än."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ เล่นส่วนที่เป็นช่วงของแทร็ก จึงยังแก้ไขแทร็กไม่ได้"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ kitabının kısımları ses parçalarının belirli aralıklarıdır, bu yüzden parçaları henüz düzenlenemez."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "У %@ секції є фрагментами доріжок, тому доріжки поки що не можна редагувати."
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ ایسے حصے چلاتی ہے جو اس کے ٹریکس کے ٹکڑے ہیں، اس لیے اس کے ٹریکس میں ابھی ترمیم نہیں کی جا سکتی۔"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ phát các phần là những đoạn của các bản âm thanh, nên chưa thể sửa các bản âm thanh của sách."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "“%@”播放的是其音轨中的片段，因此暂时无法编辑其音轨。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "「%@」的區段是其音軌中的片段，因此尚無法編輯其音軌。"
           }
         }
       }

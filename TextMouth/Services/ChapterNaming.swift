@@ -229,7 +229,9 @@ enum ChapterNaming {
     /// `fromSectionStarts`, else the section's own first, whose start the
     /// narrator reads the heading at.
     private static func heardClip(of segment: AudioSegment, fromSectionStarts: Bool) -> AudioClip? {
-        segment.nameClip ?? (fromSectionStarts ? segment.clips.first : nil)
+        let clip = segment.nameClip ?? (fromSectionStarts ? segment.clips.first : nil)
+        // Once a name has been cut, the following words belong to the text.
+        return clip?.empty == true ? nil : clip
     }
 
     /// The report of a naming stopped for `reason`: the book keeps its names.
