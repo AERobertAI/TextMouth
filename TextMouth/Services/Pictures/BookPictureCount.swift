@@ -19,7 +19,9 @@ extension BookFormat {
         case .rtf, .rtfd: return { try RichTextPictures(at: $0, format: self) }
         case .html: return { _ in InlinePictures() }
         case .webarchive: return { WebArchivePictures(at: $0) }
-        case .docx, .odt, .slides, .iworkPages, .iworkKeynote, .iworkNumbers:
+        case .doc: return { try OfficeArtPictures(at: $0) }
+        case .slides: return { try SlideDeckReader.pictures(at: $0) }
+        case .docx, .odt, .iworkPages, .iworkKeynote, .iworkNumbers:
             return { try OfficePictures(at: $0, format: self) }
         default: return nil
         }

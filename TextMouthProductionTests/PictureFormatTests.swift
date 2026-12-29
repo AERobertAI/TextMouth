@@ -39,7 +39,7 @@ final class PictureFormatTests: XCTestCase {
         XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
         let cache = MarkdownCacheService.cacheURL(for: book)
         var before = try String(contentsOf: cache, encoding: .utf8)
-        if namesOnRequest || [.daisy, .rtf, .rtfd].contains(book.format) {
+        if namesOnRequest || [.daisy, .doc, .rtf, .rtfd].contains(book.format) {
             // Ordinary imports keep the original words, down to the
             // number of pictures named. The command alone sees all three.
             if namesOnRequest { XCTAssertEqual(PictureMarkdown.images(in: before).map(\.alternativeText), ["Platform plan"]) }
@@ -232,6 +232,84 @@ final class PictureFormatTests: XCTestCase {
             let book = try makePictureBook(holding: url, format: .webarchive, suffix: "webarchive")
             try await checkPictures(in: book, image: image)
         }
+    }
+
+    // MARK: - Binary Office
+
+    /// A PNG record and its file entry. Word can embed it beside the
+    /// drawing. PowerPoint can instead point into the Pictures stream.
+    private func officeArt(_ data: Data, delayed: Bool) -> (entry: [UInt8], picture: [UInt8]) {
+        let id = (1...16).map(UInt8.init)
+        let payload = (delayed ? id + id : id) + [0xFF] + Array(data)
+        let png = PPTDeckBuilder.record(0xF01E, instance: delayed ? 0x6E1 : 0x6E0, payload)
+        var header: [UInt8] = [6, 6] + id + [0xFF, 0]
+        header += WordDocumentBuilder.le32(png.count) + WordDocumentBuilder.le32(1)
+        header += WordDocumentBuilder.le32(delayed ? 0 : 0xFFFF_FFFF) + [0, 0, 0, 0]
+        let entry = PPTDeckBuilder.record(0xF007, version: 2, instance: 6, delayed ? header : header + png)
+        return (entry, png)
+    }
+
+    /// The character at the anchor points at an inline PICF. Its file
+    /// entry follows the shape that holds the author's description.
+    @MainActor
+    func testWord97InlinePictures() async throws {
+        let image = try chart()
+        var builder = WordDocumentBuilder()
+        /// Append a drawing to Data and return the special run that names it.
+        func picture(_ words: String?, file: [UInt8]) -> WordDocumentBuilder.Run {
+            var run = WordDocumentBuilder.Run("\u{1}")
+            run.isSpecial = true
+            run.extraModifiers = WordDocumentBuilder.le16(WordSprm.pictureLocation) + WordDocumentBuilder.le32(builder.dataStream.count)
+            var shape = PPTDeckBuilder.record(0xF00A, version: 2, instance: 75, [UInt8](repeating: 0, count: 8))
+            if let words {
+                let text = words.utf16.flatMap { WordDocumentBuilder.le16(Int($0)) } + [0, 0]
+                let attributes = WordDocumentBuilder.le16(0x8381) + WordDocumentBuilder.le32(text.count) + text
+                shape += PPTDeckBuilder.record(0xF00B, version: 3, instance: 1, attributes)
+            }
+            let contents = PPTDeckBuilder.container(0xF004, shape) + file
+            let header = WordDocumentBuilder.le32(68 + contents.count) + [68, 0, 100, 0]
+            builder.dataStream += header + [UInt8](repeating: 0, count: 60) + contents
+            return run
+        }
+        let plan = picture("Platform plan", file: [])
+        let chart = picture(nil, file: officeArt(image, delayed: false).entry)
+        let missing = picture(nil, file: [])
+        builder.paragraphs = [.init(runs: [.init("Timetable "), plan, .init(" then "), chart, .init(" then "), missing])]
+        let url = try makeSandboxDirectory("Word").appendingPathComponent("Test.doc")
+        try builder.build().write(to: url)
+        let book = try makePictureBook(holding: url, format: .doc, suffix: "doc")
+        try await checkPictures(in: book, image: image)
+        let earlierName = (1...16).map { String($0, radix: 16) }.joined(separator: "-")
+        let source = try OfficeArtPictures(at: url)
+        XCTAssertEqual(source.bytes(atPath: earlierName), image)
+        XCTAssertNil(source.bytes(atPath: "inline\(Int.max)"))
+    }
+
+    /// The slide names the first file by number. A second shape names
+    /// a slot beyond the end of the drawing group's store.
+    @MainActor
+    func testPowerPoint97Pictures() async throws {
+        let image = try chart()
+        let art = officeArt(image, delayed: true)
+        var deck = PPTDeckBuilder()
+        let store = PPTDeckBuilder.container(0xF001, instance: 1, art.entry)
+        deck.drawingGroup = PPTDeckBuilder.container(0x040B, PPTDeckBuilder.container(0xF000, store))
+        let frame = PPTDeckBuilder.record(0xF00A, version: 2, instance: 75, [UInt8](repeating: 0, count: 8))
+        let property = PPTDeckBuilder.record(0xF00B, version: 3, instance: 1, [4, 65, 2, 0, 0, 0])
+        deck.slides = [.init(shapes: [
+            .textbox(.init(PPTRawText.otherType, "Timetable")), .described("Platform plan"),
+            .described(nil), .raw(PPTDeckBuilder.container(0xF004, frame + property)),
+        ])]
+        let built = deck.stream()
+        var file = CompoundFileBuilder()
+        file.streams = [
+            ("PowerPoint Document", built.bytes), ("Current User", deck.currentUser(editOffset: built.layout.editOffset)),
+            ("Pictures", art.picture),
+        ]
+        let url = try makeSandboxDirectory("PowerPoint").appendingPathComponent("Test.ppt")
+        try file.build().data.write(to: url)
+        let book = try makePictureBook(holding: url, format: .slides, suffix: "ppt")
+        try await checkPictures(in: book, image: image)
     }
 
     // MARK: - Rich Text

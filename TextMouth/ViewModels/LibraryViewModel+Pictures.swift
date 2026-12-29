@@ -353,7 +353,7 @@ extension LibraryViewModel {
             // silent KFX picture or an untagged rich text picture's
             // position. Look those up in memory only.
             let needsPositions = (book.format == .rtf || book.format == .rtfd) && markdown.contains("](<>)")
-            if try needsPositions || book.format == .daisy || book.format == .kfx ||
+            if try needsPositions || book.format == .doc || book.format == .daisy || book.format == .kfx ||
                 (book.format == .mobi && access.read(book.bookFileURL) { try KFXPictures.isContainer(at: book.bookFileURL) }) {
                 let latest = try access.read(book.bookFileURL) {
                     try PictureMarkdown.$includeNames.withValue(true) {
