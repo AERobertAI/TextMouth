@@ -38,7 +38,8 @@ If the book is locked, type its current password first.
 A wrong password stays selected so you can type over it.
 Changing the password protects the whole book again.
 An earlier copy still opens with the password it had then.
-Let your other devices sync before you change or remove a password: a note added on a device that still has the earlier copy can't be opened afterwards.
+A note added on another device before the change or the removal reached it still opens.
+If a file is damaged, TextMouth says so instead of calling your password wrong.
 
 To remove a password, open and unlock the book.
 Choose Remove Password… in the Book menu on the Mac or in Book Settings on the iPhone.

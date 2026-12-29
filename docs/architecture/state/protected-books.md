@@ -138,12 +138,16 @@ Each chunk authenticates the immutable header prefix, that number and the final 
 The writer holds a full chunk until the next byte, so an exact multiple ends with a full final chunk and an empty file has one empty final chunk.
 The reader checks the directory and end of file too.
 An unsupported version or derivation is refused.
-A password slot that cannot be opened gives the wrong-password message, which can also mean damage to the slot.
+The header ends with the first 8 bytes of the SHA-256 of all its other bytes, which the reader compares before the derivation.
+A header that fails it reports damage, so a slot that then cannot be opened means a wrong password.
+The check needs no key and protects nothing: the slot's tag and each chunk's do.
 Failed chunk or directory checks report damage.
 
 Change Password writes a fresh file with a new identity, salt and file key, and seals the notes and any usable reading again.
 An earlier copy still belongs to its earlier password.
-A note that another device sealed with the earlier key before it received the new file can then be opened by no key; it stays in the record, and it stops later notes, another change and removal until a later version carries earlier keys (FR41, open).
+The new file's directory lists the reading keys of the files before it (`SealedBook.earlierKeys`), never a file key.
+They are read when a note doesn't open with today's key (`Book.earlierNoteKeys`), as a note that another device sealed before the new file reached it, and that note is sealed with today's key at its next save.
+Remove Password leaves them in the plain record (`BookInfo.noteKeys`), where they protect nothing, and Protect with Password takes them into the next file.
 
 ## Replacing a package
 <!-- id: protected-books-exchange; keys: BookProtection, SealedBook, PasswordChangeJournal, stopped save, swap, edited text, unknown fields; src: TextMouth/Services/Protection/BookProtection.swift, TextMouth/Services/Protection/SealedBook.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift, TextMouthProductionTests/SealedBookTests.swift, TextMouth/Services/LibraryIndexQuarantine.swift, TextMouth/Models/BookInfo.swift -->
@@ -195,8 +199,11 @@ Removing the password retires both the exception and `.reading.sealed`.
 The row keeps each bookmark's identifier and position.
 Its label can instead hold a record separator, `TM1:` and a base64 AES-GCM box with a fresh nonce, authenticated for that bookmark identifier.
 The open reader recovers the label, anchor, passage, audio place and unknown fields.
-In an unprotected book even a label beginning with that marker is ordinary text.
-If the words cannot be opened, editing or deleting that note and removing the password must leave it intact.
+In a book that never had a password even a label beginning with that marker is ordinary text.
+A note that no key opens stays in the record as it is and is shown without words, and the listener hears so once at the opening (`ProtectionWording.notesFailed`).
+In a TextMouth file it stops no new note, change or removal, and can be deleted; its note can't be edited.
+A document with its own password keeps the earlier refusals, since its other password may open the note.
+A plain book's label that begins with the marker is opened only if its record holds keys.
 The identifiers bind the contents to a book and bookmark, without a history of earlier versions of the same note.
 
 ## What a protected book never writes
