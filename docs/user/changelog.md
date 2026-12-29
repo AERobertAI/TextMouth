@@ -7,6 +7,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
 ## 0.6.19 (December 29, 2026)
 
 Update TextMouth on every device together.
+Both apps are about 0.3 MB larger.
 
 ### Listening
 
