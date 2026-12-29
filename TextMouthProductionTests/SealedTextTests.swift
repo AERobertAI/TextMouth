@@ -104,6 +104,10 @@ final class SealedTextTests: XCTestCase {
         let before = try SealedBook.inventory(in: book.tmbDirectory)
         library.addBookmark(bookID: book.id, chapterIndex: 0, characterOffset: 8, label: "Second note")
         XCTAssertEqual(library.bookByID(book.id)?.bookmarks, book.bookmarks)
+        // The other password leaves the first note looking empty.
+        // Removing that bookmark must not silently discard its words.
+        library.removeBookmark(bookID: book.id, bookmarkID: first.id)
+        XCTAssertEqual(library.bookByID(book.id)?.bookmarks, book.bookmarks)
         XCTAssertThrowsError(try BookProtection.apply(.removeNative, to: book))
         XCTAssertEqual(try SealedBook.inventory(in: book.tmbDirectory), before)
         UnlockedSources.release(file)

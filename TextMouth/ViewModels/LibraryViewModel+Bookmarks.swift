@@ -32,9 +32,10 @@ extension LibraryViewModel {
         }
     }
 
-    /// Remove the bookmark and save the new numbers of the remaining ones.
+    /// Open the target before removing it. A PDF's other password can
+    /// make a note look empty while its words are still in the record.
     func removeBookmark(bookID: UUID, bookmarkID: UUID) {
-        editBookmarks(of: bookID) { $0.removeBookmark(bookID: bookID, bookmarkID: bookmarkID) }
+        editBookmarks(of: bookID, updating: bookmarkID) { $0.removeBookmark(bookID: bookID, bookmarkID: bookmarkID) }
     }
 
     /// When an older device wrote notes in the clear, the first successful
