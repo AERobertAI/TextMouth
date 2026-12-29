@@ -1557,15 +1557,15 @@ package enum PDFTextParser {
     private static func placeHeadings(
         _ entries: [OutlineEntry], on page: PDFPage, in lines: inout [TextLine]
     ) -> [OutlineEntry] {
-        guard !entries.isEmpty, let text = page.string as NSString? else { return entries }
-        let ranges = nonBlankLineRanges(in: text)
-        guard ranges.count == lines.count else { return entries }
+        guard !entries.isEmpty, let text = page.string else { return entries }
+        // Match the plain print, without Markdown emphasis. Only the
+        // geometry checks need UTF-16 ranges. Split once here, preserving
+        // punctuation and word boundaries so that C and C++ differ.
+        let keys = text.components(separatedBy: "\n").map { $0.whitespaceCollapsed.lowercased() }.filter { !$0.isEmpty }
+        guard keys.count == lines.count else { return entries }
 
-        // The printed text has no Markdown emphasis. Keep punctuation and
-        // word boundaries in the key so that, for instance, C and C++ differ.
         var pending = Dictionary(grouping: entries.indices.reversed()) { entries[$0].title.whitespaceCollapsed.lowercased() }
         var placed: [Int: Int] = [:]
-        let keys = ranges.map { text.substring(with: $0).whitespaceCollapsed.lowercased() }
         var start = 0
         while start < lines.count && !pending.isEmpty {
             // Try a whole line first, then a title wrapped onto two or three.

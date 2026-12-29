@@ -197,6 +197,19 @@ final class PDFReadingOrderTests: XCTestCase {
         ])
     }
 
+    /// An outline can space or capitalize the same words differently.
+    /// Keep the neighbouring short line and all the punctuation.
+    func testOutlineMatchesWrappedWordsWithAccentsAndPunctuation() throws {
+        let outline = PDFFixtures.outline([("C++ en français", 0)])
+        let url = try PDFFixtures.makePDF(for: self, outline: outline) { context, _ in
+            for (index, line) in ["C", "C++   EN", "FRANÇAIS", "Keep the manual."].enumerated() {
+                PDFFixtures.drawText(line, size: 12, at: CGPoint(x: 65, y: 715 - 18 * index), in: context)
+            }
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+        XCTAssertEqual(text.split(separator: "\n"), ["C", "# C++ en français", "Keep the manual."])
+    }
+
     /// The outline starts on page two. A cover printed across two lines
     /// is a single stop. A pair of labels set well apart is not a title.
     func testOutlinedPDFCanHaveACoverBeforeItsFirstBookmark() throws {
