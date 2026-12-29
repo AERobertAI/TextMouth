@@ -171,9 +171,12 @@ final class BookExportPictures {
               let saved = ContentMarkdown.exactText(of: bytes) else { return bytes }
         if let digest = original.pictureTextDigest(edit: nil, access: access),
            access.hasher.digestOfData(bytes) != digest { return bytes }
-        guard let book, book.reader.withLockUnchecked({ reader in
-            !(reader is any PagePictureSource) && (original.format != .mobi || reader is KFXPictures)
-        }) else { return bytes }
+        guard let book, !book.reader.withLockUnchecked({ $0 is any PagePictureSource }) else { return bytes }
+        // An ordinary MOBI with a current, picture-free text needs no
+        // second reading. A KFX file can have the same extension and
+        // leave every silent picture out of that text.
+        if original.format == .mobi, !saved.contains("!["), original.textCacheFingerprint != nil,
+           !book.reader.withLockUnchecked({ $0 is KFXPictures }) { return bytes }
         return autoreleasepool {
             guard let named = try? access.read(source.file, {
                 try PictureMarkdown.withExportNames {

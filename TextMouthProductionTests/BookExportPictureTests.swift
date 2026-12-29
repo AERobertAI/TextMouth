@@ -571,6 +571,27 @@ final class BookExportPictureTests: XCTestCase {
         XCTAssertEqual(names(in: outcome.pictureLosses.first?.missing)?.count, 1)
     }
 
+    /// An unstamped MOBI reading from before the record numbers were
+    /// written has places and words but empty addresses. Restore only
+    /// the addresses in the exported file.
+    func testAnEarlierKindleTextCanRecoverItsRecordNumbers() throws {
+        var fixture = MOBIFixture()
+        fixture.html = #"<html><body><p>Before <img recindex="1" alt="Platform plan"/> after.</p></body></html>"#
+        fixture.resources = [Array(ExportPictureFixtures.png)]
+        let file = try writeMOBI(fixture.data())
+        let book = try makePictureBook(holding: file, format: .mobi, suffix: "mobi")
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let saved = Data("Before ![Platform plan](<>) after.".utf8)
+        try SavedFile.write(saved, to: cache)
+        let result = try exportPictureBook(book, by: EPUBExportWriter())
+        let made = try XCTUnwrap(result.exported.first)
+        XCTAssertEqual(result.pictureLosses, [])
+        XCTAssertEqual(try member("OEBPS/images/picture-1.png", of: made), ExportPictureFixtures.png)
+        let markup = String(decoding: try XCTUnwrap(member("OEBPS/chapter-1.xhtml", of: made)), as: UTF8.self)
+        XCTAssertTrue(markup.contains(#"Before <img src="images/picture-1.png" alt="Platform plan""#), markup)
+        XCTAssertEqual(try Data(contentsOf: cache), saved)
+    }
+
     /// The description Describe Pictures wrote is the picture's name in the exported book, as TextMouth reads it.
     func testADescriptionIsThePicturesName() throws {
         let book = try makeBook(
