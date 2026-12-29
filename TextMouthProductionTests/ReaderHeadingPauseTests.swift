@@ -402,6 +402,26 @@ final class ReaderHeadingPauseTests: XCTestCase {
         }
     }
 
+    /// A chapter that starts at offset zero includes words put there by
+    /// a substitution, both after an automatic wait and after Pause and Play.
+    func testTheChapterAfterAWaitKeepsItsInsertedOpening() throws {
+        let reader = try reader(.txt, chapters: [
+            headingPauseChapter("Start here.", []),
+            headingPauseChapter("Tickets\nShow one.", ["Tickets"]),
+            headingPauseChapter("Fares\nPay here.", ["Fares"])
+        ], rules: [SubstitutionRule(pattern: "^", replacement: "Entry: ", isRegex: true)])
+        reader.play()
+        finishSpeech(reader)
+        try XCTUnwrap(reader.chapterStartAfterPause).perform()
+        XCTAssertEqual(reader.speechService.currentText, "Entry: Tickets\nShow one.")
+        finishSpeech(reader)
+        XCTAssertTrue(reader.isWaitingOutChapterPause)
+        reader.pause()
+        reader.playOrResume()
+        XCTAssertEqual(reader.speechService.currentText, "Entry: Fares\nPay here.")
+        XCTAssertFalse(reader.isWaitingOutChapterPause)
+    }
+
     /// The timer owns an internal cut too. Play after the stop speaks the heading.
     func testEndOfHeadingInsideAChapterComesBeforeItsPause() throws {
         let part = try headingPauseChapter("Terms\nWho can ride.\nFares\nWhere to pay.", ["Terms", "Fares"])

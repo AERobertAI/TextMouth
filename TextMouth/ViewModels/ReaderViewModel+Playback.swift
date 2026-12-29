@@ -779,10 +779,11 @@ extension ReaderViewModel {
             return .preparingInBackground(inputs)
         }
         let current = preparedSpeech(for: inputs)
-        // The cursor is an offset in the original text. Map it into the
-        // spoken text; an offset inside a removed section can map past the
-        // spoken text's end, so clamp it there.
-        let offset = min(current.offsetMap.toModified(currentCharacterOffset), current.text.utf16Length)
+        // Start a section where it was cut, including a prefix inserted at
+        // zero. A whole chapter keeps its usual seek into the prepared text.
+        let offset = headingPause > 0
+            ? current.spokenOffset(of: currentCharacterOffset)
+            : min(current.offsetMap.toModified(currentCharacterOffset), current.text.utf16Length)
         if Self.hasSpeakableText(in: current.text, fromSpokenOffset: offset) {
             return .found(SpeechStart(speech: current, offset: offset))
         }
