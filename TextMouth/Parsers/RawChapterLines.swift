@@ -130,10 +130,10 @@ package enum RawChapterLines {
             // end leaves the rest of the line as words.
             guard let end = commentEnd(in: scalars, after: index + commentOpening.count) else { break }
             let comment = String(String.UnicodeScalarView(scalars[index..<end]))
-            // Times carry no navigation destination. Remove them even
-            // when an editor joined the marker to the preceding line.
+            // Times and equation marks carry no navigation destination.
+            // Remove them even when an editor joined two lines.
             let marker = MarkdownMarker.decode(comment)
-            if marker != nil || MarkdownTranscriptTime.milliseconds(in: comment) != nil {
+            if marker != nil || Equation.isComment(comment) || MarkdownTranscriptTime.milliseconds(in: comment) != nil {
                 if index > wordsStart {
                     pieces.append(.words(unescapedScalars(Array(scalars[wordsStart..<index]))))
                 }

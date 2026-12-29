@@ -8,12 +8,25 @@ import XCTest
 /// The host has no book open and never speaks.
 @MainActor
 final class EquationPageTests: XCTestCase {
+    /// A cache read uses the URL only to describe invalid UTF-8.
+    private let cache = URL(fileURLWithPath: "/book.tmb/content.md")
+
+    /// Run the page samples through the actual reading boundary, including
+    /// every byte of the marks that supply native MathML to WebKit.
+    private func reopened(_ source: String, file: StaticString = #filePath, line: UInt = #line) throws -> String {
+        let stored = Equation.storedText(from: source)
+        XCTAssertTrue(stored.contains("<!-- math: 1 -->"), file: file, line: line)
+        let working = try ContentMarkdown.cacheText(from: Data(stored.utf8), at: cache, tables: nil)
+        XCTAssertTrue(working.utf8.elementsEqual(source.utf8), file: file, line: line)
+        return working
+    }
+
     /// The slash in "a/b" is one UTF-16 unit. In WebKit it is a fraction
     /// bar, with no character of its own.
     private func page(range: Range<Int>? = nil) throws -> FormattedChapter {
         let html = "<p>See <math><mfrac><mi>a</mi><mi>b</mi></mfrac></math> now.</p>"
         let markdown = try HTMLToMarkdownConverter.convert(html)
-        let parsed = try MarkdownDocParser.parseChapterWithStructure(markdown: markdown)
+        let parsed = try MarkdownDocParser.parseChapterWithStructure(markdown: reopened(markdown))
         XCTAssertEqual(parsed.chapter.text, "See a/b now.")
         return try XCTUnwrap(FormattedMarkdownWriter.write(parsed.chapter, structure: parsed.structure, range: range))
     }
@@ -40,22 +53,25 @@ final class EquationPageTests: XCTestCase {
         let source = "🧮 \(fraction)[^unit] now.\n\n[^unit]: Use \(fraction)."
         let first = "🧮 a/b now."
         let body = first + "\n\n"
-        let parsed = try MarkdownDocParser.parseChapterWithStructure(markdown: source)
+        let parsed = try MarkdownDocParser.parseChapterWithStructure(markdown: reopened(source))
         XCTAssertEqual(parsed.chapter.text, body + "Use a/b.")
         XCTAssertEqual(parsed.structure.equations.keys.sorted(), ["🧮 a/b".utf16.count, (body + "Use a/b").utf16.count])
         let page = try XCTUnwrap(FormattedMarkdownWriter.write(parsed.chapter, structure: parsed.structure))
         XCTAssertEqual(page.notes[1], MarkdownStructure.Note(offset: body.utf16.count))
         XCTAssertEqual(page.scriptMap, [0, first.utf16.count, body.utf16.count, "Use a/b.".utf16.count])
         XCTAssertTrue(page.html.contains("data-tm-note=\"1\""))
-        let document = try ExportDocumentWalker.document(fromMarkdown: source, book: ExportBookDetails(title: "Ratios"))
+        let book = ExportBookDetails(title: "Ratios")
+        let bytes = Data(Equation.storedText(from: source).utf8)
+        let document = try ExportDocumentWalker.document(fromContentBytes: bytes, at: cache, book: book)
+        XCTAssertEqual(document, try ExportDocumentWalker.document(fromMarkdown: source, book: book))
         let html = try HTMLExportWriter.page(of: document)
         for output in [page.html, html] {
             XCTAssertEqual(output.components(separatedBy: "<mfrac>").count, 3, output)
             XCTAssertFalse(output.contains("[^unit]"), output)
-            XCTAssertFalse(output.contains("<!-- math:"), output)
+            XCTAssertFalse(output.contains("<!-- math"), output)
         }
         let markdown = try MarkdownExportWriter.markdown(of: document)
-        XCTAssertFalse(markdown.contains("<!-- math:"), markdown)
+        XCTAssertFalse(markdown.contains("<!-- math"), markdown)
         XCTAssertTrue(try MarkdownDocParser.parseChapter(markdown: markdown).text.contains("Use a/b"), markdown)
     }
 
@@ -65,7 +81,7 @@ final class EquationPageTests: XCTestCase {
     func testSelectionKeepsDivisionAndOmitsTheAdjacentNoteNumber() async throws {
         let math = try HTMLToMarkdownConverter.convert("<p><math><mfrac><mi>a</mi><mi>b</mi></mfrac></math></p>")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let parsed = try MarkdownDocParser.parseChapterWithStructure(markdown: "Use \(math)[^n] now.\n\n[^n]: Details.")
+        let parsed = try MarkdownDocParser.parseChapterWithStructure(markdown: reopened("Use \(math)[^n] now.\n\n[^n]: Details."))
         let page = try XCTUnwrap(FormattedMarkdownWriter.write(parsed.chapter, structure: parsed.structure))
         let view = FormattedTextPage(rules: await FormattedTextLockdown.ruleList.value)
         defer { view.takeDown() }
@@ -87,6 +103,32 @@ final class EquationPageTests: XCTestCase {
             return [whole, partial, bottom, unchanged ? 'same' : 'changed', textmouth.selectedWords()];
             """, ["map": page.scriptMap]) as? [String]
         XCTAssertEqual(words, ["Use a/b now.", "se a/b no", "b", "same", ""])
+    }
+
+    /// All writers start with the same walk. Even the choice to keep
+    /// a deeply nested chapter as written must omit the equation data.
+    func testRawLinesAndExportsLeaveBothKindsOfCommentSilent() throws {
+        let term = Equation.token("x", "mi")
+        let words = "Use x, then x."
+        let text = "Use \(term.markdown), then \(term.markdown)."
+        let stored = Equation.storedText(from: text)
+        for form in [text, stored] {
+            XCTAssertEqual(RawChapterLines.readingText(of: form), words)
+        }
+        let book = ExportBookDetails(title: "")
+        for options in [ExportWalkOptions.plain, .pages, .bookStructure] {
+            let document = try ExportDocumentWalker.document(fromContentBytes: Data(stored.utf8), at: cache, book: book, options: options)
+            XCTAssertEqual(document, try ExportDocumentWalker.document(fromMarkdown: text, book: book, options: options))
+            XCTAssertEqual(document.blocks.map(\.plainText), [words])
+        }
+        let deep = String(repeating: "> ", count: MarkupGuard.Limits.standard.deepestNesting + 1)
+        let bytes = Data((deep + stored).utf8)
+        let document = try ExportDocumentWalker.document(
+            fromContentBytes: bytes, at: cache, book: book, deepChapters: { _ in .writeAsWritten }
+        )
+        XCTAssertEqual(document.blocks.map(\.plainText), [deep + words])
+        let spoken = try BookExportService.readingContent(fromMarkdown: bytes, at: cache, title: "", tables: nil)
+        XCTAssertEqual(spoken.chapters.map(\.text), [deep + words])
     }
 
     /// A publisher's page lacks the comment and may lack alttext too.

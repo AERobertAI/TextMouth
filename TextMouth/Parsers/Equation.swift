@@ -357,6 +357,12 @@ extension Equation {
             && Data(base64Encoded: payload)?.starts(with: "<math".utf8) == true
     }
 
+    /// Even a chapter kept as raw lines must leave both comments silent.
+    /// Ask the same reader before discarding a possible definition line.
+    static func isComment(_ comment: String) -> Bool {
+        comment.hasPrefix(markerPrefix) || (comment.hasPrefix(linePrefix) && workingText(from: comment).isEmpty)
+    }
+
     /// Scan only '<' bytes until the exact prefix occurs. The field ends
     /// at the first space, so a damaged comment cannot swallow another.
     /// Copy untouched bytes only when the caller accepts a replacement.
