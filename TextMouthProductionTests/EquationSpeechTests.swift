@@ -224,6 +224,10 @@ final class EquationSpeechTests: XCTestCase {
         try check("<mover><mi>lim</mi><mi>n</mi></mover><mi>y</mi>", "limit to n of y")
         try check("<mo>∫</mo><mi>x</mi>", "integral x")
         try check("<mi>f</mi><mo>\u{2061}</mo><mi>x</mi>", "f of x")
+        try check("<mi>f</mi><mo>\u{2061}</mo><mi>g</mi><mo>(</mo><mi>x</mi><mo>)</mo>", "f of g of x")
+        try check("<mi>sin</mi><mo>\u{2061}</mo><mo>|</mo><mi>x</mi><mo>|</mo>", "sine of absolute value of x")
+        try check("<mi>sin</mi><mi>cos</mi><mo>|</mo><mi>x</mi><mo>|</mo>", "sine of cosine of absolute value of x")
+        try check("<mi>sin</mi><mi>x</mi><mo>+</mo><mi>y</mi>", "sine of x plus y")
         try check("<mi>g</mi><mo>(</mo><mi>x</mi><mo>)</mo>", "g of x")
         try check("<msup><mi>sin</mi><mn>2</mn></msup><mi>x</mi>", "sine squared of x")
         try check(

@@ -158,19 +158,20 @@ private extension EquationReader.Frame {
             return try children.map { try $0.say(language) }.joined(separator: " ")
         }
         var parts = rowTerms[...]
-        var result: [String] = []
+        var result: [String] = [], functions: [String] = []
         while let part = parts.popFirst() {
             let sign = part.text
+            var word: String
             if limit, sign == "→", !parts.isEmpty, let left = result.popLast(), let right = parts.popFirst() {
-                result.append(try W.approach(left, right.say(language)).words(language))
+                word = try W.approach(left, right.say(language)).words(language)
             } else if sign == "{", let table = parts.first, table.name == "mtable" {
-                result.append(try table.table(language, cases: true))
+                word = try table.table(language, cases: true)
                 parts = parts.dropFirst()
             } else if let next = parts.first, let end = parts.dropFirst().first,
                       (next.stacked && ((sign == "(" && end.text == ")") || (sign == "[" && end.text == "]")))
                         || (["|", "∣"].contains(sign) && sign == end.text) {
                 let words = try next.say(language)
-                result.append(next.stacked ? words : W.absolute(words).words(language))
+                word = next.stacked ? words : W.absolute(words).words(language)
                 parts = parts.dropFirst(2)
             } else {
                 let a = try part.say(language)
@@ -179,13 +180,17 @@ private extension EquationReader.Frame {
                 let single = parts.first?.text == "(" && parts.dropFirst(2).first?.text == ")"
                 let name = ["msup", "msub", "msubsup"].contains(part.name) ? part.firstToken : sign
                 let function = Equation.shortNames.contains(name) && !["lim", "if", "mod"].contains(name)
-                    && (parts.first?.name != "mo" || ["(", "−", "-"].contains(parts.first?.text ?? ""))
-                if explicit || function || (single && ["f", "g", "h"].contains(sign)),
-                   let argument = parts.dropFirst(single ? 1 : 0).first {
-                    result.append(try W.apply(a, argument.say(language)).words(language))
-                    parts = parts.dropFirst(single ? 3 : 1)
-                } else { result.append(a) }
+                    && (parts.first?.name != "mo" || ["(", "−", "-", "|", "∣"].contains(parts.first?.text ?? ""))
+                if !parts.isEmpty, explicit || function || (single && ["f", "g", "h"].contains(sign)) {
+                    // Resolve a nested call or a pair of bars before applying
+                    // the outer function. A long flat row never recurses.
+                    guard single, let argument = parts.dropFirst().first else { functions.append(a); continue }
+                    word = try W.apply(a, argument.say(language)).words(language)
+                    parts = parts.dropFirst(3)
+                } else { word = a }
             }
+            while let function = functions.popLast() { word = W.apply(function, word).words(language) }
+            result.append(word)
         }
         return result.joined(separator: " ")
     }
