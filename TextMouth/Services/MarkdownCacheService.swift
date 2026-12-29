@@ -1290,11 +1290,17 @@ enum MarkdownCacheService {
             }
         case .daisy:
             markdown = try DAISYParser.extractMarkdown(from: url, includesPages: includesPages)
-        case .mobi:
-            return extractFromKindle(try MOBIParser.prepareBook(
-                url: url, includesPages: includesPages, hybrid: kindleHalf ?? MOBIBook.hybridChoice))
-        case .kfx:
-            return extractFromKindle(try KFXParser.prepareBook(url: url, includesPages: includesPages))
+        case .mobi, .kfx:
+            // Only a run of Describe Pictures and a record it saved give
+            // a previously silent KFX picture a place in the reading text.
+            let names = KFXPictures.includeNames || pictureDescriptions?.pictures.isEmpty == false
+            return try KFXPictures.$includeNames.withValue(names) {
+                if format == .kfx {
+                    return extractFromKindle(try KFXParser.prepareBook(url: url, includesPages: includesPages))
+                }
+                return extractFromKindle(try MOBIParser.prepareBook(
+                    url: url, includesPages: includesPages, hybrid: kindleHalf ?? MOBIBook.hybridChoice))
+            }
         case .email:
             markdown = try EmailParser.markdown(url: url)
         case .fictionBook:

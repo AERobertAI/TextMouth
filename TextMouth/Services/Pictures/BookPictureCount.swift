@@ -9,7 +9,12 @@ extension BookFormat {
         switch self {
         case .epub: return { try EPUBPictures(url: $0) }
         case .fictionBook: return { try FictionBookParser.pictures(at: $0) }
-        case .mobi: return { try KindlePictures(url: $0) }
+        case .mobi:
+            return { url in
+                if try KFXPictures.isContainer(at: url) { return try KFXPictures(at: url) }
+                return try KindlePictures(url: url)
+            }
+        case .kfx: return { try KFXPictures(at: $0) }
         case .docx, .odt, .slides, .iworkPages, .iworkKeynote, .iworkNumbers:
             return { try OfficePictures(at: $0, format: self) }
         default: return nil
@@ -45,7 +50,7 @@ enum BookPictureCount {
     /// (`PictureMarkdown.notingUndescribed`). In any other, the text can't tell
     /// how many there are.
     static let formats: Set<BookFormat> = [
-        .epub, .html, .webarchive, .daisy, .mobi, .fictionBook, .docx, .rtf, .rtfd, .doc, .odt, .wordml,
+        .epub, .html, .webarchive, .daisy, .mobi, .kfx, .fictionBook, .docx, .rtf, .rtfd, .doc, .odt, .wordml,
         .slides, .iworkKeynote, .iworkPages, .iworkNumbers,
     ]
 

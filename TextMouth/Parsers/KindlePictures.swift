@@ -108,3 +108,86 @@ package struct KindlePictures: BookPictureSource, Sendable {
         return Data(bytes)
     }
 }
+
+/// A KFX image node names an external resource ($164), whose location
+/// ($165) names raw media ($417). Keep just those links and byte ranges,
+/// whether the media is in the main file, a sidecar or a zipped set.
+package struct KFXPictures: BookPictureSource {
+    /// An ordinary import still omits nameless pictures. The command
+    /// asks for them, as does a cache rebuilt with a saved description.
+    @TaskLocal package static var includeNames = false
+    private let media: [String: () -> Data?]
+
+    /// Kindle also uses .azw for a KFX container, which the MOBI reader
+    /// recognizes by its bytes. The signature can be a Palm title.
+    package static func isContainer(at url: URL) throws -> Bool {
+        guard try KFXSignature.kind(ofFileAt: url) == .container else { return false }
+        return try KFXSignature.isKFXOrProtected(Array(MOBIParser.mappedContents(of: url).prefix(68)))
+    }
+
+    /// Check the containers and their headers once per pass. Only a
+    /// call to a stored closure copies a picture's actual bytes.
+    package init(at url: URL) throws {
+        var links: [String: String] = [:]
+        var files: [String: () -> Data?] = [:]
+        var budget = 200_000
+
+        /// A resource and its raw file may live in different containers.
+        /// Prefer the main file's entries as the text reader does.
+        func index(_ container: KFXContainer, read: @escaping (Range<Int>) -> Data?) throws {
+            for fragment in try container.fragments(budget: &budget, only: 164) {
+                guard let fields = fragment.value.structValue, let raw = fields[165]?.stringValue else { continue }
+                let name = fields[175]?.stringValue ?? fragment.name
+                if links[name] == nil { links[name] = raw }
+            }
+            for entity in container.entities where entity.type == 417 {
+                let name = container.symbols.name(of: entity.id)
+                guard files[name] == nil, let range = try? container.payload(of: entity).range,
+                      range.count <= EPUBPictures.maximumPictureBytes else { continue }
+                files[name] = { read(range) }
+            }
+        }
+
+        if try KFXSignature.kind(ofFileAt: url) == .zip {
+            switch try KFXPackage.kind(ofArchiveAt: url) {
+            case .protected: throw MOBIError.copyProtected
+            case .kindleCreate: throw KFXError.kindleCreatePackage
+            case .other: throw MOBIError.notAKindleBook
+            case .containers: break
+            }
+            let package = try ODTDocumentReader.Package(at: url, mediaType: nil)
+            try KFXPackage.visitContainers(in: url) { path, container in
+                try index(container) { range in
+                    guard let data = try? package.part(path), range.upperBound <= data.count else { return nil }
+                    return data.subdata(in: range)
+                }
+            }
+        } else {
+            let neighbours = KFXSidecar.scan(near: url)
+            guard !neighbours.isProtected else { throw MOBIError.copyProtected }
+            var remaining = KFXParser.currentSidecarBytes
+            for part in [url] + neighbours.containers {
+                let data = try DocumentByteLimit.contents(of: part)
+                if part != url {
+                    guard Int64(data.count) <= remaining else { break }
+                    remaining -= Int64(data.count)
+                }
+                let container = try KFXContainer(bytes: [UInt8](data))
+                guard let file = OwnAudioBytes(path: part.path) else { throw CocoaError(.fileReadUnknown) }
+                try index(container) { range in
+                    guard let bytes = try? file.read(at: range.lowerBound, count: range.count) else { return nil }
+                    return Data(bytes)
+                }
+            }
+        }
+        media = links.compactMapValues { files[$0] }
+    }
+
+    /// Accept only the references written by the KFX walk.
+    package static func path(ofPictureAt source: String, inDocument documentPath: String) -> String? {
+        source.hasPrefix("kfx:") ? String(source.dropFirst(4)) : nil
+    }
+
+    /// A missing resource is counted by the shared lookup.
+    package func bytes(atPath path: String) -> Data? { media[path]?() }
+}

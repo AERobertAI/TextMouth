@@ -31,14 +31,22 @@ final class PictureFormatTests: XCTestCase {
     /// Inspect the package after the command for an extracted picture
     /// under any name, including one in a temporary subfolder.
     @MainActor
-    private func checkPictures(in original: Book, image: Data) async throws {
+    private func checkPictures(in original: Book, image: Data, namesOnRequest: Bool = false) async throws {
         let sandbox = try LibraryIndexSandbox.capture()
         defer { sandbox.restore() }
         var book = original
         XCTAssertTrue(LibraryViewModel.canDescribePictures(of: book))
         XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
         let cache = MarkdownCacheService.cacheURL(for: book)
-        let before = try String(contentsOf: cache, encoding: .utf8)
+        var before = try String(contentsOf: cache, encoding: .utf8)
+        if namesOnRequest {
+            // Ordinary imports keep the original words, down to the
+            // number of pictures named. The command alone sees all three.
+            XCTAssertEqual(PictureMarkdown.images(in: before).map(\.alternativeText), ["Platform plan"])
+            before = try KFXPictures.$includeNames.withValue(true) {
+                try XCTUnwrap(MarkdownCacheService.extractedText(for: book, includesPages: true)).markdown
+            }
+        }
         let names = PictureMarkdown.images(in: before)
         XCTAssertEqual(names.count, 3, before)
         XCTAssertEqual(names.first?.alternativeText, "Platform plan")
@@ -97,6 +105,36 @@ final class PictureFormatTests: XCTestCase {
             for name in ["recindex:0", "recindex:-1", "recindex:\(Int.max)", "kindle:flow:1?mime=image/svg+xml"] {
                 XCTAssertNil(source.bytes(atPath: name))
             }
+        }
+    }
+
+    /// A KFX file, a Kindle app's .azw and a packaged set use the same
+    /// resource metadata. The file itself is named only in that metadata.
+    @MainActor
+    func testKFXPreservesTheOriginalTextUntilAsked() async throws {
+        let image = try chart()
+        let plan = try DrawnPictures.plainPNG(width: 96, height: 80)
+        var fixture = KFXTestBook()
+        fixture.sections = [("c0", [
+            .text("Timetable"), .image(alt: "Platform plan"),
+            .raw(.structure([(155, .int(910)), (159, .symbol(271)), (175, .string("chart"))])),
+            .raw(.structure([(155, .int(911)), (159, .symbol(271)), (175, .string("missing"))])),
+            .text("Connections"),
+        ])]
+        let bytes = fixture.build { package in
+            for name in ["plan", "chart", "missing"] {
+                let raw = "resource/" + name
+                package.localSymbols += [name, raw]
+                package.add(type: 164, name: name, .structure([(175, .string(name)), (165, .symbol(package.id(of: raw)))]))
+                if name != "missing" { package.addResource(name: raw, Array(name == "plan" ? plan : image)) }
+            }
+        }
+        let file = try writeMOBI(bytes, named: "Test.kfx")
+        let archive = try makeTemporaryZip(prefix: "BookPictures", entries: ["Test.kfx": Data(bytes)])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        for (source, format, suffix) in [(file, BookFormat.kfx, "kfx"), (file, .mobi, "azw"), (archive, .kfx, "kfx-zip")] {
+            let book = try makePictureBook(holding: source, format: format, suffix: suffix)
+            try await checkPictures(in: book, image: image, namesOnRequest: true)
         }
     }
 

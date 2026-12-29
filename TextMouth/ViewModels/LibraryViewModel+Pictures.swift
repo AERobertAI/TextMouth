@@ -344,12 +344,23 @@ extension LibraryViewModel {
             let access = MaintenanceFileAccess.live
             let cache = MarkdownCacheService.cacheURL(for: book)
             if mayRefresh, access.isGone(cache) { return .refresh }
-            let markdown = try access.read(cache) {
+            var markdown = try access.read(cache) {
                 guard let text = try String(data: DocumentByteLimit.contents(of: cache), encoding: .utf8)
                 else { throw CocoaError(.fileReadInapplicableStringEncoding) }
                 return text
             }
-            if mayRefresh, PictureMarkdown.images(in: markdown).isEmpty {
+            // KFX usually omits the places of pictures with no words.
+            // Ask for those places in memory only. A stopped run or a
+            // book with nothing to describe keeps its original text.
+            if !markdown.contains("](<kfx:"), try book.format == .kfx ||
+                (book.format == .mobi && access.read(book.bookFileURL) { try KFXPictures.isContainer(at: book.bookFileURL) }) {
+                let latest = try access.read(book.bookFileURL) {
+                    try KFXPictures.$includeNames.withValue(true) {
+                        try MarkdownCacheService.extractedText(for: book, includesPages: true)
+                    }
+                }
+                markdown = latest?.markdown ?? markdown
+            } else if mayRefresh, PictureMarkdown.images(in: markdown).isEmpty {
                 // An old text with no references looks like a book
                 // without pictures. Only rewrite if the reader now
                 // finds references. A book with none stays untouched.

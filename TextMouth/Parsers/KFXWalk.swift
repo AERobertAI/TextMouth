@@ -424,11 +424,20 @@ package struct KFXWalk {
         return children[0].structValue
     }
 
-    /// Writes an image: its alt text when it has any, and nothing otherwise.
+    /// Keep the usual alt text unchanged. Only Describe Pictures needs
+    /// a placeholder for an image that the ordinary walk leaves silent.
+    private func imageHTML(_ node: IonStruct) -> String? {
+        if let alt = node[KFXSymbol.altText]?.stringValue, hasWords(alt) {
+            return "<img alt=\"\(KFXInlineText.escaped(alt))\"/>" // l10n: no (generated markup)
+        }
+        guard KFXPictures.includeNames else { return nil }
+        let name = node[175]?.stringValue ?? ""
+        return "<img src=\"kfx:\(KFXInlineText.escaped(name))\"/>" // l10n: no (generated markup)
+    }
+
     /// A picture the book makes a heading is written as one.
     private mutating func writeImage(_ node: IonStruct, id: Int?, isInline: Bool, into output: inout Output) {
-        guard let alt = node[KFXSymbol.altText]?.stringValue, hasWords(alt) else { return }
-        let image = "<img alt=\"\(KFXInlineText.escaped(alt))\"/>" // l10n: no (generated markup, not interface text)
+        guard let image = imageHTML(node) else { return }
         if isInline {
             output.html += image
         } else {
@@ -541,8 +550,8 @@ package struct KFXWalk {
             return hasWords(name) ? (" " + KFXInlineText.escaped(name) + " ", true) : ("", false)
         }
         if type == KFXSymbol.image {
-            guard let alt = node[KFXSymbol.altText]?.stringValue, hasWords(alt) else { return ("", false) }
-            return ("<img alt=\"\(KFXInlineText.escaped(alt))\"/>", true) // l10n: no (generated markup, not interface text)
+            guard let image = imageHTML(node) else { return ("", false) }
+            return (image, true)
         }
         var html = ""
         var words = false
