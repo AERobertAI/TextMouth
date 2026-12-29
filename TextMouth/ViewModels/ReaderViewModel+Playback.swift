@@ -2482,6 +2482,7 @@ extension ReaderViewModel {
             self.savePosition()
             self.listenForAudioEnd(of: self.beginChapterPlay())
             self.setRecordingBoundary()
+            self.showSavedMetadataInNowPlaying()
             return true
         }
         audioPlaybackService.onPositionUpdate = { [weak self] time in
@@ -2684,8 +2685,7 @@ extension ReaderViewModel {
         pauseAfterChapter(currentChapterIndex) > 0 || sleepTimerStopsPlaybackAtChapterEnd(beforeChapter: currentChapterIndex + 1)
     }
 
-    /// Stop the item itself before a passage or a pause so a late clock
-    /// tick cannot let the next words through. Other marks only need a tick.
+    /// Stop the item before speech or silence so a late tick cannot play the next words.
     func setRecordingBoundary() {
         audioPlaybackService.setClipEndTime(
             recordingGivesWayAt.map { chapterStartTime(currentChapterIndex) + $0 }

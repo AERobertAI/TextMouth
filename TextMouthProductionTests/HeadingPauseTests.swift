@@ -56,6 +56,21 @@ final class HeadingPauseTests: XCTestCase {
         reader.content = DocumentContent(title: book.title, author: "", chapters: chapters)
         reader.isLoading = false
         let cross = try XCTUnwrap(reader.audioPlaybackService.onChapterMark)
+        // Collect only the clocks Now Playing asks for as it publishes each item.
+        #if os(iOS)
+        var clocks: [PhoneNowPlayingDetails.ChapterTime] = []
+        reader.nowPlayingService.installPhoneHandlers(.init(
+            onInterruptionPause: {},
+            nowPlayingDetails: { [weak reader] in
+                let details = reader?.phoneNowPlayingDetails ?? .none
+                if let clock = details.chapterTime { clocks.append(clock) }
+                return details
+            },
+            remoteCommandPolicy: { .noBook }, prepareForDeactivation: {}
+        ))
+        #endif
+        reader.isCurrentlyPlaying = true
+        reader.nowPlayingService.updateNowPlayingInfo(title: book.title, author: book.author, isPlaying: true)
         let start = Date()
         stats.startSession(bookID: book.id, at: start)
         var elapsed = 0
@@ -66,11 +81,15 @@ final class HeadingPauseTests: XCTestCase {
             let saved = try XCTUnwrap(library.bookByID(book.id)?.readingPosition)
             XCTAssertEqual(saved.chapterIndex, index + 1)
             XCTAssertEqual(saved.characterOffset, 0)
+            XCTAssertEqual(reader.nowPlayingCoordinator.playingOwnerID, reader.nowPlayingService.ownerID)
             XCTAssertTrue(stats.hasActiveSession)
             let total = stats.allTimeListeningTime(at: start.addingTimeInterval(Double(elapsed)))
             XCTAssertEqual(total - previous.totalListeningSeconds, Double(elapsed), accuracy: 0.001)
         }
         XCTAssertFalse(cross())
+        #if os(iOS)
+        XCTAssertEqual(clocks, lengths.map { .init(elapsed: 0, duration: Double($0)) })
+        #endif
     }
 
     /// A group of titles can straddle spine files. Sharing a place or a
