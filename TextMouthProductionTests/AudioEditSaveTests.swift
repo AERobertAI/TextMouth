@@ -21,97 +21,6 @@ final class AudioEditSaveTests: XCTestCase {
 
     // MARK: - Saving
 
-    /// Cancellation must reach the save across the dispatch queue. Neither the
-    /// sound nor the clock it plays against may move until both can be installed.
-    func testInterruptedSectionSaveLeavesTheBookAndPendingCutIntact() async throws {
-        let (model, book, package) = try sectionBook()
-        let track = book.bookFileURL.appendingPathComponent("a.wav")
-        let manifest = book.bookFileURL.appendingPathComponent(AudioManifest.fileName)
-        let session = try await AudioEditSession.open(bookID: book.id, audioFile: "audio/a.wav", in: model)
-        defer { session.close() }
-        try await session.perform(.cut(AudioTimeRange(start: 0.25, end: 0.75)))
-        let urls = [track, manifest, AudioEditPackage.historyURL(in: package)]
-        let before = try urls.map { try Data(contentsOf: $0) }
-
-        // Cancel this save only, before it can leave the main actor.
-        let saving = Task { @MainActor in try await session.save() }
-        saving.cancel()
-        do {
-            _ = try await saving.value
-            XCTFail("The cancelled save replaced the book")
-        } catch is CancellationError {}
-        XCTAssertEqual(try urls.map { try Data(contentsOf: $0) }, before)
-        XCTAssertEqual(model.bookByID(book.id)?.md5Hash, book.md5Hash)
-        XCTAssertTrue(session.hasUnsavedEdits)
-        XCTAssertTrue(session.canUndo)
-
-        // Failure after the complete private copy was flushed must be as
-        // harmless as early cancellation. Retry must apply the cut once.
-        do {
-            _ = try await model.saveAudioEdits(
-                ofBook: book.id, audioFile: session.audioFile, timeRoute: session.savedFileRoute,
-                sectionClock: session.timeline.sectionClock, exchange: { _, _ in ENOSPC }
-            )
-            XCTFail("A failed exchange reported success.")
-        } catch {
-            XCTAssertEqual((error as NSError).code, Int(ENOSPC))
-        }
-        XCTAssertEqual(try urls.map { try Data(contentsOf: $0) }, before)
-        XCTAssertEqual(model.bookByID(book.id)?.md5Hash, book.md5Hash)
-        let saved = try await session.save()
-        XCTAssertEqual(saved.duration, 2.5, accuracy: 0.001)
-        XCTAssertEqual(try AudioTestFixtures.floatSamples(of: track).count, 20_000)
-    }
-
-    /// Remove a whole heading's sound, reopen the package and restore it.
-    /// The two remaining tones must keep their exact order and samples.
-    func testSectionSaveAndReopenedUndoKeepTheRecordingAndItsHeadingsTogether() async throws {
-        let (model, book, package) = try sectionBook()
-        let track = book.bookFileURL.appendingPathComponent("a.wav")
-        let samples = try AudioTestFixtures.floatSamples(of: track)
-        let note = Bookmark(number: 8, chapterIndex: 1, characterOffset: 4, label: "Recheck")
-        let row = try XCTUnwrap(model.library.books.firstIndex { $0.id == book.id })
-        model.library.books[row].bookmarks = [note]
-        model.library.books[row].readingPosition = ReadingPosition(chapterIndex: 2, characterOffset: 3, globalCharacterOffset: 23)
-        try await withSession(of: book, audioFile: "audio/a.wav", in: model) { session in
-            XCTAssertEqual(session.sectionMarks.map(\.time), [0, 1, 2])
-            try await session.perform(.cut(.init(start: 1, end: 2)))
-            XCTAssertEqual(session.sectionMarks.map(\.time), [0, 1, 1])
-            let outcome = try await session.save()
-            XCTAssertEqual(outcome.book.audioDuration, 2)
-            XCTAssertEqual(outcome.book.bookmarks.first?.id, note.id)
-            XCTAssertEqual(outcome.book.bookmarks.first?.label, note.label)
-            XCTAssertEqual(outcome.book.bookmarks.first?.chapterIndex, 1)
-            XCTAssertEqual(outcome.book.bookmarks.first?.characterOffset, 0)
-            XCTAssertEqual(outcome.book.readingPosition?.globalCharacterOffset, 14)
-            let edited = try AudioTestFixtures.floatSamples(of: track)
-            XCTAssertEqual(edited.count, 16_000)
-            XCTAssertEqual(ToneMeasurement.toneFrequency(edited.prefix(8_000), sampleRate: Self.rate), 220, accuracy: 2)
-            XCTAssertEqual(ToneMeasurement.toneFrequency(edited.suffix(8_000), sampleRate: Self.rate), 440, accuracy: 2)
-            XCTAssertTrue(edited.elementsEqual(samples.prefix(8_000) + samples.suffix(8_000)))
-            let original = try XCTUnwrap(session.list.original)
-            XCTAssertTrue(try AudioTestFixtures.floatSamples(of: package.appendingPathComponent(original.file)).elementsEqual(samples))
-        }
-        let saved = try XCTUnwrap(model.bookByID(book.id))
-        XCTAssertNotEqual(saved.md5Hash, book.md5Hash)
-        let index = try XCTUnwrap(saved.storedBookInfo()?.contentIndex)
-        XCTAssertEqual(index.chapters.map(\.title), ["Stop 1", "Stop 2", "Stop 3"])
-        XCTAssertEqual(index.chapters.compactMap { $0.audio?.duration }, [1, 0, 1])
-        XCTAssertEqual(try AudioEditHistoryStore.routes(in: package).count, 1)
-        try await withSession(of: saved, audioFile: "audio/a.wav", in: model) { session in
-            XCTAssertEqual(session.sectionMarks.map(\.time), [0, 1, 1])
-            try await session.undo()
-            XCTAssertEqual(session.sectionMarks.map(\.time), [0, 1, 2])
-            let restored = try await session.save()
-            XCTAssertEqual(restored.book.audioDuration, 3)
-            XCTAssertEqual(restored.book.md5Hash, book.md5Hash)
-            XCTAssertTrue(try AudioTestFixtures.floatSamples(of: track).elementsEqual(samples))
-        }
-        let manifest = try XCTUnwrap(AudioManifest.read(inAudioFolder: book.bookFileURL)?.manifest)
-        XCTAssertEqual(manifest.segments?.map(\.startTime), [0, 1, 2])
-        XCTAssertEqual(manifest.segments?.map(\.endTime), [1, 2, 3])
-    }
-
     /// A cut saved into a WAVE book removes exactly its samples from the
     /// book's file, keeps the original first, and gives the library the new
     /// length and fingerprint; undoing it and saving again puts every sample
@@ -609,19 +518,6 @@ final class AudioEditSaveTests: XCTestCase {
     }
 
     // MARK: - Helpers
-
-    /// Three distinct tones make a section's identity testable without playback.
-    private func sectionBook() throws -> (LibraryViewModel, Book, URL) {
-        let fixture = try makeLibraryBook(named: "audio", frames: 0, writer: .folder)
-        let folder = fixture.1.bookFileURL
-        let tones = [220.0, 330, 440].map { ToneWriting.Tone(seconds: 1, frequency: $0, amplitude: 0.5) }
-        try ToneWriting.writeWAVE(tones, to: folder.appendingPathComponent("a.wav"), sampleRate: Self.rate)
-        let sections = [0.0, 1, 2].map {
-            AudioSegment(title: "Stop \(Int($0) + 1)", file: "a.wav", startTime: $0, endTime: $0 + 1)
-        }
-        try BookManifestFile.encoded(AudioManifest(segments: sections)).write(to: folder.appendingPathComponent(AudioManifest.fileName))
-        return fixture
-    }
 
     /// Opens an editing session of the file `audioFile` of `book`, the
     /// book's own when nil, has `work` use it, and closes it.
