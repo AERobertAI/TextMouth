@@ -646,17 +646,22 @@ enum MarkdownCacheService {
         let tables = asked ? TableExtraction(reading: reading ?? .commas, keepingSheetRows: keepsRows) : nil
         // What is read of its margins is the book's own reading too (DR15, DR16).
         let descriptions = try pictureDescriptions(of: book)
-        var result = try MarginReading.$current.withValue(book.marginReadingForReading()) {
-            try TableExtraction.$current.withValue(tables) {
-                try extractCache(
-                    from: URL(fileURLWithPath: book.filePath), format: book.format, brailleTable: book.brailleTable,
-                    brailleTableVersion: book.brailleTableVersion,
-                    brailleFileCode: brailleFileCode(of: book, decidingEncoding: decidingEncoding),
-                    encodingPolicy: encodingPolicy(of: book, decidingEncoding: decidingEncoding),
-                    includesPages: includesPages, kindleHalf: kindleHalf,
-                    pictureDescriptions: descriptions, htmlArticle: book.htmlArticleRequest,
-                    earlierRecognizedText: earlierRecognizedText, gradedBraille: gradedBraille
-                )
+        // Preserve otherwise lost picture names only during the command
+        // and a regeneration that can restore a saved description.
+        let names = PictureMarkdown.includeNames || descriptions?.pictures.isEmpty == false
+        var result = try PictureMarkdown.$includeNames.withValue(names) {
+            try MarginReading.$current.withValue(book.marginReadingForReading()) {
+                try TableExtraction.$current.withValue(tables) {
+                    try extractCache(
+                        from: URL(fileURLWithPath: book.filePath), format: book.format, brailleTable: book.brailleTable,
+                        brailleTableVersion: book.brailleTableVersion,
+                        brailleFileCode: brailleFileCode(of: book, decidingEncoding: decidingEncoding),
+                        encodingPolicy: encodingPolicy(of: book, decidingEncoding: decidingEncoding),
+                        includesPages: includesPages, kindleHalf: kindleHalf,
+                        pictureDescriptions: descriptions, htmlArticle: book.htmlArticleRequest,
+                        earlierRecognizedText: earlierRecognizedText, gradedBraille: gradedBraille
+                    )
+                }
             }
         }
         // EPUB needs its chapter paths and FictionBook has its pictures
@@ -1288,20 +1293,13 @@ enum MarkdownCacheService {
                     of: url, table: table, recordedVersion: brailleTableVersion, fileCode: brailleFileCode, includesPages: includesPages
                 )
             }
-        case .daisy, .mobi, .kfx:
-            // Preserve each DAISY document's base and KFX's otherwise
-            // silent images only where a picture lookup needs them.
-            let names = PictureMarkdown.includeNames || pictureDescriptions?.pictures.isEmpty == false
-            return try PictureMarkdown.$includeNames.withValue(names) {
-                if format == .daisy {
-                    return ExtractedCache(markdown: try DAISYParser.extractMarkdown(from: url, includesPages: includesPages))
-                }
-                if format == .kfx {
-                    return extractFromKindle(try KFXParser.prepareBook(url: url, includesPages: includesPages))
-                }
-                return extractFromKindle(try MOBIParser.prepareBook(
-                    url: url, includesPages: includesPages, hybrid: kindleHalf ?? MOBIBook.hybridChoice))
-            }
+        case .daisy:
+            markdown = try DAISYParser.extractMarkdown(from: url, includesPages: includesPages)
+        case .mobi:
+            return extractFromKindle(try MOBIParser.prepareBook(
+                url: url, includesPages: includesPages, hybrid: kindleHalf ?? MOBIBook.hybridChoice))
+        case .kfx:
+            return extractFromKindle(try KFXParser.prepareBook(url: url, includesPages: includesPages))
         case .email:
             markdown = try EmailParser.markdown(url: url)
         case .fictionBook:

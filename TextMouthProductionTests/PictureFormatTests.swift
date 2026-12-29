@@ -39,7 +39,7 @@ final class PictureFormatTests: XCTestCase {
         XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
         let cache = MarkdownCacheService.cacheURL(for: book)
         var before = try String(contentsOf: cache, encoding: .utf8)
-        if namesOnRequest || book.format == .daisy {
+        if namesOnRequest || [.daisy, .rtf, .rtfd].contains(book.format) {
             // Ordinary imports keep the original words, down to the
             // number of pictures named. The command alone sees all three.
             if namesOnRequest { XCTAssertEqual(PictureMarkdown.images(in: before).map(\.alternativeText), ["Platform plan"]) }
@@ -77,7 +77,8 @@ final class PictureFormatTests: XCTestCase {
         XCTAssertEqual(try MarkdownCacheService.extractedText(for: book, includesPages: true)?.markdown, after)
         for path in try FileManager.default.subpathsOfDirectory(atPath: book.tmbDirectory.path) {
             let file = book.tmbDirectory.appendingPathComponent(path)
-            guard file != book.bookFileURL, try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
+            guard file.path != book.bookFileURL.path, !file.path.hasPrefix(book.bookFileURL.path + "/"),
+                  try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
             XCTAssertNil(try Data(contentsOf: file).range(of: image), path)
         }
     }
@@ -231,6 +232,57 @@ final class PictureFormatTests: XCTestCase {
             let book = try makePictureBook(holding: url, format: .webarchive, suffix: "webarchive")
             try await checkPictures(in: book, image: image)
         }
+    }
+
+    // MARK: - Rich Text
+
+    /// A Word picture's description lives in a nested property group.
+    /// The second is untagged and the third has no usable bytes.
+    @MainActor
+    func testRichTextHexAndBinaryPictures() async throws {
+        let image = try chart()
+        let prefix = #"{\rtf1\ansi Timetable {\pict{\*\picprop{\sp{\sn wzDescription}{\sv Platform plan}}}\pngblip 00} then "#
+        let folder = try makeSandboxDirectory("Rich Text")
+        for binary in [false, true] {
+            let file = folder.appendingPathComponent("Test.rtf")
+            var data = Data(prefix.utf8)
+            if binary {
+                data.append(Data("{\\pict\\pngblip\\bliptag-901\\bin\(image.count) ".utf8))
+                data.append(image)
+            } else {
+                let hex = image.map { $0.zeroPadded(toDigits: 2, hexadecimal: true) }.joined()
+                data.append(Data("{\\pict{\\*\\blipuid abcdef}\\pngblip \(hex)".utf8))
+            }
+            data.append(Data(#"} then {\pict\bliptag258\pngblip 0}\par}"#.utf8))
+            try data.write(to: file)
+            let book = try makePictureBook(holding: file, format: .rtf, suffix: "rtf")
+            try await checkPictures(in: book, image: image)
+        }
+        let cut = folder.appendingPathComponent("Cut.rtf")
+        try Data(#"{\rtf1{\pict\bliptag9\bin2147483647 a}"#.utf8).write(to: cut)
+        XCTAssertNil(try RichTextPictures(at: cut, format: .rtf).bytes(atPath: "9"))
+    }
+
+    /// A Cocoa rich text package names an attachment beside TXT.rtf.
+    /// A symbolic link outside the package cannot stand in for one.
+    @MainActor
+    func testRichTextAttachments() async throws {
+        let image = try chart()
+        let parent = try makeSandboxDirectory("Attachments")
+        let folder = parent.appendingPathComponent("Test.rtfd")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let source = #"{\rtf1\ansi\ansicpg1252 Timetable {\pict{\*\picprop{\sp{\sn wzDescription}{\sv Platform plan}}}\pngblip 00} then {{\NeXTGraphic chart.png \width80 }¬} then {{\NeXTGraphic gone.png \width80 }¬}\par}"#
+        let pieces = source.components(separatedBy: "¬").map { Data($0.utf8) }
+        try Data(pieces.joined(separator: [0xAC])).write(to: folder.appendingPathComponent("TXT.rtf"))
+        try image.write(to: folder.appendingPathComponent("chart.png"))
+        let book = try makePictureBook(holding: folder, format: .rtfd, suffix: "rtfd")
+        try await checkPictures(in: book, image: image)
+        let outside = parent.appendingPathComponent("other.png")
+        try image.write(to: outside)
+        try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("gone.png"), withDestinationURL: outside)
+        let pictures = try RichTextPictures(at: folder, format: .rtfd)
+        XCTAssertNil(pictures.bytes(atPath: "gone.png"))
+        XCTAssertNil(pictures.bytes(atPath: "../other.png"))
     }
 
     // MARK: - Office

@@ -555,7 +555,11 @@ package struct RTFInterpreter {
     private mutating func beginDestination(_ destination: RTFDestination) {
         // A drawing or picture that stands in the text begins a new list of shapes.
         if (destination == .shape || destination == .picture), stack.last?.destination.isBody == true {
-            shapes = [ShapeDescription(isPicture: destination == .picture)]
+            var shape = ShapeDescription(isPicture: destination == .picture)
+            // A tag, when present, replaces this fallback. An ordinary
+            // import still leaves an untagged picture's name empty.
+            if shape.isPicture, PictureMarkdown.includeNames { shape.file = tokenizer.pictureKey }
+            shapes = [shape]
             shapeBoxIndex = pendingBoxBlocks.count
         }
         state.destination = destination

@@ -349,10 +349,11 @@ extension LibraryViewModel {
                 else { throw CocoaError(.fileReadInapplicableStringEncoding) }
                 return text
             }
-            // A DAISY document's own path or a silent KFX picture
-            // may be missing. Look those up in memory. A stopped run
-            // or a book with nothing to describe keeps its text.
-            if try book.format == .daisy || book.format == .kfx ||
+            // The stored text can lack a DAISY document's base, a
+            // silent KFX picture or an untagged rich text picture's
+            // position. Look those up in memory only.
+            let needsPositions = (book.format == .rtf || book.format == .rtfd) && markdown.contains("](<>)")
+            if try needsPositions || book.format == .daisy || book.format == .kfx ||
                 (book.format == .mobi && access.read(book.bookFileURL) { try KFXPictures.isContainer(at: book.bookFileURL) }) {
                 let latest = try access.read(book.bookFileURL) {
                     try PictureMarkdown.$includeNames.withValue(true) {

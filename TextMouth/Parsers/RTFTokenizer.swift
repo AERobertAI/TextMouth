@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - The Tokens of Rich Text Format
 
@@ -183,5 +184,66 @@ package struct RTFTokenizer {
         position = index
         value = min(value, Self.parameterLimit)
         return isNegative ? -value : value
+    }
+}
+
+extension RTFTokenizer {
+    /// An untagged picture is identified by the first token after \pict.
+    var pictureKey: String { "pict\(position)" } // l10n: no (a rich text picture key)
+
+    /// Save cursors into the one bounded document, never decoded pictures.
+    /// A nested property group can contain hex of its own, such as a UID.
+    package static func pictureIndex(in file: URL) throws -> [String: RTFTokenizer] {
+        var input = RTFTokenizer(bytes: Array(try DocumentByteLimit.contents(of: file)))
+        var index: [String: RTFTokenizer] = [:]
+        var picture: (start: RTFTokenizer, depth: Int)?
+        var depth = 0
+        while let token = input.next() {
+            guard index.count < 100_000 else { throw DocumentTooLargeError(limit: DocumentByteLimit.current) }
+            switch token {
+            case .groupStart: depth += 1
+            case .groupEnd:
+                if depth == picture?.depth { picture = nil }
+                depth -= 1
+            case .controlWord("pict", _):
+                try ImportCancellation.throwIfCancelled()
+                picture = (input, depth)
+                index[input.pictureKey] = input
+            case .controlWord("bliptag", let number?):
+                if let picture, picture.depth == depth { index[String(number)] = picture.start }
+            default: break
+            }
+        }
+        return index
+    }
+
+    /// Decode just the current \pict group. The tokenizer consumes a
+    /// \bin run as one token, including any braces inside the run.
+    package mutating func pictureBytes() -> Data? {
+        var depth = 0, data = Data()
+        var high: UInt8?
+        while let token = next() {
+            switch token {
+            case .groupStart: depth += 1
+            case .groupEnd:
+                if depth == 0 { return high == nil ? data : nil }
+                depth -= 1
+            case .controlWord("bin", let count?) where depth == 0:
+                guard count >= 0, count <= position, position < bytes.count, high == nil else { return nil }
+                data.append(contentsOf: bytes[(position - count)..<position])
+            case .text(let range) where depth == 0:
+                for byte in bytes[range] where byte != 32 && byte != 9 {
+                    guard let digit = Ascii.hexValue(byte) else { return nil }
+                    if let first = high {
+                        data.append(first << 4 | digit)
+                        high = nil
+                    } else {
+                        high = digit
+                    }
+                }
+            default: break
+            }
+        }
+        return nil
     }
 }

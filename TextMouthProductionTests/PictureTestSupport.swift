@@ -24,7 +24,7 @@ extension XCTestCase {
             title: "Described Fixture \(UUID().uuidString)",
             format: format,
             filePath: file.path,
-            md5Hash: try FileImportService.md5Hash(of: file),
+            md5Hash: try ContentChecksum.contentChecksum(of: file, format: format),
             tmbDirectoryName: name
         )
     }
