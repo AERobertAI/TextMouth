@@ -87,6 +87,25 @@ package enum KFXParser {
 
     // MARK: Containers
 
+    /// A MathML annotation is an XML string in an uncompressed Ion text
+    /// fragment. Check the bounded entity slices without decoding the
+    /// whole story or searching a book's pictures and other resources.
+    static func hasMathML(in url: URL) throws -> Bool {
+        let opened = try containers(at: url)
+        return (opened.main + opened.sidecars).contains { container in
+            container.entities.contains { entity in
+                switch entity.type {
+                case KFXSymbol.storyline, KFXSymbol.section, KFXSymbol.content:
+                    guard let payload = try? container.payload(of: entity) else { return false }
+                    let part = payload.bytes[payload.range]
+                    return part.firstRange(of: "</math".utf8) != nil || part.firstRange(of: ":math>".utf8) != nil
+                        || part.firstRange(of: "<math ".utf8) != nil
+                default: return false
+                }
+            }
+        }
+    }
+
     /// Whether anything beside the book at `url` (its `.sdr` folder, a
     /// voucher with its name) says it is protected. The app asks this of a
     /// source file before it copies the file into the library, where the

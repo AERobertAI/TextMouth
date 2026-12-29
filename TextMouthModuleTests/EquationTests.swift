@@ -5,6 +5,26 @@ import XCTest
 /// element mapping and MathML 3 chapter 3. Check the text and the rewritten
 /// MathML independently so an accidental flattening cannot pass unnoticed.
 final class EquationTests: XCTestCase {
+    /// A one-time library check must see a real element, including a
+    /// prefixed one, without mistaking prose or Word properties for math.
+    func testOnlyActualMathStartsRequestAReading() throws {
+        let absent = """
+            <!doctype html><html><head><title>math</title><style>/* <math> */</style>
+            <script>const sample = '<math>';</script></head><body>
+            <!-- <math><mi>a</mi></math> --><p title="a <math> tag">&lt;math&gt;</p>
+            <mathematics>One</mathematics><math-note>Two</math-note></body></html>
+            """
+        XCTAssertFalse(EquationSource.hasEquation(in: Array(absent.utf8)))
+        XCTAssertTrue(EquationSource.hasEquation(in: Array("<MATH><mi>x</mi></MATH>".utf8)))
+        XCTAssertTrue(EquationSource.hasEquation(in: Array("<m:math><m:mi>x</m:mi></m:math>".utf8)))
+        XCTAssertFalse(EquationSource.hasEquation(in: Array("<w:rPr><w:oMath/></w:rPr><m:mathPr/>".utf8), office: true))
+        XCTAssertTrue(EquationSource.hasEquation(in: Array("<m:oMath><m:r/></m:oMath>".utf8), office: true))
+        let utf16 = try XCTUnwrap("<p><math><mi>x</mi></math></p>".data(using: .utf16))
+        let url = try makeSandboxDirectory("EquationSource").appendingPathComponent("part.html")
+        try utf16.write(to: url)
+        XCTAssertTrue(EquationSource.contains(in: url, format: .html))
+    }
+
     /// The comment travels with a line through Edit Text. Keeping an old
     /// comment after replacing its words cannot restore a stale equation.
     func testEditedReadingMustStillTouchItsOwnMarker() throws {
@@ -66,6 +86,7 @@ final class EquationTests: XCTestCase {
             TestZIPEntry("Object 1/content.xml", Data(math.utf8)),
         ])
         let html = try ODTDocumentReader.html(of: document, includesPages: false)
+        XCTAssertTrue(EquationSource.contains(in: document, format: .odt))
         XCTAssertEqual(html.components(separatedBy: "<mfrac>").count, 3, html)
         XCTAssertEqual(html.components(separatedBy: "Preview").count, 2, html)
         XCTAssertFalse(html.contains("a over b"))
@@ -87,6 +108,7 @@ final class EquationTests: XCTestCase {
         let url = try makeSandboxDirectory("FlatEquation").appendingPathComponent("example.fodt")
         try Data(flat.utf8).write(to: url)
         let html = try ODTDocumentReader.html(of: url, includesPages: false)
+        XCTAssertTrue(EquationSource.contains(in: url, format: .odt))
         XCTAssertTrue(html.contains("<msqrt>"), html)
         XCTAssertFalse(html.contains("Preview"))
         let markdown = try HTMLToMarkdownConverter.convert(html)

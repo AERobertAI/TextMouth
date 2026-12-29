@@ -33,6 +33,15 @@ final class KFXInlineBookTests: XCTestCase {
 
     // MARK: - The words and paragraphs
 
+    /// The upgrade can recognize the source EPUB and its Previewer KFX
+    /// before either has become Markdown, also under the older .azw type.
+    func testTheUpgradeFindsTheMathInBothEditions() throws {
+        let file = try formatSampleURL("kfx/kfx-inline.kfx")
+        XCTAssertTrue(EquationSource.contains(in: file, format: .kfx))
+        XCTAssertTrue(EquationSource.contains(in: file, format: .mobi))
+        XCTAssertTrue(EquationSource.contains(in: try formatSampleURL("kfx/kfx-inline.epub"), format: .epub))
+    }
+
     /// The Previewer file contains both the accessible name and the
     /// original MathML. The formula stays in the paragraph in both books.
     func testEveryParagraphReadsAsTheEPUBReadsItIncludingTheMath() throws {
