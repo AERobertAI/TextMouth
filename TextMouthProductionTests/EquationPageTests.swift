@@ -1,6 +1,7 @@
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
 /// The same generated page and offset map go to WebKit on both platforms.
@@ -29,6 +30,33 @@ final class EquationPageTests: XCTestCase {
         XCTAssertTrue(whole.html.contains("<mfrac><mi>a</mi><mi>b</mi></mfrac>"))
         XCTAssertFalse(whole.html.contains("<!-- math:"))
         XCTAssertEqual(whole.scriptMap, [0, 12])
+    }
+
+    /// A footnote immediately after a formula is silent. Both its
+    /// destination and the second formula use the chapter's UTF-16 map.
+    func testEquationAndNoteKeepTheSameMapAndExport() throws {
+        let fraction = try HTMLToMarkdownConverter.convert("<p><math><mfrac><mi>a</mi><mi>b</mi></mfrac></math></p>")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let source = "🧮 \(fraction)[^unit] now.\n\n[^unit]: Use \(fraction)."
+        let first = "🧮 a/b now."
+        let body = first + "\n\n"
+        let parsed = try MarkdownDocParser.parseChapterWithStructure(markdown: source)
+        XCTAssertEqual(parsed.chapter.text, body + "Use a/b.")
+        XCTAssertEqual(parsed.structure.equations.keys.sorted(), ["🧮 a/b".utf16.count, (body + "Use a/b").utf16.count])
+        let page = try XCTUnwrap(FormattedMarkdownWriter.write(parsed.chapter, structure: parsed.structure))
+        XCTAssertEqual(page.notes[1], MarkdownStructure.Note(offset: body.utf16.count))
+        XCTAssertEqual(page.scriptMap, [0, first.utf16.count, body.utf16.count, "Use a/b.".utf16.count])
+        XCTAssertTrue(page.html.contains("data-tm-note=\"1\""))
+        let document = try ExportDocumentWalker.document(fromMarkdown: source, book: ExportBookDetails(title: "Ratios"))
+        let html = try HTMLExportWriter.page(of: document)
+        for output in [page.html, html] {
+            XCTAssertEqual(output.components(separatedBy: "<mfrac>").count, 3, output)
+            XCTAssertFalse(output.contains("[^unit]"), output)
+            XCTAssertFalse(output.contains("<!-- math:"), output)
+        }
+        let markdown = try MarkdownExportWriter.markdown(of: document)
+        XCTAssertFalse(markdown.contains("<!-- math:"), markdown)
+        XCTAssertTrue(try MarkdownDocParser.parseChapter(markdown: markdown).text.contains("Use a/b"), markdown)
     }
 
     /// Setup would refuse this block if it counted MathML text nodes.

@@ -11,7 +11,7 @@ enum PhoneShortcutWording {
 
     /// Also read before recording, where an intercepted key would leave silence.
     static var reserved: String {
-        // Translators: Hardware keyboard help. Keep VoiceOver and the names of Apple's two keyboard navigation features recognizable.
+        // Translators: Hardware keyboard help. Keep VoiceOver and Apple's two keyboard navigation feature names.
         InterfaceText.line("phoneShortcut.reserved", "VoiceOver may use Control-Option or Caps Lock. Quick Nav may use arrows and letters. Full Keyboard Access may use Space. Command-Space and Command-Tab are reserved. If a key does nothing, try another shortcut.")
     }
 }

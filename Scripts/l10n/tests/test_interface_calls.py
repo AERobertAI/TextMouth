@@ -185,6 +185,15 @@ class ProblemTests(CheckCase):
         self.assertTrue(any("no `// Translators:" in p for p in self.problems(source)))
         self.assertEqual(self.problems(source, notes=False), [])
 
+    def test_a_long_note_is_refused_also_when_the_notes_are_left_to_the_scanner(self) -> None:
+        limit = interface_calls.NOTE_LIMIT
+        self.assertEqual(self.problems(self.GOOD.replace("The title.", "a" * limit)), [])
+        source = self.GOOD.replace("The title.", "a" * (limit + 1))
+        for notes in (True, False):
+            found = self.problems(source, notes=notes)
+            self.assertEqual(len(found), 1)
+            self.assertIn(f"the note has {limit + 1} characters", found[0])
+
     def test_two_calls_on_one_line_are_refused(self) -> None:
         source = '''enum SampleWording {
     // Translators: Two.

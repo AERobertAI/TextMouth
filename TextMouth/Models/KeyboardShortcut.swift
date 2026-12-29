@@ -275,230 +275,230 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
     /// window (`fullTitle` keeps it). The raw value stays the stored id.
     var title: String {
         switch self {
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Playback group and read by VoiceOver. Starts or pauses reading aloud or playing the book. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Playback, Audio Editor) and menu item.
         case .togglePlayback: return InterfaceText.line("shortcutAction.playPause", "Play / Pause")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Playback group and read by VoiceOver. Gives the Mac's media keys back to other apps. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Playback) and menu item: release Mac media keys to other apps.
         case .releaseMediaControls: return InterfaceText.line("shortcutAction.title.releaseMediaControls", "Release Media Controls")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Playback group and read by VoiceOver. Moves forward by the current navigation unit, such as a sentence or a paragraph. Also the title of the menu command of the same name.
+        // Translators: Menu item, Playback shortcut action, Sound Effects event, and Playback settings pop-up.
         case .skipForward: return InterfaceText.line("common.skipForward", "Skip Forward")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Playback group and read by VoiceOver. Moves back by the current navigation unit, such as a sentence or a paragraph. Also the title of the menu command of the same name.
+        // Translators: Menu item, Playback shortcut action, Sound Effects event, and Playback settings pop-up.
         case .skipBackward: return InterfaceText.line("common.skipBackward", "Skip Backward")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Playback group and read by VoiceOver. Changes the navigation unit (sentence, paragraph, and so on) to the next one. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Playback) and menu item: next navigation unit (sentence, paragraph).
         case .cycleForwardNavigationUnit: return InterfaceText.line("shortcutAction.title.cycleForwardNavigationUnit", "Cycle Forward Navigation Unit")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Playback group and read by VoiceOver. Changes the navigation unit (sentence, paragraph, and so on) to the previous one. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Playback) and menu item: previous navigation unit (sentence, paragraph).
         case .cycleBackwardNavigationUnit: return InterfaceText.line("shortcutAction.title.cycleBackwardNavigationUnit", "Cycle Backward Navigation Unit")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Playback group and read by VoiceOver. Makes the reading speed faster. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Playback) and menu item: faster reading speed.
         case .increaseSpeed: return InterfaceText.line("shortcutAction.title.increaseSpeed", "Increase Speed")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Playback group and read by VoiceOver. Makes the reading speed slower. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Playback) and menu item: slower reading speed.
         case .decreaseSpeed: return InterfaceText.line("shortcutAction.title.decreaseSpeed", "Decrease Speed")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Playback group and read by VoiceOver. Copies a link to the current reading position. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Playback) and menu item: copy link to reading position.
         case .copyReadingPosition: return InterfaceText.line("shortcutAction.title.copyReadingPosition", "Copy Reading Position")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Playback group and read by VoiceOver. Searches the text of the open book. Also the title of the menu command of the same name.
+        // Translators: Search in Book sheet title, menu item, and Playback shortcut action.
         case .searchInBook: return InterfaceText.line("common.searchInBook", "Search in Book")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Navigation group and read by VoiceOver. Brings the Library window forward from a book. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Navigation) and menu item: bring Library window forward.
         case .goToLibrary: return InterfaceText.line("shortcutAction.title.goToLibrary", "Go to Library")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Navigation group and read by VoiceOver. Returns to the place the reader jumped from, like a browser's Back. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Navigation) and menu item: return to previous jump position.
         case .goBack: return InterfaceText.line("shortcutAction.title.goBack", "Go Back")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Navigation group and read by VoiceOver. Goes forward again after Go Back. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Navigation) and menu item: go forward after Go Back.
         case .goForward: return InterfaceText.line("shortcutAction.title.goForward", "Go Forward")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Navigation group and read by VoiceOver. Moves to the next heading in the book. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Navigation) and menu item.
         case .nextHeading: return InterfaceText.line("shortcutAction.title.nextHeading", "Next Heading")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Navigation group and read by VoiceOver. Moves to the previous heading in the book. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Navigation) and menu item.
         case .previousHeading: return InterfaceText.line("shortcutAction.title.previousHeading", "Previous Heading")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Navigation group and read by VoiceOver. Opens a field to type a page number as the book numbers its pages. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Navigation) and menu item: enter a book page number.
         case .goToPage: return InterfaceText.line("shortcutAction.title.goToPage", "Go to Page…")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Navigation group and read by VoiceOver. In a reader showing formatted text, it moves keyboard focus and VoiceOver to the paragraph being spoken. Also the title of the menu command of the same name, and of the same command in the iPhone reader's Book Actions menu.
+        // Translators: Shortcut action (Navigation), menu item, and iPhone Book Actions item: focus spoken paragraph.
         case .goToSpokenPassage: return InterfaceText.line("shortcutAction.title.goToSpokenPassage", "Go to Spoken Passage")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Navigation group and read by VoiceOver. Opens the next book in the reading list. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Navigation) and menu item.
         case .nextInReadingList: return InterfaceText.line("shortcutAction.title.nextInReadingList", "Next in Reading List")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Navigation group and read by VoiceOver. Opens the previous book in the reading list. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Navigation) and menu item.
         case .previousInReadingList: return InterfaceText.line("shortcutAction.title.previousInReadingList", "Previous in Reading List")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Navigation group and read by VoiceOver. Goes to the next book in the same folder or feed. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Navigation) and menu item: next book in folder or feed.
         case .nextInFolder: return InterfaceText.line("shortcutAction.title.nextInFolder", "Next in Folder")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Navigation group and read by VoiceOver. Goes to the previous book in the same folder or feed. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Navigation) and menu item: previous book in folder or feed.
         case .previousInFolder: return InterfaceText.line("shortcutAction.title.previousInFolder", "Previous in Folder")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Navigation group and read by VoiceOver. Goes up one level, to the folder that holds the current one.
+        // Translators: Library toolbar button and Navigation shortcut action going to parent folder.
         case .navigateUpLevel: return InterfaceText.line("common.upOneLevel", "Up One Level")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Bookmarks group and read by VoiceOver. Adds a bookmark at the reading position, or removes the one there. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Bookmarks) and menu item: add or remove bookmark.
         case .addBookmark: return InterfaceText.line("shortcutAction.title.addBookmark", "Toggle Bookmark")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Bookmarks group and read by VoiceOver. Moves to the next bookmark. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Bookmarks) and menu item.
         case .nextBookmark: return InterfaceText.line("shortcutAction.title.nextBookmark", "Next Bookmark")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Bookmarks group and read by VoiceOver. Moves to the previous bookmark. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Bookmarks) and menu item.
         case .previousBookmark: return InterfaceText.line("shortcutAction.title.previousBookmark", "Previous Bookmark")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Bookmarks group and read by VoiceOver. Opens the list of the book's bookmarks. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Bookmarks) and menu item: open bookmarks list.
         case .showBookmarkList: return InterfaceText.line("shortcutAction.title.showBookmarkList", "Show Bookmarks")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Panels group and read by VoiceOver. Opens the list of the book's headings. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Panels) and menu item: open headings list.
         case .showHeadingList: return InterfaceText.line("shortcutAction.title.showHeadingList", "Show Headings")
         // The button's own name, so the two are the same words.
         case .goToCurrentHeading: return HeadingNavigatorView.currentHeadingTitle
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Panels group and read by VoiceOver. Opens the sleep timer, which stops playback after a time. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Panels) and menu item: open sleep timer.
         case .showSleepTimer: return InterfaceText.line("shortcutAction.title.showSleepTimer", "Show Sleep Timer")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Panels group and read by VoiceOver. Starts the sleep timer again with its last length.
+        // Translators: Shortcut action (Panels): restart sleep timer with last length.
         case .restartSleepTimer: return InterfaceText.line("shortcutAction.title.restartSleepTimer", "Restart Sleep Timer")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Panels group and read by VoiceOver. In a reader window it switches the book's text between formatted text (with headings, paragraphs, and page breaks) and plain text.
+        // Translators: Shortcut action (Panels): switch reader between formatted and plain text.
         case .switchBookContent: return InterfaceText.line("shortcutAction.title.switchBookContent", "Switch Formatted and Plain Text")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Panels group and read by VoiceOver. In a reader window it moves keyboard focus and VoiceOver from the book's text, which VoiceOver calls "Book content", to the Play button in the group VoiceOver calls "Playback controls", or back.
+        // Translators: Shortcut action (Panels): match VoiceOver labels "Book content" and "Playback controls".
         case .moveBetweenContentAndControls: return InterfaceText.line("shortcutAction.title.moveContentAndControls", "Move Between Book Content and Playback Controls")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Information group and read by VoiceOver. Speaks a short summary of the reading position. Also the title of the menu command of the same name.
+        // Translators: Menu item, reader toolbar button, and Information/audio-editor shortcut action.
         case .whereAmI: return InterfaceText.line("common.whereAmI", "Where Am I?")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Information group and read by VoiceOver. Speaks the full summary of the reading position. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Information) and menu item: speak full reading-position summary.
         case .whereAmIFull: return InterfaceText.line("shortcutAction.title.whereAmIFull", "Where Am I? Full Summary")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Information group and read by VoiceOver. Speaks a short summary of the selected book, folder or feed. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Information) and menu item: speak short book, folder, or feed summary.
         case .speakInfo: return InterfaceText.line("shortcutAction.title.speakInfo", "Speak Info")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Information group and read by VoiceOver. Speaks the full summary of the selected book, folder or feed. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Information) and menu item: speak full book, folder, or feed summary.
         case .speakFullInfo: return InterfaceText.line("shortcutAction.title.speakFullInfo", "Speak Full Info")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Information group and read by VoiceOver. Speaks how far the imports under way have got. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Information) and menu item: speak active import progress.
         case .speakImportProgress: return InterfaceText.line("shortcutAction.title.speakImportProgress", "Speak Import Progress")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Information group and read by VoiceOver. Speaks how far the feed downloads under way have got. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Information) and menu item: speak feed download progress.
         case .speakDownloadProgress: return InterfaceText.line("shortcutAction.title.speakDownloadProgress", "Speak Download Progress")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Opens the selected book in a reader.
+        // Translators: Shortcut action (Library): open selected book in reader.
         case .openSelectedBook: return InterfaceText.line("shortcutAction.title.openSelectedBook", "Open Selected Book")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Opens everything about the selected book in one sheet: its voice and speed, its details, and its file. Also the title of the menu command of the same name. Title case.
+        // Translators: Sheet title, menu/button title, and Library shortcut action for one book's settings. Title case.
         case .showBookInfo: return InterfaceText.line("bookSettings.name", "Book Settings")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Removes the selected books from the library.
+        // Translators: Shortcut action (Library): remove selected books from library.
         case .removeFromLibrary: return InterfaceText.line("shortcutAction.title.removeFromLibrary", "Remove from Library")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Makes a new folder in the library. Also the title of the menu command of the same name.
+        // Translators: New Folder sheet/group heading, menu item, and Library shortcut action.
         case .newFolder: return InterfaceText.line("common.newFolder", "New Folder")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Moves the selected books into a folder.
+        // Translators: Shortcut action (Library): move selected books into a folder.
         case .moveToFolder: return InterfaceText.line("shortcutAction.title.moveToFolder", "Move to Folder")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Moves feed episodes or articles into a library folder as books of their own. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Library) and menu item: move feed items into library as books.
         case .moveToLibrary: return InterfaceText.line("shortcutAction.title.moveToLibrary", "Move to Library…")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Opens a sheet that adds a book or a web page from its web address. Also the title of the menu command and of the choice of the Add to Library sheet. Ends with an ellipsis; URL stays as it is.
+        // Translators: Shortcut action (Library), menu item, and Add to Library choice. Ends with ellipsis; keep URL.
         case .addFromURL: return InterfaceText.line("shortcutAction.title.addFromURL", "Add from URL…")
         // The command's one name, which Book Settings' button has too (FR69).
         case .reloadFromWeb: return WebSourceWording.reloadButton
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Selects every row of the library list.
+        // Translators: Edit bar button; Library/audio-editor shortcut action; Edit menu name in shortcut conflict.
         case .selectAll: return InterfaceText.line("common.selectAll", "Select All")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Turns the library list's edit mode on or off. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Library) and menu item: toggle library list edit mode.
         case .toggleEditMode: return InterfaceText.line("shortcutAction.title.toggleEditMode", "Edit Mode")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Moves the selected book one place up in its folder. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Library) and menu item: move book up in folder.
         case .moveBookUp: return InterfaceText.line("shortcutAction.title.moveBookUp", "Move Book Up")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Moves the selected book one place down in its folder. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Library) and menu item: move book down in folder.
         case .moveBookDown: return InterfaceText.line("shortcutAction.title.moveBookDown", "Move Book Down")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Adds the selected books to the end of the reading list. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Library) and menu item: append selected books to reading list.
         case .addToReadingList: return InterfaceText.line("shortcutAction.title.addToReadingList", "Add to Reading List")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Takes the selected books off the reading list. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Library) and menu item.
         case .removeFromReadingList: return InterfaceText.line("shortcutAction.title.removeFromReadingList", "Remove from Reading List")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Opens the settings of the folder or feed the Library window shows. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Library) and menu item.
         case .folderOrFeedSettings: return InterfaceText.line("shortcutAction.title.folderOrFeedSettings", "Folder or Feed Settings")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Shows the first view of the Library window's View pop-up; the number is part of the name.
+        // Translators: Shortcut action (Library): first Library View pop-up view; keep number.
         case .goToView1: return InterfaceText.line("shortcutAction.title.goToView1", "Go to View 1")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Shows the second view of the Library window's View pop-up; the number is part of the name.
+        // Translators: Shortcut action (Library): second Library View pop-up view; keep number.
         case .goToView2: return InterfaceText.line("shortcutAction.title.goToView2", "Go to View 2")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Shows the third view of the Library window's View pop-up; the number is part of the name.
+        // Translators: Shortcut action (Library): third Library View pop-up view; keep number.
         case .goToView3: return InterfaceText.line("shortcutAction.title.goToView3", "Go to View 3")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Shows the fourth view of the Library window's View pop-up; the number is part of the name.
+        // Translators: Shortcut action (Library): fourth Library View pop-up view; keep number.
         case .goToView4: return InterfaceText.line("shortcutAction.title.goToView4", "Go to View 4")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Shows the fifth view of the Library window's View pop-up; the number is part of the name.
+        // Translators: Shortcut action (Library): fifth Library View pop-up view; keep number.
         case .goToView5: return InterfaceText.line("shortcutAction.title.goToView5", "Go to View 5")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Shows the sixth view of the Library window's View pop-up; the number is part of the name.
+        // Translators: Shortcut action (Library): sixth Library View pop-up view; keep number.
         case .goToView6: return InterfaceText.line("shortcutAction.title.goToView6", "Go to View 6")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Shows the seventh view of the Library window's View pop-up; the number is part of the name.
+        // Translators: Shortcut action (Library): seventh Library View pop-up view; keep number.
         case .goToView7: return InterfaceText.line("shortcutAction.title.goToView7", "Go to View 7")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Shows the eighth view of the Library window's View pop-up; the number is part of the name.
+        // Translators: Shortcut action (Library): eighth Library View pop-up view; keep number.
         case .goToView8: return InterfaceText.line("shortcutAction.title.goToView8", "Go to View 8")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Shows the ninth view of the Library window's View pop-up; the number is part of the name.
+        // Translators: Shortcut action (Library): ninth Library View pop-up view; keep number.
         case .goToView9: return InterfaceText.line("shortcutAction.title.goToView9", "Go to View 9")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Imports a DAISY book, or a folder of audio tracks, as a book. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Library) and menu item: import DAISY book or audio folder.
         case .importDAISYFolder: return InterfaceText.line("shortcutAction.title.importDAISYFolder", "Import Folder…")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Subscribes to a podcast or news feed. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Library) and menu item: subscribe to podcast or news feed.
         case .addFeed: return InterfaceText.line("shortcutAction.title.addFeed", "Add Feed…")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Opens the window that searches the text of every book. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (Library) and menu item: search text of all books.
         case .searchLibrary: return InterfaceText.line("shortcutAction.title.searchLibrary", "Search Library…")
         case .syncNow: return SyncWording.syncNowTitle
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the File group and read by VoiceOver. Opens a book file to import it. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (File) and menu item: open book file to import.
         case .openBook: return InterfaceText.line("shortcutAction.title.openBook", "Open Book…")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the File group and read by VoiceOver. Makes a new book from text the listener types or pastes. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (File) and menu item: create book from typed or pasted text.
         case .newFromText: return InterfaceText.line("shortcutAction.title.newFromText", "New from Text…")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the File group and read by VoiceOver. Opens the window that records a new book from the microphone. Also the title of the menu command of the same name.
+        // Translators: Shortcut action (File) and menu item: open Record window.
         case .newRecording: return InterfaceText.line("shortcutAction.title.newRecording", "New Recording…")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Record window group and read by VoiceOver. Starts recording in the Record window.
+        // Translators: Record window start button and its Shortcuts settings action.
         case .recordingRecord: return InterfaceText.line("common.record", "Record")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Record window group and read by VoiceOver. Pauses the recording, or resumes a paused one.
+        // Translators: Shortcut action (Record window): pause or resume recording.
         case .recordingPauseOrResume: return InterfaceText.line("shortcutAction.title.recordingPauseOrResume", "Pause or Resume")
         case .recordingStop: return CommonWording.stop
         // Named as the audio editor's command of the same name is, in that command's own catalog line, so the two
         // never drift apart; the Shortcuts tab tells them apart by their groups (FR60).
         case .recordingAddMarker: return ShortcutAction.editorAddMarker.title
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Starts or pauses playback in the audio editor.
+        // Translators: Shortcut action (Playback, Audio Editor) and menu item.
         case .editorPlayPause: return InterfaceText.line("shortcutAction.playPause", "Play / Pause")
         case .editorStop: return CommonWording.stop
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Moves back one second.
+        // Translators: Shortcut action (Audio Editor).
         case .editorSkipBack: return InterfaceText.line("shortcutAction.title.editorSkipBack", "Back One Second")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Moves forward one second.
+        // Translators: Shortcut action (Audio Editor).
         case .editorSkipForward: return InterfaceText.line("shortcutAction.title.editorSkipForward", "Forward One Second")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Moves back ten seconds.
+        // Translators: Shortcut action (Audio Editor).
         case .editorSkipBackLong: return InterfaceText.line("shortcutAction.title.editorSkipBackLong", "Back 10 Seconds")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Moves forward ten seconds.
+        // Translators: Shortcut action (Audio Editor).
         case .editorSkipForwardLong: return InterfaceText.line("shortcutAction.title.editorSkipForwardLong", "Forward 10 Seconds")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Moves back a tenth of a second.
+        // Translators: Shortcut action (Audio Editor).
         case .editorSkipBackShort: return InterfaceText.line("shortcutAction.title.editorSkipBackShort", "Back a Tenth of a Second")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Moves forward a tenth of a second.
+        // Translators: Shortcut action (Audio Editor).
         case .editorSkipForwardShort: return InterfaceText.line("shortcutAction.title.editorSkipForwardShort", "Forward a Tenth of a Second")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Moves to the start of the audio.
+        // Translators: Shortcut action (Audio Editor): move to start of audio.
         case .editorGoToStart: return InterfaceText.line("shortcutAction.title.editorGoToStart", "Go to Start")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Moves to the end of the audio.
+        // Translators: Shortcut action (Audio Editor): move to end of audio.
         case .editorGoToEnd: return InterfaceText.line("shortcutAction.title.editorGoToEnd", "Go to End")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Opens a field to type a time to move to.
+        // Translators: Shortcut action (Audio Editor): open time entry field.
         case .editorGoToTime: return InterfaceText.line("shortcutAction.title.editorGoToTime", "Go to Time…")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Moves to the previous chapter marker.
+        // Translators: Shortcut action (Audio Editor): move to previous chapter marker.
         case .editorPreviousChapter: return InterfaceText.line("shortcutAction.title.editorPreviousChapter", "Previous Chapter Marker")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Moves to the next chapter marker.
+        // Translators: Shortcut action (Audio Editor): move to next chapter marker.
         case .editorNextChapter: return InterfaceText.line("shortcutAction.title.editorNextChapter", "Next Chapter Marker")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Moves to the previous silent pause found in the audio.
+        // Translators: Shortcut action (Audio Editor): move to previous silent pause.
         case .editorPreviousPause: return InterfaceText.line("shortcutAction.title.editorPreviousPause", "Previous Pause")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Moves to the next silent pause found in the audio.
+        // Translators: Shortcut action (Audio Editor): move to next silent pause.
         case .editorNextPause: return InterfaceText.line("shortcutAction.title.editorNextPause", "Next Pause")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Speaks the position and the selection.
+        // Translators: Menu item, reader toolbar button, and Information/audio-editor shortcut action.
         case .editorWhereAmI: return InterfaceText.line("common.whereAmI", "Where Am I?")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Starts a selection at the current position.
+        // Translators: Shortcut action (Audio Editor): start selection at current position.
         case .editorMarkIn: return InterfaceText.line("shortcutAction.title.editorMarkIn", "Mark In")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Ends the selection at the current position.
+        // Translators: Shortcut action (Audio Editor): end selection at current position.
         case .editorMarkOut: return InterfaceText.line("shortcutAction.title.editorMarkOut", "Mark Out")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Extends the selection back to the previous silent pause.
+        // Translators: Shortcut action (Audio Editor): extend selection to previous silent pause.
         case .editorSelectToPreviousPause: return InterfaceText.line("shortcutAction.title.editorSelectToPreviousPause", "Select to Previous Pause")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Extends the selection forward to the next silent pause.
+        // Translators: Shortcut action (Audio Editor): extend selection to next silent pause.
         case .editorSelectToNextPause: return InterfaceText.line("shortcutAction.title.editorSelectToNextPause", "Select to Next Pause")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Selects the chapter at the current position.
+        // Translators: Shortcut action (Audio Editor): select current chapter.
         case .editorSelectChapter: return InterfaceText.line("shortcutAction.title.editorSelectChapter", "Select Chapter")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Selects all of the audio.
+        // Translators: Edit bar button; Library/audio-editor shortcut action; Edit menu name in shortcut conflict.
         case .editorSelectAll: return InterfaceText.line("common.selectAll", "Select All")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Removes the selection.
+        // Translators: Shortcut action (Audio Editor): clear selection.
         case .editorClearSelection: return InterfaceText.line("shortcutAction.title.editorClearSelection", "Clear Selection")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Speaks what is selected, with its length.
+        // Translators: Shortcut action (Audio Editor): speak selection and its length.
         case .editorSpeakSelection: return InterfaceText.line("shortcutAction.title.editorSpeakSelection", "Speak Selection")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Plays only the selection.
+        // Translators: Shortcut action (Audio Editor): play selection only.
         case .editorPlaySelection: return InterfaceText.line("shortcutAction.title.editorPlaySelection", "Play Selection")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Adds a marker at the current position.
+        // Translators: Shortcut action (Audio Editor): add marker at current position.
         case .editorAddMarker: return InterfaceText.line("shortcutAction.title.editorAddMarker", "Add Marker")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Opens the list of markers and silent pauses.
+        // Translators: Shortcut action (Audio Editor): open markers and silent pauses list.
         case .editorShowMarkers: return InterfaceText.line("shortcutAction.title.editorShowMarkers", "Markers and Pauses…")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Undoes the last edit.
+        // Translators: Keyboard key name ("Command + Undo"), audio editor shortcut, and Edit menu name in conflict.
         case .editorUndo: return InterfaceText.line("common.undo", "Undo")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Does the last undone edit again.
+        // Translators: Keyboard key name ("Command + Redo"), audio editor shortcut, and Edit menu name in conflict.
         case .editorRedo: return InterfaceText.line("common.redo", "Redo")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Removes the selected audio and keeps it for pasting.
+        // Translators: Audio editor shortcut action; Edit menu Cut name in shortcut conflict message.
         case .editorCut: return InterfaceText.line("common.cut", "Cut")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Copies the selected audio.
+        // Translators: Audio editor shortcut action; Edit menu Copy name in shortcut conflict message.
         case .editorCopy: return InterfaceText.line("common.copy", "Copy")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Inserts the copied audio at the current position.
+        // Translators: Audio editor shortcut; Edit menu Paste in conflict message; pasted-book default title prefix.
         case .editorPaste: return InterfaceText.line("common.paste", "Paste")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Deletes all audio outside the selection.
+        // Translators: Audio editor shortcut action and Undo/Redo edit name (deletes audio outside selection).
         case .editorTrimToSelection: return InterfaceText.line("common.trimToSelection", "Trim to Selection")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Opens a field to type a length of silence to insert.
+        // Translators: Shortcut action (Audio Editor): enter duration of silence to insert.
         case .editorInsertSilence: return InterfaceText.line("shortcutAction.title.editorInsertSilence", "Insert Silence…")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Opens a field to name and insert a chapter marker.
+        // Translators: Shortcut action (Audio Editor): name and insert chapter marker.
         case .editorInsertChapter: return InterfaceText.line("shortcutAction.title.editorInsertChapter", "Insert Chapter Marker…")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Opens the choice of audio filters to apply to the selection.
+        // Translators: Shortcut action (Audio Editor): choose audio filter for selection.
         case .editorApplyFilter: return InterfaceText.line("shortcutAction.title.editorApplyFilter", "Apply Filter…")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Records new audio over the selection.
+        // Translators: Shortcut action (Audio Editor): record new audio over selection.
         case .editorPunchIn: return InterfaceText.line("shortcutAction.title.editorPunchIn", "Punch In")
         case .editorSave: return CommonWording.save
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Exports the audio to a file.
+        // Translators: Export command in menus, reader toolbar, audio editor shortcut, and Export Audio sheet.
         case .editorExport: return InterfaceText.line("common.export", "Export…")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Throws away all edits and goes back to the original audio.
+        // Translators: Shortcut action (Audio Editor): discard edits, restore original audio.
         case .editorRevert: return InterfaceText.line("shortcutAction.title.editorRevert", "Revert to Original…")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Shows information about the audio, such as its format and length.
+        // Translators: Shortcut action (Audio Editor): show audio format and length.
         case .editorInfo: return InterfaceText.line("shortcutAction.title.editorInfo", "Audio Info…")
         }
     }
@@ -508,7 +508,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
     /// "Audio Editor: Stop"; every other action's is its `title`.
     var fullTitle: String {
         for group in Self.groupsNamingTheirActions where rawValue.hasPrefix(group + ": ") { // l10n: no (the stored id's prefix)
-            // Translators: The name of a keyboard shortcut action with the name of its group before it, such as an audio editor action. %1$@ is the group's name and %2$@ the action's own name.
+            // Translators: Label and value, shortcut group and action, or authorless reader title. %1$@: label/group/prefix. %2$@: value/action/title.
             return InterfaceText.line("common.valueColonValue", "\(Self.title(ofCategory: group)): \(title)")
         }
         return title
@@ -518,23 +518,23 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
     /// category's English id otherwise.
     static func title(ofCategory category: String) -> String {
         switch category {
-        // Translators: Heading of the group of playback keyboard shortcuts in Settings, and the title of the Playback menu.
+        // Translators: Playback menu bar title, Playback Settings tab, and Shortcuts group heading.
         case "Playback": return InterfaceText.line("common.playback", "Playback") // l10n: no (group id)
-        // Translators: Heading of the group of navigation keyboard shortcuts in Settings.
+        // Translators: Group heading in Shortcuts settings and Playback settings.
         case "Navigation": return InterfaceText.line("common.navigation", "Navigation") // l10n: no (group id)
-        // Translators: Heading of the group of bookmark keyboard shortcuts in Settings, and the title of the Bookmarks menu.
+        // Translators: Bookmarks menu, toolbar button, sheet/rotor title, Export checkbox, shortcut group heading.
         case "Bookmarks": return InterfaceText.line("common.bookmarks", "Bookmarks") // l10n: no (group id)
-        // Translators: Heading of the group of keyboard shortcuts that open a reader's panels, such as the headings list and the sleep timer, in Settings.
+        // Translators: Shortcut group heading in Settings for reader panel shortcuts.
         case "Panels": return InterfaceText.line("shortcutAction.title.panels", "Panels") // l10n: no (group id)
-        // Translators: Heading of the group of keyboard shortcuts that speak information, such as Where Am I, in Settings.
+        // Translators: Shortcut group heading in Settings for spoken-information actions.
         case "Information": return InterfaceText.line("shortcutAction.title.information", "Information") // l10n: no (group id)
-        // Translators: Heading of the group of Library window keyboard shortcuts in Settings, and the title of the Library menu.
+        // Translators: Library menu, main/Settings tab title, shortcut group, top-level name (spoken and Record save-in).
         case "Library": return InterfaceText.line("common.library", "Library") // l10n: no (group id)
-        // Translators: Heading of the group of keyboard shortcuts of the File menu's commands in Settings, and the title of the File menu.
+        // Translators: Shortcut group heading in Settings and File menu title.
         case fileCategory: return InterfaceText.line("shortcutAction.title.fileCategory", "File")
-        // Translators: Heading of the group of the Record window's keyboard shortcuts in Settings, and the title of the Record window.
+        // Translators: Record window title (VoiceOver) and its Shortcuts settings group heading.
         case recordingWindowCategory: return InterfaceText.line("common.newRecording", "New Recording")
-        // Translators: Heading of the group of the audio editor's keyboard shortcuts in Settings.
+        // Translators: Shortcut group heading in Settings for Audio Editor.
         case audioEditorCategory: return InterfaceText.line("shortcutAction.title.audioEditorCategory", "Audio Editor")
         default: return category
         }
@@ -818,17 +818,17 @@ enum ShortcutScope: String, CaseIterable, Hashable, Sendable {
     /// list".
     var title: String {
         switch self {
-        // Translators: Choice of the Works in pop-up of a keyboard shortcut: the shortcut works in every window.
+        // Translators: Option in shortcut Works in pop-up: all windows.
         case .app: return InterfaceText.line("shortcutScope.title.app", "Every window")
-        // Translators: Choice of the Works in pop-up of a keyboard shortcut: the shortcut works in the Library windows, where the library's books are listed.
+        // Translators: Option in shortcut Works in pop-up: Library windows.
         case .library: return InterfaceText.line("shortcutScope.title.library", "Library windows")
-        // Translators: Choice of the Works in pop-up of a keyboard shortcut: the shortcut works in the reader windows, where a book is read.
+        // Translators: Option in shortcut Works in pop-up: reader windows.
         case .reader: return InterfaceText.line("shortcutScope.title.reader", "Reader windows")
-        // Translators: Choice of the Works in pop-up of a keyboard shortcut: the shortcut works only in the audio editor's windows.
+        // Translators: Option in shortcut Works in pop-up: audio editor windows only.
         case .audioEditor: return InterfaceText.line("shortcutScope.title.audioEditor", "The audio editor")
-        // Translators: Choice of the Works in pop-up of a keyboard shortcut: the shortcut works only in the Record window.
+        // Translators: Option in shortcut Works in pop-up: Record window only.
         case .recording: return InterfaceText.line("shortcutScope.title.recording", "The recording window")
-        // Translators: Names where a keyboard shortcut works, in the same list as "Reader windows": only in the sheet that lists a book's headings.
+        // Translators: Shortcut scope option (matching "Reader windows"): headings sheet only.
         case .headings: return InterfaceText.line("shortcutScope.title.headings", "The headings list")
         }
     }
@@ -839,17 +839,17 @@ enum ShortcutScope: String, CaseIterable, Hashable, Sendable {
     /// since a language decides its own capitals.
     var inSentence: String {
         switch self {
-        // Translators: Names where a keyboard shortcut works, inside a sentence such as "Works in every window.": all windows. Lower case in English, since it is in the middle of a sentence.
+        // Translators: Shortcut scope in sentence ("Works in every window."). Lower case.
         case .app: return InterfaceText.line("shortcutScope.inSentence.app", "every window")
-        // Translators: Names where a keyboard shortcut works, inside a sentence such as "Works in Library windows.": the Library windows, where the library's books are listed.
+        // Translators: Shortcut scope in sentence ("Works in Library windows.").
         case .library: return InterfaceText.line("shortcutScope.inSentence.library", "Library windows")
-        // Translators: Names where a keyboard shortcut works, inside a sentence such as "Works in reader windows.": the windows where a book is read. Lower case in English, since it is in the middle of a sentence.
+        // Translators: Shortcut scope in sentence ("Works in reader windows."). Lower case.
         case .reader: return InterfaceText.line("shortcutScope.inSentence.reader", "reader windows")
-        // Translators: Names where a keyboard shortcut works, inside a sentence such as "Works in the audio editor.": the audio editor's windows. Lower case in English, since it is in the middle of a sentence.
+        // Translators: Shortcut scope in sentence ("Works in the audio editor."). Lower case.
         case .audioEditor: return InterfaceText.line("shortcutScope.inSentence.audioEditor", "the audio editor")
-        // Translators: Names where a keyboard shortcut works, inside a sentence such as "Works in the recording window.": the Record window. Lower case in English, since it is in the middle of a sentence.
+        // Translators: Shortcut scope in sentence ("Works in the recording window."). Lower case.
         case .recording: return InterfaceText.line("shortcutScope.inSentence.recording", "the recording window")
-        // Translators: Names where a keyboard shortcut works, inside a sentence such as "Works in the headings list.": only in the sheet that lists a book's headings. Lower case in English, since it is in the middle of a sentence.
+        // Translators: Shortcut scope in sentence ("Works in the headings list."). Lower case.
         case .headings: return InterfaceText.line("shortcutScope.inSentence.headings", "the headings list")
         }
     }
@@ -1143,16 +1143,16 @@ enum ShortcutRefusal: Equatable, Sendable {
     var reason: String {
         switch self {
         case .notOnePressWithCommandOrControl:
-            // Translators: The reason, said after "not recorded", why a keyboard shortcut cannot be a menu command's or a button's: it must be one press of a key held with Command or Control. Lower case, since it follows a colon.
+            // Translators: Refusal reason after "not recorded" and colon. Lower case.
             return InterfaceText.line("shortcutRefusal.notOnePressWithCommandOrControl", "a menu command's shortcut is one press of a key with Command or Control")
         case .editsText:
-            // Translators: The reason, said after "not recorded", why a key cannot be a menu command's shortcut: text fields use that key to edit text. Lower case, since it follows a colon.
+            // Translators: Refusal reason after "not recorded" and colon. Lower case.
             return InterfaceText.line("shortcutRefusal.reason.editsText", "text fields use it for editing")
         case .secondKeyEquivalent:
-            // Translators: The reason, said after "not recorded", why a second key cannot be added to a menu command's shortcut. Lower case, since it follows a colon.
+            // Translators: Refusal reason after "not recorded" and colon: no second key. Lower case.
             return InterfaceText.line("shortcutRefusal.reason.secondKeyEquivalent", "a menu command has one shortcut")
         case .systemCommand(_, let command):
-            // Translators: The reason, said after "not recorded", why a key cannot be a shortcut: a command of the Mac's own menus uses it. %@ is that command's name, such as Quit TextMouth or Copy. Lower case in English, since it follows a colon.
+            // Translators: Refusal reason after "not recorded" and colon. Lower case. %@: Mac menu command ("Quit TextMouth", "Copy").
             return InterfaceText.line("shortcutRefusal.reason.systemCommand", "\(KeyBinding.localizedSystemCommand(command)) uses it in the menus")
         }
     }
@@ -1219,34 +1219,34 @@ extension KeyBinding {
     /// any other text as it is.
     static func localizedSystemCommand(_ command: String) -> String {
         switch command {
-        // Translators: Name of the Edit menu's Undo command, in a sentence saying why a keyboard shortcut cannot take its key.
+        // Translators: Keyboard key name ("Command + Undo"), audio editor shortcut, and Edit menu name in conflict.
         case "Undo": return InterfaceText.line("common.undo", "Undo") // l10n: no (English id)
-        // Translators: Name of the Edit menu's Redo command, in a sentence saying why a keyboard shortcut cannot take its key.
+        // Translators: Keyboard key name ("Command + Redo"), audio editor shortcut, and Edit menu name in conflict.
         case "Redo": return InterfaceText.line("common.redo", "Redo") // l10n: no (English id)
-        // Translators: Name of the Edit menu's Cut command, in a sentence saying why a keyboard shortcut cannot take its key.
+        // Translators: Audio editor shortcut action; Edit menu Cut name in shortcut conflict message.
         case "Cut": return InterfaceText.line("common.cut", "Cut") // l10n: no (English id)
-        // Translators: Name of the Edit menu's Copy command, in a sentence saying why a keyboard shortcut cannot take its key.
+        // Translators: Audio editor shortcut action; Edit menu Copy name in shortcut conflict message.
         case "Copy": return InterfaceText.line("common.copy", "Copy") // l10n: no (English id)
-        // Translators: Name of the Edit menu's Paste command, in a sentence saying why a keyboard shortcut cannot take its key.
+        // Translators: Audio editor shortcut; Edit menu Paste in conflict message; pasted-book default title prefix.
         case "Paste": return InterfaceText.line("common.paste", "Paste") // l10n: no (English id)
-        // Translators: Name of the Edit menu's Select All command, in a sentence saying why a keyboard shortcut cannot take its key.
+        // Translators: Edit bar button; Library/audio-editor shortcut action; Edit menu name in shortcut conflict.
         case "Select All": return InterfaceText.line("common.selectAll", "Select All") // l10n: no (English id)
-        // Translators: Name of the application menu's Quit command, in a sentence saying why a keyboard shortcut cannot take its key.
+        // Translators: Button quitting app (recovery/unavailable/another-Mac alerts); Quit menu name in shortcut conflict.
         case "Quit TextMouth": return InterfaceText.line("common.quitTextmouth", "Quit TextMouth") // l10n: no (English id)
         case "Close": return CommonWording.close // l10n: no (English id)
-        // Translators: Name of the File menu's Close All command, which closes every window, in a sentence saying why a keyboard shortcut cannot take its key.
+        // Translators: File menu command name, cited in shortcut conflict message.
         case "Close All": return InterfaceText.line("keyBinding.localizedSystemCommand.close", "Close All") // l10n: no (English id)
-        // Translators: Name of the application menu's Settings command, in a sentence saying why a keyboard shortcut cannot take its key.
+        // Translators: iPhone Settings button/screen title; app menu Settings name in shortcut conflict.
         case "Settings": return InterfaceText.line("common.settings", "Settings") // l10n: no (English id)
-        // Translators: Name of the application menu's Hide command, in a sentence saying why a keyboard shortcut cannot take its key.
+        // Translators: Application menu command name, cited in shortcut conflict message.
         case "Hide TextMouth": return InterfaceText.line("keyBinding.localizedSystemCommand.hide", "Hide TextMouth") // l10n: no (English id)
-        // Translators: Name of the application menu's Hide Others command, in a sentence saying why a keyboard shortcut cannot take its key.
+        // Translators: Application menu command name, cited in shortcut conflict message.
         case "Hide Others": return InterfaceText.line("keyBinding.localizedSystemCommand.others", "Hide Others") // l10n: no (English id)
-        // Translators: Name of the Window menu's Minimize command, in a sentence saying why a keyboard shortcut cannot take its key.
+        // Translators: Window menu command name, cited in shortcut conflict message.
         case "Minimize": return InterfaceText.line("keyBinding.localizedSystemCommand.minimize", "Minimize") // l10n: no (English id)
-        // Translators: Name of the Window menu's Minimize All command, in a sentence saying why a keyboard shortcut cannot take its key.
+        // Translators: Window menu command name, cited in shortcut conflict message.
         case "Minimize All": return InterfaceText.line("keyBinding.localizedSystemCommand.minimizeAll", "Minimize All") // l10n: no (English id)
-        // Translators: Name of the Edit menu's Paste and Match Style command, in a sentence saying why a keyboard shortcut cannot take its key.
+        // Translators: Edit menu command name, cited in shortcut conflict message.
         case "Paste and Match Style": return InterfaceText.line("keyBinding.localizedSystemCommand.paste", "Paste and Match Style") // l10n: no (English id)
         default: return command
         }
@@ -1277,7 +1277,7 @@ extension ShortcutAction {
     /// both follow (REV11).
     func refusal(ofKeys keys: [KeyBinding], holding held: [KeyBinding] = []) -> ShortcutRefusal? {
         let added = keys.filter { !held.contains($0) }
-        if let refused = added.lazy.compactMap(refusal(of:)).first {
+        if let refused = added.firstResult(refusal(of:)) {
             return refused
         }
         let allowed = max(1, held.count)
@@ -1388,19 +1388,19 @@ struct KeyBinding: Codable, Equatable, Hashable {
 
     /// The modifier keys' names in words, as the Mac's own keyboard and
     /// VoiceOver name them, in the interface language.
-    // Translators: Name of the Control modifier key, spoken or brailled in a keyboard shortcut such as "Control + Shift + R".
+    // Translators: Control modifier key name, spoken or brailled in shortcuts.
     static var controlWord: String { InterfaceText.line("keyBinding.controlWord", "Control") }
-    // Translators: Name of the Option modifier key, spoken or brailled in a keyboard shortcut such as "Option + Command + G".
+    // Translators: Option modifier key name, spoken or brailled in shortcuts.
     static var optionWord: String { InterfaceText.line("keyBinding.optionWord", "Option") }
-    // Translators: Name of the Shift modifier key, spoken or brailled in a keyboard shortcut such as "Shift + Command + B".
+    // Translators: Shift modifier key name, spoken or brailled in shortcuts.
     static var shiftWord: String { InterfaceText.line("keyBinding.shiftWord", "Shift") }
-    // Translators: Name of the Command modifier key, spoken or brailled in a keyboard shortcut such as "Command + I".
+    // Translators: Command modifier key name, spoken or brailled in shortcuts.
     static var commandWord: String { InterfaceText.line("keyBinding.commandWord", "Command") }
 
     /// `shortcut`, a key pressed twice, as the screen and VoiceOver say it:
     /// "W twice", "Command + I twice".
     static func twice(_ shortcut: String) -> String {
-        // Translators: A keyboard shortcut that is its key pressed twice quickly, as spoken or shown. %@ is the shortcut, such as "W" or "Command + I".
+        // Translators: Double-press shortcut, spoken or shown. %@: shortcut ("W", "Command + I").
         InterfaceText.line("keyBinding.twice", "\(shortcut) twice")
     }
 
@@ -1473,14 +1473,14 @@ struct KeyBinding: Codable, Equatable, Hashable {
         guard let first = keys.first else { return noShortcut }
         // Folded pairwise, so each pair is joined by the language's own "or".
         return keys.dropFirst().reduce(first.accessibleDisplayString) { text, key in
-            // Translators: Joins two keyboard shortcuts of one action with "or", as in "Space or K". %1$@ is the shortcuts so far and %2$@ the next one.
+            // Translators: Joins two shortcuts ("Space or K"). %1$@: earlier shortcuts. %2$@: next shortcut.
             InterfaceText.line("keyBinding.accessibleDisplayString", "\(text) or \(key.accessibleDisplayString)")
         }
     }
 
     /// What is said of an action that has no key.
     static var noShortcut: String {
-        // Translators: Said of an action that has no keyboard shortcut, in place of its keys, such as "Release Media Controls: No shortcut".
+        // Translators: Shown or spoken for an action without a shortcut ("Release Media Controls: No shortcut").
         InterfaceText.line("keyBinding.noShortcut", "No shortcut")
     }
 
@@ -1683,154 +1683,154 @@ extension KeyBinding {
     /// such as a function key's "F5", is the same in every language.
     static func localizedKeyWords(forEnglish english: String) -> String {
         switch english {
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Space".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Space": return InterfaceText.line("keyBinding.localizedKeyWords.space", "Space") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Tab".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Tab": return InterfaceText.line("keyBinding.localizedKeyWords.tab", "Tab") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Return".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Return": return InterfaceText.line("keyBinding.localizedKeyWords.return", "Return") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Delete".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Delete": return InterfaceText.line("keyBinding.localizedKeyWords.delete", "Delete") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Escape".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Escape": return InterfaceText.line("keyBinding.localizedKeyWords.escape", "Escape") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Left Arrow".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Left Arrow": return InterfaceText.line("keyBinding.localizedKeyWords.arrow", "Left Arrow") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Right Arrow".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Right Arrow": return InterfaceText.line("keyBinding.localizedKeyWords.right", "Right Arrow") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Up Arrow".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Up Arrow": return InterfaceText.line("keyBinding.localizedKeyWords.upArrow", "Up Arrow") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Down Arrow".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Down Arrow": return InterfaceText.line("keyBinding.localizedKeyWords.down", "Down Arrow") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Forward Delete".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Forward Delete": return InterfaceText.line("keyBinding.localizedKeyWords.forward", "Forward Delete") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Home".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Home": return InterfaceText.line("keyBinding.localizedKeyWords.home", "Home") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + End".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "End": return InterfaceText.line("keyBinding.localizedKeyWords.end", "End") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Page Up".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Page Up": return InterfaceText.line("keyBinding.localizedKeyWords.pageUp", "Page Up") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Page Down".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Page Down": return InterfaceText.line("keyBinding.localizedKeyWords.pageDown", "Page Down") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Help".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Help": return InterfaceText.line("keyBinding.localizedKeyWords.help", "Help") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Clear".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Clear": return InterfaceText.line("keyBinding.localizedKeyWords.clear", "Clear") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Insert".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Insert": return InterfaceText.line("keyBinding.localizedKeyWords.insert", "Insert") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Begin".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Begin": return InterfaceText.line("keyBinding.localizedKeyWords.begin", "Begin") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Print Screen".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Print Screen": return InterfaceText.line("keyBinding.localizedKeyWords.screen", "Print Screen") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Scroll Lock".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Scroll Lock": return InterfaceText.line("keyBinding.localizedKeyWords.scroll", "Scroll Lock") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Pause".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Pause": return InterfaceText.line("keyBinding.localizedKeyWords.pause", "Pause") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + System Request".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "System Request": return InterfaceText.line("keyBinding.localizedKeyWords.request", "System Request") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Break".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Break": return InterfaceText.line("keyBinding.localizedKeyWords.break", "Break") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Reset".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Reset": return InterfaceText.line("keyBinding.localizedKeyWords.reset", "Reset") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
         case "Stop": return CommonWording.stop // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Menu".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Menu": return InterfaceText.line("keyBinding.localizedKeyWords.menu", "Menu") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + User".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "User": return InterfaceText.line("keyBinding.localizedKeyWords.user", "User") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + System".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "System": return InterfaceText.line("keyBinding.localizedKeyWords.system", "System") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Print".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Print": return InterfaceText.line("keyBinding.localizedKeyWords.print", "Print") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Clear Display".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Clear Display": return InterfaceText.line("keyBinding.localizedKeyWords.display", "Clear Display") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Insert Line".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Insert Line": return InterfaceText.line("keyBinding.localizedKeyWords.insertLine", "Insert Line") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Delete Line".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Delete Line": return InterfaceText.line("keyBinding.localizedKeyWords.line", "Delete Line") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Insert Character".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Insert Character": return InterfaceText.line("keyBinding.localizedKeyWords.insertCharacter", "Insert Character") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Delete Character".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Delete Character": return InterfaceText.line("keyBinding.localizedKeyWords.deleteCharacter", "Delete Character") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Previous".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Previous": return InterfaceText.line("keyBinding.localizedKeyWords.previous", "Previous") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Next".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Next": return InterfaceText.line("keyBinding.localizedKeyWords.next", "Next") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Select".
+        // Translators: Select audio pause button; row edit-mode menu item; keyboard key name ("Command + Select").
         case "Select": return InterfaceText.line("common.select", "Select") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Execute".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Execute": return InterfaceText.line("keyBinding.localizedKeyWords.execute", "Execute") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Undo".
+        // Translators: Keyboard key name ("Command + Undo"), audio editor shortcut, and Edit menu name in conflict.
         case "Undo": return InterfaceText.line("common.undo", "Undo") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Redo".
+        // Translators: Keyboard key name ("Command + Redo"), audio editor shortcut, and Edit menu name in conflict.
         case "Redo": return InterfaceText.line("common.redo", "Redo") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Find".
+        // Translators: Keyboard key name (in shortcuts like "Command + Find") and Edit submenu title.
         case "Find": return InterfaceText.line("common.find", "Find") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Mode Switch".
+        // Translators: Shortcut key name, spoken and shown in braille.
         case "Mode Switch": return InterfaceText.line("keyBinding.localizedKeyWords.switch", "Mode Switch") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the keypad's Enter key, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Enter".
+        // Translators: Keypad Enter shortcut key name, spoken and shown in braille.
         case "Enter": return InterfaceText.line("keyBinding.localizedKeyWords.enter", "Enter") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key ",", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Comma".
+        // Translators: Shortcut key name for ",", spoken and shown in braille.
         case "Comma": return InterfaceText.line("keyBinding.localizedKeyWords.comma", "Comma") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key ".", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Period".
+        // Translators: Shortcut key name for ".", spoken and shown in braille.
         case "Period": return InterfaceText.line("keyBinding.localizedKeyWords.period", "Period") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key "<", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Less Than".
+        // Translators: Shortcut key name for "<", spoken and shown in braille.
         case "Less Than": return InterfaceText.line("keyBinding.localizedKeyWords.less", "Less Than") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key ">", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Greater Than".
+        // Translators: Shortcut key name for ">", spoken and shown in braille.
         case "Greater Than": return InterfaceText.line("keyBinding.localizedKeyWords.greater", "Greater Than") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key "/", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Slash".
+        // Translators: Shortcut key name for "/", spoken and shown in braille.
         case "Slash": return InterfaceText.line("keyBinding.localizedKeyWords.slash", "Slash") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key "\", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Backslash".
+        // Translators: Shortcut key name for "\", spoken and shown in braille.
         case "Backslash": return InterfaceText.line("keyBinding.localizedKeyWords.backslash", "Backslash") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key ";", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Semicolon".
+        // Translators: Shortcut key name for ";", spoken and shown in braille.
         case "Semicolon": return InterfaceText.line("keyBinding.localizedKeyWords.semicolon", "Semicolon") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key "'", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Apostrophe".
+        // Translators: Shortcut key name for "'", spoken and shown in braille.
         case "Apostrophe": return InterfaceText.line("keyBinding.localizedKeyWords.apostrophe", "Apostrophe") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key "`", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Grave Accent".
+        // Translators: Shortcut key name for "`", spoken and shown in braille.
         case "Grave Accent": return InterfaceText.line("keyBinding.localizedKeyWords.accent", "Grave Accent") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key "[", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Left Bracket".
+        // Translators: Shortcut key name for "[", spoken and shown in braille.
         case "Left Bracket": return InterfaceText.line("keyBinding.localizedKeyWords.leftBracket", "Left Bracket") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key "]", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Right Bracket".
+        // Translators: Shortcut key name for "]", spoken and shown in braille.
         case "Right Bracket": return InterfaceText.line("keyBinding.localizedKeyWords.rightBracket", "Right Bracket") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key "-", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Minus".
+        // Translators: Shortcut key name for "-", spoken and shown in braille.
         case "Minus": return InterfaceText.line("keyBinding.localizedKeyWords.minus", "Minus") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key "=", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Equals".
+        // Translators: Shortcut key name for "=", spoken and shown in braille.
         case "Equals": return InterfaceText.line("keyBinding.localizedKeyWords.equals", "Equals") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key "+", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Plus".
+        // Translators: Shortcut key name for "+", spoken and shown in braille.
         case "Plus": return InterfaceText.line("keyBinding.localizedKeyWords.plus", "Plus") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key ":", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Colon".
+        // Translators: Shortcut key name for ":", spoken and shown in braille.
         case "Colon": return InterfaceText.line("keyBinding.localizedKeyWords.colon", "Colon") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key """, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Quotation Mark".
+        // Translators: Shortcut key name for '"', spoken and shown in braille.
         case "Quotation Mark": return InterfaceText.line("keyBinding.localizedKeyWords.quotation", "Quotation Mark") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key "?", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Question Mark".
+        // Translators: Shortcut key name for "?", spoken and shown in braille.
         case "Question Mark": return InterfaceText.line("keyBinding.localizedKeyWords.question", "Question Mark") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key "{", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Left Brace".
+        // Translators: Shortcut key name for "{", spoken and shown in braille.
         case "Left Brace": return InterfaceText.line("keyBinding.localizedKeyWords.leftBrace", "Left Brace") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key "}", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Right Brace".
+        // Translators: Shortcut key name for "}", spoken and shown in braille.
         case "Right Brace": return InterfaceText.line("keyBinding.localizedKeyWords.rightBrace", "Right Brace") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key "|", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Vertical Bar".
+        // Translators: Shortcut key name for "|", spoken and shown in braille.
         case "Vertical Bar": return InterfaceText.line("keyBinding.localizedKeyWords.vertical", "Vertical Bar") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key "_", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Underscore".
+        // Translators: Shortcut key name for "_", spoken and shown in braille.
         case "Underscore": return InterfaceText.line("keyBinding.localizedKeyWords.underscore", "Underscore") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key "~", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Tilde".
+        // Translators: Shortcut key name for "~", spoken and shown in braille.
         case "Tilde": return InterfaceText.line("keyBinding.localizedKeyWords.tilde", "Tilde") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key "!", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Exclamation Mark".
+        // Translators: Shortcut key name for "!", spoken and shown in braille.
         case "Exclamation Mark": return InterfaceText.line("keyBinding.localizedKeyWords.exclamation", "Exclamation Mark") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key "@", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + At Sign".
+        // Translators: Shortcut key name for "@", spoken and shown in braille.
         case "At Sign": return InterfaceText.line("keyBinding.localizedKeyWords.sign", "At Sign") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key "#", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Number Sign".
+        // Translators: Shortcut key name for "#", spoken and shown in braille.
         case "Number Sign": return InterfaceText.line("keyBinding.localizedKeyWords.number", "Number Sign") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key "$", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Dollar Sign".
+        // Translators: Shortcut key name for "$", spoken and shown in braille.
         case "Dollar Sign": return InterfaceText.line("keyBinding.localizedKeyWords.dollar", "Dollar Sign") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key "%", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Percent Sign".
+        // Translators: Shortcut key name for "%", spoken and shown in braille.
         case "Percent Sign": return InterfaceText.line("keyBinding.localizedKeyWords.percent", "Percent Sign") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key "^", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Caret".
+        // Translators: Shortcut key name for "^", spoken and shown in braille.
         case "Caret": return InterfaceText.line("keyBinding.localizedKeyWords.caret", "Caret") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key "&", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Ampersand".
+        // Translators: Shortcut key name for "&", spoken and shown in braille.
         case "Ampersand": return InterfaceText.line("keyBinding.localizedKeyWords.ampersand", "Ampersand") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key "*", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Asterisk".
+        // Translators: Shortcut key name for "*", spoken and shown in braille.
         case "Asterisk": return InterfaceText.line("keyBinding.localizedKeyWords.asterisk", "Asterisk") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key "(", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Left Parenthesis".
+        // Translators: Shortcut key name for "(", spoken and shown in braille.
         case "Left Parenthesis": return InterfaceText.line("keyBinding.localizedKeyWords.leftParenthesis", "Left Parenthesis") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of the punctuation key ")", spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Right Parenthesis".
+        // Translators: Shortcut key name for ")", spoken and shown in braille.
         case "Right Parenthesis": return InterfaceText.line("keyBinding.localizedKeyWords.rightParenthesis", "Right Parenthesis") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
         default: return english
         }

@@ -100,6 +100,31 @@ package enum ZipCentralDirectory {
         records(ofFileAt: url, checkingCancellation: {}, onUncounted: {})
     }
 
+    /// Whether replacing this ZIP with a `PlainZipWriter` copy would keep
+    /// all its metadata. A reader can ignore a ZIP comment, an extra field
+    /// or a signature over the directory. Remove Password must leave it alone.
+    /// The caller checks for signatures kept as files inside the document.
+    package static func canRewritePlain(_ url: URL, allowing allows: (ZipDirectoryRecord) -> Bool) -> Bool {
+        guard let source = Source(fileAt: url),
+              let end = endRecord(in: source, anywhere: false, checkingCancellation: {}),
+              !end.isZip64, source.size - end.position == 22, end.count <= ZipDecryptor.largestEntryCount,
+              let directory = directory(before: end, in: source) else { return false }
+        var position = 0
+        for _ in 0..<end.count {
+            let start = position
+            // The local extra field can differ from the directory's. A
+            // complete record guarantees the comment and attribute offsets.
+            guard let item = record(in: directory, at: &position), allows(item), item.extra.isEmpty,
+                  directory.littleEndianWord16(at: start + 32) == 0,
+                  directory.littleEndianWord16(at: start + 36) == 0,
+                  let local = source.read(at: item.localHeaderOffset, count: 30),
+                  local.littleEndianWord16(at: 28) == 0 else { return false }
+        }
+        // directory(before:in:) includes the first four bytes of the end
+        // record. Any other trailing bytes might be a digital signature.
+        return position + 4 == directory.count
+    }
+
     /// The import's password check can stop a large directory scan. Other
     /// callers need a complete answer even outside an import, for instance
     /// when remembering whether a file needs a password.
@@ -115,10 +140,29 @@ package enum ZipCentralDirectory {
         listingFollows: Bool = true,
         onUncounted: () throws -> Void
     ) rethrows -> [ZipDirectoryRecord]? {
-        guard let source = Source(fileAt: url),
-              let end = try endRecord(
-                  in: source, anywhere: source.read(at: 0, count: 2) == [0x50, 0x4B], checkingCancellation: check
-              ),
+        guard let source = Source(fileAt: url) else { return nil }
+        return try records(in: source, checkingCancellation: check, listingFollows: listingFollows, onUncounted: onUncounted)
+    }
+
+    /// The records of a ZIP archive held in memory (`data`), using the same
+    /// central-directory checks and limits as `records(ofFileAt:...)`.
+    package static func records(
+        of data: Data, checkingCancellation check: () throws -> Void = {},
+        listingFollows: Bool = false,
+        onUncounted: () throws -> Void = {}
+    ) rethrows -> [ZipDirectoryRecord]? {
+        try records(in: Source(data), checkingCancellation: check, listingFollows: listingFollows, onUncounted: onUncounted)
+    }
+
+    /// Shared central-directory reader for a file or an in-memory archive.
+    private static func records(
+        in source: Source, checkingCancellation check: () throws -> Void,
+        listingFollows: Bool,
+        onUncounted: () throws -> Void
+    ) rethrows -> [ZipDirectoryRecord]? {
+        guard let end = try endRecord(
+            in: source, anywhere: source.read(at: 0, count: 2) == [0x50, 0x4B], checkingCancellation: check
+        ),
               end.directorySize <= largestDirectory,
               let directory = listingFollows
                   ? source.read(at: end.directoryOffset, count: Int(end.directorySize))

@@ -240,22 +240,22 @@ enum FeedItemState: Equatable, Sendable {
     var visibleNote: String {
         switch self {
         case .notDownloaded:
-            // Translators: The note on a feed's episode or article row, and in a book's row, when its file is not on this Mac. Title case.
+            // Translators: Tag on a feed item or book row when file is not local. Title case.
             return InterfaceText.line("feedItemState.visibleNote.notDownloaded", "Not Downloaded")
         case .downloading:
-            // Translators: The note on a feed's episode or article row while its file downloads. Title case.
+            // Translators: Tag on a feed item row while downloading. Title case.
             return InterfaceText.line("feedItemState.visibleNote.downloading", "Downloading")
         case .waiting:
-            // Translators: The note on a feed's episode or article row whose automatic download waits for a network without data limits or for room on this Mac. Title case.
+            // Translators: Tag on a feed item row waiting for network or space. Title case.
             return InterfaceText.line("feedItemState.visibleNote.waiting", "Waiting to Download")
         case .failed:
-            // Translators: The note on a feed's episode or article row whose last download failed. A reason may follow it. Title case.
+            // Translators: Library and feed row status when last download failed; reason may follow. Title case.
             return InterfaceText.line("common.downloadFailed", "Download Failed")
         case .downloaded:
-            // Translators: The note on a feed's episode or article row whose file is on this Mac. Title case.
+            // Translators: Library and feed row status when book/item files are on this Mac. Title case.
             return InterfaceText.line("common.downloaded", "Downloaded")
         case .inLibrary:
-            // Translators: The note on a feed's episode or article row that was moved into the library as a book of its own. Title case.
+            // Translators: Tag on a feed item row moved into library. Title case.
             return InterfaceText.line("feedItemState.visibleNote.inLibrary", "In Library")
         }
     }

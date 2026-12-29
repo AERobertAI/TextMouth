@@ -69,6 +69,7 @@ final class LibraryIndexQuarantineTests: XCTestCase {
 
     /// Copy names carry a sortable ISO 8601 basic timestamp with no colons,
     /// and a numeric suffix when a second copy is made within the same second.
+    /// The time can be read back from either (FR127).
     func testCopyNamesUseSortableColonFreeTimestamps() {
         XCTAssertEqual(
             LibraryIndexQuarantine.copyURL(for: indexURL, at: moment).lastPathComponent,
@@ -82,6 +83,12 @@ final class LibraryIndexQuarantineTests: XCTestCase {
             LibraryIndexQuarantine.copyURL(for: indexURL, at: moment).deletingLastPathComponent().path,
             directory.path
         )
+        for attempt in 1...2 {
+            let name = LibraryIndexQuarantine.copyURL(for: indexURL, at: moment, attempt: attempt).lastPathComponent
+            XCTAssertEqual(LibraryIndexQuarantine.date(ofCopyNamed: name), moment)
+            XCTAssertNil(LibraryIndexQuarantine.date(ofCopyNamed: name, marker: ".set-aside-"))
+        }
+        XCTAssertNil(LibraryIndexQuarantine.date(ofCopyNamed: "library.json.unreadable-soon"))
     }
 
     /// Bytes that were read are written verbatim to an independent sibling

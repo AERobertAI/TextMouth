@@ -159,19 +159,19 @@ struct ReadingStatsTileRow: View {
 enum ReadingStatsViewWording {
     /// The heading of the tiles of listening time.
     static var listeningTimeHeader: String {
-        // Translators: Heading of the section of Settings, Stats that shows the listening time of today, this week, and all time.
+        // Translators: Section heading in Settings, Stats (today, this week, all time).
         InterfaceText.line("readingStatsView.listeningTimeHeader", "Listening Time")
     }
 
     /// The heading of the tiles of progress.
     static var progressHeader: String {
-        // Translators: Heading of the section of Settings, Stats that shows the listening streak and the number of books finished.
+        // Translators: Stats settings section heading; audio editor save/export progress bar label.
         InterfaceText.line("common.progress", "Progress")
     }
 
     /// The heading of the list of the books finished most recently.
     static var recentlyFinishedHeader: String {
-        // Translators: Heading of the section of Settings, Stats that lists the books finished most recently, each with the date.
+        // Translators: Section heading in Settings, Stats listing recently finished books.
         InterfaceText.line("readingStatsView.recentlyFinishedHeader", "Recently Finished")
     }
 
@@ -179,7 +179,7 @@ enum ReadingStatsViewWording {
     /// finished November 18, 2026".
     static func finishedRowLabel(title: String, date: Date) -> String {
         let when = date.interfaceFormatted(date: .long, time: .omitted)
-        // Translators: VoiceOver label of a row of Recently Finished in Settings, Stats. %1$@ is the book's title; %2$@ is the date it was finished, such as November 18, 2026.
+        // Translators: VoiceOver label in Settings, Stats, Recently Finished. %1$@: book title. %2$@: date ("November 18, 2026").
         return InterfaceText.line("readingStatsView.finishedRowLabel", "\(title), finished \(when)")
     }
 }

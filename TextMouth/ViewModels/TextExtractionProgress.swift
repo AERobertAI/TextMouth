@@ -18,7 +18,7 @@ final class TextExtractionProgress: ObservableObject {
     /// 60 books extracted", and for one book "0 of 1 book extracted" (REV13;
     /// it said "0 of 1 books extracted").
     nonisolated static func count(done: Int, of total: Int) -> String {
-        // Translators: The total of the count in the overlay titled Extracting Text: how many books' text is being read. %lld is the number of books. Follows "3 of".
+        // Translators: Total in Extracting Text overlay; follows "3 of". %lld: book count.
         CountWording.part(done, of: InterfaceText.line("textExtractionProgress.count", "\(number: total) books extracted"))
     }
 
@@ -179,7 +179,7 @@ final class TextExtractionProgress: ObservableObject {
     /// The overlay's line for a batch that has done `done` of `total`
     /// books.
     nonisolated static func message(_ activity: String, done: Int, of total: Int) -> String {
-        // Translators: Line of the overlay titled Extracting Text. %1$@ is what TextMouth does, such as "Updating text cache", %2$lld how many books are done, and %3$lld how many there are. Ends with an ellipsis written as three full stops.
+        // Translators: Extracting Text overlay line; ends with three dots. %1$@: action, such as "Updating text cache". %2$lld: done. %3$lld: total.
         InterfaceText.line("textExtractionProgress.message", "\(activity): \(number: done) of \(number: total)...")
     }
 }

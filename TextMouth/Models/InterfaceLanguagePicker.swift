@@ -6,13 +6,13 @@ import TextMouthBase
 enum InterfaceLanguagePickerWording {
     /// The group's title, and the picker's label.
     static var title: String {
-        // Translators: Title of the group in Settings where the person picks the language of TextMouth's own words (menus, windows, messages), and the label of its pop-up. Appears on the Mac in the Miscellaneous tab and on the iPhone in its own section.
+        // Translators: Settings group title and pop-up label (Mac Miscellaneous tab, iPhone section).
         InterfaceText.line("interfaceLanguage.title", "Interface Language")
     }
 
     /// The picker's hint: what choosing does.
     static var hint: String {
-        // Translators: VoiceOver hint of the interface language picker. It says that the choice applies at once.
+        // Translators: VoiceOver hint of interface language picker.
         InterfaceText.line("interfaceLanguage.hint", "Chooses the language of TextMouth's menus, windows, and messages. The change applies at once.")
     }
 
@@ -25,30 +25,30 @@ enum InterfaceLanguagePickerWording {
     /// The short line under the picker: what changes only at the next launch, said in the system's own name for itself.
     static var launchNote: String {
         #if os(macOS)
-        // Translators: A short note under the interface language picker on the Mac: some of the words macOS itself supplies (the standard menu items, the open and save panels) change only the next time TextMouth opens.
+        // Translators: Note under Mac interface language picker: macOS system strings change on next launch.
         return InterfaceText.line("interfaceLanguage.launchNote.mac", "Some of macOS's own words change the next time TextMouth opens.")
         #else
-        // Translators: A short note under the interface language picker on the iPhone: some of the words iOS itself supplies (system panels and alerts) change only the next time TextMouth opens.
+        // Translators: Note under iPhone interface language picker: iOS system strings change on next launch.
         return InterfaceText.line("interfaceLanguage.launchNote.phone", "Some of iOS's own words change the next time TextMouth opens.")
         #endif
     }
 
     /// The first choice: follow the system, named with the language that gives.
     static func systemChoice(language: String) -> String {
-        // Translators: The first choice of the interface language picker, which follows the system's language. %@ is the name of the language the system gives, such as English, written in its own language.
+        // Translators: First choice of interface language picker (follows system). %@: system language in own language.
         withoutIsolates(InterfaceText.line("interfaceLanguage.systemChoice", "System (\(language))"))
     }
 
     /// One language's choice: its own name first, then its name in the interface language, so that someone who switched
     /// to a language they cannot read still finds their own.
     static func languageChoice(ownName: String, interfaceName: String) -> String {
-        // Translators: One choice of the interface language picker. The first %@ is the language's name in that language (Español); the second is its name in the language the interface now speaks (Spanish). Keep the own name first.
+        // Translators: Interface language picker choice. First %@: name in own language (Español); second: name in current language (Spanish). Keep own name first.
         withoutIsolates(InterfaceText.line("interfaceLanguage.languageChoice", "\(ownName), \(interfaceName)"))
     }
 
     /// What VoiceOver announces after a switch, in the language switched to.
     static func announcement(language: String) -> String {
-        // Translators: VoiceOver announcement after the person switches the interface language, spoken in the new language. %@ is the new language's name in its own language.
+        // Translators: VoiceOver announcement after language switch, in new language. %@: language name in own language.
         withoutIsolates(InterfaceText.line("interfaceLanguage.announcement", "Interface language: \(language)"))
     }
 

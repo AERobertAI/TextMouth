@@ -465,7 +465,7 @@ final class LibrarySessionLease {
 
     /// What a Mac whose lease can't be read yet is called.
     nonisolated static var anotherMac: String {
-        // Translators: What the warning that TextMouth is open on another Mac calls that Mac when its name can't be read yet. It sits where the Mac's name would go, inside curly quotes, so it has no capital letter.
+        // Translators: Fallback Mac name in open-library warning, inside curly quotes; lowercase.
         InterfaceText.line("librarySessionLease.anotherMac", "another Mac")
     }
 
@@ -473,30 +473,30 @@ final class LibrarySessionLease {
 
     /// The warning's title.
     static var warningTitle: String {
-        // Translators: Title of the warning shown when another Mac has this library open too.
+        // Translators: Title of open-on-another-Mac warning.
         InterfaceText.line("librarySessionLease.warningTitle", "TextMouth Is Open on Another Mac")
     }
     /// The warning's button that keeps using the library here, the default.
     static var continueTitle: String {
-        // Translators: Button of the warning that TextMouth is open on another Mac: keeps using the library on this Mac.
+        // Translators: Confirm button in Edit Text explanation alert and another-Mac warning.
         InterfaceText.line("common.continue", "Continue")
     }
     /// The warning's button that quits.
     static var quitTitle: String {
-        // Translators: Button of the warning that TextMouth is open on another Mac: quits TextMouth.
+        // Translators: Button quitting app (recovery/unavailable/another-Mac alerts); Quit menu name in shortcut conflict.
         InterfaceText.line("common.quitTextmouth", "Quit TextMouth")
     }
 
     /// What the warning says about `other`.
     static func warningMessage(about other: OtherMac) -> String {
         let opening = other.minutesAgo == 0
-            // Translators: First sentence of the warning that another Mac has this library open. %@ is that Mac's name.
+            // Translators: First sentence of open-on-another-Mac warning. %@: Mac name.
             ? InterfaceText.line("librarySessionLease.warningMessage.minute", "TextMouth is also open on “\(other.computerName)” (active less than a minute ago).")
-            // Translators: First sentence of the warning that another Mac has this library open. %1$@ is that Mac's name; %2$lld is how many minutes ago it was last active.
+            // Translators: First sentence of open-on-another-Mac warning. %1$@: Mac name. %2$lld: minutes since active.
             : InterfaceText.line("librarySessionLease.warningMessage.minutes", "TextMouth is also open on “\(other.computerName)” (active \(number: other.minutesAgo) minutes ago).")
         return SentenceWording.joined([
             opening,
-            // Translators: Last sentence of the warning that another Mac has this library open: the risk.
+            // Translators: Last sentence of open-on-another-Mac warning.
             InterfaceText.line("librarySessionLease.warningMessage.positions", "Using one library on two Macs at the same time can lose reading positions and changes."),
         ])
     }

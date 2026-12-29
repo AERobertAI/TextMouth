@@ -109,6 +109,8 @@ struct PPTDeckBuilder {
     }
 
     var slides: [Slide] = []
+    /// An optional OfficeArt drawing group, with its file store.
+    var drawingGroup: [UInt8] = []
     /// The masters, the first of which a slide follows unless it says otherwise.
     var masters: [Master] = []
     /// The text styles of the document's environment, which the masters leave unsaid.
@@ -446,7 +448,7 @@ struct PPTDeckBuilder {
         )
         layout.documentOffset = bytes.count
         entries.append((1, bytes.count))
-        var documentChildren = documentAtom + Self.container(PPTRecordType.slideListWithText, instance: 0, slideList)
+        var documentChildren = documentAtom + drawingGroup + Self.container(PPTRecordType.slideListWithText, instance: 0, slideList)
         if !outline.isEmpty { documentChildren += Self.container(0x07D0, Self.tag9(Self.container(0x0FAE, outline))) }
         if !documentStyles.isEmpty { documentChildren += Self.container(0x03F2, documentStyles.flatMap { Self.masterStyle($0) }) }
         if !masterList.isEmpty { documentChildren += Self.container(PPTRecordType.slideListWithText, instance: 1, masterList) }

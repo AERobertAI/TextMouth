@@ -252,14 +252,16 @@ package enum OwnArchives {
     /// tar archive by its first bytes, and anything else as a RAR archive,
     /// whose reader also finds a signature behind a self-extracting program.
     /// - Throws: the reader's own error (`RARError`, `SevenZipError`, `TarError`).
-    package static func open(at url: URL, password: String? = nil) throws -> any OwnArchive {
+    package static func open(
+        at url: URL, password: String? = nil, limits: ArchiveReaderLimits = .standard
+    ) throws -> any OwnArchive {
         switch kind(ofFileAt: url) {
-        case .sevenZip: return try SevenZipArchive(fileAt: url, password: password)
-        case .tar: return try TarArchive(fileAt: url)
+        case .sevenZip: return try SevenZipArchive(fileAt: url, password: password, limits: limits)
+        case .tar: return try TarArchive(fileAt: url, limits: limits)
         case .rar, nil:
             let volumes = RARFileVolumes(first: url)
             do {
-                return try RARArchive(volumes: volumes, password: password)
+                return try RARArchive(volumes: volumes, password: password, limits: limits)
             } catch RARError.missingVolume {
                 // Say which one, where the names tell.
                 throw volumes.missingName.map(RARError.missingVolumeNamed) ?? RARError.missingVolume
@@ -453,33 +455,33 @@ extension SevenZipError: LocalizedError, LogDescribing {
 package enum SevenZipWording {
     /// A failure to read the file can pass without a new copy.
     package static var readFailed: String {
-        // Translators: TextMouth could not open or read a 7z archive. The file system's explanation may follow.
+        // Translators: Error opening a 7z archive; file system reason may follow.
         InterfaceText.line("sevenZip.readFailed", "TextMouth couldn't read the 7z archive.")
     }
 
     /// A 7z archive that does not hold together.
     package static var damaged: String {
-        // Translators: Why a 7z archive (or a comic in one) could not be opened: its file is damaged or cut short. 7z is a format's name.
+        // Translators: Import error for a damaged or truncated 7z archive. 7z is a format name.
         InterfaceText.line("sevenZip.damaged", "The 7z archive is damaged or incomplete.")
     }
     /// A 7z archive that needs a password, with no one to ask.
     package static var passwordProtected: String {
-        // Translators: Why a 7z archive could not be imported: it is protected by a password.
+        // Translators: Import error for a password-protected 7z archive.
         InterfaceText.line("sevenZip.passwordProtected", "The 7z archive is protected by a password.")
     }
     /// A 7z archive packed by a method this reader does not read, named.
     package static func unsupportedMethod(_ name: String) -> String {
-        // Translators: Why a 7z archive could not be opened. %@ is the technical name of the compression method it was packed with, such as Deflate64 or Zstandard.
+        // Translators: Error opening 7z archive. %@: compression method name (Deflate64, Zstandard).
         InterfaceText.line("sevenZip.unsupportedMethod", "The 7z archive is packed with \(name), which TextMouth can't read.")
     }
     /// A 7z archive laid out in a way this reader does not read.
     package static var unsupported: String {
-        // Translators: Why a 7z archive could not be opened: it was packed in a way TextMouth does not read.
+        // Translators: Error: 7z archive uses an unsupported packing format.
         InterfaceText.line("sevenZip.unsupported", "The 7z archive is packed in a way TextMouth can't read.")
     }
     /// A 7z archive past what TextMouth holds or unpacks.
     package static var tooLarge: String {
-        // Translators: Why a 7z archive could not be opened: it is larger than TextMouth can open.
+        // Translators: Error: 7z archive is too large to open.
         InterfaceText.line("sevenZip.tooLarge", "The 7z archive is too large for TextMouth to open.")
     }
 }
@@ -517,13 +519,13 @@ extension ZstdError: LocalizedError, LogDescribing {
 package enum ZstdWording {
     /// A frame packed with a dictionary, which no Zstandard file holds.
     package static var needsDictionary: String {
-        // Translators: Why a file compressed with Zstandard (a compression format's name) could not be opened: it was compressed against a separate dictionary file, which TextMouth does not have.
+        // Translators: Error opening Zstandard file: needs missing dictionary. Keep Zstandard as format name.
         InterfaceText.line("zstd.needsDictionary", "The file needs a Zstandard dictionary, which TextMouth doesn't have.")
     }
     /// A frame of a Zstandard before version 0.8, whose format the standard
     /// (RFC 8878) does not describe.
     package static var oldFormat: String {
-        // Translators: Why a file compressed with Zstandard (a compression format's name) could not be opened: it was made by a version of Zstandard from before 2016, whose format TextMouth does not read.
+        // Translators: Error opening pre-2016 Zstandard file. Keep Zstandard as format name.
         InterfaceText.line("zstd.oldFormat", "The file is compressed with an early version of Zstandard, which TextMouth can't read.")
     }
 }

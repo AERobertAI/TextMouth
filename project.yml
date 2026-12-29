@@ -100,7 +100,7 @@ settings:
 # to the version people see by AppVersion (Scripts/set-version.sh --hotfix).
 settingGroups:
   appVersion:
-    MARKETING_VERSION: "0.6.18"
+    MARKETING_VERSION: "0.6.19"
     TEXTMOUTH_VERSION_SUFFIX: ""
     CURRENT_PROJECT_VERSION: "1"
   # How TextMouth's own braille code in TextMouthBraille/ compiles, in the
@@ -1728,6 +1728,8 @@ targets:
       - TextMouthProductionTests/FlatODTImportTests.swift
       - TextMouthModuleTests/FlatODTReaderTests.swift
       - TextMouthModuleTests/OfficeMarginTests.swift
+      - TextMouthModuleTests/Argon2idTests.swift
+      - TextMouthModuleTests/OldOfficePasswordTests.swift
       - TextMouthProductionTests/FolderDuplicateRepairTests.swift
       - TextMouthProductionTests/FolderPathEquivalenceTests.swift
       - TextMouthProductionTests/FolderSafetyTests.swift
@@ -1813,6 +1815,7 @@ targets:
       - TextMouthProductionTests/MPEG4TestFile.swift
       - TextMouthModuleTests/MarkdownEmphasisTests.swift
       - TextMouthProductionTests/MarkdownExportWriterTests.swift
+      - TextMouthProductionTests/MarkdownFootnoteTests.swift
       - TextMouthProductionTests/MarkdownMarkerSupport.swift
       - TextMouthModuleTests/MarkdownNestingTests.swift
       - TextMouthProductionTests/MarkdownPageMarkerTests.swift
@@ -1909,6 +1912,7 @@ targets:
       - TextMouthProductionTests/PhoneTranscriptionCommandTests.swift
       - TextMouthProductionTests/PictureDescriberTests.swift
       - TextMouthProductionTests/PictureDescriptionRecordTests.swift
+      - TextMouthProductionTests/PictureFormatTests.swift
       - TextMouthProductionTests/PictureSentenceTests.swift
       - TextMouthProductionTests/PictureTestSupport.swift
       - TextMouthProductionTests/PlaceRelocatorBookTests.swift

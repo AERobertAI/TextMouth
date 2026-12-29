@@ -13,13 +13,13 @@ enum PhoneAppWording {
 
     /// The alert's title, when the library names no kind of problem.
     static var errorTitle: String {
-        // Translators: Title of an alert about a problem, when the problem has no more specific title.
+        // Translators: Generic alert title for errors in the app or reader.
         InterfaceText.line("common.error", "Error")
     }
 
     /// The alert's message, when the library gives none.
     static var unknownError: String {
-        // Translators: Message of an alert about a problem, when nothing more is known about it.
+        // Translators: Alert message when no details are known about an error.
         InterfaceText.line("common.anUnknownErrorOccurred", "An unknown error occurred.")
     }
 
@@ -27,13 +27,13 @@ enum PhoneAppWording {
 
     /// The navigation title of the Library.
     static var libraryTitle: String {
-        // Translators: Title of the first screen, the list of the user's books and folders.
+        // Translators: Library menu, main/Settings tab title, shortcut group, top-level name (spoken and Record save-in).
         InterfaceText.line("common.library", "Library")
     }
 
     /// The one row of a library with no books.
     static var emptyLibrary: String {
-        // Translators: The only row of an empty library. "Add to Library" is the name of the button that adds a book, so keep it the same as that button's label.
+        // Translators: Empty library row. Match the "Add to Library" button label.
         InterfaceText.line("phoneApp.emptyLibrary", "Your library is empty. Add to Library adds a book.")
     }
 
@@ -42,15 +42,15 @@ enum PhoneAppWording {
     /// The Play button's label, by the Mac's words in PlaybackControlsView.
     static func playButton(isPlaying: Bool) -> String {
         isPlaying
-            // Translators: Label of the button that pauses the book while it is playing.
+            // Translators: Button pausing playback in reader or pausing recording in Record window.
             ? InterfaceText.line("common.pause", "Pause")
-            // Translators: Label of the button that starts playing the book.
+            // Translators: Play button in reader; Play media-key event (Sleep Timer) and Sound Effects event.
             : InterfaceText.line("common.play", "Play")
     }
 
     /// The Play button's value while the book loads (the spec's).
     static var loading: String {
-        // Translators: Value of the Play button while the book is loading, spoken by VoiceOver.
+        // Translators: VoiceOver value of the Play button while a book loads.
         InterfaceText.line("phoneApp.loading", "Loading")
     }
 
@@ -60,7 +60,7 @@ enum PhoneAppWording {
     /// book `title`, which is therefore not opened again (the engineering
     /// review's F4, in its words).
     static func closedWhileOpening(_ title: String) -> String {
-        // Translators: Announced at launch after the app closed while it was opening a book. %@ is the book's title, which is not opened again.
+        // Translators: Announced at launch after app closed opening a book. %@: book title.
         InterfaceText.line("phoneApp.closedWhileOpening", "TextMouth closed while opening \(title), so it wasn't reopened.")
     }
 }

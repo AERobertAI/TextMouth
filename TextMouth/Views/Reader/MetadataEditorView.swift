@@ -395,49 +395,49 @@ enum MetadataEditorWording {
 
     /// What VoiceOver says for Save in an audiobook's sheet.
     static var saveAudioLabel: String {
-        // Translators: What VoiceOver says for the Save button of Edit Details for an audiobook.
+        // Translators: VoiceOver label of Save button in audiobook Edit Details.
         InterfaceText.line("metadataEditor.saveAudioLabel", "Save metadata changes")
     }
     // MARK: Editable fields: what the screen shows
 
     /// The title field's name.
     static var titleField: String {
-        // Translators: Name of Edit Details' field for the book's title.
+        // Translators: Field label (marker, recording, Edit Details) and Sort option (books and feed-only views).
         InterfaceText.line("common.title", "Title")
     }
     /// The audiobook artist field's name.
     static var artistField: String {
-        // Translators: Name of Edit Details' field for an audiobook's artist.
+        // Translators: Edit Details field label for audiobook artist.
         InterfaceText.line("metadataEditor.artistField", "Artist")
     }
     /// The audiobook album field's name.
     static var albumField: String {
-        // Translators: Name of Edit Details' field for an audiobook's album.
+        // Translators: Edit Details field label for audiobook album.
         InterfaceText.line("metadataEditor.albumField", "Album")
     }
     /// The audiobook genre field's name, which VoiceOver also reads.
     static var genreField: String {
-        // Translators: Name of Edit Details' field for an audiobook's genre; VoiceOver reads it as the field's label.
+        // Translators: Visible and VoiceOver label of audiobook genre field in Edit Details.
         InterfaceText.line("metadataEditor.genreField", "Genre")
     }
     /// The audiobook year field's name, which VoiceOver also reads.
     static var yearField: String {
-        // Translators: Name of Edit Details' field for an audiobook's year; VoiceOver reads it as the field's label.
+        // Translators: Visible and VoiceOver label of audiobook year field in Edit Details.
         InterfaceText.line("metadataEditor.yearField", "Year")
     }
     /// The EPUB author field's name, which VoiceOver also reads.
     static var authorField: String {
-        // Translators: Name of Edit Details' field for a book's author; VoiceOver reads it as the field's label.
+        // Translators: Edit Details field label (VoiceOver); Sort menu, view editor, window title, announcements.
         InterfaceText.line("common.author", "Author")
     }
     /// The EPUB publisher field's name, which VoiceOver also reads.
     static var publisherField: String {
-        // Translators: Name of Edit Details' field for a book's publisher; VoiceOver reads it as the field's label.
+        // Translators: Visible and VoiceOver label of publisher field in Edit Details.
         InterfaceText.line("metadataEditor.publisherField", "Publisher")
     }
     /// The EPUB publication date field's name.
     static var publicationDateField: String {
-        // Translators: Name of Edit Details' field for a book's publication date.
+        // Translators: Edit Details field label for publication date.
         InterfaceText.line("metadataEditor.publicationDateField", "Publication Date")
     }
 
@@ -445,24 +445,24 @@ enum MetadataEditorWording {
 
     /// What VoiceOver says for the title field.
     static var bookTitleLabel: String {
-        // Translators: What VoiceOver says for Edit Details' field for the book's title.
+        // Translators: VoiceOver label of book title field in Edit Details.
         InterfaceText.line("metadataEditor.bookTitleLabel", "Book title")
     }
     /// What VoiceOver says for an audiobook's artist field, which holds the
     /// book's author; the narrator has a line of their own
     /// (`BookDetailsWording.narratorField`).
     static var artistLabel: String {
-        // Translators: What VoiceOver says for Edit Details' field for an audiobook's artist, who is its author. Another field holds its narrator.
+        // Translators: VoiceOver label of Edit Details artist or author field (separate from narrator).
         InterfaceText.line("metadataEditor.artistOrAuthorLabel", "Artist or author")
     }
     /// What VoiceOver says for an audiobook's album field.
     static var albumLabel: String {
-        // Translators: What VoiceOver says for Edit Details' field for an audiobook's album.
+        // Translators: VoiceOver label of audiobook album field in Edit Details.
         InterfaceText.line("metadataEditor.albumLabel", "Album name")
     }
     /// What VoiceOver says for an EPUB's publication date field.
     static var publicationDateLabel: String {
-        // Translators: What VoiceOver says for Edit Details' field for a book's publication date.
+        // Translators: VoiceOver label of publication date field in Edit Details.
         InterfaceText.line("metadataEditor.publicationDateLabel", "Publication date")
     }
 
@@ -470,32 +470,32 @@ enum MetadataEditorWording {
 
     /// The audiobook's duration row.
     static var durationRow: String {
-        // Translators: Name of Book Settings' row that shows an audiobook's length.
+        // Translators: Headings display picker choice (heading length); Book Settings audiobook length row.
         InterfaceText.line("common.duration", "Duration")
     }
     /// The audiobook's file format row.
     static var formatRow: String {
-        // Translators: Name of Book Settings' row that shows an audiobook's file format.
+        // Translators: Book Settings audiobook row; Export audio format pop-up; Library view filter condition.
         InterfaceText.line("common.format", "Format")
     }
     /// The ISBN row.
     static var isbnRow: String {
-        // Translators: Name of Book Settings' row that shows a book's ISBN, its international book number.
+        // Translators: Book Settings row label for book ISBN.
         InterfaceText.line("metadataEditor.isbnRow", "ISBN")
     }
     /// The language row.
     static var languageRow: String {
-        // Translators: Name of Book Settings' row that shows the language a book is written in.
+        // Translators: Book Settings row; braille code pop-up (Settings/Export); Voice settings pop-up and label.
         InterfaceText.line("common.language", "Language")
     }
     /// The identifier row.
     static var identifierRow: String {
-        // Translators: Name of Book Settings' row that shows a book's identifier, a code that names it.
+        // Translators: Book Settings row label for book identifier code.
         InterfaceText.line("metadataEditor.identifierRow", "Identifier")
     }
     /// The EPUB version row.
     static var epubVersionRow: String {
-        // Translators: Name of Book Settings' row that shows which version of the EPUB format the file uses.
+        // Translators: Book Settings row label for EPUB version.
         InterfaceText.line("metadataEditor.epubVersionRow", "EPUB Version")
     }
 
@@ -505,7 +505,7 @@ enum MetadataEditorWording {
     /// hand (`Book.fieldsEditedByHand`), so the user knows which values are
     /// their own: "Book title, edited by hand".
     static var editedByHand: String {
-        // Translators: Words that follow a field's name in what VoiceOver says, when the user typed that field's value themselves. Begins in lower case, as it follows a comma.
+        // Translators: Spoken after a user-edited field name; lowercase after comma.
         InterfaceText.line("metadataEditor.editedByHand", "edited by hand")
     }
 
@@ -514,7 +514,7 @@ enum MetadataEditorWording {
     /// edited by hand, has the field.
     static func fieldLabel(_ label: String, for field: Book.MetadataField, in typed: Set<Book.MetadataField>) -> String {
         guard typed.contains(field) else { return label }
-        // Translators: What VoiceOver says for a field of Edit Details that the user edited by hand. %@ is the field's name, such as "Book title".
+        // Translators: VoiceOver label of a user-edited field in Edit Details. %@: field name (like "Book title").
         return InterfaceText.line("metadataEditor.fieldLabel", "\(label), edited by hand")
     }
 
@@ -522,9 +522,9 @@ enum MetadataEditorWording {
     /// emptied.
     static var titleCleared: String {
         SentenceWording.joined([
-            // Translators: First sentence of the message when Save is pressed after the book's title was emptied.
+            // Translators: First sentence of save error when book title is empty.
             InterfaceText.line("metadataEditor.titleCleared.empty", "Could not save: the book's title is empty."),
-            // Translators: Second sentence of that message: what to do.
+            // Translators: Second sentence of empty-title save error.
             InterfaceText.line("metadataEditor.titleCleared.again", "Type a title, then save again."),
         ])
     }
@@ -534,9 +534,9 @@ enum MetadataEditorWording {
     /// library. Nothing was changed."
     static func notInLibrary(title: String) -> String {
         SentenceWording.joined([
-            // Translators: First sentence of the message when the book being edited left the library. %@ is the book's title.
+            // Translators: First sentence of metadata save error when book left library. %@: book title.
             InterfaceText.line("metadataEditor.notInLibrary", "Could not save metadata: “\(title)” is no longer in the library."),
-            // Translators: Last sentence of a message that says saving failed: nothing the user edited was saved anywhere.
+            // Translators: Last sentence of save-failure message or re-read refusal.
             InterfaceText.line("common.nothingWasChanged", "Nothing was changed."),
         ])
     }

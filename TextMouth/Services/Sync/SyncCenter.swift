@@ -586,6 +586,15 @@ struct SyncCenterEnvironment {
         return await OffMainWork.run { StoreFetch.countMissingFiles(in: packages) }
     }
 
+    /// Whether another device's version of the book `id` is known here and hasn't been taken yet, so that its audio edits may
+    /// use a sound this device is about to delete (FR127). True as well while nobody can tell, as during a launch; false
+    /// while sync is off.
+    func awaitsVersion(of id: UUID) async -> Bool {
+        guard local != nil || installing != nil else { return false }
+        guard let engine = await readyEngine() else { return true }
+        return await engine.contents()[id]?.manifest != engine.heldContents()[id]?.manifest
+    }
+
     /// Says how many books this device's choice of books left undone at the last sweep (FR45): books kept on
     /// the device for want of a proven copy, and books not downloaded for want of room. Nothing changes when
     /// the counts do not.

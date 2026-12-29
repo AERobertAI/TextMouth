@@ -208,6 +208,12 @@ package enum ODTDocumentReader {
         /// lookup in the archive itself reads its whole directory.
         private let archive: IndexedArchive
 
+        /// Find a container such as a zipped iWork package's Index.zip
+        /// even when the package's enclosing folder is in the archive.
+        func firstFile(where matches: (String) -> Bool) -> String? {
+            archive.entries.first { $0.type == .file && matches($0.path) }?.path
+        }
+
         /// The error of a package, or a part of it, that cannot be read: the
         /// sentence of a document of its kind that cannot be read.
         private let unreadable: Error

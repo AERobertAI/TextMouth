@@ -11,13 +11,13 @@ enum InterfaceTextOverridesWording {
 
     /// How many of the person's own lines are in use.
     static func inUse(_ count: Int) -> String {
-        // Translators: A line in Settings under Interface Language. %lld is how many of the person's own lines, from the file interface_text.json in the data folder, are in use now.
+        // Translators: Line in Interface Language settings (interface_text.json). %lld: active user-line count.
         InterfaceText.line("interfaceTextFile.inUse", "Your own lines in use: \(number: count)")
     }
 
     /// How many of the person's own lines are ignored.
     static func ignored(_ count: Int) -> String {
-        // Translators: A line in Settings under Interface Language. %lld is how many of the person's own lines, from the file interface_text.json in the data folder, are ignored because they break a rule; each is listed below with its reason.
+        // Translators: Line in Interface Language settings (interface_text.json). %lld: ignored user-line count.
         InterfaceText.line("interfaceTextFile.ignored", "Your own lines ignored: \(number: count)")
     }
 
@@ -25,31 +25,31 @@ enum InterfaceTextOverridesWording {
 
     /// One ignored line: its ID, its language, and the reason last.
     static func ignoredLine(id: String, language: String, reason: String) -> String {
-        // Translators: One ignored line in the list under Interface Language. The first %@ is the line's ID (such as common.sleepTimer), the second the language's name, the third the reason, a whole sentence. Keep the reason last.
+        // Translators: Ignored-line row under Interface Language. First %@: line ID (common.sleepTimer); second: language; third: reason sentence. Keep reason last.
         InterfaceText.line("interfaceTextFile.ignoredLine", "Ignored line \(id) in \(language). \(reason)")
     }
 
     /// A line in use whose English has changed since the person wrote it.
     static func outdatedLine(id: String, language: String) -> String {
-        // Translators: One line in the list under Interface Language. The first %@ is the ID of a line the person changed (such as common.sleepTimer), the second the language's name. The English the line was written against has changed since, and the person's line still applies.
+        // Translators: Row under Interface Language for changed English. First %@: line ID (common.sleepTimer); second: language name.
         InterfaceText.line("interfaceTextFile.outdatedLine", "Check line \(id) in \(language). Its English has changed since you wrote it, and your line still applies.")
     }
 
     /// The whole file has a problem.
     static func fileProblemLine(reason: String) -> String {
-        // Translators: A line in the list under Interface Language when the whole file of the person's own lines has a problem. %@ is the reason, a whole sentence.
+        // Translators: Line under Interface Language for a whole-file error. %@: reason sentence.
         InterfaceText.line("interfaceTextFile.fileProblem", "Problem with your file of own lines. \(reason)")
     }
 
     /// The list stopped short: how many more ignored lines there are.
     static func moreIgnored(_ count: Int) -> String {
-        // Translators: The last line of a long list of ignored lines under Interface Language, a plural line. %lld is how many more lines are ignored than the list shows.
+        // Translators: Last line of long ignored-lines list under Interface Language. %lld: additional ignored lines.
         InterfaceText.line("interfaceTextFile.moreIgnored", "And \(number: count) more ignored lines. The debug log lists each one.")
     }
 
     /// The list of lines whose English changed stopped short: how many more there are.
     static func moreOutdated(_ count: Int) -> String {
-        // Translators: The last line of a long list under Interface Language, a plural line. %lld is how many more lines than the list shows were changed by the person and have English that changed since.
+        // Translators: Last line of long outdated-lines list under Interface Language. %lld: additional lines to check.
         InterfaceText.line("interfaceTextFile.moreOutdated", "And \(number: count) more lines to check, whose English has changed. They are in your file.")
     }
 
@@ -59,52 +59,52 @@ enum InterfaceTextOverridesWording {
     static func reason(_ reason: InterfaceTextIgnoredReason) -> String {
         switch reason {
         case .unknownLanguage:
-            // Translators: The reason a line of the person's own lines is ignored: its language is not one TextMouth has.
+            // Translators: Reason a user interface line is ignored.
             return InterfaceText.line("interfaceTextFile.reason.unknownLanguage", "TextMouth does not have that language.")
         case .unknownID:
-            // Translators: The reason a line of the person's own lines is ignored: TextMouth has no line with that ID.
+            // Translators: Reason a user interface line is ignored.
             return InterfaceText.line("interfaceTextFile.reason.unknownID", "TextMouth has no line with that ID.")
         case .noEnglish:
-            // Translators: The reason a line of the person's own lines is ignored: TextMouth holds no English for it to compare with.
+            // Translators: Reason a user interface line is ignored.
             return InterfaceText.line("interfaceTextFile.reason.noEnglish", "TextMouth has no English for it to be compared with.")
         case .notALine:
-            // Translators: The reason a line of the person's own lines is ignored: it is not a text, or a set of plural forms, in the form the file has.
+            // Translators: Reason a user interface line is ignored: invalid entry format.
             return InterfaceText.line("interfaceTextFile.reason.notALine", "It is not a text or a set of plural forms.")
         case .noText:
-            // Translators: The reason a line of the person's own lines is ignored: it has neither a text nor plural forms.
+            // Translators: Reason a user interface line is ignored: neither text nor plural forms.
             return InterfaceText.line("interfaceTextFile.reason.noText", "It has no text.")
         case .bothTextAndPlural:
-            // Translators: The reason a line of the person's own lines is ignored: it has both a text and plural forms.
+            // Translators: Reason a user interface line is ignored.
             return InterfaceText.line("interfaceTextFile.reason.bothTextAndPlural", "It has both a text and plural forms.")
         case .textForPluralLine:
-            // Translators: The reason a line of the person's own lines is ignored: the line has plural forms (one for each count), and the person gave one text.
+            // Translators: Reason a user interface line is ignored.
             return InterfaceText.line("interfaceTextFile.reason.textForPluralLine", "That line needs plural forms, not one text.")
         case .pluralForPlainLine:
-            // Translators: The reason a line of the person's own lines is ignored: the line has one text, and the person gave plural forms.
+            // Translators: Reason a user interface line is ignored.
             return InterfaceText.line("interfaceTextFile.reason.pluralForPlainLine", "That line takes one text, not plural forms.")
         case .unsupportedSpecifier:
-            // Translators: The reason a line of the person's own lines is ignored: it has a percent sign that is not one of the allowed placeholders (%@, %lld, or the numbered forms %1$@ and %1$lld, and %% for a percent sign).
+            // Translators: Reason a user interface line is ignored: disallowed percent form (allowed: %@, %lld, %1$@, %1$lld, %%).
             return InterfaceText.line("interfaceTextFile.reason.unsupportedSpecifier", "It has a percent sign that is not an allowed placeholder.")
         case .mixedPlaceholders:
-            // Translators: The reason a line of the person's own lines is ignored: it mixes numbered placeholders (such as %1$@) with unnumbered ones (%@).
+            // Translators: Reason a user interface line is ignored: mixes numbered (%1$@) and unnumbered (%@) placeholders.
             return InterfaceText.line("interfaceTextFile.reason.mixedPlaceholders", "It mixes numbered and unnumbered placeholders.")
         case .placeholdersDiffer:
-            // Translators: The reason a line of the person's own lines is ignored: its placeholders (the parts such as %@ and %lld that TextMouth fills in) differ from the English line's in number or kind.
+            // Translators: Reason a user interface line is ignored: placeholders (%@, %lld) differ in count or kind.
             return InterfaceText.line("interfaceTextFile.reason.placeholdersDiffer", "Its placeholders differ from the English line's.")
         case .percentSignsDiffer:
-            // Translators: The reason a line of the person's own lines is ignored: it has a different number of doubled percent signs (%%, which shows one percent sign) than the English line.
+            // Translators: Reason a user interface line is ignored: wrong count of %% (escaped percent sign).
             return InterfaceText.line("interfaceTextFile.reason.percentSignsDiffer", "Its doubled percent signs differ in number from the English line's.")
         case .wrongPluralForms:
-            // Translators: The reason a line of the person's own lines is ignored: its plural forms are not exactly the ones its language uses.
+            // Translators: Reason a user interface line is ignored.
             return InterfaceText.line("interfaceTextFile.reason.wrongPluralForms", "Its plural forms are not the ones this language uses.")
         case .emptyForm:
-            // Translators: The reason a line of the person's own lines is ignored: one of its texts is empty.
+            // Translators: Reason a user interface line is ignored.
             return InterfaceText.line("interfaceTextFile.reason.emptyForm", "One of its texts is empty.")
         case .controlCharacter:
-            // Translators: The reason a line of the person's own lines is ignored: one of its texts has an invisible control character other than a line break or a tab.
+            // Translators: Reason a user interface line is ignored: invisible control character (not line break or tab).
             return InterfaceText.line("interfaceTextFile.reason.controlCharacter", "One of its texts has a control character.")
         case .shadowed:
-            // Translators: The reason a line of the person's own lines is ignored: another language key in the file (such as pt and pt-BR) names the same language and has the same line, and that one is used.
+            // Translators: Reason a user interface line is ignored: shadowed by another language key (such as pt and pt-BR).
             return InterfaceText.line("interfaceTextFile.reason.shadowed", "Another key in the file names the same language and has this line, and that one is used.")
         }
     }
@@ -113,22 +113,22 @@ enum InterfaceTextOverridesWording {
     static func reason(_ problem: InterfaceTextFileProblem) -> String {
         switch problem {
         case .notJSON:
-            // Translators: The reason the whole file of the person's own interface lines is ignored: it is not valid JSON.
+            // Translators: Whole-file error for user interface lines: invalid JSON.
             return InterfaceText.line("interfaceTextFile.problem.notJSON", "The file is not valid JSON.")
         case .notThisShape:
-            // Translators: The reason the whole file of the person's own interface lines is ignored: it is not a set of languages, each holding lines.
+            // Translators: Whole-file error for user interface lines: wrong file structure.
             return InterfaceText.line("interfaceTextFile.problem.notThisShape", "The file is not a set of languages, each with its lines.")
         case .unknownVersion:
-            // Translators: The reason the whole file of the person's own interface lines is ignored: its version is not one this TextMouth reads.
+            // Translators: Whole-file error for user interface lines: unsupported version.
             return InterfaceText.line("interfaceTextFile.problem.unknownVersion", "The file's version is not one TextMouth reads.")
         case .tooLarge:
-            // Translators: The reason the whole file of the person's own interface lines is ignored: it is far larger than any such file.
+            // Translators: Whole-file error for user interface lines: file exceeds size limit.
             return InterfaceText.line("interfaceTextFile.problem.tooLarge", "The file is too large.")
         case .unreadable:
-            // Translators: The reason the whole file of the person's own interface lines could not be used: it could not be read, so the lines already in use stay.
+            // Translators: Whole-file error for user interface lines: file unreadable.
             return InterfaceText.line("interfaceTextFile.problem.unreadable", "The file could not be read, so the lines in use stay.")
         case .notARegularFile:
-            // Translators: The reason the file of the person's own interface lines could not be used: its name holds something that is not a file (a folder, for example), so the lines already in use stay.
+            // Translators: Whole-file error for user interface lines: path is not a file (such as a folder).
             return InterfaceText.line("interfaceTextFile.problem.notAFile", "The file's name holds something that is not a file, so the lines in use stay.")
         }
     }
@@ -137,55 +137,55 @@ enum InterfaceTextOverridesWording {
 
     /// The Mac's Edit Interface Text… button.
     static var editTitle: String {
-        // Translators: A button in Settings under Interface Language, on the Mac. It opens the file of the person's own interface lines in their editor, after filling it with the current text if it has none for this language.
+        // Translators: Mac Settings button under Interface Language: opens user's interface text file.
         InterfaceText.line("interfaceTextFile.editTitle", "Edit Interface Text…")
     }
 
     /// The Mac's Edit Interface Text… hint.
     static var editHint: String {
-        // Translators: VoiceOver hint of the Edit Interface Text button on the Mac. The file is interface_text.json in the data folder.
+        // Translators: VoiceOver hint of Mac Edit Interface Text button (opens interface_text.json).
         InterfaceText.line("interfaceTextFile.editHint", "Opens the file of your own lines in your editor. If it has none for this language, it first fills in every line as it reads now.")
     }
 
     /// The Export Interface Text… button, on both apps.
     static var exportTitle: String {
-        // Translators: A button in Settings under Interface Language. It saves every line of the interface language, as it reads now, to a file the person chooses.
+        // Translators: Settings button under Interface Language: exports all current interface lines.
         InterfaceText.line("interfaceTextFile.exportTitle", "Export Interface Text…")
     }
 
     /// The Export Interface Text… hint.
     static var exportHint: String {
-        // Translators: VoiceOver hint of the Export Interface Text button. Lines the person changed are marked in the file.
+        // Translators: VoiceOver hint of Export Interface Text button; user-edited lines are marked.
         InterfaceText.line("interfaceTextFile.exportHint", "Saves every line of the interface language as it reads now, with your own lines marked, to a file you choose.")
     }
 
     /// Why Edit could not make the file.
     static var editFailed: String {
-        // Translators: VoiceOver announcement when Edit Interface Text could not fill in or open the file of the person's own lines.
+        // Translators: VoiceOver announcement when Edit Interface Text fails to create or open user file.
         InterfaceText.line("interfaceTextFile.editFailed", "The file of your own lines could not be made.")
     }
 
     /// Edit made or found the file, but the editor could not open it.
     static var editOpenFailed: String {
-        // Translators: VoiceOver announcement when Edit Interface Text could not open the file of the person's own lines in an editor.
+        // Translators: VoiceOver announcement when Edit Interface Text cannot open user file in editor.
         InterfaceText.line("interfaceTextFile.editOpenFailed", "The file of your own lines could not be opened.")
     }
 
     /// Edit left a file of a version it does not know as it is.
     static var editVersionUnknown: String {
-        // Translators: VoiceOver announcement when Edit Interface Text found a file of the person's own lines whose version it does not know. It left the file as it was and opened it.
+        // Translators: VoiceOver announcement: user interface-text file has unknown version; opened unchanged.
         InterfaceText.line("interfaceTextFile.editVersionUnknown", "The file's version is not one TextMouth knows, so it was left as it is.")
     }
 
     /// Why Export could not write the file.
     static var exportFailed: String {
-        // Translators: VoiceOver announcement when Export Interface Text could not write its file.
+        // Translators: VoiceOver announcement when Export Interface Text fails to write file.
         InterfaceText.line("interfaceTextFile.exportFailed", "The interface text could not be exported.")
     }
 
     /// Export wrote its file.
     static func exported(fileName: String) -> String {
-        // Translators: VoiceOver announcement after Export Interface Text saved its file. %@ is the file's name.
+        // Translators: VoiceOver announcement after Export Interface Text saves. %@: file name.
         InterfaceText.line("interfaceTextFile.exported", "Exported the interface text to \(fileName).")
     }
 }

@@ -1876,7 +1876,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// it, Paused, with Play to go on from there (REV11; it once said
     /// "Speech stopped").
     nonisolated static var voiceDidNotStartAnnouncement: String {
-        // Translators: Announcement when the voice did not start a passage, even on fresh synthesizers, so speech paused there. Play is the name of a button.
+        // Translators: Announcement when voice fails to start. Play is a button.
         InterfaceText.line("speechService.voiceDidNotStartAnnouncement", "Speech paused: the voice did not start. Press Play to try again.")
     }
 
@@ -1925,7 +1925,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// AirPods went away (B48), and speech paused there
     /// (`engineOutputStuck(_:call:)`). Play speaks on from there.
     nonisolated static var audioOutputStuckAnnouncement: String {
-        // Translators: Announcement when the audio output stopped responding, so speech paused where it was. Play is the name of a button.
+        // Translators: Announcement when audio output stops responding. Play is a button.
         InterfaceText.line("speechService.audioOutputStuckAnnouncement", "Speech paused: the audio output is not responding. Press Play to try again.")
     }
 
@@ -1988,7 +1988,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// from there.
     nonisolated static var engineRefusedAnnouncement: String {
         if ThisDevice.isPhone { return SpeechRefusalWording.phoneAnnouncement }
-        // Translators: Announcement when the Mac's speech engine refused a text twice and speech ended where it was, in a window with no report sheet to say so.
+        // Translators: Announcement when Mac speech engine refuses text in a window with no report sheet.
         return InterfaceText.line("speechService.engineRefusedAnnouncement", "Speech stopped: the Mac's speech engine refused this text.")
     }
 
@@ -3188,10 +3188,10 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         let normal = abs(pitch - 1.0) < 0.05
         let multiplier = (normal ? 1.0 : pitch).interfaceFormatted(fractionDigits: 1)
         if normal {
-            // Translators: The voice pitch slider at normal pitch. %@ is the localized number 1.0, meaning the voice's own pitch.
+            // Translators: Normal value of voice pitch slider. %@: localized 1.0.
             return InterfaceText.line("speechService.pitchLabel.normalValue", "Normal (\(multiplier)x)")
         }
-        // Translators: The voice pitch as a multiplier of the voice's own, as the pitch sliders say it, such as "1.2x". %@ is the multiplier with one decimal.
+        // Translators: Voice pitch slider multiplier ("1.2x"). %@: multiplier with one decimal.
         return InterfaceText.line("speechService.pitchLabel.value", "\(multiplier)x")
     }
 

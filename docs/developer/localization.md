@@ -13,12 +13,13 @@ The design and its measurements are in `research/STRINGS-SYSTEM-DESIGN-2026-11-2
 
 Every line is a call, written in a `…Wording` enum so that a test can name it:
 
-    // Translators: Title of the group in Settings where the person picks the language of TextMouth's own words (menus, windows, messages), and the label of its pop-up. Appears on the Mac in the Miscellaneous tab and on the iPhone in its own section.
+    // Translators: Settings group title and pop-up label (Mac Miscellaneous tab, iPhone section).
     InterfaceText.line("interfaceLanguage.title", "Interface Language")
 
 - The ID is a plain string literal, so the sync can read it; the English is the line as the code holds it.
 - The note for the translators is one `// Translators: <note>` line directly above the line that holds the call, at its indentation.
-  It says where the text appears and what each placeholder holds.
+  It names the line's role in about 50 characters (several roles: about 50 each), then what each placeholder holds: `%@: track title.`
+  Leave out what the English says already; `make lint-l10n` refuses a note of more than 200 characters.
   A call starts on a line of its own, so a note belongs to one call.
 - A value inside the English is one of two forms: `\(number: n)` for an integer (`%lld`), and `\(text)` for any string (`%@`).
   Nothing else compiles (a `Double`, an enum, an `Int` without `number:`): format a value first, then interpolate the text.

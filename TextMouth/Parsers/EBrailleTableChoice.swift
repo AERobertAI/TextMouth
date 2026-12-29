@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - Choosing an eBraille Book's Table (FMT40)
 
@@ -90,7 +91,7 @@ enum EBrailleTableChoice {
         let split = words.firstIndex { grade(named: $0) != nil || specializations.contains($0) } ?? words.endIndex
         return System(
             code: words[..<split].joined(separator: " "),
-            grade: words.lazy.compactMap(grade(named:)).first,
+            grade: words.firstResult(grade(named:)),
             specialization: words.first { specializations.contains($0) }
         )
     }
@@ -131,7 +132,7 @@ enum EBrailleTableChoice {
         // not at all or only in part.
         let candidates = (tables ?? BrailleTableCatalog.offeredTables).filter { $0.system.lowercased() == system.code }
         let wanted: [Contraction] = grade == .grade2 ? [.full] : (grade == .grade0 ? [.no] : [.no, .partial])
-        return wanted.lazy.compactMap { contraction in candidates.first { $0.contraction == contraction }?.id }.first
+        return wanted.firstResult { contraction in candidates.first { $0.contraction == contraction }?.id }
     }
 
     /// The bundled table of the English code `code` (one of `englishCodes`) at
@@ -241,7 +242,7 @@ enum EBrailleTableChoice {
         guard let first = systems.first else { return Choice(table: settingTable, origin: nil) }
         let parsed = systems.map(parse)
         // A value that states its table.
-        if let stated = parsed.lazy.compactMap({ table(for: $0, among: tables) }).first {
+        if let stated = parsed.firstResult({ table(for: $0, among: tables) }) {
             return Choice(table: stated, origin: nil)
         }
         // A value for a code with no grade, and no specialization: the first

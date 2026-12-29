@@ -35,49 +35,49 @@ extension FolderOperationConflict: LocalizedError {
     var message: String {
         switch self {
         case .invalidName:
-            // Translators: Error shown when a folder's new name is refused: the name is empty, is a single or double dot, ends in .tmb, or is one TextMouth keeps for itself. The quoted pieces are literal text.
+            // Translators: Invalid folder name error. Quoted pieces are literal text.
             return InterfaceText.line("folderOperationConflict.invalidName", "A folder name can't be empty, \".\" or \"..\", end in \".tmb\", or be reserved by TextMouth.")
         case .invalidPath(let path):
             if path.isEmpty {
-                // Translators: Error shown when a folder edit is refused because the folder has no name on record.
+                // Translators: Folder edit error.
                 return InterfaceText.line("folderOperationConflict.invalidPath.changed", "This folder has no stored name, so it cannot be changed safely.")
             }
-            // Translators: Error shown when a folder edit is refused because its location is not a safe library path. %@ is the location, in straight double quotes.
+            // Translators: Folder edit error. %@: folder location, quoted.
             return InterfaceText.line("folderOperationConflict.invalidPath.location", "\(Self.quoted(path)) is not a valid library folder location.")
         case .folderNotFound:
             if ThisDevice.isPhone { return FolderSettingsWording.folderGone }
-            // Translators: Error shown when a folder edit is refused because the folder is gone from the library.
+            // Translators: Folder edit error.
             return InterfaceText.line("folderOperationConflict.folderNotFound", "The folder is no longer in the library. It may have been moved, renamed, or deleted in another window.")
         case .destinationNotFound(let path):
-            // Translators: Error shown when a move is refused because the folder it goes into is gone from the library. %@ is that folder's location, in straight double quotes.
+            // Translators: Folder move error. %@: destination location, quoted.
             return InterfaceText.line("folderOperationConflict.destinationNotFound", "The destination folder \(Self.quoted(path)) is no longer in the library.")
         case .unchanged:
-            // Translators: Error shown when a folder edit would leave the folder exactly as it is.
+            // Translators: Folder edit error.
             return InterfaceText.line("folderOperationConflict.unchanged", "The folder already has that name and location.")
         case .nameInUse(let proposedPath, let existingPath):
-            // Translators: Error shown when a folder's new name or place is taken. %1$@ is the existing folder's name, in straight double quotes. %2$@ is where it is: its folder's location in straight double quotes, or the name of the library's top level.
+            // Translators: Folder name conflict error. %1$@: quoted folder name. %2$@: quoted parent location or library top level.
             let sentence = InterfaceText.line("folderOperationConflict.nameInUse.already", "A folder named \(Self.quoted(Self.name(of: existingPath))) already exists in \(Self.place(Self.parent(of: existingPath))).")
             // Explain refusals whose spellings differ, which would otherwise
             // look like two different names.
             guard !BookFolder.spellingsMatch(proposedPath, existingPath) else { return sentence }
             return SentenceWording.joined([
                 sentence,
-                // Translators: Second sentence of the error about a folder name that is taken, added when the two names are spelled differently, in capital letters or in how an accent is stored.
+                // Translators: Second sentence of folder name conflict error (case/accent mismatch).
                 InterfaceText.line("folderOperationConflict.nameInUse.capitalization", "Names that differ only in capitalization or accent encoding refer to the same folder on this disk."),
             ])
         case .namesCollide(let firstPath, let secondPath, let parentPath):
-            // Translators: Error shown when two folders moved together would land on the same name. %1$@ and %2$@ are the two folders' names, in straight double quotes. %3$@ is where they go: a folder's location in straight double quotes, or the name of the library's top level.
+            // Translators: Folder move collision error. %1$@ and %2$@: quoted folder names. %3$@: quoted target location or library top level.
             return InterfaceText.line("folderOperationConflict.namesCollide", "The folders \(Self.quoted(Self.name(of: firstPath))) and \(Self.quoted(Self.name(of: secondPath))) can't both move into \(Self.place(parentPath)): their names mean the same folder on this disk.")
         case .destinationInsideFolder(let folderPath, let destinationPath):
             return SentenceWording.joined([
-                // Translators: First sentence of the error shown when a folder is moved into itself. %@ is the folder's location, in straight double quotes.
+                // Translators: First sentence of move-into-self error. %@: folder location, quoted.
                 InterfaceText.line("folderOperationConflict.chooseOutsideFolder", "Choose a destination outside \(Self.quoted(folderPath))."),
-                // Translators: Second sentence of the error shown when a folder is moved into itself. %@ is the chosen destination's location, in straight double quotes.
+                // Translators: Second sentence of move-into-self error. %@: destination location, quoted.
                 InterfaceText.line("folderOperationConflict.insideFolder", "\(Self.quoted(destinationPath)) is that folder or one of its subfolders."),
             ])
         case .tooDeep(let path):
             let depth = FolderSubtree.components(of: path).count
-            // Translators: Error shown when a folder edit would nest a folder too deep. %1$@ is the folder's location, in straight double quotes. %2$lld is how many levels deep it would be. %3$lld is the most levels allowed.
+            // Translators: Folder nesting error. %1$@: quoted folder location. %2$lld: resulting depth. %3$lld: maximum levels.
             return InterfaceText.line("folderOperationConflict.tooDeep", "That would put \(Self.quoted(path)) \(number: depth) levels deep, but folders nest at most \(number: BookFolder.maxDepth) levels.")
         }
     }
@@ -92,7 +92,7 @@ extension FolderOperationConflict: LocalizedError {
     /// The name the library's top level goes by in a folder picker and in
     /// these messages. Every place that names it reads this one.
     nonisolated static var libraryRootName: String {
-        // Translators: The name of the library's top level, the place that holds the folders and the books outside any folder. Shown as a folder choice, and in messages that say where a folder is.
+        // Translators: Top-level library name in folder choices, messages, and Find Duplicate Books spoken label.
         InterfaceText.line("common.libraryRoot", "Library Root")
     }
 

@@ -126,7 +126,7 @@ enum BrailleCodeWording {
     /// The label of Book Settings' row that names a braille book's code,
     /// and of its pop-up, which reads the book again with another.
     static var bookInfoLabel: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. The label of Book Settings' row that names a braille book's code, and of its pop-up, which reads the book again with another.
+        // Translators: Row and pop-up label for braille code in Book Settings.
         InterfaceText.line("brailleCode.bookInfoLabel", "Braille Code")
     }
 
@@ -143,7 +143,7 @@ enum BrailleCodeWording {
     static func describe(_ name: String, origin: BrailleTableOrigin?) -> String {
         guard origin == .guessed else { return name }
         let note = guessedNote
-        // Translators: Joins a name and a note about it with a comma, such as an encoding or braille code and "guessed". %1$@ is the name and %2$@ the note.
+        // Translators: Joins name and note (braille table, model status, guessed code). %1$@: name. %2$@: note or lowercase contraction.
         return InterfaceText.line("common.nameAndNote", "\(name), \(note)")
     }
 
@@ -152,7 +152,7 @@ enum BrailleCodeWording {
     /// to keep it. Plain and short, so VoiceOver and a braille display read
     /// it as it is.
     static var guessedRecovery: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. What Book Settings says under the pop-up of a book whose code the import guessed: where the code came from, how to correct it, and how to keep it. Plain and short, so VoiceOver and a braille display read it as it is.
+        // Translators: Caption under Braille Code pop-up in Book Settings when code was guessed. Keep plain.
         InterfaceText.line("brailleCode.guessedRecovery", "Guessed from the book's braille. If it reads wrongly, choose Unified English Braille in Braille Code.")
     }
 
@@ -163,7 +163,7 @@ enum BrailleCodeWording {
     /// English Braille, which such a book may be read in already. Plain and
     /// short, as that note is.
     static var guessedGradeRecovery: String {
-        // Translators: Text of Book Settings' braille code row. What Book Settings says under the pop-up of an eBraille book (a braille book format) whose grade the import guessed: the book names its braille code but not its grade (how far its braille is contracted), so TextMouth guessed it. Plain and short, so VoiceOver and a braille display read it as it is.
+        // Translators: Caption under Braille Code pop-up in Book Settings, for eBraille with guessed grade. Keep plain.
         InterfaceText.line("brailleCode.guessedGradeRecovery", "The book names its braille code but not its grade, so the grade was guessed. If it reads wrongly, choose another grade in Braille Code.")
     }
 
@@ -178,18 +178,18 @@ enum BrailleCodeWording {
     /// (a pop-up cannot be asked for the choice already selected), and what
     /// it does.
     static var keepGuessLabel: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. The label of the button under that note that keeps the guessed code (a pop-up cannot be asked for the choice already selected), and what it does.
+        // Translators: Button under guessed-code note in Book Settings to confirm guessed code.
         InterfaceText.line("brailleCode.keepGuessLabel", "Keep This Code")
     }
     static var keepGuessHint: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts.
+        // Translators: Hint in Book Settings' braille code row.
         InterfaceText.line("brailleCode.keepGuessHint", "Stops saying the code was guessed. The book is not read again.")
     }
 
     /// What VoiceOver hears when the listener keeps a guessed code by
     /// choosing it again: the book and the code, now the listener's own.
     static func keptGuess(bookTitle: String, codeName: String) -> String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. What VoiceOver hears when the listener keeps a guessed code by choosing it again: the book and the code, now the listener's own. Placeholders in order: bookTitle, codeName.
+        // Translators: Announced when guessed braille code is kept. %1$@: book title. %2$@: code name.
         InterfaceText.line("brailleCode.keptGuess", "“\(bookTitle)” keeps \(codeName).")
     }
 
@@ -202,7 +202,7 @@ enum BrailleCodeWording {
     /// a braille display read it as it is. The row itself names the table
     /// (`BrailleTableCatalog.description(ofUnreadStored:hasMacTables:)`).
     static var macOwnTableNote: String {
-        // Translators: Text under the Braille Code row of the iPhone's Book Settings, for a braille book that a Mac read with a braille table only a Mac has. Plain and short, so VoiceOver and a braille display read it as it is.
+        // Translators: Caption under Braille Code in iPhone Book Settings for Mac-only table. Keep plain.
         InterfaceText.line("brailleCode.macOwnTableNote", "A Mac read this book with one of its own braille tables, which TextMouth on iPhone doesn't have. To read it again here, choose another braille code.")
     }
 
@@ -210,7 +210,7 @@ enum BrailleCodeWording {
 
     /// The pop-up's hint, which VoiceOver says after its label and value.
     static var popUpHint: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. The pop-up's hint, which VoiceOver says after its label and value.
+        // Translators: VoiceOver hint of Braille Code pop-up in Book Settings.
         InterfaceText.line("brailleCode.popUpHint", "Choose another braille code to read the book's file again with it.")
     }
 
@@ -220,7 +220,7 @@ enum BrailleCodeWording {
     /// (`TextEncodingWording.readingAgainRefusal(bookTitle:)`,
     /// `BrailleFileCodeWording.readingAgainRefusal(bookTitle:)`).
     static func readingAgainRefusal(bookTitle: String) -> String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. Why what would rewrite the text of the braille book titled bookTitle waits while TextMouth reads it again with another braille code, as the other re-reads' sentences say it (TextEncodingWording.readingAgainRefusal(bookTitle:), BrailleFileCodeWording.readingAgainRefusal(bookTitle:)). Placeholders in order: bookTitle.
+        // Translators: Refusal while re-reading braille book with another code. %@: book title. Match other re-read refusals.
         InterfaceText.line("brailleCode.readingAgainRefusal", "TextMouth is reading “\(bookTitle)” again with another braille code. Try again when that finishes.")
     }
 
@@ -232,7 +232,7 @@ enum BrailleCodeWording {
     /// where to choose it. Plain, so that VoiceOver and a braille display read
     /// it as it is.
     static var suggestsEnglishBrailleAmericanEdition: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. What Book Settings says under the pop-up of a braille book that is read as UEB but whose braille shows English Braille, American Edition's signs (BrailleCodeDetector): which code it looks like and where to choose it. Plain, so that VoiceOver and a braille display read it as it is.
+        // Translators: Caption under Braille Code in Book Settings when braille looks like American Edition. Keep plain.
         InterfaceText.line("brailleCode.suggestsAmericanEdition.settings", "This braille looks like English Braille, American Edition. Choose its Braille Code in Book Settings.")
     }
 
@@ -252,7 +252,7 @@ enum BrailleCodeWording {
     /// one, since every braille text translates in every table, so a wrong
     /// one reads with no error.
     static var translatedAgainNote: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. What the alert says first: the braille is translated to print again with the code chosen, and nothing can tell whether it is the right one, since every braille text translates in every table, so a wrong one reads with no error.
+        // Translators: First sentence of re-read-with-code alert in Book Settings.
         InterfaceText.line("brailleCode.translatedAgainNote", "The braille is translated to print again with this code. Nothing checks that it is the right choice. If words read wrongly, choose another.")
     }
 
@@ -290,13 +290,13 @@ enum BrailleFileCodeWording {
     /// Export pop-ups say "Braille file characters", in their own sentence
     /// case.
     static var bookInfoLabel: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. The label of Book Settings' pop-up that names the braille file characters a BRF or BRL book's file is read with, in title case, as the sheet's "Braille Code" and "Text Encoding" are; the Settings and Export pop-ups say "Braille file characters", in their own sentence case.
+        // Translators: Pop-up label in Book Settings for BRF/BRL characters. Title case, matching Braille Code.
         InterfaceText.line("brailleFileCode.bookInfoLabel", "Braille File Characters")
     }
 
     /// The pop-up's hint, which VoiceOver says after its label and value.
     static var popUpHint: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. The pop-up's hint, which VoiceOver says after its label and value.
+        // Translators: VoiceOver hint of Braille File Characters pop-up in Book Settings.
         InterfaceText.line("brailleFileCode.popUpHint", "Choose other characters to read the book's file again with them.")
     }
 
@@ -305,7 +305,7 @@ enum BrailleFileCodeWording {
     /// TextMouth's may be: "“ascii-braillo-no-047-01”, which this version of
     /// TextMouth can't read".
     static func unknownValue(_ id: String) -> String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. The pop-up's value, and Speak Info's words, for a book whose stored code is id, which this TextMouth does not know, as a later TextMouth's may be: "“ascii-braillo-no-047-01”, which this version of TextMouth can't read". Placeholders in order: id.
+        // Translators: Pop-up value and Speak Info for unknown stored braille code. %@: code identifier, such as "ascii-braillo-no-047-01".
         InterfaceText.line("brailleFileCode.unknownValue", "“\(id)”, which this version of TextMouth can't read")
     }
 
@@ -326,7 +326,7 @@ enum BrailleFileCodeWording {
     /// the braille code's: "Braille characters: North American Braille
     /// ASCII".
     static func speakInfoPart(_ description: String) -> String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. Speak Info's sentence for braille file characters described as description (Book.brailleFileCodeDescription), said right after the braille code's: "Braille characters: North American Braille ASCII". Placeholders in order: description.
+        // Translators: Speak Info sentence after braille code. %@: character code description, such as "North American Braille ASCII".
         InterfaceText.line("brailleFileCode.speakInfoPart", "Braille characters: \(description)")
     }
 
@@ -345,7 +345,7 @@ enum BrailleFileCodeWording {
     /// byte is a cell in every seven-bit code, so a wrong one reads with no
     /// error (research of October 25, section 8.3).
     static var uncheckedNote: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. What the alert says first of a choice between two seven-bit codes: nothing can tell whether it is right, since every printable ASCII byte is a cell in every seven-bit code, so a wrong one reads with no error (research of October 25, section 8.3).
+        // Translators: First sentence of re-read alert between two seven-bit braille character codes.
         InterfaceText.line("brailleFileCode.uncheckedNote", "Nothing checks that this is the right choice. If numbers and punctuation sound wrong, choose another.")
     }
 
@@ -357,7 +357,7 @@ enum BrailleFileCodeWording {
     /// refused, and nothing changes. "If the file is not written in Unicode
     /// braille patterns, TextMouth refuses it, and nothing changes."
     static func checkedNote(codeName: String) -> String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. What the alert says first of a choice to or from Unicode braille patterns, which the re-read checks byte by byte before it changes anything (BrailleBookReader.requireReadable(_:as:)), so a wrong one is refused at its first line (review of October 30, finding 5): a file not written in the code named codeName, the one chosen, is refused, and nothing changes. "If the file is not written in Unicode braille patterns, TextMouth refuses it, and nothing changes.". Placeholders in order: codeName.
+        // Translators: First sentence of re-read alert for Unicode braille patterns. %@: chosen character code name.
         InterfaceText.line("brailleFileCode.checkedNote", "If the file is not written in \(codeName), TextMouth refuses it, and nothing changes.")
     }
 
@@ -401,7 +401,7 @@ enum BrailleFileCodeWording {
     /// countries): Line 3 holds the control character U+0007, which is not
     /// Eurobraille. Nothing was changed."
     static func notReadableRefusal(bookTitle: String, codeName: String, reason: String) -> String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. Why the book titled bookTitle was not read again with the braille file characters named codeName: its file is not braille in them, as reason, the reader's own sentence (BrailleFileError), says, and nothing changed. It has the shape of an encoding's refusal (TextEncodingWording.notValidRefusal(bookTitle:encoding:)): "“Ledger” can't be read as Eurobraille, six-dot (German-speaking countries): Line 3 holds the control character U+0007, which is not Eurobraille. Nothing was changed.". Placeholders in order: bookTitle, codeName, reason.
+        // Translators: Refusal when re-read as braille characters fails. %1$@: book title. %2$@: code name. %3$@: reason sentence.
         InterfaceText.line("brailleFileCode.notReadableRefusal", "“\(bookTitle)” can't be read as \(codeName): \(reason) Nothing was changed.")
     }
 
@@ -412,7 +412,7 @@ enum BrailleFileCodeWording {
     /// re-read of it, Edit Text, Redo Text Extraction, and Replace Existing
     /// (`LibraryViewModel.readingAgainRefusal(of:)`).
     static func readingAgainRefusal(bookTitle: String) -> String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. Why what would rewrite the text of the braille book titled bookTitle waits while TextMouth reads it again with other braille file characters, as the encoding's sentence says it for any other book (TextEncodingWording.readingAgainRefusal(bookTitle:)): a second re-read of it, Edit Text, Redo Text Extraction, and Replace Existing (LibraryViewModel.readingAgainRefusal(of:)). Placeholders in order: bookTitle.
+        // Translators: Refusal while re-reading braille book with other file characters. %@: book title. Match other re-read refusals.
         InterfaceText.line("brailleFileCode.readingAgainRefusal", "TextMouth is reading “\(bookTitle)” again with other braille file characters. Try again when that finishes.")
     }
 }
@@ -447,7 +447,7 @@ enum TextEncodingWording {
     /// The label of Book Settings' row, and pop-up, that names the
     /// encoding.
     static var bookInfoLabel: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. The label of Book Settings' row, and pop-up, that names the encoding.
+        // Translators: Row and pop-up label in Book Settings.
         InterfaceText.line("textEncoding.bookInfoLabel", "Text Encoding")
     }
 
@@ -456,35 +456,35 @@ enum TextEncodingWording {
     /// What follows the encoding's name when TextMouth guessed it, since the
     /// file did not say it.
     static var guessNote: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. What follows the encoding's name when TextMouth guessed it, since the file did not say it.
+        // Translators: Follows encoding name when guessed by TextMouth.
         InterfaceText.line("textEncoding.guessNote", "guessed")
     }
     /// What follows the encoding's name when the listener chose it.
     static var chosenNote: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. What follows the encoding's name when the listener chose it.
+        // Translators: Follows encoding name when chosen by user.
         InterfaceText.line("textEncoding.chosenNote", "chosen")
     }
     /// What follows the name of a Unicode encoding a byte-order mark names.
     static var byteOrderMarkNote: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. What follows the name of a Unicode encoding a byte-order mark names.
+        // Translators: Follows Unicode encoding name detected from byte-order mark.
         InterfaceText.line("textEncoding.byteOrderMarkNote", "from its byte order mark")
     }
     /// What follows the name of a Unicode encoding for a file recognized as
     /// UTF-16 or UTF-32 by the structure of its bytes, which has no
     /// byte-order mark.
     static var unmarkedUnicodeNote: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. What follows the name of a Unicode encoding for a file recognized as UTF-16 or UTF-32 by the structure of its bytes, which has no byte-order mark.
+        // Translators: Follows UTF-16 or UTF-32 name when detected without byte-order mark.
         InterfaceText.line("textEncoding.unmarkedUnicodeNote", "recognized by its bytes")
     }
     /// What follows the name of the encoding an HTML file declares.
     static var declaredNote: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. What follows the name of the encoding an HTML file declares.
+        // Translators: Follows encoding name declared in an HTML file.
         InterfaceText.line("textEncoding.declaredNote", "declared in the file")
     }
     /// What follows "Windows-1252 (Western European)" for a file whose bytes
     /// say nothing of their encoding and that no guess was made for.
     static var defaultNote: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. What follows "Windows-1252 (Western European)" for a file whose bytes say nothing of their encoding and that no guess was made for.
+        // Translators: Follows "Windows-1252 (Western European)" when neither declared nor guessed.
         InterfaceText.line("textEncoding.defaultNote", "the default")
     }
 
@@ -504,7 +504,7 @@ enum TextEncodingWording {
         case .defaultEncoding: note = defaultNote
         }
         guard let note else { return name }
-        // Translators: Joins a name and a note about it with a comma, such as an encoding or braille code and "guessed". %1$@ is the name and %2$@ the note.
+        // Translators: Joins name and note (braille table, model status, guessed code). %1$@: name. %2$@: note or lowercase contraction.
         return InterfaceText.line("common.nameAndNote", "\(name), \(note)")
     }
 
@@ -518,7 +518,7 @@ enum TextEncodingWording {
     /// ("Windows-1251 (Cyrillic), guessed"): "Text encoding: Windows-1251
     /// (Cyrillic), guessed".
     static func speakInfoPart(_ description: String) -> String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. Speak Info's sentence for an encoding described as description ("Windows-1251 (Cyrillic), guessed"): "Text encoding: Windows-1251 (Cyrillic), guessed". Placeholders in order: description.
+        // Translators: Speak Info line. %@: encoding description, such as "Windows-1251 (Cyrillic), guessed".
         InterfaceText.line("textEncoding.speakInfoPart", "Text encoding: \(description)")
     }
 
@@ -526,13 +526,13 @@ enum TextEncodingWording {
 
     /// The pop-up's hint, which VoiceOver says after its label and value.
     static var popUpHint: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. The pop-up's hint, which VoiceOver says after its label and value.
+        // Translators: Hint of Text Encoding pop-up in Book Settings.
         InterfaceText.line("textEncoding.popUpHint", "Choose another encoding to read the book's file again in it.")
     }
     /// What Book Settings shows, beside a spinner, while the book is read
     /// again (`SheetWorkIndicator`).
     static var workingLabel: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. What Book Settings shows, beside a spinner, while the book is read again (SheetWorkIndicator).
+        // Translators: Shown beside spinner in Book Settings while re-reading.
         InterfaceText.line("textEncoding.workingLabel", "Reading the book again...")
     }
 
@@ -541,19 +541,19 @@ enum TextEncodingWording {
     /// The pop-up's value while the book's file is read to learn what it
     /// says of its encoding.
     static var checkingValue: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. The pop-up's value while the book's file is read to learn what it says of its encoding.
+        // Translators: Text Encoding pop-up value while inspecting file.
         InterfaceText.line("textEncoding.checkingValue", "Checking the file")
     }
     /// The pop-up's value for a book that records no encoding and whose file
     /// is only in the cloud, which is never downloaded to learn it.
     static var inCloudValue: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. The pop-up's value for a book that records no encoding and whose file is only in the cloud, which is never downloaded to learn it.
+        // Translators: Text Encoding pop-up value for cloud-only book with unknown encoding.
         InterfaceText.line("textEncoding.inCloudValue", "Not known until the book is downloaded")
     }
     /// The pop-up's value for a book that records no encoding and whose file
     /// cannot be read.
     static var unreadableValue: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. The pop-up's value for a book that records no encoding and whose file cannot be read.
+        // Translators: Text Encoding pop-up value when encoding is unknown and file is unreadable.
         InterfaceText.line("textEncoding.unreadableValue", "Not known, since the file can't be read")
     }
 
@@ -565,7 +565,7 @@ enum TextEncodingWording {
     static func confirmTitle(bookTitle: String, option: TextEncodingOption) -> String {
         switch option {
         case .automatic:
-            // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. The title of the alert that asks before a book is read again as option says: "Read “Ledger” again as Shift JIS (Japanese)?", or "Read “Ledger” again automatically?". Placeholders in order: bookTitle.
+            // Translators: Re-read confirmation title for Automatic. %@: book title.
             return InterfaceText.line("textEncoding.confirmTitle.automatic", "Read “\(bookTitle)” again automatically?")
         case .encoding:
             return confirmTitle(bookTitle: bookTitle, readingName: TextEncodingChoices.name(of: option))
@@ -577,25 +577,25 @@ enum TextEncodingWording {
     /// as Shift JIS (Japanese)?". Braille file characters are asked about in
     /// the same sentence (`BrailleFileCodeWording.confirmTitle(bookTitle:code:)`).
     static func confirmTitle(bookTitle: String, readingName: String) -> String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. The title of the alert that asks before the book titled bookTitle is read again as the reading named readingName: "Read “Ledger” again as Shift JIS (Japanese)?". Braille file characters are asked about in the same sentence (BrailleFileCodeWording.confirmTitle(bookTitle:code:)). Placeholders in order: bookTitle, readingName.
+        // Translators: Re-read confirmation title; match braille code re-read alert. %1$@: book title. %2$@: encoding, such as Shift JIS (Japanese).
         InterfaceText.line("textEncoding.confirmTitle", "Read “\(bookTitle)” again as \(readingName)?")
     }
 
     /// What Automatic does, as the alert says it before it is chosen.
     static var automaticNote: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. What Automatic does, as the alert says it before it is chosen.
+        // Translators: In re-read confirmation: explains Automatic encoding.
         InterfaceText.line("textEncoding.automaticNote", "TextMouth reads its file as it reads a file you add: in the encoding the file names, or else the one TextMouth finds.")
     }
     /// What any re-read does to the book's text.
     static var replacedNote: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. What any re-read does to the book's text.
+        // Translators: In re-read confirmation: effect on book text.
         InterfaceText.line("textEncoding.replacedNote", "Its text is replaced by the new reading.")
     }
     /// What the encoding's alert says a re-read does to the book's places
     /// (`placesSentence(example:)`), with garbled letters becoming Cyrillic
     /// as its example.
     static var placesNote: String {
-        // Translators: An example inside the sentence about what a re-read does to the listener's place: the places move when none of the old words are left, as when letters read wrongly become Cyrillic.
+        // Translators: Example inserted in re-read places sentence.
         placesSentence(example: InterfaceText.line("textEncoding.placesNote", "as when garbled letters become Cyrillic"))
     }
 
@@ -616,12 +616,12 @@ enum TextEncodingWording {
     static func placesSentence(example: String?) -> String {
         // The second sentence has two whole forms, with and without the example.
         let whereNoneAreLeft = example.map { example in
-            // Translators: Second sentence of what a re-read does to the listener's place and bookmarks. %@ is an example of when that happens, such as "as when garbled letters become Cyrillic", set between commas.
+            // Translators: Second sentence on re-read places. %@: example between commas, such as "as when garbled letters become Cyrillic".
             InterfaceText.line("textEncoding.placesSentence.whereNoneTheirWords", "Where none of their words are left, \(example), each goes to about the same point in its chapter, or to the nearest passage the two readings share.")
-        // Translators: Second sentence of what a re-read does to the listener's place and bookmarks, without an example.
+        // Translators: Second sentence on how re-reading affects place and bookmarks.
         } ?? InterfaceText.line("textEncoding.placesSentence.whereNoneTheir", "Where none of their words are left, each goes to about the same point in its chapter, or to the nearest passage the two readings share.")
         return SentenceWording.joined([
-            // Translators: First sentence of what a re-read does to the listener's place and bookmarks.
+            // Translators: First sentence on how re-reading affects place and bookmarks.
             InterfaceText.line("textEncoding.placesSentence.bookmarks", "Your place and bookmarks move with their words."),
             whereNoneAreLeft,
         ])
@@ -636,7 +636,7 @@ enum TextEncodingWording {
     /// the session ends with the re-read, whose new text it never watched
     /// (`BookTextEditWording.stoppedBookReadAgain(bookTitle:)`).
     static var stopsEditingNote: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. What a re-read does to Edit Text, said only for a book being edited: the session ends with the re-read, whose new text it never watched (BookTextEditWording.stoppedBookReadAgain(bookTitle:)).
+        // Translators: In re-read confirmation when book is open in Edit Text.
         InterfaceText.line("textEncoding.stopsEditingNote", "Edit Text stops for this book; choose Edit Text again to edit the new reading.")
     }
 
@@ -669,7 +669,7 @@ enum TextEncodingWording {
 
     /// The alert's button that reads the book again; Cancel leaves it.
     static var confirmButton: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. The alert's button that reads the book again; Cancel leaves it.
+        // Translators: Re-read confirmation button; Cancel leaves book unchanged.
         InterfaceText.line("textEncoding.confirmButton", "Read Again")
     }
 
@@ -679,7 +679,7 @@ enum TextEncodingWording {
     /// read again (the launch batch, Redo Text Extraction), in the words
     /// TextMouth uses while its storage work is held (`StorageBusyError`).
     static var extractionRefusal: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. Why a book can't be read again while the library's text is being read again (the launch batch, Redo Text Extraction), in the words TextMouth uses while its storage work is held (StorageBusyError).
+        // Translators: Refusal to re-read during Redo Text Extraction or launch batch.
         InterfaceText.line("textEncoding.extractionRefusal", "TextMouth is reading the library's text again. Try again when that finishes.")
     }
 
@@ -689,7 +689,7 @@ enum TextEncodingWording {
     /// Text Extraction, and Replace Existing
     /// (`LibraryViewModel.readingAgainRefusal(of:)`).
     static func readingAgainRefusal(bookTitle: String) -> String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. Why what would rewrite the text of the book titled bookTitle waits while TextMouth reads it again in another encoding, in the same words as extractionRefusal: a second re-read of it, Edit Text, Redo Text Extraction, and Replace Existing (LibraryViewModel.readingAgainRefusal(of:)). Placeholders in order: bookTitle.
+        // Translators: Refusal while book is re-reading in another encoding; match "reading the library's text again" refusal. %@: book title.
         InterfaceText.line("textEncoding.readingAgainRefusal", "TextMouth is reading “\(bookTitle)” again in another encoding. Try again when that finishes.")
     }
 
@@ -698,7 +698,7 @@ enum TextEncodingWording {
     /// (`FeedBookUse.exporting`): "“Ledger” is being exported. Wait until the
     /// export ends, then try again."
     static func exportingRefusal(bookTitle: String) -> String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. Why the book titled bookTitle can't be read again while it is being exported, with what to do, as a refusal for a book in use says it (FeedBookUse.exporting): "“Ledger” is being exported. Wait until the export ends, then try again.". Placeholders in order: bookTitle, FeedBookUse.exporting.remedy, FeedBookUse.tryAgain.
+        // Translators: Refusal to re-read during export. %1$@: book title. %2$@: remedy, such as "Wait until the export ends". %3$@: "try again".
         InterfaceText.line("textEncoding.exportingRefusal", "“\(bookTitle)” is being exported. \(FeedBookUse.exporting.remedy), then \(FeedBookUse.tryAgain).")
     }
 
@@ -708,7 +708,7 @@ enum TextEncodingWording {
     static func notValidRefusal(bookTitle: String, encoding: String) -> String {
         SentenceWording.joined([
             notValid(in: encoding, subject: RemovalText.quoted(bookTitle)),
-            // Translators: Last sentence of a refusal to read a book again: the book and its text are as they were.
+            // Translators: Last sentence of save-failure message or re-read refusal.
             InterfaceText.line("common.nothingWasChanged", "Nothing was changed."),
         ])
     }
@@ -718,7 +718,7 @@ enum TextEncodingWording {
     /// was replaced, as Replace Existing leaves both copies then
     /// (`DuplicateReplacement.TextNotKept`).
     static func editNotKeptRefusal(bookTitle: String) -> String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. Why the book titled bookTitle was not read again: the text changed with Edit Text could not be kept beside the new reading, so nothing was replaced, as Replace Existing leaves both copies then (DuplicateReplacement.TextNotKept). Placeholders in order: bookTitle.
+        // Translators: Refusal to re-read when edited text couldn't be kept beside new reading. %@: book title.
         InterfaceText.line("textEncoding.editNotKeptRefusal", "TextMouth couldn't keep the text you changed in “\(bookTitle)” beside the new reading, so it left the book as it was.")
     }
 
@@ -726,18 +726,18 @@ enum TextEncodingWording {
     /// failed, for `reason` when one was given.
     static func failedRefusal(bookTitle: String, reason: String?) -> String {
         guard let reason, !reason.isEmpty else {
-            // Translators: Why a book was not read again with another encoding or braille code: the reading failed. %@ is the book's title.
+            // Translators: Re-read error for encoding or braille code. %@: book title.
             return InterfaceText.line("textEncoding.failedRefusal.withoutReason", "TextMouth couldn't read “\(bookTitle)” again, so it left the book as it was.")
         }
         // The reason is the reading's own English sentence (question 3).
-        // Translators: Why a book was not read again with another encoding or braille code: the reading failed. %1$@ is the book's title and %2$@ is the reason in English, as the reader worded it.
+        // Translators: Re-read error for encoding or braille code. %1$@: book title. %2$@: English reason.
         return InterfaceText.line("textEncoding.failedRefusal.withReason", "TextMouth couldn't read “\(bookTitle)” again, so it left the book as it was: \(reason)")
     }
 
     /// Why a book that left the library while its Book Settings was open
     /// is not read again.
     static var bookGoneRefusal: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. Why a book that left the library while its Book Settings was open is not read again.
+        // Translators: Refusal when book leaves library while Book Settings is open.
         InterfaceText.line("textEncoding.bookGoneRefusal", "The book is no longer in the library, so it was not read again.")
     }
 
@@ -765,9 +765,9 @@ enum TextEncodingWording {
         bookTitle: String, readingDescription: String?, keptCopy: URL?, stoppedEditing: Bool = false
     ) -> String {
         var sentences = [readingDescription.map { description in
-            // Translators: VoiceOver announcement once a book was read again. %1$@ is the book's title and %2$@ describes how it is read now, such as "Windows-1251 (Cyrillic), chosen".
+            // Translators: Announced after re-read. %1$@: book title. %2$@: encoding description, such as "Windows-1251 (Cyrillic), chosen".
             InterfaceText.line("textEncoding.sentences", "“\(bookTitle)” is now read as \(description).")
-        // Translators: VoiceOver announcement once a book was read again. %@ is the book's title.
+        // Translators: Announced after re-read. %@: book title.
         } ?? InterfaceText.line("textEncoding.wasReadAgain", "“\(bookTitle)” was read again.")]
         if keptCopy != nil {
             sentences.append(KeptCopyWording.kept)
@@ -869,27 +869,27 @@ enum LibraryInfoWording {
     /// What a press of Speak Info, or of Return (Open Selected Book), says
     /// when no row is selected.
     static var nothingSelected: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. What a press of Speak Info, or of Return (Open Selected Book), says when no row is selected.
+        // Translators: Announced by audio editor, Speak Info, or Open Selected Book when nothing is selected.
         InterfaceText.line("common.nothingIsSelected", "Nothing is selected.")
     }
     /// The kind a folder's summary names after the folder's name.
     static var folderKind: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. The kind a folder's summary names after the folder's name.
+        // Translators: Kind named in Speak Info for a folder; condition pop-up choice in Library view editor.
         InterfaceText.line("common.folder", "Folder")
     }
     /// What a book's summary says of a book never opened.
     static var unopenedNote: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. What a book's summary says of a book never opened.
+        // Translators: Speak Info status for never-opened book; reading-state choice in Library view editor.
         InterfaceText.line("common.unopened", "Unopened")
     }
     /// What a book's summary says of a book in no folder.
     static var noFolderNote: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. What a book's summary says of a book in no folder.
+        // Translators: Speak Info summary for a book in no folder.
         InterfaceText.line("libraryInfo.noFolderNote", "Not in a folder")
     }
     /// What a book's full summary says of a book a reader window has open.
     static var openInWindowNote: String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. What a book's full summary says of a book a reader window has open.
+        // Translators: Speak Info full summary for a book open in a reader window.
         InterfaceText.line("libraryInfo.openInWindowNote", "Open in a reader window")
     }
 
@@ -945,7 +945,7 @@ enum LibraryInfoWording {
         var parts = [book.title]
         if !Book.isUnknownAuthor(book.author) {
             let author = book.author
-            // Translators: Speak Info: the part of a book's summary that names its author. %@ is the author's name.
+            // Translators: Speak Info book summary: author. %@: author's name.
             parts.append(InterfaceText.line("libraryInfo.briefParts", "By \(author)"))
         }
         parts += details
@@ -992,14 +992,14 @@ enum LibraryInfoWording {
 
     /// "In Fiction/Mystery": where a book is, or where a feed's folder is.
     static func inFolderNote(_ path: String) -> String {
-        // Translators: Speak Info: the part of a summary that says where a book or a feed's folder is. %@ is the folder's path, such as Fiction/Mystery.
+        // Translators: Speak Info summary: folder location. %@: folder path ("Fiction/Mystery").
         InterfaceText.line("libraryInfo.inFolderNote", "In \(path)")
     }
 
     /// Where an episode or an article is, in the feed titled `feedTitle`:
     /// "In The Digital Antiquarian, a feed".
     static func inFeedNote(_ feedTitle: String) -> String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. Where an episode or an article is, in the feed titled feedTitle: "In The Digital Antiquarian, a feed". Placeholders in order: feedTitle.
+        // Translators: Speak Info summary for episode or article in a feed ("In The Digital Antiquarian, a feed"). %@: feed title.
         InterfaceText.line("libraryInfo.inFeedNote", "In \(feedTitle), a feed")
     }
 
@@ -1008,7 +1008,7 @@ enum LibraryInfoWording {
     /// reading list, 3 of 12". Said in every view, the Reading List's own
     /// included, where its rows say no more than the list's order does.
     static func readingListNote(_ place: ReadingListPlace) -> String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. Where a book in the reading list stands in it, as its brief summary says it, counted as the Reading List shows the list (FR09): "In reading list, 3 of 12". Said in every view, the Reading List's own included, where its rows say no more than the list's order does. Placeholders in order: place.position, place.count.
+        // Translators: Speak Info brief summary: reading list rank ("In reading list, 3 of 12"). %1$lld: position. %2$lld: total.
         InterfaceText.line("libraryInfo.readingListNote", "In reading list, \(number: place.position) of \(number: place.count)")
     }
 
@@ -1027,16 +1027,16 @@ enum LibraryInfoWording {
     /// 1.2 MB."
     static func fullParts(of book: BookInfoFacts, now: Date, calendar: Calendar, locale: Locale) -> [String] {
         let added = FeedWording.moment(book.dateAdded, now: now, calendar: calendar, locale: locale)
-        // Translators: Speak Info: the part of a book's full summary that says when it was added. %@ is a date or time, such as "today" or "3 days ago".
+        // Translators: Speak Info full book summary: date added. %@: date or time ("today", "3 days ago").
         var parts = [InterfaceText.line("libraryInfo.addedDate", "Added \(added)")]
         if let lastOpened = book.lastOpened {
             let opened = FeedWording.moment(lastOpened, now: now, calendar: calendar, locale: locale)
-            // Translators: Speak Info: the part of a book's full summary that says when it was last opened. %@ is a date or time, such as "yesterday".
+            // Translators: Speak Info full book summary. %@: date or time ("yesterday").
             parts.append(InterfaceText.line("libraryInfo.fullParts.opened", "Last opened \(opened)"))
         }
         parts.append(CountWording.bookmarks(book.bookmarkCount))
         if let code = book.brailleCode {
-            // Translators: Speak Info: the part of a braille book's full summary that names its braille code. %@ is the code's description, such as "Unified English Braille, contracted (Grade 2)".
+            // Translators: Speak Info full braille book summary. %@: braille code ("Unified English Braille, contracted (Grade 2)").
             parts.append(InterfaceText.line("libraryInfo.fullParts.braille", "Braille code: \(code)"))
         }
         if let characters = book.brailleFileCharacters {
@@ -1047,7 +1047,7 @@ enum LibraryInfoWording {
         }
         if let size = book.fileSize {
             let bytes = size.interfaceFileSize()
-            // Translators: Speak Info: the part of a book's full summary that says how big its file is. %@ is a size such as "2.4 MB".
+            // Translators: Speak Info full book summary. %@: file size ("2.4 MB").
             parts.append(InterfaceText.line("libraryInfo.fullParts.file", "File size \(bytes)"))
         }
         if let note = book.cloudNote {
@@ -1088,7 +1088,7 @@ enum LibraryInfoWording {
         let books = CountWording.books(folder.bookCount)
         guard folder.unopenedCount > 0 else { return books }
         let unopened = folder.unopenedCount
-        // Translators: Speak Info and Folder Settings: how many books a folder holds and how many of them were never opened. %1$@ is the count of books, such as "12 books", and %2$lld is how many are unopened, a count.
+        // Translators: Speak Info and Folder Settings: folder book count. %1$@: total ("12 books"). %2$lld: unopened count.
         return InterfaceText.line("libraryInfo.booksPhrase", "\(books), \(number: unopened) unopened")
     }
 
@@ -1103,7 +1103,7 @@ enum LibraryInfoWording {
     static func subfoldersPhrase(of folder: FolderInfoFacts) -> String? {
         guard folder.subfolderCount > 0 else { return nil }
         let count = folder.subfolderCount
-        // Translators: Speak Info and Folder Settings: how many subfolders a folder has. %lld is the number of subfolders, a count.
+        // Translators: Speak Info and Folder Settings: subfolder count. %lld: count.
         return InterfaceText.line("libraryInfo.subfoldersPhrase", "\(number: count) subfolders")
     }
 
@@ -1111,7 +1111,7 @@ enum LibraryInfoWording {
     /// Example: "14 hours, 3 minutes remaining in total".
     static func timeRemainingPhrase(of folder: FolderInfoFacts) -> String? {
         guard let remaining = folder.timeRemaining else { return nil }
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. The time left in all of a folder's books, or nil when none is known. Example: "14 hours, 3 minutes remaining in total". Placeholders in order: TimeFormatting.spoken(remaining).
+        // Translators: Speak Info: time left across a folder's books ("14 hours, 3 minutes remaining in total"). %@: spoken time.
         return InterfaceText.line("libraryInfo.timeRemainingPhrase", "\(TimeFormatting.spoken(remaining)) remaining in total")
     }
 
@@ -1147,7 +1147,7 @@ enum LibraryInfoWording {
             parts.append(inFolderNote(path))
         }
         if let address = feed.address {
-            // Translators: Speak Info: the part of a feed's full summary that gives its web address. %@ is the address.
+            // Translators: Speak Info full feed summary. %@: web address.
             parts.append(InterfaceText.line("libraryInfo.fullParts.address", "Address \(address)"))
         }
         return parts
@@ -1175,7 +1175,7 @@ enum LibraryInfoWording {
     /// `remaining` as a row speaks a time left: "2 hours, 5 minutes
     /// remaining".
     static func remaining(_ remaining: TimeInterval) -> String {
-        // Translators: Text of Speak Info, Book Settings' braille code and text encoding rows, and the re-read alerts. remaining as a row speaks a time left: "2 hours, 5 minutes remaining". Placeholders in order: TimeFormatting.spoken(remaining).
+        // Translators: Time left in Speak Info, Library time bar, Sleep Timer, Where Am I?, or copied position. %@: clock or spoken time.
         InterfaceText.line("common.valueRemaining", "\(TimeFormatting.spoken(remaining)) remaining")
     }
 

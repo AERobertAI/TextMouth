@@ -737,7 +737,9 @@ struct StoreFetch: Sendable {
         if file.role == "content", StoreBackup.couldBeCacheNamedSource(file.path) {
             return .keepBeforeInstalling(digest)
         }
-        if digest == previous { return .install }
+        // Sync never edits a take in place. Save the previous bytes
+        // even when this device saw their version before the download.
+        if digest == previous { return AudioEditPackage.isEditSound(file.path) ? .keepBeforeInstalling(digest) : .install }
         // A book with many interrupted tracks needs just one listing.
         if listed == nil { listed = Set(try folder.access.list(bookFolder).map(\.name)) }
         let blob = SyncNames.blobName(sha256: digest, pathExtension: url.pathExtension)
@@ -892,6 +894,8 @@ struct StoreFetch: Sendable {
                 }
                 defer { try? FileManager.default.removeItem(at: staged) }
                 // A download may have taken minutes. Recheck before replacing anything.
+                let writer = try Self.lockAudio(in: package, changing: [file.path])
+                defer { if let writer { close(writer) } }
                 try Self.requirePackage(package, holding: pointer)
                 state = try self.destination(package, for: file, replacing: previous, in: bookFolder, listed: &listed)
                 if try isDoubtful(), try StoreBackup.isRemnant(destination, of: staged) { state = .install }
@@ -915,7 +919,7 @@ struct StoreFetch: Sendable {
                 modified = 0
                 // Whoever wrote words here while these were away never saw them. They stay beside those here (B369). A damaged
                 // copy leaves nothing to keep, and the book must not stay away for it.
-                if StorePointer.correctableFiles.contains(file.path) {
+                if StorePointer.correctableFiles.contains(file.path) || AudioEditPackage.isEditSound(file.path) {
                     do {
                         try await keepCopies(of: [file], from: pointer.manifest, of: pointer.bookID, in: package, holding: pointer)
                     } catch SyncProblem.damaged {}
@@ -978,6 +982,18 @@ struct StoreFetch: Sendable {
 
     // MARK: The steps a fetch and an update share
 
+    /// Edit Audio and Kept Copies use this same package lock. Take it
+    /// only for the synchronous check and install, never over a download.
+    /// An update that finds an editor writing can try again later.
+    static func lockAudio(in package: URL, changing paths: [String]) throws -> Int32? {
+        guard paths.contains(where: {
+            $0.hasPrefix(AudioEditPackage.folderName + "/") || $0 == BookOrigin.originalTakeFileName || $0 == BookOrigin.fileName
+        }) else { return nil }
+        do { return try AudioEditHistoryStore.lockPackage(package, bookFile: package.lastPathComponent) }
+        catch AudioEditError.missingAudio { throw PackageGone() }
+        catch { throw UpdateDeferred() }
+    }
+
     /// The package went away while its files arrived: the book was deleted, or moved to another folder. The work
     /// stops there, and a book that moved goes on at its new place the next time it is fetched or updated.
     struct PackageGone: Error {}
@@ -1035,6 +1051,9 @@ struct StoreFetch: Sendable {
             }
             defer { try? FileManager.default.removeItem(at: staged) }
             guard await mayReplace() else { throw UpdateDeferred() }
+            // Repair can replace an edit or take just as a fetch can.
+            let writer = try Self.lockAudio(in: package, changing: [known.path])
+            defer { if let writer { close(writer) } }
             try Self.requirePackage(package, holding: pointer)
             guard try isDoubtful(), try StoreBackup.isRemnant(url, of: staged) else { continue }
             try Self.moveIn(staged, to: known.path, in: package)

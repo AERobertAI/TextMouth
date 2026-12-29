@@ -798,6 +798,8 @@ final class OnDiskContractTests: XCTestCase {
             "iworkKeynote",
             // Pages and Numbers documents and sheets have no pages; their version only has them read again.
             "iworkPages", "iworkNumbers", "spreadsheet",
+            // Markdown gains its first stamp for the reading of footnotes (FMT66).
+            "markdown",
         ]
         let forces = "every book of that format is read again at the next launch (V05, V07)"
         var versions: [String: String] = [:]
@@ -909,7 +911,7 @@ final class OnDiskContractTests: XCTestCase {
         XCTAssertEqual(
             withoutPages,
             // A delimited text (FMT15) has rows, each cell as it is written.
-            ["markdown", "webarchive", "ssml", "audio", "csv", "webVTT", "subRip", "lrc", "ttml", "fictionBook", "email"],
+            ["webarchive", "ssml", "audio", "csv", "webVTT", "subRip", "lrc", "ttml", "fictionBook", "email"],
             Self.because("the formats without pages", forces)
         )
     }

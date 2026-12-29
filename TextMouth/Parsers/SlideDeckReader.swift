@@ -36,7 +36,7 @@ package enum SlideDeckReader {
         case .package(let package):
             // Each reader says nil of a package that is not its kind.
             if let deck = try PPTXDeckReader.deck(in: package, budget: budget) { return deck }
-            try refuseEncryptedOpenDocument(at: url)
+            try DocumentSourceCheck.refuseEncryptedOpenDocument(at: url)
             if let deck = try ODPDeckReader.deck(in: package, budget: budget) { return deck }
             throw SlideDeckError.unreadable
         case .flatDocument(let data):
@@ -112,6 +112,16 @@ package enum SlideDeckReader {
         return .flatDocument(try DocumentByteLimit.contents(of: url))
     }
 
+    /// The same first bytes as the slide reader distinguish a legacy
+    /// presentation from an unlocked or ordinary ZIP package.
+    package static func pictures(at url: URL) throws -> any BookPictureSource {
+        if !UnlockedSources.isUnlocked(url),
+           try leadingBytes(of: url, count: CompoundFile.signature.count).elementsEqual(CompoundFile.signature) {
+            return try OfficeArtPictures(at: url, slides: true)
+        }
+        return try OfficePictures(at: url, format: .slides)
+    }
+
     /// The ZIP package at `url`, of either format: opened as any package,
     /// with no media type asked of it, since its kind is not yet known.
     private static func package(at url: URL) throws -> ODTDocumentReader.Package {
@@ -126,11 +136,6 @@ package enum SlideDeckReader {
         return [UInt8](try handle.read(upToCount: count) ?? Data())
     }
 
-    /// Refuses an OpenDocument package whose parts are encrypted with a
-    /// password (its manifest says so), in the words that say a password is why.
-    private static func refuseEncryptedOpenDocument(at url: URL) throws {
-        if DocumentSourceCheck.isEncryptedOpenDocument(url) { throw PasswordProtectedDocument() }
-    }
 }
 
 // MARK: - A Slide Deck as a Book

@@ -6,27 +6,27 @@ import TextMouthBase
 enum LogsSettingsWording {
     /// The group's heading.
     static var title: String {
-        // Translators: Heading of the Logs group in the Storage settings, which holds the choice of where TextMouth writes its diagnostic logs.
+        // Translators: Heading of Logs group in Storage settings.
         InterfaceText.line("logsSettings.title", "Logs")
     }
 
     /// The picker's label, on screen and for VoiceOver alike.
     static var pickerLabel: String {
-        // Translators: Label of the pop-up in the Storage settings that chooses where TextMouth writes its diagnostic logs.
+        // Translators: Label of Log location pop-up in Storage settings.
         InterfaceText.line("logsSettings.pickerLabel", "Log location")
     }
 
     /// The first choice's name, without the folder: the logs go inside the
     /// data directory.
     private static var dataDirectoryChoice: String {
-        // Translators: A choice of the Log location pop-up in the Storage settings: the diagnostic logs are written in the Logs folder of the data directory, the folder that holds the library.
+        // Translators: Log location pop-up choice in Storage settings: Logs folder inside library data directory.
         InterfaceText.line("logsSettings.dataDirectoryChoice", "Inside the data directory")
     }
 
     /// The second choice's name, without the folder: the logs go in this
     /// Mac's own Logs folder.
     private static var machineChoice: String {
-        // Translators: A choice of the Log location pop-up in the Storage settings, and its name inside the pop-up's hint: the diagnostic logs are written in a folder on this Mac that never syncs. The folder's path follows in parentheses where the choice is listed.
+        // Translators: Storage settings Log location choice (path follows in parentheses) and name inside its hint.
         InterfaceText.line("logsSettings.machineChoice", "In this Mac's Logs folder")
     }
 
@@ -37,7 +37,7 @@ enum LogsSettingsWording {
         case .dataDirectory:
             return dataDirectoryChoice
         case .machine:
-            // Translators: The second choice of the Log location pop-up in the Storage settings. %1$@ is the choice's name, and %2$@ is the folder's name on this Mac, a path that stays as written, such as ~/Library/Logs/TextMouth.
+            // Translators: Format "%@ (%@)": feed error, transcript type, text-recognition pages, or log path. %1$@: item/name. %2$@: reason, extension, or literal path.
             return InterfaceText.line("common.valueInParentheses", "\(machineChoice) (\(MachineLocalPaths.logsName))")
         }
     }
@@ -46,7 +46,7 @@ enum LogsSettingsWording {
     /// pointer's help tag say it: both choices, and that a change applies to
     /// the next line and moves no file.
     static var pickerHint: String {
-        // Translators: VoiceOver hint and tooltip of the Log location pop-up in the Storage settings. %1$@ and %2$@ are the names of its two choices, as the pop-up lists them, and %3$@ is the folder's path on this Mac, which stays as written.
+        // Translators: Hint and tooltip of Log location pop-up. %1$@ and %2$@: its two choices. %3$@: Mac folder path (keep as written).
         InterfaceText.line("logsSettings.pickerHint", "Where TextMouth writes its diagnostic logs. \(dataDirectoryChoice) keeps them with your books, so they move and sync with the library. \(machineChoice) keeps them in \(MachineLocalPaths.logsName), which never syncs. A change applies from the next line; existing logs stay.")
     }
 
@@ -57,39 +57,39 @@ enum LogsSettingsWording {
         let folder = destination.folder.path
         switch destination.reason {
         case .dataDirectory, .thisMac:
-            // Translators: The line under the Log location pop-up in the Storage settings. %@ is the folder's full path, which stays as written.
+            // Translators: Status under Log location pop-up in Storage settings. %@: folder path (keep as written).
             return InterfaceText.line("logsSettings.status.dataDirectory", "Logs are written to \(folder).")
         case .fallback(.libraryUnavailable):
-            // Translators: The line under the Log location pop-up in the Storage settings while the library cannot be reached. %@ is the folder's full path, which stays as written.
+            // Translators: Status under Log location pop-up when library is unreachable. %@: folder path (keep as written).
             return InterfaceText.line("logsSettings.status.fallback.available", "The library isn't available, so logs go to \(folder) until it is.")
         case .fallback(.dataDirectoryMissing):
-            // Translators: The line under the Log location pop-up in the Storage settings while the data directory is missing. %@ is the folder's full path, which stays as written.
+            // Translators: Status under Log location pop-up when data directory is missing. %@: folder path (keep as written).
             return InterfaceText.line("logsSettings.status.fallback.missing", "The data directory is missing, so logs go to \(folder) until it is back.")
         case .fallback(.logsFolderMissing):
-            // Translators: The line under the Log location pop-up in the Storage settings while the data directory has no Logs folder. %@ is the folder's full path, which stays as written.
+            // Translators: Status under Log location pop-up when Logs folder is missing. %@: folder path (keep as written).
             return InterfaceText.line("logsSettings.status.fallback.noOne", "The data directory has no Logs folder, so logs go to \(folder) until it has one.")
         case .fallback(.logsFolderUnusable(let reason)):
-            // Translators: The line under the Log location pop-up in the Storage settings while the data directory's Logs folder cannot be written. %1$@ is the reason the system gives, which may be in English, and %2$@ is the folder's full path, which stays as written.
+            // Translators: Status under Log location pop-up when Logs folder is unwritable. %1$@: system reason (may be English). %2$@: path (keep as written).
             return InterfaceText.line("logsSettings.status.fallback.written", "The data directory's Logs folder can't be written (\(reason)), so logs go to \(folder) until it can.")
         }
     }
 
     /// The button that opens the folder the logs are written to now.
     static var showTitle: String {
-        // Translators: Title of the button in the Storage settings that shows the folder the diagnostic logs are written to, in Finder.
+        // Translators: Button in Storage settings.
         InterfaceText.line("logsSettings.showTitle", "Show Logs in Finder")
     }
 
     /// What that button does, naming the folder it opens.
     static func showHint(folder: URL) -> String {
-        // Translators: VoiceOver hint and tooltip of the Show Logs in Finder button. %@ is the folder's full path, which stays as written.
+        // Translators: Hint and tooltip of Show Logs in Finder button. %@: folder path (keep as written).
         InterfaceText.line("logsSettings.showHint", "Opens \(folder.path), the folder the logs are written to now, in Finder.")
     }
 
     /// What the line under the button says, and VoiceOver hears, when
     /// Finder could not open the folder.
     static func showFailure(folder: URL) -> String {
-        // Translators: Shown under the Show Logs in Finder button when Finder could not open the folder. %@ is the folder's full path, which stays as written.
+        // Translators: Error under Show Logs in Finder button. %@: folder path (keep as written).
         InterfaceText.line("logsSettings.showFailure", "TextMouth couldn't open \(folder.path) in Finder.")
     }
 }

@@ -42,12 +42,12 @@ enum PhoneRowWording {
     @MainActor static var libraryViewLabel: String { LibraryView.categoryPickerLabel }
     /// What the Library view row does (the spec's).
     static var libraryViewHint: String {
-        // Translators: Hint of the iPhone Library's row that chooses which view of the library is listed.
+        // Translators: Hint of iPhone Library row choosing which view is listed.
         InterfaceText.line("phoneRow.libraryViewHint", "Chooses what the Library lists.")
     }
     /// Settings' label and title (the spec's).
     static var settingsTitle: String {
-        // Translators: Label and title of the iPhone Library's button that opens the app's settings.
+        // Translators: iPhone Settings button/screen title; app menu Settings name in shortcut conflict.
         InterfaceText.line("common.settings", "Settings")
     }
     /// What Settings does (the spec's).
@@ -77,7 +77,7 @@ enum PhoneRowWording {
     /// would change as the book plays, and its first cells differ from
     /// "Continue" for a braille display's Item Overview.
     static func nowPlayingLabel(title: String) -> String {
-        // Translators: What VoiceOver says for the iPhone Library's Continue row while that book plays. %@ is the book's title.
+        // Translators: VoiceOver label of iPhone Library Continue row while playing. %@: book title.
         InterfaceText.line("phoneRow.nowPlayingLabel", "Now Playing: \(title)")
     }
 
@@ -111,19 +111,19 @@ enum PhoneRowWording {
     static var emptyLibrary: String { PhoneAppWording.emptyLibrary }
     /// The row of a folder that holds no book and no folder.
     static var emptyFolder: String {
-        // Translators: The only row of a folder in the iPhone Library that holds no book and no folder.
+        // Translators: Only row of an empty folder in iPhone Library.
         InterfaceText.line("phoneRow.emptyFolder", "This folder is empty.")
     }
     /// The row of a search that matches nothing.
     static var noMatches: String {
-        // Translators: The only row of the iPhone Library's list while a search matches nothing; also what VoiceOver says then.
+        // Translators: Empty row and announcement when iPhone Library search matches nothing.
         InterfaceText.line("phoneRow.noMatches", "No books match.")
     }
     /// The row of an empty Reading List: the Mac's sentence without its
     /// Library menu, which a phone doesn't have (the spec, "Words that say
     /// Mac").
     static var emptyReadingList: String {
-        // Translators: The only row of the iPhone's empty Reading List. "Add to Reading List" is the name of a book's action, so keep it the same as that action's label.
+        // Translators: Empty iPhone Reading List row. Match the "Add to Reading List" action label.
         InterfaceText.line("phoneRow.emptyReadingList", "The reading list is empty. To add a book, choose Add to Reading List from its actions.")
     }
     /// The row of a view that lists nothing now, the Mac's.
@@ -181,7 +181,7 @@ enum PhoneRowWording {
     /// delete their only copy believing that another is safe.
     static func removalReach(syncIsOn: Bool, besideDownloads: Bool = false) -> String {
         guard syncIsOn else {
-            // Translators: Last sentence of the message of the iPhone's question before a book is removed, while sync is off: a copy of the book in a Mac's library stays.
+            // Translators: Ends iPhone book-removal alert when sync is off.
             return InterfaceText.line("phoneRow.removalMessage.library", "Your Mac's library isn't touched.")
         }
         return SentenceWording.joined(RemovalWording.syncSentences(syncIsOn: true, besideDownloads: besideDownloads))

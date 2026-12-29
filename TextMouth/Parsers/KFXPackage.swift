@@ -83,12 +83,22 @@ package enum KFXPackage {
     ///   `DocumentTooLargeError` for a member or a set past the limits; what
     ///   `KFXContainer.init(bytes:)` throws for a member that is not a sound container.
     package static func containers(inArchiveAt url: URL, totalLimit: Int64 = KFXPackage.maximumTotalBytes) throws -> [KFXContainer] {
-        let archive = try openArchive(at: url)
         var containers: [KFXContainer] = []
+        try visitContainers(in: url, totalLimit: totalLimit) { _, container in containers.append(container) }
+        return containers
+    }
+
+    /// Visit one member at a time. A picture index keeps only the
+    /// member name and ranges, so the preceding member can be released.
+    static func visitContainers(
+        in url: URL, totalLimit: Int64 = maximumTotalBytes, visit: (String, KFXContainer) throws -> Void
+    ) throws {
+        let archive = try openArchive(at: url)
+        var count = 0
         var total: Int64 = 0
         for entry in archive.entries where entry.type == .file {
             guard KFXSignature.kind(ofPrefix: firstBytes(of: entry, in: archive)) == .container else { continue }
-            guard containers.count < maximumContainers else {
+            guard count < maximumContainers else {
                 throw MOBIError.damaged("the set holds more than \(maximumContainers) containers")
             }
             let bytes: Data
@@ -110,9 +120,9 @@ package enum KFXPackage {
             }
             total += Int64(bytes.count)
             guard total <= totalLimit else { throw DocumentTooLargeError(limit: totalLimit) }
-            containers.append(try KFXContainer(bytes: [UInt8](bytes)))
+            count += 1
+            try visit(entry.path, KFXContainer(bytes: [UInt8](bytes)))
         }
-        return containers
     }
 
     /// The set's archive at `url`, opened for reading.

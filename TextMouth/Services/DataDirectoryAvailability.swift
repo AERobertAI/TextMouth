@@ -167,7 +167,7 @@ struct DataDirectoryUnavailableError: LocalizedError, Equatable {
     let root: URL
 
     var errorDescription: String? {
-        // Translators: Error text when the library's folder can't be used. It follows what failed, as in "Listening statistics could not be saved: The library at /Volumes/Backup/TextMouth isn't available." %@ is the folder's path.
+        // Translators: Error after a colon (such as "Could not be saved: …"). %@: library path.
         InterfaceText.line("dataDirectoryUnavailableError.errorDescription", "The library at \(root.path) isn't available.")
     }
 }
@@ -248,43 +248,43 @@ enum DataDirectoryUnavailability: Equatable, Sendable {
     var explanation: String {
         switch self {
         case .driveNotConnected(let volume, _):
-            // Translators: Why the library can't be used: the drive that holds it is not connected. %@ is the drive's name.
+            // Translators: Library unavailable error. %@: drive name.
             return InterfaceText.line("dataDirectoryUnavailability.driveNotConnected", "The drive “\(volume)” isn't connected.")
         case .cloudFolderMissing(let provider, let serviceFolderMissing, let folder):
             return SentenceWording.joined([
-                // Translators: Why the library can't be used: its folder is missing. %@ is the folder's path. For a folder in a cloud service, a sentence about the likely cause follows.
+                // Translators: Library unavailable error; cloud cause may follow. %@: folder path.
                 InterfaceText.line("dataDirectoryUnavailability.folderCantFound", "The folder \(folder) can't be found."),
                 Self.likelyCause(in: provider, serviceFolderMissing: serviceFolderMissing),
             ])
         case .folderMissing(let folder):
-            // Translators: Why the library can't be used: its folder is missing. %@ is the folder's path. For a folder in a cloud service, a sentence about the likely cause follows.
+            // Translators: Library unavailable error; cloud cause may follow. %@: folder path.
             return InterfaceText.line("dataDirectoryUnavailability.folderCantFound", "The folder \(folder) can't be found.")
         case .notAFolder(let folder):
-            // Translators: Why the library can't be used: a file sits where the library's folder should be. %@ is the path.
+            // Translators: Error when chosen or library folder path is a file. %@: path.
             return InterfaceText.line("common.thereIsAFileAtValue", "There is a file at \(folder), not a folder.")
         case .unreadable(let folder, let reason):
-            // Translators: Why the library can't be used: its folder can't be read. %1$@ is the folder's path; %2$@ is the reason in a few words, such as "permission denied", with no full stop.
+            // Translators: Error when chosen or library folder cannot be read. %1$@: path. %2$@: short reason without period, such as "permission denied".
             return InterfaceText.line("common.textmouthCantReadTheFolderValue", "TextMouth can't read the folder \(folder): \(reason).")
         case .libraryMissing:
-            // Translators: Why the library can't be used: the folder exists but holds no library.
+            // Translators: Library unavailable error (folder holds no library).
             return InterfaceText.line("dataDirectoryUnavailability.libraryMissing", "The folder is there, but the library isn't in it.")
         case .differentLibrary:
-            // Translators: Why the library can't be used: the folder holds another library than the one this Mac uses.
+            // Translators: Library unavailable error (folder holds another library).
             return InterfaceText.line("dataDirectoryUnavailability.differentLibrary", "The folder is there, but it holds a different TextMouth library.")
         case .identityUnreadable(_, let reason):
-            // Translators: Why the library can't be used: the file that names the library can't be read. %@ is the reason, a phrase or sentence from the system or TextMouth.
+            // Translators: Library unavailable error. %@: reason phrase or sentence.
             return InterfaceText.line("dataDirectoryUnavailability.identityUnreadable", "The folder is there, but TextMouth can't read its library identity file: \(reason)")
         case .notDownloaded(let provider, _):
             return Self.notOnThisMac(provider)
         case .gettingFromCloud(let provider, _, _):
             return SentenceWording.joined([
                 Self.notOnThisMac(provider),
-                // Translators: Second sentence of why the library can't be used yet: the files are being fetched from the cloud, and the library opens by itself when they arrive. "Them" means the library's files named in the sentence before.
+                // Translators: Library unavailable error, sentence 2. "Them": library files from previous sentence.
                 InterfaceText.line("dataDirectoryUnavailability.gettingFromCloud", "TextMouth is getting them now, and the library opens when they arrive."),
             ])
         case .cloudFetchFailed(let provider, _, _, _):
             return SentenceWording.joined([
-                // Translators: First sentence of why the library can't be used: fetching its files from the cloud failed. %@ is the cloud service's name, or "the cloud" when it is unknown.
+                // Translators: Library unavailable error, sentence 1. %@: cloud service name, or "the cloud".
                 InterfaceText.line("dataDirectoryUnavailability.cloudFetchFailed", "TextMouth couldn't get the library's files from \(Self.service(provider))."),
                 Self.whatToCheck(provider),
             ])
@@ -295,14 +295,14 @@ enum DataDirectoryUnavailability: Equatable, Sendable {
 
     /// The first sentence of both download reasons.
     private static func notOnThisMac(_ provider: CloudProvider?) -> String {
-        // Translators: Why the library can't be used yet: some of its files are only in the cloud. %@ is the cloud service's name, or "the cloud" when it is unknown.
+        // Translators: Library unavailable error (files only in cloud). %@: cloud service name, or "the cloud".
         InterfaceText.line("dataDirectoryUnavailability.notOnThisMac", "Some of the library's files are in \(service(provider)) and aren't on this Mac yet.")
     }
 
     /// What `provider` is called in a sentence: its name, or "the cloud"
     /// when the service is unknown.
     static func service(_ provider: CloudProvider?) -> String {
-        // Translators: How a sentence names the cloud service when it is unknown. It follows "in" or "from" in the sentence, so it has no capital letter.
+        // Translators: Unknown cloud service name after "in" or "from" (lowercase).
         provider?.displayName ?? InterfaceText.line("dataDirectoryUnavailability.service", "the cloud")
     }
 
@@ -319,12 +319,12 @@ enum DataDirectoryUnavailability: Equatable, Sendable {
     /// (`LibraryFileWaitWording`).
     static func whatToCheck(_ provider: CloudProvider?) -> String {
         if provider == .iCloudDrive {
-            // Translators: What to check when the library's files could not come from iCloud Drive. Try Again is the name of a button on the same screen.
+            // Translators: Recovery advice for iCloud Drive library error. Try Again: button on same screen.
             return InterfaceText.line("dataDirectoryUnavailability.whatToCheck.offline", "iCloud Drive may be turned off or signed out, or this Mac may be offline. Check that, then choose Try Again.")
         }
-        // Translators: How a sentence names the cloud service when it is unknown. It follows "Check that", so it has no capital letter.
+        // Translators: Unknown cloud service name mid-sentence (lowercase, such as after "Check that").
         let serviceName = provider?.displayName ?? InterfaceText.line("common.theCloudService", "the cloud service")
-        // Translators: What to check when the library's files could not come from a cloud service. %@ is the service's name, or "the cloud service" when it is unknown. Try Again is the name of a button on the same screen.
+        // Translators: Recovery advice for cloud library error. %@: service name, or "the cloud service". Try Again: button.
         return InterfaceText.line("dataDirectoryUnavailability.whatToCheck.running", "Check that \(serviceName) is running and that this Mac is online, then choose Try Again.")
     }
 
@@ -347,14 +347,14 @@ enum DataDirectoryUnavailability: Equatable, Sendable {
     /// own folder is gone, as when it is signed out, or the folder alone is.
     private static func likelyCause(in provider: CloudProvider, serviceFolderMissing: Bool) -> String {
         guard serviceFolderMissing else {
-            // Translators: The likely cause of a missing folder in a cloud service's folder. %@ is the cloud service's name.
+            // Translators: Likely cause of missing cloud library folder. %@: cloud service name.
             return InterfaceText.line("dataDirectoryUnavailability.likelyCause.renamed", "It may have been moved or renamed, or \(provider.displayName) may not have synced it to this Mac yet.")
         }
         if provider == .iCloudDrive {
-            // Translators: The likely cause of a missing iCloud Drive folder: iCloud Drive's own folder is missing too.
+            // Translators: Likely cause of missing iCloud Drive library folder.
             return InterfaceText.line("dataDirectoryUnavailability.likelyCause.icloud", "iCloud Drive may be turned off or signed out.")
         }
-        // Translators: The likely cause of a missing cloud service's folder when the service's own folder is missing too. %@ is the cloud service's name.
+        // Translators: Likely cause of missing cloud library folder (service folder missing). %@: cloud service name.
         return InterfaceText.line("dataDirectoryUnavailability.likelyCause.running", "\(provider.displayName) may be signed out or not running.")
     }
 
@@ -903,7 +903,7 @@ enum FolderState {
         case EDEADLK:
             return .onlyInCloud
         case EACCES, EPERM:
-            // Translators: A reason in a few words, with no full stop, that a folder can't be read: the Mac refused TextMouth access. It follows a colon in a sentence about the library's folder.
+            // Translators: Short reason after a colon when macOS denies access to a folder/library. No period.
             return .unreadable(InterfaceText.line("common.permissionDenied", "permission denied"))
         default:
             return .unreadable(String(cString: strerror(code)).lowercased())

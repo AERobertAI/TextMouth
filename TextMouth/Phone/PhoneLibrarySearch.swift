@@ -15,7 +15,7 @@ enum PhoneLibrarySearchVocabulary {
 
     /// The button's hint.
     static var buttonHint: String {
-        // Translators: Hint of the Search Library button at the top of the iPhone's Library screen. Search Library is the screen's name.
+        // Translators: Hint of Search Library button on iPhone Library. Search Library is the screen name.
         InterfaceText.line("phoneLibrarySearch.buttonHint", "Opens a search of the text of every book in the library.")
     }
 

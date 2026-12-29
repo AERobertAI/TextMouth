@@ -136,8 +136,6 @@ package struct WordFileInformationBlock {
     /// The `WordDocument` stream, for reading the pairs.
     private let stream: OLEBytes
 
-    /// Whether the document is encrypted (`fEncrypted`).
-    package var isEncrypted: Bool { flags & 0x0100 != 0 }
     /// Whether a Word 6 or Word 95 document is saved with its text in the
     /// piece table of a CLX (`fComplex`), as Fast Save leaves it, and not
     /// whole from `legacyText`'s start.
@@ -187,6 +185,15 @@ package struct WordFileInformationBlock {
         }
         guard version >= firstLegacyVersion else { throw OLEDamage(reason: "nFib \(version) is older than Word 6") }
         return [.legacy]
+    }
+
+    /// Refuses the document whose `WordDocument` stream is `stream` when a
+    /// password protects it (`fEncrypted`), whether it is encrypted or only
+    /// obfuscated. Asked before the FIB is read: encryption leaves its first
+    /// bytes as they are, this flag among them, but not the counts after
+    /// them, which would pass for damage.
+    package static func requireNoPassword(_ stream: OLEBytes) throws {
+        if try stream.u16(10) & 0x0100 != 0 { throw PasswordProtectedDocument() }
     }
 
     /// The FIB at the start of `stream`, read by `layout` (one of `layouts(of:)`).

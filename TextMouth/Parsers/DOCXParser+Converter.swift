@@ -1484,7 +1484,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         if paragraph.isInHyperlink && paragraph.linkTouchesWord && paragraph.linkLine.last == nil {
             paragraph.line.append(" ", style: [])
         }
-        appendFixed(PictureMarkdown.image(of: words))
+        appendFixed(PictureMarkdown.image(of: words, inWordPart: file))
         paragraph.followsPicture = isDescribed
         paragraph.hasContent = true
         if isDescribed { producedText = true }
@@ -1515,7 +1515,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         if drawing.isFloating {
             let inCell = !tables.isEmpty || capture != nil
             let boxes = words.map { words -> FinishedBox in
-                let image = PictureMarkdown.image(of: words)
+                let image = PictureMarkdown.image(of: words, inWordPart: file)
                 return FinishedBox(markdown: inCell ? "" : "\n\(image)\n", texts: inCell ? [image] : nil)
             }
             paragraph.pendingBoxes.insert(contentsOf: boxes, at: min(drawing.firstBox, paragraph.pendingBoxes.count))

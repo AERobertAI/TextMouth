@@ -76,15 +76,19 @@ package enum KFXSignature {
 
     /// The kind of the file at `url`, from its first bytes alone, so a large
     /// file is not read to be told apart.
+    /// A Kindle book under a MOBI name needs the Palm type as well,
+    /// since a Palm title can start with the container signature.
     /// - Throws: The file system's error for a file that cannot be read.
-    package static func kind(ofFileAt url: URL) throws -> Kind {
+    package static func kind(ofFileAt url: URL, checkingPalmType: Bool = false) throws -> Kind {
         // Only a regular file is opened: reading a named pipe would wait for
         // a writer that never comes. A link is followed to what it names.
         let isRegular = try url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey]).isRegularFile
         guard isRegular == true else { return .other }
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
-        let prefix = try handle.read(upToCount: prefixLength) ?? Data()
-        return kind(ofPrefix: [UInt8](prefix))
+        let prefix = [UInt8](try handle.read(upToCount: checkingPalmType ? palmTypeOffset + 8 : prefixLength) ?? Data())
+        let kind = kind(ofPrefix: prefix)
+        if checkingPalmType, kind == .container, !isKFXOrProtected(prefix) { return .other }
+        return kind
     }
 }

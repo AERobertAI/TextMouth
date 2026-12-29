@@ -235,8 +235,8 @@ extension Array where Element == UInt8 {
         UInt16(self[index]) | UInt16(self[index + 1]) << 8
     }
 
-    /// A ZIP64 field whose eight bytes the caller has checked.
-    func littleEndianWord64(at index: Int) -> UInt64 {
+    /// A little-endian 64-bit word whose eight bytes the caller has checked.
+    package func littleEndianWord64(at index: Int) -> UInt64 {
         UInt64(littleEndianWord32(at: index)) | UInt64(littleEndianWord32(at: index + 4)) << 32
     }
 

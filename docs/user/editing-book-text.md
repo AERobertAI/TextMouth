@@ -27,13 +27,15 @@ Edit Text With… asks which app.
 The first time, TextMouth explains what happens, with Continue and Cancel; it explains once on each Mac.
 
 ## The text is Markdown
-<!-- id: book-text-is-markdown; keys: chapter lines, <!-- chapter:, text cache, original file untouched, backslashes; src: TextMouth/Services/MarkdownCacheService.swift, TextMouth/Models/TextEditingKeys.swift, TextMouth/Parsers/MarkdownLiteral.swift, TextMouth/ViewModels/LibraryViewModel+TextEdits.swift -->
+<!-- id: book-text-is-markdown; keys: chapter lines, <!-- chapter:, text cache, original file untouched, backslashes; src: TextMouth/Services/MarkdownCacheService.swift, TextMouth/Models/TextEditingKeys.swift, TextMouth/Parsers/MarkdownLiteral.swift, TextMouth/ViewModels/LibraryViewModel+TextEdits.swift, TextMouthProductionTests/BookTextEditTests.swift -->
 
 Both editors work on `content.md`, the book's text in Markdown.
 When you open Edit Text for a text book you haven't edited, TextMouth removes needless backslashes from that file.
 For example, `Yes\, at six\.` becomes `Yes, at six.`
 It does this only if it can read exactly the same words and find the same chapters, headings, links, tables and other marks.
 It leaves your own edits and audiobook transcripts as they are.
+If a Markdown book contains `[^`, even the start of an unfinished [footnote](reads-text-files.md#footnotes-in-markdown), Edit Text keeps every backslash.
+Save writes your marks and notes to `content.md` in the book's package.
 Your place and bookmarks stay on their words.
 Opening alone puts nothing in [Kept Copies](kept-copies.md) and sends no edit by sync.
 
@@ -45,11 +47,12 @@ Keep these comments: they hold the names, or tell TextMouth which words are name
 The book's own file is never changed.
 
 ## Picture descriptions
-<!-- id: book-text-picture-markers; keys: picture marker, Describe Pictures, description you changed; src: TextMouth/Parsers/MarkdownPictureMarker.swift -->
+<!-- id: book-text-picture-markers; keys: picture marker, Describe Pictures, description you changed; src: TextMouth/Parsers/MarkdownPictureMarker.swift, TextMouth/Parsers/PictureMarkdown.swift, TextMouth/ViewModels/LibraryViewModel+Pictures.swift -->
 
 A picture is a line of Markdown, `![description](picture)`, and a description the computer wrote has a comment `<!-- picture: ... -->` right after it.
 Change the words and keep the comment: TextMouth sees the change and reads the description as yours (see [Describing pictures](describing-pictures.md)).
-Once the text has been edited, Describe Pictures can't run on the book.
+After you save and finish editing, Describe Pictures can describe the pictures you left in the text.
+Keep the picture's address in parentheses so TextMouth can find it.
 
 ## Page markers
 <!-- id: book-text-page-markers; keys: <!-- page:, page label, Go to Page, Page navigation unit, roman numerals; src: TextMouth/Parsers/MarkdownPageMarker.swift, TextMouth/Parsers/MarkdownParser.swift -->

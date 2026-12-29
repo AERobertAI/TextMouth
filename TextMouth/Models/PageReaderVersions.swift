@@ -329,6 +329,10 @@ enum PageReaderVersions {
             // a braille page are kept. A text without page markers needs
             // no new names (`changeToldByText(of:)`, FR68).
             return "1.6.0"
+        case .markdown:
+            // The first stamp distinguishes saved places that counted
+            // footnote marks. Only the reading of content.md changes (FMT66).
+            return "1.0.0"
         case .txt:
             // Plain text's form feeds begin pages (PG13), and its own case
             // reads again only plain text books (V07). Most hold no form
@@ -340,11 +344,8 @@ enum PageReaderVersions {
             // book of such a file, read before as UTF-8 with control
             // characters in it (Cyrillic UTF-16 is valid UTF-8) or as
             // Windows-1252, is read again once, and every other plain text
-            // book a second time, byte for byte as before. (Markdown has no
-            // page reader and no version: its books read the new way
-            // whenever their text is built again, by Redo Text Extraction or
-            // a stale cache, and a Markdown file imported from now on reads
-            // so at once.) At "1.1.0" a short line is a heading only where
+            // book a second time, byte for byte as before.
+            // At "1.1.0" a short line is a heading only where
             // most of its letters are capitals, so a text in Chinese, Arabic,
             // or another script without any no longer has one at nearly every
             // line; a line that an ideographic space indents, or of Japanese
@@ -612,12 +613,32 @@ enum PageReaderVersions {
             || MarkdownMarkerWriter.hasNumberedList(in: markdown) || mayJoinLines(markdown)
     }
 
+    /// Both readings of the same content.md, only when they differ. The
+    /// launch uses them to move places without writing over the text.
+    typealias MarkdownNoteChange = @Sendable (String) -> (before: DocumentContent, after: DocumentContent)?
+
+    /// The comparison for a Markdown book from before footnotes (FMT66).
+    /// Code and literal examples can look like notes. Compare the actual
+    /// words, which also finds short definitions once lost as link targets.
+    static func markdownNoteChange(of book: Book) -> MarkdownNoteChange? {
+        guard book.format == .markdown, book.pageReaderVersion == nil, current(for: .markdown) == "1.0.0" else { return nil }
+        let title = book.title, author = book.author
+        return { text in
+            guard MarkdownFootnotes.mayHaveDefinition(text) else { return nil }
+            let before = ContentMarkdown.parseMultiChapterMarkdown(text, bookTitle: title, bookAuthor: author, readsFootnotes: false)
+            let after = ContentMarkdown.parseMultiChapterMarkdown(text, bookTitle: title, bookAuthor: author)
+            guard before.chapters.map(\.text) != after.chapters.map(\.text) else { return nil }
+            return (before, after)
+        }
+    }
+
     /// Whether the page reader of now would give a stored text other words,
     /// asked of the text itself, and of the file where the text can't tell
     /// (`mayLetterLists(in:)`), for a `book` that is behind it in such a
     /// change alone (`toldByText`); nil for any other book, which is read
     /// again. A Kindle book is one of those when its package holds a page file.
     static func changeToldByText(of book: Book) -> (@Sendable (String) -> Bool)? {
+        if let change = markdownNoteChange(of: book) { return { change($0) != nil } }
         guard let stamp = book.pageReaderVersion, !stamp.contains(noteSeparator) else { return nil }
         let format = book.format
         let current = current(for: format)

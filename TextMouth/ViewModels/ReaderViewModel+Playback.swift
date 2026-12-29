@@ -1005,7 +1005,7 @@ extension ReaderViewModel {
     /// What the listener hears when this reader's sleep timer runs out on
     /// its own clock and pauses playback: one counting minutes.
     nonisolated static var sleepTimerExpiredAnnouncement: String {
-        // Translators: VoiceOver announcement as a sleep timer of so many minutes runs out and pauses the book.
+        // Translators: Announced when a timed sleep timer expires and pauses.
         InterfaceText.line("readerViewModel.sleepTimerExpiredAnnouncement", "Sleep timer expired. Playback paused.")
     }
 
@@ -1019,7 +1019,7 @@ extension ReaderViewModel {
     /// listener hears instead that the book finished and why nothing follows
     /// (`handleEndOfBook()`).
     nonisolated static var sleepTimerStoppedAtHeadingEndAnnouncement: String {
-        // Translators: VoiceOver announcement as a sleep timer set to End of heading pauses the book where the heading ends.
+        // Translators: Announced when an End of heading sleep timer pauses.
         InterfaceText.line("readerViewModel.sleepTimerStoppedHeadingEnd", "Sleep timer expired at the end of the heading. Playback paused.")
     }
 
@@ -2811,7 +2811,7 @@ extension ReaderViewModel {
     /// chapter is at fault, but the system's audio, which a fresh player may
     /// get past and a fresh launch of TextMouth will.
     nonisolated static var audioStoppedRespondingMessage: String {
-        // Translators: Message when playback was stopped because the system's audio stopped responding. Play is the name of a button; TextMouth is the app's name.
+        // Translators: Error when system audio stops responding. Match Play button; keep TextMouth.
         InterfaceText.line("readerViewModel.audioStoppedRespondingMessage", "Playback stopped: the audio stopped responding. Press Play to try again; if it stops again, quit and reopen TextMouth.")
     }
 
@@ -2822,10 +2822,10 @@ extension ReaderViewModel {
     nonisolated static func memoryRunawayMessage(footprint: UInt64) -> String {
         #if os(iOS)
         // The spec's "Words that say Mac": the phone's audio is the system's.
-        // Translators: Message on the iPhone when playback was stopped because the app's memory kept growing. %@ is the memory reached, a number such as 3.2, before "GB" (gigabytes).
+        // Translators: iPhone playback stop error on memory growth. %@: number (3.2) before GB (gigabytes).
         InterfaceText.line("readerViewModel.memoryRunawayMessage.system", "Playback stopped because TextMouth's memory grew to \(MemoryFootprint.gigabytes(footprint)) GB while the audio played, a fault in the system's audio.")
         #else
-        // Translators: Message on the Mac when playback was stopped because the app's memory kept growing. %@ is the memory reached, a number such as 3.2, before "GB" (gigabytes); macOS is the name of the Mac's system.
+        // Translators: Mac playback stop error on memory growth. %@: number (3.2) before GB (gigabytes). Keep macOS.
         InterfaceText.line("readerViewModel.memoryRunawayMessage.macos", "Playback stopped because TextMouth's memory grew to \(MemoryFootprint.gigabytes(footprint)) GB while the audio played, a fault in macOS's audio.")
         #endif
     }
@@ -2894,22 +2894,22 @@ extension ReaderViewModel {
             return memoryRunawayMessage(footprint: footprint)
         case .fileMissing:
             head = bookHasPackage
-                // Translators: First sentence of the message when a chapter's audio file is missing from the book's package. %1$@ is the chapter's number, an identifier written without digit grouping; %2$@ is what went wrong, such as "the file chapter3.mp3 is missing".
+                // Translators: Starts missing chapter audio error. %1$@: chapter number, no digit grouping. %2$@: reason ("the file chapter3.mp3 is missing").
                 ? InterfaceText.line("readerViewModel.chapterNotPlayed", "Chapter \(number) could not be played: \(problem) from the book's package.")
                 : chapterCouldNotBePlayed(number: number, problem: problem)
-            // Translators: Second sentence of the message when a chapter's audio file is missing: what to do.
+            // Translators: Follows missing chapter audio error.
             remedy = InterfaceText.line("readerViewModel.reImportBookRestore", "Re-import the book to restore it.")
         case .fileUnreadable:
             head = chapterCouldNotBePlayed(number: number, problem: problem)
-            // Translators: Second sentence of the message when a chapter's audio file is unreadable: what to do.
+            // Translators: Follows unreadable chapter audio error.
             remedy = InterfaceText.line("readerViewModel.reImportBookReplace", "Re-import the book to replace it.")
         case .failedDuringPlayback:
             head = chapterCouldNotBePlayed(number: number, problem: problem)
-            // Translators: Second sentence of the message when a chapter failed while playing: what to do. Retry is the name of a button.
+            // Translators: Follows chapter playback failure. Match Retry button.
             remedy = InterfaceText.line("readerViewModel.chooseRetryTry", "Choose Retry to try again, or re-import the book if it keeps failing.")
         case .stalled:
             head = chapterCouldNotBePlayed(number: number, problem: problem)
-            // Translators: Second sentence of the message when a chapter's playback stalled: what to do. Retry is the name of a button.
+            // Translators: Follows stalled chapter playback error. Match Retry button.
             remedy = InterfaceText.line("readerViewModel.checkDiskHolding", "Check that the disk holding your library is connected, then choose Retry.")
         }
         return SentenceWording.joined([head, remedy])
@@ -2918,7 +2918,7 @@ extension ReaderViewModel {
     /// The first sentence of a chapter's playback failure that says nothing
     /// of the book's package: "Chapter 3 could not be played: <what went wrong>."
     private nonisolated static func chapterCouldNotBePlayed(number: String, problem: String) -> String {
-        // Translators: First sentence of the message when a chapter's audio could not be played. %1$@ is the chapter's number, an identifier written without digit grouping; %2$@ is what went wrong, such as "the file is damaged".
+        // Translators: Starts chapter playback error. %1$@: chapter number, no digit grouping. %2$@: reason ("the file is damaged").
         InterfaceText.line("readerViewModel.chapterCouldNotBePlayed", "Chapter \(number) could not be played: \(problem).")
     }
 
@@ -3822,7 +3822,7 @@ extension ReaderViewModel {
                 "RESTART_ACTION book=\(bookToken) result=reset-active remainingBefore=\(running.remainingSeconds)"
             )
             restartSleepTimer(startPlaybackIfNeeded: true)
-            // Translators: VoiceOver announcement after the Restart Sleep Timer command started the running sleep timer again.
+            // Translators: Announced when Restart Sleep Timer resets the running timer.
             announceToVoiceOver(InterfaceText.line("readerViewModel.restartLastSleepTimer.reset", "Timer reset."))
         } else if let last = sleepTimerService.lastUsedDuration {
             // Previous timer ended — re-arm with that duration.
@@ -3838,7 +3838,7 @@ extension ReaderViewModel {
                 .event,
                 "RESTART_ACTION book=\(bookToken) result=no-previous-duration"
             )
-            // Translators: VoiceOver announcement when the Restart Sleep Timer command finds no timer was ever set.
+            // Translators: Announced when Restart Sleep Timer finds no prior timer.
             announceToVoiceOver(InterfaceText.line("readerViewModel.restartLastSleepTimer.none", "No previous sleep timer to restart."))
         }
     }
@@ -3847,7 +3847,7 @@ extension ReaderViewModel {
     /// again after it ended: "Timer restarted: 30 minutes." The Restart Sleep
     /// Timer command says it, and so does the iPhone's shake (FR55).
     static func sleepTimerRestartedAnnouncement(_ duration: SleepTimerDuration) -> String {
-        // Translators: VoiceOver announcement after the Restart Sleep Timer command set the last timer used again. %@ is that timer's name, such as 30 minutes or End of heading.
+        // Translators: Announced when Restart Sleep Timer restarts prior timer. %@: timer name ("30 minutes", "End of heading").
         InterfaceText.line("readerViewModel.restartLastSleepTimer.restarted", "Timer restarted: \(duration.displayName).")
     }
 

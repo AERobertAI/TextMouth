@@ -39,22 +39,22 @@ enum SpeechRenderFailure: LocalizedError, Equatable {
         switch self {
         case .refused(let title):
             if onPhone {
-                // Translators: Why a chapter of a spoken audio export could not be spoken on the iPhone. %@ is the chapter's title.
+                // Translators: Spoken audio export chapter error on iPhone. %@: chapter title.
                 return InterfaceText.line("speechRenderFailure.refused.iphone", "The iPhone's speech engine refused to speak part of “\(title)”, even with its brackets made silent.")
             }
-            // Translators: Why a chapter of a spoken audio export could not be spoken. %@ is the chapter's title.
+            // Translators: Spoken audio export chapter error on Mac. %@: chapter title.
             return InterfaceText.line("speechRenderFailure.refused", "The Mac's speech engine refused to speak part of “\(title)”, even with its brackets made silent.")
         case .noSound(let title):
-            // Translators: Why a chapter of a spoken audio export could not be spoken: the voice made no sound. %@ is the chapter's title.
+            // Translators: Spoken audio export chapter error: voice produced silence. %@: chapter title.
             return InterfaceText.line("speechRenderFailure.noSound", "The voice made no sound for “\(title)”. Check that it speaks the book's language.")
         case .stalled(let title):
-            // Translators: Why a chapter of a spoken audio export could not be spoken: the voice stalled. %@ is the chapter's title.
+            // Translators: Spoken audio export chapter error: voice stalled. %@: chapter title.
             return InterfaceText.line("speechRenderFailure.stalled", "The voice stopped partway through “\(title)”, and TextMouth stopped waiting.")
         case .formatChanged(let title):
-            // Translators: Why a chapter of a spoken audio export could not be spoken: the voice changed its audio format. %@ is the chapter's title.
+            // Translators: Spoken audio export chapter error: voice changed audio format. %@: chapter title.
             return InterfaceText.line("speechRenderFailure.formatChanged", "The voice changed its kind of audio partway through “\(title)”.")
         case .unusableVoice:
-            // Translators: Why a spoken audio export was refused: the book's voice can't be recorded. %@ is the name of the reader's Book Settings button, where the voice is chosen.
+            // Translators: Spoken export refusal: voice cannot record to file. %@: reader Book Settings button.
             return InterfaceText.line("speechRenderFailure.unusableVoice", "The book's voice can't be recorded to a file. Choose another voice with the \(BookSettingsWording.name) button in the reader, then export again.")
         }
     }

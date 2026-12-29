@@ -521,34 +521,34 @@ package struct EPUBPackageBuilder {
         // the interface language of the export (question 10).
         var sentences = [
             pictureText == .noPictures
-                // Translators: The first sentence of the accessibility summary written into an exported EPUB.
+                // Translators: First sentence of exported EPUB accessibility summary.
                 ? InterfaceText.line("epubPackageBuilder.accessibilitySummary.exported", "This book was exported from TextMouth as text only.")
-                // Translators: The first sentence of the accessibility summary written into an exported EPUB that has pictures.
+                // Translators: First sentence of exported EPUB accessibility summary (with pictures).
                 : InterfaceText.line("epubPackageBuilder.accessibilitySummary.pictures", "This book was exported from TextMouth as text and pictures."),
         ]
         if hasHeadings {
-            // Translators: A sentence of the accessibility summary written into an exported EPUB: the book has headings.
+            // Translators: Sentence in exported EPUB accessibility summary.
             sentences.append(InterfaceText.line("epubPackageBuilder.accessibilitySummary.links", "Its headings are real headings, and the contents list links them."))
         } else if entryCount == 1 {
-            // Translators: A sentence of the accessibility summary written into an exported EPUB: the book has no headings and its contents list has one entry.
+            // Translators: Sentence in exported EPUB accessibility summary.
             sentences.append(InterfaceText.line("epubPackageBuilder.accessibilitySummary.entry", "It has no headings, so the contents list has one entry for the whole book."))
         } else {
-            // Translators: A sentence of the accessibility summary written into an exported EPUB: the book has no headings and its contents list has several entries. %lld is the number of entries.
+            // Translators: Sentence in exported EPUB accessibility summary. %lld: contents list entries.
             sentences.append(InterfaceText.line("epubPackageBuilder.accessibilitySummary.chapters", "It has no headings, so the contents list has \(number: entryCount) entries for its chapters and the places it marks."))
         }
         if hasPages {
-            // Translators: A sentence of the accessibility summary written into an exported EPUB: the book has pages.
+            // Translators: Sentence in exported EPUB accessibility summary.
             sentences.append(InterfaceText.line("epubPackageBuilder.accessibilitySummary.marked", "It has a page list, and the start of each page is marked in the text."))
         }
         switch pictureText {
         case .noPictures:
-            // Translators: The last sentence of the accessibility summary written into an exported EPUB.
+            // Translators: Last sentence of exported EPUB accessibility summary.
             sentences.append(InterfaceText.line("epubPackageBuilder.accessibilitySummary.noMedia", "It has no pictures, sound, or video, and the text of a picture's description is kept as text."))
         case .everyPicture:
-            // Translators: The last sentences of the accessibility summary written into an exported EPUB that has pictures. Alternative text is the words that say what a picture shows, for people who cannot see it.
+            // Translators: End of exported EPUB accessibility summary (with pictures). Alternative text describes a picture.
             sentences.append(InterfaceText.line("epubPackageBuilder.accessibilitySummary.allHave", "Every picture has alternative text. The book has no sound or video."))
         case .notEveryPicture:
-            // Translators: The last sentences of the accessibility summary written into an exported EPUB that has pictures, one or more of them without words that say what it shows (alternative text).
+            // Translators: End of exported EPUB accessibility summary (with pictures). Alternative text describes a picture.
             sentences.append(InterfaceText.line("epubPackageBuilder.accessibilitySummary.someLack", "Not every picture has alternative text. The book has no sound or video."))
         }
         return SentenceWording.joined(sentences)

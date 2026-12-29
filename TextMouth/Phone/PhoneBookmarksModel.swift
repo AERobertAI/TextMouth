@@ -56,14 +56,14 @@ enum PhoneBookmarksWording {
     static func removeQuestion(number: Int) -> String {
         // The number is the bookmark's identifier, not a count: `String(number)` keeps it ungrouped ("1234"), where
         // a localized Int would read "1,234" (FR35 review, finding 5).
-        // Translators: Title of the iPhone's question before a bookmark with a note is removed; the note is shown under it. %@ is the bookmark's number, an identifier written without digit grouping.
+        // Translators: iPhone alert title before removing a noted bookmark. %@: bookmark number, no digit grouping.
         InterfaceText.line("phoneBookmarks.removeQuestion", "Remove Bookmark \(String(number))?")
     }
 
     /// What VoiceOver says when Remove found the bookmark another one than the question named: its note, number or
     /// place changed meanwhile, as a sync from another device changes them, so nothing went.
     static func notRemoved(number: Int) -> String {
-        // Translators: VoiceOver announcement on the iPhone after Remove was pressed in the question "Remove Bookmark 3?", when the bookmark or its note changed while the question was open, for instance on another device. The bookmark is kept. %@ is the bookmark's number, an identifier written without digit grouping.
+        // Translators: Announced on iPhone when a bookmark changed before removal. %@: bookmark number, no digit grouping.
         InterfaceText.line("phoneBookmarks.notRemoved", "Bookmark \(String(number)) changed. Nothing was removed.")
     }
 
@@ -72,7 +72,7 @@ enum PhoneBookmarksWording {
     /// bookmark" does. The reader's own question shows it too
     /// (`PhoneReaderWording.remove`).
     static var removeButton: String {
-        // Translators: Button of the iPhone's question before a bookmark is removed: removes the bookmark, which deletes it.
+        // Translators: Button/action removing marker, bookmark, voice overrides, book/folder, or view filter.
         InterfaceText.line("common.remove", "Remove")
     }
 

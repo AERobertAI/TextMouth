@@ -79,37 +79,37 @@ enum LegacyMigrationError: LocalizedError, LogDescribing, Equatable {
     var errorDescription: String? {
         switch self {
         case .originalMissing(let path):
-            // Translators: Why a book could not move into the current library format. %@ is the path where the original file should be.
+            // Translators: Library format migration error. %@: expected path of original file.
             return InterfaceText.line("legacyMigrationError.originalMissing", "The original file is missing from \(path).")
         case .originalNotAFile(let path):
-            // Translators: Why a book could not move into the current library format. %@ is the path of the original.
+            // Translators: Library format migration error. %@: path of original.
             return InterfaceText.line("legacyMigrationError.originalNotAFile", "The original at \(path) is a folder or link, so a copy of it cannot be checked.")
         case .originalUnreadable(let path, let reason):
             return SentenceWording.joined([
-                // Translators: First sentence of why a book could not move into the current library format. %@ is the path of the original.
+                // Translators: Library format migration error, first sentence. %@: path of original.
                 InterfaceText.line("legacyMigrationError.originalUnreadable", "The original file at \(path) could not be read to check a copy of it."),
                 reason,
             ])
         case .copyFailed(let reason):
             return SentenceWording.joined([
-                // Translators: First sentence of why a book could not move into the current library format. "It" is the book's original file.
+                // Translators: Library format migration error, first sentence. "It": original book file.
                 InterfaceText.line("legacyMigrationError.copyFailed", "It could not be copied into the library."),
                 reason,
             ])
         case .copyDiffers:
-            // Translators: Why a book could not move into the current library format: the copy differed from the original.
+            // Translators: Library format migration error: copied file differed from original.
             return InterfaceText.line("legacyMigrationError.copyDiffers", "The copy made in the library did not match the original, so the copy was discarded.")
         case .noUnusedPackageName:
-            // Translators: Why a book could not move into the current library format. "Its" is the book's.
+            // Translators: Library format migration error. "Its": the book's.
             return InterfaceText.line("legacyMigrationError.noUnusedPackageName", "Its package name was taken by other content, and no unused name could be found.")
         case .metadataNotSaved(let reason):
             return SentenceWording.joined([
-                // Translators: First sentence of why a book could not move into the current library format. bookInfo.json is a file name and stays as written.
+                // Translators: Library format migration error, first sentence. Keep file name "bookInfo.json".
                 InterfaceText.line("legacyMigrationError.metadataNotSaved", "Its book information file, bookInfo.json, could not be saved."),
                 reason,
             ])
         case .trashPreferenceUnavailable:
-            // Translators: Why a book's original was kept: TextMouth could not read the choice about the Trash. "It" is the original file.
+            // Translators: Library migration notice: Trash setting unreadable, original kept. "It": original file.
             return InterfaceText.line("legacyMigrationError.trashPreferenceUnavailable", "TextMouth could not check whether to move it to the Trash.")
         }
     }
@@ -199,20 +199,20 @@ struct LegacyMigrationReport: Equatable {
     var userSummary: String? {
         var sections: [String] = []
         if !failures.isEmpty {
-            // Translators: First sentence of the alert about books that could not move into the current library format. %@ is a count of books, such as "3 books".
+            // Translators: Library migration alert, first sentence (failed books). %@: book count ("3 books").
             let intro = InterfaceText.line("legacyMigrationReport.userSummary.move", "TextMouth could not move \(CountWording.books(failures.count)) to the current library format.")
             let unchanged = failures.count == 1
-                // Translators: Second sentence of the alert about one book that could not move into the current library format.
+                // Translators: Library migration alert, second sentence (one failed book).
                 ? InterfaceText.line("legacyMigrationReport.userSummary.file", "Its original file was not changed.")
-                // Translators: Second sentence of the alert about several books that could not move into the current library format.
+                // Translators: Library migration alert, second sentence (several failed books).
                 : InterfaceText.line("legacyMigrationReport.userSummary.their", "Their original files were not changed.")
             sections.append(SentenceWording.joined([intro, unchanged]) + "\n" + Self.lines(failures))
         }
         if !warnings.isEmpty {
             let intro = warnings.count == 1
-                // Translators: Lead-in of the alert about one book that moved into the current library format with a problem. %@ is a count of books, such as "1 book". The book's line follows.
+                // Translators: Library migration alert lead-in (one book with problem); book line follows. %@: count ("1 book").
                 ? InterfaceText.line("legacyMigrationReport.userSummary.problem", "TextMouth moved \(CountWording.books(warnings.count)) to the current library format, but with a problem:")
-                // Translators: Lead-in of the alert about several books that moved into the current library format with problems. %@ is a count of books, such as "3 books". The books' lines follow.
+                // Translators: Library migration alert lead-in (several books with problems); lines follow. %@: count ("3 books").
                 : InterfaceText.line("legacyMigrationReport.userSummary.problems", "TextMouth moved \(CountWording.books(warnings.count)) to the current library format, but with problems:")
             sections.append(intro + "\n" + Self.lines(warnings))
         }
@@ -249,7 +249,7 @@ struct LegacyMigrationReport: Equatable {
         var lines = issues.prefix(booksNamedInAlert).map { "\($0.title): \($0.reason)" }
         let unnamed = issues.count - booksNamedInAlert
         if unnamed > 0 {
-            // Translators: Last line of the alert about books that could not move into the current library format: how many more books there are than the alert names, and where the log names them. %1$lld is how many more; %2$@ is the path of the debug log file.
+            // Translators: Library migration alert, last line. %1$lld: unlisted book count. %2$@: debug log file path.
             lines.append(InterfaceText.line("legacyMigrationReport.lines", "Plus \(number: unnamed) more books, all named in the debug log at \(TextMouthPaths.debugLogFile.path)."))
         }
         return lines.joined(separator: "\n")
@@ -404,7 +404,7 @@ extension FileImportService {
             // The record already named the file in its package, so there is
             // no separate original: removing it would remove the only copy.
         } else if let occupiedPackage = copy.occupiedPackage {
-            // Translators: Warning about a book that moved into the current library format. %1$@ is the name of the package that already held other content; %2$@ is the name of the new package; %3$@ is the path where the original file was kept.
+            // Translators: Library-migration warning. %1$@: existing package name. %2$@: new package name. %3$@: kept original file path.
             warnings.append(InterfaceText.line("fileImportService.libraryAlreadyHad", "The library already had different content under its package name, \(occupiedPackage.lastPathComponent), so it was stored in a new package, \(copy.packageName), and its original file was kept at \(original.path)."))
             logWarnings.append("the package name \(occupiedPackage.lastPathComponent) was taken; stored in \(copy.packageName)") // l10n: no (debug log text)
         } else if let removeOriginal {
@@ -413,7 +413,7 @@ extension FileImportService {
                 removedOriginal = true
             } catch {
                 warnings.append(SentenceWording.joined([
-                    // Translators: First sentence of a warning about a book that moved into the current library format. %@ is the path of the original file.
+                    // Translators: First sentence of library-migration warning. %@: original file path.
                     InterfaceText.line("fileImportService.originalNotRemoved", "Its original file could not be removed, so it was kept at \(original.path)."),
                     error.localizedDescription,
                 ]))
@@ -737,7 +737,7 @@ extension FileImportService {
             generated = nil
         }
         guard let generated else {
-            // Translators: Warning about a book that moved into the current library format: its text will be prepared later.
+            // Translators: Library-migration warning.
             return (InterfaceText.line("fileImportService.buildTextCache.prepared", "Its text could not be prepared for reading yet; TextMouth will try again later."),
                     "the text could not be prepared yet") // l10n: no (debug log text)
         }
@@ -748,7 +748,7 @@ extension FileImportService {
             try cached.saveBookInfoThrowing(contentIndex: generated.content.contentIndex)
         } catch {
             return (SentenceWording.joined([
-                        // Translators: First sentence of a warning about a book that moved into the current library format: its reading index will be built again later.
+                        // Translators: First sentence of library-migration warning.
                         InterfaceText.line("fileImportService.buildTextCache.index", "Its reading index could not be saved, so TextMouth will build it again later."),
                         error.localizedDescription,
                     ]),

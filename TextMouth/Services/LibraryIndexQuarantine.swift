@@ -67,16 +67,26 @@ enum LibraryIndexQuarantine {
     /// the same second add `-2`, `-3`, and so on. `marker` separates the
     /// file's name from the timestamp.
     static func copyURL(for indexURL: URL, at date: Date, attempt: Int = 1, marker: String = nameMarker) -> URL {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withYear, .withMonth, .withDay, .withTime, .withTimeZone]
-        var name = indexURL.lastPathComponent + marker + formatter.string(from: date)
+        var name = indexURL.lastPathComponent + marker + timestamps().string(from: date)
         if attempt > 1 {
             name += "-\(attempt)"
         }
         return indexURL.deletingLastPathComponent().appendingPathComponent(name)
     }
 
+    /// When the copy called `name` was made, as `copyURL` wrote it after `marker`; nil for a name without such a time.
+    static func date(ofCopyNamed name: String, marker: String = nameMarker) -> Date? {
+        name.components(separatedBy: marker).dropFirst().first.flatMap { timestamps().date(from: String($0.prefix(16))) }
+    }
+
     // MARK: - Private
+
+    /// Writes and reads the time in a copy's name.
+    private static func timestamps() -> ISO8601DateFormatter {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withYear, .withMonth, .withDay, .withTime, .withTimeZone]
+        return formatter
+    }
 
     /// Writes `bytes` to a new independent file, unless an earlier independent
     /// copy already holds exactly these bytes.

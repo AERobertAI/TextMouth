@@ -258,7 +258,7 @@ enum LibraryRemovalError: LocalizedError {
         switch self {
         case .couldNotMarkPackage(let packageName, let underlying):
             return SentenceWording.joined([
-                // Translators: First sentence of the error shown when Remove from Library Only cannot mark the book's package, so the book stays in the library. %@ is the package's folder name. The sentence that says why follows it.
+                // Translators: First sentence of Remove from Library Only error; reason follows. %@: package folder name.
                 InterfaceText.line("libraryRemovalError.couldNotMarkPackage", "TextMouth could not record the removal in its package, \(packageName)."),
                 underlying.localizedDescription,
             ])

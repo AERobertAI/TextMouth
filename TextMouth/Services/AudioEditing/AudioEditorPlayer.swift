@@ -53,13 +53,14 @@ final class AVAudioEditorPlayer: AudioEditorPlayback {
     var onTime: (@MainActor (TimeInterval) -> Void)?
 
     /// The player.
-    private let player = AVPlayer()
+    private let player: AVPlayer
     /// The composition playing, kept with the assets it reads from.
     private var preview: AudioEditComposition?
     /// The periodic clock observer, removed as the player closes.
     private var clockObserver: Any?
-    /// The observer of the item playing to its end.
-    private var endObserver: NSObjectProtocol?
+    /// An item can fail to load or fail after it begins playing.
+    private var statusObserver: NSKeyValueObservation?
+    private var endObservers: [NSObjectProtocol] = []
     /// Where a play under way stops by itself, if it was given an end.
     private var stopTime: TimeInterval?
     /// Counts plays, seeks, and loads, so a seek that finishes after a
@@ -70,7 +71,8 @@ final class AVAudioEditorPlayer: AudioEditorPlayback {
     private(set) var isPlaying = false
 
     /// A player with nothing loaded.
-    init() {
+    init(player: AVPlayer = AVPlayer()) {
+        self.player = player
         // The editor plays files on this Mac: there is nothing to wait for.
         player.automaticallyWaitsToMinimizeStalling = false
         let interval = CMTime(value: 1, timescale: 10)
@@ -102,14 +104,15 @@ final class AVAudioEditorPlayer: AudioEditorPlayback {
     }
 
     func play(from time: TimeInterval, until end: TimeInterval?) {
-        guard let item = player.currentItem else { return }
+        guard let item = player.currentItem, item.status != .failed, player.status != .failed else { return }
         generation += 1
         let thisPlay = generation
         stopTime = end
         item.forwardPlaybackEndTime = end.map(Self.cmTime) ?? .invalid
         isPlaying = true
-        seekPlayer(to: time) { [weak self] in
+        seekPlayer(to: time) { [weak self] finished in
             guard let self, self.generation == thisPlay, self.isPlaying else { return }
+            guard finished else { return self.stopPlaying(reportingStop: true) }
             self.player.play()
         }
     }
@@ -132,10 +135,7 @@ final class AVAudioEditorPlayer: AudioEditorPlayback {
             player.removeTimeObserver(clockObserver)
             self.clockObserver = nil
         }
-        if let endObserver {
-            NotificationCenter.default.removeObserver(endObserver)
-            self.endObserver = nil
-        }
+        stopObserving()
         player.replaceCurrentItem(with: nil)
         preview = nil
         onStop = nil
@@ -150,10 +150,10 @@ final class AVAudioEditorPlayer: AudioEditorPlayback {
     }
 
     /// Seeks with zero tolerance, then runs `then` on the main actor.
-    private func seekPlayer(to time: TimeInterval, then: (@MainActor @Sendable () -> Void)?) {
-        player.seek(to: Self.cmTime(time), toleranceBefore: .zero, toleranceAfter: .zero) { _ in
+    private func seekPlayer(to time: TimeInterval, then: (@MainActor @Sendable (Bool) -> Void)?) {
+        player.seek(to: Self.cmTime(time), toleranceBefore: .zero, toleranceAfter: .zero) { finished in
             guard let then else { return }
-            Task { @MainActor in then() }
+            Task { @MainActor in then(finished) }
         }
     }
 
@@ -180,18 +180,30 @@ final class AVAudioEditorPlayer: AudioEditorPlayback {
         }
     }
 
-    /// Follows `item` to its end, or to its forward end time: either stops
-    /// the play under way.
+    /// Release the previous item before observing its replacement.
+    private func stopObserving() {
+        statusObserver = nil
+        for observer in endObservers { NotificationCenter.default.removeObserver(observer) }
+        endObservers.removeAll()
+    }
+
+    /// A failed item sends no normal end. Only the current one can
+    /// finish this request, even if an older notification was queued.
     private func observeEnd(of item: AVPlayerItem) {
-        if let endObserver {
-            NotificationCenter.default.removeObserver(endObserver)
+        stopObserving()
+        statusObserver = item.observe(\.status, options: [.new]) { [weak self] item, _ in
+            guard item.status == .failed else { return }
+            Task { @MainActor in
+                if self?.player.currentItem === item { self?.stopPlaying(reportingStop: true) }
+            }
         }
-        endObserver = NotificationCenter.default.addObserver(
-            forName: .AVPlayerItemDidPlayToEndTime,
-            object: item,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.stopPlaying(reportingStop: true) }
+        for name in [Notification.Name.AVPlayerItemDidPlayToEndTime, .AVPlayerItemFailedToPlayToEndTime, .AVPlayerItemPlaybackStalled] {
+            let observer = NotificationCenter.default.addObserver(forName: name, object: item, queue: .main) { [weak self, weak item] _ in
+                MainActor.assumeIsolated {
+                    if let item, self?.player.currentItem === item { self?.stopPlaying(reportingStop: true) }
+                }
+            }
+            endObservers.append(observer)
         }
     }
 }

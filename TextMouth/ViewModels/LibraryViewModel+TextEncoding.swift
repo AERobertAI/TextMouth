@@ -1052,7 +1052,7 @@ final class TextRereads {
                 // One whole phrase for each count, as a plural string, that is
                 // true of every other kind of re-read (`TextRereadWork`).
                 let count = self.bookIDs.count
-                // Translators: What the Mac is still doing when the user quits, said after "TextMouth is finishing up before it quits:": books whose text is being read again from their files, such as in another character encoding, or with a spreadsheet's column names. %lld is the number of books. Begins in lower case.
+                // Translators: Follows "TextMouth is finishing up before it quits:". Lowercase start. %lld: book count.
                 return InterfaceText.line("textRereads.quitWork", "reading the text of \(number: count) books again")
             }
         )

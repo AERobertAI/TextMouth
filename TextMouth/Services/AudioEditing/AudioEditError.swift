@@ -73,9 +73,9 @@ enum AudioEditError: LocalizedError, Equatable, Sendable {
         SentenceWording.joined([
             isPhone
                 ? SavedTextWording.fileIsNotHere(isPhone: true)
-                // Translators: Said when an audio file that the edits need is only in the cloud. A second sentence says to download the book and try again.
+                // Translators: Audio edit error, first sentence (followed by download instruction).
                 : InterfaceText.line("audioEditError.audioInCloud.only", "The audio is only in the cloud, not on this Mac yet."),
-            // Translators: Ends a message saying the book's audio is only in the cloud: what to do about it.
+            // Translators: Audio edit error, second sentence (audio only in cloud).
             InterfaceText.line("audioEditError.audioInCloud.download", "Download the book, then try again.")
         ])
     }
@@ -83,11 +83,11 @@ enum AudioEditError: LocalizedError, Equatable, Sendable {
     /// What `historyInCloud` says: on the Mac why, and what to do about it; on
     /// the iPhone only what to do, since the first sentence names the Mac.
     static func historyIsInCloud(isPhone: Bool = ThisDevice.isPhone) -> String {
-        // Translators: Ends a message saying a file of the book is only in the cloud and isn't on this Mac yet: what to do about it.
+        // Translators: Audio edit error, second sentence (file only in cloud).
         let advice = InterfaceText.line("audioEditError.historyInCloud.downloaded", "Try again once the book has downloaded.")
         guard !isPhone else { return advice }
         return SentenceWording.joined([
-            // Translators: Said when the audio editor can't open a book: its edit history is only in the cloud. A second sentence says to try again once the book has downloaded.
+            // Translators: Audio editor open error, first sentence (followed by retry sentence).
             InterfaceText.line("audioEditError.historyInCloud.only", "The edit history is only in the cloud, not on this Mac yet."),
             advice
         ])
@@ -96,50 +96,50 @@ enum AudioEditError: LocalizedError, Equatable, Sendable {
     var errorDescription: String? {
         switch self {
         case .bookNotInLibrary:
-            // Translators: Said when an audio edit can't proceed: the book was removed from the library, or is not an audiobook kept in a package of its own.
+            // Translators: Audio edit error: book removed or not a standalone audiobook.
             return InterfaceText.line("audioEditError.bookNotInLibrary", "The book is no longer in the library.")
         case .fileOutsidePackage:
-            // Translators: Said when an audio edit can't proceed: the book's saved edit history points at a file outside the book's own package.
+            // Translators: Audio edit error: saved history points outside book package.
             return InterfaceText.line("audioEditError.fileOutsidePackage", "The edit history names a file outside the book, so it isn't used.")
         case .unreadableAudio:
-            // Translators: Said when an audio file that the edits need can't be read as audio.
+            // Translators: Audio edit error when needed audio cannot be read.
             return InterfaceText.line("audioEditError.unreadableAudio", "The audio couldn't be read.")
         case .missingAudio(let path):
-            // Translators: Said when an audio file that the edits need is missing. %@ is its path inside the book's package.
+            // Translators: Audio edit error. %@: missing file path inside book package.
             return InterfaceText.line("audioEditError.missingAudio", "The audio file “\(path)” that the edits need is missing from the book.")
         case .historyInCloud:
             return Self.historyIsInCloud()
         case .historyFromNewerVersion:
-            // Translators: Said when the book's saved edit history was written by a later version of TextMouth than this one.
+            // Translators: Audio edit error: edit history from a newer TextMouth.
             return InterfaceText.line("audioEditError.historyFromNewerVersion", "A newer TextMouth edited this audio, so this version leaves its edits alone.")
         case .historyUnusable:
-            // Translators: Said when the book's saved edit history can't be read, so that the change just asked for wasn't made.
+            // Translators: Audio edit error: saved edit history unreadable.
             return InterfaceText.line("audioEditError.historyUnusable", "The edit history couldn't be read, so nothing was changed.")
         case .invalidEdit(let reason):
             return reason
         case .editDoesNotFit:
-            // Translators: Said when an edit of a book's audio can't be applied to it, whatever the technical reason, which goes to the debug log: mostly an edit saved earlier, when the audio file has been changed since. It can follow a sentence saying that the audio couldn't be opened for editing, or that the edits couldn't be saved.
+            // Translators: Audio edit error when an edit fails to apply. May follow an open or save failure.
             return InterfaceText.line("audioEditError.editDoesNotFit", "An edit doesn't fit the audio.")
         case .processingUnavailable:
-            // Translators: Said when a filter or a volume change is asked for where nothing can render one.
+            // Translators: Error when filters or volume change are unavailable.
             return InterfaceText.line("audioEditError.processingUnavailable", "Filters can't be applied here.")
         case .bookIsOpen:
-            // Translators: Said when saving the edited audio is refused because a reader has the book open and plays the file the save would replace.
+            // Translators: Audio edit save error: book is open in a reader.
             return InterfaceText.line("audioEditError.bookIsOpen", "The book is open in a reader. Close it, then save again.")
         case .audioInCloud:
             return Self.audioIsInCloud()
         case .originalNeeded:
             return SentenceWording.joined([
-                // Translators: Said when the edits wait to be rendered from an original audio that is gone. A second sentence says what helps.
+                // Translators: Audio edit error, first sentence (original audio gone).
                 InterfaceText.line("audioEditError.originalNeeded.longer", "These edits need the original audio, which is no longer kept."),
-                // Translators: Ends a message saying the edits need an original audio that is gone: only undoing or redoing back to the audio as last saved helps.
+                // Translators: Audio edit error, second sentence (original audio gone).
                 InterfaceText.line("audioEditError.originalNeeded.saved", "Undo or redo back to the audio as last saved.")
             ])
         case .renderFailed:
-            // Translators: Said when the edited audio could not be written, whatever the technical reason, which goes to the debug log.
+            // Translators: Audio edit error when edited audio cannot be written.
             return InterfaceText.line("audioEditError.renderFailed", "The edited audio couldn't be written.")
         case .mp3NeedsFFmpeg:
-            // Translators: Said when MP3 is asked for and neither TextMouth's built-in encoder nor an installed ffmpeg program can write it. "Storage settings" is the name of a settings tab.
+            // Translators: MP3 export error. "Storage settings": settings tab name.
             return InterfaceText.line("audioEditError.mp3NeedsFFmpeg", "MP3 can't be written: TextMouth's encoder couldn't start, and ffmpeg is missing or off in Storage settings.")
         }
     }

@@ -53,13 +53,13 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - `FormattedChapterWriter.write` is the plain route: paragraphs, headings, pictures, and page breaks, for a chapter shown without its structure (see Reading the structure).
 
 ## The book's structure
-<!-- id: formatted-text-structure; keys: FormattedMarkdownWriter, MarkdownStructure, MarkdownWalkObserver, lists, tables, checkbox, task list, horizontal rule; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Parsers/MarkdownStructure.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/MarkdownTree.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouthProductionTests/FormattedMarkdownWriterTests.swift -->
+<!-- id: formatted-text-structure; keys: FormattedMarkdownWriter, MarkdownStructure, MarkdownWalkObserver, lists, tables, checkbox, task list, horizontal rule; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Parsers/MarkdownStructure.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/MarkdownTree.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouthProductionTests/FormattedMarkdownWriterTests.swift, TextMouthProductionTests/LegacyParserAndHashTests.swift, TextMouthProductionTests/MarkdownFootnoteTests.swift, TextMouthProductionTests/FormattedTextTestSupport.swift -->
 
-- The reading walk (`PlainTextExtractor`, in `MarkdownParser.swift`) tells an observer (`MarkdownWalkObserver`) each element it opens and closes and each run of the book's text with its offsets in the reading text.
+- The reading walk (`PlainTextExtractor`, in `MarkdownParser.swift`) tells an observer (`MarkdownWalkObserver`) each element it opens and closes and the offsets of each run of text, footnote mark and note.
   The observer only listens, so the reading text, headings, pages, and pictures are the same with one as without (`parseChapterWithStructure`; a test holds it on every book of `TestData/`).
   `MarkdownStructureRecorder` keeps the steps as a `MarkdownStructure`, its offsets moved back by the white space the walk trims from the start of a chapter.
 - `FormattedMarkdownWriter` is the second writer.
-  It takes every character it shows from the reading text at the structure's offsets and adds only tags, so the invariant above holds.
+  It takes each mapped character from the reading text at the structure's offsets and keeps the raised number of a footnote outside the map, as it does a page number.
   A first pass plans the window's blocks and which elements hold any of them, and a second writes the body; each keeps its own stack, so a tree of any depth the walk read is written on any thread's stack.
 - The elements are `ul` and `ol` with `li`, `table` with `thead`, `tbody`, `th scope="col"` in the header row and `td` in the body, `blockquote`, `pre` with `code`, and `em`, `strong`, `del`, and `code` inside a line.
   A cell that spans says so (`colspan`, `rowspan`), and a cell that another cell's span covers is not written.
@@ -77,8 +77,8 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - Not shown:
   - a horizontal rule, a dividing line between scenes, since it holds no text and the walk has no element for it (question 84, built as not shown);
   - raw HTML, which the reading text leaves out too;
-  - a link that is no web link, which is its text (`case .link` of `FormattedMarkdownWriter.Body.begin`; the web links are in [Web links](formatted-text-links.md#web-links)).
-    A book's own document keeps its links within the book ([Links within the book](formatted-text-links.md#links-within-the-book)).
+  - the destination of a link outside the [web and mail rules](formatted-text-links.md#web-links), whose words stay.
+    [Links within the book](formatted-text-links.md#links-within-the-book) include Markdown footnotes and the links in a book's own document.
 - A page break before a block stands before it at the top of the document, and at the start of the block's own element inside a list, a quotation, or a table, which may hold nothing between their parts.
 - A cell of a book that says its tables' column names (FR25) doesn't show the name: it is in the header row, which VoiceOver says by itself.
   The block still knows that speech reads it from the name on (`FormattedBlock.spokenStart`).
@@ -90,10 +90,14 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - `MarkdownNode` gained `isCheckedTask` and `tableCellSpan` for the elements (see [swift-cmark](../developer/third-party-code.md#swift-cmark-the-markdown-parser)).
 
 ## Reading the structure
-<!-- id: formatted-text-structure-read; keys: FormattedChapterStructure, deferred first write, loadTask, readStructure, knownStructure, chapterWithStructure, FORMATTED_WALK_MISMATCH, content.md; src: TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Parsers/ContentMarkdown.swift, TextMouthProductionTests/FormattedMarkdownWriterTests.swift -->
+<!-- id: formatted-text-structure-read; keys: FormattedChapterStructure, deferred first write, loadTask, readStructure, knownStructure, chapterWithStructure, FORMATTED_WALK_MISMATCH, content.md; src: TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Parsers/ContentMarkdown.swift, TextMouthProductionTests/FormattedMarkdownWriterTests.swift, TextMouth/Parsers/MarkdownFootnotes.swift, TextMouth/Parsers/MarkdownStructure.swift, TextMouthProductionTests/MarkdownFootnoteTests.swift -->
 
 - The structure comes from the book's content.md, since the reader holds only the reading text.
-  `FormattedChapterStructure.load` reads the file without downloading it from the cloud, decodes it, and parses only the chapter wanted (`ContentMarkdown.chapterWithStructure`, the same split and parse as the reader's), on a detached task, so the main actor never waits on it.
+  `FormattedChapterStructure.load` reads and decodes the file on a detached task, without downloading it from the cloud.
+  `ContentMarkdown.chapterWithStructure` normally parses only the chapter wanted.
+  With Markdown footnotes, `MarkdownFootnotes.byChapter` checks possible marks across chapter lines and numbers the notes by first reference.
+  The recorder gives each mark and definition its UTF-16 offset in the reading text.
+  Another chapter with a definition the page needs is parsed for that offset (`MarkdownStructure.otherNotes`).
   It is used only when the walk's text is, unit for unit, the text the reader holds for the chapter (`outcome`).
 - The coordinator's first write is deferred.
   `load` writes the page at once when the structure is at hand or the reader supplies none, and otherwise waits for the read.
@@ -211,7 +215,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - `showPart` sets the scroll time, so the part is held as a person's own scroll is: while focus is in it, and for 5 seconds without.
   It then puts focus on the new part's first block after Next part, and on its last after Previous part, so reading backward carries on (question 80; the plan had the first for both).
 - Return: Open Selected Book has Return in every reader, and the app's key monitor takes it first, so `KeyboardShortcutManager.handleKeyEvent` leaves a Return to the page when `FormattedTextView.takesReturn(firstResponder)` holds, that is, while `pageTakesReturn` holds.
-  It holds while `partButtonHasFocus` or `linkHasFocus` (a web link has focus, which Return presses; see [Web links](formatted-text-links.md#web-links)).
+  It holds while `partButtonHasFocus` or `linkHasFocus`, since Return presses the focused button or link.
   Space is Play / Pause everywhere in the reader, so a keyboard-only person presses a part button with Return or VO-Space.
   A Return with neither focused still opens the selected book.
 

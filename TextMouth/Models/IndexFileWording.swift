@@ -14,7 +14,7 @@ enum IndexFileWording {
 
     /// Both apps, after Import Folder… found loose EPUB package documents.
     static func loosePackages(in folder: String) -> String {
-        // Translators: One explanation for all loose EPUB index files in the selected folder. %@ is its name. Keep the file extension .opf.
+        // Translators: Import error for loose EPUB .opf files in folder. %@: folder name. Keep ".opf".
         InterfaceText.line("indexFile.loosePackages", "TextMouth can't tell which files go with each .opf file in “\(folder)”. Put each book's files in a separate folder, then import that folder.")
     }
 
@@ -25,7 +25,7 @@ enum IndexFileWording {
     /// add the book, choose the folder that holds all of its files with
     /// Import Folder… instead."
     static func noBook(named name: String) -> String {
-        // Translators: What the library says when a book's index file, such as container.xml or content.opf, was chosen to import, but the folder around it holds no book. %1$@ is the file's name. A book kept unpacked is a book's files in a folder, as they are in its EPUB, Word, or OpenDocument file. %2$@ is the name of the Library menu command that imports a folder, "Import Folder…": keep it the same as that command's name.
+        // Translators: Import error: unpacked book index file has no book beside it. %1$@: file name. %2$@: "Import Folder…" command.
         InterfaceText.line("indexFile.noBook", "“\(name)” stands for a book kept unpacked in its folder, but no book is there: the rest of the book's files are missing, or are not beside it. To add the book, choose the folder that holds all of its files with \(folderCommand) instead.")
     }
 
@@ -35,7 +35,7 @@ enum IndexFileWording {
     /// to import. To add the book, choose the folder that holds all of its
     /// files with Import Folder… instead."
     static func listedFilesMissing(named name: String) -> String {
-        // Translators: What the library says when a book's package document, such as content.opf, was chosen to import, but none of the files it lists is in its folder. %1$@ is the file's name. A book kept unpacked is a book's files in a folder, as they are in its EPUB file. %2$@ is the name of the Library menu command that imports a folder, "Import Folder…": keep it the same as that command's name.
+        // Translators: Import error: unpacked book index file (such as content.opf) lists missing files. %1$@: file name. %2$@: "Import Folder…" command.
         InterfaceText.line("indexFile.listedFilesMissing", "“\(name)” stands for a book kept unpacked in its folder, but none of the files it lists is there, so there is nothing to import. To add the book, choose the folder that holds all of its files with \(folderCommand) instead.")
     }
 
@@ -46,7 +46,7 @@ enum IndexFileWording {
     /// as “Tax Return.pdf”. To add the book, put its files in a folder of
     /// their own, and choose that folder with Import Folder… instead."
     static func holdsOtherFiles(named name: String, folder: String, example: String) -> String {
-        // Translators: What the library says when a book's index file, such as content.opf, was chosen to import, but its folder holds other files besides the book, as a Downloads folder a book was unzipped into does. %1$@ is the file's name, %2$@ the folder's name, %3$@ the name of one of the other files or folders in it. %4$@ is the name of the Library menu command that imports a folder, "Import Folder…": keep it the same as that command's name.
+        // Translators: Import error for unpacked book index file in mixed folder. %1$@: file name. %2$@: folder name. %3$@: other item name. %4$@: "Import Folder…" command.
         InterfaceText.line("indexFile.holdsOtherFiles", "“\(name)” stands for a book kept unpacked in its folder, but “\(folder)” holds other files too, such as “\(example)”. To add the book, put its files in a folder of their own, and choose that folder with \(folderCommand) instead.")
     }
 }

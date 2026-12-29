@@ -153,22 +153,22 @@ extension TarError {
 package enum TarWording {
     /// A tar archive whose own records do not hold together.
     package static var damaged: String {
-        // Translators: Why a tar archive (or a comic in one) could not be opened: its file is damaged or cut short. Tar is a format's name.
+        // Translators: Error opening tar archive or comic. Keep "tar" as format name.
         InterfaceText.line("tar.damaged", "The tar archive is damaged or incomplete.")
     }
     /// A compressed file (gzip, bzip2, or xz) that does not decompress.
     package static var compressedDamaged: String {
-        // Translators: Why a compressed file (gzip, bzip2, or xz, or a tar archive compressed with one) could not be opened: it is damaged or cut short.
+        // Translators: Error opening gzip, bzip2, xz, or compressed tar file.
         InterfaceText.line("tar.compressedDamaged", "The compressed file is damaged or incomplete.")
     }
     /// A compressed file that uses a filter this reader does not read, named.
     package static func unsupportedMethod(_ name: String) -> String {
-        // Translators: Why a compressed file could not be opened. %@ is the technical name of what it was compressed with, such as SPARC or PowerPC.
+        // Translators: Error opening compressed file. %@: compression name, such as SPARC or PowerPC.
         InterfaceText.line("tar.unsupportedMethod", "The file is compressed with \(name), which TextMouth can't read.")
     }
     /// A tar archive or compressed file past what TextMouth holds or unpacks.
     package static var tooLarge: String {
-        // Translators: Why a tar archive or a compressed file could not be opened: it is larger than TextMouth can open.
+        // Translators: Error opening tar archive or compressed file.
         InterfaceText.line("tar.tooLarge", "The file is too large for TextMouth to open.")
     }
 }

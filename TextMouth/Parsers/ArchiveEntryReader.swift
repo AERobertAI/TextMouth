@@ -57,13 +57,13 @@ package enum ArchiveEntryOverflow: LocalizedError, LogDescribing, Equatable {
 enum ArchiveEntryWording {
     /// Names the destination both entries would need inside the archive.
     static func nameTaken(_ name: String) -> String {
-        // Translators: An archive import stopped because two items would overwrite each other. %@ is their file name.
+        // Translators: Archive import error (duplicate name). %@: file name.
         InterfaceText.line("archiveEntry.nameTaken", "Two items in the archive have the same name, “\(name)”.")
     }
 
     /// Names the entry and the limit for its kind.
     static func tooLarge(_ file: String, limit: Int64) -> String {
-        // Translators: A file inside a book is too large to read. %1$@ is its path, %2$@ is the size limit with its unit, such as 64 MB.
+        // Translators: Error for an oversized file in a book. %1$@: file path. %2$@: size limit (such as "64 MB").
         InterfaceText.line("archiveEntry.tooLarge", "“\(file)” is too large. TextMouth reads up to \(ArchiveFigures.size(limit)) per file.")
     }
 }

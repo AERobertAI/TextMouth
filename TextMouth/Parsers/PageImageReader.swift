@@ -231,7 +231,7 @@ package enum PageImageReader {
                           firstRecognitionFailure: firstRecognitionFailure)
         }
         let ownPages = pages
-        let earlierTexts = earlierMarkdown.map(PageImageText.pageTexts) ?? []
+        let earlierTexts = earlierMarkdown.map { PageImageText.pageTexts(in: $0, includingPictures: false) } ?? []
         for index in earlierTexts.indices where earlierTexts.count == total {
             let isUnread = diagnostics.wasLeftByStop(pageAt: index)
             guard let missed = pages[index].keep(earlierTexts[index], isUnread: isUnread) else { continue }

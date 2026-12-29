@@ -67,6 +67,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - Rich text (.rtf), rich text with attachments (.rtfd), Word 6 to Word 2003 documents and templates (.doc, .dot), OpenDocument text, its templates, and flat files (.odt, .ott, .fodt), and Word 2003 XML (.xml, see [XML files](reads-daisy-and-braille.md)), which TextMouth reads with code of its own.
   TextMouth reads them the same on the Mac as on iOS.
 - Word 6 and Word 95 documents are described below.
+- A Word 97-2003 document or an OpenDocument text with a password is added locked and asks for it, as a .docx does ([Documents protected by a password](import-progress-and-errors.md#documents-protected-by-a-password), which also says which kinds are refused).
 - Each becomes a text book like any other, so it reopens, searches, and keeps its place, bookmarks, and skipped headings.
 - An .rtfd is a package that the Finder shows as one file, and it imports as one book: TextMouth reads the text file in it, TXT.rtf, and what is attached to it, each at its place (since 0.6.14):
   - A picture is read as a picture in a Word document is; rich text keeps no description of it, so it reads "Image, no description.", and the Pictures read setting applies.

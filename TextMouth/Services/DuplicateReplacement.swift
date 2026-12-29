@@ -140,19 +140,19 @@ enum DuplicateReplacement {
                     retry: FeedBookUse.chooseAgain(command)
                 )
             case .audioBeingEdited(let title):
-                // Translators: Why Replace Existing or Reload from Web waits: the library's copy has its audio open in the audio editor. %1$@ is the book's title. %2$@ is the name of that button, which the sentence asks the user to choose again.
+                // Translators: Why Replace Existing or Reload from Web waits. %1$@: book title. %2$@: button name.
                 return InterfaceText.line("refusal.sentence.audioBeingEdited", "The audio of “\(title)” is being edited. Close the audio editor or wait for it to save, then choose \(command) again.")
             case .filesInCloud(let title):
-                // Translators: Why Replace Existing or Reload from Web waits: some files of the library's copy are only in the cloud. %1$@ is the book's title. %2$@ is the name of that button, which the sentence asks the user to choose again.
+                // Translators: Why Replace Existing or Reload from Web waits. %1$@: book title. %2$@: button name.
                 return InterfaceText.line("refusal.sentence.filesInCloud", "Some files of “\(title)” are only in the cloud, and replacing it now would leave them behind. Download the book, then choose \(command) again.")
             case .fileListDamaged(let title):
-                // Translators: Why Replace Existing or Reload from Web waits: the list of a book's files that TextMouth keeps for syncing is damaged, and a sync repairs it. %1$@ is the book's title. %2$@ is the name of the Sync Now button.
+                // Translators: Why Replace Existing or Reload from Web waits. %1$@: book title. %2$@: Sync Now button name.
                 return InterfaceText.line("refusal.sentence.fileListDamaged", "TextMouth can't tell whether all files of “\(title)” are on this device, since its list of them for syncing is damaged. Choose \(SyncWording.syncNowTitle) to repair the list, then try again.")
             case .storageBusy(.movingBooksBetweenFolders):
-                // Translators: Why Replace Existing or Reload from Web waits: TextMouth is moving books between folders. %@ is the name of that button, which the sentence asks the user to choose again.
+                // Translators: Why Replace Existing or Reload from Web waits. %@: button name.
                 return InterfaceText.line("refusal.sentence.storageBusy.between", "TextMouth is moving books between folders. Wait until that finishes, then choose \(command) again.")
             case .storageBusy(.rebuildingDirectory):
-                // Translators: Why Replace Existing or Reload from Web waits: TextMouth is rebuilding its data directory, the folder that holds the library. %@ is the name of that button, which the sentence asks the user to choose again.
+                // Translators: Why Replace Existing or Reload from Web waits. Data directory: library folder. %@: button name.
                 return InterfaceText.line("refusal.sentence.storageBusy.rebuilding", "TextMouth is rebuilding its data directory. Wait until that finishes, then choose \(command) again.")
             case .storageBusy(.movingDataDirectory):
                 return DataDirectoryMoveWording.importAnswerRefusal
@@ -172,7 +172,7 @@ enum DuplicateReplacement {
     /// copy's: nothing was replaced, and the question stays.
     struct TextNotKept: LocalizedError, Equatable {
         var errorDescription: String? {
-            // Translators: Error shown when Replace Existing could not keep the edited text of the library's copy beside the new copy's text. Nothing was replaced.
+            // Translators: Error when Replace Existing couldn't keep edited text; nothing replaced.
             InterfaceText.line("textNotKept.errorDescription", "TextMouth couldn't keep the edited text of the copy in your library beside the new copy's text, so it left both copies as they are.")
         }
     }
@@ -182,7 +182,7 @@ enum DuplicateReplacement {
     /// now. Nothing was replaced, and the question stays.
     struct IndexNotSaved: LocalizedError, Equatable {
         var errorDescription: String? {
-            // Translators: Error shown when Replace Existing could not save the library's index, which must name the new copy before the old one goes. Nothing was replaced.
+            // Translators: Error when Replace Existing could not save library index; nothing was replaced.
             InterfaceText.line("indexNotSaved.errorDescription", "TextMouth couldn't save the library's index, so it left both copies as they are.")
         }
     }
@@ -230,7 +230,7 @@ enum DuplicateReplacement {
     /// with where it is, as a re-read in another encoding says it too.
     static func keptTextAnnouncement(title: String) -> String {
         SentenceWording.joined([
-            // Translators: First sentence of the announcement after Replace Existing put the new copy in place of a book and kept the old copy's text beside the new text. %@ is the book's title. A sentence about where the earlier text is kept follows.
+            // Translators: First sentence announced after Replace Existing keeps old text. %@: book title. Followed by where old text is kept.
             InterfaceText.line("duplicateReplacement.keptTextAnnouncement", "Replaced “\(title)”."),
             KeptCopyWording.kept,
         ])
@@ -242,10 +242,10 @@ enum DuplicateReplacement {
     /// `movesToTrash` says, and the old files stay in their folder.
     static func oldCopyLeftMessage(title: String, movesToTrash: Bool, reason: String) -> String {
         if movesToTrash {
-            // Translators: Alert after Replace Existing when the old copy's files could not be moved to the Trash. %1$@ is the book's title. %2$@ is why they could not be moved.
+            // Translators: Alert after Replace Existing. %1$@: book title. %2$@: reason move to Trash failed.
             return InterfaceText.line("duplicateReplacement.oldCopyLeftMessage.moved", "The new copy replaced “\(title)”, but the old copy's files could not be moved to the Trash and stay in its folder: \(reason)")
         }
-        // Translators: Alert after Replace Existing when the old copy's files could not be deleted. %1$@ is the book's title. %2$@ is why they could not be deleted.
+        // Translators: Alert after Replace Existing. %1$@: book title. %2$@: reason deletion failed.
         return InterfaceText.line("duplicateReplacement.oldCopyLeftMessage.deleted", "The new copy replaced “\(title)”, but the old copy's files could not be deleted and stay in its folder: \(reason)")
     }
 
@@ -321,16 +321,31 @@ enum DuplicateReplacement {
     /// inside the package. A file outside its package, which no import
     /// makes, is taken to be at the top of it.
     static func location(of copy: Book, movedTo package: URL, folderPath: String) -> Book.FileLocation {
+        Book.FileLocation(
+            folderPath: folderPath,
+            filePath: movedFile(of: copy, into: package).path,
+            tmbDirectoryName: copy.tmbDirectoryName
+        )
+    }
+
+    /// Keep the row and its cached password check on the same file, even
+    /// when the book's own file is below the top level of its package.
+    private static func movedFile(of copy: Book, into package: URL) -> URL {
         let published = copy.tmbDirectory.standardizedFileURL.path + "/"
         let file = URL(fileURLWithPath: copy.filePath).standardizedFileURL.path
         let inside = file.hasPrefix(published)
             ? String(file.dropFirst(published.count))
             : URL(fileURLWithPath: copy.filePath).lastPathComponent
-        return Book.FileLocation(
-            folderPath: folderPath,
-            filePath: package.appendingPathComponent(inside).path,
-            tmbDirectoryName: copy.tmbDirectoryName
-        )
+        return package.appendingPathComponent(inside)
+    }
+
+    /// A row asks for its Locked note without reading the file. Move the
+    /// answer only after a successful move, in either direction (FR41).
+    private static func movePackage(of book: Book, from source: URL, to destination: URL) throws {
+        try FileManager.default.moveItem(at: source, to: destination)
+        if book.isProtectedForDisplay {
+            ProtectionDetector.didMoveFile(from: book.bookFileURL, to: movedFile(of: book, into: destination))
+        }
     }
 
     // MARK: The Places
@@ -604,7 +619,7 @@ enum DuplicateReplacement {
         /// new copy is committed. What cannot be put back is logged; the
         /// question stays either way.
         func undo() {
-            DuplicateReplacement.undo(publishedAt: publishedAt, movedTo: movedTo, namesBefore: namesBefore, originalAdditions: originalAdditions)
+            DuplicateReplacement.undo(publishedAt: publishedAt, movedTo: movedTo, book: book, namesBefore: namesBefore, originalAdditions: originalAdditions)
             // Once the package is back where its files were kept.
             if let copyReadAgain {
                 copyReadAgain.putBack(committedRecordDigest: committedRecordDigest)
@@ -749,13 +764,13 @@ enum DuplicateReplacement {
             StoreFetch.noteDeleted(pointer?.files.map(\.path) ?? [], in: publishedAt)
             if destination.standardizedFileURL.path != publishedAt.standardizedFileURL.path {
                 try TextMouthPaths.ensureLibrarySubfolder(existing.folderPath)
-                try FileManager.default.moveItem(at: publishedAt, to: destination)
+                try movePackage(of: newCopy, from: publishedAt, to: destination)
                 movedTo = destination
                 // The copy moved with its package.
                 keptText = keptText.map { movedTo.appendingPathComponent($0.lastPathComponent) }
             }
         } catch {
-            undo(publishedAt: publishedAt, movedTo: movedTo, namesBefore: namesBefore, originalAdditions: originalAdditions)
+            undo(publishedAt: publishedAt, movedTo: movedTo, book: newCopy, namesBefore: namesBefore, originalAdditions: originalAdditions)
             throw error
         }
         let book = carriedBook(
@@ -1407,12 +1422,12 @@ enum DuplicateReplacement {
     /// `publishedAt`: moved back from `movedTo`, where it went, and holding
     /// only the names it held before (`namesBefore`), each other entry
     /// removed. What cannot be put back is logged, and left.
-    private static func undo(publishedAt: URL, movedTo: URL, namesBefore: Set<String>, originalAdditions: [String]) {
+    private static func undo(publishedAt: URL, movedTo: URL, book: Book, namesBefore: Set<String>, originalAdditions: [String]) {
         let fileManager = FileManager.default
         var package = movedTo
         if movedTo.standardizedFileURL.path != publishedAt.standardizedFileURL.path {
             do {
-                try fileManager.moveItem(at: movedTo, to: publishedAt)
+                try movePackage(of: book, from: movedTo, to: publishedAt)
                 package = publishedAt
             } catch {
                 DiagnosticLog.event(

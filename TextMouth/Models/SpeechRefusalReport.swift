@@ -311,7 +311,7 @@ struct SpeechRefusalReport: Equatable, Sendable {
 enum SpeechRefusalWording {
     /// The sheet's heading, and the report's first line.
     static var heading: String {
-        // Translators: Heading of the sheet that reports speech stopped because the speech engine refused a passage, and the first line of its report.
+        // Translators: Sheet heading and first line of speech refusal report.
         InterfaceText.line("speechRefusal.heading", "Speech Stopped")
     }
 
@@ -319,7 +319,7 @@ enum SpeechRefusalWording {
     /// no device, so one sentence serves the Mac and the iPhone: the report's
     /// own device heading says which ("This Mac", "This iPhone").
     static var summary: String {
-        // Translators: Summary under the heading of the report of a refusal, on the Mac and the iPhone: what happened, and that Play tries again.
+        // Translators: Summary under speech refusal report heading on Mac and iPhone. Play is a button.
         InterfaceText.line("speechRefusal.summary", "The speech engine refused to speak the text here, twice, so speech stopped. Play tries again from the same place.")
     }
 
@@ -331,10 +331,10 @@ enum SpeechRefusalWording {
     /// The heading of the report's lines about the device it ran on.
     static func deviceHeading(onPhone: Bool) -> String {
         if onPhone {
-            // Translators: Heading of the report's lines about the device it ran on, on the iPhone.
+            // Translators: Device section heading in iPhone speech refusal report.
             return InterfaceText.line("speechRefusal.deviceHeading.iphone", "This iPhone")
         }
-        // Translators: Heading of the report's lines about the device it ran on, on the Mac.
+        // Translators: Device section heading in Mac speech refusal report.
         return InterfaceText.line("speechRefusal.deviceHeading.mac", "This Mac")
     }
 
@@ -348,7 +348,7 @@ enum SpeechRefusalWording {
     /// The phone also uses this when no report could be made. Its sheet
     /// may be waiting behind another panel or alert.
     static var phoneAnnouncement: String {
-        // Translators: VoiceOver announcement when speech stops on the iPhone. A separate sheet gives the details when available.
+        // Translators: Announcement on iPhone when speech stops; details sheet may follow.
         InterfaceText.line("speechRefusal.announcement.iphone", "Speech stopped because the speech engine refused this passage.")
     }
 
@@ -356,40 +356,40 @@ enum SpeechRefusalWording {
     /// report is already open or behind another window or sheet.
     static var announcement: String {
         if runsOnPhone { return phoneAnnouncement }
-        // Translators: Announcement when speech stopped because the speech engine refused a passage and the book's window is not in front, so its report sheet cannot speak.
+        // Translators: Announcement when speech engine refuses a passage and book window is not in front.
         return InterfaceText.line("speechRefusal.announcement", "Speech stopped: the speech engine refused this passage. Details are in the book's window.")
     }
 
     /// The spoken label of the text area holding the whole report.
     static var detailsLabel: String {
-        // Translators: VoiceOver label of the text area holding the whole report of a speech refusal.
+        // Translators: Heading in Book Settings; VoiceOver label of speech refusal report text area.
         InterfaceText.line("speechRefusal.detailsLabel", "Details")
     }
 
     /// The button that copies the whole report, and what it does.
     static var copyTitle: String {
-        // Translators: Title of the button of the speech refusal report that copies the whole report.
+        // Translators: Button in speech refusal report; copies full report.
         InterfaceText.line("speechRefusal.copyTitle", "Copy Details")
     }
     static var copyHint: String {
-        // Translators: VoiceOver hint of the Copy Details button of the speech refusal report.
+        // Translators: Hint of Copy Details button, speech refusal report.
         InterfaceText.line("speechRefusal.copyHint", "Copies the whole report as plain text")
     }
 
     /// What VoiceOver hears once Copy Details has copied the report, and
     /// should the pasteboard refuse it.
     static var copiedAnnouncement: String {
-        // Translators: Announcement after Copy Details copied the report of a speech refusal.
+        // Translators: Announcement after copying speech refusal report.
         InterfaceText.line("speechRefusal.copiedAnnouncement", "Details copied")
     }
     static var notCopiedAnnouncement: String {
-        // Translators: Announcement when Copy Details could not copy the report of a speech refusal to the pasteboard.
+        // Translators: Announcement when copying speech refusal report failed.
         InterfaceText.line("speechRefusal.notCopiedAnnouncement", "The details could not be copied")
     }
 
     /// What the sheet's Close button does on Return or Escape.
     static var closeHint: String {
-        // Translators: VoiceOver hint of the Close button of the speech refusal report.
+        // Translators: Hint of Close button, speech refusal report.
         InterfaceText.line("speechRefusal.closeHint", "Afterwards, Play tries the passage again")
     }
 
@@ -397,13 +397,13 @@ enum SpeechRefusalWording {
 
     /// The heading of the report's lines about where speech stopped.
     static var whereHeading: String {
-        // Translators: Heading of the lines of a speech refusal report that say where in the book speech stopped.
+        // Translators: Section heading in speech refusal report for stop location.
         InterfaceText.line("speechRefusal.whereHeading", "Where")
     }
 
     /// The book's line: "Book: Moby Dick (EPUB)".
     static func book(title: String, format: String) -> String {
-        // Translators: A line of the speech refusal report naming the book. %1$@ is its title and %2$@ its format, such as EPUB.
+        // Translators: Line in speech refusal report. %1$@: book title. %2$@: format (such as EPUB).
         InterfaceText.line("speechRefusal.book", "Book: \(title) (\(format))")
     }
 
@@ -411,7 +411,7 @@ enum SpeechRefusalWording {
     /// says it: "Position: Page 12".
     static func position(_ position: String) -> String {
         SentenceWording.labelled(
-            // Translators: Label before the reader's position in the book, in a line of the speech refusal report.
+            // Translators: Reader position label in speech refusal report; audio editor cursor time label.
             InterfaceText.line("common.position", "Position"),
             position)
     }
@@ -420,7 +420,7 @@ enum SpeechRefusalWording {
     /// "Chapter 3 of 12 (chapter=2 in the logs): The Battle". The logs count
     /// chapters from 0, the listener from 1.
     static func chapter(index: Int, of count: Int, title: String?) -> String {
-        // Translators: A line of the speech refusal report naming the chapter speech stopped in. %1$@ is the chapter's number counting from 1, %2$@ the number of chapters, and %3$@ the chapter's number counting from 0 as the debug log writes it, each written without digit grouping. Keep "chapter=" as it is: it is the log's own tag.
+        // Translators: Speech refusal report. Keep "chapter=" (log tag). %1$@: 1-based chapter. %2$@: total chapters. %3$@: 0-based log chapter (no digit grouping).
         let place = InterfaceText.line("speechRefusal.chapter", "Chapter \(String(index + 1)) of \(String(count)) (chapter=\(String(index)) in the logs)")
         guard let title, !title.isEmpty else { return place }
         return SentenceWording.labelled(place, title)
@@ -429,25 +429,25 @@ enum SpeechRefusalWording {
     /// Where speech stopped, in the chapter's text as the book has it: "Speech
     /// stopped at character 1204 of 5000 in the chapter."
     static func stoppedInChapter(offset: Int, of length: Int) -> String {
-        // Translators: A line of the speech refusal report. %1$@ is the character offset where speech stopped and %2$@ the chapter's length in characters, each written without digit grouping like the speech log's offsets.
+        // Translators: Speech refusal report. %1$@: stop character offset. %2$@: chapter length in characters (no digit grouping).
         InterfaceText.line("speechRefusal.stoppedInChapter", "Speech stopped at character \(String(offset)) of \(String(length)) in the chapter.")
     }
 
     /// Where speech stopped in the spoken text, and what range of it the
     /// engine refused.
     static func stoppedInSpokenText(offset: Int, refused: Range<Int>) -> String {
-        // Translators: A line of the speech refusal report. %1$@ is the character offset in the spoken text where speech stopped; %2$@ and %3$@ are where the refused text begins and ends, each written without digit grouping like the speech log's offsets.
+        // Translators: Speech refusal report. %1$@: stop offset. %2$@ and %3$@: refused start and end offsets (no digit grouping).
         InterfaceText.line("speechRefusal.stoppedInSpokenText", "In the spoken text, whose offsets the speech log gives: speech stopped at character \(String(offset)); the refused text runs from character \(String(refused.lowerBound)) to \(String(refused.upperBound)).")
     }
 
     /// How many times the engine refused this passage since the reader opened.
     static func refusedHere(times: Int, onPhone: Bool = runsOnPhone) -> String {
         if onPhone {
-            // Translators: Label before the count of speech refusals at this place in the book on the iPhone.
+            // Translators: Label before speech refusal count at this place, iPhone.
             let label = InterfaceText.line("speechRefusal.refusedHere.iphone", "Refusals here since you opened the book")
             return SentenceWording.labelled(label, times.interfaceFormatted())
         }
-        // Translators: A line of the speech refusal report. %lld is how many times the speech engine refused text while the book's window has been open.
+        // Translators: Line in speech refusal report. %lld: refusals while book window has been open.
         return InterfaceText.line("speechRefusal.refusedHere", "Refused here: \(number: times) times while this window has been open.")
     }
 
@@ -460,7 +460,7 @@ enum SpeechRefusalWording {
     /// The report's time line: "Time: 2026-10-09 22:42:05 +0000".
     static func timeLine(_ date: Date) -> String {
         SentenceWording.labelled(
-            // Translators: Label before the time of the refusal, in a line of the speech refusal report; the time is written as the log files write it.
+            // Translators: Search display segment (estimated time); speech refusal time label; audio editor field label.
             InterfaceText.line("common.time", "Time"),
             time(date))
     }
@@ -469,19 +469,19 @@ enum SpeechRefusalWording {
 
     /// The heading above the passage as the book has it.
     static func bookPassageHeading(range: Range<Int>, chapterNumber: Int) -> String {
-        // Translators: A line of the speech refusal report that introduces the passage as the book has it. %1$@ and %2$@ are the first and last character offsets of the passage, and %3$@ is the chapter's number, each written without digit grouping.
+        // Translators: Speech refusal report: introduces book passage. %1$@ and %2$@: start and end character offsets. %3$@: chapter number (no digit grouping).
         InterfaceText.line("speechRefusal.bookPassageHeading", "The passage as the book has it, characters \(String(range.lowerBound)) to \(String(range.upperBound)) of chapter \(String(chapterNumber)):")
     }
 
     /// The heading above the passage as the speech engine was handed it.
     static func spokenPassageHeading(range: Range<Int>) -> String {
-        // Translators: A line of the speech refusal report that introduces the text the speech engine was handed, after the user's substitution rules and the markup guard. %1$@ and %2$@ are the first and last character offsets in the spoken text, written without digit grouping.
+        // Translators: Speech refusal report: introduces text sent to speech engine. %1$@ and %2$@: start and end offsets (no digit grouping).
         InterfaceText.line("speechRefusal.spokenPassageHeading", "The text handed to the speech engine, after the substitutions and the markup guard, characters \(String(range.lowerBound)) to \(String(range.upperBound)) of the spoken text:")
     }
 
     /// The heading of the lines about the voice and its speed.
     static var voiceAndSpeedHeading: String {
-        // Translators: Heading of the lines of a speech refusal report about the voice and the speaking speed.
+        // Translators: Section heading in speech refusal report for voice and speed.
         InterfaceText.line("speechRefusal.voiceAndSpeedHeading", "Voice and speed")
     }
 
@@ -493,23 +493,23 @@ enum SpeechRefusalWording {
         var lines: [String] = []
         let refused = passage.refusedRange
         if refused.lowerBound < passage.range.lowerBound {
-            // Translators: A line of the speech refusal report: the refused text began before the passage shown. %@ is the character offset where it began, written without digit grouping.
+            // Translators: Speech refusal report. %@: start character offset before shown passage (no digit grouping).
             lines.append(InterfaceText.line("speechRefusal.passageLines.before", "The refused text began before this passage, at character \(String(refused.lowerBound))."))
         } else {
             if !passage.before.isEmpty {
                 lines.append(passage.before)
             }
-            // Translators: A line of the speech refusal report, just before the refused text. %@ is the character offset where it begins, written without digit grouping.
+            // Translators: Speech refusal report, before refused text. %@: start character offset (no digit grouping).
             lines.append(InterfaceText.line("speechRefusal.passageLines.begins", "The refused text begins here, at character \(String(refused.lowerBound))."))
         }
         if !passage.refused.isEmpty {
             lines.append(passage.refused)
         }
         if refused.upperBound > passage.range.upperBound {
-            // Translators: A line of the speech refusal report: the refused text goes on past the passage shown. %@ is the character offset where it ends, written without digit grouping.
+            // Translators: Speech refusal report. %@: end character offset past shown passage (no digit grouping).
             lines.append(InterfaceText.line("speechRefusal.passageLines.goes", "The refused text goes on past this passage, to character \(String(refused.upperBound))."))
         } else {
-            // Translators: A line of the speech refusal report, just after the refused text. %@ is the character offset where it ends, written without digit grouping.
+            // Translators: Speech refusal report, after refused text. %@: end character offset (no digit grouping).
             lines.append(InterfaceText.line("speechRefusal.passageLines.ends", "The refused text ends here, at character \(String(refused.upperBound))."))
             if !passage.after.isEmpty {
                 lines.append(passage.after)
@@ -523,10 +523,10 @@ enum SpeechRefusalWording {
     /// refused once, or else only the brackets of tag-shaped text.
     static func markupGuard(strictlyWithin strict: Range<Int>?) -> String {
         guard let strict else {
-            // Translators: A line of the speech refusal report: the markup guard that was used silences only the angle brackets that make tags.
+            // Translators: Line in speech refusal report: markup guard silences tag brackets only.
             return InterfaceText.line("speechRefusal.markupGuard.silences", "Markup guard: the usual one, which silences only the brackets of tag-shaped text.")
         }
-        // Translators: A line of the speech refusal report: the markup guard silenced every angle bracket between two characters. %1$@ and %2$@ are the first and last character offsets in the spoken text, written without digit grouping.
+        // Translators: Speech refusal report. %1$@ and %2$@: start and end character offsets in spoken text (no digit grouping).
         return InterfaceText.line("speechRefusal.markupGuard.character", "Markup guard: strict, every angle bracket silent, from character \(String(strict.lowerBound)) to \(String(strict.upperBound)) of the spoken text.")
     }
 
@@ -536,10 +536,10 @@ enum SpeechRefusalWording {
     /// en-US, Standard quality".
     static func voice(_ voice: SpeechRefusal.Voice?) -> String {
         guard let voice else {
-            // Translators: A line of the speech refusal report: no voice was chosen, so the system's default voice spoke.
+            // Translators: Line in speech refusal report when system default voice spoke.
             return InterfaceText.line("speechRefusal.voice.default", "Voice: the system's default voice")
         }
-        // Translators: A line of the speech refusal report naming the voice. %1$@ is its name, %2$@ its system identifier, %3$@ its language code such as en-US, and %4$@ its quality such as Standard, Enhanced, or Premium.
+        // Translators: Speech refusal report. %1$@: voice name. %2$@: system identifier. %3$@: language code ("en-US"). %4$@: quality ("Enhanced").
         return InterfaceText.line("speechRefusal.voice.quality", "Voice: \(voice.name) (\(voice.identifier)), \(voice.language), \(voice.quality) quality")
     }
 
@@ -551,7 +551,7 @@ enum SpeechRefusalWording {
         let rate = twoDecimals(refusal.rate)
         let pitch = twoDecimals(refusal.pitchMultiplier)
         let volume = twoDecimals(refusal.volume)
-        // Translators: A line of the speech refusal report. %1$lld is the speaking speed in words per minute; %2$@, %3$@, and %4$@ are the engine's rate, pitch multiplier, and volume, each written with two decimals.
+        // Translators: Speech refusal report. %1$lld: words per minute. %2$@: rate. %3$@: pitch multiplier. %4$@: volume (all two decimals).
         return InterfaceText.line("speechRefusal.speed", "Speed: \(number: wordsPerMinute) words per minute; rate \(rate), pitch \(pitch), volume \(volume)")
     }
 
@@ -567,24 +567,24 @@ enum SpeechRefusalWording {
         let known = { (value: String) in value != "unknown" && !value.isEmpty } // l10n: no (the build record's own marker for a missing detail)
         var details: [String] = []
         if known(build.version) {
-            // Translators: A detail of the build line of the speech refusal report. %@ is the app's version, such as 0.5.3.
+            // Translators: Build line detail in speech refusal report. %@: app version ("0.5.3").
             details.append(InterfaceText.line("speechRefusal.build.version", "version \(build.version)"))
         }
         if known(build.buildNumber) {
-            // Translators: A detail of the build line of the speech refusal report. %@ is the app's build number.
+            // Translators: Build line detail in speech refusal report. %@: app build number.
             details.append(InterfaceText.line("speechRefusal.build.number", "build \(build.buildNumber)"))
         }
         if known(build.configuration) { details.append(build.configuration) } // l10n: no (a build configuration's own name, such as Debug)
         if known(build.gitCommit) {
-            // Translators: A detail of the build line of the speech refusal report. %@ is the abbreviated identifier of the source commit the app was built from.
+            // Translators: Build line detail in speech refusal report. %@: short source commit identifier.
             details.append(InterfaceText.line("speechRefusal.build.commit", "commit \(build.gitCommit)"))
         }
         if known(build.buildDate) {
-            // Translators: A detail of the build line of the speech refusal report. %@ is the date and time the app was built, as written in its Info.plist.
+            // Translators: Build line detail in speech refusal report. %@: build date and time from Info.plist.
             details.append(InterfaceText.line("speechRefusal.build.built", "built \(build.buildDate)"))
         }
         guard !details.isEmpty else {
-            // Translators: A line of the speech refusal report: the app recorded nothing about how it was built.
+            // Translators: Line in speech refusal report when no build details were recorded.
             return InterfaceText.line("speechRefusal.build.recorded", "TextMouth: no build details recorded")
         }
         return SentenceWording.labelled("TextMouth", SentenceWording.commaJoined(details)) // l10n: no (the app's name)
@@ -594,10 +594,10 @@ enum SpeechRefusalWording {
     /// saying how many there are and that they hold no words of the book.
     static func logLines(_ lines: [RecentTransitionLines.Line]) -> [String] {
         guard !lines.isEmpty else {
-            // Translators: A line of the speech refusal report: the speech log has no lines to show.
+            // Translators: Line in speech refusal report when speech log is empty.
             return [InterfaceText.line("speechRefusal.logLines.speechNo", "Speech log: no lines.")]
         }
-        // Translators: A line of the speech refusal report, above the speech log's own lines (which stay English, as the log wrote them). %lld is how many lines follow.
+        // Translators: Speech refusal report, above English-only speech log lines. %lld: line count.
         let heading = InterfaceText.line("speechRefusal.logLines.offsets", "Speech log, its last \(number: lines.count) lines, offsets and lengths only:")
         return [heading] + lines.map(\.logged)
     }

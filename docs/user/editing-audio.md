@@ -19,6 +19,7 @@ Opening the editor:
 - Each book has one editor window, titled "Edit Audio:" and the book's title, followed by the track's name for a book of several; choosing Edit Audio… again brings it forward.
 - When the book's edit history can't be read, or its edits no longer fit the audio, as after another program shortened the file, the editor asks whether to start over.
   Start Over leaves the audio as it is now, and begins with no edits and no markers.
+  The earlier edits, and the sounds recorded or pasted for them, go to [Kept Copies](kept-copies.md), where you can hear them and put edits back that fit the audio.
   After a history that can't be read, that is so for every track of the book; after edits that no longer fit, only for the track you are editing.
   A copy of the old history, and the sound you recorded or pasted for its edits, stay in [the book's package](book-packages.md#audioedits-the-audio-editors-folder), but TextMouth can't put them back.
   If an edit on another device still uses that sound and hasn't synced yet, it can go on using it.

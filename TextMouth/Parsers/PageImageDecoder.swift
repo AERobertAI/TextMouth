@@ -310,11 +310,22 @@ package struct PageImageSource {
     ///   `PageImageDecoding.maximumPixels`, before anything is decoded, and
     ///   `.cannotDecode` for one ImageIO cannot decode or that declares no
     ///   size.
-    package func decodedPage(at index: Int, within limits: PageImageDecoding.Limits = .thisDevice) throws -> DecodedPage {
+    package func decodedPage(
+        at index: Int, within limits: PageImageDecoding.Limits = .thisDevice, forDescription: Bool = false
+    ) throws -> DecodedPage {
         let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any] ?? [:]
         let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue ?? 0
         let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue ?? 0
         try PageImageDecoding.checkDeclaredSize(width: width, height: height)
+        if forDescription {
+            // GIF and WebP decode whole even for a thumbnail. Leave room
+            // for the file, Vision and the backing of a transparent image.
+            // A very long, thin strip can also have enormous padded rows.
+            let whole = typeIdentifier == UTType.gif.identifier || typeIdentifier == UTType.webP.identifier
+            guard max(width, height) <= 65_535, !whole || width * height <= 12_000_000 else {
+                throw PageImageError.tooLarge(width: width, height: height)
+            }
+        }
         let options: [CFString: Any] = [
             // Always from the picture itself, never from the small preview a
             // camera embeds in it.

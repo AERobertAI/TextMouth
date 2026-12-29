@@ -69,15 +69,15 @@ package enum PageImageWording {
     package static func noText(in subject: Subject, pageCount: Int) -> String {
         guard pageCount > 1 else {
             return subject == .archive
-                // Translators: Why a comic book archive of one picture was refused at import: text recognition found no text in it.
+                // Translators: Single-picture comic archive import error: OCR found no text.
                 ? InterfaceText.line("pageImage.noText.oneArchive", "No text was found in the one picture of this comic book archive.")
-                // Translators: Why a picture was refused at import: text recognition found no text in it.
+                // Translators: Picture import error: OCR found no text.
                 : InterfaceText.line("pageImage.noText.picture", "No text was found in this picture.")
         }
         return subject == .archive
-            // Translators: Why a comic book archive of several pictures was refused at import: text recognition found no text on any page. %lld is the number of pages, always more than one.
+            // Translators: Multi-page comic archive import error: OCR found no text. %lld: page count (more than 1).
             ? InterfaceText.line("pageImage.noText.archive", "No text was found on any of the \(number: pageCount) pages of this comic book archive.")
-            // Translators: Why a picture of several pages, such as a TIFF, was refused at import: text recognition found no text on any page. %lld is the number of pages, always more than one.
+            // Translators: Multi-page picture (like TIFF) import error: OCR found no text. %lld: page count (more than 1).
             : InterfaceText.line("pageImage.noText.pages", "No text was found on any of the \(number: pageCount) pages of this picture.")
     }
 
@@ -88,9 +88,9 @@ package enum PageImageWording {
     package static func recognitionUnavailable(in subject: Subject, reason: String) -> String {
         // The reason is a parser's English (question 3).
         subject == .archive
-            // Translators: Why a comic book archive was refused at import: text recognition (OCR) could not run. %@ is the reason, a phrase in English.
+            // Translators: Comic archive import error: OCR unavailable. %@: English reason phrase.
             ? InterfaceText.line("pageImage.recognitionUnavailable.archive", "No text could be read from this comic book archive: OCR could not run (\(reason)).")
-            // Translators: Why a picture was refused at import: text recognition (OCR) could not run. %@ is the reason, a phrase in English.
+            // Translators: Picture import error: OCR unavailable. %@: English reason phrase.
             : InterfaceText.line("pageImage.recognitionUnavailable.picture", "No text could be read from this picture: OCR could not run (\(reason)).")
     }
 
@@ -99,7 +99,7 @@ package enum PageImageWording {
     /// could not be read as a picture. It may be damaged, or another kind of
     /// file."
     package static var notAPicture: String {
-        // Translators: Why a file was refused at import: its bytes are no picture at all. Two sentences.
+        // Translators: Picture import error: file is not a picture. Two sentences.
         InterfaceText.line("pageImage.notAPicture", "This file could not be read as a picture. It may be damaged, or another kind of file.")
     }
 
@@ -108,14 +108,14 @@ package enum PageImageWording {
     /// this kind of picture (DNG image). Save it as a PNG or JPEG picture,
     /// then import that copy."
     package static func unreadableKind(_ kind: String) -> String {
-        // Translators: Why a picture was refused at import: a kind of picture the system knows but TextMouth does not decode. %@ is the system's description of the kind, such as "DNG image".
+        // Translators: Picture import error: unsupported picture type. %@: system type (like "DNG image").
         InterfaceText.line("pageImage.unreadableKind", "TextMouth can't read this kind of picture (\(kind)). Save it as a PNG or JPEG, then import that copy.")
     }
 
     /// What `unreadableKind(_:)` names a kind by when the system has no
     /// description of it.
     package static var unnamedKind: String {
-        // Translators: Stands for the system's description of a kind of picture it has no description for, inside parentheses: "TextMouth can't read this kind of picture (a kind the system does not name)."
+        // Translators: Fallback system picture type inside parentheses.
         InterfaceText.line("pageImage.unnamedKind", "a kind the system does not name")
     }
 
@@ -123,21 +123,21 @@ package enum PageImageWording {
     /// picture is 30,000 by 30,000 pixels, larger than the 100 megapixels
     /// TextMouth reads in one picture."
     package static func tooLarge(width: Int, height: Int) -> String {
-        // Translators: Why a picture was refused at import: it says it holds more pixels than TextMouth decodes. %1$@ is its size, such as "30,000 by 30,000 pixels", and %2$lld the limit in megapixels.
+        // Translators: Picture import error: exceeds pixel limit. %1$@: size (like "30,000 by 30,000 pixels"). %2$lld: megapixel limit.
         InterfaceText.line("pageImage.tooLarge", "This picture is \(dimensions(width: width, height: height)), larger than the \(number: maximumMegapixels) megapixels TextMouth reads.")
     }
 
     /// A picture ImageIO knows but could not decode: "This picture could not
     /// be decoded. It may be damaged."
     package static var cannotDecode: String {
-        // Translators: Why a picture was refused at import: the system could not decode it. Two sentences.
+        // Translators: Picture import error when decoding fails. Two sentences.
         InterfaceText.line("pageImage.cannotDecode", "This picture could not be decoded. It may be damaged.")
     }
 
     /// A TIFF of more pages than TextMouth reads, by its count: "This picture
     /// holds 3,000 pages, more than the 2,000 TextMouth reads in one book."
     package static func tooManyPages(_ count: Int) -> String {
-        // Translators: Why a picture of many pages, such as a TIFF, was refused at import. %1$lld is the number of pages it holds and %2$@ the limit, already formatted.
+        // Translators: Multi-page picture (like TIFF) import error. %1$lld: page count. %2$@: formatted limit.
         InterfaceText.line("pageImage.tooManyPages", "This picture holds \(number: count) pages, more than the \(ArchiveFigures.count(maximumPages)) TextMouth reads.")
     }
 
@@ -146,7 +146,7 @@ package enum PageImageWording {
     /// comic book archive holds more than the 2,000 pictures TextMouth reads
     /// in one book."
     package static var tooManyPictures: String {
-        // Translators: Why a comic book archive was refused at import: it holds more pictures than TextMouth reads. %@ is the limit, already formatted.
+        // Translators: Comic archive import error: too many pictures. %@: formatted limit.
         InterfaceText.line("pageImage.tooManyPictures", "This comic book archive holds more than the \(ArchiveFigures.count(maximumPages)) pictures TextMouth reads.")
     }
 
@@ -154,7 +154,7 @@ package enum PageImageWording {
     /// formats use: "This file could not be read as a comic book archive. It
     /// may be damaged, or another kind of file."
     package static var notAnArchive: String {
-        // Translators: Why a file was refused at import: it is no ZIP archive, so it cannot be a comic book archive. Two sentences.
+        // Translators: Comic archive import error: not a ZIP archive. Two sentences.
         InterfaceText.line("pageImage.notAnArchive", "This file could not be read as a comic book archive. It may be damaged, or another kind of file.")
     }
 
@@ -162,14 +162,14 @@ package enum PageImageWording {
     /// to an import. The archive's own words would ask for the other volumes,
     /// which never helps a comic (B281).
     package static var splitArchive: String {
-        // Translators: Why a comic book archive (a .cbr file) was refused at import: it is one of several files that a RAR program split the comic into. Two sentences.
+        // Translators: Split RAR comic archive (.cbr) import error. Two sentences.
         InterfaceText.line("pageImage.splitArchive", "This comic book archive is split into several files. TextMouth can only read a comic kept in one file.")
     }
 
     /// A comic book archive that holds no picture TextMouth reads: "This
     /// comic book archive holds no pictures TextMouth can read."
     package static var noPictures: String {
-        // Translators: Why a comic book archive was refused at import: it holds no picture TextMouth reads.
+        // Translators: Comic archive import error: no readable pictures.
         InterfaceText.line("pageImage.noPictures", "This comic book archive holds no pictures TextMouth can read.")
     }
 
@@ -183,12 +183,12 @@ package enum PageImageWording {
     package static func pagesNotRead(_ failed: Int, of total: Int, pages: String) -> String {
         if failed >= total {
             return total == 1
-                // Translators: Why a book of one page of a picture was refused at import: text recognition could not read its only page. %@ names the page and why, such as "page 1 (its picture could not be decoded)".
+                // Translators: Single-page picture import error: OCR failed. %@: page and reason (like "page 1 (its picture could not be decoded)").
                 ? InterfaceText.line("pageImage.pagesNotRead.only", "Text recognition could not read the only page: \(pages).")
-                // Translators: Why a book of several pages of pictures was refused at import: text recognition could not read any page. %1$lld is the number of pages and %2$@ names the pages and why, such as "pages 1 and 2 (its picture could not be decoded)".
+                // Translators: Multi-page picture import error: OCR failed on all pages. %1$lld: page count. %2$@: pages and reasons.
                 : InterfaceText.line("pageImage.pagesNotRead.recognitionAny", "Text recognition could not read any of the \(number: total) pages: \(pages).")
         }
-        // Translators: Warning after a book of pictures was imported: text recognition could not read some pages. %1$@ is how many of how many, such as "1 of 12 pages", and %2$@ names the pages and why, such as "page 3 (its picture could not be decoded)".
+        // Translators: Warning after picture book import when OCR missed pages. %1$@: count (like "1 of 12 pages"). %2$@: pages and reasons.
         return InterfaceText.line("pageImage.pagesNotRead.recognition", "Text recognition could not read \(Self.pages(done: failed, of: total)): \(pages).")
     }
 
@@ -200,7 +200,7 @@ package enum PageImageWording {
 
     /// The page's file in the archive is no picture.
     package static var pageNotAPicture: String {
-        // Translators: Why one page of a comic book archive could not be read, inside parentheses after the page's number: its file is no picture. Starts with a lowercase letter, with no full stop.
+        // Translators: Comic page error in parentheses after page number. Lowercase, no period.
         InterfaceText.line("pageImage.pageNotAPicture", "its file could not be read as a picture")
     }
 
@@ -208,20 +208,20 @@ package enum PageImageWording {
     /// system's description of its kind: "it is a kind of picture TextMouth
     /// can't read (DNG image)".
     package static func pageOfUnreadableKind(_ kind: String) -> String {
-        // Translators: Why one page of a comic book archive could not be read, inside parentheses after the page's number: a kind of picture TextMouth does not decode. %@ is the system's description of the kind, such as "DNG image". Starts with a lowercase letter, with no full stop.
+        // Translators: Comic page error in parentheses after page number. Lowercase, no period. %@: system type (like "DNG image").
         InterfaceText.line("pageImage.pageOfUnreadableKind", "it is a kind of picture TextMouth can't read (\(kind))")
     }
 
     /// The page says it holds more pixels than TextMouth decodes: "it is
     /// 30,000 by 30,000 pixels, larger than 100 megapixels".
     package static func pageTooLarge(width: Int, height: Int) -> String {
-        // Translators: Why one page of a comic book archive could not be read, inside parentheses after the page's number: it holds more pixels than TextMouth decodes. %1$@ is its size, such as "30,000 by 30,000 pixels", and %2$lld the limit in megapixels. Starts with a lowercase letter, with no full stop.
+        // Translators: Comic page error in parentheses after page number. Lowercase, no period. %1$@: dimensions. %2$lld: megapixel limit.
         InterfaceText.line("pageImage.pageTooLarge", "it is \(dimensions(width: width, height: height)), larger than \(number: maximumMegapixels) megapixels")
     }
 
     /// The page's picture could not be decoded.
     package static var pageCannotDecode: String {
-        // Translators: Why one page of a comic book archive could not be read, inside parentheses after the page's number: the system could not decode its picture. Starts with a lowercase letter, with no full stop.
+        // Translators: Comic page error in parentheses after page number. Lowercase, no period.
         InterfaceText.line("pageImage.pageCannotDecode", "its picture could not be decoded")
     }
 
@@ -229,7 +229,7 @@ package enum PageImageWording {
     /// the archive stores for them, in the words an EPUB's damaged member
     /// gets; it completes "… is damaged or incomplete: …".
     package static var failsChecksum: String {
-        // Translators: Why a page's file in a comic book archive is damaged, after "its file is damaged or incomplete:": its bytes do not match the checksum the archive stores for them. Starts with a lowercase letter, with no full stop.
+        // Translators: Comic page error after "its file is damaged or incomplete:". Lowercase, no period.
         InterfaceText.line("pageImage.failsChecksum", "its contents do not match the checksum stored with them")
     }
 
@@ -238,7 +238,7 @@ package enum PageImageWording {
     /// file is damaged or incomplete: its compressed data could not be
     /// decoded".
     package static func pageFileDamaged(_ reason: String) -> String {
-        // Translators: Why one page of a comic book archive could not be read, inside parentheses after the page's number: its file is damaged. %@ is the reason, which the archive reader gives in English or `failsChecksum`. Starts with a lowercase letter, with no full stop.
+        // Translators: Comic page error in parentheses after page number. Lowercase, no period. %@: English error or checksum phrase.
         InterfaceText.line("pageImage.pageFileDamaged", "its file is damaged or incomplete: \(reason)")
     }
 
@@ -246,7 +246,7 @@ package enum PageImageWording {
 
     /// The title of a page's chapter in a book of several pages: "Page 3".
     package static func pageTitle(_ number: Int) -> String {
-        // Translators: Title of the chapter of one page of a book of pictures, made at import. %@ is the page's number, an identifier written without digit grouping.
+        // Translators: Spoken/printed page label or picture-book chapter title. %@: page label/number (no grouping), like 13 or xii.
         InterfaceText.line("common.pageValue", "Page \(String(number))")
     }
 
@@ -255,11 +255,11 @@ package enum PageImageWording {
     /// `BackCover`); nil for any other value.
     package static func coverTitle(forPageType type: String) -> String? {
         switch type {
-        // Translators: Title of the chapter of a comic book archive's page that its ComicInfo.xml calls the front cover, made at import. Title case.
+        // Translators: Comic archive chapter title for front cover (from ComicInfo.xml). Title case.
         case "FrontCover": return InterfaceText.line("pageImage.coverTitle.front", "Front Cover")
-        // Translators: Title of the chapter of a comic book archive's page that its ComicInfo.xml calls an inner cover, made at import. Title case.
+        // Translators: Comic archive chapter title for inner cover (from ComicInfo.xml). Title case.
         case "InnerCover": return InterfaceText.line("pageImage.coverTitle.inner", "Inner Cover")
-        // Translators: Title of the chapter of a comic book archive's page that its ComicInfo.xml calls the back cover, made at import. Title case.
+        // Translators: Comic archive chapter title for back cover (from ComicInfo.xml). Title case.
         case "BackCover": return InterfaceText.line("pageImage.coverTitle.back", "Back Cover")
         default: return nil
         }
@@ -270,7 +270,7 @@ package enum PageImageWording {
     /// first cover among them; nil when none is a cover, and the page keeps
     /// its number.
     package static func coverTitle(forPageTypes types: [String]) -> String? {
-        types.lazy.compactMap(coverTitle(forPageType:)).first
+        types.firstResult(coverTitle(forPageType:))
     }
 
     // MARK: - Parts
@@ -278,13 +278,13 @@ package enum PageImageWording {
     /// The pages read of a book's total: "3 of 12 pages", as an import's line
     /// says it.
     package static func pages(done: Int, of total: Int) -> String {
-        // Translators: The total of a count of pages of a book of pictures read by text recognition at import. %lld is the number of pages. Follows "3 of".
+        // Translators: Text-recognition page count total during import, following "3 of". %lld: page count.
         CountWording.part(done, of: InterfaceText.line("importProgress.pages", "\(number: total) pages"))
     }
 
     /// A picture's size in words: "1,224 by 1,584 pixels".
     private static func dimensions(width: Int, height: Int) -> String {
-        // Translators: A picture's size. %1$lld is its width and %2$lld its height, both in pixels, such as "1,224 by 1,584 pixels".
+        // Translators: Picture size. %1$lld: width in pixels. %2$lld: height in pixels.
         InterfaceText.line("pageImage.dimensions", "\(number: width) by \(number: height) pixels")
     }
 }

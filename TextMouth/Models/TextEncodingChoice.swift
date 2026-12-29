@@ -24,7 +24,7 @@ enum TextEncodingOption: Hashable, Sendable {
 enum TextEncodingChoices {
     /// The name of the option that reads the file again as an import does.
     static var automaticName: String {
-        // Translators: Name of the Text Encoding pop-up's first option, which reads the file again the way an import does, by guessing its encoding.
+        // Translators: First option in Text Encoding pop-up: detect encoding like import.
         InterfaceText.line("textEncodingChoices.automaticName", "Automatic")
     }
 

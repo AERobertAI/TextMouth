@@ -253,18 +253,18 @@ struct ReaderWhereAmIToolbarButton: View {
 
     /// The words on the button.
     nonisolated static var title: String {
-        // Translators: Title of the reader toolbar's button that says where the reader is in the book.
+        // Translators: Menu item, reader toolbar button, and Information/audio-editor shortcut action.
         InterfaceText.line("common.whereAmI", "Where Am I?")
     }
     /// What VoiceOver calls the button while nothing is announced.
     nonisolated static var spokenLabel: String {
-        // Translators: What VoiceOver calls the reader toolbar's Where Am I? button while nothing is announced.
+        // Translators: VoiceOver label of Where Am I? toolbar button while idle.
         InterfaceText.line("readerWhereAmIToolbarButton.spokenLabel", "Where Am I? Announces current position in the book")
     }
     /// What VoiceOver calls it while an announcement speaks, which a press
     /// stops.
     nonisolated static var stopLabel: String {
-        // Translators: What VoiceOver calls the reader toolbar's Where Am I? button while an announcement speaks; pressing it stops the announcement.
+        // Translators: VoiceOver label of Where Am I? toolbar button while announcing.
         InterfaceText.line("readerWhereAmIToolbarButton.stopLabel", "Stop Where Am I announcement")
     }
     /// The name of its VoiceOver action, the Playback menu's name for the
@@ -567,7 +567,7 @@ struct ReaderTextArea: View {
 
     /// What VoiceOver calls the scroll area holding the book's text.
     nonisolated static var accessibilityLabel: String {
-        // Translators: What VoiceOver calls the scrolling area that holds the book's text in the reader.
+        // Translators: VoiceOver label of the reader's scrolling book text area.
         InterfaceText.line("readerTextArea.accessibilityLabel", "Book content")
     }
 
@@ -1342,17 +1342,17 @@ enum ReaderViewWording {
 
     /// The words beside the spinner while a book loads.
     static var loadingBook: String {
-        // Translators: Words beside the spinner in the reader while a book loads.
+        // Translators: Text beside reader loading spinner.
         InterfaceText.line("readerView.loadingBook", "Loading book...")
     }
     /// What VoiceOver says for the spinner while a book loads.
     static func loading(title: String) -> String {
-        // Translators: What VoiceOver says for the spinner in the reader while a book loads. %@ is the book's title.
+        // Translators: VoiceOver label of reader loading spinner. %@: book title.
         InterfaceText.line("readerView.loading", "Loading \(title)")
     }
     /// The heading of the view shown when a book could not be loaded.
     static var failedToLoad: String {
-        // Translators: Heading of the view shown in place of a book that could not be loaded; the reason follows it.
+        // Translators: Heading when a book fails to load; reason follows.
         InterfaceText.line("readerView.failedToLoad", "Failed to load book")
     }
 
@@ -1360,37 +1360,37 @@ enum ReaderViewWording {
 
     /// The button that downloads a book that is only in the cloud.
     static var downloadTitle: String {
-        // Translators: Button of the reader's view for a book that is only in the cloud; it downloads the book.
+        // Translators: Reader button downloading cloud-only book; command downloading/retrying feed item. Title case.
         InterfaceText.line("common.download", "Download")
     }
     /// That button's hint.
     static var downloadHint: String {
-        // Translators: Hint of the Download button of the reader's view for a book that is only in the cloud.
+        // Translators: Hint of Download button in reader for a cloud-only book.
         InterfaceText.line("readerView.downloadHint", "Downloads the book again")
     }
     /// The button that tries to get a book again.
     static var tryAgainTitle: String {
-        // Translators: Button of the reader's view for a book that could not be got from the cloud; it tries again.
+        // Translators: Button retrying index read (name cited in text), cloud download, or library folder check.
         InterfaceText.line("common.tryAgain", "Try Again")
     }
     /// The hint of Try Again after a failure.
     static var tryAgainHint: String {
-        // Translators: Hint of the Try Again button of the reader's view for a book that could not be got from the cloud.
+        // Translators: Hint of Try Again button in reader after cloud download failed.
         InterfaceText.line("readerView.tryAgainHint", "Tries to get the book again")
     }
     /// The hint of Try Again while the cloud has not yet synced the book.
     static var lookAgainHint: String {
-        // Translators: Hint of the Try Again button of the reader's view for a book that the cloud has not yet synced.
+        // Translators: Hint of Try Again button in reader for an unsynced cloud book.
         InterfaceText.line("readerView.lookAgainHint", "Looks for the book again")
     }
     /// The hint of Cancel while a book downloads.
     static var cancelDownloadHint: String {
-        // Translators: Hint of the Cancel button of the reader's view while a book downloads.
+        // Translators: Hint of Cancel button in reader while a book downloads.
         InterfaceText.line("readerView.cancelDownloadHint", "Stops waiting for the download")
     }
     /// The hint of Close in the reader's view for a book that is not ready.
     static var closeWindowHint: String {
-        // Translators: Hint of the Close button of the reader's view for a book that is not ready to read.
+        // Translators: Hint of Close button in reader when a book is not ready.
         InterfaceText.line("readerView.closeWindowHint", "Closes this book's window")
     }
 
@@ -1398,12 +1398,12 @@ enum ReaderViewWording {
 
     /// The Return button's title.
     static var returnTitle: String {
-        // Translators: Title of the reader toolbar's button that goes back to the reading position left before browsing.
+        // Translators: Reader toolbar button returning to position before browsing.
         InterfaceText.line("readerView.returnTitle", "Return")
     }
     /// What VoiceOver calls the Return button.
     static var returnSpoken: String {
-        // Translators: What VoiceOver calls the reader toolbar's Return button.
+        // Translators: VoiceOver label of reader toolbar Return button.
         InterfaceText.line("readerView.returnSpoken", "Return to previous reading position")
     }
     /// The Return button's hint.
@@ -1413,53 +1413,53 @@ enum ReaderViewWording {
     }
     /// The Headings button's title.
     static var headingsTitle: String {
-        // Translators: Title of the reader toolbar's button that opens the headings sheet.
+        // Translators: Headings sheet title, reader toolbar button, and Export dialog checkbox.
         InterfaceText.line("common.headings", "Headings")
     }
     /// What VoiceOver calls the Headings button.
     static var headingsSpoken: String {
-        // Translators: What VoiceOver calls the reader toolbar's button that opens the headings sheet.
+        // Translators: VoiceOver label of reader toolbar Headings button.
         InterfaceText.line("readerView.headingsSpoken", "Show heading navigator")
     }
     /// The Bookmarks button's title.
     static var bookmarksTitle: String {
-        // Translators: Title of the reader toolbar's button that opens the bookmarks sheet.
+        // Translators: Bookmarks menu, toolbar button, sheet/rotor title, Export checkbox, shortcut group heading.
         InterfaceText.line("common.bookmarks", "Bookmarks")
     }
     /// What VoiceOver calls the Bookmarks button.
     static var bookmarksSpoken: String {
-        // Translators: What VoiceOver calls the reader toolbar's button that opens the bookmarks sheet.
+        // Translators: VoiceOver label of reader toolbar Bookmarks button.
         InterfaceText.line("readerView.bookmarksSpoken", "Show bookmarks")
     }
     /// The Sleep Timer button's title.
     static var sleepTimerTitle: String {
-        // Translators: Title of the reader toolbar's button that opens the sleep timer sheet.
+        // Translators: Sleep Timer sheet title, reader toolbar button, and Playback settings group heading.
         InterfaceText.line("common.sleepTimer", "Sleep Timer")
     }
     /// What VoiceOver calls the Sleep Timer button.
     static var sleepTimerSpoken: String {
-        // Translators: What VoiceOver calls the reader toolbar's button that opens the sleep timer sheet.
+        // Translators: VoiceOver label of reader toolbar Sleep Timer button.
         InterfaceText.line("readerView.sleepTimerSpoken", "Sleep timer")
     }
     /// The Search button's title.
     static var searchTitle: String {
-        // Translators: Title of the reader toolbar's button that opens the search in the book.
+        // Translators: Button searching Apple's podcast directory; reader toolbar button opening book search.
         InterfaceText.line("common.search", "Search")
     }
     /// What VoiceOver calls the Search button.
     static var searchSpoken: String {
-        // Translators: What VoiceOver calls the reader toolbar's button that opens the search in the book.
+        // Translators: VoiceOver label of reader toolbar Search button.
         InterfaceText.line("readerView.searchSpoken", "Search in book")
     }
     /// The speed caption of a text book: "500 WPM".
     static func wpmCaption(_ wordsPerMinute: Int) -> String {
-        // Translators: The reader toolbar's caption for a text book's speed. WPM is the abbreviation of words per minute; %lld is the number of words.
+        // Translators: Reader toolbar speed caption for text books. WPM: words per minute. %lld: count.
         InterfaceText.line("readerView.wpmCaption", "\(number: wordsPerMinute) WPM")
     }
     /// What VoiceOver says for that caption, naming a speed the book has of its own.
     static func wpmSpoken(_ wordsPerMinute: Int, bookSpecific: Bool) -> String {
         bookSpecific
-            // Translators: What VoiceOver says for the reader toolbar's speed caption when this book has a speed of its own. %lld is the number of words read in a minute.
+            // Translators: VoiceOver label of toolbar speed caption for per-book speed. %lld: words per minute.
             ? InterfaceText.line("readerView.wpmSpoken", "\(number: wordsPerMinute) words per minute, book-specific speed")
             : PlaybackControlsWording.wordsPerMinute(wordsPerMinute)
     }
@@ -1468,17 +1468,17 @@ enum ReaderViewWording {
 
     /// The choice of the languages that shows every one.
     static var allLanguages: String {
-        // Translators: Choice of the list of languages that lists the voices of every language.
+        // Translators: Language pop-up/list choice in Voice settings: voices of every language.
         InterfaceText.line("common.all", "All")
     }
     /// What VoiceOver calls the language filter.
     static var languageFilterLabel: String {
-        // Translators: What VoiceOver calls Book Settings' menu that limits the voices listed to one language.
+        // Translators: VoiceOver label of Book Settings voice language filter menu.
         InterfaceText.line("readerView.languageFilterLabel", "Voice language filter")
     }
     /// The voice menu's title, and the heading of its group.
     static var voiceTitle: String {
-        // Translators: Title of a menu of voices, and the heading of its group.
+        // Translators: Voice Settings tab, voice pop-up/menu title, and group heading.
         InterfaceText.line("common.voice", "Voice")
     }
     /// What VoiceOver calls the voice menu.
@@ -1488,47 +1488,47 @@ enum ReaderViewWording {
     }
     /// The preview button's title.
     static var previewTitle: String {
-        // Translators: Button of Book Settings that speaks a sample in the chosen voice.
+        // Translators: Button speaking a voice sample in Voice settings and Book Settings.
         InterfaceText.line("common.previewVoice", "Preview Voice")
     }
     /// What VoiceOver calls the preview button.
     static var previewLabel: String {
-        // Translators: What VoiceOver calls Book Settings' button that speaks a sample in the chosen voice.
+        // Translators: VoiceOver label of Preview Voice button in Voice settings and Book Settings.
         InterfaceText.line("common.previewSelectedVoice", "Preview selected voice")
     }
     /// The speed caption for an audiobook: "Speed: 1.25x".
     static func speedShown(_ speed: String) -> String {
-        // Translators: Caption above an audiobook's speed slider. %@ is the speed, such as 1.25x.
+        // Translators: Caption above audiobook speed slider. %@: speed (1.25x).
         InterfaceText.line("readerView.speedShown", "Speed: \(speed)")
     }
     /// The speed group's heading and the slider's VoiceOver label.
     static var speedTitle: String {
-        // Translators: What VoiceOver calls the slider of a voice's speed, and the heading of its group.
+        // Translators: Voice speed slider label (VoiceOver, Export spoken audio) and group heading.
         InterfaceText.line("common.speed", "Speed")
     }
     /// The pitch caption: "Pitch: 1.0".
     static func pitchShown(_ pitch: String) -> String {
-        // Translators: Caption above a pitch slider: the voice's pitch, or an audiobook's own. %@ is the pitch, such as 1.0x.
+        // Translators: Caption above voice or audiobook pitch slider. %@: pitch (1.0x).
         InterfaceText.line("readerView.pitchShown", "Pitch: \(pitch)")
     }
     /// The pitch group's heading, the slider's label, and what VoiceOver calls it.
     static var pitchTitle: String {
-        // Translators: The label of the slider of a voice's pitch, and the heading of its group.
+        // Translators: Voice pitch slider label (Voice settings, Export spoken audio, Book Settings) and group heading.
         InterfaceText.line("common.pitch", "Pitch")
     }
     /// What VoiceOver calls the end of book menu.
     static var endOfBookLabel: String {
-        // Translators: What VoiceOver calls the book's own settings menu that chooses what happens when this book ends.
+        // Translators: VoiceOver label of per-book end-of-book behavior menu.
         InterfaceText.line("readerView.endOfBookLabel", "End of book behavior for this book")
     }
     /// The button that removes the book's own end of book choice.
     static var useGlobalDefaultTitle: String {
-        // Translators: Button of Book Settings that removes its own end of book choice, so the setting for every book applies.
+        // Translators: Book Settings button clearing per-book end-of-book choice.
         InterfaceText.line("readerView.useGlobalDefaultTitle", "Use Global Default")
     }
     /// What VoiceOver calls that button.
     static var useGlobalDefaultLabel: String {
-        // Translators: What VoiceOver calls the button that removes the book's own end of book choice.
+        // Translators: VoiceOver label of button clearing per-book end-of-book setting.
         InterfaceText.line("readerView.useGlobalDefaultLabel", "Reset to global end-of-book setting")
     }
 
@@ -1537,37 +1537,37 @@ enum ReaderViewWording {
     /// What VoiceOver says for the percent button, "22.9% through the book",
     /// and the full Where Am I? summary, "30 percent through the book".
     static func throughTheBook(percent: String) -> String {
-        // Translators: What VoiceOver says for the reader's percent button, and part of the full Where Am I? summary. %@ is the percent, such as 22.9%, or in words, such as 30 percent.
+        // Translators: VoiceOver label of percent button and Where Am I? part. %@: percent ("22.9%" or "30 percent").
         InterfaceText.line("readerView.throughTheBook", "\(percent) through the book")
     }
     /// The percent button's hint while no panel is open.
     static var openPercentHint: String {
-        // Translators: Hint of the reader's percent button while no jump panel is open.
+        // Translators: Hint of reader percent button when no jump panel is open.
         InterfaceText.line("readerView.openPercentHint", "Opens jump to percent controls")
     }
     /// The percent button's hint while the percent panel is open.
     static var hidePercentHint: String {
-        // Translators: Hint of the reader's percent button while the jump to percent panel is open.
+        // Translators: Hint of reader percent button while jump-to-percent panel is open.
         InterfaceText.line("readerView.hidePercentHint", "Hides jump to percent controls")
     }
     /// The percent button's hint while another jump panel is open.
     static var switchPercentHint: String {
-        // Translators: Hint of the reader's percent button while the jump to time or page panel is open.
+        // Translators: Hint of reader percent button while time or page jump panel is open.
         InterfaceText.line("readerView.switchPercentHint", "Switches to jump to percent controls")
     }
     /// The time button's hint while no panel is open.
     static var openTimeHint: String {
-        // Translators: Hint of the reader's time button while no jump panel is open.
+        // Translators: Hint of reader time button when no jump panel is open.
         InterfaceText.line("readerView.openTimeHint", "Opens jump to time controls")
     }
     /// The time button's hint while the time panel is open.
     static var hideTimeHint: String {
-        // Translators: Hint of the reader's time button while the jump to time panel is open.
+        // Translators: Hint of reader time button while jump-to-time panel is open.
         InterfaceText.line("readerView.hideTimeHint", "Hides jump to time controls")
     }
     /// The time button's hint while another jump panel is open.
     static var switchTimeHint: String {
-        // Translators: Hint of the reader's time button while the jump to percent or page panel is open.
+        // Translators: Hint of reader time button while percent or page jump panel is open.
         InterfaceText.line("readerView.switchTimeHint", "Switches to jump to time controls")
     }
 }

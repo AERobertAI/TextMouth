@@ -70,22 +70,22 @@ struct PersistenceFailureBannerRowView: View {
     /// nothing, and when the notice comes back.
     static var dismissHint: String {
         SentenceWording.joined([
-            // Translators: First sentence of the VoiceOver hint of the failure banner's Dismiss button.
+            // Translators: First sentence of failure banner Dismiss button hint.
             InterfaceText.line("persistenceFailureBannerRowView.hidesNotice", "Hides this notice without saving anything."),
-            // Translators: Last sentence of the VoiceOver hint of the failure banner's Dismiss button.
+            // Translators: Last sentence of failure banner Dismiss button hint.
             InterfaceText.line("persistenceFailureBannerRowView.returnsIfProblem", "It appears again if the problem returns after it clears."),
         ])
     }
 
     /// The banner's VoiceOver label.
     static var bannerLabel: String {
-        // Translators: VoiceOver label of the banner at the top of the library that lists problems saving or removing files.
+        // Translators: VoiceOver label of library save or removal failure banner.
         InterfaceText.line("persistenceFailureBannerRowView.bannerLabel", "Storage problems")
     }
 
     /// The Retry button's title.
     static var retryTitle: String {
-        // Translators: Button on a failure notice that tries to save again.
+        // Translators: Button retrying audio playback in reader error alert, or retrying a failed save.
         InterfaceText.line("common.retry", "Retry")
     }
 

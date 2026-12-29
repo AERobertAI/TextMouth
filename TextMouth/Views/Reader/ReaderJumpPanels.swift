@@ -107,31 +107,31 @@ enum JumpInputValidator {
 
     /// What Go to Percent says to an empty field.
     static var emptyPercent: String {
-        // Translators: Message when Go to Percent is chosen with nothing typed in its field.
+        // Translators: Error when Go to Percent is submitted empty.
         InterfaceText.line("jumpInputValidator.emptyPercent", "Enter a percent.")
     }
 
     /// What Go to Percent says to text that is no number. `typed` is what was typed.
     static func notANumber(_ typed: String) -> String {
-        // Translators: Message when the text typed in Go to Percent is no number. %@ is what the user typed, shown in quotation marks.
+        // Translators: Error in Go to Percent when input is not a number. %@: user's text.
         InterfaceText.line("jumpInputValidator.notANumber", "\"\(typed)\" is not a number.")
     }
 
     /// What Go to Percent says to a number outside 0 to 100.
     static var percentOutOfRange: String {
-        // Translators: Message when the number typed in Go to Percent is below 0 or above 100. %1$lld is 0 and %2$lld is 100.
+        // Translators: Error when Go to Percent is out of range. %1$lld: 0. %2$lld: 100.
         InterfaceText.line("jumpInputValidator.percentOutOfRange", "Percent must be between \(number: 0) and \(number: 100).")
     }
 
     /// The jump button's title.
     static var jumpTitle: String {
-        // Translators: Button of a jump panel (Go to Percent, Time or Page) that jumps to what was typed.
+        // Translators: Button in Go to Percent, Time, or Page panel.
         InterfaceText.line("jumpInputValidator.jumpTitle", "Jump")
     }
 
     /// What VoiceOver says for a refusal shown under a jump field.
     static func errorSpoken(_ message: String) -> String {
-        // Translators: What VoiceOver says for the refusal shown under a jump panel's field. %@ is the refusal's sentence.
+        // Translators: VoiceOver prefix for sheet error or jump-panel refusal. %@: reason sentence.
         InterfaceText.line("common.errorValue", "Error: \(message)")
     }
 

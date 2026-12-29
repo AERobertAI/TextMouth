@@ -23,7 +23,7 @@ package struct DOCXExportWriter: TextExportFileWriter {
     package let name = "Word (.docx)" // l10n: no (a file format's name)
     package let fileExtension = "docx"
     package var hint: String {
-        // Translators: The hint of the Convert to picker in the Export dialog while Word (.docx) is chosen. Word and Pages are apps' names.
+        // Translators: Hint of Export Convert to picker for Word (.docx). Word, Pages: app names.
         InterfaceText.line("docxExportWriter.hint", "Word document, with each heading at its outline level, for Word, Pages, and other word processors.")
     }
 

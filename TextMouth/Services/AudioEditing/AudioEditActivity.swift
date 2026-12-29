@@ -98,6 +98,14 @@ final class AudioEditActivity: Sendable {
             }
         }
 
+        /// Kept Copies may have waited for sync or a preview since it
+        /// first checked for another editor. Ask under the writer lock.
+        func requireOnlyUse() throws {
+            guard !ended.withLock({ $0 }), activity.state.withLock({ $0.uses[bookID] == 1 }) else {
+                throw AudioEditError.bookIsOpen
+            }
+        }
+
         deinit {
             end()
         }
