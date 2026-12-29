@@ -392785,162 +392785,6 @@
         }
       }
     },
-    "keptCopy.frees" : {
-      "comment" : "Sentence of the question before a kept copy of audio edits or of a recorded sound is deleted. %@ is a file size, such as 1.2 MB.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "يحرر هذا %@ من مساحة التخزين."
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "এতে %@ স্টোরেজ খালি হবে।"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Dadurch werden %@ Speicherplatz frei."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This frees %@ of storage."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Esto libera %@ de almacenamiento."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "این کار %@ از فضای ذخیره‌سازی را آزاد می‌کند."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Cela libère %@ d’espace de stockage."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "פעולה זו תפנה %@ של שטח אחסון."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "इससे %@ संग्रहण खाली होता है।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Ini mengosongkan %@ ruang penyimpanan."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Questo libera %@ di spazio di archiviazione."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "これにより%@のストレージが空きます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "저장 공간이 %@ 확보됩니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Hiermee komt %@ opslagruimte vrij."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Zwolni to %@ pamięci."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Isso libera %@ de armazenamento."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Это освободит %@ места."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Det här frigör %@ lagringsutrymme."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "การลบนี้จะคืนพื้นที่เก็บข้อมูล %@"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Bu işlem %@ depolama alanı açar."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Це звільнить %@ місця."
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "اس سے %@ اسٹوریج خالی ہو جائے گی۔"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Việc này giải phóng %@ dung lượng."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "这会释放 %@ 的储存空间。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "這會釋放 %@ 的儲存空間。"
-          }
-        }
-      }
-    },
     "keptCopy.hold.arriving" : {
       "comment" : "Second sentence of a row in Kept Copies, a recorded or pasted sound, while sync between devices hasn't brought all changes of the book.",
       "extractionState" : "manual",
@@ -393249,6 +393093,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "無法刪除，因為「編輯音訊」中的編輯仍在使用它。"
+          }
+        }
+      }
+    },
+    "keptCopy.hold.kept" : {
+      "comment" : "A recording in Kept Copies cannot be deleted while any earlier audio edits may need it, even if this version cannot read those edits.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لا يمكن حذف هذا الصوت ما دامت نسخة محفوظة من تعديلات الصوت قد تحتاج إليه."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "অডিও সম্পাদনার রাখা কোনো কপিতে এই শব্দটির প্রয়োজন হতে পারে বলে এটি মুছতে পারবেন না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dieser Ton kann nicht gelöscht werden, solange er für eine aufbewahrte Kopie der Audiobearbeitungen benötigt werden könnte."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It can't be deleted while a kept copy of audio edits may need it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se puede eliminar mientras una copia guardada de las ediciones de audio pueda necesitarlo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تا وقتی ممکن است نسخه‌ای نگه‌داشته‌شده از ویرایش‌های صوتی به این صدا نیاز داشته باشد، نمی‌توان آن را حذف کرد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Impossible de supprimer ce son tant qu’une copie conservée des modifications audio peut en avoir besoin."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "אי אפשר למחוק את הצליל כל עוד ייתכן שיידרש לעותק שמור של עריכות השמע."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ऑडियो संपादनों की सहेजी गई कॉपी में इस ध्वनि की ज़रूरत पड़ सकती है, इसलिए इसे हटाया नहीं जा सकता।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Suara ini tidak dapat dihapus selama salinan suntingan audio yang disimpan mungkin masih membutuhkannya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non puoi eliminarlo finché potrebbe servire a una copia conservata delle modifiche audio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "保存されているオーディオ編集のコピーでこの音が必要になる可能性があるため、削除できません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "보관된 오디오 편집 사본에 이 소리가 필요할 수 있어 삭제할 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Je kunt dit geluid niet verwijderen zolang een bewaarde kopie van de audiobewerkingen het nog nodig kan hebben."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie można usunąć tego dźwięku, dopóki może być potrzebny w zachowanej kopii zmian nagrania."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não é possível excluir este som enquanto uma cópia guardada das edições de áudio ainda puder precisar dele."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Этот звук нельзя удалить, пока он может понадобиться для сохранённой копии правок аудио."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ljudet kan inte raderas så länge det kan behövas i en sparad kopia av ljudredigeringarna."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ยังลบเสียงนี้ไม่ได้ เนื่องจากสำเนาการแก้ไขเสียงที่เก็บไว้อาจยังต้องใช้เสียงนี้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ses düzenlemelerinin saklanan bir kopyası bu sese ihtiyaç duyabileceği için ses silinemez."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Цей звук не можна видалити, поки він може знадобитися для збереженої копії змін аудіо."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آڈیو میں کی گئی تبدیلیوں کی محفوظ کاپی کو اس آواز کی ضرورت پڑ سکتی ہے، اس لیے اسے حذف نہیں کیا جا سکتا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không thể xóa âm thanh này khi một bản sao đã lưu của các chỉnh sửa âm thanh có thể vẫn cần đến nó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "保留的音频编辑副本可能还需要此声音，因此无法删除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "保留的音訊編輯副本可能仍需要這段聲音，因此無法刪除。"
           }
         }
       }
@@ -394497,162 +394497,6 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "錄製或貼上的聲音"
-          }
-        }
-      }
-    },
-    "keptCopy.sound.isNeeded" : {
-      "comment" : "Sentence of the question before a recorded or pasted sound is deleted from Kept Copies. The list also has rows called \"Audio edits\", and one or more of them use this sound.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "من دونه، لا يمكن استعادة التعديلات الصوتية التي تستخدمه في هذه القائمة."
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "এটি ছাড়া, এই তালিকার যেসব অডিও সম্পাদনা এটি ব্যবহার করে সেগুলো ফিরিয়ে আনা যাবে না।"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Ohne ihn können die Audiobearbeitungen in dieser Liste, die ihn verwenden, nicht wiederhergestellt werden."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Without it, the audio edits in this list that use it can't be put back."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Sin él, las ediciones de audio de esta lista que lo usan no se podrán restaurar."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "بدون آن، ویرایش‌های صوتی این فهرست که از آن استفاده می‌کنند قابل بازیابی نیستند."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Sans lui, les modifications de l’audio de cette liste qui l’utilisent ne pourront pas être restaurées."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "בלעדיו לא ניתן לשחזר את עריכות השמע ברשימה הזו שמשתמשות בו."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "इसके बिना, इस सूची के वे ऑडियो संपादन वापस नहीं रखे जा सकते जो इसका उपयोग करते हैं।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Tanpa suara ini, hasil edit audio di daftar ini yang memakainya tidak dapat dipulihkan."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Senza di esso, le modifiche audio di questo elenco che lo usano non possono essere ripristinate."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "この音声がないと、このリストでこの音声を使っているオーディオの編集を元の場所に戻せません。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "이 소리가 없으면 이 목록에서 이 소리를 사용하는 오디오 편집 내용을 복원할 수 없습니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Zonder dit geluid kunnen de audiobewerkingen in deze lijst die het gebruiken, niet worden teruggezet."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Bez niego nie będzie można przywrócić edycji dźwięku z tej listy, które go używają."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Sem ele, as edições de áudio desta lista que o usam não poderão ser restauradas."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Без него нельзя будет восстановить правки аудио из этого списка, которые его используют."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Utan det kan ljudredigeringarna i listan som använder det inte läggas tillbaka."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "หากไม่มีเสียงนี้ จะกู้คืนการแก้ไขเสียงในรายการนี้ที่ใช้เสียงนี้ไม่ได้"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Bu ses olmadan, bu listede onu kullanan ses düzenlemeleri geri yüklenemez."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Без нього не можна буде відновити правки аудіо з цього списку, які його використовують."
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "اس کے بغیر، اس فہرست کی وہ آڈیو ترامیم بحال نہیں ہو سکتیں جو اسے استعمال کرتی ہیں۔"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Nếu không có âm thanh này, không thể khôi phục các chỉnh sửa âm thanh trong danh sách này có dùng nó."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "没有它，此列表中使用它的音频编辑将无法放回。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "沒有它，此列表中使用它的音訊編輯就無法放回。"
           }
         }
       }

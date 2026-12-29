@@ -337,7 +337,10 @@ final class KeptCopiesSheetTests: XCTestCase {
                 return try XCTUnwrap(row(name, in: hosting)?.accessibilityLabel())
             }
             let editsLabel = try label(of: edits, offering: ["Play", "Export…", "Put Back…", "Delete…"])
-            let soundLabel = try label(of: sound, offering: ["Play", "Export…", "Delete…"])
+            let held = try label(of: sound, offering: ["Play", "Export…"])
+            let reason = ". It can't be deleted while a kept copy of audio edits may need it."
+            XCTAssertTrue(held.hasSuffix(reason), held)
+            let soundLabel = String(held.dropLast(reason.count))
 
             try assertOnlyTheAnswerActs("Put Back", to: editsLabel, over: hosting, isDone: { editorHasEdits() }) {
                 try choose("Put Back…", of: edits, in: hosting)

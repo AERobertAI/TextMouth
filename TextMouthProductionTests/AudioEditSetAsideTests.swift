@@ -273,41 +273,64 @@ final class AudioEditSetAsideTests: XCTestCase {
 
     // MARK: - Delete
 
-    /// The question names the copy, how much storage it frees, and what can't be done without it. Only its answer deletes, and
-    /// only that one file. The edits can't be put back then, and a try at it changes nothing.
+    /// A kept edit can be restored until the listener explicitly gives
+    /// up that list. The two deletions each ask about just one file.
     func testDeleteAsksAndTakesOnlyTheFileItNames() async throws {
-        let started = try await startedOver(), list = await OpenList(of: started.fixture), rows = list.model.copies
+        let started = try await startedOver(), list = await OpenList(of: started.fixture)
         let edits = try XCTUnwrap(list.edits.first), sound = try XCTUnwrap(list.sounds.first)
-        try started.bringAudioBack()
         var expected = try files(in: started.package)
-        list.model.ask(about: sound, isDeleting: true)
-        let question = try XCTUnwrap(list.model.question)
-        XCTAssertEqual(question.title, "Delete \(sound.label) permanently?")
-        XCTAssertEqual(question.message, "This frees \(ImportProgressWording.size(sound.bytes)) of storage. "
-            + "Without it, the audio edits in this list that use it can't be put back. You can't undo this.")
-        XCTAssertEqual(question.answer, "Delete")
-        list.model.question = nil
-        XCTAssertEqual(try files(in: started.package), expected, "the question alone changed something")
-
-        let said = await list.answer(sound, isDeleting: true)
-        XCTAssertEqual(said, "Deleted \(sound.label).", list.model.problem ?? "")
-        expected[started.kept] = nil
-        XCTAssertEqual(try files(in: started.package), expected)
-        XCTAssertEqual(list.model.copies.map(\.id), [edits.id])
-        XCTAssertEqual(list.model.returnRow(for: sound.id, before: rows), edits.id)
-
-        let refused = await list.answer(edits, isDeleting: false)
+        XCTAssertEqual(sound.audio?.hold, .kept)
+        let refused = await list.answer(sound, isDeleting: true)
         XCTAssertNil(refused)
-        XCTAssertEqual(list.model.problem, "A sound that these edits need is no longer in the book, so they can't be used.")
+        XCTAssertEqual(list.model.problem, KeptCopyWording.reason(.kept))
         XCTAssertEqual(try files(in: started.package), expected)
 
-        // Nothing needs a copy of edits. With the sync on, a deletion reaches the other devices.
-        let frees = "This frees \(ImportProgressWording.size(edits.bytes)) of storage. "
-        XCTAssertEqual(KeptCopiesModel.Question(copy: edits, isDeleting: true).message, frees + "You can't undo this.")
-        XCTAssertEqual(
-            KeptCopiesModel.Question(copy: edits, isDeleting: true, isSynced: true).message,
-            frees + "Sync is on, so what you remove here is also deleted on your other devices. You can't undo this."
-        )
+        let synced = KeptCopiesModel.Question(copy: edits, isDeleting: true, isSynced: true)
+        XCTAssertEqual(synced.message, "Sync is on, so what you remove here is also deleted on your other devices. You can't undo this.")
+        for row in [edits, sound] {
+            let before = list.model.copies
+            let current = try XCTUnwrap(before.first { $0.id == row.id })
+            XCTAssertNil(current.audio?.hold)
+            list.model.ask(about: current, isDeleting: true)
+            let question = try XCTUnwrap(list.model.question)
+            XCTAssertEqual(question.title, "Delete \(row.label) permanently?")
+            XCTAssertEqual(question.message, "You can't undo this.")
+            XCTAssertEqual(question.answer, "Delete")
+            list.model.question = nil
+            XCTAssertEqual(try files(in: started.package), expected, "Cancel changed something")
+            let said = await list.answer(current, isDeleting: true)
+            XCTAssertEqual(said, "Deleted \(row.label).", list.model.problem ?? "")
+            expected[row.path] = nil
+            XCTAssertEqual(try files(in: started.package), expected)
+            XCTAssertEqual(list.model.returnRow(for: row.id, before: before), row.id == edits.id ? sound.id : nil)
+        }
+    }
+
+    /// A stale question must see every list in a new copy, including
+    /// ambiguous tracks, redo, and layouts this version cannot read.
+    func testAHistoryArrivingAfterTheQuestionProtectsItsSound() async throws {
+        let fixture = try trackBook(), package = fixture.package
+        let take = try fixture.recordTake("supper", in: "audio/a.wav")
+        try fixture.changeEdits(of: "audio/a.wav") { _ = $0.undo(at: Date()) }
+        try fixture.changeEdits(of: "audio/b.wav") { $0.record(.trimEnd(at: 1), at: Date()) }
+        let history = AudioEditPackage.historyURL(in: package), bytes = try Data(contentsOf: history)
+        try AudioEditHistoryStore.update(package: package, bookFile: fixture.book.fileInPackage) { edits in
+            try AudioEditPackage.keepTakes([take], inPackage: package)
+            edits = AudioEditHistory()
+        }
+        let list = await OpenList(of: fixture), row = try XCTUnwrap(list.sounds.first)
+        XCTAssertNil(row.audio?.hold)
+        let question = KeptCopiesModel.Question(copy: row, isDeleting: true)
+        let copy = LibraryIndexQuarantine.copyURL(for: history, at: Date(), marker: ".set-aside-")
+        for incoming in [bytes, Data(#"{"version":99,"files":[]}"#.utf8), Data("broken".utf8)] {
+            try incoming.write(to: copy, options: .atomic)
+            let said = await list.model.carryOut(question)
+            XCTAssertNil(said)
+            XCTAssertEqual(list.model.problem, KeptCopyWording.reason(.kept))
+            XCTAssertEqual(try Data(contentsOf: row.id), Data("supper".utf8))
+            await list.model.reload()
+            XCTAssertEqual(list.sounds.first?.audio?.hold, .kept)
+        }
     }
 
     /// A sound that an edit in the editor uses can't be deleted, nor one of an edit that was undone there, which Redo would
@@ -316,7 +339,7 @@ final class AudioEditSetAsideTests: XCTestCase {
         let started = try await startedOver(), fixture = started.fixture, list = await OpenList(of: fixture)
         let edits = try XCTUnwrap(list.edits.first), unheld = try XCTUnwrap(list.sounds.first)
         let reason = "It can't be deleted, because edits in Edit Audio still use it."
-        XCTAssertNil(unheld.audio?.hold)
+        XCTAssertEqual(unheld.audio?.hold, .kept)
         try started.bringAudioBack()
         _ = await list.answer(edits, isDeleting: false)
 
@@ -333,11 +356,11 @@ final class AudioEditSetAsideTests: XCTestCase {
             XCTAssertEqual(row.audio?.hold, .inUse, "undone: \(isUndone)")
             XCTAssertEqual(KeptCopyWording.row(row), "\(row.label). \(reason)")
         }
-        // The next edit drops the one that was undone, and nothing uses the sound any more.
+        // After the editor drops the redo, the kept list still needs it.
         try await session.perform(.trimEnd(at: 5))
         session.close()
         await list.model.reload()
-        XCTAssertNil(try XCTUnwrap(list.sounds.first).audio?.hold)
+        XCTAssertEqual(try XCTUnwrap(list.sounds.first).audio?.hold, .kept)
     }
 
     /// While changes of the book may still be on their way from another device, or the editor's own can't be read, no sound
@@ -347,7 +370,10 @@ final class AudioEditSetAsideTests: XCTestCase {
         let kept = AudioEditPackage.setAsideCopy(ofTake: try fixture.recordTake("a correction"))
         try fixture.startOver()
         let today = try Data(contentsOf: history)
-        let list = await OpenList(of: fixture), unheld = try XCTUnwrap(list.sounds.first)
+        let list = await OpenList(of: fixture)
+        _ = await list.answer(try XCTUnwrap(list.edits.first), isDeleting: true)
+        let unheld = try XCTUnwrap(list.sounds.first)
+        XCTAssertNil(unheld.audio?.hold)
         /// Checks that the row gives `reason`, and that the answer to a question asked before deletes nothing.
         func assertItStays(_ reason: String, _ what: String) async throws {
             await list.model.reload()
@@ -367,6 +393,9 @@ final class AudioEditSetAsideTests: XCTestCase {
         SyncActivity.set(true)
         try fixture.book.writeSyncPointer(away: ["audioEdits/takes/another.caf"])
         try await assertItStays(arriving, "a file of the book is still to come")
+        SyncActivity.set(false)
+        try await assertItStays(arriving, "the sync stopped mid-download")
+        try fixture.book.writeSyncPointer(away: [], here: [kept])
         SyncActivity.set(wasOn)
 
         let unreadable = "It can't be deleted, because the edits in Edit Audio can't be read, and may use it."
@@ -389,7 +418,7 @@ final class AudioEditSetAsideTests: XCTestCase {
         let list = await OpenList(of: fixture), rows = list.model.copies
         XCTAssertEqual(rows.map(\.travels), [true, true])
         try fixture.book.writeSyncPointer(away: [], here: rows.map(\.path))
-        for row in rows {
+        for row in list.edits + list.sounds {
             let said = await list.answer(row, isDeleting: true)
             XCTAssertNotNil(said, list.model.problem ?? "")
         }
@@ -433,7 +462,9 @@ final class AudioEditSetAsideTests: XCTestCase {
         _ = try await fetch.update(package: phone, to: try send(mac), takesDerivedText: true, source: file)
         let kept = phone.appendingPathComponent(AudioEditPackage.setAsideCopy(ofTake: take))
         XCTAssertEqual(try Data(contentsOf: kept), sound)
-        let list = await OpenList(of: fixture), said = await list.answer(try XCTUnwrap(list.sounds.first), isDeleting: true)
+        let list = await OpenList(of: fixture)
+        _ = await list.answer(try XCTUnwrap(list.edits.first), isDeleting: true)
+        let said = await list.answer(try XCTUnwrap(list.sounds.first), isDeleting: true)
         XCTAssertNotNil(said, list.model.problem ?? "")
         _ = try await fetch.update(package: phone, to: try send(mac), takesDerivedText: true, source: file)
         XCTAssertFalse(FileManager.default.fileExists(atPath: kept.path), "the deletion never reached the phone")

@@ -195,16 +195,23 @@ enum AudioEditPackage {
         }
     }
 
-    /// The copies of the history that starting over left beside it in the package at `package`, the oldest first, each with
-    /// the time its name gives: those `keepSetAside` made, and those of a history that couldn't be read.
-    static func historyCopies(inPackage package: URL) -> [(file: URL, date: Date?)] {
-        let history = historyURL(in: package)
-        return [setAsideMarker, LibraryIndexQuarantine.nameMarker].flatMap { marker in
-            LibraryIndexQuarantine.existingCopies(of: history, marker: marker).map { copy in
-                (file: copy, date: LibraryIndexQuarantine.date(ofCopyNamed: copy.lastPathComponent, marker: marker))
-            }
+    /// One directory read for every generation of the history. A failed
+    /// listing must never be taken for proof that no copy needs a sound.
+    static func historyCopies(inPackage package: URL) throws -> [(file: URL, date: Date?)] {
+        let directory = folder(in: package)
+        let names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        let markers = [setAsideMarker, LibraryIndexQuarantine.nameMarker]
+        var copies: [(file: URL, date: Date?)] = []
+        for name in names {
+            guard let marker = markers.first(where: { name.hasPrefix(historyFileName + $0) }) else { continue }
+            let date = LibraryIndexQuarantine.date(ofCopyNamed: name, marker: marker)
+            copies.append((directory.appendingPathComponent(name), date))
         }
-        .sorted { ($0.date ?? .distantPast, $0.file.lastPathComponent) < ($1.date ?? .distantPast, $1.file.lastPathComponent) }
+        // Names made in one second have numeric suffixes through 100.
+        return copies.sorted {
+            if $0.date != $1.date { return ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }
+            return $0.file.lastPathComponent.compare($1.file.lastPathComponent, options: .numeric) == .orderedAscending
+        }
     }
 
     /// Every take in the package at `package`, as paths inside it: what a

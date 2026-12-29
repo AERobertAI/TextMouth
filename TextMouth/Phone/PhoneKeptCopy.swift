@@ -82,7 +82,9 @@ struct PhoneKeptCopy: Identifiable, Sendable {
         guard !book.tmbDirectoryName.isEmpty else { return [] }
         let package = book.tmbDirectory, source = book.bookFileURL
         return await OffMainWork.run {
-            arranged(((try? rows(in: package, excluding: source)) ?? []) + rows(setAsideIn: book, isAwaitingVersion: isAwaitingVersion))
+            DatalessFiles.withoutDownloading {
+                arranged(((try? rows(in: package, excluding: source)) ?? []) + rows(setAsideIn: book, isAwaitingVersion: isAwaitingVersion))
+            }
         }
     }
 
@@ -475,16 +477,11 @@ extension KeptCopyWording {
     /// The command that lets a copy be heard, or stops it.
     static func playOrStop(isPlaying: Bool) -> String { isPlaying ? CommonWording.stop : PhoneAppWording.playButton(isPlaying: false) }
 
-    /// What follows from deleting `copy`. For edits and sounds, that is more than that it can't be undone.
+    /// The question already names the file and its logical size. A clone
+    /// may share all its storage, so promise no amount of free space.
     static func deletion(_ copy: PhoneKeptCopy, isSynced: Bool) -> String {
-        guard let audio = copy.audio else { return noUndo }
-        // Translators: Sentence of the question before a kept copy of audio edits or of a recorded sound is deleted. %@ is a file size, such as 1.2 MB.
-        var sentences = [InterfaceText.line("keptCopy.frees", "This frees \(ImportProgressWording.size(copy.bytes)) of storage.")]
-        if case .sound(let sound) = audio, sound.isNeeded {
-            // Translators: Sentence of the question before a recorded or pasted sound is deleted from Kept Copies. The list also has rows called "Audio edits", and one or more of them use this sound.
-            sentences.append(InterfaceText.line("keptCopy.sound.isNeeded", "Without it, the audio edits in this list that use it can't be put back."))
-        }
-        return SentenceWording.joined(sentences + RemovalWording.syncSentences(syncIsOn: isSynced) + [noUndo])
+        guard copy.audio != nil else { return noUndo }
+        return SentenceWording.joined(RemovalWording.syncSentences(syncIsOn: isSynced) + [noUndo])
     }
 
     static var putEditsBack: String {
@@ -518,6 +515,9 @@ extension KeptCopyWording {
     /// Why a sound can't be deleted now, after its row's own words.
     static func reason(_ hold: AudioEditSetAside.Hold) -> String {
         switch hold {
+        case .kept:
+            // Translators: A recording in Kept Copies cannot be deleted while any earlier audio edits may need it, even if this version cannot read those edits.
+            return InterfaceText.line("keptCopy.hold.kept", "It can't be deleted while a kept copy of audio edits may need it.")
         case .inUse:
             // Translators: Second sentence of a row in Kept Copies, a recorded or pasted sound. "Edit Audio" is the name of the audio editor. The edits there use the sound, or undone ones that can be redone.
             return InterfaceText.line("keptCopy.hold.inUse", "It can't be deleted, because edits in Edit Audio still use it.")

@@ -49,10 +49,11 @@ final class KeptCopiesUITests: TextMouthUITestCase {
 
         // The newest is the first.
         for (answer, isGone) in [("Cancel", false), ("Delete", true)] {
-            try choose("Delete…", of: sounds.firstMatch, told: "This frees ", answering: answer, in: app)
+            try choose("Delete…", of: sounds.firstMatch, told: "You can't undo this.", answering: answer, in: app)
             XCTAssertEqual(areThere(used, unused), [true, !isGone], "After \(answer)")
             waitForCount(isGone ? 1 : 2, of: sounds, in: app)
         }
+        XCTAssertTrue(sounds.firstMatch.label.hasSuffix("It can't be deleted while a kept copy of audio edits may need it."))
         for (answer, isBack) in [("Cancel", false), ("Put Back", true)] {
             try choose("Put Back…", of: edits, told: "Put these edits back in Edit Audio?", answering: answer, in: app)
             XCTAssertEqual(areThere(package.appendingPathComponent("audioEdits/edits.json")), [isBack], "After \(answer)")

@@ -44,8 +44,6 @@ enum AudioEditSetAside {
     struct Sound: Hashable, Sendable {
         /// The title of the track it was first used in; nil as for edits.
         let track: String?
-        /// Whether edits that can be put back need it.
-        let isNeeded: Bool
         /// Why it can't be deleted now; nil where it can.
         let hold: Hold?
     }
@@ -54,6 +52,8 @@ enum AudioEditSetAside {
     enum Hold: Error, Hashable {
         /// An edit in Edit Audio uses it, or one that was undone there and can be redone.
         case inUse
+        /// A kept list uses it, or a copy cannot be read to make sure.
+        case kept
         /// Changes from another device haven't come in, or nobody can tell yet whether there are any.
         case arriving
         /// Today's edits can't be read.
@@ -77,9 +77,10 @@ enum AudioEditSetAside {
     static func found(in book: Book, isAwaitingVersion: Bool) -> [Found] {
         let package = book.tmbDirectory
         // What a link leads to may be another book's.
-        guard !AudioEditPackage.holdsLink(in: package) else { return [] }
+        guard !AudioEditPackage.holdsLink(in: package),
+              FileManager.default.fileExists(atPath: AudioEditPackage.folder(in: package).path) else { return [] }
         let today = history(in: package)
-        let copies = Self.copies(in: package, before: today)
+        guard let copies = try? Self.copies(in: package, before: today) else { return [] }
         let sounds = (try? AudioEditPackage.allTakes(inPackage: package, in: AudioEditPackage.setAsideTakesFolder)) ?? []
         guard !copies.isEmpty || !sounds.isEmpty else { return [] }
 
@@ -92,14 +93,14 @@ enum AudioEditSetAside {
                 if firstUses[sound] == nil { firstUses[sound] = (list.audioFile, entry.madeAt) }
             }
         }
-        let needed = Set(copies.compactMap(\.list).flatMap(\.takesInUse).map(AudioEditPackage.setAsideCopy(ofTake:)))
+        let references = References(today: today, copies: copies)
         var found = copies.map { copy in
             let track = copy.list.flatMap { title($0.audioFile) }
             return Found(path: copy.path, date: copy.date, item: .edits(Edits(track: track, list: copy.list, isReadable: copy.history != nil)))
         }
         for sound in sounds {
-            let use = firstUses[sound], hold = Self.hold(on: sound, by: today, isArriving: isArriving)
-            let item = Sound(track: use.flatMap { title($0.file) }, isNeeded: needed.contains(sound), hold: hold)
+            let use = firstUses[sound], hold = references.hold(on: sound, isArriving: isArriving)
+            let item = Sound(track: use.flatMap { title($0.file) }, hold: hold)
             found.append(Found(path: sound, date: use?.date, item: .sound(item)))
         }
         return found
@@ -111,14 +112,42 @@ enum AudioEditSetAside {
     /// Edits that another device made and never sent can't be known here. They name the sound among the takes in use, where
     /// this copy isn't, and that device keeps its own (FU108).
     static func hold(on sound: String, in package: URL, isAwaitingVersion: Bool) -> Hold? {
-        hold(on: sound, by: history(in: package), isArriving: isAwaitingVersion || isArriving(package))
+        let today = history(in: package)
+        guard let copies = try? copies(in: package, before: today) else { return .kept }
+        return References(today: today, copies: copies).hold(on: sound, isArriving: isAwaitingVersion || isArriving(package))
     }
 
-    /// The same, given `today`, the edits in use, which are nil where they can't be read.
-    private static func hold(on sound: String, by today: AudioEditHistory?, isArriving: Bool) -> Hold? {
-        if let today, today.takesInUse.contains(where: { AudioEditPackage.setAsideCopy(ofTake: $0) == sound }) { return .inUse }
-        if isArriving { return .arriving }
-        return today == nil ? .unknown : nil
+    /// Collect all references once for the whole listing. A history may
+    /// contain several tracks even if the row can play just one of them.
+    private struct References {
+        let current: Set<String>?
+        let kept: Set<String>?
+
+        /// Nil means that no sound can be ruled out. File names may differ
+        /// only in case on a volume shared with a Mac.
+        init(today: AudioEditHistory?, copies: [Copy]) {
+            current = today.map { Set($0.takesInUse.map(Self.key)) }
+            var names = Set<String>()
+            for copy in copies {
+                guard let history = copy.history else { kept = nil; return }
+                names.formUnion(history.takesInUse.map(Self.key))
+            }
+            kept = names
+        }
+
+        /// Put both names of the same sound in the same set.
+        private static func key(_ take: String) -> String {
+            (take as NSString).lastPathComponent.lowercased()
+        }
+
+        /// Prefer a known current use to a less specific reason to wait.
+        func hold(on sound: String, isArriving: Bool) -> Hold? {
+            let name = Self.key(sound)
+            if current?.contains(name) == true { return .inUse }
+            if isArriving { return .arriving }
+            if current == nil { return .unknown }
+            return kept?.contains(name) == false ? nil : .kept
+        }
     }
 
     // MARK: Copies of the History
@@ -136,19 +165,23 @@ enum AudioEditSetAside {
 
     /// The copies of the history in the package at `package`, the oldest first, given `today`, the edits in use. A copy that
     /// is the same as edits.json isn't one: a look at a damaged one makes a copy, before anything is started over.
-    static func copies(in package: URL, before today: AudioEditHistory?) -> [Copy] {
+    static func copies(in package: URL, before today: AudioEditHistory?) throws -> [Copy] {
+        let files = try AudioEditPackage.historyCopies(inPackage: package)
+        guard !files.isEmpty else { return [] }
         let now = bytes(of: AudioEditPackage.historyURL(in: package))
-        let files = AudioEditPackage.historyCopies(inPackage: package)
-            .map { (name: $0.file.lastPathComponent, date: $0.date, bytes: bytes(of: $0.file)) }
-            .filter { now == nil || $0.bytes != now }
-        let histories = files.map { $0.bytes.flatMap(AudioEditHistoryStore.history(in:)) }
-        return files.indices.map { index in
-            let next = histories[(index + 1)...].lazy.compactMap(\.self).first ?? today
-            return Copy(
-                path: "\(AudioEditPackage.folderName)/\(files[index].name)", date: files[index].date, history: histories[index],
-                list: histories[index].flatMap { listPutAside(with: $0, before: next) }
-            )
+        // Work backwards so even a long run of unreadable files needs
+        // only one pass. Retain no array of the raw history bytes.
+        var next = today, result: [Copy] = []
+        for (file, date) in files.reversed() {
+            let data = bytes(of: file)
+            if let now, data == now { continue }
+            let history = data.flatMap(AudioEditHistoryStore.history(in:))
+            let list = history.flatMap { listPutAside(with: $0, before: next) }
+            let path = "\(AudioEditPackage.folderName)/\(file.lastPathComponent)"
+            result.append(Copy(path: path, date: date, history: history, list: list))
+            if let history { next = history }
         }
+        return result.reversed()
     }
 
     /// The list that was put aside when `history`, a copy, was made. If more than one has edits, it is the one of which `next`,
@@ -181,12 +214,18 @@ enum AudioEditSetAside {
 
     /// The bytes of the file at `url`; nil where they can't be read here.
     private static func bytes(of url: URL) -> Data? {
-        try? SavedFile.readWithoutDownloading(url)
+        guard !FileImportService.isSymbolicLink(url), OriginalFileStamp(of: url) != nil else { return nil }
+        return try? SavedFile.readWithoutDownloading(url)
     }
 
     /// Whether files of the package at `package`, or a newer version of it, are on their way from the sync folder.
     private static func isArriving(_ package: URL) -> Bool {
-        SyncActivity.isOn && (StoreFetch.isMissingFiles(package) || StoreFetch.storedPointer(in: package)?.arriving != nil)
+        // A stopped sync can still have a newer history in transit. A
+        // damaged or later pointer can't tell us which files are missing.
+        guard let pointer = StoreFetch.storedPointer(in: package) else {
+            return !StoreFetch.isGone(StorePointer.fileName, in: package)
+        }
+        return pointer.arriving != nil || StoreFetch.isMissingFiles(package)
     }
 
     /// Gives the title of an audio file of `book` by its path inside the package: its chapter's, or else the file's own name,

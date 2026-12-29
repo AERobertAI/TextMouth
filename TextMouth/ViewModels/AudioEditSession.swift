@@ -888,7 +888,7 @@ extension AudioEditSession {
             try AudioEditPackage.bringBackTakes(back.takesInUse, inPackage: package, copyingBy: copy) {
                 guard let today, setsAside else { return }
                 // One copy of the same edits is enough, or each change of mind would add a row to Kept Copies.
-                let isKept = AudioEditSetAside.copies(in: package, before: history).contains { $0.list?.isSameState(as: today) == true }
+                let isKept = try AudioEditSetAside.copies(in: package, before: history).contains { $0.list?.isSameState(as: today) == true }
                 if isKept {
                     try AudioEditPackage.keepTakes(today.takesNamed, inPackage: package, copyingBy: copy)
                 } else {
