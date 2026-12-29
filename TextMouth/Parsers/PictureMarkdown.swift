@@ -600,14 +600,15 @@ package enum PictureMarkdown {
         var lines = [(words: String, marker: String)?](repeating: nil, count: images.count)
         for group in describableGroups(images, in: bytes) {
             for number in group {
-                guard let digest = references[number], let description = descriptions[digest] else { continue }
+                guard let digest = references[number], let description = descriptions[digest],
+                      let line = line(of: description) else { continue }
                 if let mark = marker(at: images[number].range.upperBound, in: bytes), mark.source == .machine {
-                    // Replacing a source in the editor does not transfer the
-                    // old description to the new picture.
-                    guard digest.hasPrefix(mark.digest) else { continue }
+                    // Leave a changed source alone. When the caption is
+                    // already there, preserve the listener's exact bytes.
+                    guard digest.hasPrefix(mark.digest), mark.markdown != line.marker else { continue }
                 }
                 try budget.add(description)
-                lines[number] = line(of: description)
+                lines[number] = line
             }
             // Keep a note on each remaining run of unresolved pictures.
             guard let words, group.count > 1, lines[group].contains(where: { $0 != nil }) else { continue }
@@ -619,6 +620,7 @@ package enum PictureMarkdown {
                 lines[start] = note(for: index - start, words: words)
             }
         }
+        guard lines.contains(where: { $0 != nil }) else { return markdown }
         return writing(lines, at: images, in: markdown, replacingMarkers: true)
     }
 

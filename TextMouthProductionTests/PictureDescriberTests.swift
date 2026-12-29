@@ -506,6 +506,21 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(try PictureMarkdown.weavingIntoEdit(result, references: list.editedReferences, record: record), result)
     }
 
+    /// The check on a machine caption ignores spacing and Unicode
+    /// composition. Adding another caption must keep even those edits.
+    func testAnotherCaptionLeavesAnEditedSpellingAlone() throws {
+        let caption = PictureFixtures.machine("ca", "Café station")
+        let record = PictureDescriptionRecord(pictures: [caption])
+        let plain = "![](<plan>)"
+        let original = PictureMarkdown.weaving(plain) { _ in caption }
+        let edited = original.replacingOccurrences(of: "Café station", with: "Cafe\u{301}\t  station")
+        XCTAssertFalse(original.utf8.elementsEqual(edited.utf8))
+        let result = try PictureMarkdown.weavingIntoEdit(
+            edited + "\n\n" + plain, references: [0: caption.digest, 1: caption.digest], record: record
+        )
+        XCTAssertEqual(Data(result.utf8), Data((edited + "\n\n" + original).utf8))
+    }
+
     /// The old note covers a group. A description at either end, or
     /// between two missing files, must leave the right notes beside it.
     func testAnEditedGroupStillNamesTheUnresolvedPictures() throws {
