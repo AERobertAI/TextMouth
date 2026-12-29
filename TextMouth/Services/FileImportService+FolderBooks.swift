@@ -124,7 +124,10 @@ extension FileImportService {
                 )
             }
         )
-        let result = batchResult(imported, of: books)
+        // Keep the source kind through publication. Another file can
+        // occupy this path by the time the library finishes the import.
+        var result = batchResult(imported, of: books)
+        result.isFolder = true
         DiagnosticLog.event(.import, result.logLine(archiveName: "folder"))
         return result
     }

@@ -377,6 +377,31 @@ final class FolderBooksImportTests: XCTestCase {
         XCTAssertNil(model.collectionQuestion)
     }
 
+    /// A cloud move can put a file at the chosen folder's old path before
+    /// publication. It must never reach After Importing a Book.
+    @MainActor
+    func testAFileThatReplacesTheFolderIsNeverOfferedForDeletion() throws {
+        useAfterImportingBehavior(.askEachTime)
+        let model = try makeLibrary()
+        var shelf = try writeFolder(DAISY.entries(Publications.epub(), inFolder: "Timetables"), named: "Downloads")
+        let request = ImportRequest().importing(shelf)
+        let result = importAll(try XCTUnwrap(look(through: shelf)))
+        XCTAssertEqual(result.books.count, 1)
+        XCTAssertFalse(result.keepsOriginal)
+        try FileManager.default.moveItem(at: shelf, to: sources.appendingPathComponent("Moved"))
+        let replacement = URL(fileURLWithPath: shelf.path)
+        let notes = Data("My notes".utf8)
+        try notes.write(to: replacement, options: .withoutOverwriting)
+        shelf.removeAllCachedResourceValues()
+        XCTAssertFalse(FolderContents.isFolder(shelf))
+
+        model.completeZIPImport(result, originalURL: shelf, folderPath: folderPath, request: request)
+
+        XCTAssertTrue(result.isFolder)
+        XCTAssertTrue(model.importDecisions.isEmpty)
+        XCTAssertEqual(try Data(contentsOf: replacement), notes)
+    }
+
     /// Each ZIP of tracks comes in as one audiobook, as when chosen alone.
     @MainActor
     func testTwoZIPsOfTracksAfterImportEverythingAreTwoAudiobooks() async throws {

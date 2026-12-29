@@ -1336,7 +1336,7 @@ extension LibraryViewModel {
         let unproven = result.skippedUnproven || lateDuplicates > 0 || !missing.isEmpty
         let foundNothing = result.foundNoNewBook && result.skippedDuplicates == 0
         // A folder is never deleted, and may hold files that are in no book.
-        let isFolder = FolderContents.isFolder(originalURL)
+        let isFolder = result.isFolder || FolderContents.isFolder(originalURL)
         let whole = !result.keepsOriginal && !foundNothing && !unproven && !isFolder
         let kept = endImport(
             of: [originalURL] + request.laterVolumes, wholeIn: whole ? Array(wholeIDs) : nil
