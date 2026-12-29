@@ -60,8 +60,9 @@ enum PhoneLibraryOffer {
         case renameFolder
         /// Moves the folder into another.
         case moveFolder
-        /// Keep the folder and count the menu named until the press.
-        case exportFolder(LibraryFolderExport.Offer)
+        /// Only the folder command needs the ID, path and count. Keep
+        /// that space out of every cached command on a book row.
+        indirect case exportFolder(LibraryFolderExport.Offer)
         /// Deletes the folder, asking what becomes of what it holds.
         case deleteFolder
         /// One of a feed's commands, offered by its row in the Feeds section (FR53): the Mac's `FeedCommand`.

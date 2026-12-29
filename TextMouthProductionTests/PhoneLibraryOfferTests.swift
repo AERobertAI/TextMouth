@@ -95,6 +95,12 @@ final class PhoneLibraryOfferTests: XCTestCase {
         XCTAssertEqual(commands(3).last?.title, BookExportWording.commandTitle(count: 3))
     }
 
+    /// Commands are stored for every book. Their actions need to stay
+    /// smaller than the folder offer, regardless of the device's word size.
+    func testBookActionsDoNotReserveRoomForAFolderOffer() {
+        XCTAssertLessThan(MemoryLayout<PhoneLibraryOffer.Action>.stride, MemoryLayout<LibraryFolderExport.Offer>.stride)
+    }
+
     /// Each command is offered once, so its action identifies it.
     func testNoCommandTwice() {
         let commands = PhoneLibraryOffer.bookCommands(
