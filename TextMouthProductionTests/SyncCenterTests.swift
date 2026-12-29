@@ -81,6 +81,9 @@ import XCTest
         return application.appliedKeys
     }
     func syncDidApply(keptBookIDs: Set<UUID>, mayDownload: Bool) { lastKept = keptBookIDs }
+    /// The books in use now, whose files the center then leaves alone.
+    var booksInUse: Set<UUID> = []
+    func isBookBusyForSync(_ id: UUID) -> Bool { booksInUse.contains(id) }
 }
 
 /// The app's one sync (FR43): inert until a folder is chosen (R1), refusals
@@ -1262,6 +1265,30 @@ final class SyncCenterTests: XCTestCase {
         await world.center.waitUntilIdle()
         XCTAssertEqual(world.host.lastStart?.books.map(\.id), [removed.id])
         XCTAssertEqual(world.host.lastAdded, [new.id])
+    }
+
+    /// Kept Copies deletes no recorded sound while another device's version of the book is still to come, whose edits may use it
+    /// (FR127). The center knows of one once it has read the folder, here with the book in use, so that it takes none.
+    func testTheCenterKnowsWhetherAnotherDevicesVersionIsStillToCome() async throws {
+        let world = try makeWorld(), book = SyncTestFixtures.book()
+        world.host.library = library([book])
+        world.host.booksInUse = [book.id]
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        let whileOff = await world.center.awaitsVersion(of: book.id)
+        XCTAssertFalse(whileOff, "sync is off")
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        let ofItsOwn = await world.center.awaitsVersion(of: book.id)
+        XCTAssertFalse(ofItsOwn, "no other device has the book")
+
+        let (other, folder) = try anotherDevice(in: world)
+        _ = try await other.exchange(in: folder)
+        try await other.recordContent(SyncTestFixtures.content(of: book, manifest: "m2"), for: book.id)
+        _ = try await other.exchange(in: folder)
+        world.center.syncNow()
+        await world.center.waitUntilIdle()
+        let ofTheOther = await world.center.awaitsVersion(of: book.id)
+        XCTAssertTrue(ofTheOther, "the other device's version")
     }
 
     /// A sync that reads has the host look for lost packages (B173) before the merge, which may move a book: among the
