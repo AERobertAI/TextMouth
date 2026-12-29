@@ -248,6 +248,7 @@ With several rows selected it acts on the first in the list's order, in Edit Mod
 <!-- id: commands-book-context-menu; keys: right-click menu, Actions menu, Download Now, Remove Download, Edit Text With, Transcribe Audio, Edit Audio; src: TextMouth/Views/Library/LibrarySubviews.swift, TextMouth/Models/LibraryCloudWording.swift, TextMouth/Models/LibraryAudioCommand.swift, TextMouth/Models/BookTextEditWording.swift -->
 
 A book's context menu, and its actions in VoiceOver's Actions menu (VO-Command-Space), include Show in Finder, which selects the book's package in Finder.
+For one book, the context menu and the Book menu offer [Protect with Password… or Change Password…](book-passwords.md).
 In a library in the cloud they also offer Download Now, Remove Download, and Keep on This Mac (see [Keeping your library in the cloud](cloud-library.md)).
 An audiobook's also offer Edit Audio… (see [Editing audio](editing-audio.md)) and Transcribe Audio…, which reads Retranscribe Audio… once the book has a transcript.
 A transcribed audiobook's also offer Clean Up Transcript (Experimental)… and Delete Transcript… (see [Transcribing an audiobook](transcribing.md)).
@@ -258,7 +259,7 @@ A feed's episode, whose audio can't be edited, offers no Edit Audio….
 
 File menu, Export… exports the books selected in the Library window, and a book's context menu (VO-Shift-M) has Export… too, or Export 3 Books… for a selection of three (see [Exporting books](exporting-books.md)); with no book selected, VoiceOver says "No books are selected."
 With neither a Library window nor a book's window in front, as when only Settings is open, File menu, Export… says so instead: "No Library window or book is open, so there is nothing to export." or "Switch to a Library or book window, then choose Export again."
-A text book's context menu, and a transcribed audiobook's, also has Edit Text in Default Editor and Edit Text With…, unless several books are selected or the book is a feed's article (see [Editing a book's text](editing-book-text.md)).
+For one unprotected text book or transcribed audiobook, the context menu has Edit Text in Default Editor and Edit Text With…, except on a feed's article (see [Editing a book's text](editing-book-text.md)).
 These commands aren't among the row's actions in VoiceOver's Actions menu.
 
 On a folder's row, choose Export… in the context menu after Move Folder..., or in VoiceOver's Actions menu (VO-Command-Space).
