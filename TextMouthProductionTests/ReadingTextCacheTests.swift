@@ -102,7 +102,21 @@ final class ReadingTextCacheTests: XCTestCase {
 
         let read = try XCTUnwrap(found(cache.chapters(for: book, key: key)))
         XCTAssertEqual(read.map(\.columnNames), chapters.map(\.columnNames))
-        XCTAssertEqual(ReadingTextCache.formatVersion, 5)
+    }
+
+    /// A warm open needs the same structure as a fresh parse, even in a
+    /// chapter that has a surrogate pair before the first equation.
+    func testKeptEquationsStillHaveTheirPlacesAndPayloads() throws {
+        let cache = try makeCache()
+        let book = UUID()
+        let term = Equation.token("x", "mi").scripts(lower: nil, upper: .token("2", "mn"))
+        let chapter = try MarkdownDocParser.parseChapter(markdown: "😀 \(term.markdown) and \(term.markdown)")
+        let chapters = [chapter, Chapter(text: "x²")]
+        try cache.store(chapters, for: book, key: Self.key())
+        let read = try XCTUnwrap(found(cache.chapters(for: book, key: Self.key())))
+        XCTAssertEqual(read.map(\.equations), chapters.map(\.equations))
+        XCTAssertEqual(read.first?.equations.map(\.end), [5, 12])
+        XCTAssertEqual(ReadingTextCache.formatVersion, 6)
     }
 
     /// A book is read back as often as it is asked for, and each store

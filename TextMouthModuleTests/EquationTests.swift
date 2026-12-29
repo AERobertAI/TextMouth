@@ -5,6 +5,28 @@ import XCTest
 /// element mapping and MathML 3 chapter 3. Check the text and the rewritten
 /// MathML independently so an accidental flattening cannot pass unnoticed.
 final class EquationTests: XCTestCase {
+    /// Record markers without requiring valid XML or exact words yet.
+    /// An identical unmarked expression and inline code are ordinary text.
+    func testChapterKeepsEncodedMarksInItsTrimmedUTF16Coordinates() throws {
+        let fraction = try read("<mfrac><mi>a</mi><mi>b</mi></mfrac>")
+        let raw = "  🧮 a/b \(fraction.markdown) \(fraction.markdown) c<!-- math: invalid -->"
+        let chapter = try MarkdownDocParser.parseChapter(markdown: raw)
+        XCTAssertEqual(chapter.text, "🧮 a/b a/b a/b c")
+        let payload = Data(fraction.mathML.utf8).base64EncodedString()
+        XCTAssertEqual(chapter.equations.map(\.payload), [payload, payload, "invalid"])
+        XCTAssertEqual(chapter.equations.map(\.end), [10, 14, 16])
+        let code = try MarkdownDocParser.parseChapter(markdown: "a/b `\(fraction.markdown)`")
+        XCTAssertTrue(code.equations.isEmpty)
+    }
+
+    /// Empty arrays share their storage. Each chapter adds one word to
+    /// the chapter array, or 40,000 bytes for 5,000 on either 64-bit app.
+    func testChaptersWithoutEquationsKeepOnlyOneArrayReferenceEach() {
+        let chapters = Array(repeating: Chapter(text: "a/b"), count: 5_000)
+        XCTAssertTrue(chapters.allSatisfy { $0.equations.isEmpty })
+        XCTAssertEqual(chapters.reduce(0) { $0 + MemoryLayout.size(ofValue: $1.equations) }, 40_000)
+    }
+
     /// Compare bytes, since Swift String equality can hide changes to
     /// combining marks. A pass-through implementation must fail too.
     private func assertRoundTrip(_ markdown: String, file: StaticString = #filePath, line: UInt = #line) {

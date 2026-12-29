@@ -367,20 +367,40 @@ extension Equation {
     }
 }
 
+/// A candidate, even after an edit. The reading ends at this UTF-16 offset.
+package struct EquationMark: Hashable, Codable, Sendable {
+    package var end: Int
+    package let payload: String
+
+    /// Compare bytes, since a canonically equal edit can move the cursor.
+    package static func matches(_ reading: String, before bytes: some BidirectionalCollection<UInt8>) -> Bool {
+        bytes.suffix(reading.utf8.count).elementsEqual(reading.utf8)
+    }
+}
+
 extension MarkdownNode {
     /// Only the exact reading just before its comment is an equation. A
     /// deleted line, stale marker or damaged payload leaves ordinary text.
     /// This one check serves both Formatted Text and the export walk.
     package var endingEquation: Equation? {
+        equationPayload.flatMap(endingEquation(_:))
+    }
+
+    /// The formatted walk has already kept this payload for speech.
+    func endingEquation(_ payload: String) -> Equation? {
+        guard let data = Data(base64Encoded: payload),
+              let equation = EquationXML.equation(in: data, keepingReading: true),
+              EquationMark.matches(equation.reading, before: literalBytes) else { return nil }
+        return equation
+    }
+
+    /// Keep only the bounded field. The reading walk need not open any XML.
+    var equationPayload: String? {
         guard kind == .text, let mark = next, mark.kind == .inlineHTML else { return nil }
         let prefix = Equation.markerPrefix, suffix = MarkdownPageMarker.suffix
         let bytes = mark.literalBytes
         guard bytes.count <= Equation.maximumPayloadBytes + prefix.utf8.count + suffix.utf8.count,
               bytes.starts(with: prefix.utf8), bytes.suffix(suffix.utf8.count).elementsEqual(suffix.utf8) else { return nil }
-        let payload = bytes.dropFirst(prefix.utf8.count).dropLast(suffix.utf8.count)
-        guard let data = Data(base64Encoded: Data(payload)),
-              let equation = EquationXML.equation(in: data, keepingReading: true),
-              literalBytes.suffix(equation.reading.utf8.count).elementsEqual(equation.reading.utf8) else { return nil }
-        return equation
+        return String(decoding: bytes.dropFirst(prefix.utf8.count).dropLast(suffix.utf8.count), as: UTF8.self)
     }
 }
