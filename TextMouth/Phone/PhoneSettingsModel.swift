@@ -232,7 +232,7 @@ struct PhoneGestureStepChange: Equatable {
 /// flick up or down moves one step, so the step isn't left to the control: a
 /// slider's flick commonly moves 10 percent otherwise (REPORTED, AppleVis, in
 /// the spec's research).
-struct SettingsAdjustment: Sendable {
+struct PhoneSettingsAdjustment: Sendable {
     /// Which way a step goes.
     enum Direction: Sendable {
         case up
@@ -284,12 +284,7 @@ struct SettingsAdjustment: Sendable {
             step: SettingsPolicy.headingPauseStep, words: { SettingsWording.headingPauseValue($0, following: global) }
         )
     }
-}
 
-/// The phone's sliders and steppers also use the shared adjustment.
-typealias PhoneSettingsAdjustment = SettingsAdjustment
-
-extension PhoneSettingsAdjustment {
     /// New Recording uses the same five-second steps as the Mac.
     static var levelInterval: PhoneSettingsAdjustment {
         let limits = RecordingWording.announceIntervals
