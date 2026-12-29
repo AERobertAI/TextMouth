@@ -49,6 +49,43 @@ final class PhoneFeedsHubTests: XCTestCase {
         func post(_ notification: FeedNotification) async { notes.append(notification) }
     }
 
+    /// Restore offline registers while the feed folder is already showing.
+    /// VoiceOver and braille keep the same row as its detail gains the place.
+    func testAnUndownloadedEpisodeGainsItsSyncedPlaceInTheOpenFolder() throws {
+        var environment = FeedEnvironment.app
+        environment.records = .folder(try makeSandboxDirectory("SyncedEpisode"))
+        environment.preferences = makeSandboxedPreferences("SyncedEpisode")
+        environment.fetchStateFolder = nil
+        environment.failureCenter = PersistenceFailureCenter()
+        environment.finishedBooksSource = nil
+        let center = makeFeedEngine(on: environment)
+        let model = library(folders: ["Reports"])
+        model.feedEngine = center
+        let folder = try XCTUnwrap(model.library.folders.first)
+        let url = try XCTUnwrap(URL(string: "https://example.org/reports"))
+        let feed = Feed(feedURL: url, folderID: folder.id, subscribedDate: Date())
+        let file = try XCTUnwrap(URL(string: "https://audio.example.org/recording.mp3"))
+        let item = FeedItem(id: "guid:one", title: "Part One", firstSeen: feed.subscribedDate,
+                            enclosure: FeedEnclosure(url: file, mimeType: "audio/mpeg", length: nil))
+        center.store.add(FeedRecord(feed: feed, items: [item]))
+        let rows = PhoneLibraryFixture.rows(of: model, at: LibraryLocation(category: .folders, folderPath: folder.fullPath))
+        let original = try XCTUnwrap(rows.sections.first?.rows.first)
+        XCTAssertEqual(original.id, .feedItem(feedID: feed.id, itemID: item.id))
+        let episode = SyncEpisode(feedID: feed.id, itemID: item.id)
+        let place = ReadingPosition(characterOffset: Int(720 * ReaderViewModel.audioCharsPerSecond))
+        let entry = SyncTestFixtures.entry(.feedItem(episode, .position), SyncValueCoding.json(place), wall: 7)
+        model.setWaitingEpisodes(SyncMerge.waitingEpisodes(in: SyncTestFixtures.registers([entry])))
+        drainMainQueue()
+        let changed = try XCTUnwrap(rows.sections.first?.rows.first)
+        XCTAssertEqual(changed.id, original.id)
+        XCTAssertTrue(changed.label.contains("Not Downloaded, 12 minutes in"), changed.label)
+        XCTAssertTrue(changed.detail?.contains("Not Downloaded, 12 minutes in") == true)
+        XCTAssertFalse(center.downloads.isDownloading(item.id, of: feed.id))
+        model.setWaitingEpisodes([:])
+        drainMainQueue()
+        XCTAssertEqual(rows.sections.first?.rows.first?.label, original.label)
+    }
+
     /// Deliver through the actual event subscription with no phone scene.
     /// No audio, network or global feed store participates.
     func testAutomaticNewsUsesOneChannelAndWaitsForTheBook() async throws {
