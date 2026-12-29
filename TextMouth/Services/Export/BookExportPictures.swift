@@ -226,8 +226,13 @@ final class BookExportPictures {
     func picture(at place: ExportPicturePlace) -> ExportPicture? {
         guard !cancellation.isCancelled else { return nil }
         guard let book else {
-            if place.source.isEmpty { unnamed += 1 }
-            else { unresolved.insert(place.source) }
+            if place.source.isEmpty {
+                unnamed += 1
+            } else if source.book.format == .mobi, let key = KindlePictures.path(ofPictureAt: place.source, inDocument: "") {
+                unresolved.insert(key)
+            } else {
+                unresolved.insert(place.source)
+            }
             return nil
         }
         return autoreleasepool {

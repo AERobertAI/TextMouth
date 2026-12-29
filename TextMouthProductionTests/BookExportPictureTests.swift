@@ -220,8 +220,17 @@ final class BookExportPictureTests: XCTestCase {
 
         XCTAssertNil(pictures.picture(at: place("kindle:embed:0002?mime=image/bmp")))
         XCTAssertNil(pictures.picture(at: place("kindle:embed:0009?mime=image/jpeg")))
+        XCTAssertNil(pictures.picture(at: place("kindle:embed:9?mime=image/gif")))
+        XCTAssertNil(pictures.picture(at: place("recindex:00009")))
         XCTAssertNil(pictures.picture(at: place("kindle:flow:0002?mime=image/svg+xml")))
         XCTAssertEqual(names(in: pictures.missing), ["tide.png", "0002.bmp", "0009.jpeg", "0002.svg"])
+
+        // The text alone can identify these aliases, even with the
+        // original away and no bytes to compare.
+        let cloud = try finder(of: source(.mobi, at: file), access: MaintenanceFileAccess(isDataless: { $0 == file }))
+        XCTAssertNil(cloud.picture(at: place("kindle:embed:000A?mime=image/jpeg")))
+        XCTAssertNil(cloud.picture(at: place("recindex:10")))
+        XCTAssertEqual(cloud.loss(in: file)?.count, 1)
     }
 
     // MARK: - What Is Left Out
