@@ -480,6 +480,9 @@ extension PictureDescriptionStore {
             // previous copy with a duplicate of the current file.
             let total = merged.record.pictures.count
             if merged.record.pictures == current?.pictures { return (0, false, total) }
+            // Two valid records can together exceed the reader's limit.
+            // Leave both the record and its previous copy usable.
+            guard merged.record.validationFailure() == nil else { throw CocoaError(.fileWriteUnknown) }
             let keptCopy: Bool
             if earlier != nil, !SavedFile.canSwapItems(at: url) {
                 keptCopy = try writeReportingCopy(merged.record, into: package, keepingPrevious: true).keptPrevious

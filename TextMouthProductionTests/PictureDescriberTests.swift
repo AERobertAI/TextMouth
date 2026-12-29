@@ -1068,6 +1068,12 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertThrowsError(try PictureDescriptionStore.writeDescribed(
             PictureDescriptionRecord(pictures: [bad]), since: current, for: book
         )) { XCTAssertTrue($0 is EncodingError) }
+        // A record can encode perfectly and still exceed the reader's
+        // limits. Validate the result that includes the other device's file.
+        let long = PictureFixtures.machine("b2", String(repeating: "a", count: PictureDescription.maximumTextLength + 1))
+        XCTAssertThrowsError(try PictureDescriptionStore.writeDescribed(
+            PictureDescriptionRecord(pictures: [long]), since: nil, for: book
+        )) { XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteUnknown) }
         XCTAssertEqual(try Data(contentsOf: TextMouthPaths.pictureDescriptionsPath(in: package)), saved)
         XCTAssertEqual(try Data(contentsOf: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package)), previous)
     }
