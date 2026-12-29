@@ -96,7 +96,7 @@ Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment
   A marker, a thematic break, and the separators the walk writes between blocks and cells are no run, and the observer changes nothing the walk writes, so Chapter.pages and the reading text are the same with or without one (see [the page](../formatted-text.md#the-books-structure)).
 
 ## The comment after an equation
-<!-- id: equation-comment; keys: FR83, FU139, math marker, MathML, alttext, Edit Text; src: TextMouth/Parsers/Equation.swift, TextMouth/Parsers/EquationReader.swift, TextMouth/Parsers/ContentMarkdown.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Parsers/MarkdownMarker.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/MarkdownStructure.swift, TextMouth/Parsers/MarkdownNesting.swift, TextMouth/Parsers/PictureMarkdown.swift, TextMouth/Parsers/RawChapterLines.swift, TextMouthModuleTests/EquationTests.swift, TextMouthProductionTests/EquationPageTests.swift -->
+<!-- id: equation-comment; keys: FR83, FU139, math marker, MathML, alttext, Edit Text; src: TextMouth/Parsers/Equation.swift, TextMouth/Parsers/EquationReader.swift, TextMouth/Parsers/ContentMarkdown.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/Sync/EditedTextTravel.swift, TextMouth/Parsers/MarkdownMarker.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/MarkdownStructure.swift, TextMouth/Parsers/MarkdownNesting.swift, TextMouth/Parsers/PictureMarkdown.swift, TextMouth/Parsers/RawChapterLines.swift, TextMouthModuleTests/EquationTests.swift, TextMouthProductionTests/EquationPageTests.swift, TextMouthProductionTests/EditedTextTravelTests.swift -->
 
 In memory the [equation reader](imports-documents.md#office-math-and-mathml) puts `<!-- math: BASE64 -->` immediately after the escaped reading.
 The comment holds the generated MathML, including the reading as `alttext`.
@@ -107,6 +107,7 @@ For a fresh `content.md`, `Equation.storedText(from:)` numbers distinct payloads
 Each occurrence gets a short comment such as `<!-- math: 12 -->`.
 One blank line separates the book from the lines that follow, one per number, such as `<!-- math 12: BASE64 -->`.
 The cache writer and the launch comparison use those same bytes, including for the digest.
+Sync takes an edit from `ContentMarkdown.exactText(of:)` so the numbered text on the other device matches the saved digest.
 Describe Pictures weaves into the listener's exact text and keeps its numbering when it writes an edit.
 
 `ContentMarkdown.cacheText(from:at:tables:)` calls `Equation.workingText(from:)` before splitting chapters.
