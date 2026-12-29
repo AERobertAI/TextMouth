@@ -96,12 +96,12 @@ Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment
   A marker, a thematic break, and the separators the walk writes between blocks and cells are no run, and the observer changes nothing the walk writes, so Chapter.pages and the reading text are the same with or without one (see [the page](../formatted-text.md#the-books-structure)).
 
 ## The comment after an equation
-<!-- id: equation-comment; keys: FR83, FU139, math marker, MathML, alttext, Edit Text; src: TextMouth/Parsers/Equation.swift, TextMouth/Parsers/EquationReader.swift, TextMouth/Parsers/ContentMarkdown.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/Sync/EditedTextTravel.swift, TextMouth/Parsers/MarkdownMarker.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/MarkdownStructure.swift, TextMouth/Parsers/MarkdownNesting.swift, TextMouth/Parsers/PictureMarkdown.swift, TextMouth/Parsers/RawChapterLines.swift, TextMouthModuleTests/EquationTests.swift, TextMouthProductionTests/EquationPageTests.swift, TextMouthProductionTests/EditedTextTravelTests.swift -->
+<!-- id: equation-comment; keys: FR83, FU139, math marker, MathML, alttext, Edit Text; src: TextMouth/Parsers/Equation.swift, TextMouth/Parsers/EquationReader.swift, TextMouth/Parsers/ContentMarkdown.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/Sync/EditedTextTravel.swift, TextMouth/Parsers/MarkdownMarker.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/MarkdownStructure.swift, TextMouth/Parsers/MarkdownNesting.swift, TextMouth/Parsers/PictureMarkdown.swift, TextMouth/Parsers/RawChapterLines.swift, TextMouthModuleTests/EquationTests.swift, TextMouthProductionTests/EquationPageTests.swift, TextMouthProductionTests/EditedTextTravelTests.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/ViewModels/ChapterSpeechCache.swift, TextMouth/Parsers/EquationSpeech.swift -->
 
 In memory the [equation reader](imports-documents.md#office-math-and-mathml) puts `<!-- math: BASE64 -->` immediately after the escaped reading.
 The comment holds the generated MathML, including the reading as `alttext`.
 Base64 keeps an operator such as two minus signs from ending an HTML comment.
-The reading stands on its own for speech, braille and a reader that ignores the comment.
+The reading stands on its own in braille and for a reader that ignores the comment.
 
 For a fresh `content.md`, `Equation.storedText(from:)` numbers distinct payloads from 1 in order of first use across the book.
 Each occurrence gets a short comment such as `<!-- math: 12 -->`.
@@ -122,6 +122,10 @@ It checks the size, reads the MathML again through the bounded reader and compar
 Using the saved reading keeps the limits' words in the language of the import.
 Earlier words can share the node.
 After an edit that breaks the match, the comment stays silent and the words are ordinary text.
+
+The Markdown walk records the UTF-16 end of each reading and the still encoded payload in `Chapter.equations`.
+[Speech preparation](../reading-a-book.md#play-preparing-and-starting-speech) decodes it and makes the same byte comparison at that end.
+Only an intact reading outside the omitted ranges gets spoken words.
 
 ## The page reader's version
 <!-- id: page-reader-version; keys: version bump, upgrade pages, stale pages, format version, pages re-read, wasted re-read; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Models/Book.swift, TextMouth/Models/BookInfo.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/RereadFailure.swift, TextMouth/Parsers/ReaderRefusal.swift, TextMouth/Parsers/PDFExtractionDiagnostics.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/PageImageReader.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/WebArchiveReader.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouth/ViewModels/LibraryBookUpdates.swift, TextMouth/Services/AudioEditing/AudioEditActivity.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/ViewModels/ReaderViewModel+EditedText.swift, TextMouthProductionTests/TextPipelineGoldenTests.swift, TextMouthProductionTests/TableCellPictureRereadTests.swift -->

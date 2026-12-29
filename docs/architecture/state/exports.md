@@ -204,7 +204,7 @@ An in-place save of a FLAC book still makes Apple Lossless.
   When there is a cover, a [PICTURE block](https://www.rfc-editor.org/rfc/rfc9639.html#section-8.8) follows the comments and ends the metadata.
 
 ## Spoken audio export
-<!-- id: spoken-audio-export; keys: Text as spoken audio, Selected text, playing time, file size, AVSpeechSynthesizer, quit hold, FMT43, FMT44; src: TextMouth/Services/SpeechExport/, TextMouth/Models/SpeechExportWording.swift, TextMouth/Views/Export/BookExportSheet.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/ViewModels/SpeechExportOptionsState.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/App/QuitHold.swift, TextMouth/Platform/macOS/App/AppDelegate.swift -->
+<!-- id: spoken-audio-export; keys: Text as spoken audio, Selected text, playing time, file size, AVSpeechSynthesizer, quit hold, FMT43, FMT44; src: TextMouth/Services/SpeechExport/, TextMouth/Models/SpeechExportWording.swift, TextMouth/Views/Export/BookExportSheet.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/ViewModels/SpeechExportOptionsState.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/App/QuitHold.swift, TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/ViewModels/ChapterSpeechCache.swift, TextMouthProductionTests/EquationSpeechTests.swift -->
 
 `BookExportKind.spokenAudio` makes [one audio file](../../user/exporting-spoken-audio.md) from a text book, a range of headings or a selection (FMT43, FMT44).
 
@@ -222,7 +222,9 @@ An in-place save of a FLAC book still makes Apple Lossless.
   Both platforms wait off the main thread for each voice lookup, since a timeout could give the whole file the wrong voice.
 - `SpeechExportText.headingPlaces` gives the options and the job the same range.
   `SpeechExportText.Measure` totals words and chapters after skips and substitutions, counting a spoken introduction and leaving out empty sections.
+  Both the count and the export use the [reader's equation words](../reading-a-book.md#play-preparing-and-starting-speech) for the chosen voice.
   A selection makes one chapter from the displayed words.
+  Only a selection with one exact match in the book takes its complete equations with it.
   `SpeechExportSection.pauseBefore` uses the book's pause once per [group of headings](../shared-helpers-values.md#chapterpauses), or the original half second between chapters at None.
   A silent section passes the group's pause to the next audible one.
   `SpeechExportJob` writes the pause at the end of the preceding chapter, so the first chapter starts at once and a kept chapter already holds its trailing silence.
@@ -265,11 +267,12 @@ An in-place save of a FLAC book still makes Apple Lossless.
   If closing a copy fails, `copyExclusively` removes the copy it made.
 
 ## Kept chapters of spoken audio
-<!-- id: speech-export-kept-chapters; keys: resume, quit, a week, Export.json, SpeechExportNote, keptWords, Discard Spoken Chapters, sweep; src: TextMouth/Services/SpeechExport/SpeechExportStore.swift, TextMouth/Services/SpeechExport/SpeechExportJob.swift, TextMouth/ViewModels/SpeechExportOptionsState.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Views/Export/SpeechExportOptionsView.swift -->
+<!-- id: speech-export-kept-chapters; keys: resume, quit, a week, Export.json, SpeechExportNote, keptWords, Discard Spoken Chapters, sweep; src: TextMouth/Services/SpeechExport/SpeechExportStore.swift, TextMouth/Services/SpeechExport/SpeechExportJob.swift, TextMouth/ViewModels/SpeechExportOptionsState.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Views/Export/SpeechExportOptionsView.swift, TextMouthProductionTests/EquationSpeechTests.swift -->
 
 An export that is cut short leaves its chapters for the next one, on the Mac and the iPhone alike (FR29).
 
 - Each is a file in the device's Caches folder, in Speech Export, under a key made from the book, what is spoken of it, the voice, the speed, the pitch and the pauses between chapters.
+  `SpeechExportJob.key` includes the prepared words, so a chapter spoken in signs cannot stand in for one that now says an equation in words.
   `SpeechExportStore.key` keeps the old key when every gap is half a second, including when there is no gap to write.
   The format is not in the key.
 - `SpeechExportStore.claim()` admits one job at a time.
