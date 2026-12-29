@@ -275,6 +275,43 @@ final class AudioEditTimelineTests: XCTestCase {
         XCTAssertEqual(firstSave.moved(cut), moved)
     }
 
+    /// A second track's edit changes the book hash, so undoing the
+    /// first cut cannot take a shortcut back to the original edition.
+    func testUndoRestoresTheNoteInTheRightUseWhileAnotherTrackStaysCut() throws {
+        typealias Places = AudioEditPlaces
+        /// The note is in the second use of a, even if both uses vanish.
+        func index(_ a: Int, _ b: Int) throws -> BookContentIndex {
+            let first = AudioClip(file: "b", startTime: 0, endTime: Double(b) / 10)
+            let repeated = AudioClip(file: "a", startTime: 0, endTime: Double(a) / 10, empty: a == 0 ? true : nil)
+            let clips = try XCTUnwrap(AudioSegment(title: "Stops", clips: [first, repeated, repeated]))
+            let chapter = Chapter(title: clips.title, text: String(repeating: " ", count: b + a * 2))
+            return BookContentIndex.build(fromChapters: [chapter], format: .audio, audioSegments: [clips])
+        }
+        /// Cut into the first second, leaving the rest of the file intact.
+        func cut(_ ticks: Int) -> AudioSectionClock {
+            .init(duration: 2, steps: [.init(old: .init(start: 0, end: Double(ticks) / 10), new: .init(start: 0, end: 0))])
+        }
+        let a = Places.Track(before: "a", after: "a"), b = Places.Track(before: "b", after: "b")
+        let original = try index(10, 10), final = try index(10, 7)
+        let note = Places.Mark(file: .init(book: "original"), at: .init(chapter: 0, offset: 24))
+        for removed in [6, 10] {
+            let one = try index(10 - removed, 10), both = try index(10 - removed, 7)
+            let changes = try [
+                Places.Change(from: note.file, to: .init(book: "one"), route: .init(), sections: .init(
+                    book: "one", track: a, previous: original, current: one, from: nil, to: cut(removed))),
+                Places.Change(from: .init(book: "one"), to: .init(book: "both"), route: .init(), sections: .init(
+                    book: "both", track: b, previous: one, current: both, from: nil, to: cut(3))),
+                Places.Change(from: .init(book: "both"), to: .init(book: "final"), route: .init(), sections: .init(
+                    book: "final", track: a, previous: both, current: final, from: cut(removed), to: .init(duration: 2)))
+            ]
+            let saved = Places.Edition(book: "both", index: both, changes: changes)
+            let cutNote = try XCTUnwrap(saved.moved(note))
+            let received = Places.Edition(book: "final", index: final, changes: changes)
+            XCTAssertEqual(received.moved(cutNote)?.at.offset, 21)
+            XCTAssertEqual(received.moved(note)?.at.offset, 21)
+        }
+    }
+
     /// SMIL text and words do not disappear when the whole recording of
     /// their heading goes. The unrecorded passage keeps its clip address.
     func testCutNarrationKeepsItsTextAndMovesUnrecordedPassages() throws {

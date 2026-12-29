@@ -114,6 +114,8 @@ enum AudioEditPlaces {
         /// File starts and chapter spans of one occurrence on both sides
         /// of the render. Untouched clips only inherit the preceding shift.
         struct Use: Codable, Hashable, Sendable {
+            /// The clip's ordinal in the whole chapter, across all files.
+            let ordinal: Int?
             let before, after: Double
             let old, new: AudioTimeRange
         }
@@ -143,13 +145,13 @@ enum AudioEditPlaces {
             for (chapter, section) in was.enumerated() {
                 guard section.clips.count == now[chapter].clips.count else { throw AudioEditError.sectionTiming }
                 var start = 0.0, moved = 0.0
-                for (a, b) in zip(section.clips, now[chapter].clips) {
+                for (clip, (a, b)) in zip(section.clips, now[chapter].clips).enumerated() {
                     let end = start + (a.endTime - a.startTime)
                     let finish = moved + (b.endTime - b.startTime)
                     if a.file == track.before {
                         guard b.file == track.after else { throw AudioEditError.sectionTiming }
                         uses[chapter, default: []].append(Use(
-                            before: a.startTime, after: b.startTime,
+                            ordinal: clip, before: a.startTime, after: b.startTime,
                             old: .init(start: start, end: end), new: .init(start: moved, end: finish)
                         ))
                     } else if a != b { throw AudioEditError.sectionTiming }
@@ -167,12 +169,38 @@ enum AudioEditPlaces {
                   book != source || (undo.isEmpty && make.isEmpty) else { throw AudioEditError.sectionTiming }
         }
 
-        /// Resolve against this occurrence, never the first matching file.
-        func location(_ time: Double, chapter: Int) -> (chapter: Int, time: Double) {
+        /// Replay one mark from its origin. A cut loses the sample at
+        /// the join. Its inverse can put that sample back even if a save
+        /// on another file changed the chapter's times in between.
+        struct Trace {
+            var clip: Int?
+            private var crossings: [(step: AudioSectionClock.Step, reverse: Bool, sample: Double)] = []
+
+            /// Cancel adjacent inverses on the file this mark follows.
+            mutating func follow(_ step: AudioSectionClock.Step, from sample: Double, reverse: Bool) -> Double {
+                if let last = crossings.last, last.reverse != reverse, last.step == step {
+                    return crossings.removeLast().sample
+                }
+                crossings.append((step, reverse, sample))
+                return step.map(sample, .sound, undo: reverse)
+            }
+        }
+
+        /// Use the chapter time until we know the occurrence. Thereafter
+        /// its ordinal still distinguishes two uses emptied at the same join.
+        func location(_ time: Double, chapter: Int, trace: inout Trace) -> (chapter: Int, time: Double) {
             var shift = 0.0
             for use in uses[chapter] ?? [] {
-                if time < use.old.start { break }
-                if time < use.old.end {
+                let here: Bool
+                if let clip = trace.clip, let ordinal = use.ordinal {
+                    if clip < ordinal { break }
+                    here = clip == ordinal
+                } else {
+                    if time < use.old.start { break }
+                    here = time < use.old.end
+                }
+                if here {
+                    trace.clip = use.ordinal
                     var sample = use.before + (time - use.old.start)
                     var carried = false
                     // Only a move can carry the words into another
@@ -181,7 +209,7 @@ enum AudioEditPlaces {
                         for step in steps {
                             let span = reverse ? step.new : step.old
                             if step.old.start != step.new.start, sample >= span.start, sample < span.end { carried = true }
-                            sample = step.map(sample, .sound, undo: reverse)
+                            sample = trace.follow(step, from: sample, reverse: reverse)
                         }
                     }
                     let local = sample - use.after
@@ -190,6 +218,7 @@ enum AudioEditPlaces {
                         // first occurrence in the book that plays it.
                         for target in [chapter] + uses.keys.sorted() {
                             for clip in uses[target] ?? [] where sample >= clip.after && sample < clip.after + clip.new.duration {
+                                trace.clip = clip.ordinal
                                 return (target, clip.new.start + (sample - clip.after))
                             }
                         }
@@ -307,6 +336,7 @@ enum AudioEditPlaces {
             var seen = Set<File>()
             var chapter = mark.at.chapter
             var sectionTime = savedTime
+            var trace = Sections.Trace()
             while !holds(file) {
                 guard seen.insert(file).inserted, let change = following[file] else { return nil }
                 if index.audioLayout == .segmented {
@@ -319,7 +349,7 @@ enum AudioEditPlaces {
                         sectionTime = seconds(entry.new.cursor)
                     } else {
                         passage = nil
-                        (chapter, sectionTime) = sections.location(sectionTime, chapter: chapter)
+                        (chapter, sectionTime) = sections.location(sectionTime, chapter: chapter, trace: &trace)
                     }
                     file = change.to
                     continue
