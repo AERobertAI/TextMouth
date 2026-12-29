@@ -146,13 +146,14 @@ final class WordDocExportWriterTests: XCTestCase {
         XCTAssertFalse(markdown.contains("example.com"), markdown)
     }
 
-    /// Numbers are Word's own numbering, and read back as they were. The app's import leaves them unspoken, so they are
-    /// asked for here.
+    /// Numbers are Word's own numbering, and read back both as spoken text and through the real import
+    /// (which keeps `start` on `<ol>` without speaking list numbers, B378).
     func testNumbersOfListsReadBack() throws {
         for markdown in Support.numberedLists {
             let document = try Support.document(markdown, title: "")
             let read = try html(of: document, speaksListNumbers: true)
             for line in Support.outline(of: document) { XCTAssertTrue(read.contains(line), "\(line) in \(read)") }
+            XCTAssertEqual(try outlineReadBack(from: document), Support.outline(of: document), markdown)
         }
     }
 
@@ -165,6 +166,8 @@ final class WordDocExportWriterTests: XCTestCase {
         for words in ["<h2>1. Inside</h2>", "2. Two", "c. Alpha", "d. Beta"] {
             XCTAssertTrue(spoken.contains(words), "\(words) in \(spoken)")
         }
+        let imported = try readBack(from: document)
+        XCTAssertTrue(imported.contains("3. <!--list:a-->\n   Alpha\n4. Beta"), imported)
     }
 
     /// Tables with header rows, short rows, adjacent tables, trailing tables,

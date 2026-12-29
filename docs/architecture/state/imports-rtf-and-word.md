@@ -151,6 +151,7 @@ The Word 97-2003 reader (WordDocumentReader, written from [MS-DOC], [MS-CFB], an
    Ordinal and word formats read as Arabic.
    With WordDocumentReader.speaksListNumbers false, its default, no number is written into the reading text and a numbered heading is its words alone, while with it true the number is written as words before the paragraph.
    A question for the user, humanQuestions/2026-11-06.md, is open on which to keep.
+   Either way the ol says its first number and its letters or Roman numerals (NumberedListParts.opening), and a number that doesn't follow the one before begins an ol of its own (B378).
    A paragraph is
    - a heading by WordStyleSheet.headingLevel(styleIndex:directOutlineLevel:) (the paragraph's outline level, then each style up the chain: an outline level, or sti 1 to 9, 62 Title, and 74 Subtitle),
    - a bulleted item when it begins with a bullet character and a space (the dash and asterisk only before a tab, by OwnDocumentReaders.bulletCharacters),
