@@ -1618,6 +1618,8 @@ def _relist_locked(cwd, destination, plan, run_id, commit, tip, pending, do):
         else:
             waiting.append(entry)
     stay = [entry for entry in latest if entry["name"] in done or entry["name"] in at_work]
+    if stay or waiting:
+        shared_list.parts({shared_list.LIST_KEY: [*stay, *waiting]}, most=None)
     arranged, renamed = arrange(run_id, waiting, lists, done, at_work, mailed, taken, stay)
     listed = [*stay, *arranged]
     found = shared_list.parts({shared_list.LIST_KEY: listed}, most=None)
