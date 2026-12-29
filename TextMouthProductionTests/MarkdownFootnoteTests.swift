@@ -175,6 +175,47 @@ final class MarkdownFootnoteTests: XCTestCase {
         XCTAssertTrue(written.contains("2. Details."), written)
     }
 
+    /// A reference can first become prose inside a note. Its own note can
+    /// hold another, and a fence there must still protect its example. An
+    /// unreferenced definition cannot turn an indented sample into a link.
+    @MainActor
+    func testFollowingNotesIntoTheirContinuationsLeavesCodeAlone() throws {
+        let source = """
+        Here[^a].
+
+        [^a]: First.
+
+            Also[^b].
+
+        [^b]: Second.
+            ~~~
+            example[^a]
+            ~~~
+
+            Then[^c].
+
+        [^c]: Third.
+
+            Back[^a].
+
+        [^unused]: Loose.
+
+            sample[^a]
+        """
+        let read = try MarkdownDocParser.parseChapterWithStructure(markdown: source)
+        XCTAssertEqual(read.chapter.text.split(whereSeparator: \.isNewline).map(String.init),
+                       ["Here.", "First.", "Also.", "Second.", "example[^a]", "Then.", "Third.", "Back.", "[^unused]: Loose.", "sample[^a]"])
+        let page = try XCTUnwrap(FormattedMarkdownWriter.write(read.chapter, structure: read.structure))
+        XCTAssertEqual(page.notes.keys.sorted(), [1, 2, 3])
+        XCTAssertEqual(page.html.components(separatedBy: "data-tm-note=").count, 5, page.html)
+        XCTAssertFalse(page.html.contains("tmfn"), page.html)
+        let export = try ExportDocumentWalker.document(fromMarkdown: source, book: ExportBookDetails(title: "Chained notes"))
+        let written = try MarkdownExportWriter.markdown(of: export)
+        XCTAssertTrue(written.contains("example[^a]"), written)
+        XCTAssertTrue(written.contains("sample[^a]"), written)
+        XCTAssertFalse(written.contains("tmfn"), written)
+    }
+
     /// Both fenced and indented code, escaped brackets, and link or
     /// picture text stay literal even when the label also has a real use.
     func testOnlyProseMakesAMark() throws {

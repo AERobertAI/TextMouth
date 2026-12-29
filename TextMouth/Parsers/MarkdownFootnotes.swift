@@ -98,34 +98,52 @@ package struct MarkdownFootnotes {
         var parts: [(chapter: Int, marks: [Candidate], prose: Set<Int>, items: Set<Int>)] = []
         var labels: Set<String> = []
         var references: Set<String> = []
+        var continuations: [String: [(part: Int, mark: Int)]] = [:]
         for (index, section) in sections.enumerated() where section.content.containsUTF8Byte(UInt8(ascii: "^")) {
             let bytes = Array(section.content.utf8)
             let possible = candidates(in: bytes)
             guard !possible.isEmpty else { continue }
-            let prose = try inProse(possible, in: bytes, name: name, limits: limits)
-            guard !prose.isEmpty else { continue }
+            let plain = try inProse(possible, in: bytes, name: name, limits: limits)
+            guard !plain.isEmpty else { continue }
             var items: Set<Int> = []
-            for i in possible.indices where prose.contains(i) {
+            for i in possible.indices where plain.contains(i) {
                 let mark = possible[i]
                 if mark.body?.isEmpty == false, labels.insert(mark.label).inserted { items.insert(i) }
-                if !mark.isDefinition { references.insert(mark.label) }
+            }
+            // Ask cmark about every possible note body together. A second
+            // note may only be cited from the first one's continuation.
+            var prose = plain
+            if let first = items.min(), let body = possible[first].body,
+               possible.indices.contains(first + 1) || body.upperBound < bytes.count {
+                prose = try inProse(possible, in: bytes, name: name, limits: limits, items: items, prose: plain)
+            }
+            var owner: Candidate?
+            for i in possible.indices {
+                let mark = possible[i]
+                if items.contains(i) { owner = mark }
+                guard !mark.isDefinition, prose.contains(i) else { continue }
+                // Four spaces can mean code until the enclosing note is
+                // cited. Keep such a mark literal until that happens.
+                if !plain.contains(i), let owner, owner.body?.contains(mark.range.lowerBound) == true {
+                    continuations[owner.label, default: []].append((parts.count, i))
+                    prose.remove(i)
+                } else {
+                    references.insert(mark.label)
+                }
             }
             parts.append((index, possible, prose, items))
         }
-        var numbers: [String: Int] = [:]
-        for p in parts.indices {
-            let part = parts[p]
-            // Four spaces mean prose inside a note but code outside it.
-            // Where a note can change another mark's context, ask cmark
-            // with exactly the list boundaries the reader will have.
-            let items = part.items.filter { references.contains(part.marks[$0].label) }
-            let source = sections[part.chapter].content
-            if let first = items.min(), let body = part.marks[first].body,
-               part.marks.indices.contains(first + 1) || body.upperBound < source.utf8.count {
-                let bytes = Array(source.utf8)
-                parts[p].prose = try inProse(part.marks, in: bytes, name: name, limits: limits, items: items, prose: part.prose)
+        // Follow citations once per body, including across chapters.
+        // Removing the entry before following it also ends a cycle.
+        while let label = references.popFirst() {
+            for (part, mark) in continuations.removeValue(forKey: label) ?? [] {
+                parts[part].prose.insert(mark)
+                references.insert(parts[part].marks[mark].label)
             }
-            for i in part.marks.indices where parts[p].prose.contains(i) {
+        }
+        var numbers: [String: Int] = [:]
+        for part in parts {
+            for i in part.marks.indices where part.prose.contains(i) {
                 let mark = part.marks[i]
                 guard !mark.isDefinition, labels.contains(mark.label), numbers[mark.label] == nil else { continue }
                 numbers[mark.label] = numbers.count + 1
