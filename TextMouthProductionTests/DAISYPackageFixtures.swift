@@ -66,6 +66,15 @@ enum DAISYPackageFixtures {
         "images/eye splice.png": "stand-in image of an eye splice"
     ]
 
+    /// The navigation book with no audio at all, so that choosing its folder
+    /// imports its text; with audio, a folder imports as the audiobook (FR79),
+    /// which the stand-in files can't be converted into.
+    static let silentNavigationBook: [String: String] = navigationBook
+        .filter { !$0.key.hasPrefix("audio/") }
+        .mapValues {
+            $0.replacingOccurrences(of: #"<audio [^>]*/>"#, with: "", options: .regularExpression)
+        }
+
     /// The navigation book's files, as its inventory lists them.
     static let navigationBookFiles = navigationBook.keys.sorted()
 

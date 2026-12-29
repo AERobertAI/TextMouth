@@ -141,7 +141,7 @@ final class ReadingListImportRuleTests: XCTestCase {
     func testDAISYFoldersImportedOutsideTheReadingListLeaveItAlone() throws {
         let library = try emptyLibrary()
         let source = try makeSandboxDirectory("DAISY-folders")
-        let one = try DAISYPackageFixtures.writeFolder(DAISYPackageFixtures.navigationBook, named: "Rope Splicing", in: source)
+        let one = try DAISYPackageFixtures.writeFolder(DAISYPackageFixtures.silentNavigationBook, named: "Rope Splicing", in: source)
         let two = try DAISYPackageFixtures.writeFolder(DAISYPackageFixtures.twoBooksFolder, named: "Two Books", in: source)
 
         library.importDAISYFolders([one, two], toFolder: folderPath)

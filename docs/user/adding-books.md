@@ -108,46 +108,64 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   On the iPhone it is a row of the Add to Library sheet (see [On the iPhone](recording.md#on-the-iphone)).
 
 ## Import Folder…
-<!-- id: import-folder; keys: Import DAISY Folder, unpacked EPUB, unzipped book, folder of tracks, symbolic link, ORIGINAL_KEPT, Shift-Command-O; src: TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Parsers/PublicationFolder.swift; status: incomplete; issues: FR79, FMT40 -->
+<!-- id: import-folder; keys: Import DAISY Folder, folder of tracks, talking book, symbolic link, ORIGINAL_KEPT, Shift-Command-O; src: TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Services/FileImportService+FolderBooks.swift -->
 
-- Library menu, Import Folder… (Shift-Command-O, in a Library window) imports a book kept unpacked in its folder, one folder per book, or a folder of audio tracks as one audiobook, as a ZIP of the same tracks imports.
-  The unpacked books are a DAISY book kept as loose files, and the folder an EPUB, a Word, PowerPoint, or Excel file, or an OpenDocument file unzips to (see below).
-- An eBraille book also imports with Open Book…, as an .ebrl file, or as an .epub that says in its own package that it is eBraille; any other .epub stays an EPUB.
-- A BARD braille book kept as a folder, its volumes and its .bopf package file, imports the same way, as one braille book (see [DAISY and braille books](reads-daisy-and-braille.md)).
-- A key you gave it when it was called Import DAISY Folder… keeps working.
-- Opening such a folder from Finder imports it the same way.
-- The folder's tracks, and its manifest, at its top level or inside its one folder, are copied into the book's package, and the folder is left as it was.
-- The book takes the folder's name unless the manifest gives a title.
-- A folder holding no unpacked book and no tracks is refused, and the alert says what it holds.
+- Library menu, Import Folder… (Shift-Command-O, in a Library window) imports a folder that is one book, or a folder that holds several (see A folder of several books, below).
+  Opening such a folder from Finder imports it the same way.
+  A key you gave it when it was called Import DAISY Folder… keeps working.
+- One book is an unpacked book (see below), a DAISY book kept as loose files, or a folder of audio tracks, which makes one audiobook.
+- A DAISY talking book's folder, one with audio, imports as an audiobook, as its ZIP does; a DAISY book without audio imports as text.
+- A BARD braille book kept as a folder, its volumes and its .bopf package file, imports as one braille book (see [DAISY and braille books](reads-daisy-and-braille.md)).
+- A folder of tracks has its tracks and its manifest, at its top level or inside its one folder, copied into the book, and is left as it was.
+  The book takes the folder's name unless the manifest gives a title.
+- A folder of single files alone, such as text files or .epub files, is refused, and the alert says what it holds; so is a folder that holds no book at all.
 - On the iPhone, TextMouth copies the folder first.
   If a folder inside it can't be opened, nothing is imported, and the alert names that folder.
-- TextMouth tells an unpacked EPUB, Word, PowerPoint, Excel, or OpenDocument folder by the files at its top, never by its name, packs it into the one file it came from in a working folder of its own, and imports that file as it imports any such file, so the book reads as it would from the file.
-  - The working copy is removed when the import ends, and the folder is only read.
-  - The same folder imported again is found to be a book you already have.
+- A folder is never deleted or offered for deletion, whatever Storage settings say, since it holds files that were not copied.
+- Deleting an original refuses a folder, or a link to one, and the debug log records ORIGINAL_KEPT with the folder's name.
+- A folder that is a link (a symbolic link, such as `ln -s` makes) is read as the folder it points to, since you named it, and is imported as choosing that folder would be.
+  - The book takes the name of the folder the link leads to, not the link's name, and that folder is what the book records as its source.
+  - Links inside the folder are not followed, so a link inside a folder cannot lead the import elsewhere.
+  - A link to nothing is still an error.
+    A link to a file is left as it is.
+
+## A folder of several books
+<!-- id: import-folder-of-books; keys: Folder of Books, Only the Unpacked Books, Import Everything, downloads folder, loose book; src: TextMouth/Services/FileImportService+FolderBooks.swift, TextMouth/Models/CollectionWording.swift; status: incomplete; issues: FR79 -->
+
+- When a folder inside the chosen one holds an unpacked book or a DAISY book, TextMouth looks through the whole folder, and brings in each book as if you had chosen it alone.
+  It looks for unpacked books, DAISY and BARD books, folders of tracks, exported mailboxes, single files it can read, and archives.
+- Hidden items, apps and other packages, links, a saved web page's own pictures folder, and Calibre's metadata files are passed over.
+- If there are also single files or archives, a question titled Folder of Books says how many unpacked books and how many single files the folder holds.
+  - Only the Unpacked Books, the default, imports the books and leaves the other files where they are.
+  - Import Everything imports the single files too, and then each archive by itself.
+  - Cancel imports nothing.
+- The books come in as a batch, as from a ZIP archive: duplicates are counted, and several new books bring the question about a new folder.
+- An audiobook with a book kept in a folder beneath it, such as an EPUB, gives both: the audiobook without that book's files, and the book.
+- An unpacked book that lies loose among other files imports with its own files alone.
+  When TextMouth can't tell which files are its own, as with a Word document's, it is left out, and the alert says to put them into a folder of their own.
+  If that leaves no unpacked book to import, nothing is asked or imported.
+- Not built yet: an unpacked book inside a ZIP archive.
+
+## A book kept unpacked in a folder
+<!-- id: import-unpacked-book; keys: unpacked EPUB, unzipped book, Word folder, OpenDocument folder, eBraille folder; src: TextMouth/Parsers/PublicationFolder.swift, TextMouth/Services/FileImportService.swift; status: incomplete; issues: FR79, FMT40 -->
+
+- An unpacked book is the folder an EPUB, a Word, PowerPoint, or Excel file, or an OpenDocument file unzips to.
+- TextMouth tells it by the files at its top, never by its name, packs a working copy into the one file it came from, and imports that, so the book reads as it would from the file.
+  - The working copy is removed afterwards; the folder is only read.
+  - The same folder again is found to be a book you have.
   - The disk needs room for the packed file, with the reserve of 1 GB left free, and a folder too big for it is refused before anything is written, in the words of a full disk.
-  - Cancel works while a big folder is read and packed, once the file being read is done; the progress counts nothing meanwhile.
+  - Cancel works while a big folder is packed, once the file being read is done; the progress counts nothing meanwhile.
   - An unpacked book that is damaged is refused in the words of its format's reader, such as "Reading its text failed: The EPUB package document could not be parsed."
   - A folder holding only an EPUB's package document, or only its mimetype file, has no container to read and is refused with "The EPUB is missing META-INF/container.xml."
   - A folder whose name ends in .epub, such as "Guide.epub", can't be chosen in the window Import Folder… opens, which chooses only folders: macOS shows such a folder as one file, since its Books app declares it a book.
     On the Mac, Open Book… can choose it (see A book's index file, below); or remove .epub from the folder's name to choose it here.
-    TextMouth tells the book by its files, not its name.
-- Not built yet: a folder holding several unpacked books is refused, and an unpacked talking book is read as text, without its audio.
-- An eBraille book kept as a folder (a folder whose package.opf says it is eBraille) imports as one braille book, packed into a single .ebrl file in the library (see [DAISY and braille books](reads-daisy-and-braille.md)).
-- A folder you import is never deleted or offered for deletion, whatever Storage settings say about originals, since it holds files that were not copied.
-- Deleting an original also refuses a folder, or a link to one, whatever asked for it: nothing is deleted or sent to the Trash, and the debug log records ORIGINAL_KEPT with the folder's name.
-- A folder that is a link (a symbolic link, such as `ln -s` makes) is read as the folder it points to, since you named it, and is imported as choosing that folder would be.
-  - The book takes the name of the folder the link leads to, not the link's name, and that folder is what the book records as its source.
-  - Links inside the folder are listed but not followed, so a link inside a folder cannot lead the import elsewhere.
-  - A link to nothing is still an error.
-    A link to a file is left as it is.
-  - A link to a folder of DAISY books in folders is refused, as choosing the folder itself is.
-- A folder holding DAISY books in folders inside it is not a book itself and is refused: choose the book folders instead, several at once.
-  - The alert for it says that the folder holds no unpacked book and no audio tracks to import as one book, and lists the files found anywhere inside it, which does not say that the books are in the folders within.
+- A folder whose package.opf says it is eBraille imports as one braille book, packed into a single .ebrl file (see [DAISY and braille books](reads-daisy-and-braille.md)).
+- Open Book… also takes an eBraille book as an .ebrl file, or as an .epub whose package says it is eBraille.
 
 ## A book's index file
 <!-- id: adding-index-file; keys: Open Book, container.xml, content.opf, index.html, manifest.xml, unzipped EPUB, .epub folder, F2; src: TextMouth/Parsers/PublicationIndexFile.swift, TextMouth/Services/FileImportService+IndexFiles.swift, TextMouth/Models/IndexFileWording.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
 
-- On the Mac, choosing a book's index file with Open Book…, or opening it from Finder, imports the whole folder it stands for, exactly as Import Folder… on that folder would.
+- On the Mac, choosing a book's index file with Open Book…, or opening it from Finder, imports the whole folder it stands for, as Import Folder… on that folder would.
   The book is the same whichever you choose, the same folder again is found to be a book you already have, and the folder is never deleted or offered for deletion.
 - The index files are
   - an EPUB's or an eBraille book's container, META-INF/container.xml;
@@ -166,7 +184,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   - "…but “Downloads” holds other files too, such as “notes.txt”": the book's folder holds more than the book, as when an EPUB is unzipped straight into Downloads.
     The check looks at the names at the folder's top before any of the book is read or packed, since importing the folder would pack every file in it into the book.
     Only __MACOSX and Books' own iTunesMetadata.plist, iTunesMetadata-original.plist, and iTunesArtwork do not count as other files.
-    Import Folder… does not refuse such a folder: it packs every file in it into the book.
+    Import Folder… does not refuse such a folder: it takes the book's own files alone (see A folder of several books, above).
 - The iPhone is given only the file you choose, so it refuses an index file, told by what it holds.
   It says "“content” stands for a book kept unpacked in its folder, and TextMouth on iPhone can read only the file you choose."
   It ends "To add the book, choose its folder with Import Folder… instead."

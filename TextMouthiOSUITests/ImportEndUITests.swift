@@ -97,6 +97,74 @@ final class ImportEndUITests: TextMouthUITestCase {
         }
     }
 
+    // MARK: - A Folder of Books (FR79)
+
+    /// A folder of two unpacked EPUBs and a text file raises the question about what to import of it, with both counts
+    /// and its answers in order. "Only the Unpacked Books" brings in the two books and leaves the text file.
+    func testAFolderOfBooksAsksAndImportsTheUnpackedBooksAlone() throws {
+        let app = try launch(sendingBookAt: writeFolderOfBooksToSend())
+        let heading = app.staticTexts["Folder of Books"]
+        XCTAssertTrue(heading.appears(within: Self.patience), "No question about the folder:\n\(app.debugDescription)")
+        let counts = NSPredicate(format: "label CONTAINS %@", "2 unpacked books and 1 single file")
+        XCTAssertTrue(app.staticTexts.matching(counts).firstMatch.exists, "The question counts otherwise:\n\(app.debugDescription)")
+        assertOrder(["Cancel", "Only the Unpacked Books", "Import Everything"], in: try elementsInOrder(of: app))
+        try audit(
+            app, screen: "Folder of Books", types: [.dynamicType, .textClipped],
+            accepting: [.scrolledPastTheEdge], acceptingTextCutByTheScroll: true
+        )
+        keepScreenshot(of: app, named: "A folder's question")
+        app.buttons["folderOfBooks.unpackedBooks"].tap()
+
+        let question = app.navigationBars[Self.folderQuestion]
+        XCTAssertTrue(question.appears(within: Self.patience), "No question about a new folder:\n\(app.debugDescription)")
+        app.buttons["No Thanks"].tap()
+        XCTAssertTrue(question.disappears(within: Self.patience), "The answer never closed the question:\n\(app.debugDescription)")
+
+        for title in ["Tide Tables", "Deck Notes"] {
+            XCTAssertTrue(button(beginning: title, in: app).appears(within: Self.patience), "\(title) is not in the Library:\n\(app.debugDescription)")
+        }
+        XCTAssertFalse(button(beginning: "Berths", in: app).exists, "The single file came in:\n\(app.debugDescription)")
+    }
+
+    /// Writes a folder to send: two EPUBs kept unpacked, each in a folder of its own, and one text file. Returns its
+    /// path. The folder is removed as the test ends.
+    private func writeFolderOfBooksToSend() throws -> String {
+        let chosen = URL(fileURLWithPath: try writeFileToSend(named: "Berths.txt", data: Data("Berth three is for visitors.".utf8)))
+            .deletingLastPathComponent()
+        for title in ["Tide Tables", "Deck Notes"] {
+            let files = [
+                "mimetype": "application/epub+zip",
+                "META-INF/container.xml": """
+                    <?xml version="1.0"?>
+                    <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+                    <rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles>
+                    </container>
+                    """,
+                "book.opf": """
+                    <?xml version="1.0"?>
+                    <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+                    <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                    <dc:identifier id="id">\(title)</dc:identifier><dc:title>\(title)</dc:title><dc:language>en</dc:language>
+                    </metadata>
+                    <manifest><item id="one" href="one.xhtml" media-type="application/xhtml+xml"/></manifest>
+                    <spine><itemref idref="one"/></spine>
+                    </package>
+                    """,
+                "one.xhtml": """
+                    <?xml version="1.0"?>
+                    <html xmlns="http://www.w3.org/1999/xhtml"><head><title>\(title)</title></head>
+                    <body><p>The words of \(title).</p></body></html>
+                    """,
+            ]
+            for (path, text) in files {
+                let file = chosen.appendingPathComponent("\(title)/\(path)")
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data(text.utf8).write(to: file)
+            }
+        }
+        return chosen.path
+    }
+
     // MARK: - A File That Stays (B274)
 
     /// A file another app sent stays on the iPhone when its import fails. The alert tries it again, which fails again and

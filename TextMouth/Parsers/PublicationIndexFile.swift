@@ -215,7 +215,11 @@ package enum PublicationIndexFile: Equatable, Sendable {
                 return bookAlone(book, at: folder, listedBy: below)
             }
         }
-        guard let book = publication(at: own, kinds: [.epub, .eBraille]) else { return .refused(.noBook) }
+        guard let book = publication(at: own, kinds: [.epub, .eBraille]) else {
+            // A book's details listing nothing beside them make no book
+            // (`PublicationFolder.isDetailsRecord(_:)`).
+            return .refused(PublicationFolder.isDetailsRecord(url) ? .listedFilesMissing : .noBook)
+        }
         return bookAlone(book, at: own, listedBy: [url.lastPathComponent], needsAListedFile: true)
     }
 
@@ -250,26 +254,54 @@ package enum PublicationIndexFile: Equatable, Sendable {
     private static let listingReadLimit = 4 << 20
 
     /// `book` at `folder`, when every visible name at the folder's top is
-    /// the book's own: its format's (`mimetype` and `META-INF`, an Office
-    /// package's content types and `_rels`, eBraille's two fixed names), a
-    /// package document's folder its container names, the listing file's
-    /// (its path inside the folder is `listing`), or the first part of a
-    /// path the listing file lists. Any other name means the book lies among
-    /// other files, as an EPUB unzipped into Downloads does, and importing
-    /// the folder would pack all of them: so choosing one file is refused,
-    /// naming another (the first by name). When `needsAListedFile`, a
-    /// listing none of whose files is there is refused as holding no book.
+    /// the book's own (`ownership(of:at:listedBy:)`). Any other name means
+    /// the book lies among other files, as an EPUB unzipped into Downloads
+    /// does, and importing the folder would pack all of them: so choosing
+    /// one file is refused, naming another (the first by name). When
+    /// `needsAListedFile`, a listing none of whose files is there is refused
+    /// as holding no book.
     private static func bookAlone(
         _ book: PublicationFolder, at folder: URL, listedBy listing: [String], needsAListedFile: Bool = false
     ) -> Resolution {
+        let ownership = ownership(of: book, at: folder, listedBy: listing)
+        if needsAListedFile, !ownership.listed.contains(where: { PublicationFolder.regularFileExists($0, in: folder) }) {
+            return .refused(.listedFilesMissing)
+        }
+        guard let example = ownership.others(in: folder).min(by: { $0.localizedStandardCompare($1) == .orderedAscending }) else {
+            return .folder(folder, book)
+        }
+        // A loose book whose own files are certain comes in limited to them,
+        // as Import Folder brings it in.
+        if let limited = looseBook(book, at: folder)?.book { return .folder(folder, limited) }
+        return .refused(.holdsOtherFiles(folder: folder.lastPathComponent, example: example))
+    }
+
+    /// What of a book's folder is the book's own.
+    private struct Ownership {
+        /// The names at the folder's top that are the book's, in lowercase:
+        /// the Mac's disks ignore case in names by default, and so does a
+        /// book written on one.
+        let own: Set<String>
+        /// The files the book's listing names, each as its path's parts from
+        /// the folder's top.
+        let listed: [[String]]
+
+        /// The visible names at the top of `folder` that are not the book's.
+        func others(in folder: URL) -> [String] {
+            PublicationFolder.topLevelNames(of: folder).filter { !own.contains($0.lowercased()) }
+        }
+    }
+
+    /// The book's own names and listed files: its format's names (`mimetype`
+    /// and `META-INF`, an Office package's content types and `_rels`,
+    /// eBraille's two fixed names), a package document's folder its container
+    /// names, the listing file's (its path inside the folder is `listing`),
+    /// and the first part of each path the listing file lists.
+    private static func ownership(of book: PublicationFolder, at folder: URL, listedBy listing: [String]) -> Ownership {
         // A package document's links start from its own folder; an Office or
         // OpenDocument package's paths, from the package's top.
         let base = [.epub, .eBraille].contains(book.kind) ? Array(listing.dropLast()) : []
-        let listed = (MarkerFacts.read(of: listing, in: folder, limit: listingReadLimit)?.listedPaths ?? [])
-            .compactMap { pathInsideBook(pathComponents($0), from: base) }
-        if needsAListedFile, !listed.contains(where: { PublicationFolder.regularFileExists($0, in: folder) }) {
-            return .refused(.listedFilesMissing)
-        }
+        let listed = listedFiles(by: listing, in: folder, base: base)
         var own = harmlessTopNames.union(listing.prefix(1))
         switch book.kind {
         case .wordDocument, .presentation, .workbook: own.formUnion(["[Content_Types].xml", "_rels"])
@@ -278,14 +310,82 @@ package enum PublicationIndexFile: Equatable, Sendable {
         default: own.formUnion(["mimetype", metaInfName])
         }
         own.formUnion(containerRootfiles(in: folder).compactMap(\.first) + listed.compactMap(\.first))
-        // The Mac's disks ignore case in names by default, and so does a book
-        // written on one; Swift's strings already ignore Unicode's forms.
-        let ownNames = Set(own.map { $0.lowercased() })
-        let others = PublicationFolder.topLevelNames(of: folder).filter { !ownNames.contains($0.lowercased()) }
-        guard let example = others.min(by: { $0.localizedStandardCompare($1) == .orderedAscending }) else {
-            return .folder(folder, book)
+        return Ownership(own: Set(own.map { $0.lowercased() }), listed: listed)
+    }
+
+    /// The files the listing file at `listing` (its path's parts in `folder`)
+    /// lists, each as its path's parts from the folder's top, its links read
+    /// from `base`. A link that leaves the folder is left out.
+    private static func listedFiles(by listing: [String], in folder: URL, base: [String]) -> [[String]] {
+        (MarkerFacts.read(of: listing, in: folder, limit: listingReadLimit)?.listedPaths ?? [])
+            // A web address is no file of the book, and a directory's entry
+            // (OpenDocument lists them) is no file.
+            .filter { !$0.contains("://") && !$0.hasSuffix("/") }
+            .compactMap { pathInsideBook(pathComponents($0), from: base) }
+            .filter { !$0.isEmpty }
+    }
+
+    /// Whether the package document at `url` lists none of the files beside it.
+    static func listsNoFileBesideIt(packageDocumentAt url: URL) -> Bool {
+        let folder = url.deletingLastPathComponent()
+        return !listedFiles(by: [url.lastPathComponent], in: folder, base: [])
+            .contains { PublicationFolder.regularFileExists($0, in: folder) }
+    }
+
+    // MARK: A Loose Book in a Folder (FR79)
+
+    /// A book that lies loose in a folder among other files.
+    package struct LooseBook {
+        /// The names at the folder's top that are the book's, in lowercase,
+        /// which the other files' import passes over.
+        package let ownNames: Set<String>
+        /// The book, limited to its own files (`PublicationFolder.members`);
+        /// nil when which files are its own can't be told for certain.
+        package let book: PublicationFolder?
+    }
+
+    /// `book` at `folder` when it lies loose among other files; nil when the
+    /// folder holds the book alone. Its files are known for certain when the
+    /// book's own list (an EPUB's or eBraille book's package document, an
+    /// OpenDocument file's manifest) is read whole and every file it names is
+    /// there. An Office file's content types name no full list, so a loose one
+    /// is never certain.
+    package static func looseBook(_ book: PublicationFolder, at folder: URL) -> LooseBook? {
+        let listing = listing(of: book, at: folder)
+        let ownership = ownership(of: book, at: folder, listedBy: listing)
+        guard !ownership.others(in: folder).isEmpty else { return nil }
+        guard [.epub, .eBraille, .openDocumentText, .openDocumentPresentation, .openDocumentSpreadsheet].contains(book.kind),
+              let size = (try? folder.appendingPathComponent(listing.joined(separator: "/")).resourceValues(forKeys: [.fileSizeKey]))?
+              .fileSize, size <= listingReadLimit,
+              !ownership.listed.isEmpty, ownership.listed.allSatisfy({ PublicationFolder.regularFileExists($0, in: folder) })
+        else { return LooseBook(ownNames: ownership.own, book: nil) }
+        var members = Set(ownership.listed.map { $0.joined(separator: "/") })
+        members.insert(listing.joined(separator: "/"))
+        // The files that stand beside the listed ones by their format's rules.
+        var fixed = ["mimetype"]
+        if book.kind == .eBraille { fixed.append(entryPageName) }
+        members.formUnion(fixed.filter { PublicationFolder.regularFileExists([$0], in: folder) })
+        members.formUnion(FolderContents.regularFilePaths(in: folder.appendingPathComponent(metaInfName)).map { "\(metaInfName)/\($0)" })
+        var limited = book
+        limited.members = members
+        return LooseBook(ownNames: ownership.own, book: limited)
+    }
+
+    /// The path of the file that lists `book`'s files, as its parts from the
+    /// folder's top.
+    private static func listing(of book: PublicationFolder, at folder: URL) -> [String] {
+        switch book.kind {
+        case .wordDocument, .presentation, .workbook: return ["[Content_Types].xml"]
+        case .openDocumentText, .openDocumentPresentation, .openDocumentSpreadsheet: return [metaInfName, "manifest.xml"]
+        case .epub, .eBraille:
+            if let named = containerRootfiles(in: folder).first(where: { PublicationFolder.regularFileExists($0, in: folder) }) {
+                return named
+            }
+            // Without a container, the lone package document at the top
+            // (eBraille's is always `package.opf`).
+            let opf = PublicationFolder.topLevelNames(of: folder).filter { ($0 as NSString).pathExtension.lowercased() == "opf" }
+            return [opf.first ?? PublicationFolder.eBraillePackageName]
         }
-        return .refused(.holdsOtherFiles(folder: folder.lastPathComponent, example: example))
     }
 
     /// The path `components` names from the folder `base` (its parts below
