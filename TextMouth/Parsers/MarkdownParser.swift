@@ -121,7 +121,8 @@ package enum MarkdownDocParser {
             includeNavigationHeadings: includeNavigationHeadings,
             tables: tables, limits: limits, observer: observer
         )
-        MarkdownTree.read(markdown) { document in textExtractor.visit(document) }
+        let notes = try MarkdownFootnotes(markdown, limits: limits)
+        MarkdownTree.read(notes.markdown) { document in textExtractor.visit(document) }
         // A tree deeper than the limit was not walked past it: the text read is partial, so refuse it.
         if textExtractor.exceededDepth { throw MarkupRefusal.nestedTooDeeply(limit: limits.deepestNesting) }
         let readingText = textExtractor.result

@@ -405,7 +405,10 @@ private struct Walk {
         // leave moved: the ids of the places after it follow the ones kept.
         let (pagesBefore, targetsBefore) = (pageCount, targetCount)
         do {
-            walked = try MarkdownTree.read(content, within: limits) { document in
+            // Every writer can keep the note's words as a numbered item.
+            // The reader's empty links add neither a run nor a web address.
+            let notes = try MarkdownFootnotes(content, limits: limits)
+            walked = try MarkdownTree.read(notes.markdown, within: limits) { document in
                 try self.blocks(in: document, nesting: 0, listDepth: 0)
             }
         } catch let refusal as MarkupRefusal {

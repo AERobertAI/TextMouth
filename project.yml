@@ -1811,6 +1811,7 @@ targets:
       - TextMouthProductionTests/MPEG4TestFile.swift
       - TextMouthModuleTests/MarkdownEmphasisTests.swift
       - TextMouthProductionTests/MarkdownExportWriterTests.swift
+      - TextMouthProductionTests/MarkdownFootnoteTests.swift
       - TextMouthProductionTests/MarkdownMarkerSupport.swift
       - TextMouthModuleTests/MarkdownNestingTests.swift
       - TextMouthProductionTests/MarkdownPageMarkerTests.swift
