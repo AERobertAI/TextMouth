@@ -497,10 +497,11 @@ extension Book {
 
     /// What the file says of itself in words. One list for hiding and for
     /// giving back, so that no field can be hidden and never restored.
-    private static let privateTexts: [WritableKeyPath<Book, String?>] = [
-        \.audioAlbum, \.audioGenre, \.audioYear, \.epubPublisher, \.epubPublicationDate, \.epubISBN, \.epubLanguage,
-        \.epubIdentifier, \.epubVersion,
-    ]
+    /// Made at each use: a stored list of key paths is not safe to share between threads.
+    private static var privateTexts: [WritableKeyPath<Book, String?>] {
+        [\.audioAlbum, \.audioGenre, \.audioYear, \.epubPublisher, \.epubPublicationDate, \.epubISBN, \.epubLanguage,
+         \.epubIdentifier, \.epubVersion]
+    }
 
     /// The same fields stay out of outgoing sync when a device still
     /// has an older row at the time the protected file arrives.
