@@ -569,6 +569,24 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(Data(result.utf8), Data((edited + "\n\n" + original).utf8))
     }
 
+    /// The writer copies runs directly from the original UTF-8. One
+    /// ends inside a grapheme, at the ')' before a combining mark.
+    func testWeavingKeepsAnInlineAddressAtAScalarBoundary() throws {
+        let name = "data:image/png;base64," + String(repeating: "QUJD", count: 32_000)
+        let before = "\u{feff}A\u{301}\r\n\r\n"
+        let after = "\u{301}\r\n\tZ\n"
+        let original = before + "![](<" + name + ">)" + after
+        let caption = PictureFixtures.machine("ca", "Two platforms.")
+        let woven = PictureMarkdown.weaving(original) { $0 == name ? caption : nil }
+        let edited = try PictureMarkdown.weavingIntoEdit(
+            original, references: [0: caption.digest], record: PictureDescriptionRecord(pictures: [caption])
+        )
+        XCTAssertFalse(original.utf8.elementsEqual(woven.utf8))
+        XCTAssertTrue(woven.utf8.elementsEqual(edited.utf8))
+        XCTAssertEqual(PictureMarkdown.images(in: edited).first?.destination, name)
+        XCTAssertTrue(PictureMarkdown.unweaving(edited).utf8.elementsEqual(original.utf8))
+    }
+
     /// The old note covers a group. A description at either end, or
     /// between two missing files, must leave the right notes beside it.
     func testAnEditedGroupStillNamesTheUnresolvedPictures() throws {
