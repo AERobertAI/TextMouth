@@ -208,6 +208,35 @@ final class SyncFeedTests: XCTestCase {
         SyncProjection.of(library, contents: [:], feeds: [record.feed], feedRecords: [record.feed.id: record])
     }
 
+    /// On a first short listing a deleted episode takes no slot. A played
+    /// episode outside the window keeps its date when the list later widens.
+    func testWaitingDatesCountBeforeTheFirstShortListingIsTrimmed() throws {
+        let show = feed(folderID: UUID())
+        let date = show.subscribedDate
+        var record = FeedRecord(feed: show)
+        let waiting = [
+            SyncEpisode(feedID: show.id, itemID: "guid:gone"): SyncEpisodeState(mark: .deleted(date)),
+            SyncEpisode(feedID: show.id, itemID: "guid:heard"): SyncEpisodeState(mark: .setPlayedDate(date))
+        ]
+        let xml = """
+            <rss version="2.0"><channel><title>Show</title>
+            <item><guid>gone</guid><title>Deleted</title></item>
+            <item><guid>next</guid><title>Next</title><description>New article</description></item>
+            <item><guid>heard</guid><title>Played</title></item>
+            <item><guid>extra</guid><title>Older</title></item>
+            </channel></rss>
+            """
+        let parsed = try FeedParser.parse(Data(xml.utf8), baseURL: nil)
+        var cache = FeedTextCache()
+        FeedReconciler.merge(parsed, into: &record, keepEntries: 1, now: date, texts: &cache, waiting: waiting)
+        XCTAssertEqual(record.newestItems(1).map(\.id), ["guid:next"])
+        XCTAssertTrue(record.item("guid:next")?.summary?.plainText.contains("New article") == true)
+        XCTAssertEqual(record.item("guid:gone")?.deletedDate, date)
+        XCTAssertEqual(record.item("guid:heard")?.playedDate, date)
+        XCTAssertNil(record.item("guid:extra"))
+        XCTAssertEqual(record.feed.seenItemDigests?.count, 3)
+    }
+
     /// A newer file at the same guid and newest-N removing the download are both local.
     /// Even with no row at all, the saved baseline still holds the place and mark.
     func testRefreshMovingAnEnclosureAndLosingTheDownloadWriteNoEpisodeChanges() throws {
