@@ -220,6 +220,7 @@ enum BookProtection {
         for id in ids {
             ReadingTextCache.shared.remove(bookID: id)
             LibrarySearchTextStore.shared.remove(bookID: id)
+            FormattedDocumentMapCache.shared.remove(bookID: id)
         }
         for folder in [MachineLocalPaths.placeSnapshots, MachineLocalPaths.editTextSnapshots] {
             for copy in PlaceSnapshot.leftovers(in: folder) where ids.contains(copy.record.bookID) { copy.discard() }

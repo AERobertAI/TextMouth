@@ -774,13 +774,16 @@ final class SealedBookTests: XCTestCase {
         let book = try makeBook()
         let reading = ReadingTextCache.shared.url(for: book.id)
         let search = LibrarySearchTextStore.shared.url(for: book.id)
+        let maps = FormattedDocumentMapCache.shared
+        let map = maps.url(for: book.id)
         let other = LibrarySearchTextStore.shared.url(for: UUID())
         addTeardownBlock {
             try? FileManager.default.removeItem(at: reading)
             try? FileManager.default.removeItem(at: search)
+            try? FileManager.default.removeItem(at: map)
             try? FileManager.default.removeItem(at: other)
         }
-        for url in [reading, search, other] {
+        for url in [reading, search, map, other] {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try SavedFile.write(words, to: url)
         }
@@ -791,7 +794,13 @@ final class SealedBookTests: XCTestCase {
         let result = try BookProtection.apply(.protect(password), to: book)
         XCTAssertFalse(FileManager.default.fileExists(atPath: reading.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: search.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: map.path))
         XCTAssertEqual(try Data(contentsOf: other), words)
+        // A stale map must not be used even if its file stamp matches.
+        let key = try XCTUnwrap(FormattedDocumentMapCache.Key(file: result.book.bookFileURL))
+        maps.store(["A private heading.xhtml"], for: book.id, key: key)
+        XCTAssertNil(maps.documents(ofEPUBAt: result.book.bookFileURL, bookID: book.id))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: map.path))
         XCTAssertThrowsError(try LibrarySearchTextStore.shared.cacheDownload(at: other, for: earlier, version: old))
         // Imitate a stale file delivered beside a sealed package.
         try SavedFile.write(words, to: content)
