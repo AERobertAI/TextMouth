@@ -82,8 +82,11 @@ While BRF or PEF is chosen, these rows follow Convert to, in the Mac's order and
 - The rows are dimmed while an export runs.
 
 ## Stop, the end, and what is refused
-<!-- id: iphone-export-stop-end; keys: Stop, Close, Exported 3 items, Couldn't export, too little memory, swipe away, escape gesture, nested too deeply; src: TextMouth/Platform/iOS/Views/Export/PhoneExportSheet.swift, TextMouth/Phone/PhoneExportMemoryCheck.swift, TextMouth/Phone/PhoneExportQuestion.swift, TextMouth/Phone/PhoneExportWording.swift, TextMouth/Models/BookExportWording+App.swift -->
+<!-- id: iphone-export-stop-end; keys: Stop, Close, Exported 3 items, Couldn't export, too little memory, swipe away, escape gesture, nested too deeply; src: TextMouth/Platform/iOS/Views/Export/PhoneExportSheet.swift, TextMouth/Phone/PhoneExportMemoryCheck.swift, TextMouth/Phone/PhoneExportQuestion.swift, TextMouth/Phone/PhoneExportWording.swift, TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift -->
 
+- When you choose EPUB or PDF, the sheet checks for [pictures it can't keep](exporting-books.md#pictures-in-an-epub).
+  You can export or share at once.
+  If the check finishes in time, VoiceOver announces any omissions.
 - Export starts the export, and Cancel becomes Stop, hinted "Stops the export.
   The file being made is not kept."
   The files finished so far stay in the folder.
@@ -91,7 +94,7 @@ While BRF or PEF is chosen, these rows follow Convert to, in the Mac's order and
 - Locking the screen does not cut a file off: TextMouth asks the phone for time to finish.
 - The sheet stays open at the end, where the Mac's dialog closes, so what was said can be read again.
   Cancel becomes Close, and the end is the Mac's sentence, as in "Exported 3 items to Downloads.", or "Couldn't export Moby-Dick - Text.brf: TextMouth could not translate this braille."
-  It names the pictures left out of an EPUB too (see [Pictures in an EPUB](exporting-books.md#pictures-in-an-epub)).
+  The report includes any pictures left out, even if you started before the check finished.
 - A book whose text is too large for the memory the phone has left is refused before it is converted, with the file's name and this sentence:
   "The iPhone has too little memory free to convert this book now.
   Close other apps, then export again."

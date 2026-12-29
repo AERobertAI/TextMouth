@@ -225998,157 +225998,157 @@
       }
     },
     "epubExportWriter.hint" : {
-      "comment" : "Hint of Convert to picker in Export when EPUB is chosen. Apple Books: app name.",
+      "comment" : "EPUB export hint. Apple Books is the reading app.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "كتاب إلكتروني يضم عناوين الكتاب الرئيسية ومحتوياته وأي أرقام صفحات، لتطبيق Apple Books وتطبيقات القراءة الأخرى. الكتاب المستورد من ملف EPUB يحتفظ بصوره."
+            "value" : "ينشئ كتابًا إلكترونيًا لتطبيق Apple Books وتطبيقات القراءة الأخرى. يحتفظ بالعناوين الرئيسية وجدول المحتويات وأرقام الصفحات والصور وأوصافها متى توفرت."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "বইয়ের হেডিং, সূচি এবং পৃষ্ঠা নম্বরসহ একটি ই-বুক, Apple Books ও অন্যান্য পড়ার অ্যাপের জন্য। EPUB থেকে আমদানি করা বইয়ের ছবিগুলো থেকে যায়।"
+            "value" : "Apple Books ও অন্যান্য পড়ার অ্যাপের জন্য একটি ই-বুক তৈরি করে। হেডিং, সূচিপত্র, পৃষ্ঠা নম্বর, ছবি ও ছবির বিবরণ থাকলে সেগুলো রেখে দেয়।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ein E-Book mit den Überschriften, dem Inhalt und allen Seitenzahlen des Buchs, für Apple Books und andere Lese-Apps. Ein aus einem EPUB importiertes Buch behält seine Bilder."
+            "value" : "Erstellt ein E-Book für Apple Books und andere Lese-Apps. Behält Überschriften, Inhaltsverzeichnis, Seitenzahlen, Bilder und Bildbeschreibungen bei, sofern vorhanden."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "An e-book with the book's headings, contents, and any page numbers, for Apple Books and other reading apps. A book imported from an EPUB keeps its pictures."
+            "value" : "Creates an e-book for Apple Books and other reading apps. Keeps headings, the table of contents, page numbers, pictures, and their descriptions when available."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Un libro electrónico con los encabezados, el índice y los números de página del libro, para Apple Books y otras apps de lectura. Un libro importado de un EPUB conserva sus imágenes."
+            "value" : "Crea un libro electrónico para Apple Books y otras apps de lectura. Conserva los encabezados, el índice, los números de página, las imágenes y sus descripciones cuando están disponibles."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "یک کتاب الکترونیکی با سرفصل‌ها، فهرست مطالب و شماره صفحه‌های کتاب، برای Apple Books و دیگر برنامه‌های مطالعه. کتابی که از EPUB وارد شده باشد تصاویرش را حفظ می‌کند."
+            "value" : "یک کتاب الکترونیکی برای Apple Books و دیگر برنامه‌های مطالعه ایجاد می‌کند. سرفصل‌ها، فهرست مطالب، شماره صفحه‌ها، تصاویر و توضیحات آن‌ها را در صورت وجود حفظ می‌کند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Un livre numérique avec les en-têtes, la table des matières et les éventuels numéros de page du livre, pour Apple Books et d’autres apps de lecture. Un livre importé d’un EPUB garde ses images."
+            "value" : "Crée un livre numérique pour Apple Books et d’autres apps de lecture. Conserve les en-têtes, la table des matières, les numéros de page, les images et leurs descriptions, s’ils sont disponibles."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ספר אלקטרוני עם כותרות הספר, תוכן העניינים ומספרי העמודים, בשביל Apple Books ואפליקציות קריאה אחרות. ספר שיובא מ-EPUB שומר על התמונות שלו."
+            "value" : "יוצר ספר אלקטרוני עבור Apple Books ואפליקציות קריאה אחרות. שומר על הכותרות, תוכן העניינים, מספרי העמודים, התמונות והתיאורים שלהן, אם הם זמינים."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "पुस्तक की हेडिंग, विषय-सूची और पृष्ठ संख्याओं (यदि हों) के साथ एक ई-बुक, Apple Books और अन्य रीडिंग ऐप के लिए। EPUB से आयात की गई पुस्तक के चित्र बने रहते हैं।"
+            "value" : "Apple Books और अन्य रीडिंग ऐप के लिए ई-बुक बनाता है। हेडिंग, विषय-सूची, पृष्ठ संख्याएँ, चित्र और उनके विवरण उपलब्ध होने पर उन्हें बनाए रखता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "E-book berisi tajuk, daftar isi, dan nomor halaman buku, untuk Apple Books dan app baca lainnya. Buku yang diimpor dari EPUB tetap memuat gambarnya."
+            "value" : "Membuat e-book untuk Apple Books dan app baca lainnya. Mempertahankan tajuk, daftar isi, nomor halaman, gambar, dan deskripsinya jika tersedia."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Un e-book con le intestazioni, l’indice e gli eventuali numeri di pagina del libro, per l’app Libri di Apple e altre app di lettura. Un libro importato da un EPUB conserva le sue immagini."
+            "value" : "Crea un e-book per l’app Libri di Apple e altre app di lettura. Mantiene le intestazioni, l’indice, i numeri di pagina, le immagini e le relative descrizioni, se disponibili."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ブックの見出し、目次、ページ番号を収めた電子書籍で、Apple Books などの App で読めます。EPUB から読み込んだブックの画像は保持されます。"
+            "value" : "Apple Books などの読書用 App で読める電子書籍を作成します。見出し、目次、ページ番号、画像、画像の説明がある場合は、それらを保持します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "표제, 목차 및 페이지 번호가 있는 전자책으로, Apple Books 및 다른 독서 앱에서 사용할 수 있습니다. EPUB에서 가져온 책은 이미지가 유지됩니다."
+            "value" : "Apple Books 및 다른 독서 앱에서 읽을 수 있는 전자책을 생성합니다. 표제, 목차, 페이지 번호, 이미지 및 이미지 설명이 있으면 그대로 유지합니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Een e-boek met de koppen, de inhoudsopgave en eventuele paginanummers van het boek, voor Apple Books en andere leesapps. Een boek dat uit een EPUB is geïmporteerd, behoudt zijn afbeeldingen."
+            "value" : "Maakt een e-boek voor Apple Books en andere leesapps. Behoudt koppen, de inhoudsopgave, paginanummers, afbeeldingen en de bijbehorende beschrijvingen als die beschikbaar zijn."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "E-book z nagłówkami, spisem treści i numerami stron książki, dla aplikacji Apple Books i innych aplikacji do czytania. Książka zaimportowana z pliku EPUB zachowuje swoje obrazy."
+            "value" : "Tworzy e-book dla aplikacji Apple Books i innych aplikacji do czytania. Zachowuje nagłówki, spis treści, numery stron, obrazy i ich opisy, jeśli są dostępne."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Um e-book com os cabeçalhos, o sumário e os números de página do livro, para o Apple Books e outros apps de leitura. Um livro importado de um EPUB mantém suas imagens."
+            "value" : "Cria um e-book para o Apple Books e outros apps de leitura. Mantém os cabeçalhos, o sumário, os números de página, as imagens e suas descrições, quando disponíveis."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Электронная книга с заголовками, оглавлением и номерами страниц, если они есть, для Apple Books и других приложений для чтения. Книга, импортированная из EPUB, сохраняет свои изображения."
+            "value" : "Создаёт электронную книгу для Apple Books и других приложений для чтения. Сохраняет заголовки, оглавление, номера страниц, изображения и их описания, если они есть."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "En e-bok med bokens rubriker, innehåll och eventuella sidnummer, för Apple Books och andra läsappar. En bok som importerats från en EPUB behåller sina bilder."
+            "value" : "Skapar en e-bok för Apple Books och andra läsappar. Behåller rubriker, innehållsförteckning, sidnummer, bilder och bildbeskrivningar om de finns."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "หนังสืออิเล็กทรอนิกส์ที่มีหัวข้อ สารบัญ และเลขหน้าของหนังสือ สำหรับ Apple Books และแอปอ่านอื่น ๆ หนังสือที่นำเข้าจาก EPUB จะยังมีรูปภาพอยู่"
+            "value" : "สร้างหนังสืออิเล็กทรอนิกส์สำหรับ Apple Books และแอปอ่านอื่น ๆ โดยเก็บหัวข้อ สารบัญ เลขหน้า รูปภาพ และคำอธิบายรูปภาพไว้หากมี"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Kitabın başlıklarını, içindekilerini ve varsa sayfa numaralarını içeren, Apple Books ve diğer okuma uygulamaları için bir e-kitap. EPUB'dan içe aktarılan bir kitap resimlerini korur."
+            "value" : "Apple Books ve diğer okuma uygulamaları için bir e-kitap oluşturur. Varsa başlıkları, içindekiler bölümünü, sayfa numaralarını, resimleri ve resim açıklamalarını korur."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Електронна книга із заголовками, змістом і номерами сторінок книги, для Apple Books та інших програм для читання. Книга, імпортована з EPUB, зберігає свої зображення."
+            "value" : "Створює електронну книгу для Apple Books та інших програм для читання. Зберігає заголовки, зміст, номери сторінок, зображення та їхні описи, якщо вони є."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "کتاب کی سرخیوں، فہرست مضامین اور صفحہ نمبروں (اگر ہوں) کے ساتھ ایک ای بک، Apple Books اور دوسری ریڈنگ ایپس کے لیے۔ EPUB سے درآمد کی گئی کتاب کی تصاویر برقرار رہتی ہیں۔"
+            "value" : "Apple Books اور دیگر ریڈنگ ایپس کے لیے ای بک بناتا ہے۔ سرخیاں، فہرست مضامین، صفحہ نمبر، تصاویر اور ان کی تفصیلات دستیاب ہوں تو انہیں برقرار رکھتا ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Sách điện tử có các đề mục, mục lục và số trang (nếu có) của sách, dành cho Apple Books và các ứng dụng đọc khác. Sách được nhập từ EPUB vẫn giữ hình ảnh."
+            "value" : "Tạo sách điện tử cho Apple Books và các ứng dụng đọc sách khác. Giữ lại đề mục, mục lục, số trang, hình ảnh và phần mô tả hình ảnh nếu có."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "电子书，包含图书的章节标题、目录和页码（如有），适用于 Apple 图书和其他阅读 App。从 EPUB 导入的图书会保留图片。"
+            "value" : "创建可在 Apple 图书和其他阅读 App 中阅读的电子书。保留已有的章节标题、目录、页码、图片和图片描述。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "電子書，含書籍的標題、目錄和頁碼（如有），適用於 Apple Books 和其他閱讀 App。從 EPUB 輸入的書籍會保留圖片。"
+            "value" : "製作可在 Apple Books 和其他閱讀 App 中閱讀的電子書。保留原有的標題、目錄、頁碼、圖片和圖片描述。"
           }
         }
       }

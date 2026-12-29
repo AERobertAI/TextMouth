@@ -116,22 +116,22 @@ EPUB, Word, and OpenDocument exports are written through ExportZIPFile.write(to:
     - page-progression-direction="rtl" with dir="rtl" for a right-to-left language or script (ExportTextDirection.isRightToLeft(language:): the script subtag when there is one, else the language, ku, sd, ks, and ug being assumed neither way).
 
 ### An EPUB's pictures
-<!-- id: epub-pictures-writer; keys: ExportPictureFinder, keepsPictures, BookExportPictures, pictureLosses, alternativeText, isStill, 64 MB, DR22; src: TextMouth/Export/ExportPicture.swift, TextMouth/Services/Export/BookExportPictures.swift, TextMouth/Parsers/KindlePictures.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/EPUBPackageBuilder.swift, TextMouth/Services/BookExportService.swift, TextMouthProductionTests/BookExportPictureTests.swift, TextMouthProductionTests/EPUBExportPictureTests.swift, TextMouthProductionTests/ExportPictureTests.swift, TextMouthProductionTests/KindlePictureTests.swift -->
+<!-- id: epub-pictures-writer; keys: ExportPictureFinder, keepsPictures, BookExportPictures, pictureLosses, alternativeText, isStill, DR22, FR126; src: TextMouth/Export/ExportPicture.swift, TextMouth/Services/Export/BookExportPictures.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/EPUBPackageBuilder.swift, TextMouth/Services/BookExportService.swift, TextMouthProductionTests/BookExportPictureTests.swift, TextMouthProductionTests/EPUBExportPictureTests.swift, TextMouthProductionTests/ExportPictureTests.swift, TextMouthProductionTests/KindlePictureTests.swift -->
 
-A walk with `keepsPictures` gives each picture that its `ExportPictureFinder` has a run of its own (`ExportRun.picture`), whose text is the alternative text, in a table's cell too (`ExportTable.pictureCells`); any other picture is those words.
+A walk with `keepsPictures` gives each picture the finder can read a run of its own (`ExportRun.picture`), even in a table cell (`ExportTable.pictureCells`).
+Each occurrence keeps its own alternative text.
+Those words stand alone if the picture is missing.
 
-- `BookExportPictures` is the finder `BookExportService` makes for a writer that keeps pictures.
-  It finds each source that content.md names in the book's own file, an EPUB or, through `KindlePictures`, a KF8 book, so nothing new is stored and no book is read again.
-- The file is opened at the first picture named and never downloaded.
-  Each picture is read once to be checked and again to be written, so one at a time is in memory.
-- A source is relative to its chapter's document, which content.md doesn't name.
-  One that names a single file from every folder of documents is that file.
-  One that names several is read from its chapter's document ([Each chapter's document](../formatted-text-own.md#each-chapters-document)), while the text still has the book's chapters; no picture is guessed.
-- `ExportPictureKind` tells JPEG, PNG, GIF, and WebP by their first bytes, never by a name.
-- `EPUBPackageBuilder` writes the pictures before the chapters, so one that can't be read any longer is its words there, and costs the book nothing else.
-- The metadata has `alternativeText` only when every picture has words that say what it shows, and "Image, no description." says nothing (`isUndescribed`); its hazard is "none" only when every picture is sure to be still (`isStill`).
-- What was left out is `BookExportOutcome.pictureLosses`: `BookExportWording.picturesLeftOut(_:)` names it at the end, `didEverything` is false, and BOOK_EXPORT_PICTURES logs why.
-- Once Stop is pressed no picture is read, and the check of the written file looks for it before each entry.
+- `BookExportService` gives both [the check](exports.md#the-check-for-missing-pictures) and the conversion [a finder](exports.md#finding-pictures-in-a-book) for each book.
+  `EPUBPackageBuilder` reads each distinct picture again before writing the chapters, releases its bytes and lists only the files written in the manifest.
+  Every image has an `alt` attribute, empty for a picture without a description.
+  A failed second read leaves the picture's words where it stood.
+  Stop is checked between pictures and between entries during verification.
+- The metadata claims `alternativeText` only when every picture has a description.
+  A note that a picture lacks a description does not qualify (`isUndescribed`).
+  The hazard is "none" only when every picture is sure to be still (`isStill`).
+- `BookExportWording.picturesLeftOut(_:)` supplies both the notice and the final sentences.
+  `BookExportOutcome.pictureLosses` makes `didEverything` false and `BOOK_EXPORT_PICTURES` logs the count and reasons.
 
 ### EPUB links and targets
 <!-- id: epub-links-targets; keys: EPUBCheck, RSC-020, URL escaping, navigation target, Untitled, contents entry, anchor; src: TextMouth/Export/EPUBExportWriter.swift, TextMouth/Export/EPUBLinkAddress.swift -->
@@ -309,7 +309,7 @@ Other languages have [rules and signs of our own](#braille-rules-of-our-own).
   - The host-free bundle has the Word and OpenDocument writers' tests, which read every file back with TextMouth's own readers, ExportZIPFileTests, and ExportPageMarkersTests (the pages in the walk, HTML, and the braille blocks).
     BraillePrintPageNumberTests and BrailleLayoutPrintPageTests hold Braille Formats' own examples.
   - The EPUB writer's tests are:
-    - ExportPictureTests, EPUBExportPictureTests, BookExportPictureTests, and KindlePictureTests (the pictures: the walk, the package, the finder, and a KF8 book's records),
+    - ExportPictureTests, EPUBExportPictureTests, BookExportPictureTests, PictureFormatTests, and KindlePictureTests (the walk, the package, the finder and a reading of the result),
     - EPUBExportWriterTests (the package, with the clock fixed so the bytes are the same each run, the failures, and, in EPUBExportWriterNavigationTests, its contents and page list),
     - EPUBLinkAddressTests,
     - ExportContentsListTests (the structure of skipped levels, and 300 seeded random sequences),

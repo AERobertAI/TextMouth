@@ -2045,7 +2045,14 @@ struct DOCXDrawing {
     /// drawing and on itself: it is said once.
     var words: [String] {
         guard !whole.isSilenced else { return [] }
-        let own = whole.words
+        // Word commonly puts the caption on the drawing and the file
+        // on its only picture. Never guess for a group of several.
+        var drawing = whole
+        if PictureMarkdown.exporting, !isVML, !isGroup, shapes.count == 1,
+           let shape = shapes.first, !shape.isSilenced, !drawing.words.isEmpty {
+            drawing.picture = shape.picture
+        }
+        let own = drawing.words
         let parts = shapes.filter { !$0.holdsWords }.map(\.words).filter { !$0.isEmpty }
         if isVML || isGroup { return PictureMarkdown.unrepeated([own] + parts) }
         if holdsWords { return [] }

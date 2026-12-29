@@ -220,9 +220,11 @@ A feed's episode becomes an audiobook, and its article an HTML book, so each is 
 - A feed that is not well formed is repaired where it can be, and refused with a reason where it can't.
 
 ## What Export writes
-<!-- id: formats-list-export; keys: Export, Convert to, BRF, PEF, RTF, WebVTT, SubRip; src: TextMouth/Services/BookExportService.swift, TextMouth/Views/Export/TextExportWriter.swift, TextMouth/Export/TimedTextWriters.swift, TextMouth/Services/Export/BrailleExportWriters.swift, TextMouth/Services/SpeechExport/SpeechExportJob.swift -->
+<!-- id: formats-list-export; keys: Export, Convert to, BRF, PEF, RTF, WebVTT, SubRip, FR126; src: TextMouth/Services/BookExportService.swift, TextMouth/Views/Export/TextExportWriter.swift, TextMouth/Export/TimedTextWriters.swift, TextMouth/Services/Export/BrailleExportWriters.swift, TextMouth/Services/SpeechExport/SpeechExportJob.swift, TextMouth/Services/Export/BookExportPictures.swift -->
 
 Details: [Exporting books](exporting-books.md), [braille](exporting-braille.md), [captions](exporting-captions.md), [audio](exporting-audio.md), and [spoken audio](exporting-spoken-audio.md).
+On the Mac and iPhone, EPUB and tagged PDF [keep pictures and their descriptions](exporting-books.md#pictures-in-an-epub) when the reading text names them and the device has the pictures.
+HTML, Markdown and Word exports keep the descriptions as text.
 
 - A book's text, from the Convert to pop-up: Markdown, HTML, RTF, Word (.docx), Word 97-2003 (.doc), OpenDocument text (.odt), EPUB 3, tagged PDF, BRF, and PEF; and as plain text.
 - An audiobook's headings as a CUE sheet or Audacity labels, and its bookmarks as Audacity labels.
