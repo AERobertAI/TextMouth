@@ -129,9 +129,13 @@ final class OldOfficePasswordTests: XCTestCase {
         }
     }
 
-    /// Without its password the document is refused in the password's words.
+    /// Without its password the document is refused in the password's words, by the reader and by the look for its pictures.
+    /// The counts in its FIB are encrypted too, and would pass for damage if they were read first.
     func testTheReaderRefusesALockedWordDocument() throws {
         XCTAssertThrowsError(try WordDocumentReader.html(from: sample("poi-rc4.doc"), includesPages: false)) { error in
+            XCTAssertTrue(error is PasswordProtectedDocument, "\(error)")
+        }
+        XCTAssertThrowsError(try OfficeArtPictures(at: formatSampleURL("protected/poi-rc4.doc"))) { error in
             XCTAssertTrue(error is PasswordProtectedDocument, "\(error)")
         }
     }

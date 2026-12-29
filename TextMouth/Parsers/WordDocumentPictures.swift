@@ -303,8 +303,8 @@ package struct OfficeArtPictures: BookPictureSource {
             guard let data = try file.stream(named: "WordDocument") else { return } // l10n: no (stream name)
             let document = OLEBytes(data)
             guard try WordFileInformationBlock.layouts(of: document).contains(.modern) else { return }
+            try WordFileInformationBlock.requireNoPassword(document)
             let fib = try WordFileInformationBlock.read(from: document, as: .modern)
-            guard !fib.isEncrypted else { throw PasswordProtectedDocument() }
             inline = try file.stream(named: "Data").map { PPTRecordStream(bytes: OLEBytes($0)) } // l10n: no (stream name)
             guard let contents = try file.stream(named: fib.tableStreamName) else { return }
             stream = PPTRecordStream(bytes: OLEBytes(contents))

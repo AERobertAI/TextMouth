@@ -126,6 +126,7 @@ package enum WordDocumentReader {
         }
         let document = OLEBytes(documentData)
         var layouts = try WordFileInformationBlock.layouts(of: document)
+        try WordFileInformationBlock.requireNoPassword(document)
         let last = layouts.removeLast()
         // A layout that turns out to be damaged gives way to the next one;
         // the last one's damage is the file's.
@@ -149,9 +150,6 @@ package enum WordDocumentReader {
         speaksListNumbers: Bool, checkCancellation: () throws -> Void
     ) throws -> String {
         let fib = try WordFileInformationBlock.read(from: document, as: layout)
-        // Encrypted, whether by Word's password or by obfuscation: the text
-        // cannot be read, and the listener is told what to do.
-        guard !fib.isEncrypted else { throw PasswordProtectedDocument() }
         try checkCancellation()
 
         // Where the structures are: Word 97 keeps them in a table stream; Word 6
