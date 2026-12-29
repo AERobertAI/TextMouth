@@ -332,6 +332,25 @@ final class RepeatedSymbolRuleTests: XCTestCase {
         XCTAssertEqual((2...13).map(map.toSource), [2, 8, 9, 10, 11, 12, 11, 12, 11, 11, 12, 13])
     }
 
+    /// Identical boundaries can describe an insertion, an equation or
+    /// an ordinary edit. The map must remember the intended behavior.
+    func testSpanPoliciesParticipateInEquality() {
+        let ordinary = OffsetMap(points: [(1, 0), (4, -1)])
+        let equation = OffsetMap(points: ordinary.points, mapsWholeSpans: true)
+        let before = OffsetMap(points: ordinary.points, mapsBeforeInsertions: true)
+        XCTAssertEqual(ordinary, OffsetMap(points: ordinary.points))
+        XCTAssertNotEqual(ordinary, equation)
+        XCTAssertNotEqual(ordinary, before)
+        XCTAssertNotEqual(ordinary, OffsetMap(points: [(1, 0), (4, 0)]))
+        XCTAssertNotEqual(ordinary, OffsetMap(points: [(1, 0)]))
+        XCTAssertEqual(ordinary.toTarget(3), 4)
+        XCTAssertEqual(before.toTarget(3), 3)
+        XCTAssertEqual(equation.toTarget(2), 1)
+        // Mixed edits can have decreasing source positions. Stop at the
+        // first boundary beyond the query, just as a forward walk would.
+        XCTAssertEqual(OffsetMap(points: [(2, 1), (3, 4), (4, -1)]).toTarget(4), 3)
+    }
+
     /// Adjacent equations can grow, shrink or stay the same length. The
     /// endpoint of each belongs to the next equation in both directions.
     func testWholeSpansPinBothWaysEvenAtEqualLengths() {

@@ -37,8 +37,7 @@ struct OffsetMap: Equatable {
     /// Convert a target-text offset to the corresponding source-text offset.
     /// target + delta = source
     func toSource(_ targetOffset: Int) -> Int {
-        guard !points.isEmpty else { return targetOffset }
-        return mapped(targetOffset, fromSource: false)
+        mapped(targetOffset, fromSource: false)
     }
 
     /// Convert a source-text offset to the corresponding target-text offset.
@@ -51,16 +50,11 @@ struct OffsetMap: Equatable {
         // and deletions occur, so this path intentionally remains linear
         // to preserve the "last target-sorted point whose source position
         // is <= sourceOffset" semantics (< with `mapsBeforeInsertions`).
-        var delta = 0
-        for point in points {
-            let sourceAtPoint = point.targetPos + point.cumulativeDelta
-            if sourceAtPoint < sourceOffset || (sourceAtPoint == sourceOffset && !mapsBeforeInsertions) {
-                delta = point.cumulativeDelta
-            } else {
-                break
-            }
+        let reached = points.prefix { point in
+            let source = point.targetPos + point.cumulativeDelta
+            return source < sourceOffset || (source == sourceOffset && !mapsBeforeInsertions)
         }
-        return max(0, sourceOffset - delta)
+        return max(0, sourceOffset - (reached.last?.cumulativeDelta ?? 0))
     }
 
     /// Pin whole spans again after later replacements. A longer final word
@@ -98,18 +92,11 @@ struct OffsetMap: Equatable {
         return fromSource ? offset - point.cumulativeDelta : offset + point.cumulativeDelta
     }
 
-    // MARK: - Equatable (synthesized for tuples)
-
+    /// Two maps with the same points can still disagree at an insertion
+    /// or inside an equation. Compare both policies as well as the tuples.
     static func == (lhs: OffsetMap, rhs: OffsetMap) -> Bool {
-        guard lhs.points.count == rhs.points.count,
-              lhs.mapsWholeSpans == rhs.mapsWholeSpans,
-              lhs.mapsBeforeInsertions == rhs.mapsBeforeInsertions else { return false }
-        for (l, r) in zip(lhs.points, rhs.points) {
-            if l.targetPos != r.targetPos || l.cumulativeDelta != r.cumulativeDelta {
-                return false
-            }
-        }
-        return true
+        lhs.mapsWholeSpans == rhs.mapsWholeSpans && lhs.mapsBeforeInsertions == rhs.mapsBeforeInsertions
+            && lhs.points.elementsEqual(rhs.points, by: ==)
     }
 }
 
