@@ -139,6 +139,26 @@ final class SealedFileTests: XCTestCase {
         }
     }
 
+    /// A current reader recognizes the marker even if a stop left the old
+    /// format on the row. The held file key expires with the last window.
+    func testUnlockingUnderAnOrdinaryName() throws {
+        let url = file()
+        defer { ProtectionDetector.forget(url) }
+        let opened = try make(Data("A plain book".utf8), at: url)
+        XCTAssertEqual(ProtectionDetector.scheme(ofFileAt: url, format: .txt), .sealed)
+        XCTAssertEqual(ProtectionDetector.keptScheme(ofFileAt: url), .sealed)
+        XCTAssertThrowsError(try UnlockedSources.unlock(fileAt: url, format: .comic, password: Secret("wrong")))
+        XCTAssertFalse(UnlockedSources.isUnlocked(url))
+        try UnlockedSources.unlock(fileAt: url, format: .comic, password: password)
+        XCTAssertEqual(UnlockedSources.readingKey(for: url), opened.readingKey)
+        XCTAssertTrue(UnlockedSources.hold(url))
+        UnlockedSources.release(url)
+        XCTAssertNotNil(UnlockedSources.sealedFile(for: url))
+        UnlockedSources.release(url)
+        XCTAssertNil(UnlockedSources.sealedFile(for: url))
+        XCTAssertNil(UnlockedSources.readingKey(for: url))
+    }
+
     /// A partial write goes away. A path somebody else created stays untouched.
     func testInterruptedWriteAndExistingFile() throws {
         let output = file()

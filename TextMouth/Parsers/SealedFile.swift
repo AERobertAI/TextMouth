@@ -29,7 +29,8 @@ package struct SealedFile: Sendable {
 
     /// Whether the file starts with our format marker, including future versions.
     package static func recognizes(_ url: URL) -> Bool {
-        guard let file = try? FileHandle(forReadingFrom: url) else { return false }
+        guard (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+              let file = try? FileHandle(forReadingFrom: url) else { return false }
         defer { try? file.close() }
         return (try? file.read(upToCount: signature.count)) == signature
     }

@@ -44,6 +44,10 @@ enum ProtectionRemoval {
         var prepared: Data?
         do {
             switch scheme {
+            case .sealed:
+                // An envelope can contain a folder and companion files.
+                // Only a whole-package exchange can restore it.
+                throw Failure.wouldChangeDocument
             case .zip, .officeOpenXML, .ownArchive, .openDocument, .wordBinary:
                 guard let plain = UnlockedSources.plainArchiveData(for: url) else { throw Failure.notUnlocked }
                 if scheme == .wordBinary || scheme == .openDocument { prepared = plain }
