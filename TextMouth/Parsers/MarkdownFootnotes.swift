@@ -202,12 +202,25 @@ package struct MarkdownFootnotes {
         marked += bytes[next...]
         let start = Array("[^\(name)".utf8)
         var found: Set<Int> = []
+        // Inline HTML tags are individual siblings of the words between
+        // them. A link or code span written that way is still literal.
+        var literalTags: Set<String> = []
         /// cmark has already separated fenced, indented and inline code,
         /// raw markup and destinations from ordinary text.
         func look(in node: MarkdownNode) {
             switch node.kind {
             case .link, .image: return
+            case .inlineHTML:
+                let tag = node.literal
+                guard !tag.hasSuffix("/>") else { return }
+                let name = tag.dropFirst().prefix { !$0.isWhitespace && $0 != ">" }.lowercased()
+                switch name {
+                case "a", "code": literalTags.insert(name)
+                case "/a", "/code": literalTags.remove(String(name.dropFirst()))
+                default: break
+                }
             case .text:
+                guard literalTags.isEmpty else { return }
                 // Walk the bytes once. Repeated NSString searches of a
                 // shrinking substring would copy a long paragraph per mark.
                 let text = node.literalBytes
@@ -217,6 +230,10 @@ package struct MarkdownFootnotes {
                        let index = Int(String(decoding: digits, as: UTF8.self)) { found.insert(index) }
                 }
             default:
+                // Do not let a missing end tag suppress later paragraphs.
+                if node.kind == .paragraph || node.kind == .heading || node.kind == .tableCell {
+                    literalTags.removeAll(keepingCapacity: true)
+                }
                 for child in node.children { look(in: child) }
             }
         }

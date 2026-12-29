@@ -67,6 +67,25 @@ final class MarkdownFootnoteTests: XCTestCase {
         XCTAssertEqual(lines, ["Real. [^n] [^n] inside [^n] alt [^n]", "[^n]: Code", "[^n]", "Prose"])
     }
 
+    /// An inline HTML anchor and code span enclose ordinary cmark text
+    /// nodes. Neither they nor the label of a reference link make marks.
+    func testInlineHTMLAndReferenceLinksKeepTheirLiteralMarks() throws {
+        let source = """
+        Read <A href="https://example.org">here[^n]</A> or <code>there[^n]</code>. [Also[^n]][guide]
+
+        A missing <code>end[^n]
+
+        Real[^n].
+
+        [guide]: https://example.org
+        [^n]: The note.
+        """
+        let parsed = try MarkdownDocParser.parseChapterWithStructure(markdown: source)
+        XCTAssertEqual(parsed.chapter.text, "Read here[^n] or there[^n]. Also[^n]\n\nA missing end[^n]\n\nReal.\n\nThe note.")
+        let marks = parsed.structure.events.filter { if case .note(_, _, false) = $0 { return true }; return false }
+        XCTAssertEqual(marks.count, 1)
+    }
+
     /// Number in order of reference. The visible digits are outside the
     /// text map, which counts the emoji in UTF-16 and counts no mark.
     @MainActor
