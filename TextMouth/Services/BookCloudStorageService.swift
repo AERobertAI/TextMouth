@@ -756,9 +756,7 @@ final class BookCloudStorageService: BookCloudStorage {
     /// A package carries no feed link. Recognize a feed's package by its
     /// parent and omit its name and provider errors that could repeat it.
     private static func logName(of package: BookPackage) -> (name: String, isEpisode: Bool) {
-        let parent = package.url.deletingLastPathComponent()
-        if parent.deletingLastPathComponent().lastPathComponent == FeedPaths.recordsFolderName,
-           FeedPaths.feedID(ofItemsFolderNamed: parent.lastPathComponent) != nil {
+        if FeedItemPackage.isInFeedFolder(package.url) {
             return (package.bookID.logTag, true)
         }
         return (DiagnosticLog.loggablePath(package.url), false)

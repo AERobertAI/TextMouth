@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthFeeds
 @testable import TextMouthParsers
 
@@ -21,6 +22,17 @@ final class FeedItemRecordTests: XCTestCase {
         var book = episode
         book.feedLink = nil
         XCTAssertEqual(failed.logLine(for: book), "OGG_CONVERSION_WAITS: \(book.title): \(failed.logReason)")
+    }
+
+    /// A stalled player has only the audio URL. Both its file name and
+    /// the containing package can carry the title, including before opening.
+    func testPlaybackLogPathHidesTheEpisodeAndKeepsAnOrdinaryTrackName() throws {
+        let root = try makeSandboxDirectory("FeedPlaybackLog")
+        let folder = FeedPaths.packageDirectory(named: "Interview.tmb", of: UUID(), in: root)
+        let audio = folder.appendingPathComponent("Interview.m4a")
+        XCTAssertEqual(FeedItemPackage.logPath(of: audio), FeedItemPackage.logTag(of: folder))
+        let other = root.appendingPathComponent("Chapter.m4a")
+        XCTAssertEqual(FeedItemPackage.logPath(of: other), DiagnosticLog.loggablePath(other))
     }
 
     /// Each feed's rows are found by the identity of the item each came

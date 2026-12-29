@@ -36,6 +36,25 @@ enum FeedItemPackage {
         String(WebFetcher.digest(ofText: package.lastPathComponent).prefix(8))
     }
 
+    /// The cloud provider and the player have a path but no feed link.
+    /// Recognize the package even when its files are missing.
+    static func isInFeedFolder(_ package: URL) -> Bool {
+        let parent = package.deletingLastPathComponent()
+        return parent.deletingLastPathComponent().lastPathComponent == FeedPaths.recordsFolderName
+            && FeedPaths.feedID(ofItemsFolderNamed: parent.lastPathComponent) != nil
+    }
+
+    /// The audio file and the record sit directly inside the episode's package.
+    static func logTag(forFile file: URL) -> String? {
+        let package = file.deletingLastPathComponent()
+        return isInFeedFolder(package) ? logTag(of: package) : nil
+    }
+
+    /// An ordinary track keeps its usual path in a playback diagnostic.
+    static func logPath(of file: URL) -> String {
+        logTag(forFile: file) ?? DiagnosticLog.loggablePath(file)
+    }
+
     // MARK: What Stays
 
     /// Whether the package at `package` of the feed item `row` holds
