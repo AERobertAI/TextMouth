@@ -217,6 +217,11 @@ final class EquationSpeechTests: XCTestCase {
             ja: "xが0に近づくときの極限、 f x",
             ar: "نهاية عندما x يؤول إلى 0 لـ f عند x"
         )
+        try check(
+            "<munderover><mi>lim</mi><mrow><mi>x</mi><mo>→</mo><mn>0</mn></mrow><mi>n</mi></munderover><mi>y</mi>",
+            "limit from x approaches 0 to n of y"
+        )
+        try check("<mover><mi>lim</mi><mi>n</mi></mover><mi>y</mi>", "limit to n of y")
         try check("<mo>∫</mo><mi>x</mi>", "integral x")
         try check("<mi>f</mi><mo>\u{2061}</mo><mi>x</mi>", "f of x")
         try check("<mi>g</mi><mo>(</mo><mi>x</mi><mo>)</mo>", "g of x")

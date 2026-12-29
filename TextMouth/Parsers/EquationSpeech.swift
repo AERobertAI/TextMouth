@@ -95,8 +95,8 @@ private extension EquationReader.Frame {
             if base.needsGrouping {
                 a = W.sign("(").words(language) + " " + a + " " + W.sign(")").words(language)
             }
-            if base.text == "lim" && lower { return W.limitAs(b).words(language) }
-            if ["∑", "∏", "∫"].contains(base.text) {
+            if base.text == "lim" && lower && !both { return W.limitAs(b).words(language) }
+            if ["∑", "∏", "∫", "lim"].contains(base.text) {
                 phrase = both ? .bounds(a, b, c) : lower ? .lower(a, b) : .upper(a, b)
             } else if name == "mover" || name == "munder" {
                 switch last.text {
