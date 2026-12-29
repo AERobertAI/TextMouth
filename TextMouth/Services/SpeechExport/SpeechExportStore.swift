@@ -261,11 +261,22 @@ struct SpeechExportStore: Sendable {
     /// Nothing beyond the requested export belongs in its estimate.
     private func wholeChapters(upTo limit: Int, cancellation: BookExportCancellation? = nil) -> SpeechExportRecording {
         var recording = SpeechExportRecording()
+        var first: SpeechExportEncoder.ChapterAudio?
         // The encoder and the store must agree on what they can read.
         // Otherwise a damaged file is kept and fails every retry.
         while recording.chapters < limit, cancellation?.isCancelled != true,
               let file = try? SpeechExportEncoder.ChapterAudio(reading: chapterURL(recording.chapters)), file.frames > 0 {
-            if recording.chapters == 0 {
+            if let first {
+                // A voice update can change its output without changing its
+                // identifier. Neither side of a format change is known to
+                // match the next run, so start that recording afresh.
+                do {
+                    try file.checkFormat(against: first)
+                } catch {
+                    return SpeechExportRecording()
+                }
+            } else {
+                first = file
                 recording.sampleRate = file.sampleRate
                 recording.channels = Int(file.channelCount)
             }
