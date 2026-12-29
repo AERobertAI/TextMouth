@@ -170,11 +170,17 @@ enum AudioOriginalSweep {
         // A saved edit can still be undone in a copy kept by Start Over.
         // Read those copies once, only when an original is due.
         lazy var references = try? AudioEditSetAside.References(in: package.url)
+        lazy var waiting = AudioEditSetAside.isArriving(package.url)
         for list in history.files {
             guard let original = list.original,
                   policy.isDue(lastEdited: original.lastEditedAt, now: now),
                   list.canForgetOriginal,
                   references?.keptNeeds(original.file) == false else { continue }
+            // A history still in transit can't yet name its original here.
+            if waiting {
+                result.leftInCloud = 1
+                break
+            }
             guard !isInUse(package.bookID) else {
                 result.inUse += 1
                 continue

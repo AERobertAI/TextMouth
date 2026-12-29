@@ -551,7 +551,10 @@ enum AudioEditPackage {
         guard !takes.isEmpty, let owner = FileIdentity(itemAt: package), !holdsLink(in: package),
               let present = try? allTakes(inPackage: package) else { return 0 }
         let retiring = present.filter { takes.contains($0) && isTake($0) }
-        guard !retiring.isEmpty, let references = try? AudioEditSetAside.References(in: package) else { return 0 }
+        // This applies to automatic cleanup too. An incoming edit can
+        // still need the live name even when a kept copy is complete.
+        guard !retiring.isEmpty, !AudioEditSetAside.isArriving(package),
+              let references = try? AudioEditSetAside.References(in: package) else { return 0 }
         let removed = retiring.filter { take in
             let file = package.appendingPathComponent(take)
             guard !references.currentNeeds(take), let before = OriginalFileStamp(of: file) else { return false }

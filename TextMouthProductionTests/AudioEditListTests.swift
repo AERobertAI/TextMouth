@@ -531,6 +531,10 @@ final class AudioEditListTests: XCTestCase {
         let file = package.appendingPathComponent(take)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("take".utf8).write(to: file)
+        let coming = AudioEditPackage.historyPath + ".set-aside-20261220T121100Z"
+        try writeStorePointer(away: [coming], here: [take], in: package)
+        XCTAssertEqual(AudioEditPackage.removeTakes([take], inPackage: package), 0)
+        XCTAssertEqual(try Data(contentsOf: file), Data("take".utf8))
         try writeStorePointer(here: [take], in: package)
         XCTAssertEqual(AudioEditPackage.removeTakes([take], inPackage: package), 1)
         XCTAssertEqual(StoreFetch.pointer(in: package)?.deleted, [take: ""])
@@ -764,6 +768,13 @@ final class AudioEditListTests: XCTestCase {
         let take = package.appendingPathComponent(BookOrigin.originalTakeFileName)
         XCTAssertTrue(FileManager.default.fileExists(atPath: take.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: AudioEditPackage.historyURL(in: package).path))
+
+        // The current history may be absent on purpose. A copy of
+        // another history in transit can need this original just as much.
+        let coming = AudioEditPackage.historyPath + ".set-aside-20261220T121100Z"
+        try writeStorePointer(away: [coming], here: ["Ferry.m4a", BookOrigin.originalTakeFileName], in: package)
+        XCTAssertEqual(swept(), AudioOriginalSweep.Result(leftInCloud: 1))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: take.path))
 
         // With nothing on its way, the record is all there is, and is followed.
         try FileManager.default.removeItem(at: package.appendingPathComponent(StorePointer.fileName))
