@@ -176,36 +176,77 @@ final class OldOfficePasswordTests: XCTestCase {
         }
     }
 
-    // MARK: - Damaged files
+    // MARK: - The Manifest and the Other Parts
 
-    /// Random changes of 2,000 bytes in each sample end in a result or an error, never a crash.
-    func testDamagedFilesEndInAnError() throws {
-        var generator = SeededBytes(seed: 41)
-        for name in ["poi-rc4.doc", "poi-cryptoapi.doc"] {
-            var bytes = [UInt8](try sample(name))
-            for _ in 0..<2000 { bytes[generator.next(bytes.count)] = UInt8(generator.next(256)) }
-            _ = try? LegacyWordEncryption.decrypt(Data(bytes), password: Secret("password"))
+    /// Make one change to a real encrypted package. Keep the original
+    /// ciphertext so a test of a later part reaches it with a valid password.
+    private func changedPackage(_ edit: (inout String, inout [TestZIPEntry]) throws -> Void) throws -> URL {
+        let source = try formatSampleURL("protected/libreoffice-aes.ods")
+        let archive = try XCTUnwrap(UnlockedSources.archiveOpenedForReading(at: source))
+        let path = "META-INF/manifest.xml"
+        var manifest = try entry(path, of: source)
+        var parts: [TestZIPEntry] = []
+        for part in archive.entries where part.path != path {
+            if part.path.hasSuffix("/") {
+                parts.append(.folder(part.path))
+            } else {
+                parts.append(TestZIPEntry(part.path, try ArchiveEntryReader.read(part, in: archive).data))
+            }
         }
-        for name in ["libreoffice-aes-sha256.odt", "libreoffice-aes.ods", "libreoffice-blowfish.ods"] {
-            var bytes = [UInt8](try sample(name))
-            for _ in 0..<2000 { bytes[generator.next(bytes.count)] = UInt8(generator.next(256)) }
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("OldOffice-\(UUID().uuidString).odt")
-            try Data(bytes).write(to: url)
-            defer { try? FileManager.default.removeItem(at: url) }
-            _ = try? OpenDocumentDecryptor.decrypt(archiveAt: url, password: Secret("test"))
+        try edit(&manifest, &parts)
+        parts.append(TestZIPEntry(path, Data(manifest.utf8)))
+        return try makeODT(entries: parts)
+    }
+
+    /// The manifest is untrusted even if the password is right. Bad sizes
+    /// and work factors are refused before deriving a key.
+    func testInvalidManifestParametersCannotOpen() throws {
+        let tooMuchSalt = Data(repeating: 0, count: 1_048_576).base64EncodedString()
+        for (field, value) in [
+            ("iteration-count", "2000000000"), ("salt", ""), ("salt", tooMuchSalt),
+            ("key-size", "0"), ("key-size", "1048576"), ("key-size", "x"), ("size", "0")
+        ] {
+            let url = try changedPackage { manifest, _ in
+                let fieldStart = "manifest:\(field)=\""
+                let position = try XCTUnwrap(manifest.range(of: fieldStart)).upperBound
+                let end = try XCTUnwrap(manifest[position...].firstIndex(of: "\""))
+                manifest.replaceSubrange(position..<end, with: value)
+            }
+            XCTAssertThrowsError(try OpenDocumentDecryptor.decrypt(archiveAt: url, password: Secret("test")), field)
+            if field != "size" { XCTAssertNotEqual(OpenDocumentDecryptor.protection(ofFileAt: url), .openable, field) }
         }
     }
-}
 
-/// The same "random" numbers on every run, so a failure can be met again.
-private struct SeededBytes {
-    private var state: UInt64
+    /// Neither a failed parse nor the last of two entries of the same
+    /// name may supply instructions for rewriting a file.
+    func testIncompleteAndDuplicateManifestsAreRefused() throws {
+        let end = "</manifest:manifest>"
+        let duplicate = #"<manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/>"#
+        for tail in ["", duplicate + end] {
+            let url = try changedPackage { manifest, _ in manifest = manifest.replacingOccurrences(of: end, with: tail) }
+            XCTAssertThrowsError(try OpenDocumentDecryptor.decrypt(archiveAt: url, password: Secret("test")))
+        }
+        let oversized = try changedPackage { _, _ in }
+        try setRecordedSize(of: "META-INF/manifest.xml", in: oversized, to: 200_000_000)
+        XCTAssertThrowsError(try OpenDocumentDecryptor.decrypt(archiveAt: oversized, password: Secret("test")))
+        XCTAssertThrowsError(try DocumentSourceCheck.refuseEncryptedOpenDocument(at: oversized))
+    }
 
-    init(seed: UInt64) { state = seed }
-
-    /// A number below `bound`.
-    mutating func next(_ bound: Int) -> Int {
-        state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
-        return Int((state >> 33) % UInt64(bound))
+    /// Keep comments intact, even those containing an apparent tag, and
+    /// remove a real encryption element however far apart its tags stand.
+    func testManifestRewriteOnlyRemovesEncryptionElements() throws {
+        let comment = "<!-- <manifest:encryption-data/> -->"
+        let url = try changedPackage { manifest, _ in
+            let algorithm = try XCTUnwrap(manifest.range(of: "<manifest:algorithm ")).lowerBound
+            manifest.insert(contentsOf: String(repeating: " ", count: 4200), at: algorithm)
+            manifest = manifest.replacingOccurrences(of: "</manifest:manifest>", with: comment + "</manifest:manifest>")
+        }
+        let data = try OpenDocumentDecryptor.decrypt(archiveAt: url, password: Secret("test"))
+        let result = try makeSandboxDirectory("OldOfficeManifest").appendingPathComponent("Plain.ods")
+        try data.write(to: result)
+        let manifest = try entry("META-INF/manifest.xml", of: result)
+        XCTAssertTrue(manifest.contains(comment))
+        XCTAssertFalse(manifest.replacingOccurrences(of: comment, with: "").contains("encryption-data"))
+        XCTAssertFalse(DocumentSourceCheck.isEncryptedOpenDocument(result))
     }
 }

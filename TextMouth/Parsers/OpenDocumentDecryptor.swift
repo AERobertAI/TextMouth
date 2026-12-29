@@ -42,25 +42,35 @@ package enum OpenDocumentDecryptor {
     private static let manifestPath = "META-INF/manifest.xml"
     /// The bytes of each entry its checksum covers.
     private static let checksummedBytes = 1024
-    /// The most rounds of PBKDF2 an entry may ask for, and all of them
-    /// together: LibreOffice asks for 100,000 each, so a file beyond these is
-    /// hostile.
-    private static let mostRounds = 1_000_000
-    private static let mostRoundsInAll = 100_000_000
+    /// A manifest is a list of parts, not the text of the book. Bound
+    /// both that list and the total work of its key derivations before
+    /// opening even one part. A SHA-1 derivation produces 20 bytes per block.
+    private static let manifestLimit: Int64 = 4_000_000
+    private static let mostRoundsInAll = 20_000_000
 
     // MARK: Looking
 
-    /// How the file at `url` is protected, from its manifest, read from the
-    /// file itself even while the book is unlocked for now. A file that is no
-    /// ZIP, or has no readable manifest, is not protected.
+    /// Discovery never asks for a password when the manifest cannot be
+    /// checked. The reader also calls the throwing form to refuse bad data.
     package static func protection(ofFileAt url: URL) -> Protection {
+        (try? checkedProtection(ofFileAt: url)) ?? .none
+    }
+
+    /// Distinguish a package with no manifest from an unreadable manifest.
+    static func checkedProtection(ofFileAt url: URL) throws -> Protection {
+        try manifest(at: url)?.protection ?? .none
+    }
+
+    /// Always read the original, including when another window already
+    /// holds a plain copy. Enforce the limit on both declared and actual bytes.
+    private static func manifest(at url: URL) throws -> Manifest? {
         guard let archive = try? Archive(url: url, accessMode: .read, pathEncoding: nil),
-              let entry = archive.file(at: manifestPath),
-              let manifest = try? ArchiveEntryReader.read(entry, in: archive, limit: DocumentByteLimit.current).data,
-              let entries = try? entries(of: manifest) else { return .none }
-        guard !entries.isEmpty else { return .none }
-        if entries.values.contains(where: { $0.isArgon2 }) { return .newer }
-        return entries.values.allSatisfy { $0.settings != nil } ? .openable : .unknown
+              let entry = archive.file(at: manifestPath) else { return nil }
+        let part = try ArchiveEntryReader.read(
+            entry, in: archive, limit: min(DocumentByteLimit.current, manifestLimit), holdingToDeclaredSize: true
+        )
+        guard part.data.count == entry.uncompressedSize, part.checksum == entry.checksum else { throw Failure.damaged }
+        return try Manifest.read(part.data)
     }
 
     // MARK: The Manifest
@@ -87,57 +97,38 @@ package enum OpenDocumentDecryptor {
         var size: Int
     }
 
-    /// An encrypted entry of the manifest.
-    private struct Encrypted {
-        /// The key derivation is Argon2id.
-        var isArgon2 = false
-        /// How it opens, or nil for a scheme not read here.
-        var settings: Settings?
-    }
-
-    /// The manifest's encrypted entries, by path.
-    private static func entries(of manifest: Data) throws -> [String: Encrypted] {
-        guard XMLInputGuard.problem(with: manifest) == nil else { return [:] }
-        let collector = ManifestCollector()
-        XMLParser.untrusted(manifest, delegate: collector, namespaces: true).parse()
-        return collector.entries.mapValues { element in
-            Encrypted(
-                isArgon2: element["key-derivation-name"]?.contains("argon2") == true,
-                settings: settings(from: element)
-            )
-        }
-    }
-
-    /// The settings the attributes of one entry's elements give, or nil when
-    /// the scheme is not one read here.
-    private static func settings(from attributes: [String: String]) -> Settings? {
-        let algorithm = attributes["algorithm-name"] ?? ""
+    /// Decode only the names and lengths defined by the declared algorithms.
+    /// An absent optional size has a default. An invalid one has none.
+    private static func settings(from fields: [String: String]) -> Settings? {
+        let algorithm = fields["algorithm-name"] ?? ""
         let cipher: Cipher
-        if algorithm.hasSuffix("#aes256-cbc") || algorithm.hasSuffix("#aes192-cbc") || algorithm.hasSuffix("#aes128-cbc") {
-            cipher = .aesCBC
-        } else if algorithm == "Blowfish CFB" || algorithm.hasSuffix("#blowfish-cfb") {  // l10n: no (the manifest's name)
+        guard let length = Int(fields["derived-key-size"] ?? "16") else { return nil }
+        if algorithm == "Blowfish CFB" || algorithm.hasSuffix("#blowfish-cfb") {  // l10n: no (a cipher name)
+            guard (4...56).contains(length) else { return nil }
             cipher = .blowfishCFB
         } else {
-            return nil
+            guard [16, 24, 32].contains(length), algorithm.hasSuffix("#aes\(length * 8)-cbc") else { return nil }
+            cipher = .aesCBC
         }
-        // Without a name the start key is SHA-1, and a key is 16 bytes.
-        let startKey = attributes["start-key-generation-name"] ?? "SHA1"
-        let checksumType = (attributes["checksum-type"] ?? "").lowercased()
-        let keyLength = attributes["derived-key-size"].flatMap(Int.init) ?? 16
-        guard attributes["key-derivation-name"] == "PBKDF2",
-              startKey == "SHA1" || startKey.hasSuffix("#sha1") || startKey.hasSuffix("#sha256"),
-              checksumType.contains("sha1") || checksumType.contains("sha256"),
-              let vector = attributes["initialisation-vector"].flatMap({ Data(base64Encoded: $0) }),
-              let salt = attributes["salt"].flatMap({ Data(base64Encoded: $0) }),
-              let checksum = attributes["checksum"].flatMap({ Data(base64Encoded: $0) }),
-              let rounds = attributes["iteration-count"].flatMap(Int.init), (1...mostRounds).contains(rounds),
-              (cipher == .aesCBC ? [16, 24, 32].contains(keyLength) : (4...56).contains(keyLength)),
+        let start = fields["start-key-generation-name"] ?? "SHA1"
+        let sha256 = start.hasSuffix("#sha256")
+        let digest = (fields["checksum-type"] ?? "").lowercased()
+        let checksum256 = digest.hasSuffix("#sha256-1k")
+        guard fields["key-derivation-name"] == "PBKDF2",
+              start == "SHA1" || start.hasSuffix("#sha1") || sha256,
+              Int(fields["start-key-size"] ?? (sha256 ? "32" : "20")) == (sha256 ? 32 : 20),
+              digest == "sha1/1k" || digest.hasSuffix("#sha1-1k") || checksum256,
+              let rounds = fields["iteration-count"].flatMap(Int.init), (1...1_000_000).contains(rounds),
+              let size = fields["size"].flatMap(Int.init), size >= 0, size <= DocumentByteLimit.current,
+              let encoded = fields["salt"], encoded.utf8.count <= 1368,
+              let salt = Data(base64Encoded: encoded), (1...1024).contains(salt.count),
+              let vector = fields["initialisation-vector"].flatMap({ Data(base64Encoded: $0) }),
               vector.count == (cipher == .aesCBC ? 16 : 8),
-              let size = attributes["size"].flatMap(Int.init), size >= 0 else { return nil }
+              let checksum = fields["checksum"].flatMap({ Data(base64Encoded: $0) }),
+              checksum.count == (checksum256 ? 32 : 20) else { return nil }
         return Settings(
-            cipher: cipher, initialisationVector: [UInt8](vector), salt: [UInt8](salt), rounds: rounds, keyLength: keyLength,
-            startKeyIsSHA256: startKey.hasSuffix("#sha256"), checksumIsSHA256: checksumType.contains("sha256"),
-            checksum: [UInt8](checksum), size: size
+            cipher: cipher, initialisationVector: [UInt8](vector), salt: [UInt8](salt), rounds: rounds, keyLength: length,
+            startKeyIsSHA256: sha256, checksumIsSHA256: checksum256, checksum: [UInt8](checksum), size: size
         )
     }
 
@@ -146,23 +137,10 @@ package enum OpenDocumentDecryptor {
     /// The plain package made from the encrypted one at `url`.
     /// - Throws: `Failure`, and `ZipDecryptor.Failure` for the archive's limits.
     package static func decrypt(archiveAt url: URL, password: Secret) throws -> Data {
-        // A second window must verify its password against the original too.
-        guard let archive = try? Archive(url: url, accessMode: .read, pathEncoding: nil),
-              let entry = archive.file(at: manifestPath),
-              let manifest = try? ArchiveEntryReader.read(entry, in: archive, limit: DocumentByteLimit.current).data
-        else { throw Failure.damaged }
-        let encrypted = try entries(of: manifest)
-        guard !encrypted.isEmpty else { throw Failure.damaged }
-        var rounds = 0
-        var sizes = 0
-        for one in encrypted.values {
-            guard let settings = one.settings else { throw Failure.unsupported }
-            rounds += settings.rounds
-            sizes = sizes.addingReportingOverflow(settings.size).partialValue
-            guard rounds <= mostRoundsInAll, settings.size <= ZipDecryptor.largestArchive,
-                  sizes <= ZipDecryptor.largestArchive else { throw Failure.unsupported }
-        }
-        let plainManifest = try withoutEncryption(manifest)
+        guard let manifest = try manifest(at: url), manifest.protection != .none else { throw Failure.damaged }
+        guard manifest.protection == .openable else { throw Failure.unsupported }
+        let encrypted = manifest.encrypted
+        let plainManifest = try manifest.withoutEncryption()
         // The bytes of the password that open the first entry serve the rest.
         var chosen: [UInt8]?
         var opened = 0
@@ -172,7 +150,7 @@ package enum OpenDocumentDecryptor {
                 record.uncompressedSize = UInt64(plainManifest.count)
                 return ZipDecryptor.PlainEntry(record: record, method: 0, checksum: plainManifest.crc32(checksum: 0), data: plainManifest)
             }
-            guard let settings = encrypted[record.name]?.settings else {
+            guard let settings = encrypted[record.name] else {
                 return ZipDecryptor.PlainEntry(record: record, method: record.method, checksum: record.checksum, data: stored)
             }
             // An encrypted entry is stored: its compression is inside it.
@@ -232,58 +210,139 @@ package enum OpenDocumentDecryptor {
         return output
     }
 
-    /// The manifest without its `encryption-data` elements.
-    private static func withoutEncryption(_ manifest: Data) throws -> Data {
-        guard let text = String(data: manifest, encoding: .utf8) else { throw Failure.unsupported }
-        // Each part is bounded, so a hostile manifest of tags that never close
-        // costs no more than its length times a few thousand.
-        let pattern = "<((?:[\\w.-]{1,40}:)?encryption-data)\\b[^>]{0,4096}?(?:/>|>.{0,4096}?</\\1\\s{0,40}>)"
-        guard let expression = try? NSRegularExpression(pattern: pattern, options: .dotMatchesLineSeparators) else {
-            throw Failure.damaged
-        }
-        let range = NSRange(text.startIndex..., in: text)
-        return Data(expression.stringByReplacingMatches(in: text, range: range, withTemplate: "").utf8)
-    }
-}
+    // MARK: Reading and Updating the Manifest
 
-// MARK: - Reading the Manifest
+    /// Record one file at a time. A child's attributes can only describe
+    /// its own parent, and no second entry can silently replace the first.
+    private final class Manifest: NSObject, XMLParserDelegate {
+        private let source: Data
+        private(set) var files: Set<String> = []
+        private(set) var mediaType: String?
+        private(set) var encrypted: [String: Settings] = [:]
+        private(set) var protection: Protection = .none
+        private var depth = 0
+        private var path: String?
+        private var fields: [String: String] = [:]
+        private var children: Set<String> = []
+        private var inEncryption = false
+        private var invalid = false
+        private var work = 0
+        private var size = 0
 
-/// Collects, for each file entry that has `encryption-data`, the attributes of
-/// that element and of the ones inside it, by their local names, with the
-/// entry's path and size.
-private final class ManifestCollector: NSObject, XMLParserDelegate {
-    /// The attributes of each encrypted entry, by its path.
-    private(set) var entries: [String: [String: String]] = [:]
-    /// The path and size of the file entry being read.
-    private var path: String?
-    private var size: String?
+        /// Retain the original XML so unrelated attributes and comments
+        /// survive removal exactly as their writer spelled them.
+        private init(_ data: Data) { source = data }
 
-    func parser(
-        _ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?,
-        attributes attributeDict: [String: String] = [:]
-    ) {
-        let name = Self.local(elementName)
-        let attributes = Dictionary(attributeDict.map { (Self.local($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
-        if name == "file-entry" {
-            path = attributes["full-path"]
-            size = attributes["size"]
-            return
+        /// A partial parse is never a list of the parts to decrypt.
+        static func read(_ data: Data) throws -> Manifest {
+            guard XMLInputGuard.problem(with: data) == nil else { throw Failure.damaged }
+            let result = Manifest(data)
+            let parser = XMLParser.untrusted(data, delegate: result, namespaces: true)
+            guard parser.parse(), parser.parserError == nil, result.depth == 0 else { throw Failure.damaged }
+            if result.protection == .openable, result.invalid || result.encrypted.isEmpty {
+                result.protection = .unknown
+            }
+            return result
         }
-        guard let path else { return }
-        if name == "encryption-data" {
-            entries[path] = attributes.merging(["size": size ?? ""]) { first, _ in first }
-            return
-        }
-        guard entries[path] != nil, ["algorithm", "key-derivation", "start-key-generation"].contains(name) else { return }
-        // The derived key's length and the start key's are both `key-size`.
-        for (key, value) in attributes {
-            let stored = key == "key-size" && name == "key-derivation" ? "derived-key-size" : key
-            entries[path]?[stored] = value
-        }
-    }
 
-    /// A name without its namespace prefix.
-    private static func local(_ name: String) -> String {
-        name.split(separator: ":").last.map(String.init) ?? name
+        /// Keep the start key's length separate from the derived key's.
+        func parser(
+            _ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?,
+            attributes attributesByName: [String: String]
+        ) {
+            depth += 1
+            if depth == 1 {
+                invalid = name != "manifest" || namespaceURI != "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"
+                return
+            }
+            var attributes: [String: String] = [:]
+            for (key, value) in attributesByName {
+                guard let field = key.split(separator: ":").last,
+                      attributes.updateValue(value, forKey: String(field)) == nil else { invalid = true; continue }
+            }
+            switch name {
+            case "file-entry":
+                guard depth == 2, let value = attributes["full-path"], !value.isEmpty,
+                      files.insert(value).inserted else { invalid = true; return }
+                guard files.count <= ZipDecryptor.largestEntryCount + 1 else { parser.abortParsing(); return }
+                path = value
+                if value == "/" { mediaType = attributes["media-type"] }
+                fields["size"] = attributes["size"]
+            case "encryption-data":
+                if protection == .none { protection = .openable }
+                guard depth == 3, let path, !path.hasSuffix("/"), encrypted[path] == nil else { invalid = true; return }
+                inEncryption = true
+                fields["checksum"] = attributes["checksum"]
+                fields["checksum-type"] = attributes["checksum-type"]
+            default:
+                guard inEncryption else { return }
+                guard depth == 4, children.insert(name).inserted else { invalid = true; return }
+                switch name {
+                case "algorithm":
+                    fields["algorithm-name"] = attributes["algorithm-name"]
+                    fields["initialisation-vector"] = attributes["initialisation-vector"]
+                case "key-derivation":
+                    fields["key-derivation-name"] = attributes["key-derivation-name"]
+                    fields["derived-key-size"] = attributes["key-size"]
+                    fields["iteration-count"] = attributes["iteration-count"]
+                    fields["salt"] = attributes["salt"]
+                case "start-key-generation":
+                    fields["start-key-generation-name"] = attributes["start-key-generation-name"]
+                    fields["start-key-size"] = attributes["key-size"]
+                default: invalid = true
+                }
+            }
+        }
+
+        /// Charge work in blocks and lengths before addition, even on a
+        /// manifest requesting the largest integer for every entry.
+        func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
+            defer { depth -= 1 }
+            if name == "file-entry", depth == 2 {
+                path = nil
+                fields.removeAll()
+                children.removeAll()
+            }
+            guard name == "encryption-data", depth == 3, inEncryption else { return }
+            inEncryption = false
+            if fields["key-derivation-name"]?.lowercased().hasSuffix("argon2id") == true {
+                protection = .newer
+                return
+            }
+            guard let path, let entry = settings(from: fields) else { invalid = true; return }
+            let rounds = entry.rounds * ((entry.keyLength + 19) / 20)
+            guard rounds <= mostRoundsInAll - work, entry.size <= DocumentByteLimit.current - Int64(size) else {
+                invalid = true
+                return
+            }
+            work += rounds
+            size += entry.size
+            encrypted[path] = entry
+        }
+
+        /// Remove only complete elements seen in the validated XML. The
+        /// scanner skips comments, CDATA and quoted angle brackets. Parse
+        /// the result again before writing it into the plain package.
+        func withoutEncryption() throws -> Data {
+            var scanner = XMLTagScanner(bytes: Array(source))
+            var output = Data()
+            var copied = 0
+            var removed = 0
+            while let tag = scanner.next() {
+                guard tag.name.split(separator: ":").last == "encryption-data" else { continue }
+                switch tag.kind {
+                case .opening: output.append(source[copied..<tag.bytes.lowerBound])
+                case .closing:
+                    copied = tag.bytes.upperBound
+                    removed += 1
+                case .empty: throw Failure.damaged
+                }
+            }
+            guard !scanner.isUnclear, removed == encrypted.count else { throw Failure.damaged }
+            output.append(source[copied...])
+            let plain = try Self.read(output)
+            guard plain.protection == .none, plain.files == files, plain.mediaType == mediaType else { throw Failure.damaged }
+            return output
+        }
     }
 }

@@ -201,38 +201,20 @@ package enum DocumentSourceCheck {
 
     // MARK: - An OpenDocument package with a password
 
-    /// The package's manifest. It is found without regard to the case of its
-    /// path, and read up to the most TextMouth reads from one document
-    /// (`DocumentByteLimit`): a manifest of a package of many files can be large.
-    private static let manifestPath = "META-INF/manifest.xml"
-
-    /// Whether the OpenDocument package at `url` (.odt or .ott) has an
-    /// encrypted part: its `META-INF/manifest.xml` holds a
-    /// `manifest:encryption-data` element for each one. False when the file
-    /// is no ZIP, the manifest is missing, too large, or unreadable.
+    /// A successfully unlocked package is already plain in memory. Every
+    /// other look uses exactly the manifest rules of the password panel.
     package static func isEncryptedOpenDocument(_ url: URL) -> Bool {
-        // One unlocked for now is read from its plain package.
-        guard !UnlockedSources.isUnlocked(url), let archive = Archive.openedForReading(at: url),
-              let entry = archive.file(at: manifestPath),
-              let manifest = try? ArchiveEntryReader.read(entry, in: archive, limit: DocumentByteLimit.current).data
-        else { return false }
-
-        // A manifest that the parser would take too long over (`XMLInputGuard`)
-        // is not read, and is taken for one with no encryption data.
-        guard XMLInputGuard.problem(with: manifest) == nil else { return false }
-        let finder = EncryptionDataFinder()
-        let parser = XMLParser.untrusted(manifest, delegate: finder, namespaces: true)
-        parser.parse()
-        return finder.found
+        !UnlockedSources.isUnlocked(url) && OpenDocumentDecryptor.protection(ofFileAt: url) != .none
     }
 
-    /// Refuses an OpenDocument file with a password that was not unlocked, in
-    /// words that say so: a newer kind of protection, which TextMouth can't
-    /// open, says how to save the file without one.
-    /// - Throws: `PasswordProtectedDocument`.
+    /// A damaged manifest cannot establish that the whole document is
+    /// plain. Never present just the unencrypted parts as the whole book.
     package static func refuseEncryptedOpenDocument(at url: URL) throws {
-        guard isEncryptedOpenDocument(url) else { return }
-        throw PasswordProtectedDocument(isNewerKind: OpenDocumentDecryptor.protection(ofFileAt: url) == .newer)
+        guard !UnlockedSources.isUnlocked(url) else { return }
+        guard let kind = try? OpenDocumentDecryptor.checkedProtection(ofFileAt: url) else {
+            throw FileImportError.unreadableArchive
+        }
+        if kind != .none { throw PasswordProtectedDocument(isNewerKind: kind == .newer) }
     }
 
     // MARK: - Shared
@@ -245,28 +227,6 @@ package enum DocumentSourceCheck {
         defer { try? handle.close() }
         guard let data = try? handle.read(upToCount: count) else { return nil }
         return [UInt8](data)
-    }
-}
-
-/// Watches a manifest for an element whose local name is `encryption-data`
-/// and stops the parse at the first one.
-private final class EncryptionDataFinder: NSObject, XMLParserDelegate {
-    /// Whether an `encryption-data` element was met.
-    private(set) var found = false
-
-    func parser(
-        _ parser: XMLParser,
-        didStartElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName qName: String?,
-        attributes attributeDict: [String: String] = [:]
-    ) {
-        // With namespaces processed the name is the local one, but a prefix
-        // is dropped here as well in case the parser keeps it.
-        if elementName.split(separator: ":").last == "encryption-data" {
-            found = true
-            parser.abortParsing()
-        }
     }
 }
 
