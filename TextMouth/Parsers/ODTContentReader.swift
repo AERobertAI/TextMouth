@@ -228,7 +228,7 @@ package final class ODTContentReader: ODTXMLReader {
     /// What starting the element `name` does.
     private func start(_ name: String, _ attributes: [String: String]) throws {
         if objectDepth != nil {
-            _ = equation.start(ParserUtilities.stripNamespacePrefix(name), attributes)
+            _ = equation.start(name, attributes)
             return
         }
         if Self.pictureElements.contains(name), let last = anchored.indices.last, anchored[last].picture == nil {

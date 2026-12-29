@@ -496,6 +496,25 @@ final class EquationTests: XCTestCase {
         }
     }
 
+    /// A producer can bind its own prefix. Losing the prefix of val
+    /// changes the sum sign. Losing that of alttext silences this fraction.
+    func testMathAttributesCanUseTheElementsPrefix() throws {
+        let sum = """
+            <eq:oMath xmlns:eq="http://purl.oclc.org/ooxml/officeDocument/math">
+            <eq:nary><eq:naryPr><eq:chr eq:val="∑"/></eq:naryPr><eq:sub/><eq:sup/>
+            <eq:e><eq:r><eq:t>x</eq:t></eq:r></eq:e></eq:nary></eq:oMath>
+            """
+        XCTAssertEqual(EquationXML.equation(in: Data(sum.utf8))?.reading, "∑x")
+        let formula = """
+            <f:math xmlns:f="http://www.w3.org/1998/Math/MathML" f:alttext="a ratio">
+            <f:mfrac><f:mi>a</f:mi></f:mfrac></f:math>
+            """
+        XCTAssertEqual(EquationXML.equation(in: Data(formula.utf8))?.reading, "a ratio")
+        let converted = try HTMLToMarkdownConverter.convert("<p>See \(formula).</p>")
+        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: converted).text, "See a ratio.")
+        XCTAssertTrue(converted.contains(Equation.markerPrefix))
+    }
+
     /// ISO/IEC 29500-1 §22.1.2 distinguishes a missing property from
     /// a character property present with no value. Only switches turn on.
     func testOfficeCharacterDefaultsDoNotInventDigits() throws {

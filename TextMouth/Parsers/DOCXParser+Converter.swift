@@ -465,7 +465,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         // Cancel is heard while a very large part is parsed
         if stopIfCancelled(parser) { return }
         if equation.isOpen {
-            _ = equation.start(localName, attributes)
+            _ = equation.start(elementName, attributes)
             return
         }
 
@@ -496,7 +496,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             equationOwnsRun = !paragraph.isInRun
             if equationOwnsParagraph { startParagraph() }
             if equationOwnsRun { startRun() }
-            _ = equation.start(localName, attributes)
+            _ = equation.start(elementName, attributes)
         case "p":
             // Start of a paragraph -- reset paragraph state
             startParagraph()

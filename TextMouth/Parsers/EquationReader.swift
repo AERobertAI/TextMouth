@@ -20,11 +20,19 @@ final class EquationReader {
 
     /// Start an equation or a child inside one. Outside it, leave the
     /// caller's own element handling entirely alone.
-    func start(_ name: String, _ attributes: [String: String]) -> Bool {
+    func start(_ qualifiedName: String, _ attributes: [String: String]) -> Bool {
+        let name = ParserUtilities.stripNamespacePrefix(qualifiedName)
+        /// A MathML attribute can be unqualified or share the element's
+        /// prefix. Preserve the prefix of an Office property for val too.
+        func attribute(_ key: String) -> String? {
+            if let value = attributes[key] ?? attributes["math:" + key] { return value }
+            guard let colon = qualifiedName.firstIndex(of: ":") else { return nil }
+            return attributes[String(qualifiedName[...colon]) + key]
+        }
         if !isOpen {
             guard name == "oMath" || name == "math" else { return false }
             office = name == "oMath"
-            let alt = attributes["alttext"] ?? attributes["math:alttext"] ?? ""
+            let alt = attribute("alttext") ?? ""
             alternative = alt.utf8.count <= Self.maximumText ? alt.whitespaceCollapsed : ""
             exceeded = false
             nodes = 0
@@ -62,18 +70,18 @@ final class EquationReader {
             if stack.count > 1 {
                 // Empty character properties suppress that character.
                 // The presence of an on/off property still turns it on.
-                let value = attributes["m:val"] ?? attributes["w:val"] ?? attributes["val"] ?? ""
+                let value = attributes["m:val"] ?? attributes["w:val"] ?? attribute("val") ?? ""
                 if value.utf8.count <= 16 { stack[stack.count - 2].options[name] = value }
             }
         } else {
             var frame = Frame(name: name)
-            if name == "mfrac", let width = attributes["linethickness"] ?? attributes["math:linethickness"],
+            if name == "mfrac", let width = attribute("linethickness"),
                width.utf8.count <= 32, width.wholeMatch(of: /\s*(?:0+(?:\.0+)?|\.0+)(?:[a-zA-Z]+|%)?\s*/) != nil {
                 // Keep the same property as Office's m:fPr/m:type.
                 frame.options["type"] = "noBar"
             } else if name == "mfenced" {
                 for key in ["open", "close", "separators"] {
-                    if let value = attributes[key] ?? attributes["math:" + key], value.utf8.count <= 128 {
+                    if let value = attribute(key), value.utf8.count <= 128 {
                         frame.options[key] = value
                     }
                 }
@@ -145,10 +153,15 @@ final class EquationReader {
         var pending: [Node?] = [root]
         while let visit = pending.popLast() {
             if let element = visit as? Element {
-                let name = ParserUtilities.stripNamespacePrefix(element.tagName()).lowercased()
+                let name = element.tagName().lowercased()
                 var attributes: [String: String] = [:]
-                for key in ["alttext", "open", "close", "separators", "linethickness"] where element.hasAttr(key) {
-                    attributes[key] = try? element.attr(key)
+                for attribute in element.getAttributes()?.asList() ?? [] {
+                    let key = attribute.getKey().lowercased()
+                    switch ParserUtilities.stripNamespacePrefix(key) {
+                    case "alttext", "open", "close", "separators", "linethickness":
+                        attributes[key] = attribute.getValue()
+                    default: break
+                    }
                 }
                 guard reader.start(name, attributes) else { return nil }
                 let children = element.getChildNodes()
@@ -308,7 +321,7 @@ final class EquationXML: OfficeXMLReader {
 
     /// No surrounding package markup belongs to this part.
     override func startElement(_ name: String, attributes: [String: String]) {
-        if !reader.start(ParserUtilities.stripNamespacePrefix(name), attributes) { skipSubtree() }
+        if !reader.start(name, attributes) { skipSubtree() }
     }
 
     /// Only the equation's final close gives an answer.

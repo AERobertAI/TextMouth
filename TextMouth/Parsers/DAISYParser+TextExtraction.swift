@@ -379,7 +379,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
                 whiteSpace.finish(writeInline)
                 displayMath = Equation.isBlock(attributes["display"])
             }
-            _ = equation.start(localName, attributes)
+            _ = equation.start(elementName.lowercased(), attributes)
             return
         }
         elementStack.append(localName)

@@ -275,7 +275,7 @@ package final class ODPContentReader: ODTXMLReader {
             return
         }
         if equation.isOpen || (!shapes.isEmpty && Equation.isMath(name)) {
-            _ = equation.start(ParserUtilities.stripNamespacePrefix(name), attributes)
+            _ = equation.start(name, attributes)
             return
         }
         // A linked formula owns the object. Neither a second embedded

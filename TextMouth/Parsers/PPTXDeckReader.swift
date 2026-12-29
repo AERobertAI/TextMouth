@@ -602,7 +602,7 @@ package final class PPTXSlideReader: PPTXXMLReader {
     /// An element starts.
     package override func startElement(_ name: String, attributes: [String: String]) {
         if equation.isOpen || name == "m:oMath" {
-            _ = equation.start(ParserUtilities.stripNamespacePrefix(name), attributes)
+            _ = equation.start(name, attributes)
             return
         }
         if listStyle != nil {
