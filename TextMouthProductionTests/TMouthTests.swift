@@ -305,6 +305,27 @@ final class TMouthTests: XCTestCase {
         refused(call(prefix + ["info", "An absent book"]))
     }
 
+    /// No audio file is present. A saved audio index alone supplies its
+    /// headings and printed pages, and its record has the elapsed seconds.
+    func testLibraryAudioUsesSavedPageMarksAndDurationWithoutAPlayer() throws {
+        let root = try TextPipelineFixtures.temporaryFolder(for: self)
+        let row = Book(title: "Meeting", format: .audio, filePath: "Meeting.m4b", md5Hash: "sample",
+                       tmbDirectoryName: "Meeting.tmb", audioDuration: 125)
+        let package = row.packageDirectory(inDataDirectory: root)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        try writeIndex([row], in: root)
+        let chapter = Chapter(text: "Agenda", headings: [Heading(level: 1, text: "Agenda")],
+                              pages: [PageBreak(label: "1", characterOffset: 0)])
+        var record = row.makeBookInfo()
+        record.contentIndex = BookContentIndex.build(fromChapters: [chapter], format: .audio)
+        try record.save(to: package)
+        let result = call(["info", row.id.uuidString, "--data-dir", root.path])
+        XCTAssertEqual(result.status, 0, result.error)
+        XCTAssertTrue(result.text.contains("Pages: 1\n"), result.text)
+        XCTAssertTrue(result.text.contains(TimeFormatting.format(125)), result.text)
+        XCTAssertTrue(result.text.contains("1. # Agenda"), result.text)
+    }
+
     /// No repair, no looking outside the selected folder, and no trap
     /// when a location held in an untrusted record cannot be numbered.
     func testRefusesEscapingPackagesMismatchedRecordsAndBrokenIndex() throws {

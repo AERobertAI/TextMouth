@@ -130,14 +130,17 @@ extension TMouth {
             }
             var info = Info(title: book.title, author: book.author, format: book.format, language: book.epubLanguage, headings: [])
             if let folder, let reading = try reading(of: book, in: folder) { info = reading.info }
-            if let folder, index == nil, info.headings.isEmpty || book.format.isAudio,
+            let needsIndex = info.pages == nil || book.format.isAudio
+            if let folder, index == nil, needsIndex,
                let data = try bytes(TextMouthPaths.contentIndexPath(in: folder)) {
                 index = try LibraryPersistenceService.makeIndexDecoder().decode(BookContentIndex.self, from: data)
             }
-            if let index, index.isCurrent, index.format == book.format, info.headings.isEmpty || book.format.isAudio {
+            if needsIndex, let index, index.isCurrent, index.format == book.format {
                 guard index.chapters.enumerated().allSatisfy({ $0.offset == $0.element.chapterIndex }) else { throw Failure.failed }
                 info.headings = index.allHeadings
-                info.pages = index.chapters.reduce(0) { $0 + ($1.pages?.count ?? 0) }
+                // Only audio pages live in the index. A text book whose
+                // reading text is unavailable has an unknown page count.
+                if book.format.isAudio { info.pages = index.chapters.reduce(0) { $0 + ($1.audio?.pages?.count ?? 0) } }
             }
             guard book.bookmarks.allSatisfy({ $0.chapterIndex >= 0 && $0.chapterIndex < Int.max }) else { throw Failure.failed }
             info.id = book.id
