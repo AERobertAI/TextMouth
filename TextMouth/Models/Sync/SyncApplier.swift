@@ -103,6 +103,9 @@ private struct SyncApplier {
     /// The winning entries of each feed, by feed and field.
     private let entriesOfFeed: [UUID: [SyncFeedField: SyncEntry]]
     private var entriesOfEpisode: [SyncEpisode: [SyncKey: SyncEntry]] = [:]
+    /// When this device deleted the episodes that another deleted too. It keeps its own dates: with the winners' in the
+    /// baseline, each record would send them as changes, and the devices would answer each other for good.
+    private var ownDeletions: [SyncKey: JSONValue] = [:]
 
     /// All devices' receipts grouped once for the subscriptions here.
     private var seen: [String: Set<String>] = [:]
@@ -176,6 +179,7 @@ private struct SyncApplier {
             return entries[key].flatMap { SyncValueCoding.isSame($0.value, value, for: key) ? nil : (key, value) }
         }
         return own.merging(untouched, uniquingKeysWith: { value, _ in value })
+            .merging(ownDeletions, uniquingKeysWith: { value, _ in value })
     }
 
     // MARK: - Rules
@@ -793,7 +797,11 @@ private struct SyncApplier {
             guard let record = records[feedID] else { continue }
             for item in record.items {
                 let episode = SyncEpisode(feedID: feedID, itemID: item.id)
-                guard let mark = marks[episode], item.deletedDate == nil else { continue }
+                guard let mark = marks[episode] else { continue }
+                if let deleted = item.deletedDate {
+                    if case .deleted = mark { ownDeletions[.feedItem(episode, .deleted)] = SyncValueCoding.json(date: deleted) }
+                    continue
+                }
                 if case .setPlayedDate(let date) = mark {
                     marks[episode] = nil
                     if SyncValueCoding.json(date: date) == SyncValueCoding.json(date: item.playedDate) { continue }

@@ -1271,6 +1271,39 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         XCTAssertEqual(merge.feeds.edits[show.id], [SyncEpisodeEdit(itemID: "guid:b", wasPlayed: nil, mark: .deleted(date))])
     }
 
+    /// Each device keeps the time at which its own listener deleted the episode. Sent again by every record, the two
+    /// times took turns in the store, and no sync was ever the last.
+    func testTwoDeletionsOfOneEpisodeAreQuietAfterTheyMeet() async throws {
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("episode-deleted-twice"))
+        let folder = BookFolder(name: "Show")
+        let show = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.org/twice")), folderID: folder.id,
+                        subscribedDate: Date(timeIntervalSince1970: 1))
+        let library = SyncTestFixtures.library(folders: [folder])
+        let engines = [world.mac.engine, world.phone.engine]
+        for engine in engines { try await engine.record(library: library, feeds: [show], feedRecords: [show.id: FeedRecord(feed: show)]) }
+        let deleted = [10, 20].map { seconds in
+            var item = FeedItem(id: "guid:a", title: "Report", firstSeen: show.subscribedDate)
+            item.deletedDate = Date(timeIntervalSince1970: seconds)
+            return [show.id: FeedRecord(feed: show, items: [item])]
+        }
+        for (engine, records) in zip(engines, deleted) {
+            let sent = try await engine.record(library: library, feeds: [show], feedRecords: records)
+            XCTAssertEqual(sent.recorded, 1, "The listener's own deletion goes out")
+        }
+        for _ in 0..<2 {
+            for (engine, records) in zip(engines, deleted) {
+                _ = try await engine.exchange(in: world.folder)
+                let merge = await engine.application(for: library, feeds: [show], voices: nil, feedRecords: records)
+                XCTAssertTrue(merge.feeds.edits.isEmpty)
+                try await engine.didApply(merge, keys: merge.appliedKeys)
+            }
+        }
+        for (engine, records) in zip(engines, deleted) {
+            let more = try await engine.record(library: library, feeds: [show], feedRecords: records)
+            XCTAssertEqual(more.recorded, 0)
+        }
+    }
+
     /// A folder move can refuse the whole first merge. A still-empty index
     /// must not then tell every device to erase both of the listener's marks.
     func testARefusedFirstMergeKeepsRebuiltEpisodeMarksUntilTheyLand() async throws {
