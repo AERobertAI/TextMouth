@@ -863,6 +863,58 @@ final class BookExportPictureTests: XCTestCase {
         XCTAssertEqual(announcements.messages, [try XCTUnwrap(model.finishedWords)])
     }
 
+    /// Spend the entire preview budget during one picture read. The
+    /// earlier omission must not be announced as the whole result, nor
+    /// should another picture or book be read until Export is pressed.
+    func testExpiredPictureCheckDiscardsPartialResultsAndLeavesExportAlone() async throws {
+        let first = try makeBook(documents: [("one.xhtml", """
+            <p><img src="absent.png" alt="First"/></p><p><img src="plan.png" alt="Plan"/></p>
+            <p><img src="key.gif" alt="Key"/></p>
+            """)], files: [("plan.png", ExportPictureFixtures.png), ("key.gif", ExportPictureFixtures.gif)])
+        let second = try makeBook(documents: [("two.xhtml", #"<p><img src="gone.png" alt="Second"/></p>"#)], files: [])
+        let start = ContinuousClock.now
+        let firstFile = first.bookFileURL
+        let secondText = MarkdownCacheService.cacheURL(for: second)
+        let reads = OSAllocatedUnfairLock(initialState: (firstFile: 0, secondText: 0))
+        let access = MaintenanceFileAccess(isDataless: { _ in false }, refusesRead: { url in
+            reads.withLock {
+                if url == firstFile { $0.firstFile += 1 }
+                if url == secondText { $0.secondText += 1 }
+            }
+            return false
+        })
+        let model = BookExportModel(
+            books: [first, second], destination: try makeSandboxDirectory("ShortPreview"), access: access,
+            pictureCheckLimit: .seconds(2), pictureCheckNow: {
+                // Opening the EPUB takes one read. The first file in it
+                // uses up the time, without any delay in the test.
+                reads.withLock { $0.firstFile < 2 ? start : start + .seconds(2) }
+            }
+        )
+        let announcements = AnnouncementCapture()
+        defer { model.screenClosed(); announcements.stop() }
+        await model.load()
+        model.checked = [.markdown]
+        model.setConversionID("epub", for: .markdown)
+        let done = await eventually {
+            reads.withLock { $0.firstFile >= 2 } && !BookExportModel.booksBeingExported.contains(first.id)
+        }
+        XCTAssertTrue(done)
+        XCTAssertEqual(reads.withLock { $0.firstFile }, 2)
+        XCTAssertEqual(reads.withLock { $0.secondText }, 0)
+        XCTAssertNil(model.notice)
+        XCTAssertTrue(announcements.messages.isEmpty)
+        XCTAssertTrue(model.canExport)
+
+        let exported = await model.export()
+        let outcome = try XCTUnwrap(exported)
+        XCTAssertEqual(outcome.exported.count, 2)
+        XCTAssertEqual(outcome.pictureLosses.flatMap { names(in: $0.missing) ?? [] }, ["absent.png", "gone.png"])
+        XCTAssertTrue(model.summary?.contains("absent.png") == true)
+        XCTAssertTrue(model.summary?.contains("gone.png") == true)
+        XCTAssertEqual(announcements.messages, [try XCTUnwrap(model.finishedWords)])
+    }
+
     /// The two apps use this same sheet model. No destination file
     /// exists when the first warning is spoken. The final report is
     /// from the actual write, including anything lost in the meantime.

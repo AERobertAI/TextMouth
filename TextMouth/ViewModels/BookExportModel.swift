@@ -204,6 +204,9 @@ final class BookExportModel: ObservableObject, Identifiable {
     /// Serialize checks when the choice changes. Export has its own queue.
     private let pictureQueue = DispatchQueue(label: "com.textmouth.export-pictures", qos: .userInitiated)
     private var pictureCancellation: BookExportCancellation?
+    /// One allowance for all selected books, starting at the choice.
+    private let pictureCheckLimit: Duration
+    private let pictureCheckNow: @Sendable () -> ContinuousClock.Instant
     /// The folder the items go to.
     @Published var destination: URL
     /// Whether a folder has been chosen for `destination`. The Mac's dialog
@@ -449,6 +452,8 @@ final class BookExportModel: ObservableObject, Identifiable {
     ///     names it as Finder shows it.
     ///   - delivery: How each file is made and put in the folder chosen.
     ///   - memoryGuard: What is asked before a book's text is converted.
+    ///   - pictureCheckLimit: How long to look for missing pictures before export.
+    ///   - pictureCheckNow: The monotonic clock for that check alone.
     ///   - holdWhileExporting: Holds what an export needs while it runs, and
     ///     returns what lets it go.
     ///   - sharing: What lets the screen offer Share and remember the choice (FR72); nil offers only Save to a Folder.
@@ -470,6 +475,8 @@ final class BookExportModel: ObservableObject, Identifiable {
         destinationName: String? = nil,
         delivery: BookExportDelivery = .standard,
         memoryGuard: BookExportMemoryGuard? = nil,
+        pictureCheckLimit: Duration = .seconds(10),
+        pictureCheckNow: @escaping @Sendable () -> ContinuousClock.Instant = { .now },
         holdWhileExporting: @escaping @MainActor (URL) -> (@MainActor () -> Void) = { _ in {} },
         sharing: BookExportSharing? = nil,
         checkSelection: SelectionCheck? = nil
@@ -508,6 +515,8 @@ final class BookExportModel: ObservableObject, Identifiable {
         self.destinationName = destinationName
         self.delivery = delivery
         self.memoryGuard = memoryGuard
+        self.pictureCheckLimit = pictureCheckLimit
+        self.pictureCheckNow = pictureCheckNow
         self.holdWhileExporting = holdWhileExporting
         self.destination = destination ?? Self.defaultDestination
         self.access = access
@@ -800,11 +809,16 @@ final class BookExportModel: ObservableObject, Identifiable {
         // The selection and the hold are on the main actor with no wait
         // between them. The export will explain a withdrawn selection.
         if let checkSelection, case .failure = checkSelection(books) { return }
-        let checking = BookExportCancellation()
+        let deadline = pictureCheckNow() + pictureCheckLimit
+        let checking = BookExportCancellation { [pictureCheckNow] in pictureCheckNow() >= deadline }
         pictureCancellation = checking
         Self.noteExportStarted(reading)
         Task { [weak self, pictureQueue, offers, destination, access, memoryGuard] in
-            defer { Self.noteExportEnded(reading) }
+            defer {
+                Self.noteExportEnded(reading)
+                // A newer choice may already have a check of its own.
+                if self?.pictureCancellation === checking { self?.pictureCancellation = nil }
+            }
             guard !checking.isCancelled else { return }
             let losses = await OffMainWork.run(on: pictureQueue) {
                 BookExportService.pictureLosses(
@@ -813,7 +827,6 @@ final class BookExportModel: ObservableObject, Identifiable {
                 )
             }
             guard let self, !checking.isCancelled else { return }
-            pictureCancellation = nil
             pictureLosses = losses
             if !losses.isEmpty {
                 VoiceOverAnnouncer.announce(SentenceWording.joined(BookExportWording.picturesLeftOut(losses)), priority: .medium)

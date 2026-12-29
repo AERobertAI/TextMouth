@@ -1234,13 +1234,13 @@ enum BookExportService {
         in offers: [BookExportOffer], convertingWith text: TextExportConversion, destination: URL,
         access: MaintenanceFileAccess, memoryGuard: BookExportMemoryGuard?, cancellation: BookExportCancellation
     ) -> [BookExportPictureLoss] {
-        guard text.walkOptions.keepsPictures else { return [] }
+        guard text.walkOptions.keepsPictures, !cancellation.isCancelled else { return [] }
         let planned = plan(
             offers, kinds: [.markdown], conversions: [.markdown: .text(text)], in: destination, fileExists: { _ in false }
         )
         var losses: [BookExportPictureLoss] = []
         for item in planned.files {
-            guard !cancellation.isCancelled else { break }
+            guard !cancellation.isCancelled else { return [] }
             guard case .converted(let url, let details, _) = item.file.source, let source = item.pictureSource else { continue }
             let loss = try? autoreleasepool {
                 try memoryGuard?(text.writerID, item.file.byteCount)
@@ -1254,7 +1254,9 @@ enum BookExportService {
             }
             if let loss { losses.append(loss) }
         }
-        return losses
+        // The last picture may have used up the remaining time.
+        // Never offer a partial count as the result for the selection.
+        return cancellation.isCancelled ? [] : losses
     }
 
     /// Whether `conversion` joins the files of `item`, an audiobook's tracks,
