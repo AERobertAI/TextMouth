@@ -175,9 +175,9 @@ class SizeSettingsTests(unittest.TestCase):
             self.assertEqual(re.findall(r'BlueprintName = "(\w+)"', action), [scheme])
 
     def test_leaving_out_every_flag_and_step_leaves_no_other_swift_flags(self):
-        named = (*size_settings.FRONTEND_FLAGS, *size_settings.LEFT_OUT_STEPS)
+        named = (*size_settings.FRONTEND_FLAGS, *size_settings.LEFT_OUT_STEPS, *size_settings.LLVM_OPTIONS)
         self.assertFalse(any(item.startswith("OTHER_SWIFT_FLAGS") for item in size_settings.settings(without=named, profile=FULL)))
-        self.assertIsNone(size_settings.swift_flags((), ()))
+        self.assertIsNone(size_settings.swift_flags((), (), ()))
         self.assertTrue(set(named) <= size_settings.known_names(), "each can be named on the command line")
 
     def test_every_release_build_and_its_tests_leave_the_optimizers_step_out(self):
@@ -185,6 +185,17 @@ class SizeSettingsTests(unittest.TestCase):
             for found in (size_settings.settings(profile=profile), size_settings.testable(profile)):
                 flags, = (item for item in found if item.startswith("OTHER_SWIFT_FLAGS="))
                 self.assertIn("-Xllvm -sil-disable-pass=compute-escape-effects", flags, profile)
+
+    def test_every_release_build_and_its_tests_ask_llvm_for_its_options_once(self):
+        # LLVM refuses an option that it is given twice, and the build then fails.
+        self.assertIn("-enable-linkonceodr-outlining", size_settings.LLVM_OPTIONS)
+        for option in size_settings.LLVM_OPTIONS:
+            for profile in (FULL, LIGHT):
+                for found in (size_settings.settings(profile=profile), size_settings.testable(profile)):
+                    flags, = (item for item in found if item.startswith("OTHER_SWIFT_FLAGS="))
+                    self.assertEqual(flags.split().count(option), 1, profile)
+                    self.assertIn(f"-Xllvm {option}", flags, profile)
+                self.assertNotIn(option, " ".join(size_settings.settings(without=(option,), profile=profile)), profile)
 
     def test_auto_is_full_on_github_actions_and_light_anywhere_else(self):
         self.assertEqual(size_settings.resolved(AUTO, {"GITHUB_ACTIONS": "true"}), FULL)
