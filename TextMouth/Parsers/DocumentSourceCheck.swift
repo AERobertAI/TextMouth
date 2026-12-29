@@ -246,10 +246,10 @@ package struct PasswordProtectedDocument: LocalizedError, LogDescribing, Equatab
     package var errorDescription: String? {
         if isNewerKind {
             return SentenceWording.joined([
-                // Translators: First sentence of why a document could not be imported: it has a newer kind of password protection that TextMouth can't open. "Argon2id" is the name of that protection, not translated.
-                InterfaceText.line("passwordProtectedDocument.error.newer", "This document has a newer kind of password protection, Argon2id, which TextMouth can't open yet."),
-                // Translators: Last sentence: how to save the document without its password in the LibreOffice app, then import it. Use LibreOffice's own names for its menu and check box in this language.
-                InterfaceText.line("passwordProtectedDocument.error.newerWithout", "In LibreOffice, choose File, then Save As, turn off Save with password, and import that copy."),
+                // Translators: Why the import stopped. Keep the name Argon2id unchanged.
+                InterfaceText.line("passwordProtectedDocument.error.newer", "TextMouth can't open documents protected with Argon2id."),
+                // Translators: Save the copy in LibreOffice, then import it into TextMouth.
+                InterfaceText.line("passwordProtectedDocument.error.newerWithout", "Save a copy without a password in LibreOffice, then import it."),
             ])
         }
         return SentenceWording.joined([

@@ -174,6 +174,7 @@ final class OldOfficePasswordTests: XCTestCase {
         XCTAssertEqual(OpenDocumentDecryptor.protection(ofFileAt: url), .newer)
         XCTAssertThrowsError(try DocumentSourceCheck.refuseEncryptedOpenDocument(at: url)) { error in
             XCTAssertEqual(error as? PasswordProtectedDocument, PasswordProtectedDocument(isNewerKind: true))
+            XCTAssertTrue(error.localizedDescription.contains("Argon2id"), error.localizedDescription)
             XCTAssertTrue(error.localizedDescription.contains("LibreOffice"), error.localizedDescription)
         }
     }
