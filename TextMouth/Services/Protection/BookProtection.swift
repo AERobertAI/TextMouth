@@ -345,8 +345,28 @@ struct PasswordChangeJournal: Codable {
     /// A checkpoint queued before the exchange must not write the old
     /// format, note text or headings back over the replacement's record.
     static func supersedes(_ book: Book, in record: BookMetadata) -> Bool {
-        guard book.md5Hash != record.md5Hash, book.id == record.bookID, let change = read(book.id) else { return false }
-        return change.previous == book.md5Hash && change.replacement == record.md5Hash
+        guard book.md5Hash != record.md5Hash, book.id == record.bookID else { return false }
+        if let change = read(book.id), change.previous == book.md5Hash, change.replacement == record.md5Hash { return true }
+        // A retry can outlive the journal. When a wrapper replaced a
+        // file or gave it back, the former path is gone. For a password
+        // change the path is the same but the new bytes own the record.
+        // A genuine new edition from sync must still be able to save.
+        guard book.format == .comic || record.format == .comic || book.bookmarks.contains(where: \.hasSealedWords),
+              let package = SealedText.package(of: book), let saved = source(of: record, in: package) else { return false }
+        return DatalessFiles.withoutDownloading {
+            if book.bookFileURL.lastPathComponent != record.originalFileName {
+                return FileIdentity(itemAt: book.bookFileURL) == nil && FileIdentity(itemAt: saved) != nil
+            }
+            guard book.bookmarks.contains(where: \.hasSealedWords) || SealedFile.recognizes(saved) else { return false }
+            return (try? BookProtection.fingerprint(of: saved)) == record.md5Hash
+        }
+    }
+
+    /// A stored source must name one file directly inside its package.
+    private static func source(of record: BookMetadata, in package: URL) -> URL? {
+        let name = record.originalFileName
+        guard !name.contains("/"), !name.utf8.contains(0), StoreFetch.isSafePackagePath(name) else { return nil }
+        return package.appendingPathComponent(name)
     }
 
     /// Recover only the named packages. An unavailable library or package
@@ -362,11 +382,8 @@ struct PasswordChangeJournal: Codable {
                 guard [change.previous, change.replacement].contains(book.md5Hash),
                       let package = SealedText.package(of: book),
                       let info = try? StoredBookRecord.read(from: package).info,
-                      info.metadata.bookID == id, !info.metadata.originalFileName.contains("/"),
-                      !info.metadata.originalFileName.utf8.contains(0),
-                      StoreFetch.isSafePackagePath(info.metadata.originalFileName),
+                      info.metadata.bookID == id, let source = source(of: info.metadata, in: package),
                       [change.previous, change.replacement].contains(info.metadata.md5Hash) else { continue }
-                let source = package.appendingPathComponent(info.metadata.originalFileName)
                 guard (try? BookProtection.fingerprint(of: source)) == info.metadata.md5Hash else { continue }
                 let stage = package.deletingLastPathComponent().appendingPathComponent(change.stage)
                 let staged = ImportStaging.isStagedPackageName(change.stage) && !change.stage.contains("/")

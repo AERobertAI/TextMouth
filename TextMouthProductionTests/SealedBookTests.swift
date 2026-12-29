@@ -654,6 +654,36 @@ final class SealedBookTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: restored.bookFileURL), words)
     }
 
+    /// A retry from a second window can arrive after the index reached
+    /// disk and the journal was deleted. It must not change the file name,
+    /// return a plain note, or reinstall a note sealed under the old key.
+    func testOldRecordRetriesAfterTheJournalHasGone() throws {
+        var book = try makeBook()
+        book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 3, label: "Turn the screw")]
+        try book.makeBookInfo().save(to: book.tmbDirectory)
+
+        /// Retire the journal as the final index save does, then retry
+        /// the previous edition's queued record through the real queue.
+        func retry(_ old: Book, after next: Book) throws {
+            XCTAssertTrue(LibraryPersistenceService.saveAndWait(Library(books: [next])))
+            PasswordChangeJournal.finish(old.id)
+            let record = TextMouthPaths.bookInfoPath(in: old.tmbDirectory)
+            let saved = try Data(contentsOf: record)
+            LibraryPersistenceService.saveBookInfo(for: old)
+            LibraryPersistenceService.writePendingBookInfoNow(bookID: old.id)
+            XCTAssertEqual(try Data(contentsOf: record), saved)
+        }
+
+        let wrapped = try BookProtection.apply(.protect(password), to: book)
+        try retry(book, after: wrapped.book)
+        let key = try XCTUnwrap(wrapped.file)
+        let changed = try BookProtection.apply(.change(key, Secret("drill bit")), to: wrapped.book)
+        try retry(wrapped.book, after: changed.book)
+        let plain = try BookProtection.apply(.remove(XCTUnwrap(changed.file)), to: changed.book)
+        try retry(changed.book, after: plain.book)
+        XCTAssertEqual(plain.book.bookmarks, book.bookmarks)
+    }
+
     /// An editor or file provider can save even after the final inventory.
     /// Refuse the exchange instead of discarding its just-written file.
     func testASaveAtTheExchangeSurvivesEveryPasswordOperation() throws {
