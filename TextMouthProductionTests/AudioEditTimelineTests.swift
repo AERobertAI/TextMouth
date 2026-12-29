@@ -367,6 +367,25 @@ final class AudioEditTimelineTests: XCTestCase {
         XCTAssertThrowsError(try clock.speech(from: 0.1, to: 0.401))
     }
 
+    /// Save an edit to a, another to b, then undo only a. A mark can
+    /// arrive with the second edit or after the undo.
+    private func partialUndo(
+        first: AudioSectionClock, second: AudioSectionClock,
+        original: BookContentIndex, one: BookContentIndex, both: BookContentIndex, final: BookContentIndex
+    ) throws -> (both: AudioEditPlaces.Edition, final: AudioEditPlaces.Edition) {
+        typealias Places = AudioEditPlaces
+        let a = Places.Track(before: "a", after: "a"), b = Places.Track(before: "b", after: "b")
+        let changes = try [
+            Places.Change(from: .init(book: "original"), to: .init(book: "one"), route: .init(), sections: .init(
+                book: "one", track: a, previous: original, current: one, from: nil, to: first)),
+            Places.Change(from: .init(book: "one"), to: .init(book: "both"), route: .init(), sections: .init(
+                book: "both", track: b, previous: one, current: both, from: nil, to: second)),
+            Places.Change(from: .init(book: "both"), to: .init(book: "final"), route: .init(), sections: .init(
+                book: "final", track: a, previous: both, current: final, from: first, to: .init(duration: first.duration)))
+        ]
+        return (.init(book: "both", index: both, changes: changes), .init(book: "final", index: final, changes: changes))
+    }
+
     /// A second track's edit changes the book hash, so undoing the
     /// first cut cannot take a shortcut back to the original edition.
     func testUndoRestoresTheNoteInTheRightUseWhileAnotherTrackStaysCut() throws {
@@ -383,25 +402,53 @@ final class AudioEditTimelineTests: XCTestCase {
         func cut(_ ticks: Int) -> AudioSectionClock {
             .init(duration: 2, steps: [.init(old: .init(start: 0, end: Double(ticks) / 10), new: .init(start: 0, end: 0))])
         }
-        let a = Places.Track(before: "a", after: "a"), b = Places.Track(before: "b", after: "b")
         let original = try index(10, 10), final = try index(10, 7)
         let note = Places.Mark(file: .init(book: "original"), at: .init(chapter: 0, offset: 24))
         for removed in [6, 10] {
             let one = try index(10 - removed, 10), both = try index(10 - removed, 7)
-            let changes = try [
-                Places.Change(from: note.file, to: .init(book: "one"), route: .init(), sections: .init(
-                    book: "one", track: a, previous: original, current: one, from: nil, to: cut(removed))),
-                Places.Change(from: .init(book: "one"), to: .init(book: "both"), route: .init(), sections: .init(
-                    book: "both", track: b, previous: one, current: both, from: nil, to: cut(3))),
-                Places.Change(from: .init(book: "both"), to: .init(book: "final"), route: .init(), sections: .init(
-                    book: "final", track: a, previous: both, current: final, from: cut(removed), to: .init(duration: 2)))
-            ]
-            let saved = Places.Edition(book: "both", index: both, changes: changes)
+            let (saved, received) = try partialUndo(
+                first: cut(removed), second: cut(3), original: original, one: one, both: both, final: final
+            )
             let cutNote = try XCTUnwrap(saved.moved(note))
-            let received = Places.Edition(book: "final", index: final, changes: changes)
             XCTAssertEqual(received.moved(cutNote)?.at.offset, 21)
             XCTAssertEqual(received.moved(note)?.at.offset, 21)
         }
+    }
+
+    /// A move can cross into a new heading. Undo must recover both the
+    /// old heading and which use of the repeated recording held the note.
+    func testUndoOfAMoveReturnsToTheRightHeadingAndRepeatedClip() throws {
+        typealias Places = AudioEditPlaces
+        /// A two-tenths phrase moves to the third heading. A separate
+        /// trim of b changes the book's checksum.
+        func index(moved: Bool, trimmed: Bool) throws -> BookContentIndex {
+            let ticks = moved ? 8 : 10
+            let join = Double(ticks) / 10
+            let repeated = AudioClip(file: "a", startTime: 0, endTime: join)
+            let sections = [
+                AudioSegment(title: "Preview", file: "a", startTime: 0, endTime: join),
+                try XCTUnwrap(AudioSegment(title: "Repeat", clips: [repeated, repeated])),
+                AudioSegment(title: "Later", file: "a", startTime: join, endTime: 2),
+                AudioSegment(title: "End", file: "b", startTime: 0, endTime: trimmed ? 0.8 : 1)
+            ]
+            let lengths = [ticks, 2 * ticks, 20 - ticks, trimmed ? 8 : 10]
+            let chapters = zip(sections, lengths).map { Chapter(title: $0.title, text: String(repeating: " ", count: $1)) }
+            return BookContentIndex.build(fromChapters: chapters, format: .audio, audioSegments: sections)
+        }
+        let move = AudioSectionClock(duration: 2, steps: [
+            .init(old: .init(start: 0.2, end: 0.4), new: .init(start: 1.3, end: 1.5))
+        ])
+        let trim = AudioSectionClock(duration: 1, steps: [
+            .init(old: .init(start: 0.8, end: 1), new: .init(start: 0.8, end: 0.8))
+        ])
+        let before = try index(moved: false, trimmed: false), moved = try index(moved: true, trimmed: false)
+        let both = try index(moved: true, trimmed: true), final = try index(moved: false, trimmed: true)
+        let note = Places.Mark(file: .init(book: "original"), at: .init(chapter: 1, offset: 13))
+        let (saved, restored) = try partialUndo(first: move, second: trim, original: before, one: moved, both: both, final: final)
+        let carried = try XCTUnwrap(saved.moved(note))
+        XCTAssertEqual(carried.at, .init(chapter: 2, offset: 6))
+        XCTAssertEqual(restored.moved(carried)?.at, note.at)
+        XCTAssertEqual(restored.moved(note)?.at, note.at)
     }
 
     /// SMIL text and words do not disappear when the whole recording of

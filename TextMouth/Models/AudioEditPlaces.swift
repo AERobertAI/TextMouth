@@ -205,14 +205,17 @@ enum AudioEditPlaces {
         /// the join. Its inverse can put that sample back even if a save
         /// on another file changed the chapter's times in between.
         struct Trace {
+            /// An inverse move can put a sample back in any of several
+            /// identical clips. Remember the one it actually came from.
+            typealias Sample = (chapter: Int, clip: Int?, time: Double)
             var clip: Int?
-            private var crossings: [(step: AudioSectionClock.Step, reverse: Bool, sample: Double?)] = []
+            private var crossings: [(step: AudioSectionClock.Step, reverse: Bool, sample: Sample?)] = []
             var isEmpty: Bool { crossings.isEmpty }
 
             /// Cancel adjacent inverses and recover the original sample
             /// when following a mark. A clock check needs no samples.
             @discardableResult
-            mutating func cross(_ step: AudioSectionClock.Step, reverse: Bool, sample: Double? = nil) -> Double? {
+            mutating func cross(_ step: AudioSectionClock.Step, reverse: Bool, sample: Sample? = nil) -> Sample? {
                 if let last = crossings.last, last.reverse != reverse, last.step == step {
                     return crossings.removeLast().sample
                 }
@@ -236,7 +239,7 @@ enum AudioEditPlaces {
                     here = point < use.old.end
                 }
                 if here {
-                    trace.clip = use.ordinal
+                    var destination = (chapter: chapter, use: use)
                     var sample = use.before + (time - use.old.start)
                     var carried = false
                     // Only a move can carry the words into another
@@ -245,21 +248,31 @@ enum AudioEditPlaces {
                         for step in steps {
                             let span = reverse ? step.new : step.old
                             if step.old.start != step.new.start, span.plays(sample) { carried = true }
-                            sample = trace.cross(step, reverse: reverse, sample: sample) ?? step.map(sample, .sound, undo: reverse)
-                        }
-                    }
-                    let local = sample - use.after
-                    if carried, !use.rendered.plays(sample) {
-                        // Prefer the same heading. Otherwise take the
-                        // first occurrence in the book that plays it.
-                        for target in [chapter] + uses.keys.sorted() {
-                            for clip in uses[target] ?? [] where clip.rendered.plays(sample) {
-                                trace.clip = clip.ordinal
-                                return (target, clip.new.start + max(0, sample - clip.after))
+                            let point = (destination.chapter, destination.use.ordinal, sample)
+                            if let restored = trace.cross(step, reverse: reverse, sample: point) {
+                                sample = restored.time
+                                if let clip = restored.clip, clip != destination.use.ordinal || restored.chapter != destination.chapter,
+                                   let prior = uses[restored.chapter]?.first(where: { $0.ordinal == clip }) {
+                                    destination = (restored.chapter, prior)
+                                }
+                            } else {
+                                sample = step.map(sample, .sound, undo: reverse)
                             }
                         }
                     }
-                    return (chapter, min(use.new.end, use.new.start + max(0, local)))
+                    if carried, !destination.use.rendered.plays(sample) {
+                        // Prefer the same heading. Otherwise take the
+                        // first occurrence in the book that plays it.
+                        for target in [destination.chapter] + uses.keys.sorted() {
+                            if let clip = uses[target]?.first(where: { $0.rendered.plays(sample) }) {
+                                destination = (target, clip)
+                                break
+                            }
+                        }
+                    }
+                    let clip = destination.use
+                    trace.clip = clip.ordinal
+                    return (destination.chapter, min(clip.new.end, clip.new.start + max(0, sample - clip.after)))
                 }
                 shift = use.new.end - use.old.end
             }
