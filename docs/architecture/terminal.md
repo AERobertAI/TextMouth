@@ -16,6 +16,7 @@ The executable now has the bundle's resources, including its interface text, and
 The command exits with the dispatcher's status before SwiftUI constructs the app or creates a window or Dock icon.
 There is no app delegate, library model, session lease, sync, preference observer or file log sink.
 Help shows a shell command that links the current executable, leaving its execution to the listener.
+`TMouthMenu` observes the language change and quotes every literal apostrophe in the path, even one with a combining mark.
 
 ## One request
 <!-- id: terminal-request; keys: options, errors, streams, JSON, localization, Strings.pack, iPhone; src: TextMouth/Platform/macOS/Terminal/TMouth.swift, Scripts/l10n/pack.py, project.yml, TextMouthProductionTests/InterfaceTextShippedPackTests.swift -->
@@ -34,7 +35,9 @@ They omit the `tmouth.` IDs from device and simulator packs.
 <!-- id: terminal-data; keys: read, info, list, search, bookmarks, data directory, password, staging; src: TextMouth/Platform/macOS/Terminal/TMouthReading.swift, TextMouth/Platform/macOS/Terminal/TMouthLibrary.swift, TextMouth/Platform/macOS/Terminal/TMouthWriting.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Base/TextMouthRuntime.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Parsers/WorkingFolder.swift, TextMouth/Archives/ArchiveStandIn.swift -->
 
 `MarkdownCacheService.standaloneText` calls the same extraction as import below the code that saves a cache.
+`finishedText` applies the same table marks and picture notes in both paths.
 An unpacked publication goes through `FileImportService.packPublication` in a temporary folder, with the importer's size and checksum checks.
+For an exported mailbox, `FileImportService.mailboxLink` gives Mail's extensionless message file the folder's name in private scratch space.
 The RTFD, BARD and DAISY readers accept their folders directly.
 `TextMouthRuntime.isTerminalCommand` applies for the duration of each command.
 It keeps protection checks out of the saved answers, braille scratch files out of the source folder and temporary archives out of the minute-long reuse cache.
@@ -45,8 +48,11 @@ The reader releases the unlocked source on every exit.
 It uses the chosen data folder or asks `TextMouthPaths.root(for:)` to follow the configured folder's bookmark without recording a move.
 Package paths come from that root and the library row, ignoring old absolute source paths.
 `DatalessFiles.withoutDownloading` leaves unavailable cloud files alone.
-A matching `bookInfo.json` can already hold a bookmark that the next index save will include.
-Text headings and pages come from `content.md`, audio headings and printed pages from the saved content index.
+A `bookInfo.json` can already hold a bookmark that the next index save will include.
+If its book ID differs from the row's, `info` and a search that found a passage refuse to attribute the package to that row.
+Text headings and pages come from `content.md` when available.
+For audio, that file is a searchable transcript.
+The recording's headings, printed pages and any missing duration come from a current content index validated without opening a track.
 Only `info` counts pictures.
 In a Markdown book it counts the image elements, including those without alternative text, and ignores examples in code.
 In converted text the app's own markers tell how many pictures a single note represents.
@@ -59,8 +65,8 @@ The command keeps one excerpt per matching book and writes no index.
 <!-- id: terminal-writing; keys: convert, extract, overwrite, force, links, OPML, RSS; src: TextMouth/Platform/macOS/Terminal/TMouthWriting.swift, TextMouth/Platform/macOS/Terminal/TMouthArchive.swift, TextMouth/Platform/macOS/Terminal/TMouthFeed.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Feeds/FeedOPML.swift -->
 
 Conversions use the text writers' default options and `ExportDocumentWalker`, or the plain text exporter.
-`TMouth.publish` finishes the file or folder in the exporter's scratch space.
-It checks the parent and previous item again before delivery.
+`TMouth.publish` records the parent and previous item before conversion reads the book or asks for a password.
+It finishes the file or folder in the exporter's scratch space and checks both identities again before delivery.
 New names use `BookExportService.moveExclusively` even with `--force`.
 Only a replaceable regular file distinct from the input can take the replacement path.
 The configured, default and selected library folders and the insides of book packages are excluded.
@@ -75,7 +81,9 @@ A repaired or partial list would be indistinguishable from a complete response, 
 ## Checking a build
 <!-- id: terminal-tests; keys: TMouthTests, launch time, microseconds, TestData, attachments; src: TextMouthProductionTests/TMouthTests.swift, Scripts/l10n/tests/test_pack.py -->
 
-`TMouthTests` records the command output on public sample files and the time per ordinary launch decision in the hosted test results.
+`TMouthTests` keeps two attachments in the hosted test results.
+`tmouth TestData output` holds the command output for the sample EPUB, its library copy and a local feed.
+`tmouth launch time` gives the time per ordinary launch decision.
 The timing excludes the app's own initialization and the link resolution that only a command performs.
 The read-only test checks every file in a private library copy after all commands run.
 Separate tests use a writable copy so a permission failure cannot hide a missing destination check.
