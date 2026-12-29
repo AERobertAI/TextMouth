@@ -6,7 +6,7 @@ Part of [TextMouth's documentation](../../README.md).
 TextMouth edits an audiobook's audio, a recording's or an imported one's, in an editor window made for the keyboard, VoiceOver, and a braille display; nothing in it needs a waveform.
 
 ## Opening the editor
-<!-- id: audio-editor-opening; keys: Edit Audio…, Book menu, context menu, one editor per book, several tracks, DAISY; src: TextMouth/Views/AudioEditor/AudioEditorWording.swift, TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorLauncher.swift, TextMouth/ViewModels/LibraryViewModel+AudioEditing.swift; status: incomplete; issues: DR30 -->
+<!-- id: audio-editor-opening; keys: Edit Audio…, Book menu, context menu, one editor per book, several tracks, DAISY; src: TextMouth/Views/AudioEditor/AudioEditorWording.swift, TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorLauncher.swift, TextMouth/ViewModels/LibraryViewModel+AudioEditing.swift -->
 
 Opening the editor:
 
@@ -14,11 +14,11 @@ Opening the editor:
   A feed's episode can't be edited while it belongs to its feed: its row has no Edit Audio…, and in its reader the command is dimmed.
   Move to Library… makes it a book of the library's own, and so editable.
 - A book of several tracks asks which one to edit, in a pop-up listing them by chapter name: the editor works on one track at a time.
-  A book whose manifest plays stretches of its tracks as sections, as a DAISY audiobook's does, can't be edited yet.
+  For a [DAISY audiobook](#tracks-and-the-manifest), choose the file whose sound you want to change.
 - A book open in a reader is closed there first, VoiceOver saying why, and opens again when the editor closes.
 - Each book has one editor window, titled "Edit Audio:" and the book's title, followed by the track's name for a book of several; choosing Edit Audio… again brings it forward.
 - When the book's edit history can't be read, or its edits no longer fit the audio, as after another program shortened the file, the editor asks whether to start over.
-  Start Over leaves the audio as it is now, and begins with no edits and no markers.
+  Start Over leaves the audio as it is now, with no edits or markers of your own.
   The earlier edits, and the sounds recorded or pasted for them, go to [Kept Copies](kept-copies.md), where you can hear them and put edits back that fit the audio.
   After a history that can't be read, that is so for every track of the book; after edits that no longer fit, only for the track you are editing.
   A copy of the old history, and the sound you recorded or pasted for its edits, stay in [the book's package](book-packages.md#audioedits-the-audio-editors-folder), but TextMouth can't put them back.
@@ -63,12 +63,13 @@ Selecting and marking:
 - A pause is at least 0.4 seconds, longer than a breath between words, quieter than a level 15 decibels above the recording's background (the level of its quietest tenth), that level kept between minus 60 and minus 30 decibels.
 - M drops a marker at the cursor, even while playing.
   Shift-M lists the markers, the chapter markers, and the pauses, each row read whole, once, as in "Marker 3, Intro, at 1 minute, 4 seconds".
-  Each row then has buttons, which name the row, as in "Delete Marker 3".
-  A marker's buttons are Go To, Rename, and Delete, a chapter marker's are Go To, Rename, and Remove, and a pause's are Go To and Select.
-  They are buttons, and also the row's VoiceOver actions.
+  Each button names its row, as in "Delete Marker 3".
+  A marker you dropped has Go To, Rename, and Delete, a chapter marker has Go To, Rename, and Remove, and a pause has Go To and Select.
+  A marker for the start of a section has Go To.
+  The buttons are also the row's VoiceOver actions.
   Rename opens a field in the row, with Save Name, which Return presses, and Cancel; while a name is being typed, Escape presses that Cancel, and Close takes Escape only while no name is being typed.
-  Markers follow the sound through edits and are kept with the edits of the file they are in, so the next window on that file, the book's or one of its tracks, shows them again, in its list too.
-  Revert to Original deletes them, saying so before and after, and Redo doesn't bring them back.
+  The markers you drop follow the sound through edits and are kept with the edits of that file, so you find them again when you open it.
+  Revert to Original deletes the markers you dropped, saying so before and after, and Redo doesn't bring them back.
 
 ## Editing
 <!-- id: audio-editor-editing; keys: cut, copy, paste, trim, insert silence, punch in, filter preset, undo; src: TextMouth/ViewModels/AudioEditorModel+Editing.swift, TextMouth/ViewModels/AudioEditorModel+PunchIn.swift, TextMouth/ViewModels/AudioEditorModel+Filters.swift, TextMouth/Views/AudioEditor/AudioEditorFilterSheet.swift, TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorEditMenu.swift, TextMouth/Views/AudioEditor/AudioEditorWording.swift -->
@@ -99,11 +100,13 @@ Saving and exporting:
 
 - Command-S saves into the book's file, in the format it keeps, saying the length and the format first; a save that takes a while announces each quarter.
 - If TextMouth is stopped while it writes the new audio, the book's audio stays as it was, and your edits wait to be saved.
-  The unfinished file is deleted when TextMouth starts an hour or more later.
+  TextMouth clears an unfinished audio file when it starts an hour or more later.
+  An interruption while it puts a [book of sections](#tracks-and-the-manifest) back can leave a separate copy of the book.
   If TextMouth stops once the new audio is in the book, it finishes the save at the next launch without making the edits twice.
   A book already open in a reader or the editor then waits for the editor to save it or for a later launch.
 - A save moves the book's bookmarks and its saved reading position with the sound: one before every edit stays, one after an edit moves with the sound, and one inside a stretch cut or trimmed away goes to where that stretch was.
-  In a book of several tracks, only those in the track saved move.
+  Where each track is a chapter, only places in the track saved move.
+  In a section that plays several tracks, a cut in one brings the next one closer to the start of that section.
   A bookmark keeps its number and note.
 - Shift-Command-E exports to a file and a format you choose.
 - A save or an export writes the chapter markers into every format the editor writes: an MPEG-4 file's chapter track, an MP3's chapter frames, a FLAC file's tags, and a WAVE, AIFF, or CAF file's marker list.
@@ -235,10 +238,36 @@ If you close Filter Presets right after the reset, VoiceOver skips the confirmat
 The presets don't sync: each device has its own.
 
 ## Tracks and the manifest
-<!-- id: audio-editor-tracks; keys: manifest order, renamed track, Ogg to m4a; src: TextMouth/Services/AudioEditing/AudioEditBookRender.swift -->
+<!-- id: audio-editor-tracks; keys: DAISY, section markers, manifest order, renamed track, Ogg to m4a, Cancel; src: TextMouth/Services/AudioEditing/AudioEditBookRender.swift, TextMouth/Services/AudioEditing/AudioEditorTracks.swift, TextMouth/Services/AudioEditing/AudioSectionClock.swift, TextMouth/Services/AudioEditing/AudioSectionSave.swift, TextMouth/Services/AudioEditing/AudioFilterProcessor.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+Transcript.swift -->
 
-The audio editor lists a book's tracks in its manifest's order, with its titles.
+When each track is a chapter, the editor lists the tracks in the manifest's order with its titles.
+For a [book of sections](audiobook-manifest.md#the-older-keys), such as a DAISY audiobook, the editor opens the file if there is only one.
+If there are several, the list gives each file once, in the order the sections first use it.
+Open Markers and Pauses… (Shift-M on the Mac) to hear each clip's section name and start time in that file.
+Go To puts the cursor there.
+
+An edit changes every section that plays that stretch of the file.
+A paste where one section ends and the next begins goes into the next section.
+An addition at the very end goes into the sections still playing up to that end.
+If you cut a whole section, its heading, pages, words and notes stay in the book.
+Playback, Next Heading and Previous Heading pass over it unless the voice has words to read there.
+You can still choose it in the list of headings.
+A bookmark in the cut stays at the join in that section.
+Undoing the cut and saving brings the bookmark back with the sound.
+
+Save needs room for a copy of the book and the new recording.
+It puts the sound, section times and timed text in the book together.
+Choose Cancel while the copy is being prepared to leave the book as it was and keep the edits in the editor.
+If a move would split a timed phrase or put its words where no section plays them, the save stops.
+Undo that move and try again.
+TextMouth keeps the transcript you have, including corrections, without transcribing new sound.
+
+For these books, both devices use TextMouth's own filters.
+Use one silence removal per edit.
+The editor refuses a reversal, a change of speed, or a filter that needs ffmpeg.
+
 A track saved under a new name, as an Ogg track saved as .m4a, is renamed in the manifest too, so it keeps its place, title, and group.
+Before you sync a book with a cut section, use [version 0.6.20 or later](audiobook-manifest.md#what-works-in-which-version) on each device.
 
 ## On the iPhone
 <!-- id: audio-editor-iphone; keys: iPhone audio editor, Edit Audio, Position, Step, VoiceOver rotors, magic tap, FR53; src: TextMouth/Phone/PhoneAudioEditor.swift, TextMouth/Phone/PhoneAudioEditorHub.swift, TextMouth/Platform/iOS/Views/AudioEditor/PhoneAudioEditorView.swift, TextMouth/Platform/iOS/Views/AudioEditor/AudioEditorLauncher+iOS.swift -->
@@ -266,6 +295,8 @@ Pressing Position plays or pauses.
 Step is adjustable too, between 0.1 seconds, 1 second, which it starts on, and 10 seconds, the Mac's three skips; pressing it chooses the next step, and from the longest the shortest.
 Position's Actions rotor holds the commands used most while moving: Play/Pause, Mark In, Mark Out, Play Selection, Cut, Undo, and Add Marker, each named as its button is now, so Undo names the edit it would undo.
 Position has three rotors of its own, Chapter Markers, Markers, and Pauses, each offered only while the audio has some; a flick down lands on the next and a flick up on the one before, saying where as the Mac's commands do, and VoiceOver's boundary sound means there is none that way.
+The Markers rotor includes [section starts](#tracks-and-the-manifest).
+When several sections start together, the list of markers names each of them.
 None is offered while a punch-in records.
 With a hardware keyboard, press Command-Slash to list the editor's shortcuts.
 They work while no sheet or question covers the editor.
@@ -294,6 +325,7 @@ Capture that iOS stopped, as plugging in headphones does, is started again.
 <!-- id: audio-editor-iphone-saving; keys: Save, Export, folder picker, Lock Screen, continued processing, Discard, Save Discard Cancel, escape gesture; src: TextMouth/Phone/PhoneAudioEditorHub.swift, TextMouth/Views/AudioEditor/AudioEditorFileSheets.swift, TextMouth/ViewModels/AudioEditorModel+Saving.swift -->
 
 Save works as the Mac's, and a save or an export goes on with the phone locked or TextMouth in the background, showing its progress on the Lock Screen as a book's export does.
+If you cancel on the Lock Screen or iOS ends the task while TextMouth is preparing a copy of a book of sections, the save stops.
 Export… asks for a folder in iOS's folder picker and writes a new file named for the book there, never over one that is there: "Harbour Survey 2.m4a" when "Harbour Survey.m4a" exists.
 Close, or VoiceOver's escape, the two-finger scrub, closes the editor.
 With edits not saved it asks Save, Discard, or Cancel, as the Mac's window does; while a change is under way or a punch-in records, it says so and stays.

@@ -13,10 +13,13 @@ This document is the complete reference.
 It is written so you can also hand it to an assistant, with your list of file names, and ask it to write the manifest for you.
 
 ## What works in which version
-<!-- id: manifest-versions; keys: older build, 0.2.0, 0.6.14, narrator, series, Ogg import, compatibility; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioManifestCheck.swift -->
+<!-- id: manifest-versions; keys: older build, 0.2.0, 0.6.14, 0.6.20, narrator, series, Ogg import, compatibility; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioManifestCheck.swift, TextMouth/Parsers/AudioSegment.swift, TextMouth/Parsers/AudioBookParser.swift -->
 
-- **In version 0.6.15 or later:** everything this document describes.
-- **In version 0.6.14:** the same without a spreadsheet as a track list.
+- **From version 0.6.20**, you can [edit the audio](editing-audio.md#tracks-and-the-manifest) of a book of sections on Mac and iPhone.
+  Use this version or later on each device that reads an edited book.
+  When a cut leaves an empty clip at the start of a file, an earlier version can play the whole file there.
+- **Version 0.6.15** added spreadsheets as track lists.
+- **Version 0.6.14** added series, series number and narrator.
 - **From version 0.2.0 to 0.6.13:** also without the keys series, seriesNumber, and narrator.
   These versions don't know the three keys, and refuse to import a manifest that holds one.
   They can edit an imported audiobook's manifest where it is, and import a plain folder of tracks.
@@ -107,7 +110,8 @@ An entry is one of:
 ### pauseBetweenTracksMs
 <!-- id: manifest-pause-between-tracks; keys: gap between tracks, silence, quarter second, 60000, Where Am I?; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/ChapterPauses.swift, TextMouth/Services/FileImportService.swift -->
 The silence between one track's end and the next track's start, in milliseconds, while the book plays on.
-- The default is 250, a quarter of a second, for every book whose ZIP has a manifest, whether it uses tracks or the older order and chapters, and for books imported earlier with a manifest too.
+- The default is 250, a quarter of a second, for a book of tracks whose ZIP has a manifest, whether it uses tracks or the older order and chapters, and for books imported earlier with a manifest too.
+  A [book of sections](#the-older-keys) uses only the pause you set between headings.
   A ZIP without a manifest adds no pause of its own, since many audiobooks split a sentence across two tracks.
   A [playlist](adding-audio.md#m3u-m3u8-pls-and-xspf-playlists) imported from version 0.6.14 on gets 0.
   An earlier import keeps the pause it had.
@@ -126,16 +130,22 @@ The silence between one track's end and the next track's start, in milliseconds,
   With both pauses off, the next track usually starts without a gap.
 
 ### The older keys
-<!-- id: manifest-older-keys; keys: order, chapters, segments, DAISY audio, level, nameClip, headingsBefore, bookTitle; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioSegment.swift -->
+<!-- id: manifest-older-keys; keys: order, chapters, segments, empty clip, level, nameClip, headingsBefore, bookTitle; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioSegment.swift, TextMouth/Services/AudioEditing/AudioSectionEdit.swift, TextMouth/Services/ChapterNaming.swift -->
 These still work, though tracks does their work in one place and can't be used with them.
 - order: a list of file names in the order the book plays them.
   Tracks it leaves out play after the listed ones, in Finder's order.
   A file listed twice in order counts once.
 - chapters: an object giving file names their titles, as in `{ "elegy.ogg": "Elegy" }`.
-- segments: TextMouth writes this itself when it converts a DAISY audio book: each section is a stretch of the audio files.
-  Leave it to TextMouth.
-  A section's `level` (2 to 6, left out at 1) is its heading's level; a number outside 1 to 6 reads as the nearest of them.
-  Its `nameClip` has the `file`, `startTime` and `endTime` of the narrator's first words at the heading, or of the audio of its label; nothing plays it yet.
+- TextMouth writes `segments` when it converts a DAISY audiobook.
+  Each section plays one or more clips, which can come from different files.
+  [Edit Audio…](editing-audio.md#tracks-and-the-manifest) changes their times when you save.
+  A clip with `endTime` zero plays to the end of its file unless the editor has marked it `empty`.
+  A clip marked `empty` has equal start and end times and plays nothing.
+  It keeps its place in `clips` so that pages and passages still name the right clip.
+  Leave the timing of those clips to TextMouth.
+  A section's `level` (2 to 6, left out at 1) is its heading's level.
+  A number outside 1 to 6 reads as the nearest of them.
+  Its `nameClip` has the `file`, `startTime` and `endTime` of the narrator's first words at the heading, or of the audio of its label, for naming the heading from the recording.
   Its `headingsBefore` lists the headings, each with a `title`, a `level` left out at 1 as a section's is, and maybe a `nameClip`, that begin where the section begins, as a part that starts with its first chapter.
   Its `bookTitle` is the name the book gave the section, kept when the import named the section from its audio and put the name heard in `title` (see [A DAISY audio book in a ZIP](reads-audiobooks.md#a-daisy-audio-book-in-a-zip)); a section named by its book has none.
   A manifest without these keys, or with something else under them, reads as before: level 1, no name clip, no heading before, and the title as its name.
