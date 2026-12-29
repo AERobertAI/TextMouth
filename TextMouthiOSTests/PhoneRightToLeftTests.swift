@@ -23,7 +23,7 @@ final class PhoneRightToLeftTests: XCTestCase {
                 .environment(\.dynamicTypeSize, size)
             let controller = UIHostingController(rootView: view)
             controller.traitOverrides.layoutDirection = .rightToLeft
-            let measured = controller.sizeThatFits(in: CGSize(width: 300, height: .greatestFiniteMagnitude))
+            let measured = controller.sizeThatFits(in: CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude))
             XCTAssertGreaterThan(measured.height, 10, "Empty height in RTL at \(size)")
             XCTAssertLessThanOrEqual(measured.width, 300.5, "Overflowed width in RTL at \(size)")
         }
