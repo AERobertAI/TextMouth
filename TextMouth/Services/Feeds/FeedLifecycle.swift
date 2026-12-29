@@ -68,7 +68,7 @@ extension FeedCenter {
     func bookDidFinish(_ bookID: UUID) {
         guard let (feed, item) = store.item(linkedTo: bookID) else { return }
         store.updateItem(item.id, of: feed.id) { $0.playedDate = environment.now() }
-        DiagnosticLog.event(.feeds, "FEED_ITEM_PLAYED: \(item.title) (\(feed.title))")
+        DiagnosticLog.event(.feeds, "FEED_ITEM_PLAYED: \(feed.episodeTag(item.id))")
         requestSweep()
     }
 
@@ -154,6 +154,7 @@ extension FeedCenter {
             }
         }
         if marked > 0 {
+            store.episodeMarksChanged.send()
             requestSweep()
             requestItemPolicyPass(for: [feedID])
             library?.feedBooksMarkedPlayed(markedBookIDs)
@@ -210,13 +211,21 @@ extension FeedCenter {
     ///   whose transcript or export would be lost with its file (feed
     ///   follow-ups item 1); or whatever kept the file; nothing was removed
     ///   then.
-    private func removeDownload(_ book: Book, in library: FeedLibraryHost, keepingPackage: Bool, by command: String) throws {
+    private func removeDownload(
+        _ book: Book, in library: FeedLibraryHost, keepingPackage: Bool, by command: String, fromSync: Bool = false
+    ) throws {
         guard book.isFeedItem else { throw FeedItemPackageError.notAFeedPackage }
-        if let inUse = library.readyFeedBooksForDeletion([book], fromSync: false) {
-            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DELETE_REFUSED: \(book.title): it \(inUse.use.logName), by \(command)")
+        let root = TextMouthPaths.root
+        if fromSync {
+            guard !library.isBookBusyForSync(book.id) else { throw CancellationError() }
+            // Check before rewriting the feed's index through the same
+            // folders. The removal checks the path again at the file.
+            _ = try FeedItemPackage.packageForRemoval(of: book, in: root)
+        }
+        if let inUse = library.readyFeedBooksForDeletion([book], fromSync: fromSync) {
+            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DELETE_REFUSED: \(book.feedLogTag): it \(inUse.use.logName), by \(command)")
             throw inUse
         }
-        let root = TextMouthPaths.root
         let outcome = try library.removeFeedFiles(of: [book], keepingPackages: keepingPackage) { removal in
             guard removal.keepsPackage else {
                 // A package gone already counts as removed (REV14 feeds 8).
@@ -237,7 +246,7 @@ extension FeedCenter {
             throw failure.error
         }
         for removal in outcome.removed {
-            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DELETED: \(removal.row.title): \(Self.removalNote(removal)), by \(command)")
+            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DELETED: \(removal.row.feedLogTag): \(Self.removalNote(removal)), by \(command)")
         }
     }
 
@@ -292,16 +301,39 @@ extension FeedCenter {
     /// refresh brings it back. Refused while the download is in use, as
     /// Delete Download is.
     /// - Throws: what `deleteDownload(_:of:)` throws; the item then stays.
-    func deleteItem(_ itemID: FeedItem.ID, of feedID: UUID) throws {
-        downloads.cancel(itemID, of: feedID)
+    func deleteItem(_ itemID: FeedItem.ID, of feedID: UUID, syncedAt date: Date? = nil) throws {
+        // A remote deletion never interrupts a download, closes a reader or
+        // takes an editor's file. The next sync can offer the same date again.
+        if date == nil { downloads.cancel(itemID, of: feedID) }
         guard let item = store.record(of: feedID)?.item(itemID) else { return }
-        if let library, let row = downloadedRow(of: item, in: feedID) ?? library.feedItemRows(of: feedID).kept[itemID] {
-            try removeDownload(row, in: library, keepingPackage: false, by: "Delete Episode") // l10n: no (debug log text, which stays English)
+        let row: Book?
+        if date != nil {
+            // An older record can deny a download still in the index, or
+            // name a book already moved out. Wait for launch repair or for a
+            // rule moving the download to the shelf before hiding the item.
+            guard let library, library.feedLibraryIsComplete,
+                  !item.state.isDownloading, !downloads.isDownloading(itemID, of: feedID) else { throw CancellationError() }
+            let rows = library.feedItemRows(of: feedID)
+            let downloaded = rows.downloaded[itemID]
+            guard downloaded?.id == item.state.bookID, downloaded == nil || rows.kept[itemID] == nil else {
+                throw CancellationError()
+            }
+            row = downloaded ?? rows.kept[itemID]
+        } else {
+            row = downloadedRow(of: item, in: feedID) ?? library?.feedItemRows(of: feedID).kept[itemID]
+        }
+        if let library, let row {
+            try removeDownload(row, in: library, keepingPackage: false, by: "Delete Episode", fromSync: date != nil) // l10n: no (debug log text, which stays English)
+        }
+        // A request put off by the network or disk has no transfer to finish.
+        // Drop it only after any kept package was safe to remove.
+        if date != nil, item.state.waitingReason != nil || downloads.isPutOff(itemID, of: feedID) {
+            downloads.cancel(itemID, of: feedID)
         }
         if item.state.bookID != nil {
             noteDownloadRemoved(itemID, of: feedID)
         }
-        store.updateItem(itemID, of: feedID) { $0.deletedDate = environment.now() }
+        store.updateItem(itemID, of: feedID) { $0.deletedDate = date ?? environment.now() }
     }
 
     /// Deletes `kept`, rows of the feed `feedID` kept after their downloads
@@ -332,7 +364,7 @@ extension FeedCenter {
         } catch {
             DiagnosticLog.event(
                 .feeds,
-                "FEED_KEPT_PACKAGES_PUT_OFF: \(feedID.logTag): \(error.localizedDescription); "
+                "FEED_KEPT_PACKAGES_PUT_OFF: \(feedID.logTag): \(type(of: error)); "
                     + "the packages kept for removed downloads stay"
             )
             return 0
@@ -340,7 +372,7 @@ extension FeedCenter {
         for failure in outcome.failures {
             DiagnosticLog.event(
                 .feeds,
-                "FEED_KEPT_PACKAGE_DELETE_FAILED: \(failure.row.title): \(failure.error.localizedDescription); its place stays kept"
+                "FEED_KEPT_PACKAGE_DELETE_FAILED: \(failure.row.feedLogTag): \(type(of: failure.error)); its place stays kept"
             )
         }
         return outcome.removed.count
@@ -459,14 +491,14 @@ extension FeedCenter {
                 guard let bookID = item.state.libraryBookID, library.feedBook(withID: bookID) == nil else { continue }
                 noteDownloadGone(item.id, of: record.feed.id, at: now, byListener: false)
                 report.forgottenItemIDs.append(item.id)
-                DiagnosticLog.event(.feeds, "FEED_LIBRARY_BOOK_GONE: \(item.title): the book it was moved into the library as left it")
+                DiagnosticLog.event(.feeds, "FEED_LIBRARY_BOOK_GONE: \(record.feed.episodeTag(item.id)): the book it was moved into the library as left it")
             }
             let days = record.feed.deleteDownloadsDaysAfterPlayed(under: settings)
             for item in record.items where item.state.bookID != nil {
                 guard let book = downloadedRow(of: item, in: record.feed.id) else {
                     noteDownloadGone(item.id, of: record.feed.id, at: now, byListener: false)
                     report.forgottenItemIDs.append(item.id)
-                    DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_FORGOTTEN: \(item.title): the library no longer lists its book")
+                    DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_FORGOTTEN: \(record.feed.episodeTag(item.id)): the library no longer lists its book")
                     continue
                 }
                 // A download made before FR11 waits until it moves into its
@@ -511,13 +543,10 @@ extension FeedCenter {
     }
 
     /// Whether `item` was played at least `days` days before `now`; never for
-    /// a number below 0, which keeps every download. A download the listener
-    /// asked for after the item had played is there to be heard again, so
-    /// that playing doesn't count for it: it stays until it has played too
-    /// (B215). The newest-N rule's own download is no such wish.
+    /// a number below 0, which keeps every download, nor for a download that
+    /// is still to be heard here (`FeedItem.hasUnheardDownload`).
     private func wasPlayed(_ item: FeedItem, daysAgo days: Int, at now: Date) -> Bool {
-        guard days >= 0, let played = item.playedDate else { return false }
-        if item.downloadOrigin == .listener, let downloaded = item.downloadedDate, downloaded > played { return false }
+        guard days >= 0, let played = item.playedDate, !item.hasUnheardDownload else { return false }
         return now >= played.addingTimeInterval(TimeInterval(days) * 86_400)
     }
 
@@ -593,7 +622,7 @@ extension FeedCenter {
                 listenersFilesHeld: listenersFilesHeld
             )
         } catch {
-            DiagnosticLog.event(.feeds, "\(putOffEvent): \(error.localizedDescription)")
+            DiagnosticLog.event(.feeds, "\(putOffEvent): \(type(of: error))")
             outcome.wasPutOff = true
             return outcome
         }
@@ -623,10 +652,10 @@ extension FeedCenter {
             guard let entry = removable.first(where: { $0.book.id == removed.row.id }) else { continue }
             noteDownloadGone(entry.itemID, of: entry.feedID, at: now, byListener: false, removing: removed.row.id)
             outcome.removed.append(removed)
-            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DELETED: \(removed.row.title): \(entry.reason), \(Self.removalNote(removed)) by \(rule)")
+            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DELETED: \(removed.row.feedLogTag): \(entry.reason), \(Self.removalNote(removed)) by \(rule)")
         }
         for failure in removal.failures {
-            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DELETE_FAILED: \(failure.row.title): \(failure.error.localizedDescription)")
+            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DELETE_FAILED: \(failure.row.feedLogTag): \(type(of: failure.error))")
         }
         return outcome
     }

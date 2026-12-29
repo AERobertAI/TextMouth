@@ -36,9 +36,9 @@ enum SyncNames {
     /// `<sha256>.manifest.json`.
     static func manifestName(sha256: String) -> String { sha256 + ".manifest.json" }
 
-    /// Whether `text` is a lower-case SHA-256 digest.
-    static func isDigest(_ text: String) -> Bool {
-        text.count == 64 && text.allSatisfy { isDigit($0) || ("a"..."f").contains($0) }
+    /// A lower-case SHA-256 digest, or its fixed-length prefix for an episode.
+    static func isDigest(_ text: String, length: Int = 64) -> Bool {
+        text.utf8.count == length && text.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
     }
 
     /// A UUID in the lower case the folder's names use.

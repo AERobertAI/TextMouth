@@ -33,6 +33,9 @@ struct SyncDeviceState: Codable, Equatable, Sendable {
 struct SyncCursors: Codable, Equatable, Sendable {
     /// Device ID to the last `seq` merged from it.
     var merged: [String: Int] = [:]
+    /// The devices whose files were read with what belongs to an episode (FR56). TextMouth 0.6.19 and earlier left those
+    /// entries out, and wrote no such list (`SyncReader.readAgain`).
+    var withEpisodes: Set<String>?
 }
 
 /// The files a device keeps for itself in `Sync/<store id>/` of its data

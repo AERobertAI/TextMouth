@@ -2560,7 +2560,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         }
         DiagnosticLog.event(
             .playback,
-            "AUDIO_PLAYBACK_STALLED: file=\(DiagnosticLog.loggablePath(url)) "
+            "AUDIO_PLAYBACK_STALLED: file=\(FeedItemPackage.logPath(of: url)) "
                 + "time=\(String(format: "%.2f", lastProgress.fileTime ?? fileTime)) "
                 + "secondsWithoutProgress=\(String(format: "%.1f", secondsWithoutProgress)) rate=\(rate)"
         )

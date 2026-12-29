@@ -1888,7 +1888,7 @@ final class ReaderViewModel: ObservableObject {
                 // each open.
                 if outcome.places != before {
                     if outcome.counts.anythingMoved {
-                        DiagnosticLog.event(.storage, outcome.counts.logLine(title: book.title))
+                        DiagnosticLog.event(.storage, outcome.counts.logLine(title: book.diagnosticTitle))
                     }
                     movedPlaces.append(MovedPlaces(bookID: book.id, original: before, moved: outcome.places, snapshot: nil))
                 }

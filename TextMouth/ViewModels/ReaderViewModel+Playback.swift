@@ -2858,7 +2858,7 @@ extension ReaderViewModel {
         let errorDescription = failure.underlyingError?.logSummary ?? "none"
         DiagnosticLog.event(
             .playback,
-            "AUDIO_PLAYBACK_FAILED: reason=\(failure.reason) file=\(DiagnosticLog.loggablePath(failure.url)) "
+            "AUDIO_PLAYBACK_FAILED: reason=\(failure.reason) file=\(FeedItemPackage.logPath(of: failure.url)) "
                 + "error=\(errorDescription)"
         )
 

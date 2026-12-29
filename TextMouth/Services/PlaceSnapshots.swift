@@ -248,24 +248,27 @@ struct PlaceSnapshot: Equatable, Sendable {
     ///   changed, and those must still be written.
     /// - Otherwise the result holds both sets of places and the snapshot,
     ///   which stays until the book's record holds the moved places.
-    func movePlaces(to new: DocumentContent) -> MovedPlaces? {
+    /// The episode link is for diagnostics alone. Parsing still needs the
+    /// original title in the snapshot, including after an interrupted move.
+    func movePlaces(to new: DocumentContent, episode: FeedBookLink? = nil) -> MovedPlaces? {
         do {
-            return try movingPlaces(to: new)
+            return try movingPlaces(to: new, episode: episode)
         } catch {
             // A text that is there and can't be read now may be readable at
             // the next launch, which finishes the move from it (B253).
             if (try? textBytes()) != nil || MaintenanceFileAccess.live.isGone(textURL) { discard() }
-            DiagnosticLog.event(.storage, "PLACES_NOT_MOVED: \(record.title): \(error.localizedDescription)")
+            let reason = episode == nil ? error.localizedDescription : error.logSummary
+            DiagnosticLog.event(.storage, "PLACES_NOT_MOVED: \(episode?.logTag ?? record.title): \(reason)")
             return nil
         }
     }
 
     /// Give a caller that can still cancel the replacement the read error.
     /// A successful move that left the same places still returns nil.
-    func movingPlaces(to new: DocumentContent) throws -> MovedPlaces? {
+    func movingPlaces(to new: DocumentContent, episode: FeedBookLink?) throws -> MovedPlaces? {
         let outcome = try PlaceRelocator.relocate(record.places, from: { try oldText() }, to: new)
         if outcome.counts.anythingMoved {
-            DiagnosticLog.event(.storage, outcome.counts.logLine(title: record.title))
+            DiagnosticLog.event(.storage, outcome.counts.logLine(title: episode?.logTag ?? record.title))
         }
         guard outcome.places != record.places else {
             discard()

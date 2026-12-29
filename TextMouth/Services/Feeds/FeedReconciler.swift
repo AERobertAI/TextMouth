@@ -93,7 +93,8 @@ enum FeedReconciler {
     /// its newest entries besides its downloads, its played items, and the
     /// items `keptRecords` names, whose packages were kept after their files
     /// went (-1 keeps all), and reading each text that is needed through
-    /// `texts`.
+    /// `texts`. A first listing takes any `waiting` dates before counting
+    /// the newest items. A refresh of a known item keeps the local choice.
     @discardableResult
     static func merge(
         _ feed: ParsedFeed,
@@ -101,7 +102,8 @@ enum FeedReconciler {
         keepEntries: Int,
         now: Date,
         texts: inout FeedTextCache,
-        keepingRecordsOf keptRecords: Set<FeedItem.ID> = []
+        keepingRecordsOf keptRecords: Set<FeedItem.ID> = [],
+        waiting: [SyncEpisode: SyncEpisodeState] = [:]
     ) -> MergeResult {
         let before = record.durable
         var result = MergeResult()
@@ -115,6 +117,7 @@ enum FeedReconciler {
         var positions: [FeedItem.ID: Int] = [:]
         var listedIDs = Set<FeedItem.ID>()
         var addedIDs = Set<FeedItem.ID>()
+        var markedIDs = Set<FeedItem.ID>()
         for parsed in feed.items {
             if var item = matcher.claim(parsed) {
                 guard !listedIDs.contains(item.id) else { continue }
@@ -134,7 +137,16 @@ enum FeedReconciler {
                 guard !listedIDs.contains(identity) else { continue }
                 var item = FeedItem(id: identity, title: parsed.title, firstSeen: now)
                 update(&item, from: parsed)
-                pendingTexts[identity] = (parsed.summary, parsed.content)
+                // A deletion frees a slot. A played date keeps an older
+                // episode in the record even outside the short list.
+                if !waiting.isEmpty, let mark = waiting[SyncEpisode(feedID: record.feed.id, itemID: identity)]?.mark {
+                    switch mark {
+                    case .setPlayedDate(let date): item.playedDate = date
+                    case .deleted(let date): item.deletedDate = date
+                    }
+                    markedIDs.insert(identity)
+                }
+                if item.deletedDate == nil { pendingTexts[identity] = (parsed.summary, parsed.content) }
                 listedIDs.insert(identity)
                 addedIDs.insert(identity)
                 positions[identity] = parsed.position
@@ -186,7 +198,7 @@ enum FeedReconciler {
             guard addedIDs.contains(item.id) else { return false }
             let digest = WebFetcher.digest(ofText: item.id)
             additions.insert(digest)
-            guard record.feed.seenItemDigests?.contains(digest) != true,
+            guard !markedIDs.contains(item.id), record.feed.seenItemDigests?.contains(digest) != true,
                   !backCatalogIDs.contains(item.id) else { return false }
             if let published = item.published {
                 return published > newestBefore

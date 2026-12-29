@@ -172,7 +172,7 @@ enum AudioAnalysisFailures {
         let next = stillStands(for: book, in: folder)
             ? "not analyzed again until its files, TextMouth, or the system change" // l10n: no (debug log text)
             : "analyzed again at the next launch" // l10n: no (debug log text)
-        DiagnosticLog.event(.storage, "\(tag): \(book.title): \(next): \(cause)")
+        DiagnosticLog.event(.storage, "\(tag): \(book.diagnosticTitle): \(next): \(book.isFeedItem ? error.logSummary : cause)")
     }
 
     /// Where `book`'s memory is kept.
@@ -349,7 +349,7 @@ extension LibraryViewModel {
     /// alert, under the book's title.
     func tellOfBooksThatClosedTextMouth() {
         for book in ReadingNotes.takeUntold(among: library.books) {
-            DiagnosticLog.event(.storage, "READING_CLOSED_TEXTMOUTH: \(book.title): not read again until its files, TextMouth, or the system change")
+            DiagnosticLog.event(.storage, "READING_CLOSED_TEXTMOUTH: \(book.diagnosticTitle): not read again until its files, TextMouth, or the system change")
             presentAlert(LibraryViewModelWording.closedWhileReading, title: book.title)
         }
     }
