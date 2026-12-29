@@ -552,8 +552,8 @@ extension LibraryViewModel {
                 }
             }
             if let file = result.file {
-                UnlockedSources.holdReplacement(file, at: book.bookFileURL)
-                defer { UnlockedSources.release(book.bookFileURL) }
+                UnlockedSources.holdReplacement(file, at: result.book.bookFileURL)
+                defer { UnlockedSources.release(result.book.bookFileURL) }
                 publishReplacement(result.book, of: book)
             }
             if remember {

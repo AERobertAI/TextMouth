@@ -73,8 +73,7 @@ enum SealedText {
     /// A format or reader change invalidates the copy, as does a change
     /// of how this book reads tables, margins, text or braille characters.
     private static func context(_ book: Book) -> Data {
-        let format = book.format == .comic
-            ? BookFormat.format(forExtension: book.bookFileURL.pathExtension) ?? book.format : book.format
+        let format = book.originalReadingFormat
         let fields = ["TextMouth.Reading.1", String(ReadingTextCache.formatVersion),
                       MarkdownCacheService.currentCacheVersion, BookContentIndex.currentVersion,
                       format.rawValue, PageReaderVersions.current(for: format) ?? "",

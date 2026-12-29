@@ -82,7 +82,9 @@ struct SealedBook: Codable {
     /// Even an authenticated book can have been supplied by someone else.
     /// No entry may reach outside the new directory or name a sync pointer.
     private func validate() throws {
-        guard !format.isAudio, !source.contains("/"), entries.contains(where: { $0.path == source }),
+        let reserved = [TextMouthPaths.bookInfoFileName, TextMouthPaths.contentIndexFileName, SealedText.name, SealedText.optOut]
+        guard !format.isAudio, !source.contains("/"), !reserved.contains(where: { PackageFileNames.isSource($0, of: source) }),
+              entries.contains(where: { $0.path == source }),
               entries.allSatisfy({ StoreFetch.isSafePackagePath($0.path) && !$0.path.utf8.contains(0)
                   && $0.size >= 0 && ($0.digest != nil || $0.size == 0) }) else { throw UnlockFailure.damaged }
     }

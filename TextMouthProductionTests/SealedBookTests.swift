@@ -268,12 +268,63 @@ final class SealedBookTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.appendingPathComponent(SealedText.name).path))
     }
 
+    /// A sync installs arriving files before it removes the previous
+    /// ones. Check that neither direction needs to install a directory
+    /// over a file, or a file over a directory.
+    @MainActor
+    func testFolderBookSynchronizesInBothDirections() async throws {
+        let book = try makeBook(.rtfd, name: "Desk.rtfd")
+        let sandbox = try makeSandboxDirectory("FolderBookSync")
+        let folder = SyncFolder(root: sandbox.appendingPathComponent("Cloud"), access: PlainSyncFolderAccess(bookmark: Data()))
+        let writer = StoreBackup(folder: folder, storeID: UUID(), staging: sandbox.appendingPathComponent("Send"))
+        let reader = StoreFetch(folder: folder, storeID: writer.storeID, staging: sandbox.appendingPathComponent("Receive"))
+        /// Use the current source name, as on the device sending a change.
+        func send(_ row: Book) throws -> StoreBackupResult {
+            let sent = try writer.back(up: row.tmbDirectory, bookID: row.id, source: row.bookFileURL.lastPathComponent)
+            try writer.markUploaded(package: row.tmbDirectory, bookID: row.id, result: sent)
+            return sent
+        }
+        let first = try send(book)
+        let peer = sandbox.appendingPathComponent("Second.tmb", isDirectory: true)
+        try FileManager.default.createDirectory(at: peer, withIntermediateDirectories: true)
+        try book.makeBookInfo().save(to: peer)
+        let pointer = StoreFetch.placeholderPointer(storeID: writer.storeID, manifestName: first.manifestName,
+                                                    manifest: first.manifest)
+        try StoreFetch.write(pointer, in: peer)
+        try await reader.fetch(package: peer)
+        let text = peer.appendingPathComponent("Desk.rtfd/TXT.rtf")
+        XCTAssertEqual(try Data(contentsOf: text), words)
+        let result = try BookProtection.apply(.protect(password), to: book)
+        let protected = try send(result.book)
+        let locked = try await reader.update(package: peer, to: protected.manifestName, takesDerivedText: false,
+                                             source: book.bookFileURL.lastPathComponent)
+        let source = try XCTUnwrap(locked.contentPath)
+        let wrapper = peer.appendingPathComponent(source)
+        XCTAssertTrue(SealedFile.recognizes(wrapper))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: text.path))
+        let removed = try BookProtection.apply(.remove(XCTUnwrap(result.file)), to: result.book)
+        let plain = try send(removed.book)
+        let restored = try await reader.update(package: peer, to: plain.manifestName, takesDerivedText: false, source: source)
+        XCTAssertEqual(restored.contentPath, "Desk.rtfd")
+        XCTAssertEqual(try Data(contentsOf: text), words)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: wrapper.path))
+    }
+
     /// A directory becomes one regular file, then a directory again.
     /// A second device can leave a kept copy while the book is locked.
     func testFolderAndNewKeptCopySurviveChangingAndRemovingThePassword() throws {
         let book = try makeBook(.rtfd, name: "Desk.rtfd")
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(Library(books: [book])))
         let wrapped = try BookProtection.apply(.protect(password), to: book)
-        XCTAssertFalse(FolderContents.isFolder(book.bookFileURL))
+        XCTAssertNotEqual(wrapped.book.filePath, book.filePath)
+        XCTAssertTrue(SealedFile.recognizes(wrapped.book.bookFileURL))
+        XCTAssertEqual(wrapped.book.originalReadingFormat, .rtfd)
+        guard case .loaded(let restarted) = LibraryPersistenceService.load() else {
+            return XCTFail("The library did not reopen")
+        }
+        XCTAssertEqual(restarted.books.first { $0.id == book.id }?.filePath, wrapped.book.filePath)
+        let file = wrapped.book.bookFileURL
+        addTeardownBlock { ProtectionDetector.forget(file) }
         let extra = book.tmbDirectory.appendingPathComponent(PackageFileNames.keptDownloadPrefix + String(repeating: "a", count: 64))
         try SavedFile.write(words, to: extra)
         let new = Secret("hinges 932")

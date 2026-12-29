@@ -65,13 +65,19 @@ enum BookProtection {
             defer { stage.discard() }
             let folder = stage.directory
             let name = book.bookFileURL.lastPathComponent
-            let destination = folder.appendingPathComponent(name)
+            var destination = folder.appendingPathComponent(name)
             let file: SealedFile?
             var next = book
             switch edit {
             case .protect(let password):
                 guard !book.isPasswordProtected else { throw ProtectionRemoval.Failure.wouldChangeDocument }
                 let plan = try SealedBook(book, inventory: before)
+                // A peer installs new files before removing old ones.
+                // Give a wrapped folder its own name so neither endpoint
+                // must replace a nonempty directory with a regular file.
+                if before.contains(where: { $0.path == name && $0.digest == nil }) {
+                    destination = folder.appendingPathComponent("\(book.id.uuidString).\(book.format.rawValue).cbz")
+                }
                 let wrapped = try plan.seal(package, to: destination, password: password)
                 SealedText.seed(from: book, in: folder, key: wrapped.readingKey)
                 file = wrapped
@@ -82,7 +88,7 @@ enum BookProtection {
                 try carryCompanions(before, of: book, to: folder, keepingReading: true)
             case .remove(let held):
                 let plan = try SealedBook.unpack(held, at: book.bookFileURL, into: folder)
-                guard plan.source == name else { throw ProtectionRemoval.Failure.wouldChangeDocument }
+                destination = folder.appendingPathComponent(plan.source)
                 try carryCompanions(before, of: book, to: folder, keepingReading: false)
                 file = nil
                 next = try book.restoredRow(from: folder, plan: plan, using: held)
@@ -103,6 +109,7 @@ enum BookProtection {
                 try FileManager.default.copyItem(at: package.appendingPathComponent(pointer), to: folder.appendingPathComponent(pointer))
             }
 
+            next.filePath = package.appendingPathComponent(destination.lastPathComponent).path
             next.md5Hash = try fingerprint(of: destination)
             // Only restore private fields from the old record when the
             // password goes. Its former reading position cannot overrule
@@ -263,11 +270,14 @@ struct PasswordChangeJournal: Codable {
                 guard [change.previous, change.replacement].contains(book.md5Hash),
                       let package = SealedText.package(of: book),
                       let info = try? StoredBookRecord.read(from: package).info,
-                      info.metadata.bookID == id, info.metadata.originalFileName == book.bookFileURL.lastPathComponent,
-                      [change.previous, change.replacement].contains(info.metadata.md5Hash),
-                      (try? BookProtection.fingerprint(of: book.bookFileURL)) == info.metadata.md5Hash else { continue }
+                      info.metadata.bookID == id, !info.metadata.originalFileName.contains("/"),
+                      !info.metadata.originalFileName.utf8.contains(0),
+                      StoreFetch.isSafePackagePath(info.metadata.originalFileName),
+                      [change.previous, change.replacement].contains(info.metadata.md5Hash) else { continue }
+                let source = package.appendingPathComponent(info.metadata.originalFileName)
+                guard (try? BookProtection.fingerprint(of: source)) == info.metadata.md5Hash else { continue }
                 if info.metadata.md5Hash == change.replacement, book.md5Hash != change.replacement {
-                    library.books[row] = Book(record: info, filePath: book.filePath, folderPath: book.folderPath,
+                    library.books[row] = Book(record: info, filePath: source.path, folderPath: book.folderPath,
                                               tmbDirectoryName: book.tmbDirectoryName)
                     repaired.append(id)
                 } else if info.metadata.md5Hash == book.md5Hash {

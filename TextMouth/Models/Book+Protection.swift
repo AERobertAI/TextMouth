@@ -25,6 +25,16 @@ struct BookPasswordRequest: Identifiable {
 }
 
 extension Book {
+    /// A wrapper is a locked archive to an older app. Use the original
+    /// reading format here for reader versions and for spoken information.
+    var originalReadingFormat: BookFormat {
+        guard format == .comic, ProtectionDetector.keptScheme(ofFileAt: bookFileURL) == .sealed else { return format }
+        let base = bookFileURL.deletingPathExtension()
+        if bookFileURL.pathExtension == "cbz", UUID(uuidString: base.deletingPathExtension().lastPathComponent) != nil,
+           let folder = BookFormat(rawValue: base.pathExtension), folder.canBeKeptAsFolder { return folder }
+        return BookFormat.format(forExtension: bookFileURL.pathExtension.lowercased()) ?? format
+    }
+
     /// A queued diagnostic may outlive its reader. Use the detector's
     /// existing answer without fetching a cloud file just for the log.
     var privateForLogs: Bool {
