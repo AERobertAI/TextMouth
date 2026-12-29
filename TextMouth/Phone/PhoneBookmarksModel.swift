@@ -127,16 +127,22 @@ struct PhoneBookmarkRemoval {
     /// The same question in the reader, over a sheet and in Bookmarks.
     var title: String { PhoneReaderWording.removeBookmarkTitle(bookmark) }
 
-    /// What is said when `remove(from:)` removed nothing, in the reader and in Bookmarks.
+    /// What is said if the book or note changed since the question.
     var refusal: String { PhoneBookmarksWording.notRemoved(number: bookmark.number) }
 
     /// Check the library itself, since its change may not have reached the
-    /// reader yet. Never remove a changed note or one in another book.
+    /// reader yet. Return nil for success, otherwise the one sentence to
+    /// say after the alert closes. A protected note can be unchanged and
+    /// still unavailable. Keep the library's explanation in that case.
     @MainActor
-    func remove(from reader: ReaderViewModel) -> Bool {
+    func remove(from reader: ReaderViewModel) -> String? {
         guard !reader.hasClosed, reader.book.id == bookID,
-              reader.libraryViewModel.bookmarksForBook(bookID).contains(bookmark) else { return false }
-        return reader.removeBookmark(bookmark)
+              reader.libraryViewModel.bookmarksForBook(bookID).contains(bookmark) else { return refusal }
+        var removed = false
+        let said = VoiceOverAnnouncer.collectingAnnouncements {
+            removed = reader.removeBookmark(bookmark)
+        }
+        return removed ? nil : (said.first?.message ?? refusal)
     }
 }
 

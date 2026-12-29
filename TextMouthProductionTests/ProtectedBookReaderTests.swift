@@ -146,9 +146,11 @@ final class ProtectedBookReaderTests: XCTestCase {
             XCTAssertNil(BookmarkPanelView.saveNote("Edited", for: mark, in: reader))
             XCTAssertNil(reader.addBookmark(at: PhoneBookmarkPlace(readingIn: reader), note: "From phone"))
             reader.toggleBookmarkAtCurrentPosition()
-            XCTAssertFalse(question.remove(from: reader))
+            XCTAssertEqual(question.remove(from: reader), ProtectionWording.changing)
         }
-        XCTAssertEqual(said.map(\.message), Array(repeating: ProtectionWording.changing, count: 5))
+        // Only the four direct commands speak now. The fifth returns
+        // the same answer to deliver after the confirmation closes.
+        XCTAssertEqual(said.map(\.message), Array(repeating: ProtectionWording.changing, count: 4))
         XCTAssertEqual(reader.bookmarks, [mark])
         XCTAssertEqual(library.bookByID(book.id)?.bookmarks, [mark])
     }
