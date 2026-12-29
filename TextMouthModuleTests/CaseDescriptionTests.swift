@@ -384,6 +384,22 @@ final class CaseDescriptionTests: XCTestCase {
         assertText(OfficeCryptoDecryptor.Failure.damaged, "damaged", qualified)
     }
 
+    /// Every case of `LegacyWordEncryption.Failure`, which prints its name.
+    func testCasesOfLegacyWordEncryptionFailure() {
+        let qualified = "TextMouthParsers.LegacyWordEncryption.Failure"
+        assertText(LegacyWordEncryption.Failure.wrongPassword, "wrongPassword", qualified)
+        assertText(LegacyWordEncryption.Failure.unsupported, "unsupported", qualified)
+        assertText(LegacyWordEncryption.Failure.damaged, "damaged", qualified)
+    }
+
+    /// Every case of `OpenDocumentDecryptor.Failure`, which prints its name.
+    func testCasesOfOpenDocumentDecryptorFailure() {
+        let qualified = "TextMouthParsers.OpenDocumentDecryptor.Failure"
+        assertText(OpenDocumentDecryptor.Failure.wrongPassword, "wrongPassword", qualified)
+        assertText(OpenDocumentDecryptor.Failure.unsupported, "unsupported", qualified)
+        assertText(OpenDocumentDecryptor.Failure.damaged, "damaged", qualified)
+    }
+
     /// Every case of `BrailleTableUnpacker.Failure`, with its file name or its sentence quoted.
     func testCasesOfBrailleTableUnpackerFailure() {
         let qualified = "TextMouthParsers.BrailleTableUnpacker.Failure"
