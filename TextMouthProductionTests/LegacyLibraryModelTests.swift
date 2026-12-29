@@ -63,6 +63,29 @@ final class LegacyLibraryModelTests: XCTestCase {
         XCTAssertEqual(BookFolder.maxDepth, 4)
     }
 
+    /// Two records use different key and value types. Editing a field must
+    /// preserve a future object in one and a saved null in the other.
+    func testChoosingAnOptionReplacesOnlyThatUnreadableField() throws {
+        let options: JSONValue = .object([
+            "later": .object(["setting": .bool(false)]),
+            "continuation": .string("anotherOrder"), "skipsFinished": .null
+        ])
+        var listening = try XCTUnwrap(SyncValueCoding.decode(ListeningOptions.self, from: options))
+        XCTAssertNil(listening.continuation)
+        XCTAssertTrue(listening.skipsFinished)
+        listening.continuation = .stop
+        XCTAssertEqual(SyncValueCoding.json(listening), .object([
+            "later": .object(["setting": .bool(false)]),
+            "continuation": .string("stop"), "skipsFinished": .null
+        ]))
+        let choices: JSONValue = .object(["speed": .string("fast"), "pitch": .null])
+        var playback = try XCTUnwrap(SyncValueCoding.decode(PlaybackChoices.self, from: choices))
+        XCTAssertNil(playback.speed)
+        XCTAssertEqual(SyncValueCoding.json(playback), choices)
+        playback.speed = 1.5
+        XCTAssertEqual(SyncValueCoding.json(playback), .object(["speed": .number(1.5), "pitch": .null]))
+    }
+
     /// A record may need a different fallback for a damaged field and must
     /// keep its original for sync. Missing, null and repaired values stay distinct.
     func testOnlyUnreadableFieldsKeepTheirOriginalForSync() throws {
