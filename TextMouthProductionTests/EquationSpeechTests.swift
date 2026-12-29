@@ -165,6 +165,25 @@ final class EquationSpeechTests: XCTestCase {
         try check("<mroot><mi>x</mi><mn>5</mn></mroot>", "root 5 of x")
     }
 
+    /// Distinguish the square of a negative number from a negated square.
+    func testTheWholeBaseOfAPower() throws {
+        let x = "<mi>x</mi>", y = "<mi>y</mi>", two = "<mn>2</mn>"
+        let left = "<mo>(</mo>", right = "<mo>)</mo>"
+        try check("<msup><mn>−3</mn>\(two)</msup>", "open parenthesis minus 3 close parenthesis squared")
+        try check("<mo>−</mo><msup><mn>3</mn>\(two)</msup>", "minus 3 squared")
+        try check("<msup><msup>\(x)\(two)</msup><mn>3</mn></msup>", "open parenthesis x squared close parenthesis cubed")
+        try check("<msup><mfrac>\(x)\(y)</mfrac>\(two)</msup>", "open parenthesis x over y close parenthesis squared")
+        try check(
+            "<msup><mrow>\(left)\(x)\(right)<mo>+</mo>\(y)</mrow>\(two)</msup>",
+            "open parenthesis open parenthesis x close parenthesis plus y close parenthesis squared"
+        )
+        try check(
+            "<msup><mrow>\(left)\(x)<mo>+</mo>\(left)\(y)\(right)\(right)</mrow>\(two)</msup>",
+            "open parenthesis x plus open parenthesis y close parenthesis close parenthesis squared"
+        )
+        try check("<msup><mrow><mo>|</mo>\(x)<mo>|</mo></mrow>\(two)</msup>", "absolute value of x squared")
+    }
+
     /// Only an application consumes parentheses. A limit changes the words for the arrow.
     func testBoundsAndArguments() throws {
         try check(

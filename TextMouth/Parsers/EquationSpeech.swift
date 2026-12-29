@@ -26,6 +26,23 @@ private extension EquationReader.Frame {
     /// Ignore layout and implied products when pairing terms.
     var rowTerms: [Self] { children.flatMap(\.terms).filter { $0.name != "mspace" && !["\u{2062}", "\u{2064}", " "].contains($0.text) } }
 
+    /// A power applies to the whole base. Its first fence may close early, as in (x) + y.
+    var needsGrouping: Bool {
+        if name == "mn", let sign = text.first { return "+−-".contains(sign) }
+        guard compound else { return name == "msup" || name == "msubsup" || name == "mfrac" }
+        let terms = rowTerms
+        guard let first = terms.first?.text else { return false }
+        if first == "|" || first == "∣" { return terms.count != 3 || terms.last?.text != first }
+        guard let close = ["(": ")", "[": "]", "{": "}"][first], terms.last?.text == close else { return true }
+        var depth = 0
+        for term in terms.dropLast() {
+            if term.text == first { depth += 1 }
+            if term.text == close { depth -= 1 }
+            if depth == 0 { return true }
+        }
+        return depth != 1
+    }
+
     /// Only the subset produced by Equation is expected in a saved comment.
     func say(_ language: String, limit: Bool = false) throws -> String {
         switch name {
@@ -72,7 +89,7 @@ private extension EquationReader.Frame {
             if braced { return a }
             if base.braced, name == "munder" || name == "mover" { return W.labelled(a, b).words(language) }
             // A grouped base may have no printed fence in the MathML.
-            if base.compound, !["(", "[", "{", "|"].contains(base.firstToken) {
+            if base.needsGrouping {
                 a = W.sign("(").words(language) + " " + a + " " + W.sign(")").words(language)
             }
             if base.text == "lim" && lower { return W.limitAs(b).words(language) }
