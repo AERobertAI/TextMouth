@@ -91,7 +91,10 @@ struct SealedBook: Codable {
         extraFields = book.unknownKeys.members.isEmpty ? nil : book.unknownKeys.members
         unreadableFields = book.unreadableFields.isEmpty ? nil : book.unreadableFields
         let text = PackageFileNames.contentMarkdownFileName
-        let disposable = try inventory.contains { $0.path == text && $0.digest != nil } && Self.isGeneratedText(of: book)
+        // A scan's text keeps the pages an earlier recognition read better
+        // (B225). Reading the file again cannot bring those words back.
+        let disposable = try !HeldTextReading.formats.contains(book.format)
+            && inventory.contains { $0.path == text && $0.digest != nil } && Self.isGeneratedText(of: book)
         entries = inventory.filter {
             $0.path != StorePointer.fileName
                 && (!disposable || ($0.path != text && $0.path != PackageFileNames.contentIndexFileName))

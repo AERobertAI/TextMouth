@@ -612,6 +612,21 @@ final class SealedBookTests: XCTestCase {
         XCTAssertTrue(read.content.chapters.map(\.text).joined().contains(String(decoding: replacement, as: UTF8.self)))
     }
 
+    /// A scan's text holds the pages an earlier recognition read better
+    /// (B225), which reading the file again cannot bring back. It goes
+    /// inside with the file and returns with it, a reading and no edit.
+    func testAScansRecognizedTextComesBackWithItsFile() throws {
+        let scan = try scannedBook(makeBook(.pdf, name: "Desk.pdf"))
+        let text = MarkdownCacheService.cacheURL(for: scan)
+        let wrapped = try BookProtection.apply(.protect(password), to: scan)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: text.path))
+        let plain = try BookProtection.apply(.remove(XCTUnwrap(wrapped.file)), to: wrapped.book).book
+        XCTAssertEqual(try Data(contentsOf: text), words)
+        XCTAssertNil(plain.editedText)
+        XCTAssertEqual(plain.textCacheFingerprint?.cache.digest, scan.textCacheFingerprint?.cache.digest)
+        XCTAssertFalse(BookTextEditSessions.holdsTakenEdit(plain, access: .live))
+    }
+
     /// An edit taken just before a stop can be in the package alone.
     /// Its digest then matches the saved reading's exactly. Switching off
     /// the optional reading must leave those bytes in the envelope.

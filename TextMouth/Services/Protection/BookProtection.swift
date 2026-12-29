@@ -549,7 +549,8 @@ extension Book {
             // respect the exact bytes we kept, just as Edit Text does.
             let text = folder.appendingPathComponent(PackageFileNames.contentMarkdownFileName)
             let digest = try ContentChecksum.md5Hash(of: text)
-            if row.editedText?.cacheDigest != digest {
+            // A scan's own reading travels inside too, and is no edit.
+            if row.editedText?.cacheDigest != digest, row.textCacheFingerprint?.cache.digest != digest {
                 row.editedText = EditedText(cacheDigest: digest, takenAt: Date(), writtenOver: original.editedText?.namedByTheNext)
             }
         }
