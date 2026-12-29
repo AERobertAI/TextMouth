@@ -241,7 +241,7 @@ Each refusal names the file and says what to do next (see [Import progress and e
   So does a Pages, Keynote, or Numbers file that cannot be read: an iWork '09 file without a PDF of its pages, a package kept as a folder, or a damaged file.
 - An .xml book in a format other than DTBook, FictionBook, Word 2003 XML, PEF, TTML or SSML, and a file with no text to read.
 - A Kindle Create package (.kpf), a Kindle book that is copy-protected or has no flowing text, and a KFX part without its book: told apart, each with its own sentence.
-- A Word document from before Word 6, a password-protected Word 6 or Word 95 document, a Word 97-2003 document with the old XOR protection, and an OpenDocument file with Argon2id protection.
+- A Word document from before Word 6, a password-protected Word 6 or Word 95 document, and a Word 97-2003 document with the old XOR protection.
   A PDF, a Word (.docx or .doc) document, an OpenDocument file, or a ZIP-based book with a password is added locked and asks for its password when opened ([Import progress and errors](import-progress-and-errors.md)).
 - A document, web archive, SSML file, DTBook, or Kindle book of more than 64 MB.
 - On the iPhone, audio whose sound only Apple's converter decodes, such as APAC in a CAF file.
