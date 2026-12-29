@@ -72,6 +72,10 @@ extension View {
     /// press, after checking the front screen and VoiceOver modifiers.
     /// A trait for the screen alone, as `.isModal`, goes before this: SwiftUI
     /// gives one added after it to the empty witness too.
+    /// Keep one generic implementation for all the sheet bodies. The escape
+    /// action still wraps the same content before the key witness is added.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     func phoneSheetEscape(save: (@MainActor () -> Void)? = nil, perform action: @escaping @MainActor () -> Void) -> some View {
         accessibilityAction(.escape) { action() }.phoneSheetKeys(escape: action, save: save)
     }
