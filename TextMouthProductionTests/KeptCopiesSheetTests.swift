@@ -303,11 +303,15 @@ final class KeptCopiesSheetTests: XCTestCase {
     func testWhatStartOverPutAsideIsPutBackAndDeletedOnlyWhenAnswered() throws {
         try TestMachine.skipUnlessGitHubRunner("The questions' alerts open on screen")
         let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self), package = fixture.package, file = fixture.book.fileInPackage
-        let take = try fixture.recordTake("a correction"), recording = package.appendingPathComponent(take)
+        let recorded = Date(timeIntervalSince1970: 1_790_000_000)
+        let take = try fixture.recordTake("a correction", at: recorded), recording = package.appendingPathComponent(take)
         try FileManager.default.removeItem(at: recording)
         try AudioTestFixtures.writeIdentityRamp(to: recording, frames: Int(AudioEditorTestBook.rate), sampleRate: AudioEditorTestBook.rate)
         try fixture.startOver()
         let kept = package.appendingPathComponent(AudioEditPackage.setAsideCopy(ofTake: take))
+        // Once the history is gone the row uses the file's own date.
+        // Don't depend on the recording and the copy finishing in one second.
+        try FileManager.default.setAttributes([.modificationDate: recorded], ofItemAtPath: kept.path)
         let edits = "Audio edits", sound = "Recorded or pasted sound"
 
         /// Whether Edit Audio has edits of the book now.
