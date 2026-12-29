@@ -6,6 +6,7 @@ Part of [TextMouth's documentation](../../README.md).
 This list names every kind of file that TextMouth imports, in groups, with what it gets from each, whether the iPhone app reads it too, and how well it is tested.
 The pages that begin "What TextMouth reads" describe each kind in detail, and each group below links to them (start with [What TextMouth reads](what-textmouth-reads.md)).
 See [Which pictures can be described](describing-pictures.md#which-pictures-can-be-described) for the formats that let you add descriptions on the Mac and iPhone.
+Both apps read [equations](what-textmouth-reads.md#equations) in Word (.docx), PowerPoint (.pptx), OpenDocument text and presentations, EPUB, HTML, DAISY 3 and Kindle KFX.
 Adding a line: put it in its group, in the order name, extensions, what TextMouth gets, iPhone, level.
 
 ## How to read a line

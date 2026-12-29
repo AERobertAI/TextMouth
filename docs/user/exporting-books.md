@@ -176,6 +176,9 @@ In Markdown, HTML, EPUB and Word (.docx), a [Markdown footnote](reads-text-files
 The file has the note once, even if several marks led to it.
 The marks and their links are left out.
 
+HTML and EPUB keep [equations](what-textmouth-reads.md#equations) as MathML, with the reading as alternative text.
+Markdown, plain text and braille keep the reading, such as `1/2` for a half.
+
 ### A chapter nested too deeply
 <!-- id: export-nested-too-deeply; keys: nesting limit, Export as Written, Cancel Export, quotes, lists, emphasis, flatten, Edit Text; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/ExportDeepChapter.swift, TextMouth/Models/BookExportDeepChapterWording.swift, TextMouth/Models/BookExportWording+App.swift, TextMouth/Parsers/RawChapterLines.swift, TextMouth/Platform/macOS/Views/Export/ExportDeepChapterAlert.swift, TextMouth/Export/MarkdownNestingWording.swift -->
 
