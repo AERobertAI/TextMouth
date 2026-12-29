@@ -114296,7 +114296,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "말한 내용으로 장 이름 짓기"
+            "value" : "말한 내용으로 챕터 이름 짓기"
           }
         },
         "nl" : {
@@ -114452,7 +114452,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "번호만 있는 장의 첫 부분을 듣고, 말한 내용으로 이름을 붙입니다. 소리는 재생되지 않습니다."
+            "value" : "번호만 있는 챕터의 첫 부분을 듣고, 말한 내용으로 이름을 붙입니다. 소리는 재생되지 않습니다."
           }
         },
         "nl" : {
@@ -114464,7 +114464,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Słucha początku każdego rozdziału oznaczonego tylko numerem i nadaje mu nazwę z tego, co zostało powiedziane. Nic nie jest odtwarzane na głos."
+            "value" : "Słucha początku każdego rozdziału oznaczonego tylko numerem i nadaje mu nazwę na podstawie tego, co zostało powiedziane. Nic nie jest odtwarzane na głos."
           }
         },
         "pt-BR" : {
@@ -114542,7 +114542,7 @@
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "অধ্যায়ের নামগুলো সেভ করা যায়নি। %@"
+            "value" : "অধ্যায়ের নামগুলো সংরক্ষণ করা যায়নি। %@"
           }
         },
         "de" : {
@@ -114584,7 +114584,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "अध्यायों के नाम सेव नहीं किए जा सके। %@"
+            "value" : "अध्यायों के नाम सहेजे नहीं जा सके। %@"
           }
         },
         "id" : {
@@ -114608,7 +114608,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "장 이름을 저장할 수 없습니다. %@"
+            "value" : "챕터 이름을 저장할 수 없습니다. %@"
           }
         },
         "nl" : {
@@ -114740,7 +114740,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "किताब के अपने अध्याय नाम वापस आ गए हैं।"
+            "value" : "पुस्तक के अपने अध्याय नाम वापस आ गए हैं।"
           }
         },
         "id" : {
@@ -114758,13 +114758,13 @@
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "本の元の章名に戻りました。"
+            "value" : "ブックの元の章名に戻りました。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "책의 원래 장 이름이 돌아왔습니다."
+            "value" : "책의 원래 챕터 이름이 돌아왔습니다."
           }
         },
         "nl" : {
@@ -114812,7 +114812,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Назви розділів із книжки повернено."
+            "value" : "Назви розділів із книги повернено."
           }
         },
         "ur" : {
@@ -114860,7 +114860,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Für %@ ist kein Sprachmodell installiert. Laden Sie es mit „Audio transkribieren“ und versuchen Sie es dann erneut."
+            "value" : "Für %@ ist kein Sprachmodell installiert. Lade es mit „Audio transkribieren“ herunter und versuche es dann erneut."
           }
         },
         "en" : {
@@ -114890,7 +114890,7 @@
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "לא מותקן מודל דיבור עבור %@. אפשר להוריד אותו דרך „תמלל שמע” ולנסות שוב."
+            "value" : "לא מותקן מודל דיבור עבור %@. אפשר להוריד אותו דרך “תמלל שמע” ולנסות שוב."
           }
         },
         "hi" : {
@@ -114920,7 +114920,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ 음성 모델이 설치되어 있지 않습니다. ‘오디오 대본 만들기’로 다운로드한 다음 다시 시도하세요."
+            "value" : "%@ 음성 모델이 설치되어 있지 않습니다. ‘오디오 대본 만들기’로 다운로드한 다음 다시 시도하십시오."
           }
         },
         "nl" : {
@@ -114944,7 +114944,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Не установлена речевая модель для языка: %@. Загрузите её командой «Расшифровать аудио» и повторите попытку."
+            "value" : "Не установлена модель распознавания речи для языка: %@. Загрузите её командой «Расшифровать аудио» и повторите попытку."
           }
         },
         "sv" : {
@@ -114968,7 +114968,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Не встановлено мовленнєву модель для мови: %@. Завантажте її командою «Транскрибувати аудіо» й повторіть спробу."
+            "value" : "Не встановлено мовну модель для мови: %@. Завантажте її командою «Транскрибувати аудіо» й повторіть спробу."
           }
         },
         "ur" : {
@@ -116300,7 +116300,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "किताब के अपने अध्याय नाम इस्तेमाल करें"
+            "value" : "पुस्तक के अपने अध्याय नामों का उपयोग करें"
           }
         },
         "id" : {
@@ -116318,13 +116318,13 @@
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "本の元の章名を使う"
+            "value" : "ブックの元の章名を使う"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "책의 원래 장 이름 사용"
+            "value" : "책의 원래 챕터 이름 사용"
           }
         },
         "nl" : {
@@ -116372,7 +116372,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Використати назви розділів із книжки"
+            "value" : "Використати назви розділів із книги"
           }
         },
         "ur" : {
@@ -116456,7 +116456,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "किताब के जो नाम थे उन्हें वापस लाता है। बाद में टाइप किया गया नाम बना रहता है।"
+            "value" : "पुस्तक के जो नाम थे उन्हें वापस लाता है। बाद में टाइप किया गया नाम बना रहता है।"
           }
         },
         "id" : {
@@ -116474,7 +116474,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "本にあった名前に戻します。その後に入力した名前は残ります。"
+            "value" : "ブックにあった名前に戻します。その後に入力した名前は残ります。"
           }
         },
         "ko" : {
@@ -116528,7 +116528,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Повертає назви, які були в книжці. Назва, введена пізніше, зберігається."
+            "value" : "Повертає назви, які були в книзі. Назва, введена пізніше, зберігається."
           }
         },
         "ur" : {
@@ -140708,7 +140708,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Die gewählte Tabelle schreibt nur Braille und wird deshalb nicht zum Lesen von Braille-Dateien angeboten; wählen Sie eine andere."
+            "value" : "Die gewählte Tabelle schreibt nur Braille und wird deshalb nicht zum Lesen von Braille-Dateien angeboten; wähle eine andere."
           }
         },
         "en" : {
@@ -142484,7 +142484,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%1$@”에는 TextMouth가 읽을 수 있는 %2$@과 %3$@이 있습니다."
+            "value" : "“%1$@”에는 TextMouth가 읽을 수 있는 %2$@과 %3$@가 있습니다."
           }
         },
         "nl" : {
@@ -143705,13 +143705,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld টি একক ফাইল"
+                  "value" : "%lldটি একক ফাইল"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld টি একক ফাইল"
+                  "value" : "%lldটি একক ফাইল"
                 }
               }
             }
@@ -143825,7 +143825,7 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "קובץ בודד אחד (%lld)"
+                  "value" : "%lld קובץ בודד"
                 }
               },
               "other" : {
@@ -144209,13 +144209,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld টি আনপ্যাক করা বই"
+                  "value" : "%lldটি আনপ্যাক করা বই"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld টি আনপ্যাক করা বই"
+                  "value" : "%lldটি আনপ্যাক করা বই"
                 }
               }
             }
@@ -144329,7 +144329,7 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "ספר לא ארוז אחד (%lld)"
+                  "value" : "%lld ספר לא ארוז"
                 }
               },
               "other" : {
@@ -206246,7 +206246,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Resimleri Betimlemekten Vazgeç"
+            "value" : "Resimleri Betimlemeyi İptal Et"
           }
         },
         "uk" : {
@@ -206258,7 +206258,7 @@
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تصاویر کی وضاحت منسوخ کریں"
+            "value" : "تصاویر بیان کرنا منسوخ کریں"
           }
         },
         "vi" : {
@@ -207428,7 +207428,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "पिछले वर्णनों की एक कॉपी किताब के फ़ोल्डर में है।"
+            "value" : "पिछले वर्णनों की एक कॉपी पुस्तक के फ़ोल्डर में है।"
           }
         },
         "id" : {
@@ -207506,7 +207506,7 @@
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "پچھلی وضاحتوں کی ایک نقل کتاب کے فولڈر میں ہے۔"
+            "value" : "پچھلی تفصیلات کی ایک نقل کتاب کے فولڈر میں ہے۔"
           }
         },
         "vi" : {
@@ -207818,7 +207818,7 @@
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تصاویر کی وضاحت روک دی گئی ہے۔"
+            "value" : "تصاویر بیان کرنا روک دیا گیا ہے۔"
           }
         },
         "vi" : {
@@ -371924,7 +371924,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Legen Sie die Dateien des Buchs in einen eigenen Ordner und importieren Sie dann diesen Ordner."
+            "value" : "Lege die Dateien des Buchs in einen eigenen Ordner und importiere dann diesen Ordner."
           }
         },
         "en" : {
@@ -371936,7 +371936,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ponga los archivos del libro en una carpeta propia y después importe esa carpeta."
+            "value" : "Pon los archivos del libro en una carpeta propia y después importa esa carpeta."
           }
         },
         "fa" : {
@@ -385592,7 +385592,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Prüfen Sie Zeile %@ in %@. Ihr englischer Text hat sich geändert, seit Sie sie geschrieben haben; Ihre Zeile gilt weiterhin."
+            "value" : "Prüfe Zeile %@ in %@. Ihr englischer Text hat sich geändert, seit du sie geschrieben hast; deine Zeile gilt weiterhin."
           }
         },
         "en" : {
@@ -790484,7 +790484,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ oznacza pierwsze %@ rozdziałów z %@. M4B oznacza wszystkie rozdziały."
+            "value" : "%@ zapisuje znaczniki pierwszych %@ rozdziałów z %@. M4B zapisuje znaczniki wszystkich rozdziałów."
           }
         },
         "pt-BR" : {
@@ -791732,7 +791732,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Wybiera format pliku. M4B to audiobook. M4A i MP3 można odtwarzać w większej liczbie aplikacji. MP3 oznacza do %@ rozdziałów."
+            "value" : "Wybiera format pliku. M4B to audiobook. M4A i MP3 można odtwarzać w większej liczbie aplikacji. MP3 pozwala oznaczyć do %@ rozdziałów."
           }
         },
         "pt-BR" : {

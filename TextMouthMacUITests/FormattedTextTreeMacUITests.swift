@@ -21,20 +21,12 @@ final class FormattedTextTreeMacUITests: XCTestCase {
     /// How long a launch by a file has to show a window: five of them must fit into the time one test may take.
     static let launchPatience: TimeInterval = 30
 
-    /// Opens the sample book with File, Open Book, as formatted text, and checks what the web view's tree holds.
+    /// Opens the sample book as Finder does, which imports it and shows its reader, has the reader show formatted text,
+    /// and checks what the web view's tree holds. (File, Open Book… would only add it to the library.)
     func testTheTreeHoldsTheBooksParts() throws {
-        let app = try launch(arguments: ["-bookContentMode", "formatted"])
-        let library = app.windows.firstMatch
-        XCTAssertTrue(library.waitForExistence(timeout: Self.patience), "No Library window:\n\(app.debugDescription)")
-
-        // The Open panel: Command-Shift-G takes a whole path, the first Return chooses the file, the second opens it.
-        app.menuBars.menuBarItems["File"].click()
-        app.menuItems["Open Book…"].click()
-        XCTAssertTrue(app.sheets.firstMatch.waitForExistence(timeout: Self.patience), "No Open panel:\n\(app.debugDescription)")
-        app.typeKey("g", modifierFlags: [.command, .shift])
-        app.typeText(FormattedTreeSample.path + "\r")
-        app.typeKey(.return, modifierFlags: [])
-
+        let app = try launch(opening: URL(fileURLWithPath: FormattedTreeSample.path))
+        waitForReader(of: FormattedTreeSample.title, in: app)
+        pressSwitchKey(in: app)
         let web = app.webViews.firstMatch
         XCTAssertTrue(web.waitForExistence(timeout: Self.patience), "No web view:\n\(app.debugDescription)")
         let first = web.staticTexts.firstMatch
@@ -64,20 +56,67 @@ final class FormattedTextTreeMacUITests: XCTestCase {
         XCTAssertTrue(windowless.isEmpty, "No window for \(windowless.count) of 5 launches:\n\(windowless.joined(separator: "\n"))")
     }
 
-    /// Launches the app the script names with `arguments`, or by opening `file`, tracing its debug log, without
-    /// what was open last time. Skips unless the script's variables are set.
-    private func launch(arguments: [String] = [], opening file: URL? = nil) throws -> XCUIApplication {
+    /// View > Show Text As chooses how the text shows, by the menu's own keys, as a VoiceOver user goes through it, and by the
+    /// pointer. Each way chooses Formatted Text from Plain Text. One that fails doesn't stop the other, and its line in the log
+    /// says what came of it.
+    func testTheViewMenuChoosesHowTheTextShows() throws {
+        // A book of its own: opened again, the tree's would bring up the question about a duplicate.
+        let book = URL(fileURLWithPath: FormattedTreeSample.path).deletingLastPathComponent().appendingPathComponent("sample.md")
+        let app = try launch(opening: book)
+        waitForReader(of: "sample", in: app)
+        choose("the menu's keys", in: app) {
+            app.menuBars.menuBarItems["View"].click()
+            // Show Text As is the menu's first item, and Formatted Text its submenu's.
+            app.typeKey(.downArrow, modifierFlags: [])
+            app.typeKey(.rightArrow, modifierFlags: [])
+            app.typeKey(.return, modifierFlags: [])
+        }
+        choose("the pointer", in: app) {
+            app.menuBars.menuBarItems["View"].click()
+            // The pointer resting on an item opens its submenu. A click there left both menus open and chose nothing.
+            app.menuBars.menuItems["Show Text As"].hover()
+            app.menuBars.menuItems["Formatted Text"].click()
+        }
+    }
+
+    /// Makes the choice of Formatted Text with `choice`, called `way` in the log, checks that the page comes, and leaves the
+    /// reader in Plain Text for the next.
+    private func choose(_ way: String, in app: XCUIApplication, by choice: () -> Void) {
+        let page = app.webViews.firstMatch
+        choice()
+        let came = page.waitForExistence(timeout: 20)
+        print("SHOW_TEXT_AS by \(way): \(came ? "the page came" : "NO PAGE")")
+        XCTAssertTrue(came, "No page by \(way):\n\(app.debugDescription)")
+        guard came else {
+            // A menu that is still open would take the next key: one Escape for the submenu, one for the menu.
+            app.typeKey(.escape, modifierFlags: [])
+            return app.typeKey(.escape, modifierFlags: [])
+        }
+        pressSwitchKey(in: app)
+        XCTAssertTrue(page.waitForNonExistence(timeout: 20), "The page stays after \(way) and Option-Command-R:\n\(app.debugDescription)")
+    }
+
+    /// Waits until the reader of the book called `title` shows.
+    private func waitForReader(of title: String, in app: XCUIApplication) {
+        XCTAssertTrue(app.windows["Book: \(title)"].waitForExistence(timeout: Self.patience), "No reader:\n\(app.debugDescription)")
+    }
+
+    /// Presses Option-Command-R, which switches between plain and formatted text. (As a launch argument the choice didn't
+    /// reach the app, which XCTest launched by the file.)
+    private func pressSwitchKey(in app: XCUIApplication) {
+        app.typeKey("r", modifierFlags: [.option, .command])
+    }
+
+    /// Launches the app the script names by opening `file`, tracing its debug log, without what was open last time.
+    /// Skips unless the script's variables are set.
+    private func launch(opening file: URL) throws -> XCUIApplication {
         let environment = ProcessInfo.processInfo.environment
         try XCTSkipUnless(environment[Self.allowedVariable] == "1", "Only runner_mac_ui.py runs this, on a GitHub runner.")
         let path = try XCTUnwrap(environment[Self.appVariable], "The script names the app in \(Self.appVariable)")
         let app = XCUIApplication(url: URL(fileURLWithPath: path))
         app.launchEnvironment = ["TEXTMOUTH_TRACE_LOG": "1"]
-        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"] + arguments
-        if let file {
-            app.open(file)
-        } else {
-            app.launch()
-        }
+        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"]
+        app.open(file)
         return app
     }
 }
