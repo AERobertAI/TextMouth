@@ -49,12 +49,12 @@ The book's own file is never changed.
 ## Moving or changing an equation
 <!-- id: book-text-equations; keys: Edit Text, MathML, math comment; src: TextMouth/Parsers/Equation.swift, TextMouth/Parsers/EquationReader.swift, TextMouth/Parsers/MarkdownStructure.swift -->
 
-In Edit Text, a short mark such as `<!-- math: 12 -->` follows the reading of an [equation](what-textmouth-reads.md#equations).
-To move or copy an equation, take its reading and mark together, with no space between them.
+In Edit Text an [equation](what-textmouth-reads.md#equations) can look like `a/b<!-- math: 12 -->`.
+To move or copy it anywhere in the same book, take the reading and its mark together, with no space between them.
 Leave the long lines at the end of the book alone.
-The line beginning `<!-- math 12:` holds the equation for every copy of mark 12.
+Every copy of mark 12 uses the line beginning `<!-- math 12:`.
 If you delete the mark or change the reading, your words stay as ordinary text.
-TextMouth skips the marks and the long lines when it reads the book aloud.
+TextMouth skips the marks and the long lines when it reads aloud, then reads any words you added below them.
 
 ## Picture descriptions
 <!-- id: book-text-picture-markers; keys: picture marker, Describe Pictures, description you changed; src: TextMouth/Parsers/MarkdownPictureMarker.swift, TextMouth/Parsers/PictureMarkdown.swift, TextMouth/ViewModels/LibraryViewModel+Pictures.swift -->
