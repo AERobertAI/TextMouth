@@ -67,13 +67,18 @@ package struct Equation: Equatable, Sendable {
 
     /// A token. The tag is a constant of this reader, never the source's name.
     static func token(_ text: String, _ tag: String = "mo") -> Self {
-        Self(reading: text, content: "<\(tag)>\(XMLEscaping.text(text))</\(tag)>",
-             form: text.contains(where: \.isWhitespace) ? .expression : .atom)
+        let line = tag == "mo" ? invisible[text] ?? text : text
+        return Self(reading: line, content: "<\(tag)>\(XMLEscaping.text(text))</\(tag)>",
+                    form: line.contains(where: \.isWhitespace) ? .expression : .atom)
     }
+
+    /// MathML's invisible application, times, comma and plus operators.
+    /// Keep the real signs in MathML. Give each a print equivalent.
+    private static let invisible = ["\u{2061}": " ", "\u{2062}": "×", "\u{2063}": ",", "\u{2064}": "+"]
 
     /// A Word run can be a single identifier, several terms, or half a
     /// number. Split at signs so that "i=1" and three MathML tokens agree.
-    static func run(_ text: String) -> Self {
+    static func tokens(_ text: String) -> [Self] {
         var parts: [Self] = []
         var word = ""
         // Only explicit mathematical signs separate runs. In particular a
@@ -85,13 +90,13 @@ package struct Equation: Equatable, Sendable {
             word = ""
         }
         for letter in text {
-            if operators.contains(letter) || "()[]{};,|".contains(letter) {
+            if operators.contains(letter) || "()[]{};,|\u{2061}\u{2062}\u{2063}\u{2064}".contains(letter) {
                 finishWord()
                 parts.append(token(String(letter)))
             } else { word.append(letter) }
         }
         finishWord()
-        return row(parts)
+        return parts
     }
 
     private static let operators = Set("+-−±∓×÷⋅·*=≠≈≡≤≥<>→↔⇒⇔∈∉⊂⊃∪∩∧∨∝")

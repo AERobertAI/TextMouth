@@ -81,6 +81,19 @@ final class EquationReader {
         defer { depth -= 1 }
         if !exceeded, depth == stack.count, let frame = stack.popLast() {
             if office && frame.name.hasSuffix("Pr") { return nil }
+            // Word may split a term anywhere for a change of font. Put
+            // the tokens of consecutive runs in their enclosing row before
+            // deciding which signs are binary and where to add spaces.
+            if office, let parent = stack.indices.last, frame.name == "t" || frame.name == "r" {
+                if frame.flag("vanish") || frame.flag("webHidden") { return nil }
+                if frame.name == "t" {
+                    let tokens = Equation.tokens(HTMLReadingText.collapsingWhitespace(frame.text))
+                    nodes += tokens.count
+                    guard nodes <= Self.maximumNodes else { exceeded = true; return nil }
+                    stack[parent].parts.append(contentsOf: tokens)
+                } else { stack[parent].parts.append(contentsOf: frame.parts) }
+                return nil
+            }
             if let part = frame.finish(office: office),
                part.content.utf8.count <= Self.maximumBytes, part.reading.utf8.count <= Self.maximumText {
                 if let parent = stack.indices.last {
@@ -156,15 +169,12 @@ final class EquationReader {
         /// wrappers of OMML, including an empty degree, each give one row.
         func finish(office: Bool) -> Equation? {
             let word = text.whitespaceCollapsed
-            let empty = Equation.row([])
             switch name {
-            case "t" where office: return .run(word)
             case "mi", "mn", "mo", "ms": return .token(word, name == "ms" ? "mtext" : name)
             // In a text run the spaces on either side of a word (or a
             // space alone) separate it from adjacent mathematical tokens.
             case "mtext": return .token(HTMLReadingText.collapsingWhitespace(text), "mtext")
             case "mspace": return .token(" ", "mtext")
-            case "r" where flag("vanish") || flag("webHidden"): return empty
             case "f", "mfrac":
                 guard hasOperands(2) else { return nil }
                 return parts[0].over(parts[1])

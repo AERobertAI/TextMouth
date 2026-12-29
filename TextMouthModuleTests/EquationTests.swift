@@ -269,6 +269,23 @@ final class EquationTests: XCTestCase {
         XCTAssertEqual(occurrences(of: Equation.markerPrefix, in: markdown), 2)
     }
 
+    /// The opening of equation.docx in Microsoft's Open XML SDK samples.
+    /// The two applications of cosine have different run boundaries. A
+    /// binary sign can be the last character of a run, or inside one.
+    func testWordRunBreaksDoNotChangeTheExpression() throws {
+        let word = """
+            <m:r xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+            <m:rPr><m:sty m:val="p"/></m:rPr><w:rPr><w:rFonts w:ascii="Cambria Math"/></w:rPr><m:t>cos&#x2061;</m:t></m:r>
+            <m:r><m:t>α+</m:t></m:r><m:r><m:t>cos</m:t></m:r><m:r><m:t>&#x2061;</m:t></m:r><m:r><m:t>β=2</m:t></m:r>
+            """
+        let math = "<mi>cos</mi><mo>&#x2061;</mo><mi>α</mi><mo>+</mo><mi>cos</mi><mo>&#x2061;</mo><mi>β</mi><mo>=</mo><mn>2</mn>"
+        let actual = try read(word, office: true)
+        XCTAssertEqual(actual.reading, "cos α + cos β = 2")
+        XCTAssertEqual(actual, try read(math))
+        XCTAssertEqual(EquationXML.equation(in: Data(actual.mathML.utf8)), actual)
+        XCTAssertEqual(try read("<mn>2</mn><mo>&#x2062;</mo><mi>x</mi>").reading, "2 × x")
+    }
+
     /// Wrap a sample as the root of an XML part.
     private func read(_ body: String, office: Bool = false) throws -> Equation {
         let xml = office
