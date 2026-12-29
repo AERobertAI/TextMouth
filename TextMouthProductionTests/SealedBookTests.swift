@@ -660,10 +660,13 @@ final class SealedBookTests: XCTestCase {
         CredentialStores.waitForWrites()
         XCTAssertTrue(store.rememberedPasswords().isEmpty)
         try UnlockedSources.unlock(fileAt: book.bookFileURL, format: .comic, password: second)
-        let removal: OperationOutcome = await withCheckedContinuation { answer in
-            library.removePassword(of: book.id) { answer.resume(returning: $0) }
-        }
-        UnlockedSources.release(book.bookFileURL)
+        defer { UnlockedSources.release(book.bookFileURL) }
+        // A missing completion should fail just this test, and a second
+        // completion must never trap the test host.
+        var answer: OperationOutcome?
+        library.removePassword(of: book.id) { answer = $0 }
+        let finished = await eventually(timeout: 30) { answer != nil }
+        let removal = try XCTUnwrap(finished ? answer : nil)
         XCTAssertTrue(removal.succeeded, removal.message ?? "")
         XCTAssertEqual(library.bookByID(book.id)?.md5Hash, book.md5Hash)
         XCTAssertEqual(library.bookByID(book.id)?.format, .txt)
