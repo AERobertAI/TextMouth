@@ -16,8 +16,10 @@ package struct SealedFile: Sendable {
     private static let version: UInt8 = 1
     private static let pbkdf2: UInt8 = 1
     private static let prefixSize = signature.count + 1 + 16
-    // KDF, rounds, salt, then CryptoKit's nonce, wrapped AES-256 key and tag.
-    package static let headerSize = prefixSize + 1 + 4 + 16 + 12 + 32 + tagSize
+    private static let checkSize = 8
+    // KDF, rounds, salt, then CryptoKit's nonce, wrapped AES-256 key and tag,
+    // and the start of the SHA-256 of all of those bytes.
+    package static let headerSize = prefixSize + 1 + 4 + 16 + 12 + 32 + tagSize + checkSize
     private let header: Data
     private let key: SymmetricKey
 
@@ -85,11 +87,19 @@ package struct SealedFile: Sendable {
         let box = try key.withUnsafeBytes { try AES.GCM.seal($0, using: wrapping, authenticating: header) }
         guard let bytes = box.combined else { throw UnlockFailure.damaged }
         header.append(bytes)
+        header.append(check(of: header))
         return header
     }
 
-    /// Open just the password slot. A bad tag proves neither the password nor
-    /// the header is right. Nothing from a record is used before its own tag.
+    /// Tells a damaged header from a wrong password without the password.
+    /// It protects nothing: the slot's tag and each record's do that.
+    private static func check(of header: Data) -> Data {
+        Data(SHA256.hash(data: header).prefix(checkSize))
+    }
+
+    /// Open just the password slot. The header's own check comes before
+    /// the derivation, so a bad tag then means a wrong password. Nothing
+    /// from a record is used before its own tag.
     package static func unlock(_ url: URL, password: Secret) throws -> Self {
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
@@ -97,11 +107,12 @@ package struct SealedFile: Sendable {
               header.starts(with: signature) else { throw UnlockFailure.damaged }
         let fields = [UInt8](header)
         guard fields[signature.count] == version, fields[prefixSize] == pbkdf2 else { throw UnlockFailure.unsupported }
+        guard check(of: header.dropLast(checkSize)) == header.suffix(checkSize) else { throw UnlockFailure.damaged }
         let boundary = prefixSize + 21
         let wrapping = try passwordKey(
             password, salt: header.subdata(in: (prefixSize + 5)..<boundary), rounds: fields.littleEndianWord32(at: prefixSize + 1)
         )
-        let box = try AES.GCM.SealedBox(combined: header.dropFirst(boundary))
+        let box = try AES.GCM.SealedBox(combined: header.dropFirst(boundary).dropLast(checkSize))
         guard var bytes = try? AES.GCM.open(box, using: wrapping, authenticating: header.prefix(boundary)) else {
             throw UnlockFailure.wrongPassword
         }
@@ -181,14 +192,6 @@ package struct SealedFile: Sendable {
             try emit(last: true)
             try file.write(contentsOf: directory(at: file.offset()))
             return hash.finalize()
-        }
-    }
-
-    /// Stream the authenticated book into the ordinary verified writer.
-    /// A historical copy and its password must not open later notes.
-    package func changingPassword(of url: URL, to password: Secret, into destination: URL) throws -> Self {
-        try Self.create(at: destination, password: password) { append in
-            _ = try read(url, consume: append)
         }
     }
 

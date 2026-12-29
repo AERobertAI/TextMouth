@@ -4,6 +4,11 @@ import TextMouthArchives
 import TextMouthBase
 import TextMouthParsers
 
+extension SymmetricKey {
+    /// The key as a directory or a record stores it.
+    var bytes: Data { withUnsafeBytes { Data($0) } }
+}
+
 /// Inside a sealed file, a little-endian length and a JSON directory,
 /// then the files in that order. Names and hashes are private too. A folder
 /// book and its companions must come back together, including empty folders.
@@ -18,6 +23,10 @@ struct SealedBook: Codable {
     // A later TextMouth can extend the public record while this book
     // has a password. A change takes those fields back inside too.
     var additions: Additions?
+    // The reading keys of the files this one replaced, oldest first, never
+    // a file key. Another device can have sealed a note with one of them
+    // before the new file reached it.
+    private(set) var earlierKeys: [Data]?
     private static let directoryLimit = 8 * 1_048_576
 
     /// Keep each set of later keys on its own object. Only the same
@@ -27,6 +36,15 @@ struct SealedBook: Codable {
         typealias Fields = BookInfo.RetainedFields
         let owner: UUID
         var row = Fields(), record = Fields(), metadata = Fields(), state = Fields()
+    }
+
+    /// Those keys as CryptoKit takes them.
+    var earlierNoteKeys: [SymmetricKey] { (earlierKeys ?? []).map { SymmetricKey(data: $0) } }
+
+    /// Take the keys of a file or a plain record that this one follows.
+    mutating func remember(_ keys: [Data]) {
+        let all = (earlierKeys ?? []) + keys.filter { earlierKeys?.contains($0) != true }
+        earlierKeys = all.isEmpty ? nil : all
     }
 
     /// Empty for the ordinary password change, which can stream the
@@ -162,11 +180,8 @@ struct SealedBook: Codable {
     /// Compare the digest of every source as it enters the stream with its
     /// earlier inventory. SealedFile then reads the entire result back.
     func seal(_ package: URL, to url: URL, password: Secret) throws -> SealedFile {
-        let table = try JSONEncoder().encode(self)
-        guard table.count <= Self.directoryLimit else { throw UnlockFailure.tooLarge }
-        return try SealedFile.create(at: url, password: password) { append in
-            try withUnsafeBytes(of: UInt32(table.count).littleEndian) { try append(Data($0)) }
-            try append(table)
+        try SealedFile.create(at: url, password: password) { append in
+            try appendDirectory(append)
             for entry in entries where entry.digest != nil {
                 let file = package.appendingPathComponent(entry.path)
                 var remaining = entry.size
@@ -184,31 +199,78 @@ struct SealedBook: Codable {
         }
     }
 
+    /// The length and the directory that every sealed book begins with.
+    private func appendDirectory(_ append: (Data) throws -> Void) throws {
+        let table = try JSONEncoder().encode(self)
+        guard table.count <= Self.directoryLimit else { throw UnlockFailure.tooLarge }
+        try withUnsafeBytes(of: UInt32(table.count).littleEndian) { try append(Data($0)) }
+        try append(table)
+    }
+
+    /// Read the authenticated stream: the directory once, as soon as it is
+    /// whole, then every byte after it, the first time even if there are none.
+    private static func read(
+        _ file: SealedFile, at url: URL, directory: (SealedBook) throws -> Void, files: (Data) throws -> Void
+    ) throws {
+        var table = Data()
+        var found = false
+        _ = try file.read(url) { part in
+            guard !found else { return try files(part) }
+            table.append(part)
+            guard table.count >= 4 else { return }
+            let count = table.withUnsafeBytes { Int(UInt32(littleEndian: $0.loadUnaligned(as: UInt32.self))) }
+            guard count <= directoryLimit else { throw UnlockFailure.tooLarge }
+            guard table.count >= 4 + count else { return }
+            let decoded = try JSONDecoder().decode(Self.self, from: table[4..<(4 + count)])
+            try decoded.validate()
+            found = true
+            try directory(decoded)
+            try files(table.dropFirst(4 + count))
+            table = Data()
+        }
+        guard found else { throw UnlockFailure.damaged }
+    }
+
+    /// The reading keys of the files before this one. Only the directory
+    /// is read, when a note does not open with today's key.
+    static func keysBefore(_ file: SealedFile, at url: URL) -> [SymmetricKey] {
+        struct Found: Error { let keys: [SymmetricKey] }
+        do {
+            try read(file, at: url, directory: { throw Found(keys: $0.earlierNoteKeys) }, files: { _ in })
+        } catch let found as Found {
+            return found.keys
+        } catch {}
+        return []
+    }
+
+    /// Change Password without unpacking: the same files under a new file
+    /// key, and a directory that names the reading key of the file before.
+    static func changingPassword(
+        of url: URL, from held: SealedFile, to password: Secret, into destination: URL
+    ) throws -> SealedFile {
+        try SealedFile.create(at: destination, password: password) { append in
+            try read(held, at: url, directory: { book in
+                var next = book
+                next.remember([held.readingKey.bytes])
+                try next.appendDirectory(append)
+            }, files: append)
+        }
+    }
+
     /// Fill a fresh, private staging folder. A failed read is never
     /// published. Check each finished file before a restore can commit.
     static func unpack(_ file: SealedFile, at url: URL, into folder: URL) throws -> SealedBook {
-        var table = Data()
         var book: SealedBook?
         var queue: ArraySlice<Entry> = []
         var output: FileHandle?
         var left: Int64 = 0
         defer { try? output?.close() }
 
-        _ = try file.read(url) { part in
+        try read(file, at: url, directory: { decoded in
+            book = decoded
+            queue = decoded.entries[...]
+        }, files: { part in
             var bytes = part[...]
-            if book == nil {
-                table.append(part)
-                guard table.count >= 4 else { return }
-                let count = table.withUnsafeBytes { Int(UInt32(littleEndian: $0.loadUnaligned(as: UInt32.self))) }
-                guard count <= directoryLimit else { throw UnlockFailure.tooLarge }
-                guard table.count >= 4 + count else { return }
-                let decoded = try JSONDecoder().decode(Self.self, from: table[4..<(4 + count)])
-                try decoded.validate()
-                book = decoded
-                queue = decoded.entries[...]
-                bytes = table.dropFirst(4 + count)
-                table = Data()
-            }
             while let item = queue.first {
                 let target = folder.appendingPathComponent(item.path)
                 if output == nil {
@@ -236,7 +298,7 @@ struct SealedBook: Codable {
                 queue.removeFirst()
             }
             guard bytes.isEmpty else { throw UnlockFailure.damaged }
-        }
+        })
         guard let book, queue.isEmpty, output == nil else { throw UnlockFailure.damaged }
         return book
     }

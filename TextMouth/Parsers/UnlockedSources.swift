@@ -344,6 +344,8 @@ package enum UnlockedSources {
         var sourceDigest: String?
         /// For the book's private reading files, only while a window holds it.
         var readingKey: SymmetricKey?
+        /// The reading keys of the files before this one, once a note asked for them.
+        var earlierKeys: [SymmetricKey]?
     }
 
     /// Everything held, by standardized file path.
@@ -525,6 +527,17 @@ package enum UnlockedSources {
     package static func sealedFile(for url: URL) -> SealedFile? {
         guard case .sealed(let file)? = currentEntry(for: url)?.held else { return nil }
         return file
+    }
+
+    /// The reading keys of the files before the TextMouth file held at
+    /// `url`, read from its directory by `read` the first time a note needs
+    /// them and kept while the file is held. Nil when no such file is held.
+    package static func earlierReadingKeys(for url: URL, read: (SealedFile) -> [SymmetricKey]) -> [SymmetricKey]? {
+        guard let entry = currentEntry(for: url), case .sealed(let file) = entry.held else { return nil }
+        if let known = entry.earlierKeys { return known }
+        let keys = read(file)
+        entries.withLock { $0[key(url)]?.earlierKeys = keys }
+        return keys
     }
 
     /// Give an already verified replacement one hold while the library

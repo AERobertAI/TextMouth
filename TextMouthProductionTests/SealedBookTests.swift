@@ -1344,10 +1344,83 @@ final class SealedBookTests: XCTestCase {
             XCTAssertEqual(reading.marks.first?.label, "Use a spacer")
             XCTAssertEqual(reading.marks.last?.label, "")
         }
-        XCTAssertThrowsError(try BookProtection.apply(.change(held, Secret("box 29")), to: wrong))
-        XCTAssertThrowsError(try BookProtection.apply(.remove(held), to: wrong))
-        XCTAssertEqual(try ContentChecksum.contentChecksum(of: wrong.bookFileURL, format: .comic), result.book.md5Hash)
-        XCTAssertEqual(try first.opened(using: held.readingKey).label, "Use a spacer")
+        // Both were refused before. A TextMouth file has one password, so
+        // a note that none of its keys opens comes back by no other one:
+        // refusing kept the password on the book for good and gave the
+        // note nothing. It stays in the record byte for byte, through a
+        // change and the removal, and is never shown as its raw label.
+        let changed = try BookProtection.apply(.change(held, Secret("box 29")), to: wrong)
+        let next = try XCTUnwrap(changed.file)
+        XCTAssertEqual(changed.book.bookmarks.last?.label, other.label)
+        XCTAssertEqual(try XCTUnwrap(changed.book.bookmarks.first).opened(using: next.readingKey).label, "Use a spacer")
+        let plain = try BookProtection.apply(.remove(next), to: changed.book).book
+        XCTAssertEqual(plain.bookmarks.first?.label, "Use a spacer")
+        XCTAssertEqual(plain.bookmarks.last?.label, other.label)
+        let shown = plain.openingBookmarks()
+        XCTAssertTrue(shown.damaged)
+        XCTAssertEqual(shown.marks.map(\.label), ["Use a spacer", ""])
+    }
+
+    /// Another device seals a note with the key of the file it still has,
+    /// while this one changes the password, changes it twice, or removes
+    /// it. Whichever of the two syncs first, the real merge brings the note
+    /// here, and it opens with a key the new file or the plain record kept.
+    func testALateNoteFromAnotherDeviceOpensAfterEveryPasswordOperation() async throws {
+        for steps in [[true], [true, true], [false]] {
+            for macFirst in [true, false] {
+                try await checkALateNote(changing: steps, macFirst: macFirst)
+            }
+        }
+    }
+
+    /// One such meeting. Both devices' rows name the one package of the
+    /// sandbox, as they would once the new file had reached the iPhone.
+    /// - Parameter changing: The Mac's steps in order: true for Change Password, false for Remove Password.
+    private func checkALateNote(changing steps: [Bool], macFirst: Bool) async throws {
+        let said = "\(steps), the Mac first: \(macFirst)"
+        var book = try makeBook()
+        book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 9, label: "Use a spacer")]
+        try book.makeBookInfo().save(to: book.tmbDirectory)
+        let first = try BookProtection.apply(.protect(password), to: book)
+        var file = try XCTUnwrap(first.file)
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("late-note-\(UUID().uuidString)"))
+        let common = SyncTestFixtures.library(books: [first.book])
+        _ = try await world.sync(world.mac.engine, holding: common)
+        _ = try await world.sync(world.phone.engine, holding: common)
+        _ = try await world.sync(world.mac.engine, holding: common)
+
+        var behind = first.book
+        let note = Bookmark(number: 2, chapterIndex: 0, characterOffset: 20, label: "Bring the level")
+        behind.bookmarks.append(try note.sealed(using: file.readingKey))
+        var ahead = first.book
+        var last: SealedFile? = file
+        for changes in steps {
+            let edit: BookProtection.Edit = changes ? .change(file, Secret("drawer \(UUID().uuidString)")) : .remove(file)
+            let result = try BookProtection.apply(edit, to: ahead)
+            ahead = result.book
+            last = result.file
+            file = result.file ?? file
+        }
+        var mac = SyncTestFixtures.library(books: [ahead])
+        var phone = SyncTestFixtures.library(books: [behind])
+        if macFirst {
+            mac = try await world.sync(world.mac.engine, holding: mac).library
+            phone = try await world.sync(world.phone.engine, holding: phone).library
+            mac = try await world.sync(world.mac.engine, holding: mac).library
+        } else {
+            phone = try await world.sync(world.phone.engine, holding: phone).library
+            mac = try await world.sync(world.mac.engine, holding: mac).library
+            phone = try await world.sync(world.phone.engine, holding: phone).library
+        }
+        // A changed file is on both devices by now; a removed one leaves the iPhone's row without its file here.
+        for row in [mac.books.first, last == nil ? nil : phone.books.first].compactMap({ $0 }) {
+            if let last { UnlockedSources.holdReplacement(last, at: row.bookFileURL) }
+            let shown = row.openingBookmarks()
+            if last != nil { UnlockedSources.release(row.bookFileURL) }
+            XCTAssertFalse(shown.damaged, said)
+            XCTAssertEqual(Set(shown.marks.map(\.label)), ["Use a spacer", "Bring the level"], said)
+        }
+        XCTAssertEqual(mac.books.first?.bookmarks.count, 2, said)
     }
 
     /// The listener's words can include any prefix, even the one used to

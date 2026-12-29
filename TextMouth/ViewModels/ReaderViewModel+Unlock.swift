@@ -213,7 +213,7 @@ extension ReaderViewModel {
         if let restored = libraryViewModel.bookByID(book.id) {
             book.format = restored.format
             book.bookmarks = restored.bookmarks
-            bookmarks = restored.bookmarks
+            bookmarks = restored.readerBookmarks
         }
         book.becomeBook(withoutPassword: newHash)
         if unlockPrompt != nil {

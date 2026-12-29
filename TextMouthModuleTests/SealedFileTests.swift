@@ -57,12 +57,22 @@ final class SealedFileTests: XCTestCase {
         let path = file()
         _ = try make(Data("A chapter in two parts.".utf8), at: path)
         let data = try Data(contentsOf: path)
-        // ZIP marker, version, identity, KDF, rounds, salt, nonce, key, tag.
-        let fields = [0, 6, 30, 38, 39, 55, 56, 60, 76, 88, 120, 136, 159, 175, data.count - 6]
-        XCTAssertEqual(SealedFile.headerSize, 136)
+        // ZIP marker, version, identity, KDF, rounds, salt, nonce, key, tag, the header's check.
+        let fields = [0, 6, 30, 38, 39, 55, 56, 60, 76, 88, 120, 136, 144, 167, 183, data.count - 6]
+        XCTAssertEqual(SealedFile.headerSize, 144)
         for offset in fields {
             try flipped(data, at: offset).write(to: path)
             XCTAssertThrowsError(try SealedFile.unlock(path, password: password).read(path), "byte \(offset)")
+        }
+        // Damage in the header is called damage, with the right password
+        // and with a wrong one: only a whole header can say "wrong password".
+        for offset in [30, 39, 60, 76, 88, 120, 136] {
+            try flipped(data, at: offset).write(to: path)
+            for attempt in [password, Secret("other")] {
+                XCTAssertThrowsError(try SealedFile.unlock(path, password: attempt), "byte \(offset)") {
+                    XCTAssertEqual($0 as? UnlockFailure, .damaged)
+                }
+            }
         }
     }
 
@@ -101,7 +111,9 @@ final class SealedFileTests: XCTestCase {
         XCTAssertThrowsError(try smallBudget.sharing { try SealedFile.unlock(path, password: password) })
         XCTAssertTrue(smallBudget.refused, "A valid header must charge the automatic attempt")
         count.appendLE(UInt32(4_000_000_000))
-        let damaged = data.prefix(56) + count + data.dropFirst(60)
+        // Whoever asks for the work can also write the header's check, which needs no key.
+        let asking = data.prefix(56) + count + data.dropFirst(60).prefix(76)
+        let damaged = asking + Data(SHA256.hash(data: asking).prefix(8)) + data.dropFirst(SealedFile.headerSize)
         try damaged.write(to: path)
         let budget = ArchiveKeyBudget(rounds: 1)
         XCTAssertThrowsError(try budget.sharing { try SealedFile.unlock(path, password: password) }) {
@@ -118,7 +130,7 @@ final class SealedFileTests: XCTestCase {
         let envelope = try make(input, at: old)
         _ = try make(input, at: other)
         let changed = Secret("a different password")
-        let result = try envelope.changingPassword(of: old, to: changed, into: new)
+        let result = try SealedFile.create(at: new, password: changed) { append in _ = try envelope.read(old, consume: append) }
         XCTAssertEqual(try result.read(new), try envelope.read(old))
         XCTAssertNotEqual(result.readingKey, envelope.readingKey)
         XCTAssertEqual(try SealedFile.unlock(new, password: changed).read(new), try SealedFile.unlock(old, password: password).read(old))

@@ -48,6 +48,11 @@ struct BookInfo: Codable, KeepsUnknownKeys {
     /// the library index. Keep the row's own extra fields separate from
     /// this record's until that index is safe.
     var passwordChangeRow: RetainedFields?
+    /// The reading keys of the protected files this plain book was, kept
+    /// from Remove Password on: a note that another device sealed before
+    /// the plain file reached it opens with one. The text lies open by
+    /// then, so they protect nothing. A protected book's record has none.
+    var noteKeys: [Data]?
 
     /// The keys of bookInfo.json. The content index is only ever read under
     /// its key, from a record an older version wrote; it is never written.
@@ -57,6 +62,7 @@ struct BookInfo: Codable, KeepsUnknownKeys {
         case bookmarks
         case contentIndex
         case passwordChangeRow
+        case noteKeys
     }
 
     /// The names of bookInfo.json's keys that this version knows. The
@@ -76,7 +82,7 @@ struct BookInfo: Codable, KeepsUnknownKeys {
             CodingKeys.state.stringValue: BookState.keySchema,
             CodingKeys.bookmarks.stringValue: Bookmark.keySchema,
         ],
-        undescribed: [CodingKeys.contentIndex.stringValue, CodingKeys.passwordChangeRow.stringValue]
+        undescribed: [CodingKeys.contentIndex.stringValue, CodingKeys.passwordChangeRow.stringValue, CodingKeys.noteKeys.stringValue]
     )
 
     init(
@@ -104,6 +110,7 @@ struct BookInfo: Codable, KeepsUnknownKeys {
         bookmarks = try container.decode([Bookmark].self, forKey: .bookmarks)
         contentIndex = try container.decodeIfPresent(BookContentIndex.self, forKey: .contentIndex)
         passwordChangeRow = try container.decodeIfPresent(RetainedFields.self, forKey: .passwordChangeRow)
+        noteKeys = try container.decodeIfPresent([Data].self, forKey: .noteKeys)
         state.applyLocalSpeedRange(
             isAudio: metadata.format.isAudio,
             codingPath: container.codingPath + [CodingKeys.state]
@@ -122,6 +129,7 @@ struct BookInfo: Codable, KeepsUnknownKeys {
         try container.encode(WithUnknownKeys(state), forKey: .state)
         try container.encode(bookmarks, forKey: .bookmarks)
         try container.encodeIfPresent(passwordChangeRow, forKey: .passwordChangeRow)
+        try container.encodeIfPresent(noteKeys, forKey: .noteKeys)
     }
 
     /// Takes the keys `stored`, the record this one replaces, holds that

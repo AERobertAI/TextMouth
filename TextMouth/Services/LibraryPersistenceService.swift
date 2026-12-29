@@ -1417,6 +1417,8 @@ enum LibraryPersistenceService {
             takingStandingReadingState: !merged
         )
         if sameWrapper, let prior = replaced?.info { record.keepUnknownKeys(of: prior) }
+        // A plain book keeps the keys of the files it was. A protected one's are inside its file.
+        if !book.isProtectedForDisplay, replaced?.info.metadata.bookID == book.id { record.noteKeys = replaced?.info.noteKeys }
         // The next ordinary save after confirmation drops this copy.
         if !wrapped, let prior = replaced?.info, let fields = prior.passwordChangeRow,
            prior.metadata.bookID == book.id, prior.metadata.md5Hash == book.md5Hash,

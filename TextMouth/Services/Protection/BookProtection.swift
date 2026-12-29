@@ -84,6 +84,9 @@ enum BookProtection {
             // the old record. Removal can use the original record again.
             var prior: StoredBookRecord?
             var additions: SealedBook.Additions?
+            // The plain record keeps the reading keys for a note that
+            // another device seals before the plain file reaches it.
+            var retired: [Data]?
             switch edit {
             case .protect(let password):
                 // A feed's sweep deletes a played item's file, and the
@@ -92,7 +95,8 @@ enum BookProtection {
                 // A just-saved edit may have reached the package alone.
                 // Its fingerprint then looks exactly like a generated cache.
                 if book.editedText == nil { book.editedText = record.info.state.editedText }
-                let plan = try SealedBook(book, inventory: before)
+                var plan = try SealedBook(book, inventory: before)
+                plan.remember(record.info.noteKeys ?? [])
                 // Keep the listener's file name inside. A different path
                 // also lets a peer install a wrapped folder as one file.
                 destination = folder.appendingPathComponent(SealedFile.libraryName(for: book.id, format: book.format))
@@ -102,8 +106,9 @@ enum BookProtection {
                 next = try book.protectedRow(using: wrapped)
             case .change(let held, let password):
                 let fresh: SealedFile
+                let today = held.readingKey
                 if companions.isEmpty && !SealedBook.hasAdditions(book, record.info) {
-                    fresh = try held.changingPassword(of: book.bookFileURL, to: password, into: destination)
+                    fresh = try SealedBook.changingPassword(of: book.bookFileURL, from: held, to: password, into: destination)
                 } else {
                     // Only unpack to include a new file or a field that a
                     // later TextMouth saved in the public record.
@@ -111,13 +116,18 @@ enum BookProtection {
                     defer { unpacked.discard() }
                     var plan = try SealedBook.unpack(held, at: book.bookFileURL, into: unpacked.directory)
                     plan.takeAdditions(book, record.info)
+                    plan.remember([today.bytes])
                     try carryCompanions(companions, of: book, to: unpacked.directory)
                     try plan.includeAdditions(in: unpacked.directory)
                     fresh = try plan.seal(unpacked.directory, to: destination, password: password)
                 }
                 file = fresh
                 next = book.withoutPrivateDetails()
-                next.bookmarks = try book.bookmarks.map { try $0.opened(using: held.readingKey).sealed(using: fresh.readingKey) }
+                let earlier = SealedBook.keysBefore(held, at: book.bookFileURL)
+                // A note that no key opens stays as it is: the new file names today's key for it too.
+                next.bookmarks = try book.bookmarks.map { mark in
+                    try (try? mark.opened(using: today, or: earlier))?.sealed(using: fresh.readingKey) ?? mark
+                }
                 try carryCompanions(readings.filter { $0.path == SealedText.optOut }, of: book, to: folder)
                 try SealedText.changeKey(of: book, from: held.readingKey, to: fresh.readingKey, in: folder)
             case .remove(let held):
@@ -131,7 +141,9 @@ enum BookProtection {
                 let original = try StoredBookRecord.read(from: folder)
                 if original.info.metadata.bookID == book.id { prior = original }
                 file = nil
-                next = try book.restoredRow(from: original.info, in: folder, plan: plan, using: held)
+                plan.remember([held.readingKey.bytes])
+                retired = plan.earlierKeys
+                next = try book.restoredRow(from: original.info, in: folder, plan: plan)
                 additions?.row.restore(over: &next.unknownKeys)
             case .removeNative:
                 prior = record
@@ -140,6 +152,9 @@ enum BookProtection {
                 if book.bookmarks.contains(where: \.hasSealedWords) {
                     guard let key = UnlockedSources.readingKey(for: book.bookFileURL) else { throw UnlockFailure.damaged }
                     next.bookmarks = try book.bookmarks.map { try $0.opened(using: key) }
+                }
+                if let key = UnlockedSources.readingKey(for: book.bookFileURL) {
+                    retired = (record.info.noteKeys ?? []) + [key.bytes]
                 }
                 try ProtectionRemoval.removePassword(fromFileAt: book.bookFileURL, format: book.format, writingTo: destination)
                 try carryCompanions(companions, of: book, to: folder)
@@ -159,6 +174,7 @@ enum BookProtection {
             )
             // An older content index can predate a hand edit.
             if case .remove = edit { info.state.editedText = next.editedText }
+            info.noteKeys = retired
             additions?.record.restore(over: &info.unknownKeys)
             additions?.metadata.restore(over: &info.metadata.unknownKeys)
             additions?.state.restore(over: &info.state.unknownKeys)
@@ -444,6 +460,9 @@ struct PasswordChangeJournal: Codable {
                 } else { continue }
                 // A stop can leave the other half under its staging name.
                 if staged, (try? StoredBookRecord.read(from: stage).info.metadata.bookID) == id {
+                    // The stop came before the exchange told the sync which files went: it would fetch them back.
+                    let old = (try? FileManager.default.subpathsOfDirectory(atPath: stage.path)) ?? []
+                    StoreFetch.noteDeleted(old.filter { !FolderContents.isFolder(stage.appendingPathComponent($0)) }, in: package)
                     ImportStaging.removeStagedPackage(at: stage)
                 }
             }
@@ -510,12 +529,15 @@ extension Book {
 
     /// Original private fields are in the old record. The title, author,
     /// numbers, bookmarks and playback choices may have changed since.
-    fileprivate func restoredRow(from info: BookInfo, in folder: URL, plan: SealedBook, using file: SealedFile) throws -> Book {
+    fileprivate func restoredRow(from info: BookInfo, in folder: URL, plan: SealedBook) throws -> Book {
         let original = Book(record: info, filePath: filePath, folderPath: folderPath, tmbDirectoryName: tmbDirectoryName)
         guard original.format == plan.format else { throw UnlockFailure.damaged }
         var row = self
         row.format = plan.format
-        row.bookmarks = try bookmarks.map { try $0.opened(using: file.readingKey) }
+        // The last of the plan's keys is the file's own. A note that none
+        // of them opens stays in the record as it is, and is never shown raw.
+        let keys = plan.earlierNoteKeys
+        row.bookmarks = bookmarks.map { mark in keys.last.flatMap { try? mark.opened(using: $0, or: keys) } ?? mark }
         if let saved = readingPosition, let earlier = original.readingPosition,
            saved.chapterIndex == earlier.chapterIndex, saved.characterOffset == earlier.characterOffset {
             row.readingPosition?.anchor = earlier.anchor
@@ -592,10 +614,16 @@ extension Bookmark {
 
     /// Records made before encrypted notes have no marker. Never turn a
     /// damaged note into an empty one when removing a password.
-    func opened(using key: SymmetricKey) throws -> Bookmark {
+    /// - Parameter earlier: The reading keys of the files before today's,
+    ///   asked for only when today's key does not open the note.
+    func opened(using key: SymmetricKey, or earlier: @autoclosure () -> [SymmetricKey] = []) throws -> Bookmark {
         guard hasSealedWords else { return self }
-        guard let bytes = Data(base64Encoded: String(label.dropFirst(Self.prefix.count))) else { throw UnlockFailure.damaged }
-        let data = try AES.GCM.open(AES.GCM.SealedBox(combined: bytes), using: key, authenticating: context)
+        guard let bytes = Data(base64Encoded: String(label.dropFirst(Self.prefix.count))),
+              let box = try? AES.GCM.SealedBox(combined: bytes) else { throw UnlockFailure.damaged }
+        let aad = context
+        guard let data = (try? AES.GCM.open(box, using: key, authenticating: aad))
+            ?? earlier().firstResult({ try? AES.GCM.open(box, using: $0, authenticating: aad) })
+        else { throw UnlockFailure.damaged }
         let words = try JSONDecoder().decode(Self.self, from: data)
         var result = self
         result.label = words.label
@@ -608,6 +636,18 @@ extension Bookmark {
 }
 
 extension Book {
+    /// The reading keys from before today's, oldest first: of an unlocked
+    /// TextMouth file from its directory, read once while it is held, and
+    /// of a plain book from the record that Remove Password left. A late
+    /// note from another device opens with one of them.
+    var earlierNoteKeys: [SymmetricKey] {
+        let file = bookFileURL
+        if let kept = UnlockedSources.earlierReadingKeys(for: file, read: { SealedBook.keysBefore($0, at: file) }) { return kept }
+        guard !isPasswordProtected, let package = SealedText.package(of: self) else { return [] }
+        let keys = DatalessFiles.withoutDownloading { try? StoredBookRecord.read(from: package).info.noteKeys }
+        return (keys ?? []).map { SymmetricKey(data: $0) }
+    }
+
     /// A view of the notes for an open reader. Keep the record in the
     /// library, every copy used for saving, and the sync projection sealed.
     /// An unreadable note stays in the record even if the key is missing.
@@ -616,13 +656,28 @@ extension Book {
     /// Report an authentication or decoding failure separately. A mark
     /// can legitimately have an empty label and no text anchor.
     func openingBookmarks() -> (marks: [Bookmark], damaged: Bool) {
-        guard !bookmarks.isEmpty, isProtectedForDisplay || (bookmarks.contains(where: \.hasSealedWords) && isPasswordProtected) else {
-            return (bookmarks, false)
+        let sealed = bookmarks.contains(where: \.hasSealedWords)
+        guard !bookmarks.isEmpty, sealed || isProtectedForDisplay else { return (bookmarks, false) }
+        // Asked of the file or the record once, and only for a note that needs them.
+        var kept: [SymmetricKey]?
+        func earlier() -> [SymmetricKey] {
+            let keys = kept ?? earlierNoteKeys
+            kept = keys
+            return keys
         }
-        guard let key = UnlockedSources.readingKey(for: bookFileURL) else { return (bookmarks.map(\.withoutWords), false) }
+        let today: SymmetricKey
+        if isProtectedForDisplay || (sealed && isPasswordProtected) {
+            guard let key = UnlockedSources.readingKey(for: bookFileURL) else { return (bookmarks.map(\.withoutWords), false) }
+            today = key
+        } else {
+            // A book that never had a password keeps any label as the
+            // listener's own words, even one that begins as a sealed one.
+            guard let key = earlier().last else { return (bookmarks, false) }
+            today = key
+        }
         var damaged = false
         let marks = bookmarks.map { mark in
-            do { return try mark.opened(using: key) }
+            do { return try mark.opened(using: today, or: earlier()) }
             catch {
                 damaged = true
                 return mark.withoutWords
