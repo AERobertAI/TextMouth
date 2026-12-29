@@ -106,14 +106,14 @@ package struct EPUBPictures: BookPictureSource {
 
     /// The path, inside the archive, of the picture that the document at
     /// `documentPath` names as `source`, or nil when the source names
-    /// nothing inside the book. In particular a reference climbing past
-    /// the root must never pick a different file at the root, even when
-    /// its name happens to match.
+    /// nothing inside the book: it is empty, or has a scheme or the two
+    /// slashes of a web address. One that climbs past the top folder
+    /// stays there, as EPUB 3.3 says of the container root URL, so that
+    /// a picture every reading app shows is found here too.
     package static func path(ofPictureAt source: String, inDocument documentPath: String) -> String? {
-        guard !source.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("//") else { return nil }
-        return try? ParserUtilities.packagePath(of: source, in: documentPath) { _, _ in
-            CocoaError(.fileReadInvalidFileName)
-        }
+        let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.hasPrefix("//"), !hasScheme(trimmed) else { return nil }
+        return ParserUtilities.resolvedPackagePath(trimmed, relativeTo: documentPath, preserveFragment: false)
     }
 
     /// The bytes of the picture at `path` in the archive, or nil when the

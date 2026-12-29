@@ -338,7 +338,8 @@ final class BookExportPictureTests: XCTestCase {
     }
 
     /// A remote address and an escaped address are counted, even when
-    /// they happen to end like a real file. An inline picture needs no
+    /// they happen to end like a real file. An address that climbs past
+    /// the top folder stays there (EPUB 3.3). An inline picture needs no
     /// archive member. Its payload and a web query stay out of the log.
     func testOnlyPicturesInsideTheBookAreWritten() throws {
         let source = try makeSource(
@@ -347,23 +348,23 @@ final class BookExportPictureTests: XCTestCase {
         let pictures = try finder(of: source)
         let inline = "data:image/bmp;base64," + ExportPictureFixtures.png.base64EncodedString()
         XCTAssertEqual(pictures.picture(at: place(inline))?.kind, .png)
-        XCTAssertEqual(pictures.picture(at: place("../near.png"))?.number, 1)
+        for inside in ["../near.png", "../../near.png", "%2e%2e/%2e%2e/near.png"] {
+            XCTAssertEqual(pictures.picture(at: place(inside))?.number, 1, inside)
+        }
         let reader = try EPUBPictures(url: source.file)
-        let text = "![](<../../near.png>) ![](<%2e%2e/%2e%2e/near.png>) ![](<//near.png>) ![](<../near.png>)"
+        let text = "![](<//near.png>) ![](<../../near.png>) ![](<../near.png>)"
         let places = reader.pictures(in: [(text, "text/chapter.xhtml")]).places
         XCTAssertEqual(places.count, 1)
-        XCTAssertEqual(places.first?.order, 3)
-        for outside in ["../../near.png", "%2e%2e/%2e%2e/near.png", "//near.png"] {
-            XCTAssertNil(EPUBPictures.path(ofPictureAt: outside, inDocument: "text/chapter.xhtml"))
-        }
+        XCTAssertEqual(places.first?.order, 1)
+        XCTAssertNil(EPUBPictures.path(ofPictureAt: "//near.png", inDocument: "text/chapter.xhtml"))
         for address in [
             "https://example.org/far.png?query=private", "file:///near.png", "//near.png",
-            "../../near.png", "%2e%2e/%2e%2e/near.png", "data:image/png;base64,AAAA", "  DATA:image/png;base64,private"
+            "data:image/png;base64,AAAA", "  DATA:image/png;base64,private"
         ] {
             XCTAssertNil(pictures.picture(at: place(address)), address)
         }
         let missing = try XCTUnwrap(pictures.missing)
-        XCTAssertEqual(names(in: missing)?.count, 7, missing.logDescription)
+        XCTAssertEqual(names(in: missing)?.count, 5, missing.logDescription)
         XCTAssertFalse(missing.logDescription.contains("private"))
         XCTAssertFalse(missing.logDescription.contains("AAAA"))
     }
