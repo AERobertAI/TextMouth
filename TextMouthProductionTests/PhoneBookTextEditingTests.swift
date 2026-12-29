@@ -314,6 +314,21 @@ final class PhoneBookTextEditingTests: XCTestCase {
         XCTAssertEqual(fixture.said.words, [], "the editor's own screen says what a save came to")
     }
 
+    /// A draft mark at the end of a line must survive opening. Finishing
+    /// it in the phone editor saves the author's characters, escapes too.
+    func testAnUnfinishedMarkdownFootnoteCanBeCompletedOnThePhone() async throws {
+        let draft = "See bill no\\. 6.[^\n\n[^cost]: €42\\.\n"
+        let fixture = try makeFixture("Phone Edit Text Footnotes", markdown: draft)
+        let document = try await open(fixture)
+        XCTAssertEqual(Data(document.text.utf8), Data(draft.utf8))
+        let edited = draft.replacingOccurrences(of: "[^\n", with: "[^cost]\n")
+        let outcome = await document.save(edited)
+        XCTAssertEqual(outcome, .saved(announcement: BookTextEditWording.updated))
+        await document.close()
+        XCTAssertEqual(try Data(contentMarkdown(of: fixture.book).utf8), Data(edited.utf8))
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: fixture.book.filePath)), Data(draft.utf8))
+    }
+
     /// A save of the text content.md already holds takes nothing and says
     /// nothing.
     func testASaveOfTheSameTextTakesNothing() async throws {

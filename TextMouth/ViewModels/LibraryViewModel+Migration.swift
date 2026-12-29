@@ -1494,6 +1494,16 @@ extension LibraryViewModel {
                 )
                 return .summaryOnly(ContentAnalysisSummary(recovered: recovered, record: record))
             }
+            // A Markdown note changes how the same bytes read (FMT66).
+            // This includes edits already taken. A newly saved edit or
+            // a stale, unedited extraction still takes its usual path below.
+            let pagesOnly = isBehindOnlyInPages(book)
+            let notes = pagesOnly ? PageReaderVersions.markdownNoteChange(of: book) : nil
+            if let notes, case .current(let verified)? = try pageTextVerification(of: book, access: access),
+               let update = try readMarkdownNotes(of: book, verified: verified, change: notes, access: access, isOpenInReader: isOpenInReader) {
+                pages?.record(update.summary == nil ? .failed : .gainedPages)
+                return update
+            }
             // A book behind only in its pages is compared with its file
             // first (PG09, PG16), before an edit saved while TextMouth was
             // closed is looked for: a batch stopped between writing
@@ -1502,7 +1512,9 @@ extension LibraryViewModel {
             // edit Edit Text took is kept below, as every re-read keeps one.
             // Text an earlier page reader wrote, as its record describes it,
             // is read again without the compare (V05).
-            if isBehindOnlyInPages(book), !BookTextEditSessions.holdsTakenEdit(book, access: access) {
+            // The first Markdown pass never writes content.md. Any change
+            // since its record belongs to the edit check below.
+            if pagesOnly, notes == nil, !BookTextEditSessions.holdsTakenEdit(book, access: access) {
                 switch try pageUpgradeCheck(of: book, access: access) {
                 case .readAgain, .stale:
                     break
@@ -1617,6 +1629,81 @@ extension LibraryViewModel {
         )
     }
 
+    /// A Markdown book needs no extraction for notes. As on opening an
+    /// old book without fingerprints, keep the text it has and fingerprint
+    /// it now. If the files are known to have changed, only a recorded edit
+    /// still in place can be kept this way (B12).
+    nonisolated private static func pageTextVerification(of book: Book, access: MaintenanceFileAccess) throws -> TextCacheVerification? {
+        let checked = try BookTextEditSessions.textCacheVerification(of: book, access: access)
+        if case .current? = checked { return checked }
+        guard PageReaderVersions.markdownNoteChange(of: book) != nil else { return checked }
+        /// A refused digest must reach the batch's cloud skip. Only a file
+        /// known to be gone gets the stamp that detects its return (B79).
+        func fingerprint(_ url: URL) throws -> FileFingerprint {
+            guard let stamp = FileStamp(of: url) else {
+                if access.isGone(url) { return .ofNoFile }
+                throw ContentFingerprintError.notARegularFile
+            }
+            return FileFingerprint(stamp: stamp, digest: try access.hasher.digestOfFile(url))
+        }
+        let cache = try fingerprint(MarkdownCacheService.cacheURL(for: book))
+        guard cache != .ofNoFile else { return checked }
+        if case .stale? = checked, BookTextEditSessions.recordedEditDigest(of: book, access: access) != cache.digest { return checked }
+        return .current(TextCacheFingerprint(source: try fingerprint(book.bookFileURL), cache: cache))
+    }
+
+    /// Reuse an ordinary Markdown book's index. Where the words changed,
+    /// move the places from the old reading and commit them with the new
+    /// index and stamp. The old reading can always be made from content.md,
+    /// which stays in place, so no snapshot or file exchange is necessary.
+    /// Nil hands a save with the same size and date to the edit check.
+    nonisolated private static func readMarkdownNotes(
+        of book: Book, verified: TextCacheFingerprint, change: PageReaderVersions.MarkdownNoteChange,
+        access: MaintenanceFileAccess, isOpenInReader: @Sendable (UUID) -> Bool
+    ) throws -> TextCacheUpdate? {
+        let url = MarkdownCacheService.cacheURL(for: book)
+        let bytes = try access.read(url) { try Data(contentsOf: url) }
+        guard access.hasher.digestOfData(bytes) == verified.cache.digest else {
+            // A concurrent save or a first fingerprint made in this pass
+            // has no stable baseline for the editor. Retry it next launch.
+            guard verified.cache.comparison(with: FileStamp(of: url)) == .same,
+                  BookTextEditSessions.recordedTextCacheFingerprint(of: book, access: access)?.cache.digest == verified.cache.digest
+            else { return .summaryOnly(nil) }
+            return nil
+        }
+        let reading = change(try MarkdownCacheService.cacheText(from: bytes, at: url, tables: book.tableReading))
+        var index: BookContentIndex
+        var moves: MovedPlaces?
+        if let reading {
+            index = reading.after.contentIndex.replacingFormat(book.format)
+            if book.holdsPlacesToMove {
+                let old = book.relocatablePlaces
+                let outcome = PlaceRelocator.relocate(old, from: { reading.before }, to: reading.after)
+                if outcome.places != old {
+                    moves = MovedPlaces(bookID: book.id, original: old, moved: outcome.places, snapshot: nil)
+                }
+            }
+        } else if let saved = BookContentAnalysisService.trustedSavedIndex(for: book, audioBaseURL: nil) {
+            index = saved
+        } else {
+            // The existing index needs repair even without a note.
+            return .summaryOnly(stampedText(of: book, access: access))
+        }
+        index.textCacheFingerprint = verified
+        let edit = BookTextEditSessions.recordedEdit(of: book, access: access)
+        guard verified.cache.comparison(with: FileStamp(of: url)) == .same,
+              let committed = try LibraryPersistenceService.saveContentAnalysis(
+                for: book, index: index, cacheFormatVersion: MarkdownCacheService.currentCacheVersion,
+                movedPlaces: moves, editedText: edit?.cacheDigest == verified.cache.digest ? edit : nil,
+                pageReaderVersion: .some(PageReaderVersions.current(for: .markdown))
+              ) else { return .summaryOnly(nil) }
+        let summary = ContentAnalysisSummary(committed: committed, movedPlaces: moves)
+        guard let reading, isOpenInReader(book.id) else { return .summaryOnly(summary) }
+        let parsed = reading.after
+        let content = DocumentContent(title: parsed.title, author: parsed.author, chapters: parsed.chapters, contentIndex: index)
+        return TextCacheUpdate(summary: summary, textForOpenReader: TextForOpenReader(content: content, movedPlaces: summary.movedPlaces))
+    }
+
     /// Whether `book`'s text cache is current but for its pages: written by
     /// this build's cache format, and by an older page reader than its
     /// format has, while the launch re-read is switched on (PG09,
@@ -1685,7 +1772,7 @@ extension LibraryViewModel {
         // Whether the record's fingerprints say content.md and the book's
         // file are both as TextMouth last wrote or took them.
         var contentAsRecorded = false
-        switch try BookTextEditSessions.textCacheVerification(of: book, access: access) {
+        switch try pageTextVerification(of: book, access: access) {
         case .current:
             contentAsRecorded = true
         case .stale(.sourceChanged):

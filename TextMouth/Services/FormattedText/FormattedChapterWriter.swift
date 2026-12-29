@@ -56,6 +56,9 @@ struct FormattedChapter: Equatable, Sendable {
     var blocks: [FormattedBlock]
     /// The part of the chapter written, in UTF-16 offsets.
     var range: Range<Int>
+    /// The destinations of numbered Markdown marks. The script sends the
+    /// number alone, so an address in the book can never choose a chapter.
+    var notes: [Int: MarkdownStructure.Note] = [:]
 
     /// The map as the script takes it: each block's start and length, flat.
     var scriptMap: [Int] {

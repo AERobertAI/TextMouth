@@ -585,6 +585,18 @@ final class FormattedMarkdownWriterTests: XCTestCase {
         )
     }
 
+    /// A raised footnote number and a page break sit between the words.
+    /// The map and the block text must still agree on the book's own digits.
+    func testFootnoteAndPageNumbersStandOutsideTheReadingText() throws {
+        let made = try written(
+            "Item 12[^n] is in room 3.\n\n[^n]: Use door 4.",
+            pages: [PageBreak(label: "2", characterOffset: "Item 12 is in ".utf16.count)]
+        )
+        XCTAssertTrue(made.page.html.contains("<sup aria-hidden=\"true\">1</sup>"))
+        XCTAssertTrue(made.page.html.contains(pageBreak(0, "2")))
+        XCTAssertEqual(texts(made), ["Item 12 is in room 3.", "Use door 4."])
+    }
+
     /// Code on lines of its own is a `pre` holding a `code`, with its line
     /// feeds and spaces kept and its markup escaped.
     func testACodeBlockKeepsItsLines() throws {

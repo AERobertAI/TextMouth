@@ -24,7 +24,7 @@ The level is one of four, and it says how well tested a format is, not how good 
 "iPhone: no" means it refuses the file.
 
 ## Text files
-<!-- id: formats-list-text-files; keys: TXT, Markdown, PDF, SSML, plain text, email, EML, mbox; src: TextMouth/Parsers/PlainTextParser.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/EmailParser.swift, TextMouth/Parsers/EmailMailbox.swift -->
+<!-- id: formats-list-text-files; keys: TXT, Markdown, PDF, SSML, plain text, email, EML, mbox; src: TextMouth/Parsers/PlainTextParser.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/EmailParser.swift, TextMouth/Parsers/EmailMailbox.swift, TextMouth/Parsers/MarkdownFootnotes.swift -->
 
 Details: [Text, HTML, and PDF files](reads-text-files.md) and [Pages](reads-pages-and-limits.md).
 
@@ -36,7 +36,8 @@ Details: [Text, HTML, and PDF files](reads-text-files.md) and [Pages](reads-page
   A single message and the book’s extracted text must each fit within 64 MB.
   Test level is Basic.
 
-- Markdown (.md, .markdown): text, headings, lists, tables, emphasis, and pages where it holds page lines; iPhone: yes; Well tested.
+- Markdown (.md, .markdown) opens on Mac and iPhone with text, headings, lists, tables, emphasis, [footnotes](reads-text-files.md#footnotes-in-markdown), and pages where it holds page lines.
+  Well tested.
 - Plain text (.txt): text in any common encoding, which TextMouth recognizes or lets you choose, headings from chapter lines, underlines, and capitals, and pages from form feeds; iPhone: yes; Tested with real files.
 - PDF (.pdf): text, headings from the PDF's outline and font sizes, pages with the PDF's page labels, and recognized text for a scanned page; iPhone: yes; Tested with made samples.
 - SSML (.ssml, or .xml): text, with the speech markup it holds, and no pages; iPhone: yes; Tested with made samples.
