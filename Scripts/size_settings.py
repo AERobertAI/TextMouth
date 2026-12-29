@@ -115,8 +115,8 @@ LLVM_OPTIONS = (
     #   SwiftSoup            844,918      827,586      817,206
     #   TextMouthArchives    646,444      630,836      625,744
     # It costs a call wherever a piece was taken out, which shows in a loop that runs for each byte. With both, reading HTML
-    # took 1 % more work, printing it 4 %, and an archive 2.5 % at the most, once the loops of the RAR reader were repaired
-    # (RARWindow, RARPPMdHeap); one of them had taken 35 % more.
+    # took 1.1 % more work, printing it 4.6 %, an archive 2.5 % at the most, and lossless audio 2.3 %, once the loops of the
+    # RAR reader (RARWindow, RARPPMdHeap; one had taken 35 % more) and the True Audio reader's (TTABitReader) were repaired.
     "-enable-linkonceodr-outlining",
 )
 
