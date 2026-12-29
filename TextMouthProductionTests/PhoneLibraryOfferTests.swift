@@ -84,7 +84,10 @@ final class PhoneLibraryOfferTests: XCTestCase {
         }
         let offer = try XCTUnwrap(LibraryFolderExport.Offer(folder, count: 12))
         let dozen = commands(12, delete: true)
-        XCTAssertEqual(dozen.map(\.action), [.folderSettings, .renameFolder, .moveFolder, .exportFolder(offer), .deleteFolder])
+        XCTAssertEqual(
+            dozen.map(\.action),
+            [.folderSettings, .renameFolder, .moveFolder, .exportFolder(offer), .deleteFolder]
+        )
         XCTAssertEqual(
             dozen.map(\.title),
             ["Folder Settings", "Rename Folder...", "Move Folder...", "Export 12 Books…", "Delete Folder..."]
@@ -93,6 +96,9 @@ final class PhoneLibraryOfferTests: XCTestCase {
         XCTAssertEqual(commands(0, delete: true).map(\.action), [.folderSettings, .renameFolder, .moveFolder, .deleteFolder])
         // The title is the Mac's own, for the count.
         XCTAssertEqual(commands(3).last?.title, BookExportWording.commandTitle(count: 3))
+        // A command left in the rotor must never export unchecked books
+        // after the listener enters Edit Mode.
+        XCTAssertFalse(PhoneLibraryOffer.Action.exportFolder(offer).availableWhileEditing)
     }
 
     /// Commands are stored for every book. Their actions need to stay
