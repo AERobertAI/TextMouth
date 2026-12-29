@@ -45,6 +45,20 @@ final class EquationTests: XCTestCase {
         }
     }
 
+    /// Word can store an unused gallery of equations in its glossary.
+    /// Only the book's parts, including a linked margin, matter here.
+    func testEquationSearchLeavesOutTheWordGlossary() throws {
+        let math = "<m:oMath xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"><m:r><m:t>x</m:t></m:r></m:oMath>"
+        let document = docxDocumentXML(docxParagraph(docxRun("Text")))
+        let unused = try makeDOCXPackage(document: document, otherParts: ["word/glossary/document.xml": math])
+        XCTAssertFalse(EquationSource.contains(in: unused, format: .docx))
+        let link = pptxRelationshipsXML([(id: "rId1", kind: "header", target: "../Margins/top.part")])
+        let margin = try makeDOCXPackage(document: document, otherParts: [
+            DOCXParser.Part.documentRelationships: link, "Margins/top.part": math
+        ])
+        XCTAssertTrue(EquationSource.contains(in: margin, format: .docx))
+    }
+
     /// In a DTBook a title can contain markup. In a web page its
     /// contents are raw text. A different book alongside the package
     /// must never cause its neighbor to be read again.

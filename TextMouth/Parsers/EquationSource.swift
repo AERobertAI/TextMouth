@@ -19,9 +19,21 @@ package enum EquationSource {
                 if try KFXSignature.kind(ofFileAt: file) == .container { return try KFXParser.hasMathML(in: file) }
                 return try MOBIBook.markup(in: MOBIParser.mappedContents(of: file)).contains { hasEquation(in: $0) }
             case .html: return try check(DocumentByteLimit.contents(of: file), as: .html)
-            case .odt, .slides, .docx:
+            case .docx:
+                let package = try ODTDocumentReader.Package(at: file, mediaType: nil)
+                /// Only Word's document, notes, comments and linked
+                /// margins can contribute words. The glossary cannot.
+                func hasMath(_ path: String) -> Bool {
+                    guard let data = try? package.part(path) else { return false }
+                    return check(data, as: .office)
+                }
+                let parts = [DOCXParser.Part.document, DOCXParser.Part.footnotes, DOCXParser.Part.endnotes, DOCXParser.Part.comments]
+                if parts.contains(where: hasMath) { return true }
+                let links = try OfficeRelationships(of: DOCXParser.Part.document, in: package, damaged: { DOCXParserError.invalidArchive })
+                return links.parts(ofKinds: ["header", "footer"]).contains(where: hasMath)
+            case .odt, .slides:
                 if DocumentSourceCheck.beginsAsMarkup(file) {
-                    return try check(DocumentByteLimit.contents(of: file), as: format == .docx ? .office : .xml)
+                    return try check(DocumentByteLimit.contents(of: file), as: .xml)
                 }
             case .epub:
                 // The manifest identifies text even with an unfamiliar
@@ -42,9 +54,9 @@ package enum EquationSource {
             let package = try DAISYParser.makeFileProvider(from: file)
             return package.listFiles().contains { path in
                 let name = path.lowercased()
-                let office = format == .docx || (format == .slides && name.hasPrefix("ppt/"))
+                let office = format == .slides && name.hasPrefix("ppt/")
                 if office {
-                    guard name.hasSuffix(".xml"), name.hasPrefix(format == .docx ? "word/" : "ppt/") else { return false }
+                    guard name.hasSuffix(".xml") else { return false }
                 } else {
                     guard name == "content.xml" || name.hasSuffix("/content.xml") else { return false }
                 }
