@@ -455,6 +455,13 @@ package enum PictureMarkdown {
         isUnsaid(words) ? image("", source: file(ofUnsaid: words)) : image(words, source: "")
     }
 
+    /// A Word relationship belongs to its own document or notes part.
+    /// The ordinary text still carries just the ID, as older texts do.
+    static func image(of words: String, inWordPart part: String) -> String {
+        guard includeNames, isUnsaid(words) else { return image(of: words) }
+        return image("", source: part + "#" + file(ofUnsaid: words))
+    }
+
     /// The file that `words`, made by `unsaid`, name.
     private static func file(ofUnsaid words: String) -> String {
         String(String.UnicodeScalarView(words.unicodeScalars.dropFirst(2)))

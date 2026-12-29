@@ -350,33 +350,32 @@ extension LibraryViewModel {
                 if let edit, access.hasher.digestOfData(bytes) != edit { throw EditedTextKept(bookTitle: book.title) }
                 return text
             }
-            // The stored text can lack a DAISY document's base, a
-            // silent KFX picture or an untagged rich text picture's
-            // position. Look those up in memory only.
-            let needsPositions = (book.format == .rtf || book.format == .rtfd) && markdown.contains("](<>)")
             if edit != nil {
                 // The saved references are authoritative. Even a missing
                 // picture cannot be inferred from a new import.
                 if PictureMarkdown.candidates(in: markdown).isEmpty {
                     return .ready(list: BookPictureList(), existing: nil, edit: edit)
                 }
-            } else if try needsPositions || book.format == .doc || book.format == .daisy || book.format == .kfx ||
-                (book.format == .mobi && access.read(book.bookFileURL) { try KFXPictures.isContainer(at: book.bookFileURL) }) {
-                let latest = try access.read(book.bookFileURL) {
-                    try PictureMarkdown.$includeNames.withValue(true) {
-                        try MarkdownCacheService.extractedText(for: book, includesPages: true)
+            } else if mayRefresh, !pagePictures {
+                // Word and DAISY can lose a part's base, KFX a silent
+                // picture and untagged rich text the position of one.
+                // Keep these extra names in memory until the rewrite.
+                let unnamed = PictureMarkdown.images(in: markdown).isEmpty
+                let needsPositions = (book.format == .rtf || book.format == .rtfd) && markdown.contains("](<>)")
+                if try unnamed || needsPositions || [.doc, .docx, .daisy, .kfx].contains(book.format) ||
+                    (book.format == .mobi && access.read(book.bookFileURL) { try KFXPictures.isContainer(at: book.bookFileURL) }) {
+                    let latest = try access.read(book.bookFileURL) {
+                        try PictureMarkdown.$includeNames.withValue(true) {
+                            try MarkdownCacheService.extractedText(for: book, includesPages: true)
+                        }
                     }
+                    // A book without pictures need not be rewritten.
+                    if unnamed {
+                        if let latest, !PictureMarkdown.images(in: latest.markdown).isEmpty { return .refresh }
+                        return .ready(list: BookPictureList(), existing: nil)
+                    }
+                    markdown = latest?.markdown ?? markdown
                 }
-                markdown = latest?.markdown ?? markdown
-            } else if mayRefresh, !pagePictures, PictureMarkdown.images(in: markdown).isEmpty {
-                // An old text with no references looks like a book
-                // without pictures. Only rewrite if the reader now
-                // finds references. A book with none stays untouched.
-                let latest = try access.read(book.bookFileURL) {
-                    try MarkdownCacheService.extractedText(for: book, includesPages: true)
-                }
-                if let latest, !PictureMarkdown.images(in: latest.markdown).isEmpty { return .refresh }
-                return .ready(list: BookPictureList(), existing: nil)
             }
             let list = try access.read(book.bookFileURL) {
                 let source = try open(book.bookFileURL)

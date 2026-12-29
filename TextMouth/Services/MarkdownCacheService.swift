@@ -537,10 +537,14 @@ enum MarkdownCacheService {
             }
             let earlierText = earlierRecognizedText(of: book, readFrom: sourceFingerprint)
             do {
-                extracted = try extractCache(
-                    for: book, includesPages: true, decidingEncoding: decidingEncoding, adoptingTableCommas: adoptingTableCommas,
-                    keeping: earlierText?.markdown, gradedBraille: graded
-                )
+                // A refresh of an old text needs the names even before
+                // the first description has been saved.
+                extracted = try PictureMarkdown.$includeNames.withValue(source.isAddingPictures) {
+                    try extractCache(
+                        for: book, includesPages: true, decidingEncoding: decidingEncoding, adoptingTableCommas: adoptingTableCommas,
+                        keeping: earlierText?.markdown, gradedBraille: graded
+                    )
+                }
             } catch EPUBParserError.noReadableChapters(let report) {
                 // Nothing can be cached, but which chapters could not be read is
                 // still worth recording before the failure is passed on.

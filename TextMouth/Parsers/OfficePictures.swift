@@ -16,8 +16,20 @@ package struct OfficePictures: BookPictureSource {
         let resolve: (String) -> String?
         switch format {
         case .docx:
-            let links = try OfficeRelationships(of: DOCXParser.Part.document, in: package) { DOCXParserError.invalidArchive }
-            resolve = { links.part(for: $0, ofKind: "/image") }
+            // Each part can give the same ID to a different picture.
+            // Never guess which one an unqualified ID in an old edit meant.
+            let parts = [DOCXParser.Part.document, DOCXParser.Part.footnotes, DOCXParser.Part.endnotes, DOCXParser.Part.comments]
+            let links = try parts.map { part in
+                try OfficeRelationships(of: part, in: package) { DOCXParserError.invalidArchive }
+            }
+            resolve = { name in
+                if let split = name.firstIndex(of: "#") {
+                    let part = links.first { $0.source == name[..<split] }
+                    return part?.part(for: String(name[name.index(after: split)...]), ofKind: "/image")
+                }
+                let found = Set(links.compactMap { $0.part(for: name, ofKind: "/image") })
+                return found.count == 1 ? found.first : nil
+            }
         case .iworkPages, .iworkKeynote, .iworkNumbers:
             let files = try Self.iWorkFiles(in: package)
             resolve = { files[$0] }

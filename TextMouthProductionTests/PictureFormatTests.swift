@@ -41,7 +41,7 @@ final class PictureFormatTests: XCTestCase {
         XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
         let cache = MarkdownCacheService.cacheURL(for: book)
         var before = try String(contentsOf: cache, encoding: .utf8)
-        if namesOnRequest || [.daisy, .doc, .rtf, .rtfd].contains(book.format) {
+        if namesOnRequest || [.daisy, .doc, .docx, .rtf, .rtfd].contains(book.format) {
             // Ordinary imports keep the original words, down to the
             // number of pictures named. The command alone sees all three.
             if namesOnRequest { XCTAssertEqual(PictureMarkdown.images(in: before).map(\.alternativeText), ["Platform plan"]) }
@@ -826,12 +826,13 @@ final class PictureFormatTests: XCTestCase {
     @MainActor
     func testWordAndPowerPointPictures() async throws {
         let pictures = [("plan", "Platform plan"), ("chart", ""), ("gone", "")]
-        let runs = pictures.map { id, words in
+        let paragraphs = pictures.map { id, words in
             """
             <w:p><w:r><w:drawing><pic:pic><pic:nvPicPr><pic:cNvPr descr="\(words)"/></pic:nvPicPr>\
             <pic:blipFill><a:blip r:embed="\(id)"/></pic:blipFill></pic:pic></w:drawing></w:r></w:p>
             """
-        }.joined()
+        }
+        let runs = paragraphs.joined()
         let document = """
             <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" \
             xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" \(Self.pptxNamespaces)>\
@@ -841,6 +842,29 @@ final class PictureFormatTests: XCTestCase {
         try await checkArchive([
             "word/document.xml": Data(document.utf8), "word/_rels/document.xml.rels": Data(links.utf8),
         ], folder: "word/media/", format: .docx, suffix: "docx")
+
+        // A missing image in a footnote uses the same ID as the body.
+        // Both the placeholder and the working image must survive.
+        let reference = #"<w:p><w:r><w:footnoteReference w:id="1"/></w:r></w:p>"#
+        let empty = try XCTUnwrap(paragraphs.dropFirst().first)
+        let withNote = document.replacingOccurrences(of: runs, with: paragraphs.prefix(2).joined() + reference)
+        let note = """
+            <w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" \
+            xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" \(Self.pptxNamespaces)>\
+            <w:footnote w:id="1">\(empty)</w:footnote></w:footnotes>
+            """
+        let missing = pptxRelationshipsXML([("chart", "image", "media/missing.png")])
+        let image = try chart()
+        let package = try makeTemporaryZip(prefix: "Footnote", entries: [
+            "word/document.xml": Data(withNote.utf8), "word/_rels/document.xml.rels": Data(links.utf8),
+            "word/footnotes.xml": Data(note.utf8), "word/_rels/footnotes.xml.rels": Data(missing.utf8),
+            "word/media/chart.png": image,
+        ])
+        defer { try? FileManager.default.removeItem(at: package) }
+        let book = try makePictureBook(holding: package, format: .docx, suffix: "docx")
+        try await checkPictures(in: book, image: image)
+        let ambiguous = try OfficePictures(at: package, format: .docx)
+        XCTAssertNil(ambiguous.bytes(atPath: "chart"), "An old edit cannot tell one chart from the other.")
 
         let shapes = pictures.map { id, words in
             pptxPicture(description: words).replacingOccurrences(
