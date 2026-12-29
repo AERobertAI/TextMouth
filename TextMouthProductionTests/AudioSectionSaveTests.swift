@@ -312,6 +312,34 @@ final class AudioSectionSaveTests: XCTestCase {
         XCTAssertEqual(index.transcript?.totalWordCount, 8)
     }
 
+    /// A moved phrase can cross a section boundary. The bookmark goes
+    /// to the same note in the recording, including after reopening.
+    func testMovingSoundIntoAnotherSectionMovesItsBookmarkAndPosition() async throws {
+        let (model, book, _) = try sectionBook()
+        let row = try XCTUnwrap(model.library.books.firstIndex { $0.id == book.id })
+        let mark = Bookmark(number: 7, chapterIndex: 0, characterOffset: 4, label: "Listen")
+        model.library.books[row].bookmarks = [mark]
+        model.library.books[row].readingPosition = ReadingPosition(chapterIndex: 0, characterOffset: 4, globalCharacterOffset: 4)
+        let file = "audio/a.wav"
+        try await withSession(of: book, audioFile: file, in: model) { session in
+            try await session.perform(.move(.init(start: 0.2, end: 0.6), to: 2.5))
+            let result = try await session.save()
+            // The moved sound begins half a second into section three.
+            XCTAssertEqual(result.book.bookmarks.first?.place, .init(chapter: 2, offset: 7))
+            XCTAssertEqual(result.book.readingPosition?.chapterIndex, 2)
+            XCTAssertEqual(result.book.readingPosition?.characterOffset, 7)
+            let samples = try await measured(book.bookFileURL.appendingPathComponent("a.wav"))
+            let moved = samples.dropFirst(16_800).prefix(3_200)
+            XCTAssertEqual(ToneMeasurement.toneFrequency(moved, sampleRate: Self.rate), 220, accuracy: 2)
+        }
+        try await withSession(of: book, audioFile: file, in: model) { session in
+            try await session.undo()
+            let restored = try await session.save()
+            XCTAssertEqual(restored.book.bookmarks.first?.place, mark.place)
+            XCTAssertEqual(restored.book.readingPosition?.globalCharacterOffset, 4)
+        }
+    }
+
     /// Two sandboxed devices use the real package store. One edits,
     /// the other takes the update with a bookmark still on the old audio.
     func testSyncSendsTheSectionRecordingOriginalAndBookmarkRouteTogether() async throws {

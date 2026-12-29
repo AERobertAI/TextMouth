@@ -160,19 +160,37 @@ enum AudioEditPlaces {
         }
 
         /// Resolve against this occurrence, never the first matching file.
-        func time(_ time: Double, chapter: Int) -> Double {
+        func location(_ time: Double, chapter: Int) -> (chapter: Int, time: Double) {
             var shift = 0.0
             for use in uses[chapter] ?? [] {
                 if time < use.old.start { break }
                 if time < use.old.end {
-                    let sample = use.before + (time - use.old.start)
-                    let back = undo.reduce(sample) { $1.map($0, .sound, undo: true) }
-                    let there = make.reduce(back) { $1.map($0, .sound) }
-                    return min(use.new.end, use.new.start + max(0, there - use.after))
+                    var sample = use.before + (time - use.old.start)
+                    var carried = false
+                    // Only a move can carry the words into another
+                    // section. A cut leaves the note at its own join.
+                    for (steps, reverse) in [(undo, true), (make, false)] {
+                        for step in steps {
+                            let span = reverse ? step.new : step.old
+                            if step.old.start != step.new.start, sample >= span.start, sample < span.end { carried = true }
+                            sample = step.map(sample, .sound, undo: reverse)
+                        }
+                    }
+                    let local = sample - use.after
+                    if carried, local < 0 || local >= use.new.duration {
+                        // Prefer the same heading. Otherwise take the
+                        // first occurrence in the book that plays it.
+                        for target in [chapter] + uses.keys.sorted() {
+                            for clip in uses[target] ?? [] where sample >= clip.after && sample < clip.after + clip.new.duration {
+                                return (target, clip.new.start + (sample - clip.after))
+                            }
+                        }
+                    }
+                    return (chapter, min(use.new.end, use.new.start + max(0, local)))
                 }
                 shift = use.new.end - use.old.end
             }
-            return time + shift
+            return (chapter, time + shift)
         }
     }
 
@@ -271,18 +289,22 @@ enum AudioEditPlaces {
             }
             var route = AudioEditorTimeMap.Route()
             var seen = Set<File>()
+            var chapter = mark.at.chapter
             var sectionTime = savedTime
             while !holds(file) {
                 guard seen.insert(file).inserted, let change = following[file] else { return nil }
                 if index.audioLayout == .segmented {
                     guard let sections = change.sections else { return nil }
-                    sectionTime = sections.time(sectionTime, chapter: mark.at.chapter)
-                    if let prior = passage, let entry = sections.passages?[mark.at.chapter]?[prior.entry],
-                       prior.words == entry.old {
+                    if let prior = passage, prior.belongs(toChapter: chapter, cursor: characters(sectionTime)),
+                       let entry = sections.passages?[chapter]?[prior.entry], prior.words == entry.old {
                         passage = entry.new
                         passage?.offset = prior.offset
+                        chapter = entry.new.chapter
                         sectionTime = seconds(entry.new.cursor)
-                    } else { passage = nil }
+                    } else {
+                        passage = nil
+                        (chapter, sectionTime) = sections.location(sectionTime, chapter: chapter)
+                    }
                     file = change.to
                     continue
                 }
@@ -299,9 +321,9 @@ enum AudioEditPlaces {
             let at: Place
             if index.audioLayout == .segmented {
                 guard !seen.isEmpty else { return mark }
-                guard index.chapters.indices.contains(mark.at.chapter) else { return nil }
-                let last = max(0, index.chapters[mark.at.chapter].characterCount - 1)
-                at = Place(chapter: mark.at.chapter, offset: min(characters(sectionTime), last))
+                guard index.chapters.indices.contains(chapter) else { return nil }
+                let last = max(0, index.chapters[chapter].characterCount - 1)
+                at = Place(chapter: chapter, offset: min(characters(sectionTime), last))
             } else if let track = file.track {
                 guard let chapter = chapters[track], index.chapters.indices.contains(chapter) else { return nil }
                 // A mere rearrangement leaves even a position at the end alone.
