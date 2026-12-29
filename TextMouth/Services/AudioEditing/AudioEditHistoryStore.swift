@@ -433,11 +433,11 @@ enum AudioEditHistoryStore {
         var unused = before.takesNamed.union(history.takesNamed).subtracting(history.takesInUse)
         if history != before || startedOver {
             do {
-                if startedOver { try keepUnusable(package) }
                 if !knowsTakes {
                     unused = try Set(AudioEditPackage.allTakes(inPackage: package)).subtracting(history.takesInUse)
                     try AudioEditPackage.keepTakes(unused, inPackage: package)
                 }
+                if startedOver { try keepUnusable(package) }
                 try requireSameHistory()
                 try write(history, source: source, toPackage: package, bookFile: bookFile, loadOrigin: loadOrigin)
             } catch {
@@ -487,6 +487,9 @@ enum AudioEditHistoryStore {
     /// they could be read, and writes the one AUDIO_EDITS_FILE line that
     /// says so.
     private static func preserveUnusable(_ url: URL, bytes: Data?, because reason: String) {
+        // A folder masquerading as edits.json must never be copied as
+        // a directory tree by the fallback for an unreadable file.
+        guard OriginalFileStamp(of: url) != nil else { return }
         SavedFile.preserveUnusable(
             url,
             bytes: bytes,

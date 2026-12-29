@@ -659,6 +659,30 @@ final class AudioEditListTests: XCTestCase {
         }
     }
 
+    /// A link to edits.json can return exactly the damaged bytes today
+    /// and point to the empty history as soon as Start Over replaces it.
+    func testALinkToTheDamagedHistoryCannotPreserveIt() throws {
+        let package = try makePackage(), file = AudioEditPackage.historyURL(in: package)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let damaged = Data(repeating: 0x78, count: file.lastPathComponent.utf8.count)
+        try damaged.write(to: file)
+        let link = LibraryIndexQuarantine.copyURL(for: file, at: moment(0))
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: file.lastPathComponent)
+        XCTAssertThrowsError(try AudioEditHistoryStore.update(package: package, bookFile: "Ferry.m4b", startingOver: true) { _ in })
+        XCTAssertEqual(try Data(contentsOf: file), damaged)
+    }
+
+    /// An unreadable directory must never be copied as a history.
+    func testADirectoryInPlaceOfTheHistoryIsLeftAlone() throws {
+        let package = try makePackage(), file = AudioEditPackage.historyURL(in: package)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+        let sound = file.appendingPathComponent("unsorted.caf"), bytes = Data("voice".utf8)
+        try bytes.write(to: sound)
+        XCTAssertThrowsError(try AudioEditHistoryStore.update(package: package, bookFile: "Ferry.m4b", startingOver: true) { _ in })
+        XCTAssertEqual(try Data(contentsOf: sound), bytes)
+        XCTAssertTrue(LibraryIndexQuarantine.existingCopies(of: file).isEmpty)
+    }
+
     /// A history a later TextMouth wrote is left exactly as it is: not read,
     /// not preserved, not replaced.
     func testAHistoryFromANewerVersionIsLeftAlone() throws {

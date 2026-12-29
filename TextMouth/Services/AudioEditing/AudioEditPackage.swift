@@ -191,23 +191,16 @@ enum AudioEditPackage {
     /// edits.json beside it, and of each take its edits recorded, which no
     /// list uses afterwards and the store would delete. Returns
     /// the history copy's name.
-    /// - Throws: when either copy can't be made, so nothing is set aside.
+    /// - Throws: when either copy can't be made. The current edits stay.
     static func keepSetAside(_ list: AudioEditList, inPackage package: URL) throws -> String {
         let history = historyURL(in: package)
         let bytes = try SavedFile.readWithoutDownloading(history)
         guard let index = AudioEditHistoryStore.history(in: bytes)?.index(of: list.audioFile) else {
             throw AudioEditError.fileChanged
         }
-        let saved = DatalessFiles.withoutDownloading {
-            SavedFile.preserveUnusable(history, bytes: bytes, marker: marker(for: bytes, track: index))
-        }
-        guard let copy = saved,
-              !FileImportService.isSymbolicLink(copy), try SavedFile.readWithoutDownloading(copy) == bytes else {
-            throw CocoaError(.fileWriteUnknown)
-        }
-        try SavedFile.flushAllToDisk(at: copy)
+        // Check the history copy after the potentially long sound copies.
         try keepTakes(list.takesNamed, inPackage: package)
-        return copy.lastPathComponent
+        return try preserve(history, bytes: bytes, marker: marker(for: bytes, track: index)).lastPathComponent
     }
 
     /// Makes sure that a copy of the history of the package at `package`,
@@ -216,8 +209,24 @@ enum AudioEditPackage {
     /// - Throws: when no copy can be made.
     static func keepUnusableHistory(inPackage package: URL) throws {
         let history = historyURL(in: package)
-        guard SavedFile.preserveUnusable(history, bytes: try? SavedFile.readWithoutDownloading(history)) != nil else {
-            throw CocoaError(.fileWriteUnknown)
+        _ = try preserve(history, bytes: try? SavedFile.readWithoutDownloading(history), marker: LibraryIndexQuarantine.nameMarker)
+    }
+
+    /// A previous copy may itself be a link or only in the cloud. For
+    /// unreadable bytes the only verifiable backup is a hard link to
+    /// the actual file, which survives the atomic replacement of edits.json.
+    private static func preserve(_ file: URL, bytes: Data?, marker: String) throws -> URL {
+        try DatalessFiles.withoutDownloading {
+            guard try hasLocalFile(at: file), let original = FileIdentity(itemAt: file),
+                  let copy = SavedFile.preserveUnusable(file, bytes: bytes, marker: marker),
+                  try hasLocalFile(at: copy), let saved = FileIdentity(itemAt: copy) else { throw CocoaError(.fileWriteUnknown) }
+            if let bytes {
+                guard saved != original, try SavedFile.readWithoutDownloading(copy) == bytes else { throw CocoaError(.fileWriteUnknown) }
+                try SavedFile.flushAllToDisk(at: copy)
+            } else if saved != original {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            return copy
         }
     }
 
@@ -304,9 +313,9 @@ enum AudioEditPackage {
         }
     }
 
-    /// A missing take is allowed after a save. A folder, a link, or a file only in the
-    /// cloud cannot vouch for a sound about to lose its other name.
-    private static func hasSound(at file: URL) throws -> Bool {
+    /// A missing take is allowed after a save. A folder, a link, or a
+    /// file only in the cloud cannot vouch for a backup.
+    private static func hasLocalFile(at file: URL) throws -> Bool {
         var status = stat()
         guard lstat(file.path, &status) == 0 else {
             if errno == ENOENT { return false }
@@ -335,7 +344,7 @@ enum AudioEditPackage {
         let live = package.appendingPathComponent(take), kept = package.appendingPathComponent(setAsideCopy(ofTake: take))
         return DatalessFiles.withoutDownloading {
             do {
-                return try hasSound(at: live) && hasSound(at: kept) && independentCopy(kept, of: live)
+                return try hasLocalFile(at: live) && hasLocalFile(at: kept) && independentCopy(kept, of: live)
             } catch { return false }
         }
     }
@@ -348,10 +357,10 @@ enum AudioEditPackage {
         guard isTake(take), !holdsLink(in: package) else { throw AudioEditError.fileOutsidePackage }
         let live = package.appendingPathComponent(take), kept = package.appendingPathComponent(setAsideCopy(ofTake: take))
         return try DatalessFiles.withoutDownloading {
-            let hasLive = try hasSound(at: live)
+            let hasLive = try hasLocalFile(at: live)
             // An edit already in the rendered file can name a retired take.
             if !hasLive && !restoring { return nil }
-            let hasCopy = try hasSound(at: kept)
+            let hasCopy = try hasLocalFile(at: kept)
             guard hasLive || hasCopy else { throw AudioEditError.missingAudio(take) }
             if hasLive && hasCopy {
                 guard try independentCopy(kept, of: live) else { throw AudioEditError.unreadableAudio }
@@ -406,11 +415,11 @@ enum AudioEditPackage {
     private static func copyWhole(
         _ source: URL, to destination: URL, staged: URL, copyingBy copy: (URL, URL) throws -> Void
     ) throws {
-        guard try hasSound(at: source), let before = OriginalFileStamp(of: source) else { throw AudioEditError.unreadableAudio }
+        guard try hasLocalFile(at: source), let before = OriginalFileStamp(of: source) else { throw AudioEditError.unreadableAudio }
         defer { unlink(staged.path) }
         try copy(source, staged)
         // The copy can finish after another writer replaced its source.
-        guard try hasSound(at: staged), try independentCopy(staged, of: source),
+        guard try hasLocalFile(at: staged), try independentCopy(staged, of: source),
               let after = OriginalFileStamp(of: source), before.stillHoldsArchive(after) else { throw AudioEditError.unreadableAudio }
         SavedFile.prepareCopy(at: staged)
         try SavedFile.flushAllToDisk(at: staged)
@@ -548,7 +557,7 @@ enum AudioEditPackage {
             // A kept history may have arrived without its sound. Even
             // when a save or a new edit drops redo, keep the only copy.
             if references.keptNeeds(take), (try? keepTakes([take], inPackage: package)) == nil { return false }
-            return (try? hasSound(at: file)) == true && OriginalFileStamp(of: file).map(before.stillHoldsArchive) == true
+            return (try? hasLocalFile(at: file)) == true && OriginalFileStamp(of: file).map(before.stillHoldsArchive) == true
                 && unlink(file.path) == 0
         }
         StoreFetch.noteDeleted(removed, in: package)
