@@ -153,6 +153,8 @@ protocol FeedLibraryHost: AnyObject {
     /// by the download going (the listener's own deletions do not wait for
     /// these, since an editing session ends only when TextMouth quits).
     var feedBooksInUse: Set<UUID> { get }
+    /// A synced deletion must also wait for any work writing the package.
+    func isBookBusyForSync(_ id: UUID) -> Bool
     /// Readies the downloads `books` for a deletion. One being transcribed
     /// or exported refuses it before anything closes, since its work would
     /// be lost. Then a reader that has one open closes, saving the place,

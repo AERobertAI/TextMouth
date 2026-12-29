@@ -215,7 +215,7 @@ extension FeedCenter {
         _ book: Book, in library: FeedLibraryHost, keepingPackage: Bool, by command: String, fromSync: Bool = false
     ) throws {
         guard book.isFeedItem else { throw FeedItemPackageError.notAFeedPackage }
-        if fromSync, library.feedBooksInUse.contains(book.id) { throw CancellationError() }
+        if fromSync, library.isBookBusyForSync(book.id) { throw CancellationError() }
         if let inUse = library.readyFeedBooksForDeletion([book], fromSync: fromSync) {
             DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DELETE_REFUSED: \(book.feedLogTag): it \(inUse.use.logName), by \(command)")
             throw inUse
@@ -301,14 +301,24 @@ extension FeedCenter {
         // takes an editor's file. The next sync can offer the same date again.
         if date == nil { downloads.cancel(itemID, of: feedID) }
         guard let item = store.record(of: feedID)?.item(itemID) else { return }
-        if date != nil, item.state.isDownloading || downloads.isDownloading(itemID, of: feedID) { throw CancellationError() }
-        if let library, let row = downloadedRow(of: item, in: feedID) ?? library.feedItemRows(of: feedID).kept[itemID] {
-            if date != nil, row.feedLink != FeedBookLink(feedID: feedID, itemID: itemID) { throw CancellationError() }
+        let row: Book?
+        if date != nil {
+            // An older record can deny a download still in the index, or
+            // name a book already moved out. Wait for launch repair or for a
+            // rule moving the download to the shelf before hiding the item.
+            guard let library, library.feedLibraryIsComplete,
+                  !item.state.isDownloading, !downloads.isDownloading(itemID, of: feedID) else { throw CancellationError() }
+            let rows = library.feedItemRows(of: feedID)
+            let downloaded = rows.downloaded[itemID]
+            guard downloaded?.id == item.state.bookID, downloaded == nil || rows.kept[itemID] == nil else {
+                throw CancellationError()
+            }
+            row = downloaded ?? rows.kept[itemID]
+        } else {
+            row = downloadedRow(of: item, in: feedID) ?? library?.feedItemRows(of: feedID).kept[itemID]
+        }
+        if let library, let row {
             try removeDownload(row, in: library, keepingPackage: false, by: "Delete Episode", fromSync: date != nil) // l10n: no (debug log text, which stays English)
-        } else if date != nil, item.state.bookID != nil {
-            // Index repair may still return this download. Keep its link
-            // until the same deletion can reach the package too.
-            throw CancellationError()
         }
         // A request put off by the network or disk has no transfer to finish.
         // Drop it only after any kept package was safe to remove.

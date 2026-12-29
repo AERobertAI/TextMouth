@@ -177,7 +177,15 @@ final class SyncFeedHostTests: XCTestCase {
         model.library.feedShelf = known
         world.center.store.updateItem(item, of: show.id) { $0.state = .downloaded(bookID: UUID()) }
         await checkPending()
-        world.center.store.updateItem(item, of: show.id) { $0.state = .downloaded(bookID: book.id) }
+        // A record saved before the index, or by an older TextMouth, can
+        // deny the download altogether. Launch repair needs a live item.
+        world.center.store.updateItem(item, of: show.id) { $0.state = .notDownloaded }
+        await checkPending()
+        XCTAssertEqual(model.markFeedItemsDownloadedAgain(), 1)
+        // A package writer can hold the book with no reader open.
+        model.booksBeingFreed.begin(book.id)
+        await checkPending()
+        model.booksBeingFreed.end(book.id)
         let applied = await applyDeletion(winner, to: model)
         XCTAssertTrue(applied)
         XCTAssertEqual(world.center.store.record(of: show.id)?.item(item)?.deletedDate, date)
