@@ -1327,6 +1327,9 @@ struct LibraryView: View {
             ForEach(subfolders) { folder in
                 let feedID = feedFolders.feedID(inFolder: folder.id)
                 let feedActions = feedActions(forFolder: folder)
+                let export = LibraryExportSupport.folderAction(for: folder, in: libraryViewModel, from: hostWindow) { model in
+                    if exportModel == nil { exportModel = model }
+                }
                 Button {
                     currentFolderPath = folder.fullPath
                 } label: {
@@ -1348,9 +1351,9 @@ struct LibraryView: View {
                 }
                 .voiceOverActions(feedActions.map { action in
                     VoiceOverAction(action.title, shortcut: action.shortcut) { performFeedAction(action) }
-                })
+                } + [export].compactMap { $0 })
                 .contextMenu {
-                    folderMenu(folder)
+                    folderMenu(folder, export: export)
                     if !feedActions.isEmpty {
                         Divider()
                         ForEach(feedActions) { action in
@@ -1366,15 +1369,12 @@ struct LibraryView: View {
         }
     }
 
-    /// A folder's commands: Rename, Move, and Delete, in its row's context
-    /// menu, and, for a feed's folder, in its feed's row's, which stands for
-    /// the folder where the Feeds section lists the feed (FR03). A feed's
-    /// own folder holding nothing more than its items offers no Delete
-    /// Folder…: its feed's commands beside these offer Delete Feed… there,
-    /// so a feed has one delete (FR14); one holding more offers it, its
-    /// question naming the feed (REV14 feeds 7).
+    /// A folder row exports the books it counts. A feed row standing for
+    /// its folder shares Rename, Move and Delete (FR03). It leaves out
+    /// Delete Folder when the folder holds only its feed's items, since
+    /// Delete Feed already covers them (FR14).
     @ViewBuilder
-    private func folderMenu(_ folder: BookFolder) -> some View {
+    private func folderMenu(_ folder: BookFolder, export: VoiceOverAction? = nil) -> some View {
         Button(LibraryListWording.renameFolder) {
             renameFolderText = folder.name
             folderToRename = folder
@@ -1382,6 +1382,7 @@ struct LibraryView: View {
         Button(LibraryListWording.moveFolder) {
             folderToMove = folder
         }
+        if let export { Button(export.name, action: export.perform) }
         if libraryViewModel.offersDeleteFolder(folder) {
             Divider()
             Button(LibraryListWording.deleteFolder, role: .destructive) {

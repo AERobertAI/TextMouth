@@ -54,8 +54,31 @@ struct LibraryExportSupport: ViewModifier {
 
     /// File > Export and a row's Export must offer the same sharing choice
     /// and use the same voice and speed for a Reading List selection.
-    static func model(for books: [Book], in library: LibraryViewModel, fromReadingList: Bool) -> BookExportModel {
-        BookExportModel(books: books, library: library, fromReadingList: fromReadingList, sharing: .live)
+    static func model(
+        for books: [Book], in library: LibraryViewModel, fromReadingList: Bool,
+        checkSelection: BookExportModel.SelectionCheck? = nil
+    ) -> BookExportModel {
+        BookExportModel(
+            books: books, library: library, fromReadingList: fromReadingList,
+            sharing: .live, checkSelection: checkSelection
+        )
+    }
+
+    /// Count from the list cache while drawing each row. Only collect a
+    /// folder's books at the press, and refuse a stale count or folder.
+    static func folderAction(
+        for folder: BookFolder, in library: LibraryViewModel, from window: PlatformWindow?,
+        show: @escaping (BookExportModel) -> Void
+    ) -> VoiceOverAction? {
+        let count = library.bookCount(inFolderTree: folder.fullPath)
+        guard count > 0 else { return nil }
+        return VoiceOverAction(BookExportWording.commandTitle(count: count)) { [weak window] in
+            guard let selection = LibraryFolderExport(folder, in: library.library), selection.books.count == count else {
+                VoiceOverAnnouncer.announce(RemovalText.libraryChanged, from: window)
+                return
+            }
+            show(model(for: selection.books, in: library, fromReadingList: false, checkSelection: selection.check(in: library)))
+        }
     }
 
     func body(content: Content) -> some View {

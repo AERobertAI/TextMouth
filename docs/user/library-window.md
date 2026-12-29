@@ -254,12 +254,18 @@ A transcribed audiobook's also offer Clean Up Transcript (Experimental)… and D
 A feed's episode, whose audio can't be edited, offers no Edit Audio….
 
 ## Exporting from the Library window
-<!-- id: exporting-from-library-window; keys: File menu, export selected books, noBooksSelected, nothing to export; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/App/MenuCommands.swift -->
+<!-- id: exporting-from-library-window; keys: File menu, export selected books, noBooksSelected, nothing to export, folder; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/App/MenuCommands.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Views/Export/BookExportPresentation.swift -->
 
 File menu, Export… exports the books selected in the Library window, and a book's context menu (VO-Shift-M) has Export… too, or Export 3 Books… for a selection of three (see [Exporting books](exporting-books.md)); with no book selected, VoiceOver says "No books are selected."
 With neither a Library window nor a book's window in front, as when only Settings is open, File menu, Export… says so instead: "No Library window or book is open, so there is nothing to export." or "Switch to a Library or book window, then choose Export again."
 A text book's context menu, and a transcribed audiobook's, also has Edit Text in Default Editor and Edit Text With…, unless several books are selected or the book is a feed's article (see [Editing a book's text](editing-book-text.md)).
 These commands aren't among the row's actions in VoiceOver's Actions menu.
+
+On a folder's row, choose Export… in the context menu after Move Folder..., or in VoiceOver's Actions menu (VO-Command-Space).
+It counts the books in that folder and its subfolders, as in "Export 3 Books…", leaving out a feed's downloads.
+A folder with no books has no Export command.
+You can [share the files or save them](exporting-books.md#share-or-save).
+If the folder or its books change before you confirm, TextMouth asks you to check your selection and writes nothing.
 
 ## The summary line
 <!-- id: summary-line; keys: summary bar, book count, time remaining, status line, CountWording; src: TextMouth/Base/CountWording.swift, TextMouth/Models/FolderNavigationHistory.swift, TextMouth/Views/Library/LibrarySubviews.swift, TextMouth/Views/Settings/StorageSettingsView.swift -->
