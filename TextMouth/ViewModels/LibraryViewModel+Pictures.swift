@@ -363,7 +363,8 @@ extension LibraryViewModel {
                 // picture and rich text the position behind a shared tag.
                 // Keep these extra names in memory until the rewrite.
                 let unnamed = PictureMarkdown.images(in: markdown).isEmpty
-                if try unnamed || [.doc, .docx, .daisy, .kfx, .rtf, .rtfd].contains(book.format) ||
+                let inlineFrames = [.odt, .slides].contains(book.format) && markdown.contains("](<>)")
+                if try unnamed || inlineFrames || [.doc, .docx, .daisy, .kfx, .rtf, .rtfd].contains(book.format) ||
                     (book.format == .mobi && access.read(book.bookFileURL) { try KFXPictures.isContainer(at: book.bookFileURL) }) {
                     let latest = try access.read(book.bookFileURL) {
                         try PictureMarkdown.$includeNames.withValue(true) {

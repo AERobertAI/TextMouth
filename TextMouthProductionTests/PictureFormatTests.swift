@@ -50,7 +50,7 @@ final class PictureFormatTests: XCTestCase {
             let count = await BookPictureCount.line(for: book)
             XCTAssertNil(count)
         }
-        if namesOnRequest || [.daisy, .doc, .docx, .rtf, .rtfd].contains(book.format) {
+        if namesOnRequest || [.daisy, .doc, .docx, .rtf, .rtfd, .odt, .slides].contains(book.format) {
             // Ordinary imports keep the original words, down to the
             // number of pictures named. The command alone sees all three.
             if namesOnRequest { XCTAssertEqual(PictureMarkdown.images(in: before).map(\.alternativeText), ["Platform plan"]) }
@@ -1088,6 +1088,37 @@ final class PictureFormatTests: XCTestCase {
         try await checkArchive(["content.xml": Data(text.utf8)], folder: "Pictures/", format: .odt, suffix: "odt")
         let slides = odpContentXML(odpPage(odpFrame("<text:p>Timetable</text:p>") + frames))
         try await checkArchive(["content.xml": Data(slides.utf8)], folder: "Pictures/", format: .slides, suffix: "odp")
+    }
+
+    /// A flat OpenDocument keeps the bytes in the frame. An earlier
+    /// described frame and split CDATA must not shift the picture key.
+    @MainActor
+    func testInlineOpenDocumentPictures() async throws {
+        let folder = try makeSandboxDirectory("OpenDocument")
+        let image = try chart()
+        let encoded = image.base64EncodedString()
+        let frames = """
+            <draw:frame><draw:image><office:binary-data>AA==</office:binary-data></draw:image>\
+            <svg:desc>Platform plan</svg:desc></draw:frame>\
+            <draw:frame><draw:image><office:binary-data>\(encoded.prefix(3)) \
+            <![CDATA[\(encoded.dropFirst(3))]]></office:binary-data></draw:image></draw:frame>\
+            <draw:frame><draw:image><office:binary-data>**</office:binary-data></draw:image></draw:frame>
+            """
+        let text = odfContent(body: "<text:p>Timetable</text:p><text:p>\(frames)</text:p>")
+        let slides = odpContentXML(odpPage(odpFrame("<text:p>Timetable</text:p>") + frames))
+        for (xml, format, suffix) in [(text, BookFormat.odt, "odt"), (slides, .slides, "odp")] {
+            let flat = folder.appendingPathComponent("Test.f" + suffix)
+            try Data(xml.replacingOccurrences(of: "office:document-content", with: "office:document").utf8).write(to: flat)
+            let archive = try makeTemporaryZip(prefix: "Embedded", entries: ["content.xml": Data(xml.utf8)])
+            defer { try? FileManager.default.removeItem(at: archive) }
+            for (file, ext) in [(flat, "f" + suffix), (archive, suffix)] {
+                let book = try makePictureBook(holding: file, format: format, suffix: ext)
+                let plain = try XCTUnwrap(MarkdownCacheService.extractedText(for: book, includesPages: true))
+                XCTAssertFalse(plain.markdown.contains("#odf-image-"))
+                XCTAssertFalse(plain.markdown.contains(String(encoded.prefix(32))))
+                try await checkPictures(in: book, image: image)
+            }
+        }
     }
 
     /// The same image objects anchored in Pages, on a Keynote slide and

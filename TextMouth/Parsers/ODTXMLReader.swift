@@ -7,6 +7,21 @@ import Foundation
 /// `OfficeXMLReader` that reads names by OpenDocument's namespaces and ends a
 /// damaged part with the sentence for an unreadable OpenDocument document.
 package class ODTXMLReader: OfficeXMLReader {
+    /// A fragment cannot name a package member. Give a draw:image
+    /// without an href a fragment only when descriptions are requested.
+    static let imagePrefix = "#odf-image-"
+
+    /// The text and binary readers count the same start tags, including
+    /// tags inside a shape the text reader left out.
+    var imageKey: String { Self.imagePrefix + String(elementNumber) }
+
+    /// Keep a file name where the frame has one.
+    func pictureName(_ element: String, attributes: [String: String]) -> String {
+        let path = attributes["xlink:href"] ?? ""
+        guard PictureMarkdown.includeNames, element == "draw:image", path.isEmpty else { return path }
+        return imageKey
+    }
+
     /// The prefix each OpenDocument namespace is read as. The reader of an
     /// OpenDocument presentation (FMT36) is one of these readers, so the
     /// table holds the presentation namespace too, which a text document

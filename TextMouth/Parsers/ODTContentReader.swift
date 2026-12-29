@@ -220,7 +220,7 @@ package final class ODTContentReader: ODTXMLReader {
     /// What starting the element `name` does.
     private func start(_ name: String, _ attributes: [String: String]) throws {
         if Self.pictureElements.contains(name), let last = anchored.indices.last, anchored[last].picture == nil {
-            anchored[last].picture = attributes["xlink:href"] ?? ""
+            anchored[last].picture = pictureName(name, attributes: attributes)
         }
         if readsComments, name == "office:annotation" { return beginComment() }
         // What is skipped altogether: not text, or text that is not read.
