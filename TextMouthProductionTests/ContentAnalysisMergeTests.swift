@@ -834,6 +834,7 @@ final class ContentAnalysisMergeTests: XCTestCase {
             localVoiceID: "voice.\(seed)",
             localWPM: Double(200 + seed),
             localPitch: 1 + Double(seed) / 10,
+            localHeadingPause: Double(seed % 21) / 4,
             skippedHeadingIDs: [skipped.id],
             skippedHeadings: [skipped],
             waitingSkippedHeadings: [waiting],

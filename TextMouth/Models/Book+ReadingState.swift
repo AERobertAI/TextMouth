@@ -7,7 +7,7 @@ extension Book {
     /// in its record (bookInfo.json), apart from the book's details: where
     /// they are in it, when they last opened and played it, their
     /// bookmarks, the headings they skip, and the book's own settings
-    /// (`hasOwnSettings`: voice, speed, pitch, what happens at its end, the
+    /// (`hasOwnSettings`: voice, speed, pitch, heading pause, what happens at its end, the
     /// units of a skip, and how much of its formatted text shows at once).
     /// Two copies of a book can hold it apart: the row this Mac holds, and
     /// the record another Mac sharing the library in the cloud wrote since
@@ -28,6 +28,7 @@ extension Book {
         var localVoiceID: String?
         var localWPM: Double?
         var localPitch: Double?
+        var localHeadingPause: Double?
         var localEndOfBookBehavior: String?
         var localSkipForwardUnit: String?
         var localSkipBackwardUnit: String?
@@ -53,6 +54,7 @@ extension Book {
             localVoiceID: String?,
             localWPM: Double?,
             localPitch: Double?,
+            localHeadingPause: Double?,
             localEndOfBookBehavior: String?,
             localSkipForwardUnit: String?,
             localSkipBackwardUnit: String?,
@@ -69,6 +71,7 @@ extension Book {
             self.localVoiceID = localVoiceID
             self.localWPM = localWPM
             self.localPitch = localPitch
+            self.localHeadingPause = localHeadingPause
             self.localEndOfBookBehavior = localEndOfBookBehavior
             self.localSkipForwardUnit = localSkipForwardUnit
             self.localSkipBackwardUnit = localSkipBackwardUnit

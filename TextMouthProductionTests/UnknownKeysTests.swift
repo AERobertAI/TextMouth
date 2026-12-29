@@ -833,7 +833,7 @@ final class UnknownKeysTests: XCTestCase {
     /// can read do.
     func testReplaceExistingKeepsSettingsItCannotRead() throws {
         let encoder = JSONEncoder(), decoder = JSONDecoder()
-        let settings = ["localWPM", "localPitch", "formattedTextScope"]
+        let settings = ["localWPM", "localPitch", "localHeadingPause", "formattedTextScope"]
         let future = JSONValue.object(["later": .integer(1)])
         var row = try decoder.decode([String: JSONValue].self, from: encoder.encode(Self.plainBook(seed: 1)))
         for name in settings { row[name] = future }
@@ -842,6 +842,7 @@ final class UnknownKeysTests: XCTestCase {
         var copy = Self.plainBook(seed: 2)
         copy.localWPM = nil
         copy.localPitch = nil
+        copy.localHeadingPause = nil
         copy.formattedTextScope = nil
 
         let carried = DuplicateReplacement.carriedBook(

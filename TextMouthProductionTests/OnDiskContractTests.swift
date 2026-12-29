@@ -353,7 +353,7 @@ final class OnDiskContractTests: XCTestCase {
             "audioImportHash",
             "readingPosition", "bookmarks", "totalWordCount", "totalCharacterCount", "tmbDirectoryName",
             "sourceFilePath", "lastPlaybackStarted", "lastPlaybackStopped", "localVoiceID", "localWPM",
-            "localPitch", "skippedHeadingIDs", "skippedHeadings", "waitingSkippedHeadings",
+            "localPitch", "localHeadingPause", "skippedHeadingIDs", "skippedHeadings", "waitingSkippedHeadings",
             "localEndOfBookBehavior", "localSkipForwardUnit", "localSkipBackwardUnit", "manualSortOrder",
             // FR95: how much of the formatted text shows at once, once the listener chose. An optional key,
             // read leniently; an older TextMouth shows a chapter and keeps the key (V04).
@@ -454,7 +454,7 @@ final class OnDiskContractTests: XCTestCase {
         let state = try XCTUnwrap(record["state"] as? [String: Any])
         let expectedState: Set<String> = [
             "readingPosition", "totalWordCount", "totalCharacterCount", "isNew", "tmbDirectoryName",
-            "lastPlaybackStarted", "lastPlaybackStopped", "localVoiceID", "localWPM", "localPitch",
+            "lastPlaybackStarted", "lastPlaybackStopped", "localVoiceID", "localWPM", "localPitch", "localHeadingPause",
             "skippedHeadingIDs", "skippedHeadings", "waitingSkippedHeadings", "localEndOfBookBehavior",
             "localSkipForwardUnit", "localSkipBackwardUnit", "manualSortOrder", "audioDuration",
             // FR95, as in a library row.
@@ -1052,6 +1052,7 @@ final class OnDiskContractTests: XCTestCase {
             localVoiceID: "voice",
             localWPM: 200,
             localPitch: 1.1,
+            localHeadingPause: 1.25,
             skippedHeadingIDs: [skipped.id],
             skippedHeadings: [skipped],
             waitingSkippedHeadings: [waiting],
