@@ -705,6 +705,21 @@ final class ReadingStatsServiceTests: XCTestCase {
         XCTAssertEqual(service.booksFinishedAllTimeByKind, FinishedBookCounts(textBooks: 1, episodes: 1))
     }
 
+    /// Both a book protected later and one protected at the time of
+    /// finishing keep their counts. An unrelated title is untouched.
+    @MainActor
+    func testProtectedFinishKeepsOnlyTheIdentifierAndNumbers() throws {
+        let service = makeService()
+        let previous = UUID(), next = UUID(), other = UUID()
+        service.markBookFinished(bookID: previous, title: "Cabinet plans")
+        service.markBookFinished(bookID: other, title: "To keep")
+        service.omitTitles(of: [previous, next])
+        service.markBookFinished(bookID: next, title: "Instructions for the lock")
+        let reopened = relaunchedService().stats.finishedBooks
+        XCTAssertEqual(reopened.map(\.title), ["", "To keep", ""])
+        XCTAssertEqual(reopened.map(\.bookID), [previous, other, next].map(\.uuidString))
+    }
+
     /// A finished book's kind is written with it. An entry saved before
     /// kinds were recorded, or with a kind this version does not know, reads
     /// with none, and the rest of the statistics read as ever.

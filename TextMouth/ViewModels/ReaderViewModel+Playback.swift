@@ -3312,7 +3312,7 @@ extension ReaderViewModel {
         let outcome: String
         if replayingAFinishedEnd {
             outcome = "a rewind replayed its end; not counted again" // l10n: no (debug-log reason)
-        } else if readingStatsService.markBookFinished(bookID: book.id, title: book.title) {
+        } else if readingStatsService.markBookFinished(bookID: book.id, title: book.isPasswordProtected ? "" : book.title) {
             outcome = "counted in Books Finished" // l10n: no (debug-log reason)
         } else {
             outcome = "counted in Books Finished already" // l10n: no (debug-log reason)

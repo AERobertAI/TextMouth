@@ -500,6 +500,7 @@ extension LibraryViewModel {
             current = next
         }
         LibraryPersistenceService.saveAndWait(library)
+        if replacement.isProtectedForDisplay { ReadingStatsService.shared.omitTitles(of: [replacement.id]) }
         forgetPassword(ofFile: previous.md5Hash)
     }
 
@@ -646,10 +647,13 @@ extension LibraryViewModel {
                     StorageBoundary.shared.perform(.textExtraction) { _ in SealedText.remove(from: book) }
                 }
             }
-            BookProtection.discardPlainCopies(of: protectedIDs)
+            let protected = protectedIDs
+            BookProtection.discardPlainCopies(of: protected)
             let changed = Set(zip(books, shown).filter { book, wasProtected in book.isProtectedForDisplay != wasProtected }.map(\.0.id))
-            guard !changed.isEmpty else { return }
+            guard !protected.isEmpty || !changed.isEmpty else { return }
             DispatchQueue.main.async {
+                if !protected.isEmpty { ReadingStatsService.shared.omitTitles(of: protected) }
+                guard !changed.isEmpty else { return }
                 self?.objectWillChange.send()
                 self?.lockedNotesChanged.send(changed)
             }
