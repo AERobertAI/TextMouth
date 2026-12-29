@@ -103,8 +103,6 @@ actor SyncEngine {
     private var baseline: SyncProjection
     /// The book and folder keys the baseline holds that the library lacked at launch, held until the first apply (R7).
     private var launchHold = SyncLaunchHold()
-    /// Whether the library holds the last merge in memory alone, as it could not be saved.
-    private var isMergeUnsaved = false
     /// Whether the last record found a reading list that this TextMouth can't read in full (B119).
     private var listWasUnreadable = false
     private var cursors: SyncCursors
@@ -226,7 +224,7 @@ actor SyncEngine {
     /// from a backup (B120). While there is none, as after an index that is not to be used, the baseline keeps its number.
     private func saveBaseline() throws {
         if let number = local.indexNumber { baseline.indexNumber = number }
-        try local.saveBaseline(baseline)
+        try local.saveBaseline(baseline.saved)
     }
 
     /// Stamps `changes`, writes them as the next outbox file, and puts them in the registers. The
@@ -329,12 +327,17 @@ actor SyncEngine {
         library: Library, feeds: [Feed]? = nil, rules: SyncRuleFiles = SyncRuleFiles(), readAgain: Bool = false,
         removalIDs: Set<UUID>? = nil, confirming: Set<SyncKey> = [], feedRecords: [UUID: FeedRecord] = [:]
     ) throws -> SyncRecordResult {
+        if readAgain {
+            launchHold = SyncLaunchHold()
+            // What was in memory alone went with the library that had it.
+            baseline = baseline.saved
+        }
         // A book's content is what this device holds of it, never the registers' winner: another device's
         // version is no change of this device's, and stays out of the baseline until its files are here (B37).
         var projection = SyncProjection.of(library, contents: heldContents(), feeds: feeds, rules: rules.lists, feedRecords: feedRecords)
         let otherKind = booksOfOtherKind(in: library)
         projection.leaveOut(placesOf: otherKind.replaced, settingsOf: otherKind.awaited)
-        if readAgain { launchHold = SyncLaunchHold() }
+        baseline.absorbUnsaved(in: projection)
         // A backup can write a content key into an otherwise lost
         // baseline. Only a full library record can vouch for removals.
         let joining = !baseline.hasLibraryRecord
@@ -364,35 +367,29 @@ actor SyncEngine {
         // The rows the store has and this baseline doesn't: at launch they are copies from before it forgot them.
         let newRows = Set(changes.keys.compactMap(\.rowPresence)).filter(isNewToBaseline)
         let isNewRow = { (key: SyncKey) in key.rowPresence.map(newRows.contains) ?? false }
-        let doubted = changes.filter { isMergeUnsaved || isJustRead($0.key) }
+        let doubted = changes.filter { isJustRead($0.key) }
         if !doubted.isEmpty {
             let made = SyncMerge.changesOfAMerge(
                 among: doubted, in: library, feeds: feeds, rules: rules, held: heldContents(), winners: registers,
                 isByHand: { projection.byHand.contains($0) }, isNewRow: isNewRow
-            ).filter { isMergeUnsaved || isJustRead($0.key) }
-            var measured = baseline
-            measured.absorb(made)
-            changes = SyncMerge.changes(from: measured, to: projection, hold: launchHold)
-            // What was just read from its file holds that merge for good. A library that could not be saved can still
-            // lose it, so the baseline, which is saved, must not say it is there: with the older library read at the
-            // next start, the lack of it would be taken for a person's change.
+            ).filter { isJustRead($0.key) }
             var known = baseline
-            known.absorb(made.filter { isJustRead($0.key) })
+            known.absorb(made)
             if known != baseline {
                 baseline = known
+                changes = SyncMerge.changes(from: baseline, to: projection, hold: launchHold)
                 try saveBaseline()
             }
         }
         // What waited for an episode is put in place as a refresh lists it, or as its download lands, and that can come
         // before a merge has told the baseline. The store says the same already: sent again it would be dated now, and undo
-        // what another device has changed since. A library that could not be saved can still lose it, as above.
+        // what another device has changed since.
         let ofEpisodes = changes.keys.filter { $0.episode != nil }
         let winnersOfEpisodes = ofEpisodes.isEmpty ? [:] : sharedWinners(for: ofEpisodes).entries
         let alreadyTold = Set(ofEpisodes.filter { key in
             guard let value = changes[key], let winner = winnersOfEpisodes[key] else { return false }
             return SyncValueCoding.isSame(winner.value, value, for: key)
         })
-        if isMergeUnsaved { changes = changes.filter { !alreadyTold.contains($0.key) } }
 
         // A device with receipts sends only explicit book removals. The
         // engine's standalone histories model edits directly, without a host.
@@ -935,11 +932,12 @@ actor SyncEngine {
         // The baseline takes the winning entry of each applied key, through `absorbApplied` alone.
         baseline.absorbApplied(keys, from: sharedWinners(for: keys), own: own)
         launchHold.appliedEpisodes(keys)
-        // A single feed can fail to save while every other record lands.
-        // Its in-memory values still came from this merge. Sending them as
-        // local edits would advance the baseline past the record on disk.
-        isMergeUnsaved = (!application.appliedKeys.isEmpty && application.appliedKeys.isDisjoint(with: keys))
-            || application.appliedKeys.contains { $0.subscription != nil && !keys.contains($0) }
+        // Once anything landed the library is saved, though the record of a single feed can still have failed.
+        let refused = application.appliedKeys.subtracting(keys)
+        if !keys.isEmpty { baseline.noteSaved(besides: Set(refused.compactMap(\.subscription))) }
+        // A folder that was folded into another is gone from memory too, and nobody deleted it.
+        let folds = application.entriesToRecord.filter { $0.key.folderID != nil }
+        baseline.noteUnsaved(refused, from: sharedWinners(for: refused), own: application.ownValues.merging(folds) { own, _ in own })
         try saveBaseline()
         // A host that deferred the folder change still holds the original
         // row. Publishing the fold now would forget it in the baseline.
@@ -955,9 +953,7 @@ actor SyncEngine {
     /// The rows were saved before their downloads began. Only the file and reading choices that have since landed
     /// belong in the baseline now. Repeating the whole apply could undo a place sent during the download (FU21).
     func didApplyUpdates(_ keys: Set<SyncKey>, saved: Bool) throws {
-        // A recording before the next save can see the other device's choice in memory. Treat it like
-        // any other unsaved part of a merge, or recording it as ours would advance the baseline anyway.
-        guard saved else { isMergeUnsaved = true; return }
+        guard saved else { return baseline.noteUnsaved(keys, from: registers) }
         baseline.absorbApplied(keys, from: registers)
         try saveBaseline()
     }
