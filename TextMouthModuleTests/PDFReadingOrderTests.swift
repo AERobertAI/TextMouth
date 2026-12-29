@@ -451,4 +451,40 @@ final class PDFReadingOrderTests: XCTestCase {
         XCTAssertEqual(headings, ["# In this book", "# Delivery", "# Fitting", "# Repairs"])
         XCTAssertTrue(text.contains("Charges"))
     }
+
+    /// The same gutter can separate a field from its value or a printed
+    /// line number from the line. In either case a blank row stays blank.
+    func testPrintedRowLabelsPrecedeTheirValues() throws {
+        let form = try labelledRows(["Date:", "Time:", "Place:", "Room:"])
+        XCTAssertEqual(form.split(separator: "\n"), ["Date: Monday", "Time: Ten", "Place: Library", "Room: Six"])
+        let numbered = try labelledRows(["1", "2", "3", "4"], blank: 2)
+        XCTAssertEqual(numbered.split(separator: "\n"), ["1 Monday", "2 Ten", "3", "4 Six"])
+    }
+
+    /// A column of unrelated numbers, or two columns with their baselines
+    /// half a line apart, must not be turned into pairs.
+    func testUnrelatedColumnsStayInTheirOriginalOrder() throws {
+        let unrelated = try labelledRows(["50", "15", "10", "12"])
+        XCTAssertFalse(unrelated.contains("50 Monday"))
+        let shifted = try labelledRows(["Date:", "Time:", "Place:", "Room:"], shift: 9)
+        XCTAssertFalse(shifted.contains("Room: Six"))
+        XCTAssertTrue(shifted.contains("Library"))
+    }
+
+    /// Draw the label column first. Leave enough space between the two
+    /// strips that PDFKit gives each label and each value its own line.
+    private func labelledRows(_ labels: [String], blank: Int? = nil, shift: Int = 0) throws -> String {
+        var pdf = RawPDF()
+        let font = pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+        var drawing: [String] = []
+        for (index, title) in labels.enumerated() {
+            drawing.append("BT /F 12 Tf 70 \(700 - index * 18) Td (\(title)) Tj ET")
+        }
+        for (index, value) in ["Monday", "Ten", "Library", "Six"].enumerated() where index != blank {
+            drawing.append("BT /F 12 Tf 230 \(700 - shift - index * 18) Td (\(value)) Tj ET")
+        }
+        pdf.addPage(drawing.joined(separator: "\n"), entries: "/Resources << /Font << /F \(font) 0 R >> >>")
+        let url = try PDFFixtures.write(pdf, for: self)
+        return try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+    }
 }

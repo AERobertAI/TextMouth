@@ -332,8 +332,10 @@ package enum PDFTextParser {
             // Use the original line numbers for bounds before moving any
             // note. A page with recognized lines keeps the merger's order.
             let margins = marginLines(of: lines, number: number, detectsHeadings: detectsHeadings, layout: &layout)
-            finishColumn(in: &lines, layout: &layout)
-            alignContents(in: &lines, layout: &layout)
+            if !alignLabels(in: &lines, layout: &layout) {
+                finishColumn(in: &lines, layout: &layout)
+                alignContents(in: &lines, layout: &layout)
+            }
             let text = joinLinesIntoParagraphs(lines, keepingDivisions: true)
             return PageReading(markdown: text, diagnosis: diagnosis, margins: margins)
         }
@@ -746,6 +748,69 @@ package enum PDFTextParser {
     /// to the title recorded in the outline.
     private static func titleWords(_ text: String) -> String {
         text.filter(\.isLetter).lowercased()
+    }
+
+    /// A strip of field names or line numbers can be read top to bottom
+    /// before its values, or each number can follow its line. Only attempt
+    /// a block in one size with at least four possible labels.
+    private static func alignLabels(in lines: inout [TextLine], layout: inout Layout) -> Bool {
+        var start = 0
+        while start < lines.count {
+            let size = lines[start].fontSize
+            let block = lines[start...].prefix { !$0.isHeading && $0.fontSize == size }
+            defer { start += max(1, block.count) }
+            guard size > 0, (7...96).contains(block.count),
+                  start == 0 || lines[start - 1].followingLines == 0,
+                  block.lazy.filter({ $0.text.utf8.count < 40 && ($0.text.last == ":" || Int($0.text) != nil) })
+                    .prefix(4).count == 4,
+                  let rows = labelledRows(block, size: size, layout: &layout) else { continue }
+            if block.endIndex < lines.count { lines[block.endIndex].startsParagraph = true }
+            lines.replaceSubrange(block.indices, with: rows)
+            return true
+        }
+        return false
+    }
+
+    /// The first right edge separates the labels from the values. Keep each value on
+    /// the same baseline as its label, including its continuation lines.
+    /// Do nothing unless every piece of text is accounted for.
+    private static func labelledRows(_ block: ArraySlice<TextLine>, size: CGFloat, layout: inout Layout) -> [TextLine]? {
+        var parts: [(line: TextLine, box: CGRect)] = []
+        for index in block.indices {
+            guard let box = layout.box(index) else { return nil }
+            parts.append((block[index], box))
+        }
+        guard let edge = parts.map(\.box.maxX).min() else { return nil }
+        let labels = parts.filter { $0.box.minX < edge }
+        let values = parts.filter { $0.box.minX >= edge }
+        guard labels.count >= 4, let first = labels.first,
+              let left = labels.map(\.box.maxX).max(), let right = values.map(\.box.minX).min(),
+              left + size * 0.5 < right, left - first.box.minX < layout.visible.width * 0.25 else { return nil }
+
+        var rows: [TextLine] = []
+        var placed = 0, matched = 0
+        let number = Int(first.line.text)
+        for (index, label) in labels.enumerated() {
+            var row = label.line
+            if let number {
+                guard (1...9999).contains(number), Int(row.text) == number + index else { return nil }
+            } else {
+                guard row.text.first?.isLetter == true, row.text.last == ":", row.text.utf8.count < 40 else { return nil }
+            }
+            let y = label.box.midY
+            let below = labels.dropFirst(index + 1).first?.box.midY ?? y - size * 2
+            guard (0.7...4).contains((y - below) / size) else { return nil }
+            let fields = values.filter { $0.box.midY <= y + 0.3 * size && $0.box.midY > below + 0.3 * size }
+            if let start = fields.first {
+                guard abs(start.box.midY - y) <= 0.3 * size else { return nil }
+                for field in fields { row.text += " " + field.line.text }
+                placed += fields.count
+                matched += 1
+            }
+            row.startsParagraph = true
+            rows.append(row)
+        }
+        return matched >= 3 && placed == values.count ? rows : nil
     }
 
     /// PDFKit can give a contents list column by column, even several
