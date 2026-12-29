@@ -373,7 +373,7 @@ extension MarkdownNode {
         guard kind == .text, let mark = next, mark.kind == .inlineHTML else { return nil }
         let prefix = Equation.markerPrefix, suffix = MarkdownPageMarker.suffix
         let bytes = mark.literalBytes
-        guard bytes.count <= (EquationReader.maximumBytes + 2) / 3 * 4 + prefix.utf8.count + suffix.utf8.count,
+        guard bytes.count <= Equation.maximumPayloadBytes + prefix.utf8.count + suffix.utf8.count,
               bytes.starts(with: prefix.utf8), bytes.suffix(suffix.utf8.count).elementsEqual(suffix.utf8) else { return nil }
         let payload = bytes.dropFirst(prefix.utf8.count).dropLast(suffix.utf8.count)
         guard let data = Data(base64Encoded: Data(payload)),

@@ -5,6 +5,212 @@ import XCTest
 /// element mapping and MathML 3 chapter 3. Check the text and the rewritten
 /// MathML independently so an accidental flattening cannot pass unnoticed.
 final class EquationTests: XCTestCase {
+    /// Compare bytes, since Swift String equality can hide changes to
+    /// combining marks. A pass-through implementation must fail too.
+    private func assertRoundTrip(_ markdown: String, file: StaticString = #filePath, line: UInt = #line) {
+        let stored = Equation.storedText(from: markdown)
+        XCTAssertTrue(stored.contains("<!-- math: 1 -->"), file: file, line: line)
+        XCTAssertTrue(Equation.workingText(from: stored).utf8.elementsEqual(markdown.utf8), file: file, line: line)
+    }
+
+    /// Number by first use across chapters, even in a list and table.
+    /// Equal readings alone do not make two presentations the same.
+    func testOneLinePerDistinctEquationInTheBook() throws {
+        let a = try read("<mi>x</mi>")
+        let b = try read("<mtext>x</mtext>")
+        XCTAssertEqual(a.reading, b.reading)
+        XCTAssertNotEqual(a.mathML, b.mathML)
+        let first = ContentMarkdown.chapterMarker(title: "Parts")
+        let next = ContentMarkdown.chapterMarker(title: "Units")
+        let start = "\(first)\n\n- 🧮 Cafe\u{301} "
+        let table = "\n\n\(next)\n\n| Term | Value |\n| --- | --- |\n| "
+        let source = start + a.markdown + table + b.markdown + " | " + a.markdown + " |"
+        let stored = start + "x<!-- math: 1 -->" + table + "x<!-- math: 2 --> | x<!-- math: 1 --> |"
+            + "\n\n<!-- math 1: \(Data(a.mathML.utf8).base64EncodedString()) -->"
+            + "\n<!-- math 2: \(Data(b.mathML.utf8).base64EncodedString()) -->"
+        for ending in ["", "\n", "\r\n", "\n\n", "\r\n\r\n"] {
+            let written = Equation.storedText(from: source + ending)
+            XCTAssertTrue(written.utf8.elementsEqual((stored + ending).utf8))
+            XCTAssertTrue(Equation.workingText(from: written).utf8.elementsEqual((source + ending).utf8))
+        }
+        assertRoundTrip(source + "\u{2028}")
+        // An older reader sees just the words in either spelling.
+        let before = ContentMarkdown.parseMultiChapterMarkdown(source, bookTitle: "", bookAuthor: "")
+        let after = ContentMarkdown.parseMultiChapterMarkdown(stored, bookTitle: "", bookAuthor: "")
+        XCTAssertEqual(after.chapters.count, 2)
+        XCTAssertEqual(after.chapters.map(\.text), before.chapters.map(\.text))
+    }
+
+    /// A number is local to the book, not a chapter, line or offset.
+    /// Text typed below the lines stays where it was entered.
+    func testMovingCopyingAndBreakingNumberedMarks() throws {
+        let fraction = try read("<mfrac><mi>a</mi><mi>b</mi></mfrac>")
+        let other = try read("<mi>x</mi>")
+        let mark = "<!-- math: 12 -->"
+        let lines = "<!-- math 12: \(Data(fraction.mathML.utf8).base64EncodedString()) -->"
+            + "\n<!-- math 12: \(Data(other.mathML.utf8).base64EncodedString()) -->"
+            + "\n<!-- math 13: \(Data(other.mathML.utf8).base64EncodedString()) -->"
+        let edited = """
+            <!-- chapter: One -->
+            a/c\(mark) and a/b.
+
+            <!-- chapter: Two -->
+            a/b\(mark) then a/b\(mark).
+
+            \(lines)
+            Written later.
+
+            <!-- chapter: Three -->
+            <!-- math: 14 -->Still here. a/b\(mark)
+            """
+        let book = Equation.workingText(from: edited)
+        XCTAssertFalse(book.contains("<!-- math "))
+        let chapters = try (0..<3).map { try XCTUnwrap(ContentMarkdown.chapterWithStructure(in: book, at: $0, bookTitle: "")) }
+        XCTAssertEqual(chapters.map { $0.chapter.text }, ["a/c and a/b.", "a/b then a/b.\n\nWritten later.", "Still here. a/b"])
+        XCTAssertEqual(chapters.map { $0.structure.equations.count }, [0, 2, 1])
+        for chapter in chapters {
+            for value in chapter.structure.equations.values { XCTAssertEqual(value, fraction) }
+        }
+    }
+
+    /// An editor can leave words right after a definition. Joining them
+    /// to a preceding list item or chapter marker changes the reading.
+    func testWordsOnADefinitionLineKeepTheirOwnLine() throws {
+        let term = try read("<mi>x</mi>")
+        let line = "<!-- math 6: \(Data(term.mathML.utf8).base64EncodedString()) -->"
+        let added = "Also x<!-- math: 6 -->."
+        for gap in ["\n", "\n\n", "\r\n", "\r\n\r\n", "\r", "\r\r"] {
+            let source = "First" + gap + line + added
+            let expected = "First" + gap + "Also \(term.markdown)."
+            XCTAssertTrue(Equation.workingText(from: source).utf8.elementsEqual(expected.utf8))
+        }
+        let start = ContentMarkdown.chapterMarker(title: "Terms")
+        let source = start + "\n" + line + "Use x<!-- math: 6 -->"
+        let working = Equation.workingText(from: source)
+        let book = ContentMarkdown.parseMultiChapterMarkdown(working, bookTitle: "", bookAuthor: "")
+        XCTAssertEqual(book.chapters.map(\.title), ["Terms"])
+        XCTAssertEqual(book.chapters.map(\.text), ["Use x"])
+    }
+
+    /// An editor can save every line with a single carriage return.
+    /// Only the separator and definition go away, even between words.
+    func testEquationLinesAfterCarriageReturns() throws {
+        let term = try read("<mi>x</mi>")
+        let mark = "x<!-- math: 8 -->"
+        let line = "<!-- math 8: \(Data(term.mathML.utf8).base64EncodedString()) -->"
+        let start = mark + "\r\r" + line
+        for suffix in ["", "\r", "\r\r"] {
+            XCTAssertEqual(Equation.workingText(from: start + suffix), term.markdown + suffix)
+        }
+        let later = start + "\r" + line + "\r" + mark
+        XCTAssertEqual(Equation.workingText(from: later), term.markdown + "\r\r" + term.markdown)
+    }
+
+    /// A normal Markdown book can contain similar examples. Damaged
+    /// comments must neither consume the next mark nor claim its number.
+    func testAuthorCommentsAndOrdinaryBooksKeepTheirBytes() throws {
+        let other = Data("<table/>".utf8).base64EncodedString()
+        let comments = "\u{FEFF}Cafe\u{301}\r\n<!-- math 3: … -->\r\n<!-- math 1: \(other) -->\r\n"
+            + "<!-- math: \(other) --> <!-- math: incomplete "
+        for sample in ["", "Plain.\r\n", comments, "Missing<!-- math: 15 -->", "<!-- math 4: PG1hdGg! -->"] {
+            XCTAssertTrue(Equation.storedText(from: sample).utf8.elementsEqual(sample.utf8))
+            XCTAssertTrue(Equation.workingText(from: sample).utf8.elementsEqual(sample.utf8))
+        }
+        // Raw chapters leave the book's own comments visible as written.
+        let author = "See <!-- math: fractions --> and <!-- math 1: \(other) -->."
+        XCTAssertEqual(RawChapterLines.readingText(of: author), author)
+        let damaged = "<!-- math: incomplete -->Still here."
+        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: damaged).text, "Still here.")
+        let source = comments + (try read("<mi>y</mi>")).markdown
+        assertRoundTrip(source)
+    }
+
+    /// A book can print an example of the same mark it uses. Expanding
+    /// that example would read the entire encoded payload as code.
+    func testEquationExamplesStayLiteralBesideARealEquation() throws {
+        let term = try read("<mi>x</mi>")
+        let mark = "<!-- math: 1 -->"
+        let line = "<!-- math 1: \(Data(term.mathML.utf8).base64EncodedString()) -->"
+        let other = try read("<mi>y</mi>")
+        let printed = "<!-- math 1: \(Data(other.mathML.utf8).base64EncodedString()) -->"
+        for example in [
+            "\\\(mark)", "`x\(mark)`", "    \(mark)", "\tUse x\(mark)", "    Example\n    x\(mark)",
+            "```\n\(printed)\nx\(mark)\n```", "~~~\nx\(mark)\n\(printed)\n~~~",
+            "``\(other.markdown)``"
+        ] {
+            let middle = "\n\n\(example)\n\n"
+            let source = term.markdown + middle + term.markdown
+            let stored = "x" + mark + middle + "x" + mark + "\n\n" + line
+            XCTAssertTrue(Equation.storedText(from: source).utf8.elementsEqual(stored.utf8), example)
+            // A save may replace every line ending, including those inside code.
+            for ending in ["\n", "\r", "\r\n"] {
+                let saved = stored.replacingOccurrences(of: "\n", with: ending)
+                let expected = source.replacingOccurrences(of: "\n", with: ending)
+                XCTAssertTrue(Equation.workingText(from: saved).utf8.elementsEqual(expected.utf8), example)
+            }
+        }
+        // Two slashes are one literal backslash. The following mark is real.
+        let ending = Equation.token("\\", "mi")
+        assertRoundTrip(ending.markdown)
+        // A long inline code delimiter and a list's own indentation
+        // must leave the real equation after them available.
+        for prefix in ["```a``b``` then ", "- First\n    - ", "1. First\n\n    - ", "Continued\r\n    "] {
+            assertRoundTrip(prefix + term.markdown)
+        }
+    }
+
+    /// Reject a sign, a non-ASCII digit or an overflow without losing
+    /// the next valid number. Exercise both the length and value limits.
+    func testInvalidEquationNumbersCannotClaimAnotherLine() throws {
+        let term = try read("<mi>x</mi>")
+        let data = Data(term.mathML.utf8).base64EncodedString()
+        let biggest = String(Int.max)
+        let overflow = String(repeating: "9", count: biggest.utf8.count)
+        for number in ["", "0", "-1", "+1", "１", overflow, biggest + "0"] {
+            let example = "x<!-- math: \(number) -->\n<!-- math \(number): \(data) -->\n"
+            let source = example + "x<!-- math: \(biggest) -->\n\n<!-- math \(biggest): \(data) -->"
+            let result = Equation.workingText(from: source)
+            XCTAssertTrue(result.utf8.elementsEqual((example + term.markdown).utf8), number)
+        }
+    }
+
+    /// The largest permitted source ends in a padded Base64 group.
+    /// The writer and reader must agree on that group's full length.
+    func testWholeFinalGroupOfTheLargestEquationIsKept() {
+        let term = Equation.token("x", "mi")
+        let xml = term.mathML + String(repeating: " ", count: max(0, EquationReader.maximumBytes - term.mathML.utf8.count))
+        let data = Data(xml.utf8).base64EncodedString()
+        XCTAssertEqual(data.utf8.count, Equation.maximumPayloadBytes)
+        assertRoundTrip(term.reading + Equation.markerPrefix + data + MarkdownPageMarker.suffix)
+    }
+
+    /// Even a small edited file can point to one long line thousands of
+    /// times. Once the budget runs out, its words must still be there.
+    func testACopiedMarkCannotExpandWithoutLimit() throws {
+        let value = try read("<mi>x</mi>")
+        let data = Data(value.mathML.utf8).base64EncodedString()
+        let mark = "x<!-- math: 1 -->"
+        let stored = "\(mark) \(mark) now.\n\n<!-- math 1: \(data) -->"
+        let book = DocumentByteLimit.$current.withValue(Int64(data.utf8.count)) { Equation.workingText(from: stored) }
+        XCTAssertEqual(book, "\(value.markdown) \(mark) now.")
+        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: book).text, "x x now.")
+    }
+
+    /// Distinct numbers catch a search through the entire book per line.
+    /// Time only the two conversions, with UTF-8 decoding on the read.
+    func testFiveThousandEquationsOpenInOneBook() throws {
+        let source = (1...5_000).map { "See " + Equation.token(String($0), "mn").markdown + "." }
+            .joined(separator: "\n\n")
+        let (stored, writing) = ThreadCPUClock.measure { Equation.storedText(from: source) }
+        XCTAssertTrue(stored.contains("<!-- math: 5000 -->"))
+        let bytes = Data(stored.utf8)
+        let url = URL(fileURLWithPath: "/book.tmb/content.md")
+        let (reading, opening) = try ThreadCPUClock.measure { try ContentMarkdown.cacheText(from: bytes, at: url, tables: nil) }
+        XCTAssertTrue(reading.utf8.elementsEqual(source.utf8))
+        XCTAssertLessThan(writing, TestMachine.allowed(1))
+        XCTAssertLessThan(opening, TestMachine.allowed(1))
+    }
+
     /// A broken second equation keeps exactly its selected text. A
     /// truncated response cannot donate only part of a selection.
     func testReadingSelectedMathInThePublishersText() {
@@ -110,7 +316,9 @@ final class EquationTests: XCTestCase {
         try equation.write(to: source)
         XCTAssertTrue(EquationSource.contains(in: source, format: .daisy))
         XCTAssertTrue(EquationSource.contains(in: entry, format: .daisy))
-        XCTAssertTrue(try DAISYParser.extractMarkdown(from: entry).contains(Equation.markerPrefix))
+        let markdown = try DAISYParser.extractMarkdown(from: entry)
+        XCTAssertTrue(markdown.contains(Equation.markerPrefix))
+        assertRoundTrip(markdown)
         try Data((prefix + "Plain" + suffix).utf8).write(to: source)
         try Data((prefix + "<math><mi>x</mi></math>" + suffix).utf8).write(to: directory.appendingPathComponent("two.xml"))
         XCTAssertFalse(EquationSource.contains(in: entry, format: .daisy))
@@ -175,6 +383,19 @@ final class EquationTests: XCTestCase {
         }
     }
 
+    /// Compare the equations themselves when taking unnecessary escapes
+    /// away, while returning the stored comments exactly as written.
+    func testShorteningChecksTheNumberedEquation() throws {
+        let term = try read("<mi>x</mi>")
+        let data = Data(term.mathML.utf8).base64EncodedString()
+        let end = "x<!-- math: 7 -->\n\n<!-- math 7: \(data) -->\r\n"
+        let original = "See\\, for example\\, " + end
+        let shorter = MarkdownLiteral.forEditing(original) { XCTFail($0) }
+        XCTAssertTrue(shorter.utf8.elementsEqual(("See, for example, " + end).utf8))
+        let broken = shorter.replacingOccurrences(of: "math: 7", with: "math: 9")
+        XCTAssertEqual(MarkdownLiteral.difference(original, broken, tables: nil), "formatting")
+    }
+
     /// A saved localized reading is stable when the interface language
     /// changes. Imported markup and markup typed by hand are equally untrusted.
     func testEditedMarkerIsRebuiltAndBounded() throws {
@@ -184,7 +405,10 @@ final class EquationTests: XCTestCase {
             """
         // Write a comment directly, bypassing the safe generator.
         func marked(_ data: Data) -> String {
-            "one half" + Equation.markerPrefix + data.base64EncodedString() + MarkdownPageMarker.suffix
+            let original = "one half" + Equation.markerPrefix + data.base64EncodedString() + MarkdownPageMarker.suffix
+            let reopened = Equation.workingText(from: Equation.storedText(from: original))
+            XCTAssertTrue(reopened.utf8.elementsEqual(original.utf8))
+            return reopened
         }
         let valid = try MarkdownDocParser.parseChapterWithStructure(markdown: marked(Data(source.utf8)))
         let result = try XCTUnwrap(valid.structure.equations[8])
@@ -228,6 +452,7 @@ final class EquationTests: XCTestCase {
         XCTAssertEqual(html.components(separatedBy: "Preview").count, 2, html)
         XCTAssertFalse(html.contains("a over b"))
         let markdown = try HTMLToMarkdownConverter.convert(html)
+        assertRoundTrip(markdown)
         let text = try MarkdownDocParser.parseChapter(markdown: markdown).text
         XCTAssertTrue(text.hasPrefix("Ratio a/b.\n\na/b"), text)
     }
@@ -313,6 +538,7 @@ final class EquationTests: XCTestCase {
         XCTAssertTrue(html.contains("<msqrt>"), html)
         XCTAssertFalse(html.contains("Preview"))
         let markdown = try HTMLToMarkdownConverter.convert(html)
+        assertRoundTrip(markdown)
         XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown).text, "Before √(x) after.")
     }
 
@@ -376,6 +602,7 @@ final class EquationTests: XCTestCase {
         let body = docxParagraph(docxRun("The area is ") + formula + docxRun("."))
             + docxParagraph(display + docxRun(" (12)")) + display
         let markdown = try docxMarkdown(body: body, includesPages: true)
+        assertRoundTrip(markdown)
         XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown).text, "The area is x².\n\nx² (12)\n\nx²")
         XCTAssertEqual(occurrences(of: Equation.markerPrefix, in: markdown), 3)
     }
@@ -396,6 +623,7 @@ final class EquationTests: XCTestCase {
             <w:r><w:rPr><w:b/></w:rPr><w:t>, </w:t>\(formula)<w:t>!</w:t></w:r>
             """)
         let markdown = try docxMarkdown(body: body)
+        assertRoundTrip(markdown)
         XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown).text, "A 1/2, 1/2!")
         XCTAssertEqual(occurrences(of: Equation.markerPrefix, in: markdown), 2)
     }
@@ -484,7 +712,9 @@ final class EquationTests: XCTestCase {
         let xml = office
             ? "<m:oMath xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\">\(body)</m:oMath>"
             : "<math xmlns=\"http://www.w3.org/1998/Math/MathML\">\(body)</math>"
-        return try XCTUnwrap(EquationXML.equation(in: Data(xml.utf8)), xml)
+        let equation = try XCTUnwrap(EquationXML.equation(in: Data(xml.utf8)), xml)
+        assertRoundTrip(equation.markdown)
+        return equation
     }
 
     /// A formula's structure is present in both readings, even where a
@@ -541,6 +771,7 @@ final class EquationTests: XCTestCase {
             """
         XCTAssertEqual(EquationXML.equation(in: Data(formula.utf8))?.reading, "a ratio")
         let converted = try HTMLToMarkdownConverter.convert("<p>See \(formula).</p>")
+        assertRoundTrip(converted)
         XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: converted).text, "See a ratio.")
         XCTAssertTrue(converted.contains(Equation.markerPrefix))
     }
@@ -580,6 +811,7 @@ final class EquationTests: XCTestCase {
         for thickness in ["0", "0pt", "0.0em"] {
             let html = "<math><mfrac linethickness=\"\(thickness)\"><mi>n</mi><mi>k</mi></mfrac></math>"
             let markdown = try HTMLToMarkdownConverter.convert(html)
+            assertRoundTrip(markdown)
             let saved = try MarkdownDocParser.parseChapterWithStructure(markdown: markdown)
             XCTAssertEqual(saved.chapter.text, stack.reading, thickness)
             XCTAssertEqual(saved.structure.equations.values.first, stack, thickness)
@@ -604,6 +836,7 @@ final class EquationTests: XCTestCase {
         for term in [carbon, tensor] {
             XCTAssertTrue(term.mathML.contains("<mprescripts/>"))
             let markdown = try HTMLToMarkdownConverter.convert("<p>\(term.mathML)</p>")
+            assertRoundTrip(markdown)
             let saved = try MarkdownDocParser.parseChapterWithStructure(markdown: markdown)
             XCTAssertEqual(saved.chapter.text, term.reading)
             XCTAssertEqual(saved.structure.equations.values.first, term)
@@ -796,7 +1029,9 @@ final class EquationTests: XCTestCase {
         XCTAssertEqual(try read("<merror><mtext>Missing exponent</mtext></merror>").reading, "Missing exponent")
         XCTAssertEqual(try read("<maction><mi>y</mi><mtext>tooltip</mtext></maction>").reading, "y")
         let html = "<p>Try <math>\(group)</math> or <math alttext=\"the author's formula\">\(group)</math>.</p>"
-        let stored = try MarkdownDocParser.parseChapter(markdown: HTMLToMarkdownConverter.convert(html))
+        let markdown = try HTMLToMarkdownConverter.convert(html)
+        assertRoundTrip(markdown)
+        let stored = try MarkdownDocParser.parseChapter(markdown: markdown)
         XCTAssertEqual(stored.text, "Try π² or the author's formula.")
         XCTAssertEqual(try HTMLParser.parse(html: html).chapters.first?.text, stored.text)
     }
@@ -849,6 +1084,7 @@ final class EquationTests: XCTestCase {
         let long = "<p><math alttext=\"long\"><mi>" + String(repeating: "x", count: 1_048_576)
             + "</mi></math> and <math><mi>z</mi></math>.</p>"
         let markdown = try HTMLToMarkdownConverter.convert(long)
+        assertRoundTrip(markdown)
         XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown).text, "long and z.")
         XCTAssertLessThan(markdown.utf8.count, 1024)
     }
@@ -860,6 +1096,7 @@ final class EquationTests: XCTestCase {
         let html = "<h2>About <em>\(formula)</em></h2><p>Area \(formula) (3).</p>"
             + "<math display=\"block\"><mfrac><mn>1</mn><mn>2</mn></mfrac></math><p>After.</p>"
         let markdown = try HTMLToMarkdownConverter.convert(html)
+        assertRoundTrip(markdown)
         let stored = try MarkdownDocParser.parseChapter(markdown: markdown, includeNavigationHeadings: true)
         let direct = try XCTUnwrap(HTMLParser.parse(html: html).chapters.first)
         XCTAssertEqual(direct.text, "About x² Area x² (3). 1/2 After.", markdown)
@@ -877,6 +1114,7 @@ final class EquationTests: XCTestCase {
         let xml = "<dtbook><book><bodymatter><p>\(text)</p></bodymatter></book></dtbook>"
         let dtbook = try DTBookToMarkdownConverter(data: Data(xml.utf8), file: "block.xml").convert()
         for markdown in [try HTMLToMarkdownConverter.convert("<p>\(text)</p>"), dtbook.markdown] {
+            assertRoundTrip(markdown)
             let chapter = try MarkdownDocParser.parseChapter(markdown: markdown)
             XCTAssertEqual(chapter.text, "Start\n\nx\n\nEnd", markdown)
         }
@@ -892,6 +1130,7 @@ final class EquationTests: XCTestCase {
         let xml = "<dtbook><book><bodymatter><p>\(contents)</p></bodymatter></book></dtbook>"
         let dtbook = try DTBookToMarkdownConverter(data: Data(xml.utf8), file: "root.xml").convert()
         for markdown in [try HTMLToMarkdownConverter.convert("<p>\(contents)</p>"), dtbook.markdown] {
+            assertRoundTrip(markdown)
             let page = try MarkdownDocParser.parseChapterWithStructure(markdown: markdown)
             XCTAssertEqual(page.chapter.text, "√(x) is the root.", markdown)
             XCTAssertEqual(page.structure.equations, [value.reading.utf16.count: value], markdown)
@@ -902,6 +1141,8 @@ final class EquationTests: XCTestCase {
     func testNoMathMLIsByteForByteLiteral() throws {
         let text = "<h1>A &amp; B</h1><p class=\"math\">x2 + y2 = r2. &lt;math&gt;</p>"
         let markdown = try HTMLToMarkdownConverter.convert(text)
+        XCTAssertTrue(Equation.storedText(from: markdown).utf8.elementsEqual(markdown.utf8))
+        XCTAssertTrue(Equation.workingText(from: markdown).utf8.elementsEqual(markdown.utf8))
         XCTAssertEqual(markdown, "# A \\& B\n\nx2 \\+ y2 \\= r2\\. \\<math\\>")
         let heading = "<h3>   <em>你\n好!</em>  <span>A &amp; B</span><br> #1  </h3>"
         let words = try XCTUnwrap(HTMLParser.parse(html: heading).chapters.first?.text)
@@ -917,6 +1158,7 @@ final class EquationTests: XCTestCase {
         <p><m:math alttext="a ratio"><m:mfrac><m:mn>1</m:mn></m:mfrac></m:math></p></level1></bodymatter></book></dtbook>
         """
         let stored = try DTBookToMarkdownConverter(data: Data(xml.utf8), file: "chapter.xml").convert()
+        assertRoundTrip(stored.markdown)
         XCTAssertNil(stored.diagnostic)
         let chapter = try MarkdownDocParser.parseChapter(markdown: stored.markdown, includeNavigationHeadings: true)
         XCTAssertEqual(chapter.text.split(whereSeparator: \.isNewline), ["Now x² (4).", "a ratio"])

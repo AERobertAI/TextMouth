@@ -729,8 +729,12 @@ final class PictureFormatTests: XCTestCase {
             .markdown.replacingOccurrences(of: "No words", with: "My station plan")
         let chart = "![](<../images/chart.png>)"
         let note = PictureMarkdown.notingUndescribed(chart, words: { _ in "No words." }).markdown
-        let start = "\u{feff}My  own\tintroduction.\n\n\(plan)\n\n"
-        let end = "\n\nNew ending.  \n\n"
+        // A nonconsecutive number, a repeated line and a pasted full
+        // comment expose any attempt to regenerate the edited book.
+        let term = Equation.token("x", "mi")
+        let data = Data(term.mathML.utf8).base64EncodedString()
+        let start = "\u{feff}My  own\tintroduction. See x<!-- math: 42 -->.\n\n\(plan)\n\n"
+        let end = "\n\nNew ending.  \(term.markdown)\n\n<!-- math 42: \(data) -->\r\n<!-- math 42: \(data) -->\n"
         let before = start + note + " then " + chart + end
         let earlier = try setEdit(before, of: &book)
         let library = LibraryViewModel(initializeServices: false)
@@ -748,8 +752,13 @@ final class PictureFormatTests: XCTestCase {
         let cache = MarkdownCacheService.cacheURL(for: book)
         XCTAssertEqual(try Data(contentsOf: cache), Data(expected.utf8))
         let updated = try XCTUnwrap(library.library.books.first)
+        let working = try ContentMarkdown.cacheText(from: Data(contentsOf: cache), at: cache, tables: updated.tableReading)
+        let page = try MarkdownDocParser.parseChapterWithStructure(markdown: working)
+        XCTAssertEqual(page.structure.equations.count, 2)
+        XCTAssertEqual(updated.totalWordCount, BookContentIndex.build(fromChapters: [page.chapter], format: updated.format).totalWordCount)
         let edit = try XCTUnwrap(updated.editedText)
         XCTAssertEqual(edit.cacheDigest, FileFingerprint(of: cache, hasher: .md5)?.digest)
+        XCTAssertEqual(edit.cacheDigest, updated.textCacheFingerprint?.cache.digest)
         XCTAssertEqual(edit.writtenOver?.first, earlier.digest)
         guard case .published = await OffMainWork.run({ EditedTextTravel.reconcile(updated) }) else {
             return XCTFail("The described edit did not travel.")

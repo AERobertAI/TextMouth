@@ -49,6 +49,8 @@ enum MarkdownCacheService {
     /// `guessedEncoding`, by its identifier, for the book to record.
     private struct ExtractedCache {
         var markdown: String
+        /// A fresh write and the launch comparison must predict identical bytes.
+        var storedMarkdown: String { Equation.storedText(from: markdown) }
         /// This reading's own text of every page, when `markdown` keeps the
         /// text the book had on some (B225); nil when the two are the same.
         var wholeMarkdown: String? = nil
@@ -521,6 +523,7 @@ enum MarkdownCacheService {
         let sourceFingerprint = FileFingerprint(of: fileURL, hasher: .md5)
 
         let extracted: ExtractedCache
+        var editedBytes: Data?
         if case .pictureEdit(let digest, let references) = source {
             // Never parse a fresh book over an edit or use the parser's
             // normalized text for writing. The journal checks these same
@@ -537,7 +540,12 @@ enum MarkdownCacheService {
             )
             guard !old.utf8.elementsEqual(woven.utf8) else { throw NoPictureChanges() }
             try DocumentByteLimit.check(byteCount: Int64(woven.utf8.count))
-            extracted = ExtractedCache(markdown: woven, tableReading: book.tableReading)
+            // Parse the same working copy as a reopen. Install the edit
+            // itself, including its original equation numbers and lines.
+            let edited = Data(woven.utf8)
+            editedBytes = edited
+            let working = try cacheText(from: edited, at: cachePath, tables: book.tableReading)
+            extracted = ExtractedCache(markdown: working, tableReading: book.tableReading)
         } else if case .pictureFile = source, let pages = try book.picturePages() {
             // The reader already recognized these pages. Weave at the
             // saved page markers and retain every other character.
@@ -618,9 +626,9 @@ enum MarkdownCacheService {
         // its places by its cells (FR58), found before anything is written:
         // without them the places could only be guessed at.
         let tableCells = try extracted.sheet?.tableCells(in: parsed)
-        // Write exactly the bytes that are digested, as UTF-8 without a
-        // byte-order mark, which is how a String's UTF-8 write stores them.
-        let bytes = Data(extracted.markdown.utf8)
+        // Digest and journal only what goes to disk. An edit may even
+        // have a leading byte-order mark that the reader dropped.
+        let bytes = editedBytes ?? Data(extracted.storedMarkdown.utf8)
         // A book being edited in the user's editor keeps what the user saved
         // there: copied aside before it is replaced, and an edit not taken
         // never replaced (FR05). Asked only now, after extraction, so a save
@@ -986,7 +994,7 @@ enum MarkdownCacheService {
         return try boundary.perform(.textExtraction) { _ in
             let current = boundary.rebasedToCurrent(book)
             let extracted = try extractCache(for: current, includesPages: includesPages, kindleHalf: kindleHalf)
-            return ExtractedText(markdown: extracted.markdown, pageRunFailed: extracted.pageRunFailed)
+            return ExtractedText(markdown: extracted.storedMarkdown, pageRunFailed: extracted.pageRunFailed)
         }
     }
 
