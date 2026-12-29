@@ -827,7 +827,7 @@ extension ReaderViewModel {
             guard (cut <= first) == atOpening,
                   Self.hasSpeakableText(in: speech.text, fromSpokenOffset: cut),
                   ChapterPauses.beginsGroup(at: i, among: headings, in: content, skipping: skipped) else { continue }
-            return (TextPlace(chapter: speech.chapterIndex, offset: heading.characterOffset), cut)
+            return (TextPlace(chapter: speech.chapterIndex, offset: max(0, heading.characterOffset)), cut)
         }
         return nil
     }
@@ -991,9 +991,6 @@ extension ReaderViewModel {
         savePosition()
         guard content != nil else { return }
         if let heading {
-            // The voice has stopped just short of the timer's next word.
-            if let end = sleepTimerNextHeading, end.startsAtOrBefore(chapterIndex: heading.chapter, characterOffset: heading.offset),
-               stopAtHeadingPauseIfNeeded(TextPlace(chapter: end.chapterIndex, offset: end.characterOffset)) { return }
             startCursorChapter(afterPause: chapterPauses.pause(afterChapter: nil, headingPause: headingPause), heading: heading)
             return
         }
@@ -1007,8 +1004,8 @@ extension ReaderViewModel {
             return
         }
         let start = SpeechStart(speech: speech, offset: 0)
-        if pauseHeading(in: start, atOpening: true) != nil {
-            startCursorChapter(afterPause: pauseAfterChapter(play.chapterIndex), heading: TextPlace(chapter: speech.chapterIndex, offset: 0))
+        if let opening = pauseHeading(in: start, atOpening: true) {
+            startCursorChapter(afterPause: pauseAfterChapter(play.chapterIndex), heading: opening.place)
             return
         }
         DiagnosticLog.trace(.playback, "advancing to chapter \(speech.chapterIndex) (from \(play.chapterIndex))")
@@ -2787,6 +2784,11 @@ extension ReaderViewModel {
     ///
     /// A manifest alone follows a cursor moved during the wait.
     private func startCursorChapter(afterPause seconds: TimeInterval, heading: TextPlace?) {
+        // A substitution may silence a chapter's lead. Its first spoken
+        // heading then ends the timer here, just like an inline heading.
+        if let heading, let end = sleepTimerNextHeading,
+           end.startsAtOrBefore(chapterIndex: heading.chapter, characterOffset: heading.offset),
+           stopAtHeadingPauseIfNeeded(TextPlace(chapter: end.chapterIndex, offset: end.characterOffset)) { return }
         stopWaitingOutChapterPause(because: "another pause began") // l10n: no (debug-log reason)
         chapterPlaybackGeneration += 1 // Drop a second finish from the same speech or track.
         headingAfterPause = heading

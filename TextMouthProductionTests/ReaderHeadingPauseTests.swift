@@ -465,6 +465,25 @@ final class ReaderHeadingPauseTests: XCTestCase {
         XCTAssertFalse(reader.isWaitingOutChapterPause)
     }
 
+    /// A rule leaves nothing to hear before the next chapter's first title.
+    /// The timer stops there even though the printed heading isn't at zero.
+    func testEndOfHeadingPrecedesTheWaitAfterAnUnspokenLead() throws {
+        let reader = try reader(.txt, chapters: [
+            headingPauseChapter("Tickets\nShow one.", ["Tickets"]),
+            headingPauseChapter("Omit this.\nFares\nPay here.", ["Fares"])
+        ], rules: [SubstitutionRule(pattern: "Omit this.", replacement: "")])
+        reader.play()
+        reader.startSleepTimer(duration: .endOfHeading)
+        finishSpeech(reader)
+        XCTAssertFalse(reader.sleepTimerService.isActive)
+        XCTAssertNil(reader.chapterStartAfterPause)
+        XCTAssertFalse(reader.isPlaybackUnderWay)
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 1, offset: "Omit this.\n".utf16.count))
+        XCTAssertEqual(reader.lastAnnouncement, ReaderViewModel.sleepTimerStoppedAtHeadingEndAnnouncement)
+        reader.play()
+        XCTAssertEqual(reader.speechService.currentText, "Fares\nPay here.")
+    }
+
     /// A skipped section, an untitled chapter and the rest of a group of
     /// titles don't earn a pause. The first title does.
     func testOnePauseForSuccessiveTitlesAcrossChapterFiles() throws {
