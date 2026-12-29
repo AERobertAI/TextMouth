@@ -349,13 +349,13 @@ extension LibraryViewModel {
                 else { throw CocoaError(.fileReadInapplicableStringEncoding) }
                 return text
             }
-            // KFX usually omits the places of pictures with no words.
-            // Ask for those places in memory only. A stopped run or a
-            // book with nothing to describe keeps its original text.
-            if !markdown.contains("](<kfx:"), try book.format == .kfx ||
+            // A DAISY document's own path or a silent KFX picture
+            // may be missing. Look those up in memory. A stopped run
+            // or a book with nothing to describe keeps its text.
+            if try book.format == .daisy || book.format == .kfx ||
                 (book.format == .mobi && access.read(book.bookFileURL) { try KFXPictures.isContainer(at: book.bookFileURL) }) {
                 let latest = try access.read(book.bookFileURL) {
-                    try KFXPictures.$includeNames.withValue(true) {
+                    try PictureMarkdown.$includeNames.withValue(true) {
                         try MarkdownCacheService.extractedText(for: book, includesPages: true)
                     }
                 }

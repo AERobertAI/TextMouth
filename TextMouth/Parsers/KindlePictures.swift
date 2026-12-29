@@ -113,9 +113,6 @@ package struct KindlePictures: BookPictureSource, Sendable {
 /// ($165) names raw media ($417). Keep just those links and byte ranges,
 /// whether the media is in the main file, a sidecar or a zipped set.
 package struct KFXPictures: BookPictureSource {
-    /// An ordinary import still omits nameless pictures. The command
-    /// asks for them, as does a cache rebuilt with a saved description.
-    @TaskLocal package static var includeNames = false
     private let media: [String: () -> Data?]
 
     /// Kindle also uses .azw for a KFX container, which the MOBI reader

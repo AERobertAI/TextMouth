@@ -22,6 +22,14 @@ import TextMouthBase
 /// without a description gets a note that says so (`notingUndescribed`,
 /// FR62), and no decoration mark is stored.
 package enum PictureMarkdown {
+    /// Preserve additional file names only for Describe Pictures and a
+    /// cache with a saved record. Ordinary imports keep the original text.
+    @TaskLocal package static var includeNames = false
+
+    /// A DAISY book joins many documents into one text, losing their
+    /// bases. Resolve the picture before the documents are joined.
+    @TaskLocal static var daisyDocument: String?
+
     /// One image as the converter writes it.
     package struct Image: Equatable {
         /// The image's whole syntax, from `!` to `)`, as UTF-8 offsets into
@@ -459,7 +467,14 @@ package enum PictureMarkdown {
     /// plain text, is escaped; empty, it reads as nothing until the book is
     /// read whole, and always for a picture that `isDecoration`.
     package static func image(_ alternativeText: String, source: String, isDecoration: Bool = false) -> String {
-        "![" + MarkdownLiteral.escaped(alternativeText) + "](" + MarkdownLiteral.destination(source)
+        var address = source
+        if includeNames, let file = daisyDocument, alternativeText.isEmpty, !EPUBPictures.hasScheme(source) {
+            // The leading slash identifies a path from the package
+            // root. Escape a literal percent or hash exactly once.
+            let path = try? DAISYPackageInventory.packagePath(of: source, in: file)
+            address = "/" + (path?.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "")
+        }
+        return "![" + MarkdownLiteral.escaped(alternativeText) + "](" + MarkdownLiteral.destination(address)
             + (isDecoration ? decorationMark : "") + ")"
     }
 

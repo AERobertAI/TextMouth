@@ -39,11 +39,12 @@ final class PictureFormatTests: XCTestCase {
         XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
         let cache = MarkdownCacheService.cacheURL(for: book)
         var before = try String(contentsOf: cache, encoding: .utf8)
-        if namesOnRequest {
+        if namesOnRequest || book.format == .daisy {
             // Ordinary imports keep the original words, down to the
             // number of pictures named. The command alone sees all three.
-            XCTAssertEqual(PictureMarkdown.images(in: before).map(\.alternativeText), ["Platform plan"])
-            before = try KFXPictures.$includeNames.withValue(true) {
+            if namesOnRequest { XCTAssertEqual(PictureMarkdown.images(in: before).map(\.alternativeText), ["Platform plan"]) }
+            if book.format == .daisy { XCTAssertTrue(before.contains("../images/chart.png"), before) }
+            before = try PictureMarkdown.$includeNames.withValue(true) {
                 try XCTUnwrap(MarkdownCacheService.extractedText(for: book, includesPages: true)).markdown
             }
         }
@@ -136,6 +137,56 @@ final class PictureFormatTests: XCTestCase {
             let book = try makePictureBook(holding: source, format: format, suffix: suffix)
             try await checkPictures(in: book, image: image, namesOnRequest: true)
         }
+    }
+
+    /// Both kinds of talking book store pictures relative to their own
+    /// content file, one folder below the package entry point.
+    @MainActor
+    func testDAISYTextPictures() async throws {
+        let images = """
+            <img src="../images/plan.png" alt="Platform plan"/>
+            <img src="../images/chart.png"/><img src="../images/missing.png"/>
+            """
+        var navigation = DAISYPackageFixtures.navigationBook
+        navigation["text/splices.html"] = """
+            <html><body><h1 id="t1">Timetable</h1><p id="t2">Morning</p>
+            <h1 id="t3">Station</h1><p id="t4">Evening \(images)</p></body></html>
+            """
+        var package = DAISYPackageFixtures.packageBook
+        package["content/timetables.xml"] = """
+            <dtbook xmlns="http://www.daisy.org/z3986/2005/dtbook/" version="2005-3">
+            <book><bodymatter><level1><h1>Timetable</h1><p>Evening \(images)</p></level1></bodymatter></book></dtbook>
+            """
+        for files in [navigation, package] {
+            try await checkArchive(files.mapValues { Data($0.utf8) }, folder: "images/", format: .daisy, suffix: "daisy")
+        }
+    }
+
+    /// Two chapters can spell a reference alike. No link from a book
+    /// kept as a folder may select a picture beside that book.
+    func testDAISYReferencesStayInsideTheirBook() throws {
+        let parent = try makeSandboxDirectory("DAISY pictures")
+        let folder = parent.appendingPathComponent("Book")
+        let first = folder.appendingPathComponent("one")
+        let second = folder.appendingPathComponent("two")
+        try FileManager.default.createDirectory(at: first, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: second, withIntermediateDirectories: true)
+        let outside = parent.appendingPathComponent("outside.png")
+        try Data([3]).write(to: outside)
+        try FileManager.default.createSymbolicLink(at: first.appendingPathComponent("away.png"), withDestinationURL: outside)
+        try Data([1]).write(to: first.appendingPathComponent("map.png"))
+        try Data([2]).write(to: second.appendingPathComponent("map.png"))
+        let source = try DAISYPictures(at: folder)
+        let text = PictureMarkdown.$includeNames.withValue(true) {
+            ["one/book.xml", "two/book.xml"].map { path in
+                PictureMarkdown.$daisyDocument.withValue(path) { PictureMarkdown.image("", source: "map.png") }
+            }.joined(separator: "\n")
+        }
+        let list = source.pictures(in: [(text, "")])
+        XCTAssertEqual(list.places.compactMap { source.picture(at: $0)?.bytes }, [Data([1]), Data([2])])
+        XCTAssertNil(source.bytes(atPath: "/one/away.png"))
+        XCTAssertNil(source.bytes(atPath: "../outside.png"))
+        XCTAssertNil(source.bytes(atPath: "%2e%2e/outside.png"))
     }
 
     // MARK: - Office

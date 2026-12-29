@@ -1288,13 +1288,14 @@ enum MarkdownCacheService {
                     of: url, table: table, recordedVersion: brailleTableVersion, fileCode: brailleFileCode, includesPages: includesPages
                 )
             }
-        case .daisy:
-            markdown = try DAISYParser.extractMarkdown(from: url, includesPages: includesPages)
-        case .mobi, .kfx:
-            // Only a run of Describe Pictures and a record it saved give
-            // a previously silent KFX picture a place in the reading text.
-            let names = KFXPictures.includeNames || pictureDescriptions?.pictures.isEmpty == false
-            return try KFXPictures.$includeNames.withValue(names) {
+        case .daisy, .mobi, .kfx:
+            // Preserve each DAISY document's base and KFX's otherwise
+            // silent images only where a picture lookup needs them.
+            let names = PictureMarkdown.includeNames || pictureDescriptions?.pictures.isEmpty == false
+            return try PictureMarkdown.$includeNames.withValue(names) {
+                if format == .daisy {
+                    return ExtractedCache(markdown: try DAISYParser.extractMarkdown(from: url, includesPages: includesPages))
+                }
                 if format == .kfx {
                     return extractFromKindle(try KFXParser.prepareBook(url: url, includesPages: includesPages))
                 }

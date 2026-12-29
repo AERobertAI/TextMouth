@@ -15,6 +15,7 @@ extension BookFormat {
                 return try KindlePictures(url: url)
             }
         case .kfx: return { try KFXPictures(at: $0) }
+        case .daisy: return { try DAISYPictures(at: $0) }
         case .docx, .odt, .slides, .iworkPages, .iworkKeynote, .iworkNumbers:
             return { try OfficePictures(at: $0, format: self) }
         default: return nil

@@ -430,7 +430,7 @@ package struct KFXWalk {
         if let alt = node[KFXSymbol.altText]?.stringValue, hasWords(alt) {
             return "<img alt=\"\(KFXInlineText.escaped(alt))\"/>" // l10n: no (generated markup)
         }
-        guard KFXPictures.includeNames else { return nil }
+        guard PictureMarkdown.includeNames else { return nil }
         let name = node[175]?.stringValue ?? ""
         return "<img src=\"kfx:\(KFXInlineText.escaped(name))\"/>" // l10n: no (generated markup)
     }

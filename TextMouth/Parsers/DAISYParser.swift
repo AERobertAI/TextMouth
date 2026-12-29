@@ -651,7 +651,7 @@ package enum DAISYParser {
     /// Internal, since an NLS BARD braille book's package, which has the form
     /// of a DAISY 3 package, is read through the same providers
     /// (`BardBraillePackage`, FMT56).
-    package static func makeFileProvider(from url: URL) throws -> DAISYFileProvider {
+    package static func makeFileProvider(from url: URL, holdingToDeclaredSizes: Bool = false) throws -> DAISYFileProvider {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw DAISYParserError.fileNotFound(url.path)
         }
@@ -668,7 +668,7 @@ package enum DAISYParser {
                 // ZIP archive; one with a password is refused in words that say so (B27).
                 try UnlockedSources.refuseIfLocked(at: url)
                 let archive = try UnlockedSources.openArchive(at: url) { _ in DAISYParserError.invalidArchive }
-                base = try ArchiveFileProvider(wholeArchive: archive)
+                base = try ArchiveFileProvider(wholeArchive: archive, holdingToDeclaredSizes: holdingToDeclaredSizes)
             } else if ext == "xml", XMLDocumentSniffer.rootKind(ofFileAt: url) == .dtbook {
                 // A DTBook file on its own (FMT04): the book is that file
                 // and nothing beside it.
@@ -686,7 +686,7 @@ package enum DAISYParser {
             } else {
                 // Try opening as ZIP anyway (some DAISY files don't have .zip extension)
                 let archive = try UnlockedSources.openArchive(at: url) { _ in DAISYParserError.notDAISYBook }
-                base = try ArchiveFileProvider(wholeArchive: archive)
+                base = try ArchiveFileProvider(wholeArchive: archive, holdingToDeclaredSizes: holdingToDeclaredSizes)
             }
         }
 
@@ -871,9 +871,11 @@ package enum DAISYParser {
         pagesBefore: Int,
         reportIncompleteContent: (DAISYParserError) -> Void
     ) throws -> DTBookConversion {
-        let conversion = try DTBookToMarkdownConverter(
-            path: path, in: provider, includesPages: includesPages, pagesBefore: pagesBefore
-        ).convert()
+        let conversion = try PictureMarkdown.$daisyDocument.withValue(path) {
+            try DTBookToMarkdownConverter(
+                path: path, in: provider, includesPages: includesPages, pagesBefore: pagesBefore
+            ).convert()
+        }
         if let diagnostic = conversion.diagnostic {
             reportIncompleteContent(diagnostic)
         }
@@ -1137,21 +1139,13 @@ package enum DAISYParser {
                 continue
             }
 
-            let fragmentMarkdown: String
-            if split.fragment.isEmpty {
-                fragmentMarkdown = convertDAISY202WholeFile(
-                    html,
-                    document: doc,
-                    body: target,
-                    ledger: ledger,
-                    includesPages: includesPages
-                )
-            } else {
-                fragmentMarkdown = try convertDAISY202FragmentElement(
-                    target,
-                    ledger: ledger,
-                    includesPages: includesPages
-                )
+            let fragmentMarkdown = try PictureMarkdown.$daisyDocument.withValue(split.path) {
+                if split.fragment.isEmpty {
+                    return convertDAISY202WholeFile(
+                        html, document: doc, body: target, ledger: ledger, includesPages: includesPages
+                    )
+                }
+                return try convertDAISY202FragmentElement(target, ledger: ledger, includesPages: includesPages)
             }
             ledger.markRead(target)
 
