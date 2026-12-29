@@ -116,6 +116,7 @@ struct TextMouthApp: App {
             LibraryCommands(menu: menu)
             BookmarkCommands(menu: menu)
             BookCommands(menu: menu)
+            TMouthMenu()
         }
 
         // Book reader windows — opened programmatically via openWindow(id:value:)

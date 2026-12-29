@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import XCTest
 @testable import TextMouth
@@ -50,6 +51,22 @@ final class TMouthTests: XCTestCase {
         let path = try XCTUnwrap(try link.path.withCString(TextMouthEntry.restartPath))
         XCTAssertEqual(path, executable.resolvingSymlinksInPath().path)
         XCTAssertNil(try path.withCString(TextMouthEntry.restartPath))
+    }
+
+    /// Check the line as text. No shell, admin prompt, window, general
+    /// pasteboard or live VoiceOver announcement is involved.
+    func testHelpMenuCopiesTheQuotedCommandAndAnnouncesIt() throws {
+        let path = "/Applications/Reader's $Book.app/Contents/MacOS/TextMouth"
+        let command = try XCTUnwrap(TMouthMenu.installationLine(for: URL(fileURLWithPath: path)))
+        XCTAssertEqual(command, "test ! -d /usr/local/bin/tmouth && /usr/bin/sudo /bin/mkdir -p /usr/local/bin"
+            + " && /usr/bin/sudo /bin/ln -s '/Applications/Reader'\\''s $Book.app/Contents/MacOS/TextMouth' /usr/local/bin/tmouth")
+        XCTAssertNil(TMouthMenu.installationLine(for: URL(fileURLWithPath: path + "\n")))
+        XCTAssertNil(TMouthMenu.installationLine(for: URL(fileURLWithPath: path + "\u{202e}")))
+        let board = NSPasteboard(name: NSPasteboard.Name("TextMouth.TMouthTests.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        let recorder = recordingAnnouncements { TMouthMenu.copy(command, to: board) }
+        XCTAssertEqual(board.string(forType: .string), command)
+        XCTAssertEqual(recorder.announcements.map(\.message), [TMouthWording.copied])
     }
 
     /// Time only the extra work at a GUI launch. No clock or service call
