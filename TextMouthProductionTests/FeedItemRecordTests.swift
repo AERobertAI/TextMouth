@@ -1297,6 +1297,30 @@ final class FeedItemRecordTests: XCTestCase {
         }
     }
 
+    /// An ordinary package below a linked folder may belong to a different
+    /// library. A deletion arriving from another device must leave it alone.
+    func testAPackageUnderALinkedFeedFolderIsRefused() throws {
+        let files = FileManager.default
+        let feedID = UUID()
+        for linkRecords in [false, true] {
+            let root = try makeSandboxDirectory("LinkedFeedParent")
+            let items = FeedPaths.itemsFolder(of: feedID, in: root)
+            let linked = linkRecords ? FeedPaths.recordsFolder(in: root) : items
+            let other = root.appendingPathComponent("Other", isDirectory: true)
+            try files.createDirectory(at: other, withIntermediateDirectories: true)
+            try files.createDirectory(at: linked.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try files.createSymbolicLink(at: linked, withDestinationURL: other)
+            let package = items.appendingPathComponent("Real.tmb", isDirectory: true)
+            try files.createDirectory(at: package, withIntermediateDirectories: true)
+            var row = Self.row("Real", feedID: feedID, itemID: "guid:real")
+            row.filePath = package.appendingPathComponent("Real.m4a").path
+
+            XCTAssertThrowsError(try FeedItemPackage.packageForRemoval(of: row, in: root)) { error in
+                XCTAssertEqual(error as? FeedItemPackageError, .notAFeedPackage)
+            }
+        }
+    }
+
     // MARK: - What a Refusal Says
 
     /// What a refused removal says, as its alert shows it and VoiceOver

@@ -215,12 +215,17 @@ extension FeedCenter {
         _ book: Book, in library: FeedLibraryHost, keepingPackage: Bool, by command: String, fromSync: Bool = false
     ) throws {
         guard book.isFeedItem else { throw FeedItemPackageError.notAFeedPackage }
-        if fromSync, library.isBookBusyForSync(book.id) { throw CancellationError() }
+        let root = TextMouthPaths.root
+        if fromSync {
+            guard !library.isBookBusyForSync(book.id) else { throw CancellationError() }
+            // Check before rewriting the feed's index through the same
+            // folders. The removal checks the path again at the file.
+            _ = try FeedItemPackage.packageForRemoval(of: book, in: root)
+        }
         if let inUse = library.readyFeedBooksForDeletion([book], fromSync: fromSync) {
             DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DELETE_REFUSED: \(book.feedLogTag): it \(inUse.use.logName), by \(command)")
             throw inUse
         }
-        let root = TextMouthPaths.root
         let outcome = try library.removeFeedFiles(of: [book], keepingPackages: keepingPackage) { removal in
             guard removal.keepsPackage else {
                 // A package gone already counts as removed (REV14 feeds 8).

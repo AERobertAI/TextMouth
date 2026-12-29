@@ -151,8 +151,13 @@ enum FeedItemPackage {
         guard let link = row.feedLink, isPackageName(name) else {
             throw FeedItemPackageError.notAFeedPackage
         }
+        // The data directory is the listener's choice. A link below it can
+        // put even an ordinary package in a different library.
+        let records = FeedPaths.recordsFolder(in: root)
+        let items = FeedPaths.itemsFolder(of: link.feedID, in: root)
         let package = FeedPaths.packageDirectory(named: name, of: link.feedID, in: root)
-        guard !FileImportService.isSymbolicLink(package), !row.filePath.isEmpty, isInside(row.bookFileURL, package) else {
+        guard !FileImportService.isSymbolicLink(records), !FileImportService.isSymbolicLink(items),
+              !FileImportService.isSymbolicLink(package), !row.filePath.isEmpty, isInside(row.bookFileURL, package) else {
             throw FeedItemPackageError.notAFeedPackage
         }
         return package
