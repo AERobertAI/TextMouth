@@ -34,6 +34,16 @@ final class AudioSectionSaveTests: XCTestCase {
         XCTAssertTrue(session.hasUnsavedEdits)
         XCTAssertTrue(session.canUndo)
 
+        // The progress sheet's stop request can also arrive during
+        // encoding on a different queue, after the task has begun.
+        let stop = ImportCancellation()
+        do {
+            try await session.save(cancellation: stop, progress: { _ in stop.cancel() })
+            XCTFail("A save cancelled during rendering replaced the book.")
+        } catch is CancellationError {}
+        XCTAssertTrue(stop.isCancelled)
+        XCTAssertEqual(try urls.map { try Data(contentsOf: $0) }, before)
+
         // Failure after the complete private copy was flushed must be as
         // harmless as early cancellation. Retry must apply the cut once.
         do {

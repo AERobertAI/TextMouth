@@ -47473,6 +47473,162 @@
         }
       }
     },
+    "audioEditor.saveCancelled" : {
+      "comment" : "The audio editor kept the pending edits after the save was cancelled.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أُلغي الحفظ. ما زالت تعديلاتك في المحرّر."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সংরক্ষণ বাতিল করা হয়েছে। আপনার সম্পাদনাগুলো এখনও এডিটরে আছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Speichern abgebrochen. Deine Änderungen sind noch im Editor."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save cancelled. Your edits are still in the editor."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se canceló el guardado. Tus cambios siguen en el editor."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ذخیره لغو شد. تغییرات شما هنوز در ویرایشگر هستند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Enregistrement annulé. Vos modifications sont toujours dans l’éditeur."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "השמירה בוטלה. השינויים שלך עדיין בעורך."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सहेजना रद्द कर दिया गया। आपके बदलाव अभी भी एडिटर में हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Penyimpanan dibatalkan. Perubahan Anda masih ada di editor."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Salvataggio annullato. Le modifiche sono ancora nell’editor."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "保存をキャンセルしました。編集内容はエディタに残っています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "저장을 취소했습니다. 편집 내용은 편집기에 그대로 남아 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opslaan geannuleerd. Je wijzigingen staan nog in de editor."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Anulowano zapis. Zmiany są nadal w edytorze."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Salvamento cancelado. Suas alterações continuam no editor."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Сохранение отменено. Ваши изменения остались в редакторе."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Du avbröt sparandet. Dina ändringar finns kvar i redigeraren."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ยกเลิกการบันทึกแล้ว การแก้ไขของคุณยังอยู่ในตัวแก้ไข"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kaydetme iptal edildi. Değişiklikleriniz hâlâ düzenleyicide."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Збереження скасовано. Ваші зміни залишилися в редакторі."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "محفوظ کرنا منسوخ کر دیا گیا۔ آپ کی تبدیلیاں اب بھی ایڈیٹر میں موجود ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đã hủy lưu. Các thay đổi của bạn vẫn còn trong trình chỉnh sửa."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已取消保存。你的更改仍在编辑器中。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已取消儲存。你的修改仍保留在編輯器中。"
+          }
+        }
+      }
+    },
     "audioEditor.saveFailed" : {
       "comment" : "Audio editor save error; reason follows.",
       "extractionState" : "manual",

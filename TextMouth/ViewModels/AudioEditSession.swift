@@ -75,9 +75,6 @@ final class AudioEditSession: ObservableObject {
     /// Whether a save is under way: markers asked to be kept meanwhile wait
     /// for it, as it may rename the file their list is kept under.
     private var isSaving = false
-    /// The dispatch queue doing storage work cannot see the caller's Task.
-    /// The same stop request reaches the render and the final exchange.
-    private(set) var saveCancellation: ImportCancellation?
     /// The rebuild of processed stretches the caches lost, under way for the
     /// list state keyed (`key(of:)`), which other callers share.
     private var purgedRebuild: (key: String, task: Task<AudioEditTimeline, Error>)?
@@ -478,7 +475,9 @@ final class AudioEditSession: ObservableObject {
     /// history and the audio the edits start from again: without an
     /// original, that is the file just saved.
     @discardableResult
-    func save(progress: (@Sendable (Double) -> Void)? = nil) async throws -> AudioEditSaveOutcome {
+    func save(
+        cancellation: ImportCancellation = ImportCancellation(), progress: (@Sendable (Double) -> Void)? = nil
+    ) async throws -> AudioEditSaveOutcome {
         guard let library else { throw AudioEditError.bookNotInLibrary }
         // Markers asked to be kept before the save are written under the
         // file's name now, those waiting behind a write under way too; those
@@ -490,11 +489,9 @@ final class AudioEditSession: ObservableObject {
         // and the mark, so every marker asked for meanwhile is written.
         await markersKept()
         try Task.checkCancellation()
+        if cancellation.isCancelled { throw CancellationError() }
         isSaving = true
-        let cancellation = ImportCancellation()
-        saveCancellation = cancellation
         defer {
-            saveCancellation = nil
             isSaving = false
             writeMarkersIfIdle()
         }

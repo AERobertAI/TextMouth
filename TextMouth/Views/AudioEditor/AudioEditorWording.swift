@@ -1091,6 +1091,12 @@ enum AudioEditorWording {
         ])
     }
 
+    /// Said after stopping a save before it replaced the book.
+    static var saveCancelled: String {
+        // Translators: The audio editor kept the pending edits after the save was cancelled.
+        InterfaceText.line("audioEditor.saveCancelled", "Save cancelled. Your edits are still in the editor.")
+    }
+
     /// Said when a save fails.
     static func saveFailed(_ reason: String) -> String {
         SentenceWording.joined([

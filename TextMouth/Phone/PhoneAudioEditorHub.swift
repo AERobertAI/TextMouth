@@ -406,9 +406,7 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
     /// The system ended the task before the work was done: the task is let
     /// go, and none is asked for again for this save or export.
     private func taskExpired() {
-        if let session = screen?.model.session, session.timeline.sectionClock != nil {
-            session.saveCancellation?.cancel()
-        }
+        screen?.model.cancelSectionSave()
         task?.finish(success: false)
         task = nil
     }
