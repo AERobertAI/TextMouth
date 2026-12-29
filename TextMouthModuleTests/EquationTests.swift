@@ -283,8 +283,24 @@ final class EquationTests: XCTestCase {
         XCTAssertEqual(reader.end()?.reading, "z")
     }
 
-    /// Both the direct HTML reader and the cache keep the same offsets,
-    /// including a heading, an inline formula, and a display equation.
+    /// The HTML guard rejects an implausible tree before making the DOM.
+    /// One long token can reach the reader. Only that equation falls back.
+    func testHTMLLimitsBeforeAndAfterTheDOM() throws {
+        try TestMachine.skipUnlessGitHubRunner("An unchecked tree could exhaust the import stack")
+        let deep = "<math>" + String(repeating: "<mfrac>", count: 10_000) + "<mi>x</mi>"
+            + String(repeating: "<mn>2</mn></mfrac>", count: 10_000) + "</math>"
+        XCTAssertThrowsError(try HTMLToMarkdownConverter.convert(deep)) { error in
+            XCTAssertEqual(error as? MarkupRefusal, .nestedTooDeeply(limit: MarkupGuard.Limits.standard.deepestNesting))
+        }
+        let long = "<p><math alttext=\"long\"><mi>" + String(repeating: "x", count: 1_048_576)
+            + "</mi></math> and <math><mi>z</mi></math>.</p>"
+        let markdown = try HTMLToMarkdownConverter.convert(long)
+        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown).text, "long and z.")
+        XCTAssertLessThan(markdown.utf8.count, 1024)
+    }
+
+    /// The two readers agree on the words and the heading. Direct HTML
+    /// flows between blocks, the cache keeps the paragraph breaks.
     func testHTMLDirectAndStoredReadings() throws {
         let formula = "<math alttext=\"alternate\"><msup><mi>x</mi><mn>2</mn></msup></math>"
         let html = "<h2>About <em>\(formula)</em></h2><p>Area \(formula) (3).</p>"
@@ -292,10 +308,11 @@ final class EquationTests: XCTestCase {
         let markdown = try HTMLToMarkdownConverter.convert(html)
         let stored = try MarkdownDocParser.parseChapter(markdown: markdown, includeNavigationHeadings: true)
         let direct = try XCTUnwrap(HTMLParser.parse(html: html).chapters.first)
-        XCTAssertEqual(stored.text, direct.text, markdown)
+        XCTAssertEqual(direct.text, "About x² Area x² (3). 1/2 After.", markdown)
+        XCTAssertEqual(stored.text, "About x²\n\nArea x² (3).\n\n1/2\n\nAfter.", markdown)
         XCTAssertEqual(stored.headings.map(\.text), ["About x²"])
+        XCTAssertEqual(direct.headings.map(\.text), stored.headings.map(\.text))
         XCTAssertEqual(direct.headings.map(\.characterOffset), stored.headings.map(\.characterOffset))
-        XCTAssertEqual(stored.text.split(whereSeparator: \.isNewline), ["About x²", "Area x² (3).", "1/2", "After."])
         XCTAssertEqual(markdown.components(separatedBy: Equation.markerPrefix).count, 4)
     }
 
@@ -304,6 +321,9 @@ final class EquationTests: XCTestCase {
         let text = "<h1>A &amp; B</h1><p class=\"math\">x2 + y2 = r2. &lt;math&gt;</p>"
         let markdown = try HTMLToMarkdownConverter.convert(text)
         XCTAssertEqual(markdown, "# A \\& B\n\nx2 \\+ y2 \\= r2\\. \\<math\\>")
+        let heading = "<h3>   <em>你\n好!</em>  <span>A &amp; B</span><br> #1  </h3>"
+        let words = try XCTUnwrap(HTMLParser.parse(html: heading).chapters.first?.text)
+        XCTAssertEqual(try HTMLToMarkdownConverter.convert(heading), "### " + MarkdownLiteral.escaped(words))
     }
 
     /// A DAISY 3 foreign vocabulary may use its own prefix. This also
