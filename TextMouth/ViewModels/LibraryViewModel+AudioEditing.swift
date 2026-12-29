@@ -170,6 +170,8 @@ extension LibraryViewModel {
         timeRoute: AudioEditorTimeMap.Route? = nil,
         now: Date = Date(),
         cancellation: ImportCancellation? = nil,
+        sectionClock: AudioSectionClock? = nil,
+        exchange: @escaping AudioSectionSave.Exchange = SavedFile.swapItems,
         progress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> AudioEditSaveOutcome {
         // A removal of the book's download whose last look has said yes ends first (FR46): no render writes into a
@@ -211,9 +213,10 @@ extension LibraryViewModel {
                         ffmpeg: engine.ffmpeg,
                         mayReplace: { !activity.isOpenInReader(bookID) },
                         move: timeRoute.map { AudioEditPlaces.Move(of: book, along: $0) },
-                        cancellation: cancellation
+                        cancellation: cancellation, expectedClock: sectionClock
                     ),
                     readsLayout: readsLayout,
+                    exchange: exchange,
                     now: now,
                     progress: progress
                 )
@@ -238,10 +241,10 @@ extension LibraryViewModel {
         library.books[row].applyContentAnalysis(analysis, cacheFormatVersion: nil)
         // The save that finishes now may have had the library written before
         // it was stopped: its note tells which places are still to follow.
-        let noted = saved.render.leftUnfinished?.move
+        let noted = saved.render.leftUnfinished?.move ?? saved.render.sectionMove
         movePlaces(
             ofBookAt: row,
-            along: saved.render.leftUnfinished == nil ? timeRoute : noted?.route,
+            along: noted?.route ?? timeRoute,
             from: saved.previousLayout,
             to: analysis,
             track: AudioEditPlaces.Track.changed(from: saved.render.replacedFile ?? file, to: saved.render.audioFile, in: place.bookFile),
@@ -332,12 +335,22 @@ extension LibraryViewModel {
         place: AudioBookPlace,
         request: AudioEditBookRender.Request,
         readsLayout: Bool,
+        exchange: AudioSectionSave.Exchange,
         now: Date,
         progress: (@Sendable (Double) -> Void)?
     ) throws -> RenderedBook {
         try requireWholeAudio(of: book)
-        let previousLayout = readsLayout ? try? BookContentAnalysisService.load(book: book).index : nil
-        let render = try AsyncBridge.waitForResult {
+        let sections = try AudioSectionSave(book: book, request: request)
+        defer { sections?.stage.discard() }
+        let previousLayout = sections?.previous ?? (readsLayout ? try? BookContentAnalysisService.load(book: book).index : nil)
+        var prepared = request
+        if let sections {
+            prepared.package = sections.stage.directory
+            prepared.stagingSections = true
+            if prepared.move == nil { prepared.move = AudioEditPlaces.Move(of: book, along: .init()) }
+        }
+        let request = prepared
+        var render = try AsyncBridge.waitForResult {
             try await AudioEditBookRender.run(request, now: now, progress: progress)
         }
         let isOneFile = request.audioFile == place.bookFile
@@ -354,7 +367,7 @@ extension LibraryViewModel {
                 to: render.audioFile,
                 inManifestOf: request.package.appendingPathComponent(place.bookFile),
                 folderInPackage: place.bookFile,
-                bookID: book.id
+                bookID: sections == nil ? book.id : nil
             )
         }
         // The podcast's chapters kept beside a book of one file were timed
@@ -374,18 +387,22 @@ extension LibraryViewModel {
         }
         var analyzed = book
         analyzed.filePath = bookURL.path
+        if let sections {
+            analyzed.tmbDirectoryName = sections.stage.name
+            try sections.retime(render, in: analyzed)
+        }
         // A track written under a new name leaves the old file beside it
         // until the book's record names the new one (`finishSave`):
         // the reading passes it over, or the track would be listed twice.
         let replacedTrack = render.replacedFile.flatMap {
             AudioEditPlaces.Track.changed(from: $0, to: render.audioFile, in: place.bookFile)?.before
         }
-        let analysis = try BookContentAnalysisService.analyzeAudio(
+        var index = try BookContentAnalysisService.analyzeAudio(
             book: analyzed,
             url: bookURL,
             readingPodcastChapters: readsPodcastChapters,
             leavingOut: replacedTrack.map { [$0] } ?? []
-        )
+        ).index
         // The two devices that imported the same archive must see the
         // edited copy on the first sync, even if nobody edits it again.
         let hash = try isOneFile ? FileImportService.md5Hash(of: bookURL) : BookFileReading.checksumOfTracks(in: analyzed, after: render)
@@ -393,13 +410,32 @@ extension LibraryViewModel {
             DiagnosticLog.event(.storage, "AUDIO_EDITS_SAVED: could not identify all edited tracks, keeping the previous checksum")
         }
         if let hash { analyzed.takeEditedAudioHash(hash) }
-        let edition = readsLayout ? AudioEditHistoryStore.edition(of: analyzed, index: analysis.index, finishing: render.audioFile) : nil
+        if let sections {
+            guard hash != nil, index.audioLayout == .segmented,
+                  index.validationFailure(for: book.format, audioBaseURL: bookURL) == nil else { throw AudioEditError.sectionTiming }
+            try sections.finish(book: analyzed, render: &render, request: request, index: &index)
+        }
+        let edition = readsLayout || sections != nil
+            ? AudioEditHistoryStore.edition(of: analyzed, index: index, finishing: render.audioFile) : nil
+        if let sections, render.leftUnfinished == nil {
+            guard let edition, let move = render.sectionMove else { throw AudioEditError.sectionTiming }
+            analyzed.applyContentAnalysis(index, cacheFormatVersion: nil)
+            // A reader reopening after a power cut finds the new places
+            // in the same package as the corresponding recording.
+            let places = AudioEditPlaces.follow(
+                move.route, bookmarks: book.bookmarks, position: book.readingPosition, track: nil,
+                from: sections.previous, to: index, noted: move, edition: edition
+            )
+            analyzed.bookmarks = places.bookmarks
+            analyzed.readingPosition = places.position
+            try sections.publish(analyzed, index: index, request: request, exchange: exchange)
+        }
         return RenderedBook(
             render: render,
-            analysis: analysis.index,
+            analysis: index,
             previousLayout: previousLayout,
             edition: edition,
-            bookFilePath: bookURL.path,
+            bookFilePath: sections?.stage.published(analyzed).filePath ?? bookURL.path,
             hash: hash
         )
     }
@@ -494,7 +530,8 @@ extension LibraryViewModel {
         noted: AudioEditPlaces.Move?
     ) {
         let book = library.books[row]
-        guard !book.bookmarks.isEmpty || book.readingPosition != nil, route?.isEmpty != true else { return }
+        guard !book.bookmarks.isEmpty || book.readingPosition != nil,
+              route?.isEmpty != true || noted?.sections != nil else { return }
         guard let route, let previous else {
             DiagnosticLog.event(
                 .storage,

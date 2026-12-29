@@ -410,6 +410,14 @@ struct AudioEditList: Hashable, Sendable {
         if isSavedOnlyInFile { unfinishedSave = nil }
     }
 
+    /// In the private copy only, attach the measured timing to the same
+    /// save as the new audio. A policy without an original keeps no baseline.
+    mutating func keepSections(_ history: AudioSectionHistory, move: AudioEditPlaces.Move) throws {
+        guard isSavedOnlyInFile else { throw AudioEditError.sectionTiming }
+        original?.sections = history
+        unfinishedSave?.move = move
+    }
+
     /// Forgets a save that failed before its file was in place.
     mutating func withdrawSave() {
         if !isSavedOnlyInFile { unfinishedSave = nil }

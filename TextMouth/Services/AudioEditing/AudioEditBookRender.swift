@@ -36,7 +36,7 @@ enum AudioEditBookRender {
     /// What to render.
     struct Request: Sendable {
         /// The book's package.
-        let package: URL
+        var package: URL
         /// The book's file, by its path inside the package: a recording's
         /// take is the original of this file (`AudioEditHistoryStore`).
         let bookFile: String
@@ -64,6 +64,10 @@ enum AudioEditBookRender {
         var move: AudioEditPlaces.Move?
         /// Cancellation follows the caller across the storage queue and async bridge.
         var cancellation: ImportCancellation?
+        /// Only a private package copy can receive a segmented render.
+        var stagingSections = false
+        /// The timeline that supplied the editor's marks, when open.
+        var expectedClock: AudioSectionClock?
 
         /// Stop before any irrevocable change. Once installed, finish the record.
         func checkCancellation() throws {
@@ -100,6 +104,10 @@ enum AudioEditBookRender {
         /// render had for it (`AudioEditRenderer.Outcome`), which the save
         /// then says.
         var chapterMarkersLeftOut = false
+        /// The clock that actually rendered the file, before publishing.
+        var sectionClock: AudioSectionClock?
+        /// The exact route, also kept with the unfinished-save note.
+        var sectionMove: AudioEditPlaces.Move?
     }
 
     /// Renders `request` at `now`, telling `progress` how far it is.
@@ -116,6 +124,10 @@ enum AudioEditBookRender {
     ) async throws -> Result {
         try request.checkCancellation()
         let package = request.package
+        if !request.stagingSections, request.audioFile != request.bookFile,
+           AudioManifest.read(inAudioFolder: package.appendingPathComponent(request.bookFile))?.manifest.segments?.isEmpty == false {
+            throw AudioEditError.sectionTiming
+        }
         guard let bookFileURL = AudioEditPackage.url(of: request.audioFile, in: package) else {
             throw AudioEditError.fileOutsidePackage
         }
@@ -183,13 +195,16 @@ enum AudioEditBookRender {
         // the book's file.
         let baseFile = list.original?.file ?? request.audioFile
         guard let baseURL = AudioEditPackage.url(of: baseFile, in: package) else { throw AudioEditError.fileOutsidePackage }
-        let base = baseFile == request.audioFile ? current : try await AudioEditBase.load(baseURL, name: baseFile)
+        var base = baseFile == request.audioFile ? current : try await AudioEditBase.load(baseURL, name: baseFile)
+        if request.stagingSections { base.sectionMarks = [] }
         let sources = AudioEditComposition.Sources(base: base, package: package, scratch: request.scratch)
         let processor = request.makeProcessor(sources)
         var timeline = base.timeline
         for entry in list.entriesOverBase {
+            try request.checkCancellation()
             try await timeline.apply(entry.edit, processor: processor)
         }
+        if let expected = request.expectedClock, expected != timeline.sectionClock { throw AudioEditError.sectionTiming }
         let format = AudioRenderFormat.inPlace(
             forFileNamed: bookFileURL.lastPathComponent,
             stored: current.format,
@@ -252,7 +267,7 @@ enum AudioEditBookRender {
             rendered: true,
             appliedEditCount: renderedIDs.count,
             checksum: rendered.checksum,
-            chapterMarkersLeftOut: outcome.chapterMarkersLeftOut
+            chapterMarkersLeftOut: outcome.chapterMarkersLeftOut, sectionClock: timeline.sectionClock
         )
     }
 
