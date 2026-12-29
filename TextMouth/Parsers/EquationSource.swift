@@ -20,7 +20,19 @@ package enum EquationSource {
                 if DocumentSourceCheck.beginsAsMarkup(file) {
                     return try check(DocumentByteLimit.contents(of: file), office: format == .docx)
                 }
-            case .epub, .daisy: break
+            case .epub:
+                // The manifest identifies text even with an unfamiliar
+                // extension. Inspect each chapter once, skipping resources
+                // and XHTML outside the book's reading order.
+                let (archive, path, opf) = try EPUBParser.openPackage(at: file)
+                let chapters = EPUBParser.readingOrderPaths(archive: archive, opfPath: path, opfData: opf)
+                var seen = Set<String>()
+                return chapters.contains { chapter in
+                    guard seen.insert(chapter.path).inserted, let entry = archive.file(at: chapter.path),
+                          let data = try? EPUBParser.data(of: entry, in: archive.archive) else { return false }
+                    return check(data, office: false)
+                }
+            case .daisy: break
             default: return false
             }
 

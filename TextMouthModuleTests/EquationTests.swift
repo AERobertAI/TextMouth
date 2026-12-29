@@ -45,6 +45,31 @@ final class EquationTests: XCTestCase {
         }
     }
 
+    /// The spine and the manifest decide which files are chapters. A
+    /// heading in an unused XHTML file cannot trigger a new reading,
+    /// while a chapter with an unusual file extension must be checked.
+    func testEquationSearchFollowsTheEPUBReadingOrder() throws {
+        let opf = """
+            <package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata/>
+            <manifest><item id="chapter" href="one.part" media-type="application/xhtml+xml"/>
+            <item id="unused" href="two.xhtml" media-type="application/xhtml+xml"/></manifest>
+            <spine><itemref idref="chapter"/></spine></package>
+            """
+        let math = "<p><math><msup><mi>x</mi><mn>2</mn></msup></math></p>"
+        let plain = "<p>Text</p>"
+        for hasMath in [false, true] {
+            let fixture = NarratedEPUBFixture(documents: [], files: [
+                "OEBPS/content.opf": Data(opf.utf8),
+                "OEBPS/one.part": Data(NarratedEPUBFixture.xhtml(hasMath ? math : plain).utf8),
+                "OEBPS/two.xhtml": Data(NarratedEPUBFixture.xhtml(hasMath ? plain : math).utf8)
+            ])
+            let url = try fixture.write(in: self)
+            XCTAssertEqual(EquationSource.contains(in: url, format: .epub), hasMath)
+            let text = try XCTUnwrap(EPUBParser.parse(url: url).chapters.first?.text)
+            XCTAssertEqual(text, hasMath ? "x²" : "Text")
+        }
+    }
+
     /// The comment travels with a line through Edit Text. Keeping an old
     /// comment after replacing its words cannot restore a stale equation.
     func testEditedReadingMustStillTouchItsOwnMarker() throws {
