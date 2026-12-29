@@ -55,6 +55,58 @@ final class CompoundFileTests: XCTestCase {
         return (built.data, built.layout, builder.streams)
     }
 
+    // MARK: - Writing a Stream in Place
+
+    /// Both sector sizes and both sides of the mini stream cutoff must keep
+    /// every other stream, including the bytes beyond a partial last sector.
+    func testOverwritingOneStreamKeepsItsNeighbours() throws {
+        for shift in [9, 12] {
+            let built = threeStreams(sectorShift: shift)
+            let source = try CompoundFile(built.data)
+            for stream in built.streams {
+                var file = [UInt8](built.data)
+                let replacement = pattern(stream.data.count, seed: 23)
+                try source.overwrite(stream.name, with: replacement, in: &file)
+                var expected = try readAll(built.data)
+                expected[stream.name] = Data(replacement)
+                XCTAssertEqual(try readAll(Data(file)), expected)
+            }
+        }
+    }
+
+    /// A reader may stop at the requested length. A writer must also check
+    /// the next link, all the other streams and the mini stream's own chain.
+    func testOverwritingRefusesBrokenOrSharedChainsBeforeWriting() throws {
+        let small = pattern(96)
+        let big = pattern(4096)
+        let builder = CompoundFileBuilder(streams: [("First", small), ("Second", small), ("Third", big), ("Fourth", big)])
+        let (data, layout) = builder.build()
+        let mini = layout.offset(ofSector: try OLEBytes(data).u32(60))
+        let first = try XCTUnwrap(layout.startSectors["Third"])
+        let next = try XCTUnwrap(layout.startSectors["Fourth"])
+        let last = layout.offset(ofFATEntryFor: first + 7)
+        let end = 0xFFFF_FFFE
+        for (name, offset, value) in [
+            ("mini short", mini, end), ("mini long", mini + 4, 2), ("mini cycle", mini + 4, 0),
+            ("mini shared", layout.offset(ofDirectoryEntry: 2) + 116, 0),
+            ("mini outside", layout.offset(ofDirectoryEntry: 1) + 116, 99),
+            ("root shares a stream", layout.offset(ofDirectoryEntry: 0) + 116, first),
+            ("root shares the directory", layout.offset(ofDirectoryEntry: 0) + 116, layout.directorySector),
+            ("root cycle", layout.offset(ofFATEntryFor: 0), 0),
+            ("regular short", last - 4, end), ("regular long", last, next), ("regular cycle", last, first),
+            ("regular shared", layout.offset(ofDirectoryEntry: 4) + 116, first)
+        ] {
+            let changed = data.patched(at: offset, to: value)
+            var file = [UInt8](changed)
+            let regular = name.hasPrefix("regular")
+            let replacement = [UInt8](repeating: 0, count: regular ? big.count : small.count)
+            XCTAssertThrowsError(try CompoundFile(changed).overwrite(regular ? "Third" : "First", with: replacement, in: &file), name) {
+                XCTAssertTrue($0 is OLEDamage, name)
+            }
+            XCTAssertEqual(file, [UInt8](changed), name)
+        }
+    }
+
     // MARK: - The Samples
 
     func testTheWordSamplesHoldTheStreamsAWordDocumentNeeds() throws {
@@ -200,6 +252,11 @@ final class CompoundFileTests: XCTestCase {
             try readAll(moved.prefix(moved.count - 200))["Medium"],
             Data(medium.prefix(medium.count - 80) + [UInt8](repeating: 0, count: 80))
         )
+        // Reading zeros is safe. Writing only the part that fits would lose data.
+        let truncated = moved.dropLast(200)
+        var output = [UInt8](truncated)
+        XCTAssertThrowsError(try CompoundFile(truncated).overwrite("Medium", with: medium, in: &output))
+        XCTAssertEqual(output, [UInt8](truncated))
         assertDamaged(moved.prefix(moved.count - sectorSize), "the last sector missing")
     }
 

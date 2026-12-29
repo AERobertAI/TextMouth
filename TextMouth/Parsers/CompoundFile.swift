@@ -176,10 +176,13 @@ package struct CompoundFile: Sendable {
     private let fat: [Int]
     /// The mini FAT: the same for the mini stream.
     private let miniFAT: [Int]
-    /// The mini stream: the bytes the small streams are cut from.
-    private let miniStream: OLEBytes
-    /// The sectors the mini stream is kept in, in order.
+    /// The mini stream stays in the file. Even a look at the FIB used to
+    /// gather it in full and walk its chain twice.
+    private let miniStreamSize: Int
     private let miniStreamSectors: [Int]
+    /// Places a stream must never overwrite, including the directory itself.
+    private let tableSectors: [Int]
+    private let directorySectors: [Int]
     /// The streams and storages in the root storage, in no particular order.
     package let rootEntries: [Entry]
 
@@ -216,13 +219,16 @@ package struct CompoundFile: Sendable {
         self.sectorCount = sectorCount
 
         // The FAT.
-        let fat = try Self.readFAT(bytes: bytes, sectorSize: sectorSize, sectorCount: sectorCount)
+        var tables: [Int] = []
+        let fat = try Self.readFAT(bytes: bytes, sectorSize: sectorSize, sectorCount: sectorCount, tables: &tables)
         self.fat = fat
 
         // The directory: the sectors of its chain, joined.
         let firstDirectorySector = try bytes.u32(48)
         var directoryBytes: [UInt8] = []
-        for sector in try Self.readChain(from: firstDirectorySector, in: fat, sectorCount: sectorCount, neededSectors: nil) {
+        directorySectors = try Self.readChain(from: firstDirectorySector, in: fat, sectorCount: sectorCount, neededSectors: nil)
+        directoryBytes.reserveCapacity(directorySectors.count * sectorSize)
+        for sector in directorySectors {
             directoryBytes += try bytes.slice(offset: (sector + 1) * sectorSize, length: sectorSize)
         }
         let directory = OLEBytes(directoryBytes)
@@ -232,7 +238,12 @@ package struct CompoundFile: Sendable {
         var miniFAT: [Int] = []
         if firstMiniFATSector != Self.endOfChain, firstMiniFATSector != Self.freeSector {
             for sector in try Self.readChain(from: firstMiniFATSector, in: fat, sectorCount: sectorCount, neededSectors: nil) {
-                miniFAT += try Self.u32Values(in: bytes, offset: (sector + 1) * sectorSize, count: sectorSize / 4)
+                tables.append(sector)
+                // Never allocate more links than the file could hold mini sectors.
+                let count = min(sectorSize / 4, bytes.count / Self.miniSectorSize - miniFAT.count)
+                let offset = (sector + 1) * sectorSize
+                guard bytes.contains(offset: offset, length: sectorSize) else { throw OLEDamage(reason: "a short mini FAT sector") }
+                miniFAT += try Self.u32Values(in: bytes, offset: offset, count: count)
             }
         }
         self.miniFAT = miniFAT
@@ -241,19 +252,12 @@ package struct CompoundFile: Sendable {
         let sizeIsLow32Bits = majorVersion == 3
         let root = try Self.entry(at: 0, in: directory, sizeIsLow32Bits: sizeIsLow32Bits)
         guard root.type == 5 else { throw OLEDamage(reason: "the directory has no root entry") }
-        var miniStream = OLEBytes([UInt8]())
-        var miniStreamSectors: [Int] = []
-        if root.size > 0, root.startSector != Self.endOfChain {
-            miniStreamSectors = try Self.readChain(
-                from: root.startSector, in: fat, sectorCount: sectorCount,
-                neededSectors: (min(root.size, bytes.count) + sectorSize - 1) / sectorSize
-            )
-            miniStream = OLEBytes(try Self.readRegularStream(
-                from: root.startSector, size: root.size, bytes: bytes, sectorSize: sectorSize, fat: fat, sectorCount: sectorCount
-            ))
-        }
-        self.miniStream = miniStream
-        self.miniStreamSectors = miniStreamSectors
+        guard root.size <= bytes.count else { throw OLEDamage(reason: "the mini stream is larger than the file") }
+        tableSectors = tables
+        miniStreamSize = root.size
+        miniStreamSectors = try Self.readChain(
+            from: root.startSector, in: fat, sectorCount: sectorCount, neededSectors: (root.size + sectorSize - 1) / sectorSize
+        )
 
         // The root storage's children: a walk over the tree, with a stack.
         self.rootEntries = try Self.rootChildren(of: root, in: directory, sizeIsLow32Bits: sizeIsLow32Bits)
@@ -273,98 +277,125 @@ package struct CompoundFile: Sendable {
     /// - Throws: `OLEDamage` when the stream's declared size or chain does not
     ///   fit the file.
     package func stream(named name: String) throws -> Data? {
+        try streamBytes(named: name).map { Data($0) }
+    }
+
+    /// A reader that only needs a header asks for a prefix. A reader of
+    /// the whole stream gets one mutable buffer of exactly its length.
+    func streamBytes(named name: String, upTo limit: Int = .max) throws -> [UInt8]? {
         guard let entry = entry(named: name), entry.isStream else { return nil }
-        return Data(try contents(of: entry))
+        let size = min(entry.size, limit)
+        let ranges = try pieces(of: entry, taking: size)
+        var result: [UInt8] = []
+        result.reserveCapacity(size)
+        for range in ranges {
+            // Some files end in the last sector. Only a read can pad it.
+            let held = min(range.count, max(0, bytes.count - range.lowerBound))
+            if held > 0 { result += try bytes.slice(offset: range.lowerBound, length: held) }
+            if held < range.count { result += repeatElement(0, count: range.count - held) }
+        }
+        return result
+    }
+
+    /// Translate a stream's sectors into file offsets once, the same way
+    /// for reading and writing. A mini sector must fit both the mini stream
+    /// and the list of physical sectors that holds it.
+    private func pieces(of entry: Entry, taking count: Int) throws -> [Range<Int>] {
+        guard count >= 0, count <= entry.size, entry.size <= bytes.count else {
+            throw OLEDamage(reason: "a stream does not fit the file")
+        }
+        let small = entry.size < Self.miniStreamCutoff
+        let unit = small ? Self.miniSectorSize : sectorSize
+        let chain = try Self.readChain(
+            from: entry.startSector, in: small ? miniFAT : fat,
+            sectorCount: small ? miniStreamSize / unit : sectorCount, neededSectors: (count + unit - 1) / unit
+        )
+        return try chain.enumerated().map { index, sector in
+            let offset: Int
+            if small {
+                let position = sector * unit
+                let backing = position / sectorSize
+                guard miniStreamSectors.indices.contains(backing) else { throw OLEDamage(reason: "a missing mini stream sector") }
+                offset = (miniStreamSectors[backing] + 1) * sectorSize + position % sectorSize
+            } else {
+                offset = (sector + 1) * sectorSize
+            }
+            return offset..<offset + min(unit, count - index * unit)
+        }
     }
 
     // MARK: Writing Over a Stream
 
-    /// Puts `replacement` in place of the stream `name` in `file`, a copy of
-    /// the bytes this was read from, along the stream's own sectors: nothing
-    /// else of the file moves. The replacement must be as long as the stream.
-    /// - Throws: `OLEDamage` when the root has no such stream, the lengths
-    ///   differ, or the chain does not fit the file.
+    /// A copy can be rewritten only where every byte exists and belongs to
+    /// this stream alone. Finish all checks before changing the first byte.
     package func overwrite(_ name: String, with replacement: [UInt8], in file: inout [UInt8]) throws {
         guard let entry = entry(named: name), entry.isStream, entry.size == replacement.count, file.count == bytes.count else {
             throw OLEDamage(reason: "no stream of that length to write over")
         }
-        // Where each piece of the stream is, as offsets into the file.
-        var pieces: [(offset: Int, length: Int)] = []
-        if entry.size < Self.miniStreamCutoff {
-            let needed = (entry.size + Self.miniSectorSize - 1) / Self.miniSectorSize
-            let chain = try Self.readChain(
-                from: entry.startSector, in: miniFAT, sectorCount: miniStream.count / Self.miniSectorSize,
-                neededSectors: needed
-            )
-            for mini in chain {
-                let inStream = mini * Self.miniSectorSize
-                let sector = miniStreamSectors[inStream / sectorSize]
-                pieces.append(((sector + 1) * sectorSize + inStream % sectorSize, Self.miniSectorSize))
-            }
-        } else {
-            let needed = (entry.size + sectorSize - 1) / sectorSize
-            let chain = try Self.readChain(from: entry.startSector, in: fat, sectorCount: sectorCount, neededSectors: needed)
-            pieces = chain.map { (($0 + 1) * sectorSize, sectorSize) }
+        try checkAllocation()
+        let ranges = try pieces(of: entry, taking: entry.size)
+        guard ranges.allSatisfy({ bytes.contains(offset: $0.lowerBound, length: $0.count) }) else {
+            throw OLEDamage(reason: "the file ends inside the stream")
         }
         var written = 0
-        for piece in pieces {
-            let length = min(piece.length, replacement.count - written)
-            // A file may end inside its last sector: what it lacks was read
-            // as zeros and is not written.
-            let held = min(length, max(file.count - piece.offset, 0))
-            if held > 0 {
-                file.replaceSubrange(piece.offset..<piece.offset + held, with: replacement[written..<written + held])
+        for range in ranges {
+            file.replaceSubrange(range, with: replacement[written..<written + range.count])
+            written += range.count
+        }
+    }
+
+    /// The regular and mini sector numbers are separate address spaces.
+    /// Reserve the tables and every allocated stream, even those inside
+    /// embedded objects that the root's tree does not visit.
+    private func checkAllocation() throws {
+        var regular = [Bool](repeating: false, count: sectorCount)
+        var small = [Bool](repeating: false, count: miniStreamSize / Self.miniSectorSize)
+        for sector in tableSectors + directorySectors {
+            guard regular.indices.contains(sector), !regular[sector] else { throw OLEDamage(reason: "tables share a sector") }
+            regular[sector] = true
+        }
+        guard Set(rootEntries.map { $0.name.uppercased() }).count == rootEntries.count else {
+            throw OLEDamage(reason: "two entries have the same name")
+        }
+        for sector in directorySectors {
+            let start = (sector + 1) * sectorSize
+            for base in stride(from: start, to: start + sectorSize, by: Self.directoryEntrySize) {
+                let type = try bytes.u8(base + 66)
+                guard type == 2 || type == 5 else { continue }
+                // The root (type 5) owns the mini stream, always in regular sectors.
+                let size = try sectorSize == 512 ? bytes.u32(base + 120) : bytes.u64(base + 120)
+                let first = try bytes.u32(base + 116)
+                if type == 2 && size < Self.miniStreamCutoff {
+                    try reserve(first, size: size, unit: Self.miniSectorSize, table: miniFAT, used: &small)
+                } else {
+                    try reserve(first, size: size, unit: sectorSize, table: fat, used: &regular)
+                }
             }
-            written += length
         }
     }
 
-    /// The bytes of `entry`, held to its declared size.
-    private func contents(of entry: Entry) throws -> [UInt8] {
-        if entry.size < Self.miniStreamCutoff {
-            return try readMiniStream(from: entry.startSector, size: entry.size)
+    /// Claim a chain exactly once. A further link past its declared length
+    /// can lead back into it or into another stream. Neither is safe to write.
+    private func reserve(_ first: Int, size: Int, unit: Int, table: [Int], used: inout [Bool]) throws {
+        guard size > 0 else {
+            guard first == Self.endOfChain || first == Self.freeSector else { throw OLEDamage(reason: "an empty stream owns sectors") }
+            return
         }
-        return try Self.readRegularStream(
-            from: entry.startSector, size: entry.size, bytes: bytes, sectorSize: sectorSize, fat: fat, sectorCount: sectorCount
-        )
-    }
-
-    /// A small stream: `size` bytes cut from the mini stream along the mini FAT.
-    private func readMiniStream(from start: Int, size: Int) throws -> [UInt8] {
-        guard size > 0 else { return [] }
-        guard size <= miniStream.count else { throw OLEDamage(reason: "a small stream is larger than the mini stream") }
-        let needed = (size + Self.miniSectorSize - 1) / Self.miniSectorSize
-        let chain = try Self.readChain(
-            from: start, in: miniFAT, sectorCount: miniStream.count / Self.miniSectorSize, neededSectors: needed
-        )
-        var result: [UInt8] = []
-        result.reserveCapacity(needed * Self.miniSectorSize)
-        for sector in chain {
-            result += try miniStream.slice(offset: sector * Self.miniSectorSize, length: Self.miniSectorSize)
+        var sector = first
+        var remaining = size
+        while remaining > 0 {
+            guard used.indices.contains(sector), table.indices.contains(sector), !used[sector] else {
+                throw OLEDamage(reason: "a sector is missing or shared")
+            }
+            // A short backing sector can also truncate a different mini stream.
+            if unit == sectorSize, !bytes.contains(offset: (sector + 1) * unit, length: min(remaining, unit)) {
+                throw OLEDamage(reason: "a stream needs bytes beyond the end of the file")
+            }
+            used[sector] = true
+            sector = table[sector]
+            remaining -= unit
         }
-        return Array(result.prefix(size))
-    }
-
-    /// A large stream: `size` bytes along the FAT chain from `start`. The
-    /// size is held to the file's before any byte is gathered.
-    private static func readRegularStream(
-        from start: Int, size: Int, bytes: OLEBytes, sectorSize: Int, fat: [Int], sectorCount: Int
-    ) throws -> [UInt8] {
-        guard size <= bytes.count else { throw OLEDamage(reason: "a stream is declared larger than the file") }
-        guard size > 0 else { return [] }
-        let needed = (size + sectorSize - 1) / sectorSize
-        let chain = try readChain(from: start, in: fat, sectorCount: sectorCount, neededSectors: needed)
-        var result: [UInt8] = []
-        result.reserveCapacity(needed * sectorSize)
-        for sector in chain {
-            // Every sector is whole but, in some files, the file's last one:
-            // what it lacks reads as zeros.
-            let offset = (sector + 1) * sectorSize
-            let held = min(sectorSize, bytes.count - offset)
-            result += try bytes.slice(offset: offset, length: held)
-            if held < sectorSize { result += [UInt8](repeating: 0, count: sectorSize - held) }
-        }
-        return Array(result.prefix(size))
+        guard sector == Self.endOfChain else { throw OLEDamage(reason: "a chain continues past its stream") }
     }
 
     // MARK: Chains
@@ -408,9 +439,9 @@ package struct CompoundFile: Sendable {
     }
 
     /// The FAT: the entries of the sectors the header and the DIFAT chain name.
-    private static func readFAT(bytes: OLEBytes, sectorSize: Int, sectorCount: Int) throws -> [Int] {
+    private static func readFAT(bytes: OLEBytes, sectorSize: Int, sectorCount: Int, tables: inout [Int]) throws -> [Int] {
         // The FAT sectors' numbers: the header's, then the DIFAT chain's.
-        var fatSectors = try u32Values(in: bytes, offset: 76, count: headerDIFATCount)
+        var fatSectors = try u32Values(in: bytes, offset: 76, count: headerDIFATCount).filter { $0 != freeSector }
         var difatSector = try bytes.u32(68)
         // The chain is read for the sectors the header declares, no more, and
         // never twice over the same sector: a loop ends the read.
@@ -422,17 +453,22 @@ package struct CompoundFile: Sendable {
             guard seen.insert(difatSector).inserted else { throw OLEDamage(reason: "the DIFAT chain loops") }
             let offset = (difatSector + 1) * sectorSize
             let entries = sectorSize / 4 - 1
-            fatSectors += try u32Values(in: bytes, offset: offset, count: entries)
+            fatSectors += try u32Values(in: bytes, offset: offset, count: entries).filter { $0 != freeSector }
+            guard fatSectors.count <= sectorCount else { throw OLEDamage(reason: "more FAT sectors than the file holds") }
             // The last number of a DIFAT sector is the next one's.
             difatSector = try bytes.u32(offset + entries * 4)
         }
         // The numbers in use; the file cannot have more FAT sectors than sectors.
-        let inUse = fatSectors.filter { $0 != freeSector }
-        guard inUse.count <= sectorCount else { throw OLEDamage(reason: "more FAT sectors than the file holds") }
+        guard fatSectors.count <= sectorCount else { throw OLEDamage(reason: "more FAT sectors than the file holds") }
+        tables = fatSectors + seen
         var fat: [Int] = []
-        for sector in inUse {
-            guard sector < sectorCount else { throw OLEDamage(reason: "a FAT sector \(sector) does not exist") }
-            fat += try u32Values(in: bytes, offset: (sector + 1) * sectorSize, count: sectorSize / 4)
+        for sector in fatSectors {
+            let offset = (sector + 1) * sectorSize
+            guard sector < sectorCount, bytes.contains(offset: offset, length: sectorSize) else {
+                throw OLEDamage(reason: "a missing or short FAT sector")
+            }
+            // Extra table entries cannot refer to sectors in this file.
+            fat += try u32Values(in: bytes, offset: offset, count: min(sectorSize / 4, sectorCount - fat.count))
         }
         return fat
     }
