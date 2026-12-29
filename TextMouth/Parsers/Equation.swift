@@ -368,6 +368,54 @@ extension Equation {
         }.isEmpty
     }
 
+    /// Code can show the same mark a real equation uses. Consult the
+    /// surrounding Markdown only after finding a candidate in the book.
+    private struct Examples {
+        let bytes: UnsafeBufferPointer<UInt8>
+        lazy var code = Array(bytes) // Only the picture reader's code helpers need an array.
+        var checked = 0, continuation = 0
+        var afterBreak = true
+
+        /// A backslash or code can carry the scan past the candidate.
+        mutating func contains(_ start: Int) -> Bool {
+            while checked < start {
+                let byte = bytes[checked]
+                if checked == 0 || bytes[checked - 1] == lf || bytes[checked - 1] == cr, let end = endOfBlock() {
+                    checked = end
+                    afterBreak = true
+                } else if byte == Ascii.backtick {
+                    checked = PictureMarkdown.endOfCodeSpan(openingAt: checked, in: code)
+                } else {
+                    checked += byte == UInt8(ascii: "\\") ? 2 : 1
+                }
+            }
+            return checked > start
+        }
+
+        /// An indented example can start after a blank line. Allow for
+        /// the list item's own indentation before counting four spaces.
+        mutating func endOfBlock() -> Int? {
+            let indent = bytes[checked...].prefix(while: Ascii.isSpaceOrTab)
+            let first = indent.endIndex
+            let columns = indent.contains(9) ? max(4, indent.count) : indent.count
+            if afterBreak, columns >= continuation + 4 {
+                return PictureMarkdown.endOfLine(from: checked, in: code)
+            }
+            afterBreak = first == bytes.count || bytes[first] == cr || bytes[first] == lf
+            guard !afterBreak, columns < 4 else { return nil }
+            if let width = MarkdownNesting.markerWidth(in: bytes, at: first) {
+                continuation = columns + width + 1
+            } else if columns < continuation { continuation = 0 }
+            guard bytes[first] == Ascii.backtick || bytes[first] == UInt8(ascii: "~") else { return nil }
+            // Two runs of three backticks on one line can enclose inline code.
+            let line = code[first..<PictureMarkdown.endOfLine(from: first, in: code)]
+            if bytes[first] == Ascii.backtick, line.drop(while: { $0 == Ascii.backtick }).contains(Ascii.backtick) { return nil }
+            return PictureMarkdown.endOfFencedBlock(startingAtLine: checked, in: code)
+        }
+    }
+
+    private static let lf = UInt8(ascii: "\n"), cr = UInt8(ascii: "\r")
+
     /// Scan only '<' bytes until the exact prefix occurs. The field ends
     /// at the first space, so a damaged comment cannot swallow another.
     /// Copy untouched bytes only when the caller accepts a replacement.
@@ -378,7 +426,7 @@ extension Equation {
         return source.withUTF8 { bytes in
             let prefix = lines ? linePrefix : markerPrefix
             let suffix = MarkdownPageMarker.suffix
-            let lf = UInt8(ascii: "\n"), cr = UInt8(ascii: "\r")
+            var examples = Examples(bytes: bytes)
             var result = ""
             var copied = 0, next = 0
             while let start = ByteSearch.firstIndex(of: Ascii.lessThan, in: bytes, from: next) {
@@ -396,9 +444,10 @@ extension Equation {
                     value = digits.endIndex + 2
                 }
                 guard let space = ByteSearch.firstIndex(of: UInt8(ascii: " "), in: bytes, from: value),
-                      space - value <= maximumPayloadBytes, bytes[space...].starts(with: suffix.utf8),
+                      space - value <= maximumPayloadBytes, bytes[space...].starts(with: suffix.utf8), !examples.contains(start),
                       let replacement = replace(number, String(decoding: bytes[value..<space], as: UTF8.self)) else { continue }
                 next = space + suffix.utf8.count
+                examples.checked = next
                 var keep = start
                 if lines, keep > copied, next == bytes.count || bytes[next] == lf || bytes[next] == cr {
                     // Remove a whole definition line. If words follow

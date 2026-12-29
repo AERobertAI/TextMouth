@@ -125,6 +125,35 @@ final class EquationTests: XCTestCase {
         assertRoundTrip(source)
     }
 
+    /// A book can print an example of the same mark it uses. Expanding
+    /// that example would read the entire encoded payload as code.
+    func testEquationExamplesStayLiteralBesideARealEquation() throws {
+        let term = try read("<mi>x</mi>")
+        let mark = "<!-- math: 1 -->"
+        let line = "<!-- math 1: \(Data(term.mathML.utf8).base64EncodedString()) -->"
+        let other = try read("<mi>y</mi>")
+        let printed = "<!-- math 1: \(Data(other.mathML.utf8).base64EncodedString()) -->"
+        for example in [
+            "\\\(mark)", "`x\(mark)`", "    \(mark)", "\tUse x\(mark)", "    Example\n    x\(mark)",
+            "```\n\(printed)\nx\(mark)\n```", "~~~\nx\(mark)\n\(printed)\n~~~",
+            "``\(other.markdown)``"
+        ] {
+            let middle = "\n\n\(example)\n\n"
+            let source = term.markdown + middle + term.markdown
+            let stored = "x" + mark + middle + "x" + mark + "\n\n" + line
+            XCTAssertTrue(Equation.storedText(from: source).utf8.elementsEqual(stored.utf8), example)
+            XCTAssertTrue(Equation.workingText(from: stored).utf8.elementsEqual(source.utf8), example)
+        }
+        // Two slashes are one literal backslash. The following mark is real.
+        let ending = Equation.token("\\", "mi")
+        assertRoundTrip(ending.markdown)
+        // A long inline code delimiter and a list's own indentation
+        // must leave the real equation after them available.
+        for prefix in ["```a``b``` then ", "- First\n    - ", "1. First\n\n    - "] {
+            assertRoundTrip(prefix + term.markdown)
+        }
+    }
+
     /// Even a small edited file can point to one long line thousands of
     /// times. Once the budget runs out, its words must still be there.
     func testACopiedMarkCannotExpandWithoutLimit() throws {
