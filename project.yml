@@ -1706,6 +1706,7 @@ targets:
       - TextMouthProductionTests/EquationPageTests.swift
       - TextMouthProductionTests/EquationSpeechTests.swift
       - TextMouthModuleTests/EquationTests.swift
+      - TextMouthModuleTests/UEBMathTranslatorTests.swift
       - TextMouthProductionTests/ExportContentsListTests.swift
       - TextMouthProductionTests/ExportDeepChapterWalkerTests.swift
       - TextMouthProductionTests/ExportDocumentWalkerNestingTests.swift
