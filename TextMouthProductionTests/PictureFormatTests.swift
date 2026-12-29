@@ -327,11 +327,25 @@ final class PictureFormatTests: XCTestCase {
     private func twoSheets() throws -> URL {
         let url = try makeSandboxDirectory("PagePictures").appendingPathComponent("Plan.tiff")
         let output = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, UTType.tiff.identifier as CFString, 2, nil))
-        let image = try XCTUnwrap(DrawnPictures.canvas(width: 120, height: 90))
-        CGImageDestinationAddImage(output, image, nil)
-        CGImageDestinationAddImage(output, image, nil)
+        for width in [120, 160] {
+            let image = try XCTUnwrap(DrawnPictures.canvas(width: width, height: 90))
+            CGImageDestinationAddImage(output, image, nil)
+        }
         guard CGImageDestinationFinalize(output) else { throw CocoaError(.fileWriteUnknown) }
         return url
+    }
+
+    /// The narrower sheet is first. A retry against a different background
+    /// gives the same answer without consuming another sheet's words.
+    private struct SheetReading: PageImageTextRecognizer {
+        let first: String
+        let second: String?
+
+        /// Answer from the two-sheet fixture without invoking Vision.
+        func lines(in image: CGImage) -> [RecognizedTextLine] {
+            guard let text = image.width == 120 ? first : second else { return [] }
+            return [RecognizedTextLine(text: text, normalizedBounds: CGRect(x: 0.1, y: 0.8, width: 0.8, height: 0.05))]
+        }
     }
 
     /// Disable both recognition engines. Rebuilding an entire transcript
@@ -383,19 +397,14 @@ final class PictureFormatTests: XCTestCase {
             if format == .picture {
                 // On a later Redo, the caption on the second page must
                 // never outweigh the first words found on that page.
-                PageImageReader.defaultRecognizer = ScriptedPageRecognizer([
-                    .lines(PageImageFixtures.paragraph(["A previously recognized sentence."])),
-                    .lines(PageImageFixtures.paragraph(["Closed"]))
-                ])
+                PageImageReader.defaultRecognizer = SheetReading(first: "A previously recognized sentence.", second: "Closed")
                 let next = try MarkdownCacheService.newReading(of: updated).reading
                 XCTAssertEqual(next.pagesWithLess, 0)
                 XCTAssertTrue(next.better.contains("Closed"))
                 XCTAssertFalse(next.better.contains("Quarterly sales"))
                 // With less on the first page and still nothing on the
                 // second, both choices must include the saved caption.
-                PageImageReader.defaultRecognizer = ScriptedPageRecognizer([
-                    .lines(PageImageFixtures.paragraph(["Short"])), .lines([])
-                ])
+                PageImageReader.defaultRecognizer = SheetReading(first: "Short", second: nil)
                 let choice = try MarkdownCacheService.newReading(of: updated).reading
                 XCTAssertEqual(choice.pagesWithLess, 1)
                 XCTAssertTrue(choice.whole.contains("Short"))
