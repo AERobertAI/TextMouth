@@ -279,7 +279,7 @@ enum AudioEditPlaces {
 
         /// A passage can share its time with several others. Carry its
         /// entry and word offset separately from the audio cursor.
-        fileprivate func moved(_ mark: Mark, passage: inout TranscriptPassageMark?) -> Mark? {
+        func moved(_ mark: Mark, passage: inout TranscriptPassageMark?) -> Mark? {
             var file = mark.file
             guard let savedTime = mark.at.time(from: mark.start ?? 0) else { return nil }
             let original = mark.origin ?? SectionOrigin(book: file.book, at: mark.at, passage: passage)

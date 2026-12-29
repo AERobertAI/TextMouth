@@ -381,7 +381,8 @@ private struct SyncApplier {
             edition = audioEdition(book)
             lookedForEdition = true
         }
-        guard let edition, let moved = edition.moved(mark) else {
+        var passage = fields["passage"].flatMap { SyncValueCoding.decode(TranscriptPassageMark.self, from: $0) }
+        guard let edition, let moved = edition.moved(mark, passage: &passage) else {
             // This may be a time in a render that has yet to arrive.
             booksAwaitingFiles.insert(book.id)
             return nil
@@ -399,14 +400,20 @@ private struct SyncApplier {
         if case .bookmark = entry.key {
             // This edit happens in the wire fields, before a Bookmark
             // exists to put its old passage aside when the time moves.
-            if moved.at != mark.at { fields["passage"] = nil }
+            if edition.index.audioLayout == .segmented {
+                // Section saves carry the new identity of a retained
+                // passage even when the cursor itself did not move.
+                fields["passage"] = passage.map { SyncValueCoding.json($0) }
+            } else if moved.at != mark.at { fields["passage"] = nil }
             fields["chapterIndex"] = .integer(Int64(moved.at.chapter))
             fields["characterOffset"] = .integer(Int64(moved.at.offset))
             fields["audioPlace"] = SyncValueCoding.json(moved)
             here = .object(fields)
         } else {
             guard let position = SyncValueCoding.decode(ReadingPosition.self, from: value) else { return nil }
-            here = SyncValueCoding.json(position.followingSound(to: moved.at, in: edition.index, mark: moved))
+            var copy = position.followingSound(to: moved.at, in: edition.index, mark: moved)
+            if edition.index.audioLayout == .segmented { copy.passage = passage }
+            here = SyncValueCoding.json(copy)
         }
         // A saved route only runs forward. Two orders of the same tracks
         // can coexist, so each device keeps its own chapter in its baseline.
