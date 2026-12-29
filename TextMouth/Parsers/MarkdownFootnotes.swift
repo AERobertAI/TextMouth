@@ -125,9 +125,10 @@ package struct MarkdownFootnotes {
                 result += "\n\n<!-- -->\n\n\(number). [](#\(name)-d\(number))".utf8
                 next = body
             } else if !candidate.isDefinition, let number {
-                // An exclamation point before the empty link must remain
-                // punctuation, not turn the link into a picture.
-                if result.last == UInt8(ascii: "!") || result.last == UInt8(ascii: "^") { result += "<!-- -->".utf8 }
+                // Keep the empty brackets separate from a picture, an
+                // attribute or the second half of a reference like [Guide][].
+                // Otherwise the reader can speak the temporary destination.
+                if let last = result.last, "!^]".utf8.contains(last) { result += "<!-- -->".utf8 }
                 result += "[](#\(name)-r\(number))".utf8
             } else {
                 // Keep orphaned and duplicate definitions out of cmark's

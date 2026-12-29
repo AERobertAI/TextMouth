@@ -103,6 +103,19 @@ final class MarkdownFootnoteTests: XCTestCase {
         XCTAssertEqual(marks.count, 1)
     }
 
+    /// The empty link used for a mark must not complete a shortcut
+    /// reference and leave its temporary destination among the words.
+    @MainActor
+    func testAMarkDirectlyAfterAReferenceLink() throws {
+        let source = "Read [guide][^n].\n\n[guide]: https://example.org\n[^n]: Start here."
+        let read = try MarkdownDocParser.parseChapterWithStructure(markdown: source)
+        XCTAssertEqual(read.chapter.text, "Read guide.\n\nStart here.")
+        let page = try XCTUnwrap(FormattedMarkdownWriter.write(read.chapter, structure: read.structure))
+        XCTAssertTrue(page.html.contains("href=\"https://example.org"), page.html)
+        XCTAssertTrue(page.html.contains("data-tm-note=\"1\""), page.html)
+        XCTAssertFalse(page.html.contains("tmfn"), page.html)
+    }
+
     /// Number in order of reference. The visible digits are outside the
     /// text map, which counts the emoji in UTF-16 and counts no mark.
     @MainActor
