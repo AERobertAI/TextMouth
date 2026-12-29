@@ -6,11 +6,12 @@ import ZIPFoundation
 // MARK: - A Picture of a Book
 
 /// One picture of a book that the author gave no alternative text: its
-/// bytes as the book holds them, their digest, and where it first stands.
+/// its bytes, identifier and first place in the text.
 package struct BookPicture: Equatable, Sendable {
-    /// The SHA-256 of `bytes`, as lowercase hexadecimal digits.
+    /// The SHA-256 of the picture, or of the document digest and region
+    /// for a page rendering whose pixels can differ between devices.
     package var digest: String
-    /// The picture's file, as the book holds it.
+    /// The picture's file or the rendered region.
     package var bytes: Data
     /// The chapter the picture first stands in, among the book's chapters,
     /// and its number among that chapter's pictures, both from 0.
@@ -31,7 +32,7 @@ package struct BookPicture: Equatable, Sendable {
 /// them together: it lists these, and loads one picture's bytes at a time
 /// (`EPUBPictures.picture(at:)`), which matters most on an iPhone.
 package struct BookPicturePlace: Equatable, Sendable {
-    /// The SHA-256 of the picture's bytes, as lowercase hexadecimal digits.
+    /// The identifier that `BookPicture.digest` will have.
     package var digest: String
     /// The chapter the picture first stands in, among the book's chapters,
     /// and its number among that chapter's pictures, both from 0.
@@ -39,6 +40,15 @@ package struct BookPicturePlace: Equatable, Sendable {
     package var order: Int
     /// The source's own key, such as a path in an archive or a record number.
     package var path: String
+    /// An inline address supplies its own bytes instead of naming a file.
+    var inline = false
+}
+
+/// A binary's local name can itself begin with "data:". The two kinds of
+/// address must stay distinct even in the digest cache.
+private struct PictureAddress: Hashable {
+    let path: String
+    var inline = false
 }
 
 /// A chapter's text with its base for relative references. Most readers
@@ -180,19 +190,21 @@ extension BookPictureSource {
     /// Keep page renderings confined to their numbered regions.
     private func reference(
         _ name: String, in document: String, resolvingEdit: ((String) -> String?)? = nil
-    ) -> String? {
-        if renderingSourceDigest == nil, InlinePictures.isInline(name) { return name }
-        if let resolvingEdit { return resolvingEdit(name) }
-        return Self.path(ofPictureAt: name, inDocument: document)
+    ) -> PictureAddress? {
+        if renderingSourceDigest == nil, InlinePictures.isInline(name) { return PictureAddress(path: name, inline: true) }
+        let path: String?
+        if let resolvingEdit { path = resolvingEdit(name) }
+        else { path = Self.path(ofPictureAt: name, inDocument: document) }
+        return path.map { PictureAddress(path: $0) }
     }
 
     /// The digest of a picture, read once however often the book shows it.
     /// Cache a failed read too, so a repeated bad picture costs one lookup.
-    private func digest(atPath path: String, known: inout [String: String?]) -> String? {
-        if let answer = known[path] { return answer }
-        let digest = renderingDigest(at: path) ?? autoreleasepool { boundedBytes(at: path).map(BookPicture.digest(of:)) }
+    private func digest(at address: PictureAddress, known: inout [PictureAddress: String?]) -> String? {
+        if let answer = known[address] { return answer }
+        let digest = renderingDigest(at: address.path) ?? autoreleasepool { boundedBytes(at: address).map(BookPicture.digest(of:)) }
         // Assigning nil directly to this subscript would remove the key.
-        known[path] = .some(digest)
+        known[address] = .some(digest)
         return digest
     }
 
@@ -211,16 +223,16 @@ extension BookPictureSource {
     ) -> BookPictureList {
         var result = BookPictureList()
         var seen = Set<String>()
-        var digests: [String: String?] = [:]
+        var digests: [PictureAddress: String?] = [:]
         var unresolved = Set<String>()
         for (chapter, text) in texts.enumerated() {
             for (order, name, marked) in PictureMarkdown.candidates(in: text.markdown) {
                 if Task.isCancelled || ImportCancellation.current?.isCancelled == true { return result }
-                guard let path = reference(name, in: text.path, resolvingEdit: resolvingEdit) else {
+                guard let address = reference(name, in: text.path, resolvingEdit: resolvingEdit) else {
                     if resolvingEdit != nil, Self.path(ofPictureAt: name, inDocument: "") != nil { unresolved.insert(name) }
                     continue
                 }
-                guard let digest = digest(atPath: path, known: &digests) else { continue }
+                guard let digest = digest(at: address, known: &digests) else { continue }
                 if resolvingEdit != nil {
                     // The writer preserves a caption whose address the
                     // listener changed. Never count it as a new result.
@@ -228,7 +240,9 @@ extension BookPictureSource {
                     result.editedReferences[order] = digest
                 }
                 guard seen.insert(digest).inserted else { continue }
-                result.places.append(BookPicturePlace(digest: digest, chapter: chapter, order: order, path: path))
+                result.places.append(BookPicturePlace(
+                    digest: digest, chapter: chapter, order: order, path: address.path, inline: address.inline
+                ))
             }
         }
         result.missing = unresolved.count + digests.values.count { $0 == nil }
@@ -237,8 +251,8 @@ extension BookPictureSource {
 
     /// Individual readers also enforce this limit before allocating.
     /// Keep the same ceiling on every route into ImageIO.
-    private func boundedBytes(at path: String) -> Data? {
-        let loaded = InlinePictures.isInline(path) ? InlinePictures().bytes(atPath: path) : bytes(atPath: path)
+    private func boundedBytes(at address: PictureAddress) -> Data? {
+        let loaded = address.inline ? InlinePictures().bytes(atPath: address.path) : bytes(atPath: address.path)
         guard let data = loaded, !data.isEmpty, data.count <= EPUBPictures.maximumPictureBytes else { return nil }
         return data
     }
@@ -246,7 +260,8 @@ extension BookPictureSource {
     /// The picture at `place`, with its bytes, or nil when the book no
     /// longer holds those bytes there (its file changed since the listing).
     package func picture(at place: BookPicturePlace) -> BookPicture? {
-        guard let bytes = autoreleasepool(invoking: { boundedBytes(at: place.path) }),
+        let address = PictureAddress(path: place.path, inline: place.inline)
+        guard let bytes = autoreleasepool(invoking: { boundedBytes(at: address) }),
               (renderingDigest(at: place.path) ?? BookPicture.digest(of: bytes)) == place.digest else { return nil }
         return BookPicture(digest: place.digest, bytes: bytes, chapter: place.chapter, order: place.order)
     }
@@ -273,14 +288,14 @@ extension BookPictureSource {
     ) throws -> (markdown: [String], wroteAny: Bool) {
         let descriptions = record.descriptionsByDigest
         guard !descriptions.isEmpty else { return (texts.map { $0.markdown }, false) }
-        var digests: [String: String?] = [:]
+        var digests: [PictureAddress: String?] = [:]
         var wroteAny = false
         var budget = PictureMarkdown.Budget()
         let woven = try texts.map { chapter -> String in
             try budget.add(chapter.markdown)
             let markdown = try PictureMarkdown.weaving(chapter.markdown) { source in
-                guard let path = reference(source, in: chapter.path),
-                      let digest = digest(atPath: path, known: &digests), let caption = descriptions[digest] else { return nil }
+                guard let address = reference(source, in: chapter.path),
+                      let digest = digest(at: address, known: &digests), let caption = descriptions[digest] else { return nil }
                 try budget.add(caption)
                 return caption
             }

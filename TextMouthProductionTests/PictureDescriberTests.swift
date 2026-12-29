@@ -433,6 +433,25 @@ final class PictureDescriberTests: XCTestCase {
         }
     }
 
+    /// Only a data URL in the text supplies its own bytes. A local ID
+    /// with the same spelling still names the binary held by the book.
+    func testInlineAddressesStayDistinctFromLocalPictureNames() throws {
+        var source = FictionBookPictures()
+        let name = "data:image/png;base64,AQ=="
+        let text = "![](<#\(name)>) and ![](<\(name)>)"
+        XCTAssertEqual(source.pictures(in: [(text, "")]).missing, 1)
+        source.files.append("Ag==")
+        source.files.finish(name)
+        let listed = source.pictures(in: [(text, "")])
+        XCTAssertEqual(listed.places.compactMap { source.picture(at: $0)?.bytes }, [Data([2]), Data([1])])
+        let local = PictureFixtures.machine(BookPicture.digest(of: Data([2])), "A platform.")
+        let inline = PictureFixtures.machine(BookPicture.digest(of: Data([1])), "A chart.")
+        let record = PictureDescriptionRecord(pictures: [local, inline])
+        let woven = try source.weaving(record, into: [(text, "")])
+        let expected = PictureMarkdown.weaving(text) { $0 == name ? inline : local }
+        XCTAssertEqual(woven.markdown, [expected])
+    }
+
     /// A saved text includes notes and machine captions, unlike a fresh
     /// conversion. Neither author text nor a changed note is a candidate.
     func testListingFromStoredTextReadsEachFileOnceAndVerifiesItAgain() throws {
