@@ -291,7 +291,9 @@ final class AudioSectionSaveTests: XCTestCase {
         let chain = "silenceremove=stop_periods=-1:stop_duration=0.5:stop_threshold=-40dB:stop_silence=0.1"
         try await session.perform(.filter(chain: chain, range: nil))
         let preview = try XCTUnwrap(session.sectionMarks.last?.time)
-        XCTAssertLessThan(preview, 1.3)
+        // The first quiet window follows sound. Count the next half
+        // second, then retain a further tenth before the next tone.
+        XCTAssertEqual(preview, 1 + 0.02 + 0.5 + 0.1, accuracy: 1 / Self.rate)
         XCTAssertEqual(preview, session.duration - 1, accuracy: 1 / Self.rate)
         try await session.save()
         let samples = try await measured(track)

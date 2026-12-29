@@ -16,6 +16,19 @@ import XCTest
 @MainActor
 final class AudioClipChainReaderTests: XCTestCase {
 
+    /// Never request a cloud download just to skip a cut-away recording.
+    func testFilesToDownloadExcludeEmptyClips() throws {
+        let folder = URL(fileURLWithPath: "/book/audio", isDirectory: true)
+        let empty = AudioClip(file: "a.wav", startTime: 0, endTime: 0, empty: true)
+        let tail = AudioClip(file: "b.wav", startTime: 1, endTime: 3)
+        let first = try XCTUnwrap(AudioSegment(title: "Part", clips: [empty]))
+        let last = try XCTUnwrap(AudioSegment(title: "Chapter", clips: [empty, tail, tail]))
+        let emptySource = ReaderViewModel.ChapterAudioSource.clips(AudioClipChain(segment: first, folder: folder))
+        let mixedSource = ReaderViewModel.ChapterAudioSource.clips(AudioClipChain(segment: last, folder: folder))
+        XCTAssertTrue(emptySource.files.isEmpty)
+        XCTAssertEqual(mixedSource.files.map(\.lastPathComponent), ["b.wav"])
+    }
+
     // MARK: - Length
 
     /// The heading spanning three files lasts as long as its three clips
