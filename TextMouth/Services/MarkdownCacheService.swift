@@ -214,8 +214,16 @@ enum MarkdownCacheService {
                     guard let bytes = try? SavedFile.readWithoutDownloading(previous.text.url) else { return }
                     if access.hasher.digestOfData(bytes) != digest { textStamp = nil }
                 }
+                // A refused commit may never have touched the index. Check
+                // which text it describes before undoing a journaled write.
+                let indexStamp: FileStamp?
+                if let journal {
+                    indexStamp = journal.writtenIndexStamp(at: previous.index.url, for: written.stamp)
+                } else {
+                    indexStamp = FileStamp(of: previous.index.url)
+                }
                 PackageFileBeforeInstall.putBack(
-                    [(previous.text, textStamp), (previous.index, FileStamp(of: previous.index.url))],
+                    [(previous.text, textStamp), (previous.index, indexStamp)],
                     of: book, after: "the cache update", logTag: RereadJournal.logTag // l10n: no (debug log)
                 )
                 if previous.text.isAsItWas {

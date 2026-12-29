@@ -63,6 +63,21 @@ struct RereadJournal: Sendable {
     /// What the journal keeps of the book besides its files.
     let record: Record
 
+    /// Identify an index our write left behind before the record refused it.
+    /// A sync or a second reader may have already indexed a different text,
+    /// even one with the size and date of the file we wrote.
+    func writtenIndexStamp(at url: URL, for stamp: FileStamp?) -> FileStamp? {
+        struct Index: Decodable {
+            let textCacheFingerprint: TextCacheFingerprint
+        }
+        guard let stamp, let digest = record.batchDigest else { return nil }
+        return PackageFileBeforeInstall.checkWrite(at: url) { bytes in
+            guard let index = try? JSONDecoder().decode(Index.self, from: bytes) else { return false }
+            let cache = index.textCacheFingerprint.cache
+            return cache.stamp == stamp && cache.digest == digest
+        }.confirmedStamp
+    }
+
     // MARK: Beginning and Finishing
 
     /// Why a re-read did not begin: what the book held could not be kept, so

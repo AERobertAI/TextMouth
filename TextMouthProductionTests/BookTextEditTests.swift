@@ -490,12 +490,14 @@ final class BookTextEditTests: XCTestCase {
     }
 
     /// Rollback must not turn a later save back into the unedited book.
-    /// Arrange a replacement as the record goes away, with the very size
-    /// and nanosecond date our shorter file had.
+    /// Arrange a replacement and its index as the record goes away, with
+    /// the very size and nanosecond date our shorter file had.
     func testADroppedCommitLeavesASameStampSaveForTheEditor() async throws {
         let world = try makeIntegrationWorld("Edit Text Rollback")
         let book = try world.importBook(from: writeSource(named: "Freight.md", Self.escapedChapters))
         let cache = MarkdownCacheService.cacheURL(for: book)
+        let indexURL = TextMouthPaths.contentIndexPath(in: book.tmbDirectory)
+        let before = try XCTUnwrap(BookInfo.load(from: book.tmbDirectory).contentIndex)
         let later = Data(Self.twoChapters.replacingOccurrences(of: "dawn", with: "noon").utf8)
         let matched = OSAllocatedUnfairLock(initialState: false)
         let original = refuseRecord(of: book) { url in
@@ -503,6 +505,11 @@ final class BookTextEditTests: XCTestCase {
             do {
                 try later.write(to: url, options: .atomic)
                 try setModificationTime(of: url, nanoseconds: stamp.modificationTimeNanoseconds)
+                var index = before
+                index.textCacheFingerprint?.cache = FileFingerprint(stamp: stamp, digest: FingerprintHasher.md5.digestOfData(later))
+                let encoder = JSONEncoder()
+                encoder.dateEncodingStrategy = .iso8601
+                try encoder.encode(index).write(to: indexURL, options: .atomic)
                 matched.withLock { $0 = FileStamp(of: url) == stamp }
             } catch { return }
         }
@@ -513,6 +520,8 @@ final class BookTextEditTests: XCTestCase {
         XCTAssertTrue(matched.withLock { $0 })
         XCTAssertEqual(try Data(contentsOf: cache), later)
         XCTAssertEqual(baseline.cache.digest, FingerprintHasher.md5.digestOfData(later))
+        let after = try XCTUnwrap(BookInfo.load(from: book.tmbDirectory).contentIndex)
+        XCTAssertEqual(after.textCacheFingerprint?.cache, baseline.cache)
         XCTAssertEqual(try recordedBook(like: book).textCacheFingerprint, book.textCacheFingerprint)
         XCTAssertTrue(keptCopies(of: book).isEmpty)
         XCTAssertFalse(RereadJournal.leftovers().contains { $0.record.bookID == book.id })
