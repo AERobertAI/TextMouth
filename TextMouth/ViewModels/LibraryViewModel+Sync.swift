@@ -773,7 +773,7 @@ extension LibraryViewModel: SyncLibraryHost {
         if unopened {
             var changed = book
             guard shared.set(update.value, &changed) else { return .left }
-            guard let index = library.books.firstIndex(where: { $0.id == update.bookID }) else { return .left }
+            guard let index = libraryBookIndex(update.bookID) else { return .left }
             library.books[index] = changed
             save()
             LibraryPersistenceService.saveBookInfo(for: changed, decidingReadingChoices: true)

@@ -1223,11 +1223,25 @@ final class LibraryViewModel: ObservableObject {
 
     // MARK: - Book Update Helpers
 
-    /// Find a book by ID, apply a mutation, then save and persist.
-    /// Centralizes the repeated find-index -> mutate -> save -> persist pattern.
+    /// The first slot with this ID in the current array. Callers need the
+    /// index for an in-place change, even if the book has moved.
+    /// Keep both the search and the saves out of the per-edit closures.
+    @inline(never)
+    func libraryBookIndex(_ id: UUID) -> Int? {
+        library.books.firstIndex { $0.id == id }
+    }
+
+    /// Change the row in place, then save the library and the package.
     func updateBook(id: UUID, _ mutate: (inout Book) -> Void) {
-        guard let index = library.books.firstIndex(where: { $0.id == id }) else { return }
+        guard let index = libraryBookIndex(id) else { return }
         mutate(&library.books[index])
+        saveBookUpdate(at: index)
+    }
+
+    /// Read the updated row after publishing the change and queuing the
+    /// library save, just as for every kind of book edit.
+    @inline(never)
+    private func saveBookUpdate(at index: Int) {
         save()
         LibraryPersistenceService.saveBookInfo(for: library.books[index])
     }
