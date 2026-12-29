@@ -20,8 +20,7 @@ final class PhoneRouteTests: XCTestCase {
         XCTAssertEqual(PhoneRoute.showingReader(on: [.folder(path: "Novels")]), [.folder(path: "Novels"), .reader])
     }
 
-    /// A book opened while its screen shows pushes nothing, and whatever was
-    /// above the reader's screen goes.
+    /// Opening another book replaces the reader and its own settings.
     func testTheReadersScreenIsNeverPushedTwice() {
         XCTAssertEqual(PhoneRoute.showingReader(on: [.reader]), [.reader])
         XCTAssertEqual(
@@ -30,9 +29,8 @@ final class PhoneRouteTests: XCTestCase {
         )
     }
 
-    /// Leaving the reader's screen takes it off the path with whatever was
-    /// pushed over it, so the screen it was opened from is on top; a path
-    /// without it is left as it is (FR61).
+    /// Leaving removes the reader and its settings, keeping a path
+    /// without a reader as it was (FR61).
     func testLeavingTheReadersScreen() {
         XCTAssertEqual(PhoneRoute.leavingReader([.reader]), [])
         XCTAssertEqual(PhoneRoute.leavingReader([.folder(path: "Novels"), .reader]), [.folder(path: "Novels")])
@@ -62,6 +60,7 @@ final class PhoneRouteTests: XCTestCase {
         let searching = PhoneRoute.showingLibrarySearch(on: reading)
         XCTAssertEqual(searching, reading + [.librarySearch])
         XCTAssertEqual(Array(searching.dropLast()), reading)
+        XCTAssertEqual(PhoneRoute.leavingReader(searching), folder + [.librarySearch])
         let result = PhoneRoute.showingReader(on: searching)
         XCTAssertEqual(result, folder + [.librarySearch, .reader])
         XCTAssertEqual(PhoneRoute.showingLibrarySearch(on: result), folder + [.librarySearch])

@@ -174,6 +174,7 @@ Part of [TextMouth's documentation](../../README.md).
   Its hint is "Opens a search of the text of every book in the library."
 - In the reader, choose Search Library… in Book Actions, or press Option-Command-F there or in the Library.
   Back from a new search returns to the book until you choose a match.
+  If the book closes during the search, the search stays open and Back returns to the Library.
   From a match, Search Library… takes you back to the same results.
 - It opens a screen called "Search Library", which finds what the Mac's window finds: the same matches, in the same order, with the same limits and the same words.
   What VoiceOver reaches, in order:

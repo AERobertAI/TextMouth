@@ -19,13 +19,10 @@ enum PhoneRoute: Hashable, Sendable {
     /// results.
     case librarySearch
 
-    /// `path` with the reader's screen on top: pushed when it is not there,
-    /// and otherwise everything above it taken away. Keep a new search
-    /// below its result, even when the search started from the reader.
+    /// Put one reader over the Library or the results, even when the
+    /// search started from the reader.
     static func showingReader(on path: [PhoneRoute]) -> [PhoneRoute] {
-        guard let index = path.firstIndex(of: .reader) else { return path + [.reader] }
-        if path.last == .librarySearch { return Array(path[..<index]) + [.librarySearch, .reader] }
-        return Array(path[...index])
+        leavingReader(path) + [.reader]
     }
 
     /// From a result, return to its search. Otherwise keep the book under
@@ -35,12 +32,12 @@ enum PhoneRoute: Hashable, Sendable {
         return Array(path[...index])
     }
 
-    /// `path` without the reader's screen, and without whatever was pushed
-    /// over it: the screen the reader was opened from is on top again. A path
-    /// that never showed the reader is returned as it is.
+    /// Leave the reader and its own screens. A search belongs to the
+    /// Library and stays visible if a deletion closes the book beneath it.
     static func leavingReader(_ path: [PhoneRoute]) -> [PhoneRoute] {
         guard let index = path.firstIndex(of: .reader) else { return path }
-        return Array(path[..<index])
+        let below = Array(path[..<index])
+        return showsLibrarySearch(path) ? below + [.librarySearch] : below
     }
 
     /// The path that shows the folder at `folderPath` ("Novels/Series"), with

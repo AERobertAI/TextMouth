@@ -261,10 +261,8 @@ final class PhoneAppModel: ObservableObject {
     ///
     /// When that book's reader was the one the reader's screen shows, as when
     /// Edit Audio… was chosen in its Book Actions (FR61), the screen is left
-    /// too, for the one it was opened from: it would otherwise stay, showing
-    /// no book, or the book that went on behind. So the editor always closes
-    /// onto the Library, whichever way it was opened, and the Library puts
-    /// VoiceOver's focus on the edited book's row.
+    /// too. It would otherwise stay, showing no book or the book that went
+    /// on behind. Search Library stays on screen if it was already on top.
     ///
     /// The screen is left first, as Back leaves it (`PhoneSession
     /// .leaveReader()`, which the path's change calls), and the book closed

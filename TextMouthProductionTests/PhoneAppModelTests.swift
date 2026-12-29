@@ -289,6 +289,25 @@ final class PhoneAppModelTests: XCTestCase {
         XCTAssertEqual(model.path, [.folder(path: "Charts")], "the reader's screen stayed, with no book to show")
     }
 
+    /// A pending deletion that reaches a book after the listener has
+    /// opened Search Library from it leaves the visible search in place.
+    func testClosingTheBookUnderSearchKeepsTheSearchVisible() throws {
+        let parts = try makeParts("PhoneCloseBehindSearch")
+        let book = try parts.world.makeSilentAudioBook(title: "Bus Routes", trackDurations: [5])
+        let model = makeModel(parts)
+        let reader = try XCTUnwrap(parts.session.open(book))
+        waitForReaderToLoad(reader)
+        model.path = [.folder(path: "Timetables")]
+        model.showReader()
+        model.path = PhoneRoute.showingLibrarySearch(on: model.path)
+
+        parts.world.library.readerCloser(book.id)
+
+        XCTAssertTrue(reader.hasClosed)
+        XCTAssertNil(parts.session.reader)
+        XCTAssertEqual(model.path, [.folder(path: "Timetables"), .librarySearch])
+    }
+
     /// Edit Audio… on a Library row, with the book's reader open but its
     /// screen left, closes the reader and changes no screen.
     func testClosingAReaderWhoseScreenIsNotShownKeepsThePath() throws {
