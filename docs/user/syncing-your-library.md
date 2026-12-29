@@ -433,6 +433,7 @@ After you go back to an older version, sync can drop the book from the Reading L
 
 For an episode's or article's place, bookmarks, played mark and deletion to travel, use TextMouth 0.6.20 or later on both devices.
 TextMouth 0.6.19 still syncs subscriptions and ignores those changes to individual episodes.
+Once you update it, the next sync brings them.
 
 ## What isn't synced yet
 <!-- id: sync-not-yet; keys: settings, feeds, statistics, sorts, views, Dropbox, text edits, books imported on both; src: TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift; status: incomplete; issues: FR43 -->

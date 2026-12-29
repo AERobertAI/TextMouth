@@ -119,6 +119,7 @@ A download, or a check of a feed, that is cancelled just as it begins ends as ca
 
 An episode you deleted stays deleted when its feed lists less than it did.
 With [sync](syncing-your-library.md#what-sync-carries) on, Delete Episode… and Delete Article… remove the item on your other devices too.
+An item you deleted before that, with sync off or with TextMouth 0.6.19 or earlier, stays deleted on that device alone.
 If you have it open on another device, it stays there until you close it and sync again.
 A book you [moved to the library](#move-to-library) stays there.
 TextMouth keeps the record of a deleted episode that the feed no longer lists for 90 days after you deleted it.

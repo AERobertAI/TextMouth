@@ -149,9 +149,9 @@ A null value is a removal mark; a book or folder is removed when its mark is lat
 `FeedCenter.applySync` applies the `SyncFeedApplication` after folders and books.
 A new feed waits for its folder to arrive or for a removal that leaves it without one.
 `SyncFeedAliases` groups live subscriptions by `FeedAddress.comparisonKey`.
-The earliest subscription, then the lowest ID, receives edits for the group.
+The earliest subscription, then the lowest ID, receives an episode's edits for the group.
 Each device reads the winners under its own ID, keeping its links and packages.
-Address changes and Delete Feed reach each copy, with ordinary presence values older versions can read.
+Address changes, settings and Delete Feed reach each copy, with ordinary presence values older versions can read.
 [Deleting a feed](feeds.md#deleting-a-feed) from another device waits for a later sync if any download is busy, uses this device's Trash setting and leaves the library folder to its own keys.
 
 The reading list sorts by key, then ID.
@@ -291,7 +291,7 @@ Applying a merge, on the main actor:
 A new book joins by `Library.addBook`, which refuses an `md5Hash` this device has, so a book imported on both stays one on each.
 A book's voice that this device lacks isn't applied (`availableVoiceIDs`).
 A place's voice, speed, and pitch for one kind of playback travel as one value, so the later change wins whole, a voice missing here included.
-An updated device learns the ones it ignored before from the others' next snapshot (100 change files or a day).
+An updated device learns the ones it ignored before from the others' next snapshot (100 change files or a day), and those of episodes at its first sync (`SyncReader.readAgain`).
 While `maySyncNow` is false, sync waits without polling for a storage hold or move to end, or for `libraryWasReadAgain()` when the library returns or recovery ends.
 
 ### Places in edited recordings

@@ -90,6 +90,7 @@ In Settings and Feed Settings, fewer days take effect when you leave the tab or 
 That way, typing 15 does not delete a download after just 1 day.
 More days and Never take effect at once.
 One you download again after playing it stays until it has played again, whatever the number of days.
+With [sync](syncing-your-library.md#what-sync-carries) on, an episode played or marked played on another device counts here from the same day, so its download here can go as soon as the two devices sync.
 On the iPhone an ended episode stays open, so that you can go back over its last minute.
 Its download goes once its days are over and you have left its reader; with 0 days, as you press Back.
 If it ends after you have left its reader, 0 days counts as 1, unless another book plays first.
