@@ -776,35 +776,41 @@ extension FeedWording {
         InterfaceText.line("feed.deleteItemQuestion", "Delete “\(title)”?")
     }
 
+    /// Both apps append the same sync warning after explaining what happens
+    /// here, even when the local episode has become a book in the library.
+    static func deleteItemMessage(
+        isArticle: Bool, keepsListenerState: Bool = false, isInLibrary: Bool = false, syncIsOn: Bool
+    ) -> String {
+        let local = deleteItemMessage(isArticle: isArticle, keepsListenerState: keepsListenerState, isInLibrary: isInLibrary)
+        return SentenceWording.joined([local] + RemovalWording.syncSentences(syncIsOn: syncIsOn))
+    }
+
     /// The confirmation's message, saying what deleting does: the item
     /// leaves the list and its download goes, and, when TextMouth keeps the
     /// listener's place, bookmarks, or transcript for it
     /// (`keepsListenerState`, FR11, branch A2), those go too. For an item
     /// moved into the library (`isInLibrary`, FR11, branch D), the item
     /// leaves the list and its book stays.
-    static func deleteItemMessage(
-        isArticle: Bool, keepsListenerState: Bool = false, isInLibrary: Bool = false, syncIsOn: Bool = false
-    ) -> String {
+    static func deleteItemMessage(isArticle: Bool, keepsListenerState: Bool = false, isInLibrary: Bool = false) -> String {
         // Translators: The last sentence of the confirmation before a feed's episode or article is deleted: a refresh of the feed does not list it again.
         let comeBack = InterfaceText.line("feed.deleteItemMessage.checking", "Checking the feed won't bring it back.")
-        let ending = [comeBack] + RemovalWording.syncSentences(syncIsOn: syncIsOn)
         guard !isInLibrary else {
             let leaves = isArticle
                 // Translators: First sentence of the confirmation before an article that was moved into the library is deleted from its feed.
                 ? InterfaceText.line("feed.deleteItemMessage.article", "The article leaves the list for good; the book it became in your library stays.")
                 // Translators: First sentence of the confirmation before an episode that was moved into the library is deleted from its feed.
                 : InterfaceText.line("feed.deleteItemMessage.episode", "The episode leaves the list for good; the book it became in your library stays.")
-            return SentenceWording.joined([leaves] + ending)
+            return SentenceWording.joined([leaves, comeBack])
         }
         let leaves = isArticle
             // Translators: First sentence of the confirmation before an article is deleted from its feed.
             ? InterfaceText.line("feed.deleteItemMessage.articleDownload", "The article leaves the list for good, and its download, if any, is deleted.")
             // Translators: First sentence of the confirmation before an episode is deleted from its feed.
             : InterfaceText.line("feed.deleteItemMessage.episodeDownload", "The episode leaves the list for good, and its download, if any, is deleted.")
-        guard keepsListenerState else { return SentenceWording.joined([leaves] + ending) }
+        guard keepsListenerState else { return SentenceWording.joined([leaves, comeBack]) }
         // Translators: A sentence of the confirmation before a feed's episode or article is deleted: what TextMouth kept of the listener's for it goes too.
         let kept = InterfaceText.line("feed.deleteItemMessage.bookmarks", "The place, bookmarks, and transcript kept for it are deleted too.")
-        return SentenceWording.joined([leaves, kept] + ending)
+        return SentenceWording.joined([leaves, kept, comeBack])
     }
 
     /// What VoiceOver hears once an item is deleted: for one moved into the

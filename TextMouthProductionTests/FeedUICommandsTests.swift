@@ -297,9 +297,12 @@ final class FeedUICommandsTests: XCTestCase {
         var question = try XCTUnwrap(harness.presenter.confirmation)
         let terms = try XCTUnwrap(question.terms)
         XCTAssertEqual(question.message, FeedWording.deleteItemMessage(isArticle: false, keepsListenerState: true, syncIsOn: terms.syncIsOn))
-        for moved in [false, true] {
-            let words = FeedWording.deleteItemMessage(isArticle: false, isInLibrary: moved, syncIsOn: true)
-            XCTAssertTrue(words.hasSuffix("Sync is on, so what you remove here is also deleted on your other devices."))
+        for article in [false, true] {
+            for moved in [false, true] {
+                let local = FeedWording.deleteItemMessage(isArticle: article, isInLibrary: moved)
+                let words = FeedWording.deleteItemMessage(isArticle: article, isInLibrary: moved, syncIsOn: true)
+                XCTAssertEqual(words, "\(local) Sync is on, so what you remove here is also deleted on your other devices.")
+            }
         }
         question.terms = LibraryViewModel.RemovalTerms(mode: terms.mode, syncIsOn: !terms.syncIsOn)
         harness.presenter.confirm(question, in: harness.context)
