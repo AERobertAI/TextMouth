@@ -206,9 +206,16 @@ extension PhoneLibraryChoicesTests {
         rows.editSelection = []
         XCTAssertNil(second())
         rows.editSelection = nil
+        XCTAssertNil(second(), "Leaving Edit Mode revived an old paste")
+        let third = rows.addressDestination(in: screen)
+        rows.show(root)
+        XCTAssertEqual(third(), root, "Refreshing the same view must keep its paste")
         rows.show(LibraryLocation(category: .readingList, folderPath: ""))
-        XCTAssertNil(second())
+        XCTAssertNil(third())
         XCTAssertEqual(rows.addressDestination(in: screen)(), rows.location)
+        rows.show(root)
+        XCTAssertNil(third(), "Returning to All Items revived a drop from an earlier visit")
+        XCTAssertEqual(rows.addressDestination(in: screen)(), root)
 
         let location = LibraryLocation(category: .folders, folderPath: folder.fullPath)
         let books = PhoneLibraryFixture.rows(of: library, at: location)

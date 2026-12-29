@@ -68,7 +68,9 @@ final class PhoneLibraryRows: ObservableObject {
 
     /// Where the screen is: published, so its title and Library view's value
     /// follow a change even when the rows come out the same.
-    @Published private(set) var location: LibraryLocation
+    @Published private(set) var location: LibraryLocation {
+        didSet { if oldValue != location { addressVisit &+= 1 } }
+    }
     /// What the search field holds; empty when not searching. Published, so
     /// the rows that step aside while searching follow it.
     @Published private(set) var searchText = ""
@@ -76,8 +78,15 @@ final class PhoneLibraryRows: ObservableObject {
     /// Nil outside Edit Mode. The checks belong to this screen, never to
     /// the library or to the folder another screen pushes over this one.
     @Published var editSelection: Set<UUID>? {
-        didSet { pendingRemovalID = nil }
+        didSet {
+            pendingRemovalID = nil
+            if (oldValue == nil) != (editSelection == nil) { addressVisit &+= 1 }
+        }
     }
+
+    /// A provider that outlasts a view change or Edit Mode stays retired
+    /// even if the same list is showing again when the address arrives.
+    private var addressVisit = 0
 
     /// Only the current, unanswered question authorizes removal. No view
     /// redraw is needed when the alert consumes its own authorization.
@@ -340,8 +349,9 @@ final class PhoneLibraryRows: ObservableObject {
     /// A pasted or dropped address can arrive after Back or a sync. Check
     /// the live folder, even if the rows haven't heard of its replacement yet.
     func addressDestination(in screen: SheetConfirmations) -> @MainActor () -> LibraryLocation? {
-        { [weak self, location, folderID, stillOpen = screen.stillOpen] in
-            guard let self, stillOpen(), self.location == location, self.editSelection == nil else { return nil }
+        { [weak self, location, folderID, addressVisit, stillOpen = screen.stillOpen] in
+            guard let self, stillOpen(), self.addressVisit == addressVisit,
+                  self.location == location, self.editSelection == nil else { return nil }
             if location.folderPath.isEmpty { return location }
             guard let folderID, self.library.library.folders.contains(where: {
                 $0.id == folderID && $0.fullPath == location.folderPath
