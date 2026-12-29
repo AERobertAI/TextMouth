@@ -57,10 +57,11 @@ package enum OpenDocumentDecryptor {
 
     // MARK: Looking
 
-    /// How the package at `url` is protected, from its manifest. A file that
-    /// is no ZIP, or has no readable manifest, is not protected.
+    /// How the file at `url` is protected, from its manifest, read from the
+    /// file itself even while the book is unlocked for now. A file that is no
+    /// ZIP, or has no readable manifest, is not protected.
     package static func protection(ofFileAt url: URL) -> Protection {
-        guard let archive = UnlockedSources.archiveOpenedForReading(at: url),
+        guard let archive = Archive.openedForReading(at: url),
               let entry = archive.file(at: manifestPath),
               let manifest = try? ArchiveEntryReader.read(entry, in: archive, limit: DocumentByteLimit.current).data,
               let entries = try? entries(of: manifest) else { return .none }
@@ -152,7 +153,7 @@ package enum OpenDocumentDecryptor {
     /// The plain package made from the encrypted one at `url`.
     /// - Throws: `Failure`, and `ZipDecryptor.Failure` for the archive's limits.
     package static func decrypt(archiveAt url: URL, password: Secret) throws -> Data {
-        guard let archive = UnlockedSources.archiveOpenedForReading(at: url),
+        guard let archive = Archive.openedForReading(at: url),
               let entry = archive.file(at: manifestPath),
               let manifest = try? ArchiveEntryReader.read(entry, in: archive, limit: DocumentByteLimit.current).data
         else { throw Failure.damaged }
@@ -225,7 +226,7 @@ package enum OpenDocumentDecryptor {
     }
 
     /// PBKDF2-HMAC-SHA1 of the start key.
-    private static func derivedKey(_ startKey: [UInt8], salt: [UInt8], rounds: Int, length: Int) throws -> [UInt8] {
+    package static func derivedKey(_ startKey: [UInt8], salt: [UInt8], rounds: Int, length: Int) throws -> [UInt8] {
         var key = [UInt8](repeating: 0, count: length)
         let status = key.withUnsafeMutableBufferPointer { out in
             CCKeyDerivationPBKDF(
