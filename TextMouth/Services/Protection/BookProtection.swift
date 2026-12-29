@@ -202,8 +202,14 @@ enum BookProtection {
     private static func carryCompanions(_ entries: [SealedBook.Entry], of book: Book, to folder: URL) throws {
         let files = FileManager.default
         for entry in entries {
-            let target = folder.appendingPathComponent(entry.path)
+            var target = folder.appendingPathComponent(entry.path)
             if let digest = entry.digest {
+                // A local draft left by a sync is not the reading that
+                // was sealed. Keep it under the usual name for an edit.
+                if entry.path == PackageFileNames.contentMarkdownFileName,
+                   !files.fileExists(atPath: target.path) {
+                    target = LibraryIndexQuarantine.copyURL(for: target, at: Date(), marker: TextMouthPaths.keptTextCopyMarker)
+                }
                 if !files.fileExists(atPath: target.path) {
                     try files.copyItem(at: book.tmbDirectory.appendingPathComponent(entry.path), to: target)
                 }

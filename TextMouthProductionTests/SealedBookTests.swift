@@ -326,6 +326,30 @@ final class SealedBookTests: XCTestCase {
         XCTAssertTrue(BookTextEditSessions.holdsTakenEdit(plain, access: .live))
     }
 
+    /// A stale Markdown file can arrive after its book. Keep the draft
+    /// without making it the new edition's reading on change or removal.
+    func testLateTextTravelsAsAKeptCopyInsteadOfReplacingTheBook() throws {
+        for changeFirst in [false, true] {
+            let book = try makeBook()
+            var wrapped = try BookProtection.apply(.protect(password), to: book)
+            let text = MarkdownCacheService.cacheURL(for: book)
+            let earlier = Data("An earlier draft from another device.".utf8)
+            try SavedFile.write(earlier, to: text)
+            if changeFirst {
+                let change = BookProtection.Edit.change(try XCTUnwrap(wrapped.file), Secret("hinges 18"))
+                wrapped = try BookProtection.apply(change, to: wrapped.book)
+                XCTAssertFalse(FileManager.default.fileExists(atPath: text.path))
+                let reading = try SealedBook.read(wrapped.book, from: XCTUnwrap(wrapped.file))
+                XCTAssertTrue(reading.chapters.map(\.text).joined().contains("small washers"))
+            }
+            let restored = try BookProtection.apply(.remove(XCTUnwrap(wrapped.file)), to: wrapped.book).book
+            XCTAssertFalse(FileManager.default.fileExists(atPath: text.path))
+            let copies = LibraryIndexQuarantine.existingCopies(of: text, marker: TextMouthPaths.keptTextCopyMarker)
+            XCTAssertEqual(try copies.map { try Data(contentsOf: $0) }, [earlier])
+            XCTAssertEqual(try Data(contentsOf: restored.bookFileURL), words)
+        }
+    }
+
     /// A sync can replace the source while the previous device's local
     /// cache and index remain. Only text known to be replaceable may go.
     func testArrivingWrapperRetiresThePreviousReadingButPreservesALocalEdit() throws {
