@@ -112,6 +112,43 @@ final class AudioEditTimelineTests: XCTestCase {
 
     // MARK: - Stretches of Sound
 
+    /// A later sync has only the saved route and the listener's old
+    /// mark. Within a mixed chapter every occurrence is still distinct.
+    func testSavedSectionRouteFollowsEachUseOfATrackAndTheTrackBetween() throws {
+        let a = AudioClip(file: "a", startTime: 1, endTime: 5)
+        let b = AudioClip(file: "b", startTime: 4, endTime: 6)
+        let section = try XCTUnwrap(AudioSegment(title: "One", clips: [a, b, a]))
+        /// Count this chapter in the same tenths as playback.
+        func index(_ segments: [AudioSegment], ticks: Int) -> BookContentIndex {
+            BookContentIndex.build(fromChapters: [Chapter(title: "One", text: String(repeating: " ", count: ticks))],
+                                   format: .audio, audioSegments: segments)
+        }
+        var timeline = makeTimeline()
+        timeline.sectionClock = AudioSectionClock(duration: timeline.duration)
+        try timeline.applyRearranging(.cut(.init(start: 2, end: 3)))
+        let clock = try XCTUnwrap(timeline.sectionClock)
+        var edit = AudioSectionEdit(previous: nil, clock: clock)
+        let previous = index([section], ticks: 100)
+        let current = index(try edit.sections([section], file: "a"), ticks: 80)
+        let sections = try AudioEditPlaces.Sections(
+            book: "edited", track: .init(before: "a", after: "a"),
+            previous: previous, current: current, from: nil, to: clock
+        )
+        let change = AudioEditPlaces.Change(
+            from: .init(book: "initial"), to: .init(book: "edited"), route: .init(), sections: sections
+        )
+        let bytes = try JSONEncoder().encode([change])
+        let history = try JSONDecoder().decode([AudioEditPlaces.Change].self, from: bytes)
+        let old = AudioEditPlaces.Edition(book: "initial", index: previous)
+        let downloaded = AudioEditPlaces.Edition(book: "edited", index: current, changes: history)
+        for (was, now) in [(5, 5), (15, 10), (35, 25), (45, 35), (65, 55), (95, 75)] {
+            let mark = try XCTUnwrap(old.mark(at: .init(chapter: 0, offset: was)))
+            let moved = try XCTUnwrap(downloaded.moved(mark))
+            XCTAssertEqual(moved.at, .init(chapter: 0, offset: now))
+            XCTAssertEqual(downloaded.moved(moved), moved)
+        }
+    }
+
     /// SMIL text and words do not disappear when the whole recording of
     /// their heading goes. The unrecorded passage keeps its clip address.
     func testCutNarrationKeepsItsTextAndMovesUnrecordedPassages() throws {

@@ -583,7 +583,13 @@ extension AudioEditHistoryStore {
     private static func change(of save: AudioEditUnfinishedSave, bookFile: String, bookHash: String) -> AudioEditPlaces.Change? {
         guard let move = save.move, !bookHash.isEmpty else { return nil }
         let from: AudioEditPlaces.File, to: AudioEditPlaces.File
-        if let track = AudioEditPlaces.Track.changed(from: save.before.path, to: save.after.path, in: bookFile) {
+        if let sections = move.sections {
+            // A section is relative to the whole arrangement. A second
+            // track may be part of the very same chapter.
+            guard let old = move.bookHash, !old.isEmpty else { return nil }
+            from = .init(book: old)
+            to = .init(book: sections.book)
+        } else if let track = AudioEditPlaces.Track.changed(from: save.before.path, to: save.after.path, in: bookFile) {
             // Even a stopped 0.6.14 save can identify both tracks. Only
             // a single file needs the old book checksum added later.
             guard let rendered = save.after.checksum, !rendered.isEmpty,
@@ -596,7 +602,7 @@ extension AudioEditHistoryStore {
             from = .init(book: old)
             to = .init(book: bookHash)
         }
-        return from == to ? nil : .init(from: from, to: to, route: move.route)
+        return from == to ? nil : .init(from: from, to: to, route: move.route, sections: move.sections)
     }
 
     /// Keep the exact route before clearing the stopped-save note. The lock
@@ -639,7 +645,7 @@ extension AudioEditHistoryStore {
             // A reader already checked its layout. Sync has only the stored
             // index, whose totals must agree before they can move a place.
             guard let layout = index ?? BookContentAnalysisService.trustedSavedIndex(for: book, audioBaseURL: nil),
-                  layout.kind == .audio, layout.audioLayout != .segmented else { return nil }
+                  layout.kind == .audio else { return nil }
             let package = book.tmbDirectory
             let hash = layout.audioLayout == .multiFile ? book.audioTrackSourceHash : book.md5Hash
             guard var changes = try? routes(in: package) else { return nil }
