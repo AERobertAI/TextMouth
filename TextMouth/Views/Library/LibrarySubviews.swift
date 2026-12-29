@@ -589,7 +589,7 @@ struct FolderRow: View {
 struct BookRow: View {
     let book: Book
     /// Both apps speak the format in the row's label. Its icon is decorative.
-    var formatSymbol: String? { book.format == .email ? "envelope" : nil }
+    var formatSymbol: String? { book.originalReadingFormat == .email ? "envelope" : nil }
     /// The title the row shows and speaks in place of the book's own, as
     /// the Leading articles setting has the Library show titles while
     /// sorting passes over articles ("Hobbit, The"); nil, the default,
@@ -776,7 +776,7 @@ struct BookRow: View {
                         Image(systemName: formatSymbol)
                             .accessibilityHidden(true)
                     }
-                    Text(book.format.displayName)
+                    Text(book.originalReadingFormat.displayName)
                         .font(.caption)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
@@ -886,7 +886,7 @@ struct BookRow: View {
         if let remaining = Self.timeRemaining(for: shownBook, wpm: wpm, defaultAudioSpeed: defaultAudioSpeed) {
             parts.append(Self.remainingText(remaining).spoken)
         }
-        parts.append(book.format.displayName)
+        parts.append(book.originalReadingFormat.displayName)
         return parts.joined(separator: ", ")
     }
 

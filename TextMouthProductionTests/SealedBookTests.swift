@@ -587,6 +587,25 @@ final class SealedBookTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: search.path))
     }
 
+    /// Speak the original kind of book. A late kept copy or picture
+    /// description cannot be opened through Book Settings.
+    @MainActor
+    func testTheFileSectionNamesTheTextAndWithholdsPrivateCopies() async throws {
+        let original = try makeBook()
+        let book = try BookProtection.apply(.protect(password), to: original).book
+        let rows = BookSettingsLayout(of: book, info: .simple).sections.flatMap(\.rows)
+        XCTAssertTrue(rows.contains(.fact(BookInfoDetail(label: MetadataEditorWording.formatRow, value: BookFormat.txt.displayName))))
+        XCTAssertTrue(rows.contains(.sealedText))
+        XCTAssertFalse(rows.contains(.pictures))
+        XCTAssertFalse(rows.contains(.keptCopies))
+        try SavedFile.write(words, to: book.tmbDirectory.appendingPathComponent("content.md.edited-14"))
+        let offered = await PhoneKeptCopy.list(of: book)
+        XCTAssertTrue(offered.isEmpty)
+        XCTAssertTrue(try PhoneKeptCopy.list(in: book.tmbDirectory).isEmpty)
+        let count = await BookPictureCount.line(for: book)
+        XCTAssertNil(count)
+    }
+
     /// All conversion writers, including braille and spoken audio, start
     /// from these offers. Stale files and an older offer must do no harm.
     @MainActor
