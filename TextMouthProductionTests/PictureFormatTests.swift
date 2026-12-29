@@ -18,6 +18,12 @@ final class PictureFormatTests: XCTestCase {
         try DrawnPictures.plainPNG(width: 120, height: 90, gray: 0.3)
     }
 
+    /// The author's caption belongs to these bytes, wherever the reader
+    /// keeps them, even when it has to recover their address for export.
+    private func platformPlan() throws -> Data {
+        try DrawnPictures.plainPNG(width: 96, height: 80)
+    }
+
     /// An image as the EPUB reader sees it, including the file that the
     /// picture at this particular place in the text names.
     private struct ExportedImage {
@@ -95,7 +101,7 @@ final class PictureFormatTests: XCTestCase {
     ) async throws {
         let image = try chart()
         var parts = entries
-        let plan = try DrawnPictures.plainPNG(width: 96, height: 80)
+        let plan = try platformPlan()
         parts[folder + "plan.png"] = plan
         parts[folder + "chart.png"] = image
         let archive = try makeTemporaryZip(prefix: "BookPictures", entries: parts)
@@ -296,7 +302,7 @@ final class PictureFormatTests: XCTestCase {
     @MainActor
     func testKindlePictures() async throws {
         let image = try chart()
-        let plan = try DrawnPictures.plainPNG(width: 96, height: 80)
+        let plan = try platformPlan()
         let resources = [Array(plan), Array(image)]
         var mobi = MOBIFixture()
         mobi.html = """
@@ -324,7 +330,7 @@ final class PictureFormatTests: XCTestCase {
     @MainActor
     func testKFXPreservesTheOriginalTextUntilAsked() async throws {
         let image = try chart()
-        let plan = try DrawnPictures.plainPNG(width: 96, height: 80)
+        let plan = try platformPlan()
         var fixture = KFXTestBook()
         fixture.sections = [("c0", [
             .text("Timetable"),
@@ -514,7 +520,7 @@ final class PictureFormatTests: XCTestCase {
     @MainActor
     func testFictionBookPicturesByBinaryID() async throws {
         let image = try chart()
-        let plan = try DrawnPictures.plainPNG(width: 96, height: 80)
+        let plan = try platformPlan()
         let file = try makeSandboxDirectory("FictionBook").appendingPathComponent("Times.fb2")
         let xml = """
             <FictionBook xmlns:l="urn:xlink"><body><section><p>Timetable</p>
@@ -537,7 +543,7 @@ final class PictureFormatTests: XCTestCase {
             <html><body><h1>Timetable</h1><p><img src="plan.png" alt="Platform plan"/></p>
             <p><img src="maps/chart.png#section"/></p><p><img src="https://example.org/gone.png"/></p></body></html>
             """
-        let plan = try DrawnPictures.plainPNG(width: 96, height: 80)
+        let plan = try platformPlan()
         let files: [[String: Any]] = [
             ["WebResourceURL": "file:///plan.png", "WebResourceMIMEType": "image/png",
              "WebResourceData": plan],
@@ -1212,8 +1218,9 @@ final class PictureFormatTests: XCTestCase {
 
     /// A PNG record and its file entry. Word can embed it beside the
     /// drawing. PowerPoint can instead point into the Pictures stream.
-    private func officeArt(_ data: Data, delayed: Bool) -> (entry: [UInt8], picture: [UInt8]) {
-        let id = (1...16).map(UInt8.init)
+    private func officeArt(
+        _ data: Data, delayed: Bool, id: [UInt8] = (1...16).map(UInt8.init)
+    ) -> (entry: [UInt8], picture: [UInt8]) {
         let payload = (delayed ? id + id : id) + [0xFF] + Array(data)
         let png = PPTDeckBuilder.record(0xF01E, instance: delayed ? 0x6E1 : 0x6E0, payload)
         var header: [UInt8] = [6, 6] + id + [0xFF, 0]
@@ -1245,14 +1252,16 @@ final class PictureFormatTests: XCTestCase {
             builder.dataStream += header + [UInt8](repeating: 0, count: 60) + contents
             return run
         }
-        let plan = picture("Platform plan", file: [])
+        // Earlier texts used the file's UID, so give each entry its own.
+        let map = try platformPlan()
+        let plan = picture("Platform plan", file: officeArt(map, delayed: false, id: (17...32).map(UInt8.init)).entry)
         let chart = picture(nil, file: officeArt(image, delayed: false).entry)
         let missing = picture(nil, file: [])
         builder.paragraphs = [.init(runs: [.init("Timetable "), plan, .init(" then "), chart, .init(" then "), missing])]
         let url = try makeSandboxDirectory("Word").appendingPathComponent("Test.doc")
         try builder.build().write(to: url)
         let book = try makePictureBook(holding: url, format: .doc, suffix: "doc")
-        try await checkPictures(in: book, image: image)
+        try await checkPictures(in: book, image: image, plan: map)
         let earlierName = (1...16).map { String($0, radix: 16) }.joined(separator: "-")
         let source = try OfficeArtPictures(at: url)
         XCTAssertEqual(source.bytes(atPath: earlierName), image)
@@ -1291,12 +1300,14 @@ final class PictureFormatTests: XCTestCase {
     @MainActor
     func testWord2003XMLPictures() async throws {
         let image = try chart()
+        let plan = try platformPlan()
         let folder = try makeSandboxDirectory("Word XML")
         let xml = """
             <w:wordDocument xmlns:w="http://schemas.microsoft.com/office/word/2003/wordml"
                 xmlns:v="urn:schemas-microsoft-com:vml">
             <w:body><w:p><w:r><w:t>Timetable </w:t></w:r>
-            <w:r><w:pict><v:shape alt="Platform plan"/></w:pict></w:r>
+            <w:r><w:pict><w:binData w:name="wordml://map.png">\(plan.base64EncodedString())</w:binData>
+            <v:shape alt="Platform plan"><v:imagedata src="wordml://map.png"/></v:shape></w:pict></w:r>
             <w:r><w:t> then </w:t></w:r><w:r><w:pict>
             <w:binData w:name="wordml://01.png">
             <![CDATA[\(image.base64EncodedString())]]>
@@ -1310,7 +1321,7 @@ final class PictureFormatTests: XCTestCase {
             let file = folder.appendingPathComponent("Test." + suffix)
             try Data(xml.utf8).write(to: file)
             let book = try makePictureBook(holding: file, format: format, suffix: suffix)
-            try await checkPictures(in: book, image: image)
+            try await checkPictures(in: book, image: image, plan: plan)
         }
         let duplicate = folder.appendingPathComponent("Duplicate.xml")
         let repeated = xml.replacingOccurrences(
@@ -1323,12 +1334,23 @@ final class PictureFormatTests: XCTestCase {
 
     // MARK: - Rich Text
 
+    /// RTF writes a picture in pairs of hex digits unless it uses \bin.
+    private func pictureHex(_ picture: Data) -> String {
+        picture.map { $0.zeroPadded(toDigits: 2, hexadecimal: true) }.joined()
+    }
+
+    /// The description in a separate property group contributes no bytes.
+    private func richTextPlan(_ plan: Data) -> String {
+        #"{\pict{\*\picprop{\sp{\sn wzDescription}{\sv Platform plan}}}\pngblip \#(pictureHex(plan))}"#
+    }
+
     /// A Word picture's description lives in a nested property group.
     /// The second is untagged and the third has no usable bytes.
     @MainActor
     func testRichTextHexAndBinaryPictures() async throws {
         let image = try chart()
-        let prefix = #"{\rtf1\ansi Timetable {\pict{\*\picprop{\sp{\sn wzDescription}{\sv Platform plan}}}\pngblip 00} then "#
+        let plan = try platformPlan()
+        let prefix = #"{\rtf1\ansi Timetable \#(richTextPlan(plan)) then "#
         let folder = try makeSandboxDirectory("Rich Text")
         for binary in [false, true] {
             let file = folder.appendingPathComponent("Test.rtf")
@@ -1337,13 +1359,12 @@ final class PictureFormatTests: XCTestCase {
                 data.append(Data("{\\pict\\pngblip\\bliptag-901\\bin\(image.count) ".utf8))
                 data.append(image)
             } else {
-                let hex = image.map { $0.zeroPadded(toDigits: 2, hexadecimal: true) }.joined()
-                data.append(Data("{\\pict{\\*\\blipuid abcdef}\\pngblip \(hex)".utf8))
+                data.append(Data("{\\pict{\\*\\blipuid abcdef}\\pngblip \(pictureHex(image))".utf8))
             }
             data.append(Data(#"} then {\pict\bliptag258\pngblip 0}\par}"#.utf8))
             try data.write(to: file)
             let book = try makePictureBook(holding: file, format: .rtf, suffix: "rtf")
-            try await checkPictures(in: book, image: image)
+            try await checkPictures(in: book, image: image, plan: plan)
         }
         let cut = folder.appendingPathComponent("Cut.rtf")
         try Data(#"{\rtf1{\pict\bliptag9\bin2147483647 a}"#.utf8).write(to: cut)
@@ -1379,12 +1400,13 @@ final class PictureFormatTests: XCTestCase {
         let parent = try makeSandboxDirectory("Attachments")
         let folder = parent.appendingPathComponent("Test.rtfd")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let source = #"{\rtf1\ansi\ansicpg1252 Timetable {\pict{\*\picprop{\sp{\sn wzDescription}{\sv Platform plan}}}\pngblip 00} then {{\NeXTGraphic chart.png \width80 }¬} then {{\NeXTGraphic gone.png \width80 }¬}\par}"#
+        let plan = try platformPlan()
+        let source = #"{\rtf1\ansi\ansicpg1252 Timetable \#(richTextPlan(plan)) then {{\NeXTGraphic chart.png \width80 }¬} then {{\NeXTGraphic gone.png \width80 }¬}\par}"#
         let pieces = source.components(separatedBy: "¬").map { Data($0.utf8) }
         try Data(pieces.joined(separator: [0xAC])).write(to: folder.appendingPathComponent("TXT.rtf"))
         try image.write(to: folder.appendingPathComponent("chart.png"))
         let book = try makePictureBook(holding: folder, format: .rtfd, suffix: "rtfd")
-        try await checkPictures(in: book, image: image)
+        try await checkPictures(in: book, image: image, plan: plan)
         let outside = parent.appendingPathComponent("other.png")
         try image.write(to: outside)
         try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("gone.png"), withDestinationURL: outside)
@@ -1522,9 +1544,10 @@ final class PictureFormatTests: XCTestCase {
     func testInlineOpenDocumentPictures() async throws {
         let folder = try makeSandboxDirectory("OpenDocument")
         let image = try chart()
+        let plan = try platformPlan()
         let encoded = image.base64EncodedString()
         let frames = """
-            <draw:frame><draw:image><office:binary-data>AA==</office:binary-data></draw:image>\
+            <draw:frame><draw:image><office:binary-data>\(plan.base64EncodedString())</office:binary-data></draw:image>\
             <svg:desc>Platform plan</svg:desc></draw:frame>\
             <draw:frame><draw:image><office:binary-data>\(encoded.prefix(3)) \
             <![CDATA[\(encoded.dropFirst(3))]]></office:binary-data></draw:image></draw:frame>\
@@ -1542,7 +1565,7 @@ final class PictureFormatTests: XCTestCase {
                 let plain = try XCTUnwrap(MarkdownCacheService.extractedText(for: book, includesPages: true))
                 XCTAssertFalse(plain.markdown.contains("#odf-image-"))
                 XCTAssertFalse(plain.markdown.contains(String(encoded.prefix(32))))
-                try await checkPictures(in: book, image: image)
+                try await checkPictures(in: book, image: image, plan: plan)
             }
         }
     }
