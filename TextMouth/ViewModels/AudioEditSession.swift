@@ -506,7 +506,8 @@ final class AudioEditSession: ObservableObject {
         let outcome = try await withTaskCancellationHandler {
             try await library.saveAudioEdits(
                 ofBook: bookID, audioFile: audioFile, timeRoute: savedFileRoute, cancellation: cancellation,
-                sectionClock: timeline.sectionClock, sectionManifest: base.sectionManifest, progress: progress
+                sectionClock: timeline.sectionClock, sectionManifest: base.sectionManifest, previewedEdits: list,
+                progress: progress
             )
         } onCancel: {
             cancellation.cancel()

@@ -172,6 +172,7 @@ extension LibraryViewModel {
         cancellation: ImportCancellation? = nil,
         sectionClock: AudioSectionClock? = nil,
         sectionManifest: String? = nil,
+        previewedEdits: AudioEditList? = nil,
         exchange: @escaping AudioSectionSave.Exchange = SavedFile.swapItems,
         progress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> AudioEditSaveOutcome {
@@ -214,7 +215,8 @@ extension LibraryViewModel {
                         ffmpeg: engine.ffmpeg,
                         mayReplace: { !activity.isOpenInReader(bookID) },
                         move: timeRoute.map { AudioEditPlaces.Move(of: book, along: $0) },
-                        cancellation: cancellation, expectedClock: sectionClock, expectedManifest: sectionManifest
+                        cancellation: cancellation, expectedClock: sectionClock, expectedManifest: sectionManifest,
+                        expectedEdits: previewedEdits
                     ),
                     readsLayout: readsLayout,
                     exchange: exchange,

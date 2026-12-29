@@ -179,6 +179,31 @@ final class AudioSectionSaveTests: XCTestCase {
         }
     }
 
+    /// A second copy of the history can arrive without changing the
+    /// recording or its length. Do not save a different gain by mistake.
+    func testSaveChecksWhichEditsTheListenerPreviewed() async throws {
+        let (model, book, package) = try sectionBook()
+        let track = "audio/a.wav"
+        let url = package.appendingPathComponent(track)
+        let bytes = try Data(contentsOf: url)
+        try await withSession(of: book, audioFile: track, in: model) { session in
+            try await session.perform(.gain(decibels: -6, range: nil))
+            try AudioEditHistoryStore.update(package: package, bookFile: book.fileInPackage) { history in
+                var list = history.listOrNew(for: track)
+                list.undo(at: Date())
+                list.record(.gain(decibels: -3, range: nil), at: Date())
+                history.setList(list)
+            }
+            let competing = try Data(contentsOf: AudioEditPackage.historyURL(in: package))
+            do {
+                try await session.save()
+                XCTFail("Applied another device’s edit.")
+            } catch { XCTAssertEqual(error as? AudioEditError, .fileChanged) }
+            XCTAssertEqual(try Data(contentsOf: url), bytes)
+            XCTAssertEqual(try Data(contentsOf: AudioEditPackage.historyURL(in: package)), competing)
+        }
+    }
+
     /// A recording can arrive even after the last look at the package.
     /// Simulate that writer in the exchange itself, without a timing race.
     func testNewTakeAtTheExchangeRestoresTheCompetingPackage() async throws {

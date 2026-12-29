@@ -70,6 +70,9 @@ enum AudioEditBookRender {
         var expectedClock: AudioSectionClock?
         /// The manifest that supplied those marks can change while the editor is open.
         var expectedManifest: String?
+        /// Two sets of edits can have the same lengths and different
+        /// recordings. An open editor identifies the one it previewed.
+        var expectedEdits: AudioEditList?
 
         /// Stop before any irrevocable change. Once installed, finish the record.
         func checkCancellation() throws {
@@ -151,6 +154,15 @@ enum AudioEditBookRender {
         // the file's first render and the policy keeps one.
         let list = try AudioEditHistoryStore.update(package: package, bookFile: request.bookFile) { history in
             var list = history.listOrNew(for: request.audioFile)
+            if request.stagingSections, let preview = request.expectedEdits {
+                // User markers are saved independently. Compare the
+                // edits and their base, ignoring rounded storage dates.
+                guard request.expectedClock != nil, list.file.checksum == preview.file.checksum,
+                      list.original?.file == preview.original?.file, list.original?.sections == preview.original?.sections,
+                      list.baseCursor == preview.baseCursor,
+                      list.appliedEntries.elementsEqual(preview.appliedEntries, by: { $0.id == $1.id && $0.edit == $1.edit })
+                else { throw AudioEditError.fileChanged }
+            }
             guard !isSaved(list) else { return list }
             if request.stagingSections {
                 // The current file can hold a discarded redo, but must
