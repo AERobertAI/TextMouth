@@ -72,6 +72,13 @@ package struct Equation: Equatable, Sendable {
         "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" alttext=\"\(XMLEscaping.attribute(reading))\">\(content)</math>"
     }
 
+    /// The same MathML with an explicit left-to-right base direction so an
+    /// equation inside a right-to-left page renders left to right and does not
+    /// flip an auto-directed surrounding paragraph.
+    package var displayMathML: String {
+        "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" dir=\"ltr\" alttext=\"\(XMLEscaping.attribute(reading))\">\(content)</math>"
+    }
+
     /// The comment follows its words, so it cannot start an HTML block.
     /// Base64 has neither a comment end, a table bar nor a line break.
     static let markerPrefix = "<!-- math: "

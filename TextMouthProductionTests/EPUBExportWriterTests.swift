@@ -426,6 +426,27 @@ final class EPUBExportWriterTests: XCTestCase {
         XCTAssertTrue(html.contains("Ratio z."))
     }
 
+    /// An Arabic or Hebrew export sets `dir="rtl"` on the document and keeps
+    /// each `<math>` element left to right in both EPUB and HTML exports.
+    func testRightToLeftBookKeepsEquationsLeftToRightInEPUBAndHTML() throws {
+        let formula = try HTMLToMarkdownConverter.convert("<p><math><msup><mi>x</mi><mn>2</mn></msup></math></p>")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        for (language, sentence) in [("ar", "\(formula) هو مربع العدد."), ("he", "\(formula) הוא הריבוע.")] {
+            let book = ExportBookDetails(title: "Math", language: language)
+            let url = try export("<!-- chapter: One -->\n\(sentence)", book: book)
+            _ = try assertWellFormed(url)
+            let epubChapter = try text("OEBPS/chapter-1.xhtml", in: url)
+            let document = try ExportDocumentWalker.document(
+                fromMarkdown: sentence, book: book, options: HTMLExportWriter().walkOptions
+            )
+            let html = try HTMLExportWriter.page(of: document)
+            for output in [epubChapter, html] {
+                XCTAssertTrue(output.contains("dir=\"rtl\">"), output)
+                XCTAssertTrue(output.contains("<math xmlns=\"http://www.w3.org/1998/Math/MathML\" dir=\"ltr\""), output)
+            }
+        }
+    }
+
     /// One chapter of many: each chapter is a file whose `<title>` is its
     /// title, and a heading's link goes to the file that holds it.
     func testEachChapterIsAFileTitledByItAndTheContentsLinkTheRightFile() throws {

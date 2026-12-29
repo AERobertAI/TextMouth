@@ -61,12 +61,15 @@ package struct HTMLExportWriter: TextExportFileWriter {
 
         // The frame: the language goes in both attributes that XHTML and HTML read.
         lines.append("<!DOCTYPE html>") // l10n: no (HTML file syntax)
+        var root = "<html xmlns=\"http://www.w3.org/1999/xhtml\""
         if let language = document.book.language {
             let escaped = XMLEscaping.attribute(language)
-            lines.append("<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"\(escaped)\" xml:lang=\"\(escaped)\">")
-        } else {
-            lines.append("<html xmlns=\"http://www.w3.org/1999/xhtml\">")
+            root += " lang=\"\(escaped)\" xml:lang=\"\(escaped)\""
         }
+        if document.book.knownLanguage.map(ExportTextDirection.isRightToLeft) == true {
+            root += " dir=\"rtl\""
+        }
+        lines.append(root + ">")
         lines.append("<head>")
         lines.append("<meta charset=\"utf-8\"/>") // l10n: no (HTML file syntax)
         lines.append("<title>\(XMLEscaping.text(document.book.title))</title>")
