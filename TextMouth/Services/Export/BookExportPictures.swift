@@ -119,6 +119,8 @@ final class BookExportPictures {
     private let access: MaintenanceFileAccess
     private let cancellation: BookExportCancellation
     private let maps: FormattedDocumentMapCache
+    /// The package can hold a newer edit than the library row.
+    private lazy var hasSavedEdit = BookTextEditSessions.recordedEditDigest(of: source.book, access: access) != nil
     private lazy var book = openBook()
     private var bookLoss: BookExportPictureLoss.Missing?
     private var unnamed = 0
@@ -166,8 +168,7 @@ final class BookExportPictures {
     func namingPictures(in bytes: Data) -> Data {
         let original = source.book
         guard !cancellation.isCancelled, needsNames(in: bytes),
-              !BookTextEditSessions.shared.isEditing(original.id),
-              BookTextEditSessions.recordedEditDigest(of: original, access: access) == nil,
+              !BookTextEditSessions.shared.isEditing(original.id), !hasSavedEdit,
               let saved = ContentMarkdown.exactText(of: bytes) else { return bytes }
         if let digest = original.pictureTextDigest(edit: nil, access: access),
            access.hasher.digestOfData(bytes) != digest { return bytes }
@@ -260,6 +261,15 @@ final class BookExportPictures {
             return try access.read(source.file) {
                 guard MaintenanceFileAccess.isItem(source.file, inside: source.package, resolvingSymlinks: true),
                       !source.book.isPasswordProtected else { throw CocoaError(.fileReadNoPermission) }
+                // A replacement edition can use the very same names for
+                // other pictures. Like Describe Pictures, never pair them
+                // with the listener's saved edit of the earlier edition.
+                if hasSavedEdit,
+                   let original = BookTextEditSessions.recordedTextCacheFingerprint(of: source.book, access: access)?.source,
+                   BookTextEditSessions.hasChanged(original, at: source.file, access: access) {
+                    bookLoss = .allUnreadable(logReason: "the book changed after its text was edited") // l10n: no (debug log)
+                    return nil
+                }
                 let reader = try open(source.file)
                 let documents = try (reader as? EPUBPictures)?.firstDocumentOfEachFolder() ?? []
                 return OpenBook(

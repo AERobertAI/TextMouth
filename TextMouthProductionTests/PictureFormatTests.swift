@@ -955,6 +955,15 @@ final class PictureFormatTests: XCTestCase {
             XCTAssertEqual(result, PictureWording.failed(PictureWording.tryAgain))
             XCTAssertEqual(reader.askedCount, beforehand ? 0 : 1)
             XCTAssertNil(PictureDescriptionStore.read(from: book.tmbDirectory).record)
+            // The export must not pair this edit with a new chart that
+            // happens to have the very same relative name.
+            let outcome = try exportPictureBook(book, by: EPUBExportWriter())
+            XCTAssertEqual(outcome.failures, [])
+            XCTAssertEqual(outcome.pictureLosses.map(\.count), [1])
+            let exported = try EPUBParser.prepareBook(url: XCTUnwrap(outcome.exported.first))
+            let words = exported.chapters.map(\.markdown).joined()
+            XCTAssertTrue(words.contains("My heading"))
+            XCTAssertTrue(PictureMarkdown.images(in: words).isEmpty)
             XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: book)), Data(text.utf8))
         }
     }
