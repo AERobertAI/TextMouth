@@ -482,6 +482,25 @@ final class PPTXDeckReaderTests: XCTestCase {
         XCTAssertEqual(markdown.components(separatedBy: Equation.markerPrefix).count, 3)
     }
 
+    /// The Andrews University Algebra 2 slides also use a14:m directly
+    /// around oMath, with DrawingML run properties and a combining bar.
+    func testInlineMathWithoutAnOfficeParagraph() throws {
+        let run = """
+            <a14:m xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main">
+            <m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+            <m:acc><m:accPr><m:chr m:val="&#x305;"/><m:ctrlPr><a:rPr><a:latin typeface="Cambria Math"/></a:rPr></m:ctrlPr></m:accPr>
+            <m:e><m:r><a:rPr><a:latin typeface="Cambria Math"/></a:rPr><m:t>x</m:t></m:r></m:e></m:acc>
+            </m:oMath></a14:m>
+            """
+        let paragraph = "<a:p><a:r><a:t>Mean </a:t></a:r>\(run)<a:r><a:t>.</a:t></a:r></a:p>"
+        let file = try XCTUnwrap(deck(slides: [pptxSlideXML(pptxShape(paragraph))]))
+        let html = SlideBookWriter.html(of: file, includesPages: true)
+        XCTAssertTrue(html.contains("<mover accent=\"true\">"), html)
+        let stored = try HTMLToMarkdownConverter.convert(html)
+        let text = try MarkdownDocParser.parseChapter(markdown: stored).text
+        XCTAssertTrue(text.hasSuffix("Mean x\u{305}."), text)
+    }
+
     /// Runs join without a space of their own, a line break is a space, a
     /// date field reads the text it last showed, a slide-number field is
     /// not read, and a level past the format's deepest is held to it.
