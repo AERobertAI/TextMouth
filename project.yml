@@ -1703,6 +1703,7 @@ targets:
       - TextMouthProductionTests/EPUBStructureFailureTests.swift
       - TextMouthProductionTests/EndOfBookRuleTests.swift
       - TextMouthProductionTests/EquationPageTests.swift
+      - TextMouthProductionTests/EquationSpeechTests.swift
       - TextMouthModuleTests/EquationTests.swift
       - TextMouthProductionTests/ExportContentsListTests.swift
       - TextMouthProductionTests/ExportDeepChapterWalkerTests.swift

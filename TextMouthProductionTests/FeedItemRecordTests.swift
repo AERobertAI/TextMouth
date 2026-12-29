@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthFeeds
 @testable import TextMouthParsers
 
@@ -10,6 +11,29 @@ import XCTest
 final class FeedItemRecordTests: XCTestCase {
 
     // MARK: - Rows by Item
+
+    /// Only construct the message. Neither a file nor a decoder is needed
+    /// to check a failure that quotes an enclosure's name or address.
+    func testAConversionFailureNamesOnlyTheEpisodeTag() {
+        let address = "https://example.org/confidential-interview"
+        let episode = Self.row("Confidential Interview", feedID: UUID(), itemID: address)
+        let failed = OggConversionWait.failed("\(episode.title) at \(address)")
+        XCTAssertEqual(failed.logLine(for: episode), "OGG_CONVERSION_WAITS: \(episode.feedLogTag): its conversion failed")
+        var book = episode
+        book.feedLink = nil
+        XCTAssertEqual(failed.logLine(for: book), "OGG_CONVERSION_WAITS: \(book.title): \(failed.logReason)")
+    }
+
+    /// A stalled player has only the audio URL. Both its file name and
+    /// the containing package can carry the title, including before opening.
+    func testPlaybackLogPathHidesTheEpisodeAndKeepsAnOrdinaryTrackName() throws {
+        let root = try makeSandboxDirectory("FeedPlaybackLog")
+        let folder = FeedPaths.packageDirectory(named: "Interview.tmb", of: UUID(), in: root)
+        let audio = folder.appendingPathComponent("Interview.m4a")
+        XCTAssertEqual(FeedItemPackage.logPath(of: audio), FeedItemPackage.logTag(of: folder))
+        let other = root.appendingPathComponent("Chapter.m4a")
+        XCTAssertEqual(FeedItemPackage.logPath(of: other), DiagnosticLog.loggablePath(other))
+    }
 
     /// Each feed's rows are found by the identity of the item each came
     /// from: a feed item among the books as downloaded, one on the shelf as
@@ -475,7 +499,7 @@ final class FeedItemRecordTests: XCTestCase {
         let untouched = try await keptTranscribedText(of: try XCTUnwrap(books.last), item: "guid:ep-2", in: world, feed: feed)
         let savedText = Data("# Saved after the rule ran".utf8)
         try savedText.write(to: TextMouthPaths.contentMarkdownPath(in: saved.tmbDirectory))
-        let keptLines = debugLogLines(containing: "FEED_ARTICLE_TEXT_KEPT: Episode 1").count
+        let keptLines = debugLogLines(containing: "FEED_ARTICLE_TEXT_KEPT: \(saved.feedLogTag)").count
 
         for number in 1...2 {
             world.center.download("guid:ep-\(number)", of: feed.id)
@@ -484,7 +508,7 @@ final class FeedItemRecordTests: XCTestCase {
 
         XCTAssertEqual(try keptCopies(in: saved.tmbDirectory).map { try Data(contentsOf: $0) }, [savedText], "the save was not kept")
         XCTAssertEqual(try keptCopies(in: untouched.tmbDirectory), [], "a copy of a text the record accounts for was kept")
-        XCTAssertEqual(debugLogLines(containing: "FEED_ARTICLE_TEXT_KEPT: Episode 1").count, keptLines + 1)
+        XCTAssertEqual(debugLogLines(containing: "FEED_ARTICLE_TEXT_KEPT: \(saved.feedLogTag)").count, keptLines + 1)
     }
 
     /// A kept audiobook package with no record, so no transcript layer,
@@ -748,7 +772,7 @@ final class FeedItemRecordTests: XCTestCase {
         let text = TextMouthPaths.contentMarkdownPath(in: package)
         let fileName = article.bookFileURL.lastPathComponent
         addTeardownBlock { _ = chmod(package.path, 0o755) }
-        let heldAside = debugLogLines(containing: "FEED_DOWNLOAD_HELD_ASIDE: \(article.title)").count
+        let heldAside = debugLogLines(containing: "FEED_DOWNLOAD_HELD_ASIDE: \(article.feedLogTag)").count
         var holder: URL?
 
         // The Trash refuses the article, and its package then refuses both
@@ -763,7 +787,7 @@ final class FeedItemRecordTests: XCTestCase {
         let left = try XCTUnwrap(holder)
         XCTAssertEqual(FeedItemPackage.bookID(ofRemovalHolderNamed: left.lastPathComponent), article.id, "the holder is not named for its download")
         XCTAssertFalse(FileManager.default.fileExists(atPath: article.filePath), "the files went back after all")
-        XCTAssertEqual(debugLogLines(containing: "FEED_DOWNLOAD_HELD_ASIDE: \(article.title)").count, heldAside + 1)
+        XCTAssertEqual(debugLogLines(containing: "FEED_DOWNLOAD_HELD_ASIDE: \(article.feedLogTag)").count, heldAside + 1)
         XCTAssertEqual(world.library.bookByID(article.id)?.feedLink, article.feedLink, "the refused download left its row")
 
         _ = await world.relaunch(self)
@@ -904,7 +928,8 @@ final class FeedItemRecordTests: XCTestCase {
         let (feed, book, transcript) = try await transcribedEpisodeWhoseDownloadWasDeleted(in: world)
         let aside = FeedItemPackage.setAsideURL(of: book.tmbDirectory)
         try FileManager.default.moveItem(at: book.tmbDirectory, to: aside)
-        let putBack = debugLogLines(containing: "FEED_PACKAGE_PUT_BACK: \(book.tmbDirectoryName)").count
+        let event = "FEED_PACKAGE_PUT_BACK: \(FeedItemPackage.logTag(of: book.tmbDirectory))"
+        let putBack = debugLogLines(containing: event).count
 
         world.center.download("guid:ep-1", of: feed.id)
         let restored = try await downloadedBook(world, feed: feed, item: "guid:ep-1")
@@ -914,7 +939,7 @@ final class FeedItemRecordTests: XCTestCase {
         try assertKeepsTheListenersState(restored, of: book, "the restored row")
         XCTAssertEqual(try Data(contentsOf: TextMouthPaths.transcriptPath(in: restored.tmbDirectory)), transcript)
         XCTAssertFalse(MaintenanceFileAccess.hasItem(at: aside), "the package set aside stayed")
-        XCTAssertEqual(debugLogLines(containing: "FEED_PACKAGE_PUT_BACK: \(book.tmbDirectoryName)").count, putBack + 1)
+        XCTAssertEqual(debugLogLines(containing: event).count, putBack + 1)
     }
 
     /// On a volume that cannot swap two folders the new package still takes
@@ -923,7 +948,7 @@ final class FeedItemRecordTests: XCTestCase {
     func testOnAVolumeThatCannotSwapTheNewPackageStillTakesTheKeptOnesPlace() throws {
         let (kept, staging) = try keptPackageAndStaging("FeedSwapless")
         defer { staging.discard() }
-        let line = "FEED_PACKAGE_SWAP_FAILED: \(kept.lastPathComponent): errno \(ENOTSUP) (Operation not supported)"
+        let line = "FEED_PACKAGE_SWAP_FAILED: \(FeedItemPackage.logTag(of: kept)): errno \(ENOTSUP) (Operation not supported)"
         let logged = debugLogLines(containing: line).count
 
         try FeedItemPackage.putInPlace(staging, of: kept, swap: { _, _ in ENOTSUP })
@@ -1279,6 +1304,30 @@ final class FeedItemRecordTests: XCTestCase {
         XCTAssertEqual(try FeedItemPackage.packageForRemoval(of: holding, in: root).standardizedFileURL.path, real.standardizedFileURL.path)
         for refused in [linked, outside] {
             XCTAssertThrowsError(try FeedItemPackage.packageForRemoval(of: refused, in: root), refused.title) { error in
+                XCTAssertEqual(error as? FeedItemPackageError, .notAFeedPackage)
+            }
+        }
+    }
+
+    /// An ordinary package below a linked folder may belong to a different
+    /// library. A deletion arriving from another device must leave it alone.
+    func testAPackageUnderALinkedFeedFolderIsRefused() throws {
+        let files = FileManager.default
+        let feedID = UUID()
+        for linkRecords in [false, true] {
+            let root = try makeSandboxDirectory("LinkedFeedParent")
+            let items = FeedPaths.itemsFolder(of: feedID, in: root)
+            let linked = linkRecords ? FeedPaths.recordsFolder(in: root) : items
+            let other = root.appendingPathComponent("Other", isDirectory: true)
+            try files.createDirectory(at: other, withIntermediateDirectories: true)
+            try files.createDirectory(at: linked.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try files.createSymbolicLink(at: linked, withDestinationURL: other)
+            let package = items.appendingPathComponent("Real.tmb", isDirectory: true)
+            try files.createDirectory(at: package, withIntermediateDirectories: true)
+            var row = Self.row("Real", feedID: feedID, itemID: "guid:real")
+            row.filePath = package.appendingPathComponent("Real.m4a").path
+
+            XCTAssertThrowsError(try FeedItemPackage.packageForRemoval(of: row, in: root)) { error in
                 XCTAssertEqual(error as? FeedItemPackageError, .notAFeedPackage)
             }
         }

@@ -244,7 +244,7 @@ struct RereadJournal: Sendable {
                 if let earlier = text.keptBytes, access.hasher.digestOfData(earlier) != current {
                     guard let copy = BookTextEditSessions.keepCopy(of: cacheURL, bytes: earlier) else { return .left }
                     DiagnosticLog.event(
-                        .storage, "\(Self.logTag): \(book.title): left the current text in place, earlier text kept as \(copy.lastPathComponent)"
+                        .storage, "\(Self.logTag): \(book.diagnosticTitle): left the current text in place, earlier text kept as \(copy.lastPathComponent)"
                     )
                     VoiceOverAnnouncer.announce(SentenceWording.labelled(book.title, KeptCopyWording.kept))
                 }
@@ -263,7 +263,7 @@ struct RereadJournal: Sendable {
         } catch {
             let failure = error as NSError
             DiagnosticLog.event(
-                .storage, "\(Self.logTag): \(record.title): not put back, error \(failure.code) in \(failure.domain)"
+                .storage, "\(Self.logTag): \(book.feedLink?.logTag ?? record.title): not put back, error \(failure.code) in \(failure.domain)"
             )
             return .left
         }
@@ -273,7 +273,7 @@ struct RereadJournal: Sendable {
         ReadingTextCache.shared.remove(bookID: record.bookID)
         finish()
         DiagnosticLog.event(
-            .storage, "\(Self.logTag): \(record.title): a re-read was stopped before its record was written; the text is as it was before it"
+            .storage, "\(Self.logTag): \(book.feedLink?.logTag ?? record.title): a re-read was stopped before its record was written; the text is as it was before it"
         )
         return .putBack
     }

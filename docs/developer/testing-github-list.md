@@ -79,7 +79,7 @@ One VoiceOver window takes 19 to 31 seconds (49 with an earlier bench).
 Lists have run 386 parts in about 175 hours of GitHub's Macs.
 
 ## The request with a list
-<!-- id: shared-list-request; keys: list_jobs, kind, minutes, slice, speed, voiceover, mac-tests, practice; src: Scripts/agents/runner_mac_ui.py, Scripts/agents/shared_list.py, Scripts/agents/plan_shards.py, Scripts/agents/dealt_classes.py, Scripts/agents/probes/machine-speed.swift -->
+<!-- id: shared-list-request; keys: list_jobs, kind, minutes, slice, speed, voiceover, mac-tests, practice; src: Scripts/agents/runner_mac_ui.py, Scripts/agents/runner_program.py, Scripts/agents/shared_list.py, Scripts/agents/plan_shards.py, Scripts/agents/dealt_classes.py, Scripts/agents/probes/machine-speed.swift -->
 
 ```json
 {"list_jobs": 3,
@@ -92,7 +92,7 @@ Lists have run 386 parts in about 175 hours of GitHub's Macs.
 - `kind` says what runs:
   - `speed` measures how fast the Mac is, in about two minutes;
   - `voiceover` is one place of the VoiceOver bench, asked for by `voiceover_focus`, and needs a commit that has the bench;
-  - `mac-tests` is what `run-on-runner.py` does with a request (keys in its first comment); classes without an area compile [only the test files they need](testing-tools.md#run-only-some-tests), unless it says `"every_test_file": true`; `mac_ui_classes` alone runs Mac interface tests;
+  - `mac-tests` runs `run-on-runner.py` with a request (keys in its comment); class-only parts compile [needed test files](testing-tools.md#run-only-some-tests) unless `"every_test_file": true`; `mac_ui_classes` alone runs Mac UI tests, and `program` alone runs a probe;
   - `iphone-tests` builds the iPhone app and runs its tests, all with `{"ios_ui": true}`, or those that `ios_ui_classes` names;
   - `sound-restarts` measures whether repeated restarts of `coreaudiod` stop an iPhone simulator from booting (`runner_sound_restarts.py`, TL103);
   - `practice` only waits, and a list of nothing else runs on Linux, to try the list itself.
@@ -120,7 +120,7 @@ A `voiceover` part's request names the versions of the app to measure, and they 
   They count the recorded times 1.1 times over (`ESTIMATE_MARGIN` in `dealt_classes.py`), since the 40 minutes hold the run's start too.
 
 ## Time limits and logs of a part
-<!-- id: shared-list-part-limits; keys: minutes, STOPPED, first build, TEST_SECONDS, run.log, ios-ui.log, ios.log, sandbox; src: Scripts/agents/run-on-runner.py, Scripts/agents/run-ios-ui-tests.py -->
+<!-- id: shared-list-part-limits; keys: minutes, STOPPED, first build, TEST_SECONDS, run.log, ios-ui.log, ios.log, sandbox; src: Scripts/agents/run-on-runner.py, Scripts/agents/runner_program.py, Scripts/agents/probes/app-sizes/run.py, Scripts/agents/run-ios-ui-tests.py -->
 
 - A part is stopped at its own `minutes`, builds included.
   Give one that is the first to compile the iPhone app on its Mac 40 minutes more than its tests take.
@@ -130,6 +130,10 @@ A `voiceover` part's request names the versions of the app to measure, and they 
   So split a test that measures many rounds into several.
 - What the tests print is in a Mac part's `run.log` and an iPhone part's `ios-ui.log`, which holds the unit tests' lines too; `ios.log` is the build.
 - An interface test's own process on the Mac runs in a sandbox and can't write into a folder of the app under test: print the result, or let the app write it.
+- A `mac-tests` part with `{"program": "Scripts/agents/probes/app-sizes/run.py"}` (or another probe's `run.py` in a subfolder of `Scripts/agents/probes/`) alone runs `python3 -I -B PROGRAM OUT MINUTES` in that version's root, on a hosted runner only (`runner_program.py`, TL124).
+  Its stdout and stderr go to `run.log`, and its last `Checks: N, failed: F` line produces `run-summary.txt` and `summary.md`; missing counts, nonzero status with `failed: 0`, or a timeout ends the process group and fails the part.
+  `send`, `add`, and `relist` refuse any path outside `Scripts/agents/probes/`, any `..`, any file other than `run.py` in its own probe folder, a file absent from the part's version, extra keys, or another part kind.
+  `Scripts/agents/probes/app-sizes/run.py` builds and measures both apps with the light size profile (`Checks: 2, failed: F`) and brings back each linker's map, packed.
 
 ## How the jobs share a list
 <!-- id: shared-list-marks; keys: mark, artifact name, same name, claim, race, turn, done twice, 330 minutes; src: .github/actions/next-part/action.yml, Scripts/agents/shared_list.py, Scripts/agents/runner_list.py -->

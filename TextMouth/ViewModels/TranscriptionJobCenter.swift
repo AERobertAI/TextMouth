@@ -63,8 +63,8 @@ enum TranscriptionJobEnding: Equatable, Sendable {
 /// The debug log's lines about transcriptions (FR05, `DiagnosticLog`): one
 /// as a transcription starts, with the language it listens for, and one as
 /// it ends, finished with the words it found and how long it took,
-/// cancelled, or failed with why, in the words VoiceOver heard. Each names
-/// the book by its title and never quotes a word heard (TODO Q07).
+/// cancelled, or failed with why. Use a tag and an error code for a feed
+/// episode, since even a failure can quote its source address.
 enum TranscriptionLog {
     /// "TRANSCRIPTION_STARTED: Harbor Notes: en-US" for a transcription of
     /// the book titled `bookTitle` in `language`, a locale identifier.
@@ -234,7 +234,7 @@ final class TranscriptionJobCenter: ObservableObject {
         announcedMilestones = []
         progressShownAt = nil
         transcribedBooks.setTranscribing(book.id)
-        DiagnosticLog.event(.storage, TranscriptionLog.started(bookTitle: book.title, language: language))
+        DiagnosticLog.event(.storage, TranscriptionLog.started(bookTitle: book.diagnosticTitle, language: language))
         VoiceOverAnnouncer.announce(
             TranscriptionWording.started(bookTitle: book.title, audioSeconds: book.audioDuration),
             from: window
@@ -283,9 +283,9 @@ final class TranscriptionJobCenter: ObservableObject {
                 ending = .finished(wordCount: transcript.wordCount, seconds: Self.seconds(clock.now - started))
             } catch {
                 ending = .ending(for: error)
-                failureLog = TranscriptionLog.failureLog(for: error)
+                failureLog = book.isFeedItem ? error.logSummary : TranscriptionLog.failureLog(for: error)
             }
-            self?.finish(job, ending, failureLog: failureLog)
+            self?.finish(job, ending, diagnosticTitle: book.diagnosticTitle, failureLog: failureLog)
         }
         return true
     }
@@ -349,7 +349,7 @@ final class TranscriptionJobCenter: ObservableObject {
     /// Ends `job` as `ending` says: no transcription is under way any more,
     /// the end is logged and announced, once, and published for the sheet
     /// showing it, with the words VoiceOver heard.
-    private func finish(_ job: TranscriptionJob, _ ending: TranscriptionJobEnding, failureLog: String? = nil) {
+    private func finish(_ job: TranscriptionJob, _ ending: TranscriptionJobEnding, diagnosticTitle: String, failureLog: String?) {
         guard current?.id == job.id else { return }
         current = nil
         task = nil
@@ -364,7 +364,7 @@ final class TranscriptionJobCenter: ObservableObject {
             .storage,
             TranscriptionLog.ended(
                 ending,
-                bookTitle: job.bookTitle,
+                bookTitle: diagnosticTitle,
                 elapsed: Date().timeIntervalSince(job.startedAt),
                 failureLog: failureLog
             )

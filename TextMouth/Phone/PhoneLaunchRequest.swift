@@ -129,6 +129,25 @@ enum PhoneLaunchRequest {
         sandboxText(conversionVariable, environment)
     }
 
+    /// Name a book whose first save fails and whose retry succeeds, in a UI test alone.
+    static func unsavedBook(_ environment: [String: String]) -> String? {
+        sandboxText("TEXTMOUTH_UI_UNSAVED_BOOK", environment)
+    }
+
+    /// A sandboxed interface test may supply the OPML file in place of
+    /// choosing it in Files. Leave the real picker in place for any other launch.
+    static func opmlFile(_ environment: [String: String]) -> URL? {
+        guard let path = sandboxText("TEXTMOUTH_UI_OPML", environment), path.hasPrefix("/") else { return nil }
+        return URL(fileURLWithPath: path)
+    }
+
+    /// A paste in the test sandbox always uses a private clipboard, empty
+    /// unless the test supplied text. Nil leaves the system clipboard in use.
+    static func webClipboard(_ environment: [String: String]) -> String? {
+        guard runsInSandbox(environment) else { return nil }
+        return environment["TEXTMOUTH_UI_WEB_CLIPBOARD"] ?? ""
+    }
+
     /// What `environment` gives `variable`, for a launch that asked for a sandbox; none when it is empty.
     private static func sandboxText(_ variable: String, _ environment: [String: String]) -> String? {
         guard runsInSandbox(environment), let text = environment[variable], !text.isEmpty else { return nil }

@@ -189,6 +189,45 @@ extension PhoneLibraryChoicesTests {
         XCTAssertNil(rows.followViews(in: list, opening: false), "Say the replacement just once")
     }
 
+    /// A provider may outlast this visit. The same name after a sync
+    /// need not mean the folder where the link was dropped.
+    func testAWebAddressNeedsTheSameVisitViewAndFolder() {
+        let folder = BookFolder(name: "Lectures")
+        let library = PhoneLibraryFixture.model(books: [], folders: [folder])
+        let screen = SheetConfirmations()
+        let root = LibraryLocation(category: .allItems, folderPath: "")
+        let rows = PhoneLibraryFixture.rows(of: library, at: root)
+        let first = rows.addressDestination(in: screen)
+        XCTAssertEqual(first(), root)
+        screen.close()
+        XCTAssertNil(first())
+
+        let second = rows.addressDestination(in: screen)
+        rows.editSelection = []
+        XCTAssertNil(second())
+        rows.editSelection = nil
+        XCTAssertNil(second(), "Leaving Edit Mode revived an old paste")
+        let third = rows.addressDestination(in: screen)
+        rows.show(root)
+        XCTAssertEqual(third(), root, "Refreshing the same view must keep its paste")
+        rows.show(LibraryLocation(category: .readingList, folderPath: ""))
+        XCTAssertNil(third())
+        XCTAssertEqual(rows.addressDestination(in: screen)(), rows.location)
+        rows.show(root)
+        XCTAssertNil(third(), "Returning to All Items revived a drop from an earlier visit")
+        XCTAssertEqual(rows.addressDestination(in: screen)(), root)
+
+        let location = LibraryLocation(category: .folders, folderPath: folder.fullPath)
+        let books = PhoneLibraryFixture.rows(of: library, at: location)
+        let pending = books.addressDestination(in: screen)
+        XCTAssertEqual(pending(), location)
+        library.library.folders = [BookFolder(name: folder.name)]
+        XCTAssertNil(pending(), "The replacement already exists before the next redraw")
+        books.rebuild()
+        XCTAssertNil(pending())
+        XCTAssertEqual(books.addressDestination(in: screen)(), location)
+    }
+
     /// A reader can cover the Library without changing its rows. Back
     /// must not revive the sort announcement from that earlier visit.
     func testASortConfirmationNeedsTheSameVisitAndOrder() {

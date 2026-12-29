@@ -1190,6 +1190,8 @@ enum LibraryPersistenceService {
             return "its format changed from \(analyzed.format.logName) to \(latest.format.logName)" // l10n: no (debug log text)
         }
         if latest.filePath != analyzed.filePath {
+            // Both the source and its package can carry the episode's title.
+            if analyzed.isFeedItem || latest.isFeedItem { return "its source file moved" } // l10n: no (debug log text)
             return "its source file moved from \(DiagnosticLog.loggablePath(analyzed.filePath)) " // l10n: no (debug log text)
                 + "to \(DiagnosticLog.loggablePath(latest.filePath))" // l10n: no (debug log text)
         }
@@ -1219,7 +1221,7 @@ enum LibraryPersistenceService {
     /// stays on one line.
     private static func logDroppedAnalysis(of book: Book, because change: String) {
         logLine(
-            "CONTENT_ANALYSIS_DROPPED: book \(book.id.logTag) \"\(book.title)\": "
+            "CONTENT_ANALYSIS_DROPPED: book \(book.id.logTag) \"\(book.diagnosticTitle)\": "
                 + "\(change); the result was not saved"
         )
     }
@@ -1272,9 +1274,10 @@ enum LibraryPersistenceService {
             failureCenter.recordSuccess(.book(book.id))
         } catch {
             guard !packageWasMovedOrRemoved(book) else {
+                let location = book.isFeedItem ? "" : " at \(DiagnosticLog.loggablePath(book.tmbDirectory))" // l10n: no (debug log text)
                 logLine(
-                    "BOOK_METADATA_DROPPED: book \(book.id.logTag) \"\(book.title)\": "
-                        + "no package at \(DiagnosticLog.loggablePath(book.tmbDirectory)); the book moved or left the library "
+                    "BOOK_METADATA_DROPPED: book \(book.id.logTag) \"\(book.diagnosticTitle)\": "
+                        + "no package\(location); the book moved or left the library "
                         + "after this write was queued"
                 )
                 return
@@ -1440,9 +1443,10 @@ enum LibraryPersistenceService {
     /// written again. Must run on bookInfoSaveQueue.
     private static func noteRecordInCloud(of book: Book, at item: URL) {
         guard booksWithRecordsInCloud.insert(book.id).inserted else { return }
+        let record = book.isFeedItem ? "its record" : DiagnosticLog.loggablePath(item) // l10n: no (debug log text)
         logLine(
-            "BOOK_RECORD_IN_CLOUD: book \(book.id.logTag) \"\(book.title)\": "
-                + "\(DiagnosticLog.loggablePath(item)) is only in the cloud, so the library index alone "
+            "BOOK_RECORD_IN_CLOUD: book \(book.id.logTag) \"\(book.diagnosticTitle)\": "
+                + "\(record) is only in the cloud, so the library index alone "
                 + "holds its saves until the record is on this Mac"
         )
     }

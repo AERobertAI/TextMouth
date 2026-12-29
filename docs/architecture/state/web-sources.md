@@ -5,12 +5,18 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
 
 ## A web address becomes a book
-<!-- id: web-address-becomes-book; keys: Add from URL, AddFromURLModel, WebFetcher, WebDownload, importWebDownload, Web Downloads, duplicate address; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Services/Web/WebFetcher.swift, TextMouth/Services/Web/WebPageText.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Services/Web/WebContentType.swift, TextMouth/Parsers/XMLDocumentSniffer.swift -->
+<!-- id: web-address-becomes-book; keys: Add from URL, AddFromURLModel, WebFetcher, WebDownload, importWebDownload, Web Downloads, duplicate address; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Services/Web/WebFetcher.swift, TextMouth/Services/Web/WebPageText.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Services/Web/WebContentType.swift, TextMouth/Parsers/XMLDocumentSniffer.swift, TextMouth/Phone/PhoneLibraryRows.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Feeds/WebAddressKind.swift -->
 
 - Owner: `AddFromURLModel`, which the Mac's sheet (Library menu, Add from URL…, no key until one is given in Settings) and the iPhone's (a row of Add to Library) share.
   An address a book came from (`LibraryViewModel.bookAdded(fromWebAddress:)`; addresses compare by `WebSource.comparisonKey`: scheme and `www.` ignored, no trailing slash or fragment) is fetched all the same.
   The import asks the duplicate question of a file (Replace Existing, Keep Both, or neither; FU24), and reads the page as that book's own `htmlReading`.
-  On the Mac a web address dragged onto the Library window or pasted into it opens the sheet with the address filled in (`WebAddressDrop`).
+- Both apps use `WebAddressDrop` to fill the sheet, preferring a link to its caption.
+  Only Add starts the fetch.
+  [Paste on the iPhone](../platforms-phone-interface.md#pasting-a-web-address) and a drop both capture the Library visit.
+  `PhoneLibraryRows.addressDestination` rejects a late answer after Edit Mode, a view change, or a change of folder identity.
+  `PhoneAddFromURLHub.offer` leaves an open draft alone.
+- `AddFromURLModel` checks the folder ID and path at Add and again before handing a download to the importer.
+  If the folder has changed it discards the download and keeps the address for the listener.
 - `WebFetcher.fetch` makes one GET on the feed engine's network (`FeedNetwork.fetchFile`) into a folder of its own under `MachineLocalPaths.webDownloads`: no cookie, cache, or Referer, TextMouth's own User-Agent, and `acceptHeader`.
   A folder an interrupted import left is swept when the next fetch begins, after 24 hours (`staleAfter`).
 - The answer's kind is decided by `WebContentType`, the first of these that names a file TextMouth imports: the Content-Type, the Content-Disposition's name, the address's extension (not .php and its like), then the first 64 KB sniffed.

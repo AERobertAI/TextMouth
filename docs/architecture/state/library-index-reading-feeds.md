@@ -159,10 +159,8 @@ LibraryViewModel.returnDownloads(ofFeed:toFolderID:removingWith:) does nothing, 
 ### Removing and restoring a feed item's file
 <!-- id: removing-restoring-feed-item-file; keys: Delete Download, Delete Episode, newest-N rule, kept row, set aside, RENAME_SWAP; src: TextMouth/Services/Feeds/FeedItemPackage.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift, TextMouth/Services/Feeds/FeedReconciler.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/Services/FileImportService.swift -->
 
-Removing a feed item's file (FR11's branch A2), by Delete Download, the library's Remove of a feed item (FeedCenter.deleteDownload(ofBook:in:)), or Delete Episode, goes through LibraryViewModel.removeFeedFiles(of:keepingPackages:remove:).
-The engine's own rules, the after-playing sweep and the newest-N rule (FR11's branch B), go through its two halves, readyFeedFilesForRemoval(of:keepingPackages:) and settleFeedFileRemovals(_:failures:).
-The files are removed between them, off the main thread (removeDue, in [Played downloads and their deletion](feeds.md)).
-All of these go in the order that never loses the listener's place.
+Delete Download, the library's Remove and Delete Episode use `LibraryViewModel.removeFeedFiles(of:keepingPackages:remove:)`.
+The [sweep and newest-N rule](feeds.md#played-downloads-and-their-deletion) remove files off the main thread between its two halves, `readyFeedFilesForRemoval` and `settleFeedFileRemovals`.
 First, a package holding the listener's state has its record written at once (writePendingBookInfoNow) and its row moved to the shelf, while a package holding none, or any package when Delete Episode passes keepingPackages false, goes whole.
 A package holds the listener's state (FeedItemPackage.holdsListenerState(_:package:)) when it is opened, or has a place, playback times, bookmarks, a setting of its own, a field edited by hand, or files of the listener's, a transcript, a copy of one, or a copy Edit Text kept.
 A package that cannot be listed is taken to hold them (holdsListenersFiles(_:)).
@@ -175,12 +173,15 @@ A failed index write throws FeedItemPackageError.indexNotWritten before any file
 The library is put back as it was and saved again, and only the records written first, which hold the rows' own state, have changed.
 A file that can't be removed puts its row back.
 A removed row leaves the reading list.
-And every package is checked against its feed's own folder before anything in it goes (FeedItemPackage.packageForRemoval(of:in:)), never the Library folder, so a download made before FR11 that has not moved yet is refused (FeedItemPackageError.notAFeedPackage).
+`FeedItemPackage.packageForRemoval` refuses a package outside its feed's folder or a link at the package or either feed directory.
+A synced deletion checks before writing the index and again at removal.
 Remove from Library Only refuses a feed item (staysInItsFeed), since retiring its package would delete its record.
 Delete Download, the library's Remove, and Delete Episode remove the file, with an article's content.md, which may hold an edit, as one item, or the whole package through FeedEnvironment.removeItem, which follows the Trash setting (FileImportService.removeItemRespectingTrashSetting(at:)).
 They delete anything else the file made for good (removeWhatTheFileMade(of:from:)).
 The sweep and the newest-N rule delete for good (FeedItemPackage.removeForGood(_:in:), on the imports' queue), keeping an article's content.md in a kept package.
-Downloading an item whose row is kept restores the same book (FeedEpisodeImporter.restoreBook, FeedDownloadManager passing the kept row from feedItemRows(of:)): the same ID, package name, date added, place, bookmarks, and settings, with the new file.
+`FeedEpisodeImporter.restoreBook` keeps the ID, package, date added and settings.
+`addFeedBook` takes the latest kept place and bookmarks, or the [waiting values](library-sync-devices.md#a-feed-item-on-two-devices) for a first download, before the book opens.
+
 ### Downloading an item whose row is kept
 <!-- id: downloading-item-row-kept; keys: restoreBook, kept row, RENAME_SWAP, set aside, .replaced-, .edited- copy, FEED_PACKAGE_SWAP_FAILED; src: TextMouth/Services/Feeds/FeedItemPackage.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift, TextMouth/Services/Feeds/FeedReconciler.swift, TextMouth/Services/FileImportService.swift -->
 

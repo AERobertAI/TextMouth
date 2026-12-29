@@ -554,7 +554,7 @@ final class TranscriptionPresenter: ObservableObject {
         )
         DiagnosticLog.event(
             .storage,
-            "TRANSCRIPT_ATTACHED: \(book.title): \(document.format.name) file, \(sentenceCount) sentences, "
+            "TRANSCRIPT_ATTACHED: \(book.diagnosticTitle): \(document.format.name) file, \(sentenceCount) sentences, "
                 + "\(document.skippedCueCount) passages left out, \(document.cutCueCount) cut short"
         )
     }

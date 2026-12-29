@@ -4,12 +4,14 @@
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 ## Kept reading text
-<!-- id: kept-reading-text; keys: parse cache, large book, opening speed, machine-local, Caches folder, reading text file, performance; src: TextMouth/Services/ReadingTextCache.swift, TextMouth/Search/ContentFileIdentity.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/BookTextEditing.swift -->
+<!-- id: kept-reading-text; keys: parse cache, large book, opening speed, machine-local, Caches folder, reading text file, performance; src: TextMouth/Services/ReadingTextCache.swift, TextMouth/Search/ContentFileIdentity.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/BookTextEditing.swift, TextMouthProductionTests/ReadingTextCacheTests.swift -->
 
 Kept reading text (ReadingTextCache, PERF22): this Mac's copy of a large text book's reading text (each chapter's title, text, and headings as parsed), at `MachineLocalPaths.readingTextCache/<book ID>.readingtext`, for a content.md of at least 1 MiB.
-The file is a prefix ("TMRT", the layout version, the header length), a JSON header (the producer, the ReadingTextKey, the chapter entries, each with its title, UTF-8 length, headings, pages, and pictures), then the UTF-8 chapter texts.
-ReadingTextCache.formatVersion is 5 for where a chapter says column names (FR25), after 4 for a braille page's optional print name (FR68), 3 for pictures (PictureLine) and 2 for pages (PG01).
-A file of an older layout is removed as unusable.
+The file is a prefix ("TMRT", the layout version, the header length), a JSON header (the producer, the ReadingTextKey and the chapter entries), then the UTF-8 chapter texts.
+Each entry gives the title, UTF-8 length, headings, pages and pictures.
+Version 6 adds [equation marks](page-markers.md#the-comment-after-an-equation) only to chapters that have them (FR129).
+Earlier layouts added column names (5, FR25), a braille page's optional print name (4, FR68), pictures (3) and pages (2, PG01).
+An older file is discarded and the book parsed again.
 - Who may write it: BookContentAnalysisService.loadExistingCache, only when given the cache (only ReaderViewModel.readContent passes it), after parsing a content.md its record vouches for, in the background (storeInBackground: a partial file renamed into place).
   MarkdownCacheService.writeCache, LibraryViewModel.removeDeletedBook, BookTextEditSessions, when it takes an edit, and LibraryViewModel.settleFeedFileRemovals(_:failures:), with which every removal of a feed item's file ends (FR11's branches A2 and B), remove a book's file.
   ReadingTextCache.removeExpired removes files unused for a day (by modification time, which each use refreshes), at startLibrary and after each store.

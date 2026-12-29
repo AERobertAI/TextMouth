@@ -226,7 +226,7 @@ The first launch of version 0.6.13 reads every slide deck, spreadsheet, and Page
 The headings of slides then have their numbers, long numbers have every digit, and pictures [their descriptions](describing-pictures.md#where-a-description-shows).
 That launch reads an EPUB, HTML, Kindle, or DAISY book again only where its text has a picture without a description, a picture above its caption in a table, or a numbered list; a Kindle book with a page file is always read again.
 The next change to list labels reads an EPUB or DAISY book again only if its file gives a list letters or Roman numerals.
-A web page, a Kindle book, or a PowerPoint presentation is read again if it has a numbered list, and an older PowerPoint file if it has bullets.
+A web page, a Kindle book, a .doc document, or a PowerPoint presentation is read again if it has a numbered list, and an older PowerPoint file if it has bullets.
 For a PowerPoint text box saved as plain paragraphs, use Redo Text Extraction to pick up a list style set for the whole presentation.
 
 ### Kindle books read again

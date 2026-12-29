@@ -15,7 +15,7 @@ package struct OfficeEquations: Equatable, Sendable {
     /// Register only markup built from a tree by this import. The key
     /// survives the Office readers' space and soft-hyphen normalization.
     mutating func mark(_ equation: Equation) -> String {
-        let key = Data(equation.mathML.utf8).base64EncodedString()
+        let key = equation.payload
         formulas[key] = equation
         return "\(Self.separator)\(key)\(Self.separator)"
     }
@@ -75,7 +75,8 @@ package struct Equation: Equatable, Sendable {
     /// The comment follows its words, so it cannot start an HTML block.
     /// Base64 has neither a comment end, a table bar nor a line break.
     static let markerPrefix = "<!-- math: "
-    var marker: String { Self.markerPrefix + Data(mathML.utf8).base64EncodedString() + MarkdownPageMarker.suffix }
+    var payload: String { Data(mathML.utf8).base64EncodedString() }
+    var marker: String { Self.markerPrefix + payload + MarkdownPageMarker.suffix }
     var markdown: String { MarkdownLiteral.escaped(reading) + marker }
 
     /// XHTML and DTBook can bind a prefix to the MathML namespace.
@@ -106,7 +107,7 @@ package struct Equation: Equatable, Sendable {
     private static let implied: Set<String> = ["\u{2061}", "\u{2062}", "\u{2064}"]
 
     /// Names that a Word run can hold in slanted letters like a product.
-    private static let shortNames: Set<String> = [
+    static let shortNames: Set<String> = [
         "sin", "cos", "tan", "cot", "sec", "csc", "log", "ln", "lg", "exp", "lim", "max", "min", "sup", "inf", "det", "dim",
         "ker", "arg", "mod", "gcd", "if"
     ]
@@ -238,15 +239,23 @@ package struct Equation: Equatable, Sendable {
             // In (a + b)² the power stands on the closing bracket.
             shown.last { !$0.isBlank }?.form == .script ? .script : .atom
         } else if words.allSatisfy(\.isNumber) { .atom } else {
-            !isProduct ? .expression
-                : shown.count.isMultiple(of: 2) && shown.indices.allSatisfy({ $0 % 2 == 1 || differentials.contains(shown[$0].reading) })
-                ? .differential : .product
+            !isProduct ? .expression : isDifferential(shown, token: \.reading) ? .differential : .product
         }
         return Self(reading: words.whitespaceCollapsed, content: "<mrow>" + parts.map(\.content).joined() + "</mrow>",
                     form: form, opensWithName: parts.first?.opensWithName == true)
     }
 
     private static let differentials: Set<String> = ["d", "∂", "ⅆ"]
+    /// Printed and spoken derivatives share a sequence of pairs, each
+    /// starting with a differential sign, never a name beginning in d.
+    static func isDifferential<T>(_ terms: [T], token: (T) -> String, operand: (T) -> Bool = { _ in true }) -> Bool {
+        // The printed row already checked for a product. A saved tree
+        // must also check that a sign has an operand in the next slot.
+        !terms.isEmpty && terms.count.isMultiple(of: 2) && terms.indices.allSatisfy {
+            $0.isMultiple(of: 2) ? differentials.contains(token(terms[$0])) : operand(terms[$0])
+        }
+    }
+
     /// A bar tells nothing about its side.
     private static let opening = Set("([{⟨⟦⟪⌊⌈〈"), closing = Set(")]}⟩⟧⟫⌋⌉〉"), bars = Set("|‖∣∥")
     private static let fences = opening.union(closing).union(bars)
@@ -394,6 +403,9 @@ package struct Equation: Equatable, Sendable {
         return Self(reading: line, content: "<mmultiscripts>\(children)</mmultiscripts>", form: .script)
     }
 
+    /// Grouping accents whose only words are their optional label.
+    static let braces: Set<String> = ["⏞", "⏟", "⎴", "⎵", "︷", "︸"]
+
     /// A hat, vector arrow, bar, tilde, or dot stays on its base, without
     /// turning an ordinary upper limit into an accent.
     func accent(_ mark: Self, below: Bool) -> Self? {
@@ -412,7 +424,7 @@ package struct Equation: Equatable, Sendable {
         case "˘": sign = "\u{306}"
         case "˚": sign = "\u{30A}"
         // A brace gathers what the words beside it name (`scripts`).
-        case "⏞", "⏟", "⎴", "⎵", "︷", "︸": sign = ""
+        case let brace where Self.braces.contains(brace): sign = ""
         default:
             guard mark.reading.unicodeScalars.count == 1, let scalar = mark.reading.unicodeScalars.first,
                   scalar.properties.generalCategory == .nonspacingMark else { return nil }
@@ -440,6 +452,16 @@ package struct Equation: Equatable, Sendable {
         return Self.row(row)
     }
 
+    /// A relation after the first cell marks aligned equations, including for speech.
+    static func beginsRelation(_ cell: String) -> Bool {
+        cell.first.map { isSign($0) && !"+-−±∓*∗".contains($0) } == true
+    }
+
+    /// A column that is blank from top to bottom only makes room.
+    static func filledColumns(_ rows: [[String]]) -> Set<Int> {
+        Set(rows.flatMap { row in row.indices.filter { !row[$0].isEmpty } })
+    }
+
     /// A cell, a row or a whole table, in row-major order. LaTeX also
     /// aligns equations in a table: there the cells of a line run on, as
     /// in s = 2t. The brackets are up to the row around it.
@@ -452,9 +474,8 @@ package struct Equation: Equatable, Sendable {
         }
         var lines = parts.map(\.reading)
         if tag == "mtable" {
-            let isAligned = parts.contains { $0.cells.dropFirst().contains { $0.first.map { isSign($0) && !"+-−±∓*∗".contains($0) } == true } }
-            // A column that is blank from top to bottom only makes room.
-            let filled = Set(parts.flatMap { row in row.cells.indices.filter { !row.cells[$0].isEmpty } })
+            let isAligned = parts.contains { $0.cells.dropFirst().contains(where: beginsRelation) }
+            let filled = filledColumns(parts.map(\.cells))
             lines = parts.map { row in
                 let cells = row.cells.indices.filter(filled.contains).map { row.cells[$0] }
                 return row.cells.isEmpty ? row.reading
@@ -471,7 +492,7 @@ package struct Equation: Equatable, Sendable {
 extension Equation {
     private static let linePrefix = "<!-- math " // l10n: no (Markdown marker syntax)
     /// Each three bytes of XML occupy four Base64 characters, padding included.
-    static let maximumPayloadBytes = (EquationReader.maximumBytes + 2) / 3 * 4
+    package static let maximumPayloadBytes = (EquationReader.maximumBytes + 2) / 3 * 4
 
     /// Give each distinct MathML payload one line at the end of the book.
     /// Only fresh readings come here. An edit owns its spelling and numbers.

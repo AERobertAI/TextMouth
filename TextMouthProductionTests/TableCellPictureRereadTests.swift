@@ -1,6 +1,7 @@
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
 /// Books already in the library whose tables, read with commas, lost the
@@ -482,6 +483,7 @@ final class TableCellPictureRereadTests: XCTestCase {
         for (format, before, isAskedWithCommas) in [
             (BookFormat.epub, "1.0.3", false), (.epub, "1.0.4", true), (.html, "1.0.5", false), (.html, "1.0.6", true),
             (.mobi, "1.1.2", false), (.mobi, "1.1.3", true), (.daisy, "1.0.2", true), (.docx, "1.5.0", true),
+            (.doc, "1.4.1", true),
         ] {
             let now = try XCTUnwrap(PageReaderVersions.current(for: format))
             for (stamp, isBehind, askedWithCommas, askedWithSpaces) in [
@@ -567,6 +569,34 @@ final class TableCellPictureRereadTests: XCTestCase {
             let saved = try reading(empty, as: old, byReader: "1.0.5", position: "Take", bookmark: "Rope")
             XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: saved, access: .live), isReadAgain ? .readAgain : .writtenWithPages, list)
         }
+    }
+
+    /// A stored `.doc` book at 1.4.1 with a numbered list is read again for B378 so its list keeps
+    /// its own starting number while saved places stay on their words; one without numbered lists
+    /// is only stamped to 1.4.2 without reopening the file.
+    @MainActor
+    func testDocListStartUpgradeOnlyRereadsBooksWithNumberedLists() async throws {
+        let withList = try ExportDocumentWalker.document(
+            fromMarkdown: "Intro.\n\n5. Five\n6. Six", book: ExportBookDetails(title: "Steps")
+        )
+        let listBook = try makeEmptyBook(format: .doc, file: "steps.doc", tables: nil)
+        try WordDocExportWriter.wordData(of: withList).write(to: listBook.bookFileURL)
+        let oldListCache = "<!-- page: 1 -->\n\nIntro\\.\n\n1. Five\n2. Six"
+        let savedList = try reading(listBook, as: oldListCache, byReader: "1.4.1", position: "Six", bookmark: "Five")
+        XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: savedList, access: .live), .readAgain)
+        let upgraded = try await launched(savedList)
+        XCTAssertEqual(upgraded.pageReaderVersion, PageReaderVersions.current(for: .doc))
+        let refreshed = try String(contentsOf: MarkdownCacheService.cacheURL(for: upgraded), encoding: .utf8)
+        XCTAssertTrue(refreshed.contains("5. Five\n6. Six"), refreshed)
+
+        let plain = try ExportDocumentWalker.document(
+            fromMarkdown: "Harbour notes.\n\n- Anchor\n- Buoy", book: ExportBookDetails(title: "Notes")
+        )
+        let plainBook = try makeEmptyBook(format: .doc, file: "notes.doc", tables: nil)
+        try WordDocExportWriter.wordData(of: plain).write(to: plainBook.bookFileURL)
+        let plainCache = "<!-- page: 1 -->\n\nHarbour notes\\.\n\n- Anchor\n- Buoy"
+        let savedPlain = try reading(plainBook, as: plainCache, byReader: "1.4.1", position: "Anchor", bookmark: "Buoy")
+        XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: savedPlain, access: .live), .writtenWithPages)
     }
 
     /// Only an old text that may hold such a space goes back to the file.

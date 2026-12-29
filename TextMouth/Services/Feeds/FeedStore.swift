@@ -153,6 +153,36 @@ final class FeedStore: ObservableObject {
 
     /// Every subscription's record, by feed ID.
     @Published private(set) var records: [UUID: FeedRecord] = [:]
+    /// The last merge's places for episodes not here yet. They remain in the
+    /// registers, never in a second file, and arrive before a synced feed refreshes.
+    @Published var waitingEpisodes: [SyncEpisode: SyncEpisodeState] = [:]
+
+    /// A short listing can drop a newly unplayed item before the recorder
+    /// sees it. Only a row still here can tell sync the date was cleared.
+    private(set) var unplayedForSync: [UUID: Set<FeedItem.ID>] = [:]
+
+    /// Release a row when its cleared date reached the recorder, or when
+    /// sync stops. An older recording can finish after Mark Unplayed.
+    func releaseUnplayed(in snapshot: [UUID: FeedRecord]?) {
+        guard let snapshot else {
+            unplayedForSync.removeAll()
+            return
+        }
+        for (id, pending) in unplayedForSync {
+            guard let recorded = snapshot[id] else { continue }
+            let remaining = pending.filter { itemID in
+                guard let earlier = recorded.item(itemID) else { return true }
+                return earlier.playedDate != nil && records[id]?.item(itemID)?.playedDate == nil
+            }
+            unplayedForSync[id] = remaining.isEmpty ? nil : remaining
+        }
+    }
+
+    /// Most feeds have nothing waiting. Avoid hashing an entire listing in that case.
+    func waitingState(of itemID: FeedItem.ID, in feedID: UUID) -> SyncEpisodeState? {
+        guard !waitingEpisodes.isEmpty else { return nil }
+        return waitingEpisodes[SyncEpisode(feedID: feedID, itemID: itemID)]
+    }
     /// Built on first use after a bulk read. Item and title changes do
     /// not invalidate the address and folder of every other subscription.
     private var lookup: SubscriptionLookup?
@@ -182,6 +212,9 @@ final class FeedStore: ObservableObject {
     /// subscription until its record file has actually gone (B128).
     private var removing: [UUID: Feed] = [:]
     let removalSaved = PassthroughSubject<Void, Never>()
+
+    /// Only a played or deleted mark needs a record. Download progress and refreshes do not.
+    let episodeMarksChanged = PassthroughSubject<Void, Never>()
 
     /// A queued or failed deletion must never appear in a sync as an absence.
     var feedsForSync: [Feed]? {
@@ -498,6 +531,7 @@ final class FeedStore: ObservableObject {
     /// save, and it no longer holds back what VoiceOver hears of the others.
     func remove(_ feedID: UUID) {
         guard let feed = records[feedID]?.feed else { return }
+        unplayedForSync[feedID] = nil
         removing[feedID] = feed
         unsavedFeedIDs.insert(feedID)
         retriesWaiting.remove(feedID)
@@ -545,6 +579,16 @@ final class FeedStore: ObservableObject {
               records[feedID]?.items[index].id == itemID else { return }
         records[feedID]?.items[index] = item
         if item.durable != before.durable { write(feedID) }
+        // Keep Mark Unplayed through a refresh, then through any later
+        // return of the item before a fresh merge replaces the waiting date.
+        if before.playedDate != nil, item.playedDate == nil {
+            if SyncActivity.isOn { unplayedForSync[feedID, default: []].insert(itemID) }
+            if !waitingEpisodes.isEmpty {
+                let episode = SyncEpisode(feedID: feedID, itemID: itemID)
+                if case .setPlayedDate = waitingEpisodes[episode]?.mark { waitingEpisodes[episode]?.mark = .setPlayedDate(nil) }
+            }
+        }
+        if item.playedDate != before.playedDate || item.deletedDate != before.deletedDate { episodeMarksChanged.send() }
     }
 
     // MARK: Writing

@@ -145,9 +145,10 @@ In the sheet, the custom timer's field and its Adjust minutes stepper both say t
 Its hint, "Plays the book.", says that it also starts the book.
 
 ## Stop and Release Media Controls
-<!-- id: reader-stop-release-media-controls; keys: stop command, chapter download, countdown, speech engine word past end; src: TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Services/SleepTimerService.swift, TextMouth/Services/NowPlayingService.swift -->
+<!-- id: reader-stop-release-media-controls; keys: stop command, chapter download, countdown, speech engine word past end, Book Actions; src: TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Services/SleepTimerService.swift, TextMouth/Services/NowPlayingService.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift -->
 
 Stop, and Release Media Controls, which stops the book, end the wait of a chapter downloading from the cloud, and Play then waits for the chapter again.
 A sleep timer of minutes stops counting down at every stop, as it does at a pause, and counts on only when playback does.
 A voice that reports a word past the end of its text is ignored, with the cursor staying where it was.
-The iPhone has no button for Release Media Controls: give it a key in Shortcuts, which works on a hardware keyboard while the book on the screen holds the media controls.
+On the iPhone, choose Release Media Controls in Book Actions while the book on the screen holds the controls, even when paused.
+You can also give it a key in Shortcuts.

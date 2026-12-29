@@ -45,11 +45,14 @@ What sync refuses is the Mac's list, with two sentences of the iPhone's own:
 - Stop Syncing's question says "on this iPhone".
 
 ## Sync Now
-<!-- id: iphone-sync-now; keys: Actions rotor, library summary, VoiceOver action, summary line; src: TextMouth/Platform/iOS/Views/Settings/PhoneSyncSettingsSection.swift, TextMouth/Phone/PhoneSyncSettingsModel.swift -->
+<!-- id: iphone-sync-now; keys: Actions rotor, library summary, VoiceOver action, summary line, Book Actions; src: TextMouth/Platform/iOS/Views/Settings/PhoneSyncSettingsSection.swift, TextMouth/Phone/PhoneSyncSettingsModel.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Services/Sync/SyncCenter.swift -->
 
 Sync Now is the Sync section's button, and a VoiceOver action on the library's summary line ("743 books.
 14 hours left."): move to the summary and choose it from the Actions rotor.
 The action exists only while sync is on.
+While reading, you can also choose Sync Now in Book Actions.
+If TextMouth has [held back a large removal](#a-large-removal-is-held), Book Actions leaves out Sync Now so you can check the Library before you decide.
+The Sync Now keyboard shortcut still confirms held removals, even from the reader.
 VoiceOver hears "Syncing.", then "Synced.
 4 changes from" and the name the other device gives itself, "Synced.
 Nothing new.", or the status line.
@@ -82,6 +85,8 @@ Changes made with no network stay on the iPhone until iCloud Drive has uploaded 
 While sync is on, a book's actions offer Keep on All Devices, or Stop Keeping on All Devices for a book kept already.
 For your own books, Book Settings has a switch, "Kept on all devices", with the hint "Every device that syncs keeps this book's files, and downloads them when it can."
 A feed's episode or article has [Book Settings](feeds-on-iphone.md#book-settings-for-a-feeds-episode-or-article) without that switch.
+Your place and bookmarks reach the [episode's row](feeds-on-iphone.md#feeds-in-the-library) without starting a download.
+The iPhone still follows its own [download settings](feeds-on-iphone.md#downloads).
 A kept book's row is read with ", Kept on all devices" after its other words.
 VoiceOver hears "Keeping Moby-Dick on all devices." or "No longer keeping Moby-Dick on all devices."; a choice that is already so changes and says nothing.
 
