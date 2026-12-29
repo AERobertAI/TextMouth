@@ -424,14 +424,16 @@ package struct KFXWalk {
         return children[0].structValue
     }
 
-    /// Keep the usual alt text unchanged. Only Describe Pictures needs
-    /// a placeholder for an image that the ordinary walk leaves silent.
+    /// Keep the usual alt text unchanged. An export also needs the name
+    /// of a described picture, which is the same resource as for a
+    /// picture that the ordinary walk leaves silent.
     private func imageHTML(_ node: IonStruct) -> String? {
+        let name = node[175]?.stringValue ?? ""
         if let alt = node[KFXSymbol.altText]?.stringValue, hasWords(alt) {
-            return "<img alt=\"\(KFXInlineText.escaped(alt))\"/>" // l10n: no (generated markup)
+            let source = PictureMarkdown.exporting ? " src=\"kfx:\(KFXInlineText.escaped(name))\"" : "" // l10n: no (generated markup)
+            return "<img alt=\"\(KFXInlineText.escaped(alt))\"\(source)/>" // l10n: no (generated markup)
         }
         guard PictureMarkdown.includeNames else { return nil }
-        let name = node[175]?.stringValue ?? ""
         return "<img src=\"kfx:\(KFXInlineText.escaped(name))\"/>" // l10n: no (generated markup)
     }
 

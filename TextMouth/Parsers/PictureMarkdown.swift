@@ -22,9 +22,24 @@ import TextMouthBase
 /// without a description gets a note that says so (`notingUndescribed`,
 /// FR62), and no decoration mark is stored.
 package enum PictureMarkdown {
-    /// Preserve additional file names only for Describe Pictures and a
-    /// cache with a saved record. Ordinary imports keep the original text.
+    /// Preserve additional file names for Describe Pictures, a cache with
+    /// a saved record and an export. Ordinary imports keep the original text.
     @TaskLocal package static var includeNames = false
+
+    /// Office readers pass a picture's words through a string before they
+    /// write markup. During export alone, take the file along even when
+    /// the author gave it words. A fresh separator keeps a book's own
+    /// punctuation from being mistaken for an address.
+    @TaskLocal private static var exportSeparator: String?
+    static var exporting: Bool { exportSeparator != nil }
+
+    /// Read the names in memory. Nothing written to the reading cache
+    /// or compared with an earlier cache needs these extra addresses.
+    package static func withExportNames<T>(_ read: () throws -> T) rethrows -> T {
+        try $exportSeparator.withValue(UUID().uuidString) {
+            try $includeNames.withValue(true, operation: read)
+        }
+    }
 
     /// A DAISY book joins many documents into one text, losing their
     /// bases. Resolve the picture before the documents are joined.
@@ -443,10 +458,16 @@ package enum PictureMarkdown {
     /// picture, or one the author calls decoration, has a nil `file`, and is
     /// silent: its words are empty.
     package static func words(description: String?, title: String? = nil, picture file: String? = nil) -> String {
+        // The slide writer tidies descriptions a second time. The file
+        // at the end must never turn a caption into a bare file name.
+        if let exportSeparator, let description, description.contains(exportSeparator) { return description }
         let parts = unlabelled(SlideBookWriter.tidied(description ?? ""))
         for candidate in [parts.description, parts.title, SlideBookWriter.tidied(title ?? "")] {
             let words = SlideBookWriter.withoutMachineNote(candidate)
-            if !words.isEmpty, !isPictureFileName(words) { return words }
+            if !words.isEmpty, !isPictureFileName(words) {
+                guard let exportSeparator, let file, !file.isEmpty else { return words }
+                return words + exportSeparator + file
+            }
         }
         return file.map(unsaid(_:)) ?? ""
     }
@@ -544,26 +565,34 @@ package enum PictureMarkdown {
     /// HTML: the shared converter makes of it what it makes of a web page's
     /// picture (`image(_:source:isDecoration:)`), so the Pictures setting applies.
     package static func element(_ words: String) -> String {
-        let attribute = isUnsaid(words) ? "src=\"\(XMLEscaping.markup(file(ofUnsaid: words)))\"" : "alt=\"\(XMLEscaping.markup(words))\"" // l10n: no (generated markup, not interface text)
-        return "<img \(attribute)>" // l10n: no (generated markup, not interface text)
+        let (alt, file) = parts(of: words)
+        let caption = alt.isEmpty ? "" : " alt=\"\(XMLEscaping.markup(alt))\"" // l10n: no (generated markup)
+        let source = file.map { " src=\"\(XMLEscaping.markup($0))\"" } ?? "" // l10n: no (generated markup)
+        return "<img\(caption)\(source)>" // l10n: no (generated markup)
     }
 
     /// The picture that an office document's reader writes as Markdown, read
     /// as `words`.
     package static func image(of words: String) -> String {
-        isUnsaid(words) ? image("", source: file(ofUnsaid: words)) : image(words, source: "")
+        let (alt, file) = parts(of: words)
+        return image(alt, source: file ?? "")
     }
 
     /// A Word relationship belongs to its own document or notes part.
     /// The ordinary text still carries just the ID, as older texts do.
     static func image(of words: String, inWordPart part: String) -> String {
-        guard includeNames, isUnsaid(words) else { return image(of: words) }
-        return image("", source: part + "#" + file(ofUnsaid: words))
+        let (alt, file) = parts(of: words)
+        return image(alt, source: file.map { includeNames ? part + "#" + $0 : $0 } ?? "")
     }
 
-    /// The file that `words`, made by `unsaid`, name.
-    private static func file(ofUnsaid words: String) -> String {
-        String(String.UnicodeScalarView(words.unicodeScalars.dropFirst(2)))
+    /// Separate a reader's internal picture name before escaping the
+    /// description and the destination independently for Markdown or HTML.
+    private static func parts(of words: String) -> (String, String?) {
+        if isUnsaid(words) { return ("", String(String.UnicodeScalarView(words.unicodeScalars.dropFirst(2)))) }
+        if let exportSeparator, let divider = words.range(of: exportSeparator) {
+            return (String(words[..<divider.lowerBound]), String(words[divider.upperBound...]))
+        }
+        return (words, nil)
     }
 
     // MARK: Writing
@@ -579,7 +608,7 @@ package enum PictureMarkdown {
     /// read whole, and always for a picture that `isDecoration`.
     package static func image(_ alternativeText: String, source: String, isDecoration: Bool = false) -> String {
         var address = source
-        if includeNames, let file = daisyDocument, alternativeText.isEmpty, !EPUBPictures.hasScheme(source) {
+        if includeNames, let file = daisyDocument, alternativeText.isEmpty || exporting, !EPUBPictures.hasScheme(source) {
             // The leading slash identifies a path from the package
             // root. Escape a literal percent or hash exactly once.
             let path = try? DAISYPackageInventory.packagePath(of: source, in: file)
