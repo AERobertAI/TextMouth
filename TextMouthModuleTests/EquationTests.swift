@@ -269,6 +269,19 @@ final class EquationTests: XCTestCase {
         }
     }
 
+    /// Compare the equations themselves when taking unnecessary escapes
+    /// away, while returning the stored comments exactly as written.
+    func testShorteningChecksTheNumberedEquation() throws {
+        let term = try read("<mi>x</mi>")
+        let data = Data(term.mathML.utf8).base64EncodedString()
+        let end = "x<!-- math: 7 -->\n\n<!-- math 7: \(data) -->\r\n"
+        let original = "See\\, for example\\, " + end
+        let shorter = MarkdownLiteral.forEditing(original) { XCTFail($0) }
+        XCTAssertTrue(shorter.utf8.elementsEqual(("See, for example, " + end).utf8))
+        let broken = shorter.replacingOccurrences(of: "math: 7", with: "math: 9")
+        XCTAssertEqual(MarkdownLiteral.difference(original, broken, tables: nil), "formatting")
+    }
+
     /// A saved localized reading is stable when the interface language
     /// changes. Imported markup and markup typed by hand are equally untrusted.
     func testEditedMarkerIsRebuiltAndBounded() throws {

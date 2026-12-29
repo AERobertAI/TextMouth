@@ -550,8 +550,8 @@ extension MarkdownLiteral {
     /// The structure also checks the destinations and spans a plain reading
     /// would miss. No word counts, indexes or place moves are needed.
     static func difference(_ original: String, _ shorter: String, tables: TableReading?) -> String? {
-        let original = ContentMarkdown.restoringTableMarker(in: original, tables: tables)
-        let shorter = ContentMarkdown.restoringTableMarker(in: shorter, tables: tables)
+        let original = ContentMarkdown.restoringMarkers(in: original, tables: tables)
+        let shorter = ContentMarkdown.restoringMarkers(in: shorter, tables: tables)
         let reading = ContentMarkdown.TableLines(of: original)
         guard reading == ContentMarkdown.TableLines(of: shorter) else { return "tables" }
         let left = ContentMarkdown.splitChapters(original)
