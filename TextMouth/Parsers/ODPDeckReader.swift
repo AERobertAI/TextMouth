@@ -41,6 +41,7 @@ package enum ODPDeckReader {
         guard package.allows(kind: ODTDocumentReader.Package.presentationMediaType) else { throw SlideDeckError.unreadable }
         try budget.spend(part: content)
         let reader = ODPContentReader(data: content, file: Part.content, budget: budget)
+        reader.formulas = try package.formulas()
         try reader.read()
         var deck = try reader.finish()
         let names = try self.names(in: package)
@@ -162,6 +163,8 @@ package final class ODPContentReader: ODTXMLReader {
         var isDecoration = false
         /// The file of the picture or object it shows; nil when it shows none.
         var picture: String?
+        /// An object's formula takes precedence over its replacement picture.
+        var formula: Equation?
         /// Whether it is the still picture of a sound or a film.
         var isRecording = false
         /// The paragraphs of its text.
@@ -249,7 +252,7 @@ package final class ODPContentReader: ODTXMLReader {
     ///   not a presentation.
     package func finish() throws -> SlideDeck {
         guard sawPresentation else { throw SlideDeckError.unreadable }
-        return SlideDeck(title: names.title, author: names.author, slides: slides)
+        return SlideDeck(title: names.title, author: names.author, slides: slides, equations: budget.equations)
     }
 
     /// What ends a reading for the names alone, at the body.
@@ -271,6 +274,10 @@ package final class ODPContentReader: ODTXMLReader {
             }
             return
         }
+        if equation.isOpen || (!shapes.isEmpty && Equation.isMath(name)) {
+            _ = equation.start(ParserUtilities.stripNamespacePrefix(name), attributes)
+            return
+        }
         if name == "text:page-number", inMargin {
             // A footer says the slide's number as the page it is read on.
             addText(MarginText.pageNumber(""))
@@ -289,6 +296,9 @@ package final class ODPContentReader: ODTXMLReader {
         case "draw:image" where !shapes.isEmpty, "draw:object" where !shapes.isEmpty, "draw:object-ole" where !shapes.isEmpty:
             // An object comes before the picture that stands in for it.
             shapes[shapes.count - 1].picture = shapes[shapes.count - 1].picture ?? attributes["xlink:href"] ?? ""
+            if name == "draw:object", let formula = linkedEquation(attributes["xlink:href"]) {
+                shapes[shapes.count - 1].formula = formula
+            }
         case "draw:plugin" where !shapes.isEmpty:
             shapes[shapes.count - 1].isRecording = true
         case "table:table":
@@ -353,6 +363,10 @@ package final class ODPContentReader: ODTXMLReader {
 
     /// An element ends.
     package override func endElement(_ name: String) {
+        if equation.isOpen {
+            if let formula = equation.end(), let last = shapes.indices.last { shapes[last].formula = formula }
+            return
+        }
         guard inPresentation else {
             if name == "style:style" { openStyle = nil }
             names.endElement(name)
@@ -400,6 +414,7 @@ package final class ODPContentReader: ODTXMLReader {
 
     /// Text inside the element open now.
     package override func characters(_ text: String) {
+        if equation.isOpen { equation.characters(text); return }
         guard inPresentation else {
             names.characters(text)
             return
@@ -502,6 +517,14 @@ package final class ODPContentReader: ODTXMLReader {
         // by its description, or else its title, and then by what it holds:
         // its table, or a group's shapes (as a PowerPoint slide's are).
         var produced = shape.paragraphs.map(SlideBlock.paragraph)
+        if produced.isEmpty, !shape.isDecoration, let formula = shape.formula {
+            // A frame inside a paragraph stands between its neighbouring
+            // runs. Otherwise it is a display in the slide's reading order.
+            let words = budget.equations.mark(formula)
+            if !paragraphs.isEmpty { return addText(words) }
+            chargeDeck { try budget.spendBlock(describedBy: words) }
+            produced = [.paragraph(SlideParagraph(text: words))]
+        }
         // What is said of a shape as a whole holds for the pictures in it.
         var silencesPictures = shape.isDecoration
         if produced.isEmpty {

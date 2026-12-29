@@ -115,9 +115,9 @@ package enum ODTDocumentReader {
             file: Package.contentPath,
             sheet: sheet,
             includesPages: includesPages,
-            limit: DocumentByteLimit.current,
-            formulas: try package.formulas()
+            limit: DocumentByteLimit.current
         )
+        reader.formulas = try package.formulas()
         try reader.read()
         var document = try reader.finish()
         // The names are the document's own, when it gives them. A damaged

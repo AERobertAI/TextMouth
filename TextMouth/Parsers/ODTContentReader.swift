@@ -49,8 +49,6 @@ package final class ODTContentReader: ODTXMLReader {
 
     /// A draw:object can reference a package part or hold the MathML
     /// itself. Ignore the other contents of an embedded document.
-    private let formulas: [String: Equation]
-    private let equation = EquationReader()
     private var objectDepth: Int?
     private(set) var equations = OfficeEquations()
 
@@ -121,11 +119,7 @@ package final class ODTContentReader: ODTXMLReader {
 
     /// Prepares to read `data`, the document's `content.xml` or a whole flat
     /// document.
-    package init(
-        data: Data, file: String, sheet: ODTStyleSheet, includesPages: Bool, limit: Int64,
-        formulas: [String: Equation] = [:]
-    ) {
-        self.formulas = formulas
+    package init(data: Data, file: String, sheet: ODTStyleSheet, includesPages: Bool, limit: Int64) {
         self.sheet = sheet
         collector = ODTStyleCollector(sheet: sheet)
         writer = OfficeBlockWriter(includesPages: includesPages, limit: limit, deepestTable: RTFBlockBuilder.deepestTable)
@@ -241,13 +235,8 @@ package final class ODTContentReader: ODTXMLReader {
             anchored[last].picture = attributes["xlink:href"] ?? ""
         }
         if name == "draw:object", let last = anchored.indices.last, !anchored[last].isDecoration {
-            // Never follow a URL or a path on disk. OfficePartPaths
-            // resolves escaped names and rejects paths above the root.
             if let href = attributes["xlink:href"], !href.isEmpty {
-                if !href.hasPrefix("/"), !href.contains(":"),
-                   let path = OfficePartPaths.resolve(href, relativeTo: "content.xml") {
-                    anchored[last].formula = formulas[path + "/content.xml"]
-                }
+                anchored[last].formula = linkedEquation(href)
                 return skipSubtree()
             }
             objectDepth = depth

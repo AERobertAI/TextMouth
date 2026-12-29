@@ -10,6 +10,27 @@ import ZIPFoundation
 /// own with a time limit, and must end with a deck or with an error the
 /// reader names.
 final class ODPDeckReaderTests: XCTestCase {
+    /// Impress can save the same formula object as Writer, or put the
+    /// MathML in a frame anchored in a paragraph.
+    func testFormulaFramesKeepTheirReadingOrderAndLoseOnlyTheirPreview() throws {
+        let formula = "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><msub><mi>p</mi><mn>1</mn></msub></math>"
+        let object = """
+            <draw:frame><draw:object xlink:href="./Object 1"/><draw:image xlink:href="replacement.png"/>
+            <svg:desc>Preview</svg:desc></draw:frame>
+            """
+        let inline = "<draw:frame text:anchor-type=\"as-char\"><draw:object>\(formula)</draw:object></draw:frame>"
+        let page = odpPage(object + odpFrame("<text:p>Before \(inline) after.</text:p>"))
+        let file = try makeSlidePackage(parts: [
+            "content.xml": Data(odpContentXML(page).utf8), "Object 1/content.xml": Data(formula.utf8),
+        ], named: "Formulas.odp")
+        let html = SlideBookWriter.html(of: try XCTUnwrap(deck(at: file)), includesPages: true)
+        XCTAssertFalse(html.contains("Preview"), html)
+        let markdown = try HTMLToMarkdownConverter.convert(html)
+        let text = try MarkdownDocParser.parseChapter(markdown: markdown).text
+        XCTAssertTrue(text.hasSuffix("p₁\n\nBefore p₁ after."), text)
+        XCTAssertEqual(markdown.components(separatedBy: Equation.markerPrefix).count, 3)
+    }
+
 
     // MARK: - Helpers
 
