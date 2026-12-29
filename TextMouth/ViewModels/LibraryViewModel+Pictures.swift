@@ -360,11 +360,10 @@ extension LibraryViewModel {
                 }
             } else if mayRefresh, pages == nil {
                 // Word and DAISY can lose a part's base, KFX a silent
-                // picture and untagged rich text the position of one.
+                // picture and rich text the position behind a shared tag.
                 // Keep these extra names in memory until the rewrite.
                 let unnamed = PictureMarkdown.images(in: markdown).isEmpty
-                let needsPositions = (book.format == .rtf || book.format == .rtfd) && markdown.contains("](<>)")
-                if try unnamed || needsPositions || [.doc, .docx, .daisy, .kfx].contains(book.format) ||
+                if try unnamed || [.doc, .docx, .daisy, .kfx, .rtf, .rtfd].contains(book.format) ||
                     (book.format == .mobi && access.read(book.bookFileURL) { try KFXPictures.isContainer(at: book.bookFileURL) }) {
                     let latest = try access.read(book.bookFileURL) {
                         try PictureMarkdown.$includeNames.withValue(true) {

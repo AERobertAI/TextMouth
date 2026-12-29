@@ -905,6 +905,27 @@ final class PictureFormatTests: XCTestCase {
         XCTAssertNil(try RichTextPictures(at: cut, format: .rtf).bytes(atPath: "9"))
     }
 
+    /// Word can wrap a picture, put it in a floating shape, or repeat
+    /// the tag of another picture. Each group has its own bytes.
+    func testRichTextPicturesUseTheDataGroup() throws {
+        let file = try makeSandboxDirectory("Shapes").appendingPathComponent("Shapes.rtf")
+        let text = #"{\rtf1\ansi Before {\*\shppict{\pict\pngblip 01}} after.\par "#
+            + #"{\shp{\*\shpinst{\sp{\sn pib}{\sv {\pict\pngblip 02}}}}} Floating.\par "#
+            + #"{\pict\bliptag77 03} Then {\pict\bliptag77 04} End {\pict\bliptag9 05}\par}"#
+        try Data(text.utf8).write(to: file)
+        let ordinary = try DocumentHTMLReader.extract(from: file, bookFormat: .rtf).markdown
+        XCTAssertEqual(PictureMarkdown.images(in: ordinary).map(\.destination), ["", "", "77", "77", "9"])
+        let named = try PictureMarkdown.$includeNames.withValue(true) {
+            try DocumentHTMLReader.extract(from: file, bookFormat: .rtf).markdown
+        }
+        let source = try RichTextPictures(at: file, format: .rtf)
+        let bytes = PictureMarkdown.images(in: named).compactMap { source.bytes(atPath: $0.destination) }
+        XCTAssertEqual(bytes, [Data([1]), Data([2]), Data([3]), Data([4]), Data([5])])
+        // An edited book can still use a tag from the ordinary import.
+        XCTAssertNil(source.bytes(atPath: "77"))
+        XCTAssertEqual(source.bytes(atPath: "9"), Data([5]))
+    }
+
     /// A Cocoa rich text package names an attachment beside TXT.rtf.
     /// A symbolic link outside the package cannot stand in for one.
     @MainActor

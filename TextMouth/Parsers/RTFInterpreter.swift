@@ -117,9 +117,9 @@ package struct RTFInterpreter {
     private struct ShapeDescription {
         var description = ""
         var isHidden = false
-        /// Whether it is a picture, and what names the picture's file, if
-        /// anything does (`\bliptag`).
         var isPicture = false
+        /// The tag from an ordinary import, or the data group's position
+        /// when the listener asks for descriptions.
         var file = ""
         /// Whether it is a line drawn across the page, whatever draws it.
         var isRule = false
@@ -422,6 +422,13 @@ package struct RTFInterpreter {
             if name == "sn" { return .propertyName }
             if name == "sv" { return .propertyValue }
         }
+        // A Word wrapper and a floating shape both start before their
+        // data. Remember the same \pict cursor the tokenizer indexes.
+        if name == "pict", PictureMarkdown.includeNames, !shapes.isEmpty,
+           state.destination == .picture ||
+           (state.destination == .propertyValue && propertyName.trimmingCharacters(in: .whitespaces) == "pib") {
+            shapes[shapes.count - 1].file = tokenizer.pictureKey
+        }
         // A picture given as a property's value (a shape's own image) is data.
         if state.destination == .propertyValue, name == "pict" { return .skipped }
         if state.destination.isUnread { return nil }
@@ -556,8 +563,7 @@ package struct RTFInterpreter {
         // A drawing or picture that stands in the text begins a new list of shapes.
         if (destination == .shape || destination == .picture), stack.last?.destination.isBody == true {
             var shape = ShapeDescription(isPicture: destination == .picture)
-            // A tag, when present, replaces this fallback. An ordinary
-            // import still leaves an untagged picture's name empty.
+            // The inner group of a wrapped picture supplies the final key.
             if shape.isPicture, PictureMarkdown.includeNames { shape.file = tokenizer.pictureKey }
             shapes = [shape]
             shapeBoxIndex = pendingBoxBlocks.count
@@ -1046,8 +1052,10 @@ package struct RTFInterpreter {
     private mutating func handleWord(_ name: String, _ parameter: Int?) throws {
         switch state.destination {
         case .picture:
-            // The number by which the picture's file is known: the same for each picture of it.
-            if name == "bliptag", let parameter, !shapes.isEmpty { shapes[shapes.count - 1].file = String(parameter) }
+            // Keep ordinary imports unchanged. A tag need not be unique.
+            if name == "bliptag", !PictureMarkdown.includeNames, let parameter, !shapes.isEmpty {
+                shapes[shapes.count - 1].file = String(parameter)
+            }
         case .attachment:
             // The first control word after the name ends it.
             attachmentNameEnded = true

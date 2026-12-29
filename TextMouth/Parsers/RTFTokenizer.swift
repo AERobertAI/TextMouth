@@ -188,7 +188,7 @@ package struct RTFTokenizer {
 }
 
 extension RTFTokenizer {
-    /// An untagged picture is identified by the first token after \pict.
+    /// A picture is identified by the first byte after \pict.
     var pictureKey: String { "pict\(position)" } // l10n: no (a rich text picture key)
 
     /// Save cursors into the one bounded document, never decoded pictures.
@@ -196,6 +196,7 @@ extension RTFTokenizer {
     package static func pictureIndex(in file: URL) throws -> [String: RTFTokenizer] {
         var input = RTFTokenizer(bytes: Array(try DocumentByteLimit.contents(of: file)))
         var index: [String: RTFTokenizer] = [:]
+        var ambiguousTags = Set<String>()
         var picture: (start: RTFTokenizer, depth: Int)?
         var depth = 0
         while let token = input.next() {
@@ -210,10 +211,18 @@ extension RTFTokenizer {
                 picture = (input, depth)
                 index[input.pictureKey] = input
             case .controlWord("bliptag", let number?):
-                if let picture, picture.depth == depth { index[String(number)] = picture.start }
+                // Text edited before the command may still name a tag.
+                // Never give it a different group's picture by accident.
+                if let picture, picture.depth == depth {
+                    let tag = String(number)
+                    if let prior = index.updateValue(picture.start, forKey: tag), prior.position != picture.start.position {
+                        ambiguousTags.insert(tag)
+                    }
+                }
             default: break
             }
         }
+        for tag in ambiguousTags { index[tag] = nil }
         return index
     }
 
