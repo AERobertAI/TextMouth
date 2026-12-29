@@ -941,8 +941,9 @@ extension LibraryViewModel {
                 return
             }
             // A folder of several books is imported as a batch (FR79).
-            if FolderContents.isFolder(url), self.importsFolderOfBooks(url, toFolder: folderPath, request: request.importing(url),
-                                                                       chapterNames: chapterNames, progress: progress) {
+            if chosenAsFolder || FolderContents.isFolder(url),
+               self.importsFolderOfBooks(url, toFolder: folderPath, request: request.importing(url),
+                                         chapterNames: chapterNames, progress: progress) {
                 return
             }
             let didAccessPages = pageFile?.startAccessingSecurityScopedResource() == true
@@ -1008,6 +1009,7 @@ extension LibraryViewModel {
     ) -> Bool {
         let cancellation = request.batch
         do {
+            try FileImportService.requireSeparateDestination(for: url, toFolder: folderPath)
             guard let found = try FileImportService.folderBooks(
                 in: url, looking: { DispatchQueue.main.async { progress.showFolder(url.lastPathComponent) } }
             ) else { return false }
@@ -1025,6 +1027,8 @@ extension LibraryViewModel {
                 }
                 everything = choice == .everything
             }
+            // The destination could have moved while the question was up.
+            try FileImportService.requireSeparateDestination(for: url, toFolder: folderPath)
             let books = found.batch(includingSingles: everything)
             let archives = everything ? found.archives : []
             let existing = DispatchQueue.main.sync { self.archiveMatches }

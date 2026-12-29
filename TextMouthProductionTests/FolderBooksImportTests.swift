@@ -432,6 +432,37 @@ final class FolderBooksImportTests: XCTestCase {
         XCTAssertNil(model.collectionQuestion)
     }
 
+    /// A library folder can be inside the folder the person picks. Stop
+    /// before even creating a missing subfolder or a staging directory.
+    @MainActor
+    func testImportFolderCannotPublishBackIntoTheChosenFolder() async throws {
+        let model = try makeLibrary()
+        try TextMouthPaths.ensureLibrarySubfolder(folderPath)
+        let chosen = TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true)
+        _ = try DAISY.writeFolder(Publications.epub(), named: "Schedules", in: chosen)
+        let before = try contents(of: chosen)
+        XCTAssertThrowsError(try FileImportService.requireSeparateDestination(for: chosen, toFolder: folderPath))
+        XCTAssertNoThrow(try FileImportService.requireSeparateDestination(for: chosen, toFolder: folderPath + " Two"))
+
+        model.importDAISYFolders([chosen], toFolder: folderPath + "/Copies")
+
+        let ended = await eventually(timeout: 15) { model.showError || !model.library.books.isEmpty }
+        XCTAssertTrue(ended)
+        XCTAssertTrue(model.showError)
+        XCTAssertTrue(model.library.books.isEmpty)
+        XCTAssertEqual(try contents(of: chosen), before)
+    }
+
+    /// An existing link at the destination can hide the overlap even if
+    /// its subfolder has yet to be made.
+    func testImportFolderChecksTheDestinationThroughLinks() throws {
+        let chosen = try makeMixedFolder()
+        try TextMouthPaths.ensureDirectoryStructure()
+        let link = TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: chosen)
+        XCTAssertThrowsError(try FileImportService.requireSeparateDestination(for: chosen, toFolder: folderPath + "/Copies"))
+    }
+
     /// Move the chosen folder and leave an unrelated file at its name,
     /// dropping any resource values cached when the folder was present.
     private func replaceFolder(_ shelf: inout URL, with bytes: Data) throws -> URL {

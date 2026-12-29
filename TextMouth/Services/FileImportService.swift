@@ -3825,6 +3825,22 @@ enum FileImportService {
         return nil
     }
 
+    /// Import Folder leaves the chosen folder alone. A library on the same
+    /// disk can be in it, even through a link to an existing library folder.
+    static func requireSeparateDestination(for chosen: URL, toFolder path: String) throws {
+        let library = TextMouthPaths.libraryDir
+        let destination = path.isEmpty ? library : library.appendingPathComponent(path, isDirectory: true)
+        // Resolve the nearest existing parent, since the import may still
+        // have to make the last few folders.
+        var parent = destination
+        while parent.pathComponents.count > 1 && !parent.isFolder { parent.deleteLastPathComponent() }
+        let resolved = parent.resolvingSymlinksInPath()
+        if let source = FileIdentity(of: chosen),
+           source == FileIdentity(of: resolved) || lies(resolved, inside: chosen.resolvingSymlinksInPath()) {
+            throw FolderOperationConflict.destinationInsideFolder(folderPath: chosen.path, destinationPath: destination.path)
+        }
+    }
+
     /// Whether `item` lies inside `folder`, somewhere below it, compared path
     /// component by path component, so a folder whose name merely begins
     /// with `folder`'s (Library2 beside Library) is not taken for it, and
