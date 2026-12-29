@@ -50,9 +50,11 @@ package struct LibrarySearchBook: Sendable, Identifiable, Equatable {
     /// A stale content.md or a downloaded search copy cannot speak for a
     /// protected file, even when another window has its key. Ask only on
     /// a search worker, never while building the Library's rows.
-    fileprivate var excludesText: Bool {
+    fileprivate var excludesText: Bool { knownToBeProtected || sourceIsProtected }
+
+    /// Check the file only when there is some text we might use.
+    fileprivate var sourceIsProtected: Bool {
         guard let source = ownFileURL, !isAudiobook else { return false }
-        if knownToBeProtected { return true }
         guard let format = ownFormat ?? BookFormat.format(forExtension: source.pathExtension) else {
             return DatalessFiles.withoutDownloading { SealedFile.recognizes(source) }
         }
@@ -520,28 +522,35 @@ extension LibrarySearchTextStore {
     /// of content.md for its identity, and the header of the book's file,
     /// when there is one.
     package func lookUp(_ book: LibrarySearchBook, fileAccess: any LibrarySearchFileAccess) -> LibrarySearchTextLookup {
-        guard !book.excludesText else {
+        // A known lock and one found at the file retire the same cache.
+        func locked() -> LibrarySearchTextLookup {
             remove(bookID: book.id)
             return .withoutText
         }
+        if book.knownToBeProtected { return locked() }
         if let package = book.packageURL, fileAccess.isInCloud(package) {
             return .inCloud
         }
         if fileAccess.isInCloud(book.contentURL) {
             return .inCloud
         }
-        guard let identity = ContentFileIdentity(of: book.contentURL) else {
+        // A missing reading needs no source probe. A pointer to a
+        // downloaded search copy needs the same check as a local one.
+        let local = ContentFileIdentity(of: book.contentURL)
+        let identity: ContentFileIdentity
+        if let local {
+            identity = local
+        } else {
             guard let placeholder = fileAccess.placeholder(of: book) else { return .withoutText }
             guard case .pointer(let version) = placeholder else { return .inCloud }
-            let key = LibrarySearchTextKey(content: version, bookTitle: book.title, tableReading: book.tableReading)
-            guard let file = open(bookID: book.id, key: key) else { return .inCloud }
-            return .stored(file, key: key)
+            identity = version
         }
+        if book.sourceIsProtected { return locked() }
         let key = LibrarySearchTextKey(content: identity, bookTitle: book.title, tableReading: book.tableReading)
         if let file = open(bookID: book.id, key: key) {
             return .stored(file, key: key)
         }
-        return .unprepared(key: key)
+        return local == nil ? .inCloud : .unprepared(key: key)
     }
 
     /// The search text of `book`, parsed from its content.md, whose identity
