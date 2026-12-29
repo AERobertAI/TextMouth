@@ -789,7 +789,7 @@ final class EquationTests: XCTestCase {
             ("<m:acc>\(base)</m:acc>", "x\u{302}"),
             ("<m:bar>\(base)</m:bar>", "x\u{305}"),
             ("<m:bar><m:barPr><m:pos/></m:barPr>\(base)</m:bar>", "x\u{332}"),
-            ("<m:groupChr>\(base)</m:groupChr>", "x_⏟")
+            ("<m:groupChr>\(base)</m:groupChr>", "x")
         ] {
             let value = try read(source, office: true)
             XCTAssertEqual(value.reading, expected, source)
@@ -972,6 +972,109 @@ final class EquationTests: XCTestCase {
             <m:eqArr><m:e><m:r><m:t>x&amp;=1</m:t></m:r></m:e><m:e><m:r><m:t>y&amp;=2</m:t></m:r></m:e></m:eqArr>
             """, office: true)
         XCTAssertEqual(word.reading, "x = 1; y = 2")
+    }
+
+    /// Each reading, and the same one again from the equation's own markup.
+    private func assertReadings(_ samples: [(String, String)], office: Bool = false, line: UInt = #line) throws {
+        for (source, reading) in samples {
+            let value = try read(source, office: office)
+            XCTAssertEqual(value.reading, reading, source, line: line)
+            XCTAssertEqual(EquationXML.equation(in: Data(value.mathML.utf8)), value, source, line: line)
+        }
+    }
+
+    /// LaTeX sets a power on the closing bracket alone, other sources on
+    /// the group. Neither needs a second pair of brackets.
+    func testAClosingBracketKeepsItsPower() throws {
+        let sum = "<mo>(</mo><mn>1</mn><mo>−</mo><mi>x</mi>", three = "<mn>3</mn>", x = "<mi>x</mi>"
+        let bars = "<mrow><mo>|</mo>\(x)<mo>|</mo></mrow>"
+        try assertReadings([
+            ("<mfrac><mn>2</mn><mrow>\(sum)<msup><mo>)</mo>\(three)</msup></mrow></mfrac>", "2/(1 − x)³"),
+            ("<msup><mrow>\(sum)<msup><mo>)</mo>\(three)</msup></mrow>\(three)</msup>", "((1 − x)³)³"),
+            ("<msup>\(bars)\(three)</msup>", "|x|³"),
+            ("<mo>|</mo>\(x)<msup><mo>|</mo>\(three)</msup>", "|x|³"),
+            ("<msup><mrow><mo>(</mo><mn>1</mn><mo>−</mo><mo>|</mo>\(x)<msup><mo>|</mo>\(three)</msup><mo>)</mo></mrow><mi>δ</mi></msup>",
+             "(1 − |x|³)^δ"),
+            ("<mfrac><mn>1</mn><mn>2</mn></mfrac><msup>\(bars)\(three)</msup>", "(1/2)|x|³"),
+            ("<mfrac><mn>1</mn>\(bars)</mfrac>", "1/|x|"),
+            ("<mo>|</mo><mfrac><mi>a</mi><mi>b</mi></mfrac><mo>|</mo>", "|a/b|"),
+            ("<mi>P</mi><mo>(</mo><mi>A</mi><mo>|</mo><mo>−</mo><mi>B</mi><mo>)</mo>", "P(A|−B)")
+        ])
+    }
+
+    /// A product means the same with and without brackets when a number
+    /// divides it. Below the bar only a derivative can do without them.
+    func testProductsOverAFractionBarNeedNoBrackets() throws {
+        let d = "<mi>d</mi>", partial = "<mo>∂</mo>", x = "<mi>x</mi>", y = "<mi>y</mi>", two = "<mn>2</mn>"
+        /// Two rows and a bar.
+        func over(_ top: String, _ bottom: String) -> String { "<mfrac><mrow>\(top)</mrow><mrow>\(bottom)</mrow></mfrac>" }
+        try assertReadings([
+            (over("\(two)<mi>π</mi>\(x)", "<mi>T</mi>"), "2πx/T"),
+            (over(y, two + x), "y/(2x)"),
+            (over("\(x)<mo>(</mo>\(x)<mo>−</mo>\(two)<mo>)</mo>", two), "x(x − 2)/2"),
+            (over("\(x)<mo>−</mo>\(two)", two), "(x − 2)/2"),
+            (over("<mi>sin</mi><mo>&#x2061;</mo>\(x)", two), "(sin x)/2"),
+            (over("<msup>\(x)<mi>n</mi></msup>\(y)", two), "x^n y/2"),
+            (over(d + y, d + x), "dy/dx"),
+            (over(d, d + "<msup>\(x)<mi>i</mi></msup>"), "d/dx^i"),
+            (over("<msup>\(partial)\(two)</msup>\(y)", partial + x + partial + y), "∂²y/∂x∂y"),
+            (over("<mi>a</mi>", d + x), "a/(dx)"),
+            (over(two + x, y) + "<mi>z</mi>", "(2x/y)z")
+        ])
+    }
+
+    /// The label at a brace is neither an index nor a power: a product of
+    /// n factors isn't the nth power of its written ones.
+    func testABraceGathersWhatItsLabelNames() throws {
+        let product = "<mrow><mi>a</mi><mo>⋅</mo><mi>a</mi></mrow>", label = "<mtext>two times</mtext>"
+        let over = "<mover>\(product)<mo>⏞</mo></mover>", under = "<munder>\(product)<mo>⏟</mo></munder>"
+        try assertReadings([
+            ("<mover>\(over)<mi>n</mi></mover>", "(a ⋅ a: n)"),
+            ("<munder>\(under)\(label)</munder>", "(a ⋅ a: two times)"),
+            ("<mi>x</mi><mo>=</mo>\(under)", "x = a ⋅ a"),
+            ("<mfrac>\(under)<mi>b</mi></mfrac>", "(a ⋅ a)/b")
+        ])
+        try assertReadings([
+            ("""
+            <m:limUpp><m:e><m:groupChr><m:groupChrPr><m:chr m:val="⏞"/><m:pos m:val="top"/></m:groupChrPr>\
+            <m:e><m:r><m:t>a+b</m:t></m:r></m:e></m:groupChr></m:e><m:lim><m:r><m:t>4</m:t></m:r></m:lim></m:limUpp>
+            """, "(a + b: 4)")
+        ], office: true)
+    }
+
+    /// Word writes slanted letters that are multiplied in one run, and the
+    /// name of a function in upright ones.
+    func testLettersOfAWordRun() throws {
+        /// One run, upright or slanted.
+        func run(_ words: String, _ properties: String = "") -> String { "<m:r><m:rPr>\(properties)</m:rPr><m:t>\(words)</m:t></m:r>" }
+        /// Two runs and a bar.
+        func over(_ top: String, _ bottom: String) -> String { "<m:f><m:num>\(run(top))</m:num><m:den>\(run(bottom))</m:den></m:f>" }
+        try assertReadings([
+            (run("x-4ac"), "x - 4ac"),
+            (over("nπx", "L"), "nπx/L"),
+            (over("b", "2ac"), "b/(2ac)"),
+            (over("dx", "dt"), "dx/dt"),
+            (over("speed", "time"), "speed/time"),
+            (run("div", "<m:nor/>") + run("F"), "div F"),
+            (run("cos", "<m:sty m:val=\"p\"/>") + run("x"), "cos x"),
+            (run("sin") + run("x"), "sin x")
+        ], office: true)
+    }
+
+    /// A sign keeps its spaces under a letter, and every bracket, large
+    /// operator and accent of Unicode counts, not only the usual ones.
+    func testSignsUnderLettersAndRarerSigns() throws {
+        let a = "<mi>a</mi>", b = "<mi>b</mi>"
+        try assertReadings([
+            ("\(a)<mover><mo>→</mo><mi>d</mi></mover>\(b)", "a →^d b"),
+            ("<msup>\(a)<mo>∗</mo></msup><mfrac>\(b)<mn>2</mn></mfrac>", "a^∗(b/2)"),
+            ("<munder><mo>∯</mo><mi>S</mi></munder>\(a)", "∯_S a"),
+            ("<mo>⟦</mo>\(a)<mo>+</mo>\(b)<mo>⟧</mo>", "⟦a + b⟧"),
+            ("<mover accent=\"true\">\(a)<mo>ˇ</mo></mover>", "a\u{30C}"),
+            ("<mover accent=\"true\">\(a)<mo>\u{301}</mo></mover>", "a\u{301}")
+        ])
+        // Voices know the one sign for "not equal", few a stroke after "=".
+        XCTAssertEqual(Array(try read("\(a)<mo>=\u{338}</mo>\(b)").reading.unicodeScalars), Array("a \u{2260} b".unicodeScalars))
     }
 
     /// Parentheses belong to the operand. Two nested powers must never

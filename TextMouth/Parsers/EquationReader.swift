@@ -118,7 +118,9 @@ final class EquationReader {
                     // In an array of equations Word marks where the lines
                     // align with an ampersand that nobody sees.
                     let words = stack.contains { $0.name == "eqArr" } ? frame.text.replacingOccurrences(of: "&", with: "") : frame.text
-                    let tokens = Equation.tokens(HTMLReadingText.collapsingWhitespace(words))
+                    let run = stack[parent]
+                    let isUpright = run.flag("nor") || run.options["sty"] == "p"
+                    let tokens = Equation.tokens(HTMLReadingText.collapsingWhitespace(words), isUpright: isUpright)
                     nodes += tokens.count
                     guard nodes <= Self.maximumNodes else { exceeded = true; return nil }
                     stack[parent].parts.append(contentsOf: tokens)

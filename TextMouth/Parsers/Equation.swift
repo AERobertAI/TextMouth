@@ -48,10 +48,20 @@ package struct Equation: Equatable, Sendable {
     let content: String
     /// What the parent needs to know before adjoining another term.
     /// Do not guess this from the parentheses or the serialized markup.
-    enum Form { case atom, expression, fraction, script, limits, implied, indices, table }
+    enum Form {
+        case atom, product, expression, fraction, script, limits, implied, indices, table, braced
+        /// One or more of dx or ∂x.
+        case differential
+        /// Whether factors alone stand in it, so that it needs no brackets over a fraction bar.
+        var isProduct: Bool { self == .product || self == .differential }
+    }
     var form: Form = .atom
     /// A function such as sin, which print sets apart from the factor before it.
     var opensWithName = false
+    /// The sign or bracket that this is, alone or with its indices, as in
+    /// )² or an arrow with a letter over it. Empty for anything longer.
+    var core = ""
+    private var fence: Character? { core.count == 1 ? core.first.flatMap { Self.fences.contains($0) ? $0 : nil } : nil }
     /// The words in the cells of a table's row, until the table is complete.
     var cells: [String] = []
     /// Nothing to see, as an empty group or a phantom leaves.
@@ -76,16 +86,17 @@ package struct Equation: Equatable, Sendable {
     static func isBlock(_ display: String?) -> Bool { display?.lowercased() == "block" }
 
     /// A token. The tag is a constant of this reader, never the source's name.
-    /// In a Word run several letters can also be a product, as in 4ac.
-    static func token(_ text: String, _ tag: String = "mo", isWord: Bool = false) -> Self {
-        let line = tag == "mo" ? invisible[text] ?? text : text
+    static func token(_ text: String, _ tag: String = "mo") -> Self {
+        // A sign struck through can be two characters, which few voices know.
+        let line = tag == "mo" ? invisible[text] ?? text.precomposedStringWithCanonicalMapping : text
         // A single token can still contain a signed number or several
         // terms. A power of −3 must read (−3)² however the author split it.
         let compound = line.contains(where: \.isWhitespace)
             || (line.count > 1 && line.contains { isSign($0) || $0 == "/" })
         return Self(reading: line, content: "<\(tag)>\(XMLEscaping.text(text))</\(tag)>",
                     form: tag == "mo" && implied.contains(text) ? .implied : compound ? .expression : .atom,
-                    opensWithName: !isWord && (tag == "mi" || tag == "mo") && line.count > 1 && line.allSatisfy(\.isLowercase))
+                    opensWithName: (tag == "mi" || tag == "mo") && line.count > 1 && line.allSatisfy(\.isLowercase),
+                    core: line.count < 3 ? line : "")
     }
 
     /// MathML's invisible application, times, comma and plus operators.
@@ -94,16 +105,28 @@ package struct Equation: Equatable, Sendable {
     /// Those that print leaves out: sin x, 4ac and 2 1/2 (`row`).
     private static let implied: Set<String> = ["\u{2061}", "\u{2062}", "\u{2064}"]
 
+    /// Names that a Word run can hold in slanted letters like a product.
+    private static let shortNames: Set<String> = [
+        "sin", "cos", "tan", "cot", "sec", "csc", "log", "ln", "lg", "exp", "lim", "max", "min", "sup", "inf", "det", "dim",
+        "ker", "arg", "mod", "gcd", "if"
+    ]
+
     /// A Word run can be a single identifier, several terms, or half a
     /// number. Split at signs so that "i=1" and three MathML tokens agree.
-    static func tokens(_ text: String) -> [Self] {
+    /// Two or three slanted letters are a product, as in 4ac, while
+    /// longer ones are more often a word, as in speed.
+    static func tokens(_ text: String, isUpright: Bool = false) -> [Self] {
         var parts: [Self] = []
         var word = ""
         // A decimal point and an apostrophe stay with their number or symbol.
         func finishWord() {
             guard !word.isEmpty else { return }
             let kind = word.first?.isNumber == true ? "mn" : word.contains(" ") ? "mtext" : "mi"
-            parts.append(token(word, kind, isWord: true))
+            if !isUpright, 2...3 ~= word.count, word.allSatisfy(\.isLetter), !shortNames.contains(word) {
+                parts += word.map { token(String($0), kind) }
+            } else {
+                parts.append(token(word, kind))
+            }
             word = ""
         }
         for letter in text {
@@ -122,7 +145,7 @@ package struct Equation: Equatable, Sendable {
         return parts
     }
 
-    private static let largeOperators: Set<String> = ["∑", "∏", "∐", "∫", "∬", "∭", "∮", "⋃", "⋂", "lim"]
+    private static let largeOperators = Set("∑∏∐∫∬∭∮∯∰∱∲∳⋀⋁⋂⋃⨀⨁⨂⨃⨄⨅⨆⨌".map(String.init) + ["lim"])
 
     /// Leave adjacent factors together, put spaces around binary signs and
     /// keep a unary sign with its operand. Never read XML indentation.
@@ -143,20 +166,27 @@ package struct Equation: Equatable, Sendable {
         // early, as in (a)(b). Adjacent digits can be split across runs.
         var level = 0
         var enclosed = true
+        // Nothing outside the fences but factors, as in 2x(a + b).
+        var isProduct = true
         // A bar opens where a term is due, and the same bar closes after
         // one. Any other ∣ or ∥ is a relation.
-        var bars: [Character] = []
+        var openBars: [Character] = []
         for (index, part) in shown.enumerated() {
             // A space of the layout says nothing about the signs beside it,
             // and has no place inside a bracket or before a comma.
             if part.isBlank {
                 if words.last.map(opening.contains) == false { words += " " }
+                if level == 0 { isProduct = false }
                 if part.form == .implied { afterSign = true }
                 continue
             }
             var text = part.reading
             let previous = shown[..<index].last { !$0.isBlank }
-            let next = shown[(index + 1)...].first { !$0.isBlank }?.reading.first
+            let following = shown[(index + 1)...].first { !$0.isBlank }
+            let next = following?.reading.first
+            // A group between bars, as in (1/2)|x|, multiplies too.
+            let isBeforeFactor = next.map(startsFactor) == true
+                || (following?.fence == nil && next.map(bars.contains) == true)
             if part.form == .fraction {
                 // Leave an integer and a following fraction separate, as
                 // in 2 1/2. Give adjacent factors a clear boundary on
@@ -164,47 +194,71 @@ package struct Equation: Equatable, Sendable {
                 // limits of a sum one from what it adds up.
                 let isMixed = previous?.form == .atom && previous?.reading.last.map { $0.isASCII && $0.isNumber } == true
                 if isMixed { words += " " }
-                let follows = previous?.form == .limits || (!isMixed && previous?.reading.last.map(endsFactor) == true)
-                if follows || next.map(startsFactor) == true { text = part.operand() }
+                let follows = previous?.form == .limits
+                    || (!isMixed && !afterSign && (previous?.form == .script || previous?.reading.last.map(endsFactor) == true))
+                if follows || isBeforeFactor { text = part.operand() }
             } else if part.form == .table, words.last != "{",
                       !(words.last.map(opensFence) == true && next.map(closesFence) != false) {
                 // A matrix takes the fences beside it, cases their one brace.
                 text = "[" + text + "]"
             }
-            let only = text.count == 1 ? text.first : nil
-            if level == 0 && !words.isEmpty { enclosed = false }
-            if let only { level += opening.contains(only) ? 1 : closing.contains(only) ? -1 : 0 }
+            let isOutside = level == 0
+            if isOutside && !words.isEmpty { enclosed = false }
             let separates = text == "," || text == ";"
-            if separates || text == "." || only.map(closing.contains) == true {
+            let closesBar = !afterSign && part.fence != nil && openBars.last == part.fence
+            let closes = closesBar || part.fence.map(closing.contains) == true
+            let opensBar = afterSign && part.fence.map(bars.contains) == true
+            let opens = opensBar || part.fence.map(opening.contains) == true
+            if separates || text == "." || (closes && !closesBar) {
                 while words.last == " " { words.removeLast() }
             }
-            let closesBar = !afterSign && bars.last != nil && bars.last == only
-            if closesBar { bars.removeLast() }
-            let opensBar = afterSign && only.map("|‖∣∥".contains) == true
-            if opensBar, let only { bars.append(only) }
-            let sign = !opensBar && !closesBar && text.count < 3 && text.allSatisfy(isSign)
+            if closesBar { openBars.removeLast() }
+            if opensBar, let bar = part.fence { openBars.append(bar) }
+            level += opens ? 1 : closes ? -1 : 0
+            let sign = !opensBar && !closesBar && !part.core.isEmpty && part.core.allSatisfy(isSign)
             // It has one operand at either end of a row: −3 and the 2+ of an ion.
-            let unary = (afterSign || next == nil) && only.map("+-−±∓".contains) == true
-            if (sign && !unary) || needsGap(words, after: previous, before: part, as: text) { words += " " }
+            let unary = (afterSign || next == nil) && ["+", "-", "−", "±", "∓"].contains(text)
+            // The argument of a function can be several factors, as in cos (1/2)(a + b).
+            let isLongArgument = previous?.opensWithName == true && text.first == "("
+                && (part.form.isProduct || part.form == .expression || (part.form == .fraction && isBeforeFactor))
+            let isApart = (sign && !unary) || isLongArgument || needsGap(words, after: previous, before: part, as: text)
+            if isApart { words += " " }
             words += text
             if (sign && !unary) || separates || part.form == .limits { words += " " }
-            afterSign = sign || separates || opensBar || only.map(opening.contains) == true || part.form == .limits
+            // The gap in x^n y is no more than a help. One at a function's
+            // name isn't: sin x/2 could be the sine of a half.
+            let isAtFunction = isApart && (part.opensWithName || previous?.opensWithName == true)
+            if isOutside, isAtFunction || sign || separates || !(part.form.isProduct || [.atom, .fraction, .script].contains(part.form)) {
+                isProduct = false
+            }
+            // After the bar of P(A|B) a term is due as well.
+            afterSign = sign || separates || opens || part.form == .limits || (part.fence.map(bars.contains) == true && !closesBar)
         }
-        let atomic = (enclosed && level == 0) || words.allSatisfy(\.isNumber)
+        let form: Form = if enclosed && level == 0 {
+            // In (a + b)² the power stands on the closing bracket.
+            shown.last { !$0.isBlank }?.form == .script ? .script : .atom
+        } else if words.allSatisfy(\.isNumber) { .atom } else {
+            !isProduct ? .expression
+                : shown.count.isMultiple(of: 2) && shown.indices.allSatisfy({ $0 % 2 == 1 || differentials.contains(shown[$0].reading) })
+                ? .differential : .product
+        }
         return Self(reading: words.whitespaceCollapsed, content: "<mrow>" + parts.map(\.content).joined() + "</mrow>",
-                    form: atomic ? .atom : .expression, opensWithName: parts.first?.opensWithName == true)
+                    form: form, opensWithName: parts.first?.opensWithName == true)
     }
 
-    private static let opening = Set("([{⟨⌊⌈"), closing = Set(")]}⟩⌋⌉")
-    /// A bar or an integral sign tells nothing about its side.
-    private static func opensFence(_ character: Character) -> Bool { opening.contains(character) || "|‖∣∥".contains(character) }
-    private static func closesFence(_ character: Character) -> Bool { closing.contains(character) || "|‖∣∥".contains(character) }
+    private static let differentials: Set<String> = ["d", "∂", "ⅆ"]
+    /// A bar tells nothing about its side.
+    private static let opening = Set("([{⟨⟦⟪⌊⌈〈"), closing = Set(")]}⟩⟧⟫⌋⌉〉"), bars = Set("|‖∣∥")
+    private static let fences = opening.union(closing).union(bars)
+    private static func opensFence(_ character: Character) -> Bool { opening.contains(character) || bars.contains(character) }
+    private static func closesFence(_ character: Character) -> Bool { closing.contains(character) || bars.contains(character) }
     /// What multiplies the term beside it when no sign stands between.
     private static func endsFactor(_ character: Character) -> Bool {
-        character.isLetter || character.isNumber || closing.contains(character)
+        character.isLetter || character.isNumber || closing.contains(character) || "∞!∗†′″".contains(character)
     }
     private static func startsFactor(_ character: Character) -> Bool {
-        character.isLetter || character.isNumber || opening.contains(character) || "√∂∇∞∑∏∐∫∬∭∮⋃⋂".contains(character)
+        character.isLetter || character.isNumber || opening.contains(character) || "√∂∇∞".contains(character)
+            || largeOperators.contains(String(character))
     }
 
     /// The signs between two terms, from the arrows and the mathematical
@@ -214,7 +268,7 @@ package struct Equation: Equatable, Sendable {
         guard let scalar = character.unicodeScalars.first else { return false }
         switch scalar.value {
         case 0x2190...0x21FF, 0x2208...0x220D, 0x2212...0x2219, 0x221D, 0x2223...0x222A, 0x2234...0x22A3,
-             0x22A5...0x22BD, 0x22C4...0x22ED, 0x22F2...0x22FF, 0x27C2, 0x27F0...0x27FF, 0x2900...0x297F, 0x2A7D...0x2AFF: return true
+             0x22A5...0x22BD, 0x22C4...0x22ED, 0x22F2...0x22FF, 0x27C2, 0x27F0...0x27FF, 0x2900...0x297F, 0x2A1D...0x2AFF: return true
         default: return "+-*<=>:~·×÷±•".unicodeScalars.contains(scalar)
         }
     }
@@ -230,22 +284,25 @@ package struct Equation: Equatable, Sendable {
         if runsOn, let previous, previous.opensWithName, previous.form == .atom || previous.form == .script { return true }
         // Without a base of their own the indices can also belong to the
         // letter before them, as in H₂O. Never to a number.
-        if next.leadsWithIndices { return last.isNumber || (next.form == .script && endsFactor(last)) }
+        if next.leadsWithIndices { return (last.isASCII && last.isNumber) || (next.form == .script && endsFactor(last)) }
         return (next.opensWithName || next.form == .limits) && endsFactor(last)
     }
 
     /// A base or one side of a fraction needs grouping when it contains
     /// several terms, including a nested division.
     private func operand(asBase: Bool = false) -> String {
-        let grouped = [.expression, .fraction, .limits, .table].contains(form) || (asBase && form == .script)
+        let grouped = form.isProduct || [.expression, .fraction, .limits, .table, .braced].contains(form) || (asBase && form == .script)
         return grouped ? "(" + reading + ")" : reading
     }
 
-    /// Without a bar the two terms are stacked, as in a binomial.
-    /// Read the rows as in a matrix without assuming an operation.
+    /// A product over the bar needs no brackets, as in 2πr/T, nor does what
+    /// a derivative has below it, as in dx/dt. Without a bar the terms are
+    /// stacked, as in a binomial: read them as in a matrix.
     func over(_ denominator: Self, hasBar: Bool) -> Self {
         let attribute = hasBar ? "" : " linethickness=\"0\""
-        let line = hasBar ? operand() + "/" + denominator.operand() : "\(reading); \(denominator.reading)"
+        let isDerivative = denominator.form == .differential && reading.first == denominator.reading.first
+        let line = hasBar ? (form.isProduct ? reading : operand()) + "/" + (isDerivative ? denominator.reading : denominator.operand())
+            : "\(reading); \(denominator.reading)"
         return Self(reading: line, content: "<mfrac\(attribute)>\(content)\(denominator.content)</mfrac>",
                     form: hasBar ? .fraction : .table)
     }
@@ -299,7 +356,10 @@ package struct Equation: Equatable, Sendable {
         // A prime belongs to the whole symbol, as in x₁′.
         let isPrimed = lower == nil && upper?.reading.allSatisfy { !$0.isNumber && Self.raised[$0] != nil } == true
         var line = isBlank ? "" : operand(asBase: !isPrimed)
-        if large, let lower, let upper {
+        if form == .braced {
+            // The words at a brace name what it gathers. They are no index.
+            line = "(" + reading + ": " + [upper, lower].compactMap { $0?.reading }.joined(separator: ", ") + ")"
+        } else if large, let lower, let upper {
             line += " " + EquationWording.limits(lower.reading, upper.reading)
         } else {
             // Beside an empty base stand an isotope's, read from the top.
@@ -308,7 +368,7 @@ package struct Equation: Equatable, Sendable {
         }
         let children = content + (lower?.content ?? "") + (upper?.content ?? "")
         return Self(reading: line, content: "<\(tag)>\(children)</\(tag)>",
-                    form: large ? .limits : isBlank ? .indices : .script, opensWithName: opensWithName)
+                    form: form == .braced ? .atom : large ? .limits : isBlank ? .indices : .script, opensWithName: opensWithName, core: core)
     }
 
     /// Each pair is stored lower first. Read a left pair from the top,
@@ -339,17 +399,29 @@ package struct Equation: Equatable, Sendable {
     func accent(_ mark: Self, below: Bool) -> Self? {
         let sign: String
         switch mark.reading {
-        case "^", "ˆ", "\u{302}": sign = "\u{302}"
-        case "→", "⃗": sign = "\u{20D7}"
+        case "^", "ˆ": sign = "\u{302}"
+        case "→": sign = "\u{20D7}"
+        case "←": sign = "\u{20D6}"
         case "¯", "‾", "_", "\u{305}", "\u{332}": sign = below ? "\u{332}" : "\u{305}"
-        case "~", "˜", "\u{303}": sign = "\u{303}"
-        case "˙", ".", "\u{307}": sign = "\u{307}"
-        case "¨", "\u{308}": sign = "\u{308}"
-        default: return nil
+        case "~", "˜": sign = "\u{303}"
+        case "˙", ".": sign = "\u{307}"
+        case "¨": sign = "\u{308}"
+        case "´": sign = "\u{301}"
+        case "`": sign = "\u{300}"
+        case "ˇ": sign = "\u{30C}"
+        case "˘": sign = "\u{306}"
+        case "˚": sign = "\u{30A}"
+        // A brace gathers what the words beside it name (`scripts`).
+        case "⏞", "⏟", "⎴", "⎵", "︷", "︸": sign = ""
+        default:
+            guard mark.reading.unicodeScalars.count == 1, let scalar = mark.reading.unicodeScalars.first,
+                  scalar.properties.generalCategory == .nonspacingMark else { return nil }
+            sign = mark.reading
         }
         let tag = below ? "munder" : "mover"
         let attribute = below ? "accentunder" : "accent"
-        return Self(reading: operand(asBase: true) + sign, content: "<\(tag) \(attribute)=\"true\">\(content)\(mark.content)</\(tag)>")
+        return Self(reading: sign.isEmpty ? reading : operand(asBase: true) + sign,
+                    content: "<\(tag) \(attribute)=\"true\">\(content)\(mark.content)</\(tag)>", form: sign.isEmpty ? .braced : .atom)
     }
 
     /// Expand the old mfenced shorthand into MathML Core's row and signs.
