@@ -24,6 +24,12 @@ struct LibraryExportSupport: ViewModifier {
     /// The window, which VoiceOver hears a refusal from.
     let hostWindow: PlatformWindow?
 
+    /// File > Export and a row's Export must offer the same sharing choice
+    /// and use the same voice and speed for a Reading List selection.
+    static func model(for books: [Book], in library: LibraryViewModel, fromReadingList: Bool) -> BookExportModel {
+        BookExportModel(books: books, library: library, fromReadingList: fromReadingList, sharing: .live)
+    }
+
     func body(content: Content) -> some View {
         content
             .onReceive(NotificationCenter.default.publisher(for: .exportBooks)) { notification in
@@ -33,9 +39,7 @@ struct LibraryExportSupport: ViewModifier {
                     VoiceOverAnnouncer.announce(LibraryCloudWording.noBooksSelected, from: hostWindow)
                     return
                 }
-                exportModel = BookExportModel(
-                    books: books, library: library, fromReadingList: fromReadingList, sharing: .live
-                )
+                exportModel = Self.model(for: books, in: library, fromReadingList: fromReadingList)
             }
             .sheet(item: $exportModel) { model in
                 BookExportSheet(model: model, close: { exportModel = nil })

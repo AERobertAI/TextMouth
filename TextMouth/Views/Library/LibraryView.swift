@@ -1643,9 +1643,7 @@ struct LibraryView: View {
             },
             export: { books in
                 if exportModel == nil {
-                    exportModel = BookExportModel(
-                        books: books, library: libraryViewModel, fromReadingList: showsReadingList
-                    )
+                    exportModel = LibraryExportSupport.model(for: books, in: libraryViewModel, fromReadingList: showsReadingList)
                 }
             },
             editText: { book, choosingApp in

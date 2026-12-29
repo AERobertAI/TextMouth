@@ -18,6 +18,19 @@ final class BookExportShareTests: XCTestCase {
         XCTAssertEqual(BookExportPreferences.mode.read(from: makeDefaults("Default")), .share)
     }
 
+    /// A Library row and File > Export must both offer the saved Share or
+    /// Save choice. A plain model without a sharing service hides it.
+    func testLibraryExportOffersSharingForOneOrSeveralBooks() throws {
+        let world = try makeIntegrationWorld("Library Export Choice")
+        let book = try world.importBook(from: writeSource())
+        let other = try world.makeSilentAudioBook(title: "Tram routes", trackDurations: [1])
+        for books in [[book], [book, other]] {
+            let model = LibraryExportSupport.model(for: books, in: world.library, fromReadingList: false)
+            XCTAssertTrue(model.offersSharing)
+            XCTAssertEqual(model.books.map(\.id), books.map(\.id))
+        }
+    }
+
     /// A choice made is remembered, as a new screen reads it; a stored value no case names reads as the default.
     func testTheChoiceIsRemembered() throws {
         let defaults = makeDefaults("Memory")
