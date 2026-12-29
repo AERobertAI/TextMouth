@@ -78,6 +78,26 @@ final class BookContentIndexTests: XCTestCase {
         XCTAssertEqual(partial.transcriptWithheld, .textInCloud)
     }
 
+    /// The committed counts survive a later change to the source row or
+    /// a row that took the summary. Only the interrupted copy says it stopped.
+    func testCopiesOfAnUpdateShareOnlyTheCommittedAnalysis() throws {
+        var book = Book(title: "Tickets", format: .txt, filePath: "/tickets.txt", md5Hash: "tickets")
+        book.totalWordCount = 14
+        let original = TextCacheUpdate.summaryOnly(ContentAnalysisSummary(committed: book))
+        var copy = original
+        copy.recognitionStopped = true
+        book.totalWordCount = 42
+
+        let summary = try XCTUnwrap(copy.summary)
+        XCTAssertTrue(summary === original.summary)
+        XCTAssertFalse(original.recognitionStopped)
+        XCTAssertTrue(copy.recognitionStopped)
+        summary.apply(to: &book)
+        XCTAssertEqual(book.totalWordCount, 14)
+        book.totalWordCount = 35
+        XCTAssertEqual(original.summary?.fields.totalWordCount, 14)
+    }
+
     /// An index keeps its fingerprints and its transcript boxed (R08).
     /// Changing a copy's, one field deep inside, by a call that is handed
     /// them, or whole, leaves the original's as they were.
