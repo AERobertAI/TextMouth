@@ -114,7 +114,7 @@ struct SpeechExportStore: Sendable {
         voiceIdentifier: String?,
         wordsPerMinute: Double,
         pitch: Double,
-        sections: [[String]]
+        sections: [[String]], pauses: [TimeInterval] = []
     ) -> String {
         var digest = KeyDigest()
         digest.add(keyVersion)
@@ -128,6 +128,10 @@ struct SpeechExportStore: Sendable {
             for text in section {
                 digest.add(text)
             }
+        }
+        // Preserve old interrupted exports whenever the resulting gaps match.
+        if pauses.contains(where: { $0 != SpeechExportJob.chapterGap }) {
+            for pause in pauses { digest.add(String(pause)) }
         }
         return digest.hexadecimalPrefix(byteCount: 16)
     }

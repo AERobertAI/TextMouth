@@ -43,6 +43,36 @@ final class HeadingPauseTests: XCTestCase {
         XCTAssertEqual(headings.indices.map { ChapterPauses.beginsGroup(at: $0, among: headings, in: book) },
                        [true, false, false, false, true, true])
     }
+
+    /// Export includes one pause for a run of headings. Its estimates start
+    /// at the chosen range and leave out the gaps in chapters already saved.
+    func testExportAndItsEstimateApplyTheSamePauses() throws {
+        let content = try DocumentContent(title: "Fares", author: "", chapters: [
+            headingPauseChapter("Intro\nPart 1\nTickets\nPlease stamp.\nRefunds\nAsk here.", ["Part 1", "Tickets", "Refunds"])
+        ])
+        let defaults = makeSandboxedPreferences("spoken-pauses")
+        defaults.set(1.25, forKey: SettingsPolicy.headingPauseSeconds.key)
+        let rules = TextSubstitutionService(rules: [])
+        var book = Book(title: content.title, format: .txt, filePath: "/nowhere/example", md5Hash: UUID().uuidString)
+        let global = SpeechPreparationSettings.current(substitutions: rules, defaults: defaults, book: book)
+        XCTAssertEqual(global.headingPause, 1.25)
+        book.localHeadingPause = 0.25
+        let local = SpeechPreparationSettings.current(substitutions: rules, defaults: defaults, book: book)
+        let sections = try SpeechExportText.sections(
+            of: content, range: .wholeBook, skippedHeadingIDs: [], settings: local, bookTitle: content.title
+        )
+        XCTAssertEqual(sections.dropFirst().map(\.pauseBefore), [0.25, 0, 0.25])
+        let measure = try SpeechExportText.measure(content, skipping: [], settings: local, bookTitle: content.title)
+        XCTAssertEqual(measure.count(0..<3, includingOpening: true)?.silence, 0.5)
+        XCTAssertEqual(measure.count(0..<3, includingOpening: true, after: 1)?.silence, 0.25)
+        XCTAssertEqual(measure.count(0..<3, includingOpening: true, after: 3)?.silence, 0)
+        XCTAssertEqual(measure.count(1..<3, includingOpening: false)?.silence, 0.25)
+        XCTAssertEqual(measure.count(2..<3, includingOpening: false)?.silence, 0)
+        book.localHeadingPause = 0
+        let none = SpeechPreparationSettings.current(substitutions: rules, defaults: defaults, book: book)
+        let original = try SpeechExportText.measure(content, skipping: [], settings: none, bookTitle: content.title)
+        XCTAssertEqual(original.count(0..<3, includingOpening: true)?.silence, 1.5)
+    }
 }
 
 /// Make headings from their actual UTF-16 positions, including any emoji.
