@@ -208,7 +208,7 @@ package enum ProtectionDetector {
             return LegacyWordEncryption.isOpenable(data) ? .wordBinary : nil
         }
         if !EncryptedArchiveGuard.encryptedNames(inFileAt: url).isEmpty { return .zip }
-        // A newer or unknown scheme is not asked about: the reader refuses it
+        // An unknown scheme is not asked about: the reader refuses it
         // in words (`DocumentSourceCheck`).
         if openDocumentFormats.contains(format), OpenDocumentDecryptor.protection(ofFileAt: url) == .openable {
             return .openDocument
@@ -361,8 +361,12 @@ package enum UnlockedSources {
                 }
             } catch ZipDecryptor.Failure.tooLarge {
                 throw UnlockFailure.tooLarge
+            } catch ZipDecryptor.Failure.unsupported {
+                throw UnlockFailure.unsupported
             } catch is DocumentTooLargeError {
                 throw UnlockFailure.unsupported
+            } catch where error is ImportCancelled || error is CancellationError {
+                throw error
             } catch {
                 throw UnlockFailure.damaged
             }

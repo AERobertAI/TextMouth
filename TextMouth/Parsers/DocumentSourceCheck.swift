@@ -214,7 +214,7 @@ package enum DocumentSourceCheck {
         guard let kind = try? OpenDocumentDecryptor.checkedProtection(ofFileAt: url) else {
             throw FileImportError.unreadableArchive
         }
-        if kind != .none { throw PasswordProtectedDocument(isNewerKind: kind == .newer) }
+        if kind != .none { throw PasswordProtectedDocument() }
     }
 
     // MARK: - Shared
@@ -236,23 +236,10 @@ package enum DocumentSourceCheck {
 /// damaged one. Its sentence tells the listener what to do; it never
 /// names the file, which the import's failure does (`ImportFailure`).
 package struct PasswordProtectedDocument: LocalizedError, LogDescribing, Equatable {
-    /// Whether it is protected by a newer kind (OpenDocument's Argon2id).
-    package let isNewerKind: Bool
-
-    package init(isNewerKind: Bool = false) {
-        self.isNewerKind = isNewerKind
-    }
+    package init() {}
 
     package var errorDescription: String? {
-        if isNewerKind {
-            return SentenceWording.joined([
-                // Translators: Import error, first sentence. Keep Argon2id.
-                InterfaceText.line("passwordProtectedDocument.error.newer", "TextMouth can't open documents protected with Argon2id."),
-                // Translators: Import error, second sentence: a way out.
-                InterfaceText.line("passwordProtectedDocument.error.newerWithout", "Save a copy without a password in LibreOffice, then import it."),
-            ])
-        }
-        return SentenceWording.joined([
+        SentenceWording.joined([
             // Translators: First sentence of password-protected document import error.
             InterfaceText.line("passwordProtectedDocument.error.locked", "This document is protected by a password."),
             // Translators: Last sentence of password-protected document import error.

@@ -231,43 +231,228 @@ final class OldOfficePasswordTests: XCTestCase {
         }
     }
 
-    /// The newer scheme is told apart, and its refusal says how to save the file without a password.
-    func testArgon2idIsRefusedWithItsOwnWords() throws {
-        let url = try formatSampleURL("protected/libreoffice-argon2.odt")
-        XCTAssertEqual(OpenDocumentDecryptor.protection(ofFileAt: url), .newer)
-        XCTAssertThrowsError(try DocumentSourceCheck.refuseEncryptedOpenDocument(at: url)) { error in
-            XCTAssertEqual(error as? PasswordProtectedDocument, PasswordProtectedDocument(isNewerKind: true))
-            XCTAssertTrue(error.localizedDescription.contains("Argon2id"), error.localizedDescription)
-            XCTAssertTrue(error.localizedDescription.contains("LibreOffice"), error.localizedDescription)
+    /// LibreOffice's Argon2id + AES-256-GCM wholesome encryption is recognized
+    /// as openable, and decrypts cleanly for both LibreOffice's experimental
+    /// `loext` spelling and ODF 1.5's `manifest` spelling. An unknown scheme
+    /// (such as PGP) stays refused in the standard password-protected words.
+    func testArgon2idOpensAndUnknownSchemeStaysRefused() throws {
+        // Real LibreOffice 24.2 fixture is detected as openable from its manifest.
+        let sampleURL = try formatSampleURL("protected/libreoffice-argon2.odt")
+        XCTAssertEqual(OpenDocumentDecryptor.protection(ofFileAt: sampleURL), .openable)
+        XCTAssertThrowsError(try DocumentSourceCheck.refuseEncryptedOpenDocument(at: sampleURL)) { error in
+            XCTAssertEqual(error as? PasswordProtectedDocument, PasswordProtectedDocument())
+        }
+
+        // Open both the loext and ODF 1.5 manifest spellings using CryptoKit-sealed packages.
+        let innerURL = try makeODT(body: "<text:p>Wholesome secret</text:p>")
+        let innerBytes = try Data(contentsOf: innerURL)
+        for useODF15 in [false, true] {
+            let locked = try makeArgon2ODFPackage(innerPackage: innerBytes, useODF15Names: useODF15)
+            XCTAssertEqual(OpenDocumentDecryptor.protection(ofFileAt: locked), .openable)
+            let plain = try OpenDocumentDecryptor.decrypt(archiveAt: locked, password: Secret(Self.argon2TestPassword))
+            XCTAssertEqual(plain, innerBytes)
+            let plainURL = locked.deletingLastPathComponent().appendingPathComponent("Argon2Plain-\(useODF15).odt")
+            try plain.write(to: plainURL)
+            addTeardownBlock { try? FileManager.default.removeItem(at: plainURL) }
+            XCTAssertEqual(OpenDocumentDecryptor.protection(ofFileAt: plainURL), .none)
+            XCTAssertTrue(try ODTDocumentReader.html(of: plainURL, includesPages: false).contains("Wholesome secret"))
+        }
+
+        // An unknown KDF (PGP) remains .unknown and refuses with the standard words.
+        let pgpManifest = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3">
+         <manifest:file-entry manifest:full-path="encrypted-package" manifest:media-type="application/vnd.oasis.opendocument.text" manifest:size="64">
+          <manifest:encryption-data>
+           <manifest:algorithm manifest:algorithm-name="http://www.w3.org/2009/xmlenc11#aes256-gcm" manifest:initialisation-vector="\(Self.argon2TestNonce.base64EncodedString())"/>
+           <manifest:key-derivation manifest:key-derivation-name="PGP" manifest:key-size="32"/>
+          </manifest:encryption-data>
+         </manifest:file-entry>
+        </manifest:manifest>
+        """
+        let pgpURL = try makeODT(entries: [
+            TestZIPEntry("mimetype", Data("application/vnd.oasis.opendocument.text".utf8)),
+            TestZIPEntry("encrypted-package", Data(repeating: 0, count: 64)),
+            TestZIPEntry("META-INF/manifest.xml", Data(pgpManifest.utf8))
+        ])
+        XCTAssertEqual(OpenDocumentDecryptor.protection(ofFileAt: pgpURL), .unknown)
+        XCTAssertThrowsError(try OpenDocumentDecryptor.decrypt(archiveAt: pgpURL, password: Secret("test"))) { error in
+            XCTAssertEqual(error as? OpenDocumentDecryptor.Failure, .unsupported)
+        }
+        XCTAssertThrowsError(try DocumentSourceCheck.refuseEncryptedOpenDocument(at: pgpURL)) { error in
+            XCTAssertEqual(error as? PasswordProtectedDocument, PasswordProtectedDocument())
         }
     }
 
-    /// Newer LibreOffice keeps the whole document in encrypted-package.
-    /// There is no visible content.xml for the sheet or slide reader to find.
-    func testArgon2idIsExplainedForSpreadsheetsAndSlides() throws {
-        let source = try formatSampleURL("protected/libreoffice-argon2.odt")
-        let archive = try XCTUnwrap(UnlockedSources.archiveOpenedForReading(at: source))
-        let part = try XCTUnwrap(archive.file(at: "encrypted-package"))
-        let encrypted = try ArchiveEntryReader.read(part, in: archive).data
-        let manifest = try entry("META-INF/manifest.xml", of: source)
-        let refusal = PasswordProtectedDocument(isNewerKind: true)
-        for kind in ["spreadsheet", "presentation"] {
-            let type = "application/vnd.oasis.opendocument.\(kind)"
-            let xml = manifest.replacingOccurrences(of: "application/vnd.oasis.opendocument.text", with: type)
-            let url = try makeODT(entries: [
-                TestZIPEntry("mimetype", Data(type.utf8)),
-                TestZIPEntry("encrypted-package", encrypted),
-                TestZIPEntry("META-INF/manifest.xml", Data(xml.utf8))
-            ])
-            if kind == "spreadsheet" {
-                XCTAssertThrowsError(try SpreadsheetReader.extractMarkdown(from: url)) {
-                    XCTAssertEqual($0 as? PasswordProtectedDocument, refusal)
-                }
-            } else {
-                XCTAssertThrowsError(try SlideDeckReader.deck(at: url)) {
-                    XCTAssertEqual($0 as? PasswordProtectedDocument, refusal)
-                }
+    /// Wholesome Argon2id spreadsheets and presentations refuse while locked
+    /// and read through their normal readers once decrypted.
+    func testArgon2idWorksForSpreadsheetsAndSlides() throws {
+        // Spreadsheet (.ods)
+        let odsType = "application/vnd.oasis.opendocument.spreadsheet"
+        let odsContent = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" \
+        xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" \
+        xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3">
+         <office:body><office:spreadsheet>
+          <table:table table:name="Budget"><table:table-row><table:table-cell office:value-type="string">\
+        <text:p>Quarterly total</text:p></table:table-cell></table:table-row></table:table>
+         </office:spreadsheet></office:body>
+        </office:document-content>
+        """
+        let innerODS = try Data(contentsOf: try makeODT(entries: [
+            TestZIPEntry("mimetype", Data(odsType.utf8)),
+            TestZIPEntry("content.xml", Data(odsContent.utf8))
+        ]))
+        let lockedODS = try makeArgon2ODFPackage(innerPackage: innerODS, mediaType: odsType)
+        XCTAssertThrowsError(try SpreadsheetReader.extractMarkdown(from: lockedODS)) {
+            XCTAssertEqual($0 as? PasswordProtectedDocument, PasswordProtectedDocument())
+        }
+        try UnlockedSources.unlock(fileAt: lockedODS, format: .spreadsheet, password: Secret(Self.argon2TestPassword))
+        defer { UnlockedSources.release(lockedODS) }
+        XCTAssertTrue(try SpreadsheetReader.extractMarkdown(from: lockedODS).contains("Quarterly total"))
+
+        // Presentation (.odp)
+        let odpType = XCTestCase.odpMediaType
+        let odpContent = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" \
+        xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" \
+        xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3">
+         <office:body><office:presentation>
+          <draw:page draw:name="page1"><draw:frame><draw:text-box><text:p>Board agenda</text:p></draw:text-box></draw:frame></draw:page>
+         </office:presentation></office:body>
+        </office:document-content>
+        """
+        let innerODP = try Data(contentsOf: try makeSlidePackage(parts: [
+            "mimetype": Data(odpType.utf8),
+            "content.xml": Data(odpContent.utf8)
+        ], named: "Inner.odp"))
+        let lockedODP = try makeArgon2ODFPackage(innerPackage: innerODP, mediaType: odpType)
+        XCTAssertThrowsError(try SlideDeckReader.deck(at: lockedODP)) {
+            XCTAssertEqual($0 as? PasswordProtectedDocument, PasswordProtectedDocument())
+        }
+        try UnlockedSources.unlock(fileAt: lockedODP, format: .slides, password: Secret(Self.argon2TestPassword))
+        defer { UnlockedSources.release(lockedODP) }
+        let deck = try SlideDeckReader.deck(at: lockedODP)
+        XCTAssertEqual(deck.slides.first?.blocks, [slideParagraph("Board agenda")])
+    }
+
+    /// Wrong password, tampered GCM authentication tag, and inconsistent
+    /// leading nonce are each refused without revealing plaintext.
+    func testArgon2idWrongPasswordDamagedTagAndBadNonceAreRefused() throws {
+        let innerBytes = try Data(contentsOf: try makeODT(body: "<text:p>Private</text:p>"))
+        let valid = try makeArgon2ODFPackage(innerPackage: innerBytes)
+        XCTAssertThrowsError(try OpenDocumentDecryptor.decrypt(archiveAt: valid, password: Secret("wrong"))) { error in
+            XCTAssertEqual(error as? OpenDocumentDecryptor.Failure, .wrongPassword)
+        }
+
+        // Flip one bit in the 16-byte GCM authentication tag at the end.
+        let badTag = try makeArgon2ODFPackage(innerPackage: innerBytes, mutateEncryptedBlob: { blob in
+            let last = blob.index(before: blob.endIndex)
+            blob[last] ^= 0x01
+        })
+        XCTAssertThrowsError(try OpenDocumentDecryptor.decrypt(archiveAt: badTag, password: Secret(Self.argon2TestPassword))) { error in
+            XCTAssertEqual(error as? OpenDocumentDecryptor.Failure, .wrongPassword)
+        }
+
+        // Flip one bit in the leading 12-byte nonce copy: fails as damaged before KDF.
+        let badNonce = try makeArgon2ODFPackage(innerPackage: innerBytes, mutateEncryptedBlob: { blob in
+            blob[blob.startIndex] ^= 0x80
+        })
+        XCTAssertThrowsError(try OpenDocumentDecryptor.decrypt(archiveAt: badNonce, password: Secret(Self.argon2TestPassword))) { error in
+            XCTAssertEqual(error as? OpenDocumentDecryptor.Failure, .damaged)
+        }
+    }
+
+    /// Claims over each Argon2id limit or below RFC 9106's minimums are refused
+    /// before deriving a key, with `.unknown` / `.unsupported`.
+    func testArgon2idParameterLimitsInManifestAreRefusedBeforeWork() throws {
+        let innerBytes = try Data(contentsOf: try makeODT(body: "<text:p>Bounded</text:p>"))
+        let cases: [(label: String, iterations: Int, memoryKiB: Int, lanes: Int)] = [
+            ("memory over 256 MiB", 3, Argon2id.maxMemoryKiB + 1, 4),
+            ("memory below 8*p", 3, 31, 4),
+            ("lanes over 16", 3, 256, Argon2id.maxLanes + 1),
+            ("zero lanes", 3, 64, 0),
+            ("passes over 10", Argon2id.maxIterations + 1, 64, 4),
+            ("zero passes", 0, 64, 4)
+        ]
+        for entry in cases {
+            let url = try makeArgon2ODFPackage(
+                innerPackage: innerBytes,
+                iterations: entry.iterations,
+                memoryKiB: entry.memoryKiB,
+                lanes: entry.lanes
+            )
+            XCTAssertEqual(OpenDocumentDecryptor.protection(ofFileAt: url), .unknown, entry.label)
+            XCTAssertThrowsError(try OpenDocumentDecryptor.decrypt(archiveAt: url, password: Secret(Self.argon2TestPassword)), entry.label) { error in
+                XCTAssertEqual(error as? OpenDocumentDecryptor.Failure, .unsupported, entry.label)
             }
+            XCTAssertThrowsError(try DocumentSourceCheck.refuseEncryptedOpenDocument(at: url), entry.label) { error in
+                XCTAssertEqual(error as? PasswordProtectedDocument, PasswordProtectedDocument(), entry.label)
+            }
+        }
+    }
+
+    /// An inner package that is itself protected (ODF manifest encryption or
+    /// ZIP encryption), claims a different mimetype, or is not a ZIP is refused.
+    func testArgon2idRefusesProtectedOrMismatchedInnerPackage() throws {
+        // 1. Nested ODF manifest-encrypted package inside encrypted-package.
+        let nestedODF = try sample("libreoffice-aes.ods")
+        let nestedODFURL = try makeArgon2ODFPackage(
+            innerPackage: nestedODF,
+            mediaType: "application/vnd.oasis.opendocument.spreadsheet"
+        )
+        XCTAssertThrowsError(try OpenDocumentDecryptor.decrypt(archiveAt: nestedODFURL, password: Secret(Self.argon2TestPassword))) { error in
+            XCTAssertEqual(error as? OpenDocumentDecryptor.Failure, .unsupported)
+        }
+
+        // 2. Nested wholesome Argon2id package inside encrypted-package.
+        let plainInner = try Data(contentsOf: try makeODT(body: "<text:p>Double</text:p>"))
+        let onceWrapped = try Data(contentsOf: try makeArgon2ODFPackage(innerPackage: plainInner))
+        let twiceWrapped = try makeArgon2ODFPackage(innerPackage: onceWrapped)
+        XCTAssertThrowsError(try OpenDocumentDecryptor.decrypt(archiveAt: twiceWrapped, password: Secret(Self.argon2TestPassword))) { error in
+            XCTAssertEqual(error as? OpenDocumentDecryptor.Failure, .unsupported)
+        }
+
+        // 3. Nested ZIP-level encrypted inner package (general purpose bit 0 set).
+        let baseInnerURL = try makeODT(body: "<text:p>ZipBit</text:p>")
+        var zipEncryptedInner = try Data(contentsOf: baseInnerURL)
+        // Set bit 0 (encrypted) in the central directory record of content.xml.
+        let cdSig = Data([0x50, 0x4B, 0x01, 0x02])
+        let contentName = Data("content.xml".utf8)
+        var searchStart = zipEncryptedInner.startIndex
+        var patched = false
+        while let headerRange = zipEncryptedInner.range(of: cdSig, in: searchStart..<zipEncryptedInner.endIndex) {
+            let base = headerRange.lowerBound
+            let nameLen = Int(zipEncryptedInner[base + 28]) | (Int(zipEncryptedInner[base + 29]) << 8)
+            let nameRange = (base + 46)..<min(base + 46 + nameLen, zipEncryptedInner.endIndex)
+            if zipEncryptedInner[nameRange] == contentName {
+                zipEncryptedInner[base + 8] |= 0x01
+                patched = true
+                break
+            }
+            searchStart = headerRange.upperBound
+        }
+        XCTAssertTrue(patched)
+        let zipEncryptedOuter = try makeArgon2ODFPackage(innerPackage: zipEncryptedInner)
+        XCTAssertThrowsError(try OpenDocumentDecryptor.decrypt(archiveAt: zipEncryptedOuter, password: Secret(Self.argon2TestPassword))) { error in
+            XCTAssertEqual(error as? ZipDecryptor.Failure, .unsupported)
+        }
+
+        // 4. Inner package claims a different mimetype than the outer package.
+        let mismatchedOuter = try makeArgon2ODFPackage(
+            innerPackage: plainInner,
+            mediaType: "application/vnd.oasis.opendocument.spreadsheet"
+        )
+        XCTAssertThrowsError(try OpenDocumentDecryptor.decrypt(archiveAt: mismatchedOuter, password: Secret(Self.argon2TestPassword))) { error in
+            XCTAssertEqual(error as? OpenDocumentDecryptor.Failure, .damaged)
+        }
+
+        // 5. Inner payload is not a ZIP archive.
+        let notAZipOuter = try makeArgon2ODFPackage(innerPackage: Data("plain text, not a zip".utf8))
+        XCTAssertThrowsError(try OpenDocumentDecryptor.decrypt(archiveAt: notAZipOuter, password: Secret(Self.argon2TestPassword))) { error in
+            XCTAssertEqual(error as? ZipDecryptor.Failure, .damaged)
         }
     }
 

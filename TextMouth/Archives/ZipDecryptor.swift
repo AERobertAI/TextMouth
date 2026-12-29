@@ -178,6 +178,40 @@ package enum ZipDecryptor {
         return output.data
     }
 
+    /// Validates an unencrypted ZIP archive in `data` against archive limits,
+    /// non-overlapping local headers, unique names, and exact CRC-32 checksums,
+    /// passing each entry's record and stored bytes to `visit`.
+    package static func inspectPlainEntries(
+        in data: Data, limit: Int64, encryptedFailure: Failure = .unsupported,
+        visit: (ZipDirectoryRecord, Data) throws -> Void
+    ) throws {
+        guard data.count <= limit else { throw Failure.tooLarge }
+        guard let records = try ZipCentralDirectory.records(
+            of: data, checkingCancellation: ImportCancellation.throwIfCancelled,
+            listingFollows: false, onUncounted: { throw Failure.damaged }
+        ), !records.isEmpty else { throw Failure.damaged }
+        if records.contains(where: \.isEncrypted) { throw encryptedFailure }
+        let limits = Admission(entry: Admission.inMemory.entry, total: limit)
+        let ranges = try admittedRanges(of: records, in: data, within: limits, checkingHeaders: true)
+        var names: Set<String> = []
+        for (record, range) in zip(records, ranges) {
+            try ImportCancellation.throwIfCancelled()
+            guard names.insert(record.name.lowercased()).inserted else { throw Failure.damaged }
+            let stored = data.subdata(in: range)
+            guard try checkedChecksum(of: stored, method: record.method, size: record.uncompressedSize) == record.checksum else {
+                throw Failure.damaged
+            }
+            try visit(record, stored)
+        }
+    }
+
+    /// Validates the unencrypted ZIP file at `url` through `inspectPlainEntries(in:limit:...)`.
+    package static func inspectPlainEntries(
+        archiveAt url: URL, limit: Int64, visit: (ZipDirectoryRecord, Data) throws -> Void
+    ) throws {
+        try inspectPlainEntries(in: try archiveData(at: url, limit: limit), limit: limit, encryptedFailure: .damaged, visit: visit)
+    }
+
     /// The most entries an archive may hold to be made plain.
     package static let largestEntryCount = 10_000
 
