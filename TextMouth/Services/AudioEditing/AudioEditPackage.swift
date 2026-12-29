@@ -265,8 +265,8 @@ enum AudioEditPackage {
     /// Brings `takes`, which edits put aside use, back into the folder of takes of the package at `package`, and then does
     /// `next`, the rest of putting those edits back (FR127). The copies set aside stay.
     ///
-    /// When anything fails, the folder of takes is as it was. And a history that can't be written afterwards has the store
-    /// remove the takes it would have named, so each is made sure of among those set aside first.
+    /// On failure undo only our additions, and only after securing a copy
+    /// among the sounds set aside. A provider can have moved either one.
     /// - Parameter copy: Makes each copy; a test can stop it part way.
     /// - Throws: `AudioEditError.missingAudio` for a take that is in neither folder, the copy's error, or that of `next`.
     static func bringBackTakes(
@@ -274,18 +274,24 @@ enum AudioEditPackage {
         copyingBy copy: (URL, URL) throws -> Void = { try FileManager.default.copyItem(at: $0, to: $1) },
         then next: () throws -> Void
     ) throws {
-        var brought: [URL: OriginalFileStamp] = [:]
+        var brought: [String: OriginalFileStamp] = [:]
         do {
             for take in takes {
                 if let file = try ensureCopy(of: take, in: package, restoring: true, copyingBy: copy) {
-                    brought[file] = OriginalFileStamp(of: file)
+                    brought[take] = OriginalFileStamp(of: file)
                 }
             }
             try next()
         } catch {
             // Undo only our own additions. A writer may have replaced one
             // already. Sync has never been told of these temporary copies.
-            for (file, stamp) in brought where OriginalFileStamp(of: file).map(stamp.stillHoldsArchive) == true {
+            for (take, stamp) in brought {
+                let file = package.appendingPathComponent(take)
+                // The saved copy could have gone in the meantime. Restore
+                // it if possible, otherwise leave this take where it is.
+                guard OriginalFileStamp(of: file).map(stamp.stillHoldsArchive) == true,
+                      (try? keepTakes([take], inPackage: package)) != nil,
+                      OriginalFileStamp(of: file).map(stamp.stillHoldsArchive) == true else { continue }
                 unlink(file.path)
             }
             throw error
@@ -388,6 +394,7 @@ enum AudioEditPackage {
         try copy(source, staged)
         // The copy can finish after another writer replaced its source.
         guard !FileImportService.isSymbolicLink(staged), OriginalFileStamp(of: staged)?.stamp.byteCount == before.stamp.byteCount,
+              try FileDigest.sha256(of: staged) == FileDigest.sha256(of: source),
               let after = OriginalFileStamp(of: source), before.stillHoldsArchive(after) else { throw AudioEditError.unreadableAudio }
         SavedFile.prepareCopy(at: staged)
         try SavedFile.flushAllToDisk(at: staged)

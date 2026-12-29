@@ -990,6 +990,28 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: live), audio)
     }
 
+    /// A provider can remove a saved copy while Put Back is finishing.
+    /// Rollback must secure the new take before returning to the old list.
+    func testAFailedPutBackDoesNotRollBackTheOnlySurvivingSound() throws {
+        let package = try makePackage(), take = "\(AudioEditPackage.takesFolder)/A.caf"
+        let live = package.appendingPathComponent(take)
+        let saved = package.appendingPathComponent(AudioEditPackage.setAsideCopy(ofTake: take))
+        try FileManager.default.createDirectory(at: saved.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let audio = Data("first".utf8)
+        try audio.write(to: saved)
+        // Same length is no guarantee that the copied bytes arrived intact.
+        XCTAssertThrowsError(try AudioEditPackage.bringBackTakes([take], inPackage: package, copyingBy: { _, staged in
+            try Data("later".utf8).write(to: staged)
+        }) { XCTFail("The wrong sound reached the editor") })
+        XCTAssertFalse(FileManager.default.fileExists(atPath: live.path))
+        XCTAssertThrowsError(try AudioEditPackage.bringBackTakes([take], inPackage: package) {
+            try FileManager.default.removeItem(at: saved)
+            throw CocoaError(.fileWriteUnknown)
+        })
+        XCTAssertEqual(try Data(contentsOf: saved), audio)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: live.path))
+    }
+
     /// Neither the direction of a copy nor a hand-edited history can
     /// make an unrelated file (or a whole directory) a take.
     func testOnlyPlainTakePathsCanBeCopiedOrRemoved() throws {
