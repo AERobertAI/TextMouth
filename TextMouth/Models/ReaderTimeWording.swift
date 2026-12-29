@@ -6,6 +6,12 @@ import TextMouthParsers
 /// Percent's fields, what they refuse, and what a jump announces. Every
 /// sentence is shown and spoken alike, and pinned by tests.
 enum ReaderTimeWording {
+    /// A place in a recording, even before a device knows its full duration.
+    static func timeIntoRecording(_ time: TimeInterval) -> String {
+        // Translators: A feed episode's place or the iPhone reader's Where Am I? for an audiobook. %@ is the time in words, as in "2 hours, 13 minutes in".
+        InterfaceText.line("phoneReader.timeIntoRecording", "\(TimeFormatting.spoken(time)) in")
+    }
+
     /// How a book's times are counted, which the words about them name.
     enum Count: Equatable, Sendable {
         /// An audiobook's: its recording's own time, whatever its speed.

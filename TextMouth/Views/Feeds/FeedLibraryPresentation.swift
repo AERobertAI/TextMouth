@@ -423,7 +423,7 @@ struct FeedKeptProgress: Equatable, Sendable {
         let progress = isPlayed ? nil : waiting.position.map { place in
             let offset = max(0, place.globalCharacterOffset ?? place.characterOffset)
             return isArticle ? LibraryViewEditorWording.stateName(.inProgress)
-                : PhoneReaderWording.timeIntoRecording(Double(offset) / ReaderViewModel.audioCharsPerSecond)
+                : ReaderTimeWording.timeIntoRecording(Double(offset) / ReaderViewModel.audioCharsPerSecond)
         }
         shownProgress = progress
         spokenProgress = progress

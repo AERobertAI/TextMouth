@@ -27,6 +27,7 @@ final class FeedItemUIRowsTests: XCTestCase {
         let row = FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 200, defaultAudioSpeed: 1)
         XCTAssertEqual(row.label, "Part One, Not Downloaded, 12 minutes in, 1 bookmark, \(FeedWording.itemDate(world.day(-2)))")
         XCTAssertEqual(row.kept?.shownParts, ["12 minutes in", "1 bookmark"])
+        XCTAssertEqual(row.kept?.shownParts.first, ReaderTimeWording.timeIntoRecording(720))
         let phone = PhoneFeedRows.itemRow(row)
         XCTAssertEqual(phone.label, row.label)
         XCTAssertTrue(phone.detail?.contains("12 minutes in, 1 bookmark") == true)
