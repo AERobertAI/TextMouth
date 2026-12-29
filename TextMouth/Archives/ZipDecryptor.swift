@@ -253,6 +253,14 @@ package enum ZipDecryptor {
         package var checksum: UInt32
         /// The entry's compressed (or stored) bytes.
         package var data: Data
+
+        /// Lets the OpenDocument reader supply a decrypted part from the parsers module.
+        package init(record: ZipDirectoryRecord, method: UInt16, checksum: UInt32, data: Data) {
+            self.record = record
+            self.method = method
+            self.checksum = checksum
+            self.data = data
+        }
     }
 
     /// The bytes `record` holds in `archive`: after its local header, name, and extra field.

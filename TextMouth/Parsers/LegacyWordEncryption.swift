@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import TextMouthArchives
 import TextMouthBase
 
 // MARK: - Opening a Word 97-2003 Document With a Password
