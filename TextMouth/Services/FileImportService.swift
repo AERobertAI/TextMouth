@@ -3408,10 +3408,10 @@ enum FileImportService {
         return Int64(size)
     }
 
-    /// Import files discovered inside a ZIP while retaining individual errors
+    /// Import files discovered in a folder or archive while retaining individual errors
     /// and the books imported without all they hold.
-    /// This is separate from archive discovery so partial-import behavior is
-    /// deterministic and independently testable.
+    /// Keep one generic batch loop separate from discovery. Each source
+    /// supplies its own checksum and importer, and progress starts at one.
     ///
     /// A TextMouth package (`isTMBPackageFolder(_:)`) is identified once, by
     /// its record or its removal marker (`identifyTMBPackage(at:)`), whose
@@ -3452,8 +3452,10 @@ enum FileImportService {
     ///     checksum the duplicate check read, nil when it could not, so the
     ///     file's bytes are read once for it, and telling the observer it is
     ///     given as each step on the book's package begins.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     static func importSupportedFiles(
-        _ supportedFiles: [URL],
+        _ supportedFiles: some Collection<URL>,
         companionFiles: [URL] = [],
         sourceFolder: FolderSource? = nil,
         toFolder folderPath: String,
