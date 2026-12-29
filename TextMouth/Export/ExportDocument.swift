@@ -428,15 +428,17 @@ package struct ExportList: Equatable, Sendable {
 
     /// Takes the items of `next` as more of this list's own when it is the
     /// next part of the same numbered list (`NumberedListParts`), and says so.
-    package mutating func join(_ next: ExportList) -> Bool {
-        // Where the part written last begins, and how long it is.
-        let part = items.lastIndex { $0.number != nil } ?? 0
-        let count = items.count - part
+    /// Keep the last restart between joins so a book of consecutive
+    /// footnotes visits each item once. A fresh list begins with nil.
+    package mutating func join(_ next: ExportList, lastPart: inout Int?) -> Bool {
+        let part = lastPart ?? items.lastIndex { $0.number != nil } ?? 0
+        let count = items.indices.contains(part) ? items.count - part : 0
         guard isOrdered, next.isOrdered, style == next.style, count > 0, !next.items.isEmpty,
               NumberedListParts.goesOn(at: next.start, afterItems: count) else { return false }
         let following = (items[part].number ?? start) &+ count
         items += next.items
         if next.start != following { items[part + count].number = next.start }
+        lastPart = items.suffix(next.items.count).lastIndex { $0.number != nil } ?? part
         return true
     }
 }

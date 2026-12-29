@@ -289,7 +289,10 @@ enum MarkdownCacheService {
                   let old = record.state.textCacheFingerprint, let size = FileStamp(of: url)?.byteCount, size <= limit,
                   let file = try access.read(url, { try PackageFileBeforeInstall(checkingTextAt: url).keptFile }),
                   access.hasher.digestOfData(file.bytes) == old.cache.digest,
-                  let text = ContentMarkdown.exactText(of: file.bytes) else { return nil }
+                  let text = ContentMarkdown.exactText(of: file.bytes),
+                  // In a Markdown book the spelling of a note, even one
+                  // still being written, belongs to its author (FMT66).
+                  book.format != .markdown || !text.contains("[^") else { return nil }
             let shorter = MarkdownLiteral.forEditing(text, tables: record.metadata.tableReading) { difference in
                 DiagnosticLog.event(.storage, "TEXT_EDIT_KEPT: \(book.title): different \(difference)")
             }
@@ -1289,18 +1292,21 @@ enum MarkdownCacheService {
     /// Load DocumentContent from the cached content.md file.
     /// Parses chapter markers and runs each chapter through the Markdown parser
     /// to produce plain text + headings for TTS consumption.
+    /// Only the launch pass capturing old places still counts a note's mark.
     static func loadFromCache(
         for book: Book,
-        contentIndex: BookContentIndex? = nil
+        contentIndex: BookContentIndex? = nil,
+        readsFootnotes: Bool = true
     ) throws -> DocumentContent {
         let url = cacheURL(for: book)
         let markdown = try cacheText(from: Data(contentsOf: url), at: url, tables: book.tableReading)
 
-        return parseMultiChapterMarkdown(
+        return ContentMarkdown.parseMultiChapterMarkdown(
             markdown,
             bookTitle: book.title,
             bookAuthor: book.author,
-            contentIndex: contentIndex
+            contentIndex: contentIndex,
+            readsFootnotes: readsFootnotes
         )
     }
 
