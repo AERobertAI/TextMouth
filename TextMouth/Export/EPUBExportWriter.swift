@@ -42,8 +42,8 @@ package struct EPUBExportWriter: TextExportFileWriter {
     package let fileExtension = "epub"
     /// What the picker's hint says while this writer is chosen.
     package var hint: String {
-        // Translators: Hint of Convert to picker in Export when EPUB is chosen. Apple Books: app name.
-        InterfaceText.line("epubExportWriter.hint", "An e-book with the book's headings, contents, and any page numbers, for Apple Books and other reading apps. A book imported from an EPUB keeps its pictures.")
+        // Translators: EPUB export hint. Apple Books is the reading app.
+        InterfaceText.line("epubExportWriter.hint", "Creates an e-book for Apple Books and other reading apps. Keeps headings, the table of contents, page numbers, pictures, and their descriptions when available.")
     }
 
     /// The book's chapters, pages, and pictures are kept as well as its words.

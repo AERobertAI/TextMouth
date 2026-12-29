@@ -757,8 +757,8 @@ final class EPUBExportWriterTests: XCTestCase {
 
     /// EPUB is a writer of its own: named "EPUB", extension "epub", offered
     /// after Word and before the braille writers, asking the walk for the
-    /// book's chapters and pages, and its hint is a sentence that says what
-    /// it holds and leaves out.
+    /// book's chapters and pages. Its hint describes the pictures kept
+    /// from any supported book.
     func testEPUBIsOfferedLikeItsNeighbours() throws {
         let writer = try XCTUnwrap(TextExportWriters.writer(id: "epub"))
         XCTAssertEqual(writer.name, "EPUB")
@@ -766,6 +766,8 @@ final class EPUBExportWriterTests: XCTestCase {
         XCTAssertEqual(writer.walkOptions, .bookStructure)
         XCTAssertTrue(writer.hint.hasSuffix("."))
         XCTAssertTrue(writer.hint.contains("pictures"))
+        XCTAssertTrue(writer.hint.contains("descriptions"))
+        XCTAssertFalse(writer.hint.contains("imported from an EPUB"))
         let ids = TextExportWriters.all.map(\.id)
         XCTAssertEqual(ids.firstIndex(of: "html"), 0)
         XCTAssertLessThan(try XCTUnwrap(ids.firstIndex(of: "epub")), try XCTUnwrap(ids.firstIndex(of: "brf")))
