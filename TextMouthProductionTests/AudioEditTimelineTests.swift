@@ -30,6 +30,24 @@ final class AudioEditTimelineTests: XCTestCase {
         XCTAssertEqual(stretches(of: timeline), ["base 2-20"])
     }
 
+    /// Two views of the same kept edits agree on the track and history.
+    /// Undo and a new edit on a list taken from one cannot change either.
+    func testEditingAListLeavesItsKeptCopyIntact() throws {
+        let date = Date(timeIntervalSince1970: 1_790_000_000)
+        var original = AudioEditList(audioFile: "audio/02.wav")
+        original.record(.trimEnd(at: 18), at: date)
+        let item = AudioEditSetAside.Item.edits(.init(track: "Two", list: original, isReadable: true))
+        let copy = item
+        var editing = try XCTUnwrap(copy.edits)
+        XCTAssertEqual(editing.undo(at: date)?.edit, .trimEnd(at: 18))
+        editing.record(.trimStart(to: 2), at: date)
+        XCTAssertNotEqual(editing, original)
+        XCTAssertEqual(item.edits, original)
+        XCTAssertEqual(copy.edits, original)
+        let same = AudioEditSetAside.Item.edits(.init(track: "Two", list: original, isReadable: true))
+        XCTAssertEqual(Set([item, copy, same]).count, 1)
+    }
+
     /// A move takes the range out and puts it back at a time on the audio
     /// before the move, earlier or later.
     func testAMoveTakesTheRangeElsewhere() throws {
