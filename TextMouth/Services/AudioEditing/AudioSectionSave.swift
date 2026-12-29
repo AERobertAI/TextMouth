@@ -51,7 +51,7 @@ final class AudioSectionSave {
     init?(book: Book, request: AudioEditBookRender.Request) throws {
         guard request.audioFile != request.bookFile else { return nil }
         let folder = request.package.appendingPathComponent(request.bookFile)
-        guard AudioManifest.read(inAudioFolder: folder)?.manifest.segments?.isEmpty == false else {
+        guard try AudioEditorTracks.manifest(in: folder, package: request.package)?.manifest.segments?.isEmpty == false else {
             if request.expectedClock != nil { throw AudioEditError.sectionTiming }
             return nil
         }

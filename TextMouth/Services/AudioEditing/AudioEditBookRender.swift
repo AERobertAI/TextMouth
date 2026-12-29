@@ -127,7 +127,7 @@ enum AudioEditBookRender {
         try request.checkCancellation()
         let package = request.package
         if !request.stagingSections, request.audioFile != request.bookFile,
-           AudioManifest.read(inAudioFolder: package.appendingPathComponent(request.bookFile))?.manifest.segments?.isEmpty == false {
+           try AudioEditorTracks.manifest(in: package.appendingPathComponent(request.bookFile), package: package)?.manifest.segments?.isEmpty == false {
             throw AudioEditError.sectionTiming
         }
         guard let bookFileURL = AudioEditPackage.url(of: request.audioFile, in: package) else {

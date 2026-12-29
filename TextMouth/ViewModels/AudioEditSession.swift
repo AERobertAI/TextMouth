@@ -786,17 +786,16 @@ final class AudioEditSession: ObservableObject {
         let preview: ([AudioEditMarker]?, String?) = try await OffMainWork.runThrowing {
             let folder = place.package.appendingPathComponent(place.bookFile)
             guard list.audioFile.hasPrefix(place.bookFile + "/"),
-                  let location = AudioManifestLocation.find(in: folder),
-                  let bytes = try? Data(contentsOf: location.url),
-                  let sections = try? AudioManifest.decoded(from: bytes).segments, !sections.isEmpty else {
+                  let found = try AudioEditorTracks.manifest(in: folder, package: place.package),
+                  let sections = found.manifest.segments, !sections.isEmpty else {
                 if list.original?.sections != nil { throw AudioEditError.sectionTiming }
                 return (nil, nil)
             }
             try list.checkSectionOriginal(in: place.package)
             let path = String(list.audioFile.dropFirst(place.bookFile.count + 1))
             var edit = AudioSectionEdit(previous: list.original?.sections, clock: AudioSectionClock(duration: duration))
-            _ = try edit.sections(sections, file: location.name(ofTrackAt: path))
-            return (edit.marks, FingerprintHasher.md5.digestOfData(bytes))
+            _ = try edit.sections(sections, file: found.location.name(ofTrackAt: path))
+            return (edit.marks, FingerprintHasher.md5.digestOfData(found.bytes))
         }
         (base.sectionMarks, base.sectionManifest) = preview
         return base

@@ -151,6 +151,34 @@ final class AudioSectionSaveTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: original), changed)
     }
 
+    /// A reader can fall back to playing files when a manifest goes
+    /// missing. An edit made that way could invalidate every old section.
+    func testLostOrUnreadableManifestNeverTurnsASectionEditIntoATrackEdit() async throws {
+        let (model, book, package) = try sectionBook()
+        let file = "audio/a.wav"
+        let manifest = book.bookFileURL.appendingPathComponent(AudioManifest.fileName)
+        let audio = package.appendingPathComponent(file)
+        let bytes = try Data(contentsOf: audio)
+        let index = try BookContentAnalysisService.analyzeAudio(book: book, url: book.bookFileURL).index
+        try book.saveBookInfoThrowing(contentIndex: index)
+        try await withSession(of: book, audioFile: file, in: model) { session in
+            try await session.perform(.trimStart(to: 0.5))
+        }
+        try FileManager.default.moveItem(at: manifest, to: package.appendingPathComponent("held.json"))
+        for damaged in [false, true] {
+            if damaged { try Data("{".utf8).write(to: manifest) }
+            XCTAssertThrowsError(try AudioEditorTracks.of(book))
+            do {
+                try await withSession(of: book, audioFile: file, in: model) { _ in XCTFail("Opened without sections.") }
+            } catch { XCTAssertEqual(error as? AudioEditError, .sectionTiming) }
+            do {
+                _ = try await model.saveAudioEdits(ofBook: book.id, audioFile: file)
+                XCTFail("Saved without sections.")
+            } catch { XCTAssertEqual(error as? AudioEditError, .sectionTiming) }
+            XCTAssertEqual(try Data(contentsOf: audio), bytes)
+        }
+    }
+
     /// A recording can arrive even after the last look at the package.
     /// Simulate that writer in the exchange itself, without a timing race.
     func testNewTakeAtTheExchangeRestoresTheCompetingPackage() async throws {

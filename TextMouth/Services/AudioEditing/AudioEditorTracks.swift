@@ -20,6 +20,25 @@ enum AudioEditorTracks: Equatable, Sendable {
     /// A folder of tracks, in the order the book plays them.
     case tracks([AudioEditorTrack])
 
+    /// The reader can still play files in Finder order when the manifest
+    /// is damaged. Never edit on that assumption, or when the index still
+    /// expects sections and the manifest has disappeared. Keep the very
+    /// bytes decoded for comparison with the eventual save.
+    static func manifest(
+        in folder: URL, package: URL
+    ) throws -> (manifest: AudioManifest, location: AudioManifestLocation, bytes: Data)? {
+        var found: (AudioManifest, AudioManifestLocation, Data)?
+        if let location = AudioManifestLocation.find(in: folder) {
+            guard let bytes = try? Data(contentsOf: location.url),
+                  let manifest = try? AudioManifest.decoded(from: bytes) else { throw AudioEditError.sectionTiming }
+            found = (manifest, location, bytes)
+            if manifest.segments?.isEmpty == false { return found }
+        }
+        let saved = DatalessFiles.withoutDownloading { try? BookInfo.load(from: package).contentIndex?.audioLayout }
+        guard saved != .segmented else { throw AudioEditError.sectionTiming }
+        return found
+    }
+
     /// The tracks of `book`, read from its package; for a book kept in one
     /// file, `.oneFile`. A folder's tracks are arranged as the reader's parse
     /// arranges them (`AudioTrackPlan`), by its manifest wherever it lies,
@@ -30,7 +49,7 @@ enum AudioEditorTracks: Equatable, Sendable {
     static func of(_ book: Book) throws -> AudioEditorTracks {
         let folder = book.bookFileURL
         guard folder.isFolder else { return .oneFile }
-        let found = AudioManifest.read(inAudioFolder: folder)
+        let found = try manifest(in: folder, package: book.tmbDirectory)
         // Each track by its path from the folder, as the parse names it,
         // and by its path inside the package, as the edit history does.
         let package = book.tmbDirectory
