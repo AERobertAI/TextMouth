@@ -21,7 +21,12 @@ final class OldOfficeUnlockTests: XCTestCase {
         XCTAssertEqual(try scheme("poi-cryptoapi.doc", .doc), .wordBinary)
         XCTAssertEqual(try scheme("libreoffice-aes-sha256.odt", .odt), .openDocument)
         XCTAssertEqual(try scheme("libreoffice-aes.ods", .spreadsheet), .openDocument)
-        XCTAssertNil(try scheme("libreoffice-argon2.odt", .odt), "a kind that can't be opened is refused, not asked about")
+        XCTAssertEqual(try scheme("libreoffice-argon2.odt", .odt), .openDocument)
+        let overLimit = try makeArgon2ODFPackage(
+            innerPackage: Data(contentsOf: try makeODT(body: "<text:p>Too heavy</text:p>")),
+            memoryKiB: Argon2id.maxMemoryKiB + 1
+        )
+        XCTAssertNil(ProtectionDetector.scheme(ofFileAt: overLimit, format: .odt), "parameters past the limit are refused, not asked about")
     }
 
     /// A ZIP-only look, like one saved by an earlier TextMouth, cannot rule out
@@ -156,6 +161,51 @@ final class OldOfficeUnlockTests: XCTestCase {
             defer { UnlockedSources.release(url) }
             try assertRemovalRefused(at: url, format: .doc, original: before, extra)
         }
+    }
+
+    /// An Argon2id + AES-GCM wholesome OpenDocument package unlocks into memory
+    /// without touching the file on disk, and Remove Password writes the inner
+    /// package verbatim unless an outer signature is present.
+    func testArgon2idUnlocksIntoMemoryAndRemovesPassword() throws {
+        let innerBytes = try Data(contentsOf: try makeODT(body: "<text:p>Argon2id unlocked text</text:p>"))
+        let sandbox = try makeSandboxDirectory("Argon2idUnlock")
+        let locked = sandbox.appendingPathComponent("Book.odt")
+        try Data(contentsOf: try makeArgon2ODFPackage(innerPackage: innerBytes)).write(to: locked)
+        let original = try Data(contentsOf: locked)
+
+        XCTAssertEqual(ProtectionDetector.scheme(ofFileAt: locked, format: .odt), .openDocument)
+        XCTAssertThrowsError(try UnlockedSources.unlock(fileAt: locked, format: .odt, password: Secret("wrong"))) {
+            XCTAssertEqual($0 as? UnlockFailure, .wrongPassword)
+        }
+
+        let checksum: String
+        do {
+            try UnlockedSources.unlock(fileAt: locked, format: .odt, password: Secret(Self.argon2TestPassword))
+            defer { UnlockedSources.release(locked) }
+            XCTAssertTrue(try ODTDocumentReader.html(of: locked, includesPages: false).contains("Argon2id unlocked text"))
+            XCTAssertEqual(try Data(contentsOf: locked), original, "unlocking must never write plain bytes to disk")
+            checksum = try ProtectionRemoval.removePassword(fromFileAt: locked, format: .odt)
+            XCTAssertEqual(try Data(contentsOf: locked), innerBytes, "Remove Password writes the inner package")
+        }
+
+        XCTAssertEqual(try FileImportService.contentChecksum(of: locked, format: .odt), checksum)
+        XCTAssertNil(ProtectionDetector.scheme(ofFileAt: locked, format: .odt))
+        XCTAssertEqual(OpenDocumentDecryptor.protection(ofFileAt: locked), .none)
+        XCTAssertTrue(try ODTDocumentReader.html(of: locked, includesPages: false).contains("Argon2id unlocked text"))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: sandbox.path), [locked.lastPathComponent])
+
+        // An outer signature in META-INF keeps the password in place.
+        let signed = sandbox.appendingPathComponent("SignedOuter.odt")
+        let signedSource = try makeArgon2ODFPackage(
+            innerPackage: innerBytes,
+            extraOuterEntries: [TestZIPEntry("META-INF/documentsignatures.xml", Data("<sigs/>".utf8))]
+        )
+        try Data(contentsOf: signedSource).write(to: signed)
+        let signedBefore = try Data(contentsOf: signed)
+        try UnlockedSources.unlock(fileAt: signed, format: .odt, password: Secret(Self.argon2TestPassword))
+        defer { UnlockedSources.release(signed) }
+        XCTAssertTrue(try ODTDocumentReader.html(of: signed, includesPages: false).contains("Argon2id unlocked text"))
+        try assertRemovalRefused(at: signed, format: .odt, original: signedBefore)
     }
 }
 #endif

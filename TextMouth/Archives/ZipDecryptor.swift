@@ -178,6 +178,63 @@ package enum ZipDecryptor {
         return output.data
     }
 
+    /// Reads and validates every entry of an unencrypted ZIP file at `url`
+    /// against archive limits, non-overlapping headers, unique names, and
+    /// exact CRC-32 checksums, passing each entry's record and stored bytes to
+    /// `visit`. Used to read the outer wrapper of a wholesome-encrypted
+    /// OpenDocument package.
+    package static func inspectPlainEntries(
+        archiveAt url: URL, limit: Int64, visit: (ZipDirectoryRecord, Data) throws -> Void
+    ) throws {
+        let data = try archiveData(at: url, limit: limit)
+        guard let records = try ZipCentralDirectory.records(
+            ofFileAt: url, checkingCancellation: ImportCancellation.throwIfCancelled,
+            listingFollows: false, onUncounted: { throw Failure.damaged }
+        ) else { throw Failure.damaged }
+        try inspectPlainEntries(in: data, records: records, limit: limit, rejectEncryptedAsUnsupported: false, visit: visit)
+    }
+
+    /// Validates an in-memory ZIP archive against the same limits, local
+    /// headers, unique names, non-encryption, and CRC-32 checks that apply to
+    /// other archives, passing each entry's record and stored bytes to `visit`.
+    /// Throws `Failure.unsupported` if any entry is ZIP-encrypted.
+    package static func validatePlainArchive(
+        _ data: Data, limit: Int64, visit: (ZipDirectoryRecord, Data) throws -> Void
+    ) throws {
+        guard data.count <= limit else { throw Failure.tooLarge }
+        guard let records = try ZipCentralDirectory.records(
+            of: data, checkingCancellation: ImportCancellation.throwIfCancelled,
+            listingFollows: false, onUncounted: { throw Failure.damaged }
+        ), !records.isEmpty else { throw Failure.damaged }
+        try inspectPlainEntries(in: data, records: records, limit: limit, rejectEncryptedAsUnsupported: true, visit: visit)
+    }
+
+    /// Shared entry-by-entry validation for an archive whose records have been read.
+    private static func inspectPlainEntries(
+        in data: Data,
+        records: [ZipDirectoryRecord],
+        limit: Int64,
+        rejectEncryptedAsUnsupported: Bool,
+        visit: (ZipDirectoryRecord, Data) throws -> Void
+    ) throws {
+        if rejectEncryptedAsUnsupported, records.contains(where: \.isEncrypted) {
+            throw Failure.unsupported
+        }
+        let limits = Admission(entry: Admission.inMemory.entry, total: limit)
+        let ranges = try admittedRanges(of: records, in: data, within: limits, checkingHeaders: true)
+        var names: Set<String> = []
+        for (record, range) in zip(records, ranges) {
+            try ImportCancellation.throwIfCancelled()
+            guard !record.isEncrypted else { throw Failure.damaged }
+            guard names.insert(record.name.lowercased()).inserted else { throw Failure.damaged }
+            let stored = data.subdata(in: range)
+            guard try checkedChecksum(of: stored, method: record.method, size: record.uncompressedSize) == record.checksum else {
+                throw Failure.damaged
+            }
+            try visit(record, stored)
+        }
+    }
+
     /// The most entries an archive may hold to be made plain.
     package static let largestEntryCount = 10_000
 
