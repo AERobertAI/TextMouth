@@ -377,4 +377,41 @@ final class PDFReadingOrderTests: XCTestCase {
         let url = try PDFFixtures.write(pdf, for: self)
         return try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
     }
+
+    /// Select only a changed, reproducible reading. The old reader left a
+    /// space at the division. An unchanged copy and unexplained words stay.
+    func testOnlyChangedPrintedTextQualifiesForTheUpgrade() throws {
+        let url = try PDFFixtures.makePDF(for: self) { context, _ in
+            for (index, text) in ["The cata-", "logue is open.", "Keep this catalogue."].enumerated() {
+                PDFFixtures.drawText(text, size: 12, at: CGPoint(x: 65, y: 720 - index * 16), in: context)
+            }
+        }
+        let now = try PDFTextParser.extract(from: url, recognizer: nil).markdown
+        let old = now.replacingOccurrences(of: "The catalogue", with: "The cata- logue")
+        let revised = try PDFTextParser.revisedPrint(at: url, replacing: old)
+        XCTAssertEqual(revised?.markdown, now)
+        XCTAssertNil(try PDFTextParser.revisedPrint(at: url, replacing: now))
+        XCTAssertNil(try PDFTextParser.revisedPrint(at: url, replacing: old + "\n\nRoom 798"))
+        XCTAssertNil(try PDFTextParser.revisedPrint(at: url, replacing: "The cata- logue is open."))
+    }
+
+    /// Look past a sample of two dozen pages. Even if all the words seem
+    /// to be printed, a picture anywhere rules the whole file out. An empty
+    /// page may also have needed whole-page recognition.
+    func testOneLatePictureOrBlankPageRulesOutAnAutomaticReread() throws {
+        for blank in [true, false] {
+            var pdf = RawPDF()
+            let font = pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+            let image = pdf.addStream(RawPDF.tinyImage, RawPDF.tinyImageData)
+            let resources = "/Resources << /Font << /F \(font) 0 R >> /XObject << /Im \(image) 0 R >> >>"
+            let text = "BT /F 12 Tf 60 710 Td (The cata-) Tj 0 -18 Td (logue is the catalogue.) Tj ET"
+            for _ in 1...25 { pdf.addPage(text, entries: resources) }
+            pdf.addPage(blank ? "" : text + " q 500 0 0 300 60 200 cm /Im Do Q", entries: resources)
+            let url = try PDFFixtures.write(pdf, for: self)
+            let now = try PDFTextParser.extract(from: url, recognizer: nil).markdown
+            let old = now.replacingOccurrences(of: "The catalogue", with: "The cata- logue")
+            XCTAssertNotEqual(now, old)
+            XCTAssertNil(try PDFTextParser.revisedPrint(at: url, replacing: old))
+        }
+    }
 }

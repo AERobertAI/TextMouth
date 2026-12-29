@@ -164,6 +164,13 @@ package enum PDFTextParser {
         // before the document is released (`takeApartOutline(of:)`).
         defer { takeApartOutline(of: document) }
 
+        return try readDocument(document, recognizer: recognizer, includesPages: includesPages, keeping: earlierMarkdown)
+    }
+
+    /// Read an already opened document. The caller takes the outline apart.
+    private static func readDocument(
+        _ document: PDFDocument, recognizer: (any PDFPageTextRecognizer)?, includesPages: Bool, keeping earlierMarkdown: String?
+    ) throws -> Extraction {
         // Try outline-based chapter extraction first
         let outline = Dictionary(grouping: extractOutline(from: document), by: \.pageIndex)
 
@@ -357,6 +364,50 @@ package enum PDFTextParser {
             recognition: recognition.outcome
         )
         return PageReading(markdown: recognition.lines.map(\.text).joined(separator: "\n"), diagnosis: diagnosis)
+    }
+
+    /// For a launch upgrade, require every page to have its own text and
+    /// no picture that could have contributed words. Checking a sample as
+    /// isScan does for the optional offer would miss a single scanned page.
+    /// Keep the result for the cache writer so no page is extracted twice.
+    package static func revisedPrint(at url: URL, replacing markdown: String) throws -> Extraction? {
+        let saved = PageImageText.pageTexts(in: markdown)
+        guard !saved.isEmpty,
+              let document = UnlockedSources.openPDF(at: url), !document.isLocked else { return nil }
+        defer { takeApartOutline(of: document) }
+        guard saved.count == document.pageCount else { return nil }
+
+        var mayChange = false
+        for index in saved.indices {
+            try ImportCancellation.throwIfCancelled()
+            let printed = autoreleasepool {
+                guard let page = document.page(at: index), let ref = page.pageRef,
+                      let text = page.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty,
+                      PDFPageImageScanner.checkedImageRects(on: ref)?.isEmpty == true else { return false }
+                // Old body letters must occur in print in their old order.
+                // An outline can add headings, runs can add spaces, and
+                // the old duplicate check could have dropped whole lines.
+                var remaining = text[...]
+                for line in saved[index].split(separator: "\n") where !line.hasPrefix("#") {
+                    guard !PictureMarkdown.isPagePicture(line) else { return false }
+                    for letter in line where letter.isLetter || letter.isNumber {
+                        guard let found = remaining.firstIndex(of: letter) else { return false }
+                        remaining = remaining[remaining.index(after: found)...]
+                    }
+                }
+                // A page of one plain line that is already exactly as
+                // printed has no boundary, layout or heading to repair.
+                if text.contains("\n") || text != saved[index] { mayChange = true }
+                return true
+            }
+            if !printed { return nil }
+        }
+        guard mayChange else { return nil }
+        let reading = try readDocument(document, recognizer: nil, includesPages: true, keeping: nil)
+        guard reading.markdown != markdown, let pages = reading.report.pdf?.pages,
+              pages.count == saved.count, pages.allSatisfy({ $0.source == .embedded && $0.recognition == .notNeeded })
+        else { return nil }
+        return reading
     }
 
     /// Whether the PDF at `url`, whose book has the text `markdown`, is a scan:
