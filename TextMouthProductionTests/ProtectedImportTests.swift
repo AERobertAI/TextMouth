@@ -609,6 +609,50 @@ final class ProtectedImportTests: XCTestCase {
 
     // MARK: - Adding
 
+    /// A password given before import still finds the published book by
+    /// its checksum. A reader holds its plain text only while the book is open.
+    func testWordAndOpenDocumentKeepThePasswordWithTheFileAndTheTextInMemory() throws {
+        try prepare()
+        let store = CredentialStores.current
+        for (name, password, words) in [
+            ("poi-rc4.doc", "tika", "encrypted Word 2007"),
+            ("libreoffice-aes-sha256.odt", "password", "secret"),
+            ("libreoffice-blowfish.ods", "test", "2")
+        ] {
+            let source = try copyOfFormatSample("protected/\(name)")
+            let library = LibraryViewModel(initializeServices: false)
+            var proceeds = false
+            let asked = library.askForPasswordsBeforeImporting([source]) { proceeds = true }
+            guard asked else { return XCTFail("No password question for \(name)") }
+            library.submitImportPassword(UnlockChoice(password: Secret(password), remember: true, removePassword: false))
+            wait(for: library, "answer for \(name)") { $0.importPasswordRequest == nil }
+            XCTAssertTrue(proceeds, name)
+            XCTAssertFalse(UnlockedSources.isUnlocked(source))
+
+            let imported = try FileImportService.importFileWithReport(from: source)
+            let book = imported.book
+            let package = book.tmbDirectory
+            addTeardownBlock { try? FileManager.default.removeItem(at: package) }
+            XCTAssertTrue(imported.isLocked && book.isLockedForDisplay, name)
+            let key = try FileImportService.importHash(of: source)
+            XCTAssertEqual(book.md5Hash, key)
+            let remembered = try XCTUnwrap(store.password(forBook: key))
+            XCTAssertEqual(remembered, Secret(password))
+            do {
+                try UnlockedSources.unlock(fileAt: book.bookFileURL, format: book.format, password: remembered)
+                defer { UnlockedSources.release(book.bookFileURL) }
+                XCTAssertFalse(book.isLockedForDisplay, name)
+                XCTAssertTrue(book.isPasswordProtected, name)
+                let reading = try BookContentAnalysisService.load(book: book)
+                XCTAssertTrue(reading.content.chapters.map(\.text).joined().contains(words), name)
+            }
+            XCTAssertTrue(book.isLockedForDisplay, name)
+            XCTAssertFalse(try files(in: package).contains { $0.hasSuffix("content.md") })
+            XCTAssertEqual(try BookInfo.load(from: package).contentIndex?.chapters.count, 0)
+            XCTAssertEqual(try Data(contentsOf: book.bookFileURL), try Data(contentsOf: source))
+        }
+    }
+
     /// Locked import skips the reader. It must not accept a visible manifest
     /// when the ZIP's entry count hides the document it describes.
     func testLockedOpenDocumentImportRefusesAnUncountedPart() throws {
