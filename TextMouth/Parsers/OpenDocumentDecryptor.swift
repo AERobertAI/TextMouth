@@ -393,7 +393,7 @@ package enum OpenDocumentDecryptor {
             guard innerManifest.protection == .none else { throw Failure.unsupported }
             guard innerManifest.mediaType == nil || innerManifest.mediaType == expectedMediaType else { throw Failure.damaged }
         }
-        guard (try? Archive(data: inner, accessMode: .read)) != nil else { throw Failure.damaged }
+        guard (try? Archive(data: inner, accessMode: .read, pathEncoding: nil)) != nil else { throw Failure.damaged }
     }
 
     /// The deflated bytes `stored` decrypts to with `password`, or nil when

@@ -159,12 +159,12 @@ final class Argon2idTests: XCTestCase {
         // 1. ImportCancellation
         let importCancellation = ImportCancellation()
         importCancellation.cancel()
-        ImportCancellation.$current.withValue(importCancellation) {
-            XCTAssertThrowsError(
+        XCTAssertThrowsError(
+            try ImportCancellation.$current.withValue(importCancellation) {
                 try Argon2id.derive(password: [1], salt: salt, iterations: 3, memoryKiB: 64, lanes: 4, outputLength: 32)
-            ) { error in
-                XCTAssertTrue(error is ImportCancelled, "expected ImportCancelled, got \(error)")
             }
+        ) { error in
+            XCTAssertTrue(error is ImportCancelled, "expected ImportCancelled, got \(error)")
         }
 
         // 2. Swift Task cancellation
