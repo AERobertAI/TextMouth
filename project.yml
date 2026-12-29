@@ -1254,9 +1254,12 @@ targets:
         OTHER_LDFLAGS: $(inherited) $(TEXTMOUTH_MODULES_LOAD)
       configs:
         Release:
-          # Strip the symbol table whole, as the Mac app's Release build does
-          # (see the TextMouth target).
+          # Strip the symbol table whole, and write no export trie, as the
+          # Mac app's Release build does (see the TextMouth target for both).
+          # The trie named every `package` declaration of TextMouth's own
+          # modules, and stripping leaves it as it is.
           STRIPFLAGS: -N
+          LD_EXPORT_SYMBOLS: NO
     dependencies:
       - package: ZIPFoundation
       - target: SwiftSoup_iOS

@@ -10,8 +10,8 @@ package struct BrailleTablePackFailure: Error, CustomStringConvertible, Equatabl
     }
 }
 
-/// The reader of `BrailleTables.pack` (FR40): liblouis's tables, one compressed blob for each group of files whose names
-/// share a prefix, and an index of every file.
+/// The reader of `BrailleTables.pack` (FR40): liblouis's tables, compressed together in groups of files, and an index of
+/// every file. The builder puts them all into one group, which is smallest; the reader takes any number.
 ///
 /// The container is `PackContainer`'s (the magic `TMBT`, version 1, the header's count the number of files); the builder is
 /// `Scripts/packs/braille_tables.py`. The pack holds:
@@ -62,7 +62,7 @@ package struct BrailleTablePack: Sendable {
     package static let resourceExtension = "pack"
 
     /// What a `BrailleTables.pack` is, for the container: the magic and the version, and the limits that stop a hostile
-    /// header. The real pack has under 500 files in under 100 groups, and the biggest group is 3 MB raw.
+    /// header. The iPhone's pack has under 500 files in one group, 12 MB raw.
     package static let format = PackContainer.Format(
         magic: Array("TMBT".utf8), version: 1, largestCount: 100_000, largestBlobCount: 4_096, largestRawSize: 64 * 1024 * 1024
     )
