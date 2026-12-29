@@ -533,6 +533,11 @@ final class TMouthTests: XCTestCase {
         let other = Book(title: "Other", format: .txt, filePath: "Other.txt", md5Hash: "other")
         try other.makeBookInfo().saveRecord(to: data.package)
         refused(call(info))
+        // A reused folder must not lend a quotation to its previous book.
+        refused(call(prefix + ["search", "coil of cable", "--json"]))
+        // Put the correct record back so only the link can stop this search.
+        try data.row.makeBookInfo().saveRecord(to: data.package)
+        XCTAssertEqual(call(prefix + ["search", "coil of cable"]).status, 0)
         let text = TextMouthPaths.contentMarkdownPath(in: data.package)
         let outside = try TextPipelineFixtures.writeText("Private text", named: "Other.md", for: self)
         try FileManager.default.moveItem(at: text, to: text.appendingPathExtension("previous"))

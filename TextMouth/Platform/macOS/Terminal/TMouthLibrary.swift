@@ -104,6 +104,15 @@ extension TMouth {
             return try Reading.text(markdown, title: book.title, author: book.author, format: book.format, language: book.epubLanguage)
         }
 
+        /// A package name can be reused before the next index save. Never
+        /// attribute another book's words or bookmarks to this row.
+        func record(for row: Book, in folder: URL) throws -> BookInfo? {
+            guard let data = try bytes(TextMouthPaths.bookInfoPath(in: folder)) else { return nil }
+            let record = try BookInfo.decodeRecordFile(data)
+            guard record.metadata.bookID == row.id else { throw Failure.failed }
+            return record
+        }
+
         /// Use the reader's literal search, one book at a time. One excerpt
         /// per book bounds the output even when a short word occurs often.
         func firstMatch(in book: Book, query: String) throws -> BookSearchResult? {
@@ -112,7 +121,11 @@ extension TMouth {
                                           headings: text.info.headings, bookTitle: book.title)
             let result = try BookSearchEngine.search(query: query, useRegex: false, in: corpus, limit: 1)
             guard case .matches(let hits, _) = result else { throw Failure.failed }
-            return hits.first
+            // Only a passage needs this extra read. A title or author
+            // from the index alone is still useful for an offline book.
+            guard let hit = hits.first else { return nil }
+            _ = try record(for: book, in: folder)
+            return hit
         }
 
         /// The package can be one save ahead of library.json. Use its
@@ -122,9 +135,7 @@ extension TMouth {
             var book = row
             var index: BookContentIndex?
             let folder = try package(book)
-            if let folder, let data = try bytes(TextMouthPaths.bookInfoPath(in: folder)) {
-                let record = try BookInfo.decodeRecordFile(data)
-                guard record.metadata.bookID == row.id else { throw Failure.failed }
+            if let folder, let record = try record(for: row, in: folder) {
                 book = Book(record: record, filePath: row.filePath, folderPath: row.folderPath, tmbDirectoryName: row.tmbDirectoryName)
                 index = record.contentIndex
             }
