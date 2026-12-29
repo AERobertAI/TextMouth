@@ -322,6 +322,8 @@ package enum PDFTextParser {
         if detectsHeadings {
             joinTitles(in: &lines, layout: &layout)
             findSectionTitles(in: &lines, layout: &layout)
+        } else if number == 1 {
+            findCoverTitle(in: &lines, layout: &layout)
         }
 
         let recognition = regions.isEmpty ? nil : ocr.recognize(regions, on: page)
@@ -657,6 +659,42 @@ package enum PDFTextParser {
         }
     }
 
+    /// An outline often starts at the first section and omits the book's
+    /// title. On the opening page look for a single block of distinctly
+    /// taller print. The box height follows the whole line even when its
+    /// last letter is a superscript. Ignore vertical stamps and side labels.
+    private static func findCoverTitle(in lines: inout [TextLine], layout: inout Layout) {
+        let sample = lines.indices.prefix(8)
+        let front = sample.compactMap { index -> (index: Int, box: CGRect)? in
+            guard let box = layout.box(index), box.width > box.height * 1.5 else { return nil }
+            return (index, box)
+        }
+        guard let height = front.map({ $0.box.height }).max() else { return }
+        let tall = front.filter { $0.box.height >= height * 0.8 }
+        guard let first = tall.first, let last = tall.last,
+              first.index < 5, tall.count == last.index - first.index + 1,
+              last.index + 1 < sample.endIndex || sample.count == lines.count,
+              !lines[...last.index].contains(where: \.isHeading),
+              let smaller = front.map({ $0.box.height }).filter({ $0 < height * 0.8 }).max(),
+              tall.allSatisfy({ $0.box.height > smaller * 1.2 }) else { return }
+        for (a, b) in zip(tall, tall.dropFirst()) {
+            guard (0.7...1.8).contains((a.box.midY - b.box.midY) / height),
+                  aligned(a.box, b.box, within: height * 0.5) else { return }
+        }
+        let title = lines[first.index...last.index].map(\.text).joined(separator: " ")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "*"))
+        guard (5...150).contains(title.count), title.first?.isLetter == true, !title.hasSuffix(".") else { return }
+        lines[first.index].text = title
+        lines[first.index].isHeading = true
+        lines[first.index].headingLevel = 1
+        lines[first.index].followingLines = last.index - first.index
+    }
+
+    /// Wrapped titles can share their left edge, centre or right edge.
+    private static func aligned(_ a: CGRect, _ b: CGRect, within distance: CGFloat) -> Bool {
+        min(abs(a.midX - b.midX), abs(a.minX - b.minX), abs(a.maxX - b.maxX)) < distance
+    }
+
     /// A title centred or aligned across several lines is one destination.
     /// Keep nearby headings apart when the size, alignment or column changes
     /// or a date or numbered item follows. The lines keep their indices
@@ -678,7 +716,7 @@ package enum PDFTextParser {
                       let end = lines[first].text.last, end.isLetter || end == ",",
                       let a = layout.box(index - 1), let b = layout.box(index),
                       (0.7...1.45).contains((a.midY - b.midY) / size),
-                      min(abs(a.midX - b.midX), abs(a.minX - b.minX), abs(a.maxX - b.maxX)) < size * 0.5,
+                      aligned(a, b, within: size * 0.5),
                       a.width > min(9 * size, layout.visible.width * 0.33) || start.isLowercase else { break }
                 lines[first].text += " " + next.text
                 lines[first].followingLines += 1

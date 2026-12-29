@@ -158,6 +158,32 @@ final class PDFReadingOrderTests: XCTestCase {
         ])
     }
 
+    /// The outline starts on page two. A cover printed across two lines
+    /// is a single stop. A pair of labels set well apart is not a title.
+    func testOutlinedPDFCanHaveACoverBeforeItsFirstBookmark() throws {
+        /// Keep the words, type and page numbers fixed and vary the gap.
+        func headings(secondLineAt y: Int) throws -> [String] {
+            let outline = PDFFixtures.outline([("Returns", 1)])
+            let url = try PDFFixtures.makePDF(for: self, pages: 2, outline: outline) { context, page in
+                if page == 0 {
+                    PDFFixtures.drawText("Repair service", size: 12, at: CGPoint(x: 65, y: 745), in: context)
+                    PDFFixtures.drawText("Borrowing", size: 24, at: CGPoint(x: 65, y: 650), in: context)
+                    PDFFixtures.drawText("Power Tools", size: 24, at: CGPoint(x: 65, y: y), in: context)
+                    PDFFixtures.drawText("Third edition", size: 14, at: CGPoint(x: 65, y: 420), in: context)
+                } else {
+                    PDFFixtures.drawText("Returns", size: 24, at: CGPoint(x: 65, y: 700), in: context)
+                    PDFFixtures.drawText("Keep the receipt.", size: 12, at: CGPoint(x: 65, y: 650), in: context)
+                }
+            }
+            let text = try PDFTextParser.extract(from: url, recognizer: nil).markdown
+            XCTAssertTrue(text.contains("Third edition"))
+            return text.split(separator: "\n").filter { $0.hasPrefix("#") }.map(String.init)
+        }
+
+        XCTAssertEqual(try headings(secondLineAt: 622), ["# Borrowing Power Tools", "# Returns"])
+        XCTAssertEqual(try headings(secondLineAt: 500), ["# Returns"])
+    }
+
     /// An outline entry can name a destination that has no printed title.
     /// It must not jump ahead of the section that it belongs to.
     func testAnUnprintedBookmarkFollowsItsPrecedingTitle() throws {
