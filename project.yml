@@ -1907,6 +1907,7 @@ targets:
       - TextMouthProductionTests/PhoneTranscriptionCommandTests.swift
       - TextMouthProductionTests/PictureDescriberTests.swift
       - TextMouthProductionTests/PictureDescriptionRecordTests.swift
+      - TextMouthProductionTests/PictureFormatTests.swift
       - TextMouthProductionTests/PictureSentenceTests.swift
       - TextMouthProductionTests/PictureTestSupport.swift
       - TextMouthProductionTests/PlaceRelocatorBookTests.swift

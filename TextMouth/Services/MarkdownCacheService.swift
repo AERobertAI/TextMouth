@@ -645,6 +645,7 @@ enum MarkdownCacheService {
         let asked = adoptingTableCommas || keepsRows || reading != nil
         let tables = asked ? TableExtraction(reading: reading ?? .commas, keepingSheetRows: keepsRows) : nil
         // What is read of its margins is the book's own reading too (DR15, DR16).
+        let descriptions = try pictureDescriptions(of: book)
         var result = try MarginReading.$current.withValue(book.marginReadingForReading()) {
             try TableExtraction.$current.withValue(tables) {
                 try extractCache(
@@ -653,9 +654,21 @@ enum MarkdownCacheService {
                     brailleFileCode: brailleFileCode(of: book, decidingEncoding: decidingEncoding),
                     encodingPolicy: encodingPolicy(of: book, decidingEncoding: decidingEncoding),
                     includesPages: includesPages, kindleHalf: kindleHalf,
-                    pictureDescriptions: try pictureDescriptions(of: book), htmlArticle: book.htmlArticleRequest,
+                    pictureDescriptions: descriptions, htmlArticle: book.htmlArticleRequest,
                     earlierRecognizedText: earlierRecognizedText, gradedBraille: gradedBraille
                 )
+            }
+        }
+        // EPUB needs its chapter paths and FictionBook has its pictures
+        // in hand while reading. Other readers have whole names in the
+        // text. Weave before counting the pictures still without words.
+        if let descriptions, !descriptions.pictures.isEmpty, book.format != .epub, book.format != .fictionBook,
+           let open = book.format.pictureReader {
+            let source = try open(book.bookFileURL)
+            let woven = source.weaving(descriptions, into: [(result.markdown, "")])
+            if woven.wroteAny, let text = woven.markdown.first {
+                result.markdown = text
+                result.chapters = nil
             }
         }
         /// `markdown` as content.md holds it, and whether a picture's note was written into it.

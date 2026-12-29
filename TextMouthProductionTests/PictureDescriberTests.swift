@@ -1248,23 +1248,9 @@ final class PictureDescriberTests: XCTestCase {
         return (url, chart)
     }
 
-    /// A book in a new package in the test library holding the EPUB at
-    /// `url`, as an import leaves it before its cache is written.
+    /// The EPUB fixtures all use the same package layout as the other readers.
     private func makeBook(holding url: URL) throws -> Book {
-        try TextMouthPaths.ensureDirectoryStructure()
-        let name = "PictureDescriber-\(UUID().uuidString).tmb"
-        let package = TextMouthPaths.tmbPath(folderPath: "", tmbName: name)
-        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: package) }
-        let file = package.appendingPathComponent("Pictures.epub")
-        try FileManager.default.copyItem(at: url, to: file)
-        return Book(
-            title: "Described Fixture \(UUID().uuidString)",
-            format: .epub,
-            filePath: file.path,
-            md5Hash: try FileImportService.md5Hash(of: file),
-            tmbDirectoryName: name
-        )
+        try makePictureBook(holding: url, format: .epub, suffix: "epub")
     }
 
     /// The text of `book`'s content.md.

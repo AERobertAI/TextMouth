@@ -1,0 +1,190 @@
+import XCTest
+@testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
+
+/// Run the listener's command on small books from the real readers. Each
+/// names a picture with words, one needing words and one missing file.
+final class PictureFormatTests: XCTestCase {
+    /// A different image from the one the author described, to catch a
+    /// reader following the wrong relationship or counting from zero.
+    private func chart() throws -> Data {
+        try DrawnPictures.plainPNG(width: 120, height: 90, gray: 0.3)
+    }
+
+    /// Add the two existing files and use the normal reader on the ZIP.
+    @MainActor
+    private func checkArchive(
+        _ entries: [String: Data], folder: String, format: BookFormat, suffix: String
+    ) async throws {
+        let image = try chart()
+        var parts = entries
+        parts[folder + "plan.png"] = try DrawnPictures.plainPNG(width: 96, height: 80)
+        parts[folder + "chart.png"] = image
+        let archive = try makeTemporaryZip(prefix: "BookPictures", entries: parts)
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let book = try makePictureBook(holding: archive, format: format, suffix: suffix)
+        try await checkPictures(in: book, image: image)
+    }
+
+    /// Confirm that listing, loading and a later cache regeneration agree.
+    /// Inspect the package after the command for an extracted picture
+    /// under any name, including one in a temporary subfolder.
+    @MainActor
+    private func checkPictures(in original: Book, image: Data) async throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        var book = original
+        XCTAssertTrue(LibraryViewModel.canDescribePictures(of: book))
+        XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let before = try String(contentsOf: cache, encoding: .utf8)
+        let names = PictureMarkdown.images(in: before)
+        XCTAssertEqual(names.count, 3, before)
+        XCTAssertEqual(names.first?.alternativeText, "Platform plan")
+        let open = try XCTUnwrap(book.format.pictureReader)
+        let source = try open(book.bookFileURL)
+        let list = source.pictures(in: try book.pictureTexts(in: before))
+        XCTAssertEqual(list.missing, 1, before)
+        let place = try XCTUnwrap(list.places.first)
+        XCTAssertEqual(list.places.count, 1)
+        XCTAssertEqual(source.picture(at: place)?.bytes, image)
+
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let reader = ScriptedEvidenceReader.finding(PictureFixtures.chart)
+        let message = await library.describePictures(of: book, describer: PictureFixtures.describer(reader: reader))
+
+        XCTAssertEqual(message, PictureWording.finished(described: 1, left: 0, unreadable: 1))
+        XCTAssertEqual(reader.askedCount, 1)
+        let saved = try XCTUnwrap(PictureDescriptionStore.read(from: book.tmbDirectory).record)
+        XCTAssertEqual(saved.pictures.map(\.digest), [BookPicture.digest(of: image)])
+        let after = try String(contentsOf: cache, encoding: .utf8)
+        let pictures = PictureMarkdown.images(in: after)
+        XCTAssertEqual(pictures.map(\.destination), names.map(\.destination))
+        XCTAssertEqual(pictures.first?.alternativeText, "Platform plan")
+        XCTAssertTrue(pictures.dropFirst().first?.alternativeText.contains("Quarterly sales") == true, after)
+        XCTAssertFalse(pictures.last?.alternativeText.contains("Quarterly sales") == true)
+        XCTAssertEqual(try MarkdownCacheService.extractedText(for: book, includesPages: true)?.markdown, after)
+        for path in try FileManager.default.subpathsOfDirectory(atPath: book.tmbDirectory.path) {
+            let file = book.tmbDirectory.appendingPathComponent(path)
+            guard file != book.bookFileURL, try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
+            XCTAssertNil(try Data(contentsOf: file).range(of: image), path)
+        }
+    }
+
+    // MARK: - Office
+
+    /// A traversal, a link to another file and two records claiming
+    /// the same data ID must never select a plausible but wrong image.
+    func testBrokenOfficeReferencesStayBroken() throws {
+        let links = """
+            <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+            <Relationship Id="link" Type="kind/image" Target="media/chart.png" TargetMode="External"/>
+            <Relationship Id="up" Type="kind/image" Target="../../word/media/chart.png"/>
+            <Relationship Id="text" Type="kind/header" Target="media/chart.png"/>
+            </Relationships>
+            """
+        let metadata = IWorkFixtureObject(900, 11006, [
+            .message(4, [.int(1, 56), .string(4, "plan.png")]),
+            .message(4, [.int(1, 56), .string(4, "chart.png")]),
+            .message(4, [.int(1, 57), .string(4, "../word/media/chart.png")]),
+        ])
+        let bytes = try chart()
+        let file = try makeTemporaryZip(prefix: "BrokenLinks", entries: [
+            "word/_rels/document.xml.rels": Data(links.utf8), "word/media/chart.png": bytes,
+            "Index/Metadata.iwa": Data(IWorkFixture.iwa([metadata])), "Data/chart.png": bytes, "Data/plan.png": bytes,
+        ])
+        defer { try? FileManager.default.removeItem(at: file) }
+        let word = try OfficePictures(at: file, format: .docx)
+        for name in ["link", "up", "text"] { XCTAssertNil(word.bytes(atPath: name)) }
+        let pages = try OfficePictures(at: file, format: .iworkPages)
+        for name in ["data56", "data57"] { XCTAssertNil(pages.bytes(atPath: name)) }
+        let text = try OfficePictures(at: file, format: .odt)
+        XCTAssertNil(text.bytes(atPath: "%2E%2E/Data/chart.png"))
+        XCTAssertNil(OfficePictures.path(ofPictureAt: "https://example.org/chart.png", inDocument: ""))
+    }
+
+    /// The document and the slide both use relationships, but the slide's
+    /// reader has resolved its IDs by the time the command sees its text.
+    @MainActor
+    func testWordAndPowerPointPictures() async throws {
+        let pictures = [("plan", "Platform plan"), ("chart", ""), ("gone", "")]
+        let runs = pictures.map { id, words in
+            """
+            <w:p><w:r><w:drawing><pic:pic><pic:nvPicPr><pic:cNvPr descr="\(words)"/></pic:nvPicPr>\
+            <pic:blipFill><a:blip r:embed="\(id)"/></pic:blipFill></pic:pic></w:drawing></w:r></w:p>
+            """
+        }.joined()
+        let document = """
+            <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" \
+            xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" \(Self.pptxNamespaces)>\
+            <w:body><w:p><w:r><w:t>Timetable</w:t></w:r></w:p>\(runs)</w:body></w:document>
+            """
+        let links = pptxRelationshipsXML(pictures.map { ($0.0, "image", "media/\($0.0).png") })
+        try await checkArchive([
+            "word/document.xml": Data(document.utf8), "word/_rels/document.xml.rels": Data(links.utf8),
+        ], folder: "word/media/", format: .docx, suffix: "docx")
+
+        let shapes = pictures.map { id, words in
+            pptxPicture(description: words).replacingOccurrences(
+                of: "<p:blipFill/>", with: "<p:blipFill><a:blip r:embed=\"\(id)\"/></p:blipFill>"
+            )
+        }.joined()
+        let slide = pptxSlideXML(pptxTitle("Timetable") + shapes)
+        let parts = pptxParts(slides: [slide], overrides: [
+            "ppt/slides/_rels/slide1.xml.rels": links.replacingOccurrences(of: "media/", with: "../media/"),
+        ])
+        try await checkArchive(parts, folder: "ppt/media/", format: .slides, suffix: "pptx")
+    }
+
+    /// Text and slides keep a relative URI. Both lead to the same part.
+    @MainActor
+    func testOpenDocumentPictures() async throws {
+        let frames = ["plan", "chart", "gone"].map { name in
+            let words = name == "plan" ? "<svg:desc>Platform plan</svg:desc>" : ""
+            return """
+                <draw:frame xmlns:xlink="http://www.w3.org/1999/xlink">\
+                <draw:image xlink:href="./Pictures/\(name).png"/>\(words)</draw:frame>
+                """
+        }.joined()
+        let text = odfContent(body: "<text:p>Timetable</text:p><text:p>\(frames)</text:p>")
+        try await checkArchive(["content.xml": Data(text.utf8)], folder: "Pictures/", format: .odt, suffix: "odt")
+        let slides = odpContentXML(odpPage(odpFrame("<text:p>Timetable</text:p>") + frames))
+        try await checkArchive(["content.xml": Data(slides.utf8)], folder: "Pictures/", format: .slides, suffix: "odp")
+    }
+
+    /// The same image objects anchored in Pages, on a Keynote slide and
+    /// beside a Numbers sheet. The preferred names deliberately disagree.
+    @MainActor
+    func testPagesKeynoteAndNumbersPictures() async throws {
+        let images = [
+            IWorkFixtureObject(320, 3005, [.message(1, [.string(8, "Platform plan")]), .reference(11, 56)]),
+            IWorkFixtureObject(321, 3005, [.message(1, []), .reference(11, 57)]),
+            IWorkFixtureObject(322, 3005, [.message(1, []), .reference(11, 58)]),
+        ]
+        let metadata = IWorkFixtureObject(900, 11006, [
+            .message(4, [.int(1, 56), .string(4, "plan.png")]),
+            .message(4, [.int(1, 57), .string(3, "plan.png"), .string(4, "chart.png")]),
+            .message(4, [.int(1, 58), .string(4, "gone.png")]),
+        ])
+        let pages = [
+            IWorkFixture.pagesDocument(body: 100),
+            IWorkFixture.storage(100, "Timetable\u{FFFC}\u{FFFC}\u{FFFC}", attachments: [(9, 301), (10, 302), (11, 303)]),
+            IWorkFixtureObject(301, 2003, [.reference(1, 320)]), IWorkFixtureObject(302, 2003, [.reference(1, 321)]),
+            IWorkFixtureObject(303, 2003, [.reference(1, 322)]),
+        ]
+        let keynote = IWorkFixture.show(nodes: [11]) + IWorkFixture.slide(node: 11, title: "Timetable", drawables: [320, 321, 322])
+        let numbers = [
+            IWorkFixtureObject(1, 1, [.reference(1, 50)]),
+            IWorkFixtureObject(50, 2, [.string(1, "Timetable"), .reference(2, 320), .reference(2, 321), .reference(2, 322)]),
+        ]
+        for (format, suffix, objects) in [(BookFormat.iworkPages, "pages", pages), (.iworkKeynote, "key", keynote),
+                                           (.iworkNumbers, "numbers", numbers)] {
+            try await checkArchive([
+                "Index/Document.iwa": Data(IWorkFixture.iwa(objects + images)),
+                "Index/Metadata.iwa": Data(IWorkFixture.iwa([metadata])),
+            ], folder: "Data/", format: format, suffix: suffix)
+        }
+    }
+}

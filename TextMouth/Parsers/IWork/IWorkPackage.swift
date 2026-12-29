@@ -68,6 +68,19 @@ package enum IWorkPackage {
         throw IWorkDamage.malformed
     }
 
+    /// The picture index, without unpacking the rest of the document.
+    /// In a zipped package, Data sits beside Index.zip in the outer archive.
+    static func pictureMetadata(in package: ODTDocumentReader.Package) throws -> (folder: String, data: Data)? {
+        let path = "Index/Metadata.iwa" // l10n: no (an iWork part)
+        if let data = try package.part(path) { return ("", data) }
+        guard let index = package.firstFile(where: isIndexArchive),
+              let data = try package.part(index) else { return nil }
+        let nested = try Archive(data: data, accessMode: .read)
+        let files = try entries(of: nested, fileLimit: maximumEntries)
+        guard let metadata = files.first(where: { $0.path == path }) else { return nil }
+        return (String(index.dropLast("Index.zip".count)), try read(metadata, in: nested))
+    }
+
     /// What `archive` holds itself, or nil when it holds neither objects
     /// nor an iWork '09 document.
     private static func contents(of archive: Archive, files all: [ArchiveEntry]) throws -> Contents? {

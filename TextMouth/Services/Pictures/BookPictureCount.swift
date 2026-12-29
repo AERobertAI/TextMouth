@@ -9,6 +9,8 @@ extension BookFormat {
         switch self {
         case .epub: return { try EPUBPictures(url: $0) }
         case .fictionBook: return { try FictionBookParser.pictures(at: $0) }
+        case .docx, .odt, .slides, .iworkPages, .iworkKeynote, .iworkNumbers:
+            return { try OfficePictures(at: $0, format: self) }
         default: return nil
         }
     }
