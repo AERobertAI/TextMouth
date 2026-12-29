@@ -912,9 +912,11 @@ package enum PDFTextParser {
         let key: Key
         let text: String
         let atStart: Bool
+        /// Fine print below a folio, kept even if the folio goes.
+        var following = ""
     }
 
-    /// Inspect up to two lines at either end. A PDF can draw its footer
+    /// Inspect the outer lines at either end. A PDF can draw its footer
     /// before the first body line. Check where it is shown, including on a
     /// turned page. Require the same place and wording on three pages.
     private static func marginLines(
@@ -925,7 +927,9 @@ package enum PDFTextParser {
         guard visible.height > 0 else { return [] }
         var result: [MarginLine] = []
         let count = min(2, lines.count / 2)
-        let indices = Array(lines.indices.prefix(count)) + lines.indices.suffix(count).reversed()
+        var indices = Array(lines.indices.prefix(count)) + lines.indices.suffix(count).reversed()
+        // A citation of one or two lines can follow the page number.
+        if lines.count >= 5, Int(lines[lines.count - 3].text) != nil { indices.append(lines.count - 3) }
         for index in indices {
             let line = lines[index]
             guard !line.isHeading || (detectsHeadings && line.followingLines == 0), line.text.utf8.count <= 240,
@@ -961,7 +965,19 @@ package enum PDFTextParser {
                 }
             }
             let key = MarginLine.Key(height: (bottom < top ? bottom : -top).rounded(), pattern: pattern)
-            result.append(MarginLine(key: key, text: line.isHeading ? line.heading : line.text, atStart: index < count))
+            var item = MarginLine(key: key, text: line.isHeading ? line.heading : line.text, atStart: index < count)
+            if !item.atStart, Int(text) != nil, index + 1 < lines.count, bottom < top, distance < 0.1 {
+                let tail = lines[(index + 1)...]
+                if tail.indices.allSatisfy({ i in
+                    !lines[i].isHeading && lines[i].fontSize <= line.fontSize && lines[i].text.utf8.count <= 512
+                        && (layout.box(i)?.midY ?? .infinity) <= rect.maxY
+                }) {
+                    item.following = joinLinesIntoParagraphs(Array(tail), keepingDivisions: true)
+                }
+            }
+            // The extra, inner candidate needs proof of the fine print too.
+            if !item.atStart, index < lines.count - count, item.following.isEmpty { continue }
+            result.append(item)
         }
         return result
     }
@@ -978,10 +994,18 @@ package enum PDFTextParser {
             var body = pages[index]
             for line in lines where (seen[line.key]?.count ?? 0) >= 3 {
                 let options: String.CompareOptions = line.atStart ? .anchored : [.anchored, .backwards]
-                guard let range = body.range(of: line.text, options: options) else { continue }
-                let rest = line.atStart ? body[range.upperBound...] : body[..<range.lowerBound]
+                // Match the entire citation at the end and put it back
+                // untouched. The same number can occur in its page range.
+                var edge = body, kept = ""
+                if !line.following.isEmpty {
+                    guard let tail = body.range(of: line.following, options: options) else { continue }
+                    edge = body[..<tail.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+                    kept = "\n\n" + line.following
+                }
+                guard let range = edge.range(of: line.text, options: options) else { continue }
+                let rest = line.atStart ? edge[range.upperBound...] : edge[..<range.lowerBound]
                 guard (line.atStart ? rest.first : rest.last)?.isWhitespace == true else { continue }
-                body = rest.trimmingCharacters(in: .whitespacesAndNewlines)
+                body = rest.trimmingCharacters(in: .whitespacesAndNewlines) + kept
             }
             if !body.isEmpty { pages[index] = body }
         }

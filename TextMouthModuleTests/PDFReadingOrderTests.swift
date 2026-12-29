@@ -487,4 +487,28 @@ final class PDFReadingOrderTests: XCTestCase {
         let url = try PDFFixtures.write(pdf, for: self)
         return try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
     }
+
+    /// Conference papers often put the first folio just above a citation.
+    /// Keep that citation, its page range, and the number in the paragraph.
+    func testFolioBeforePublicationDetailsLeavesTheDetailsAlone() throws {
+        let url = try PDFFixtures.makePDF(for: self, pages: 4) { context, page in
+            for (index, line) in [
+                "The register begins at 807 and continues", "across several pages of the ledger.",
+                "Read the papers in the original order.", "Please refer to the printed register."
+            ].enumerated() {
+                PDFFixtures.drawText(line, size: 11, at: CGPoint(x: 70, y: 700 - index * 16), in: context)
+            }
+            PDFFixtures.drawText(String(807 + page), size: 11, at: CGPoint(x: 297, y: 51), in: context)
+            if page == 0 {
+                PDFFixtures.drawText("Annual proceedings, pages 807-810", size: 9, at: CGPoint(x: 205, y: 36), in: context)
+                PDFFixtures.drawText("Bristol, October 2017.", size: 9, at: CGPoint(x: 265, y: 24), in: context)
+            }
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil).markdown
+        let first = try XCTUnwrap(PageImageText.pageTexts(in: text).first)
+        XCTAssertEqual(first.components(separatedBy: "807").count - 1, 2)
+        XCTAssertTrue(first.contains("begins at 807 and continues"))
+        XCTAssertTrue(first.contains("Annual proceedings, pages 807-810"))
+        XCTAssertTrue(first.contains("Bristol, October 2017."))
+    }
 }
