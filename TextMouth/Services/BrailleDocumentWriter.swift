@@ -95,11 +95,21 @@ enum BrailleDocumentWriter {
         options: BrailleExportOptions,
         workingIn folder: URL
     ) throws -> [[String]] {
-        var texts = blocks.map { printForBraille($0.print) }
-        if texts.contains(where: \.hasEmphasis), BrailleTableCatalog.table(withID: options.table)?.englishCode == .american {
+        let table = BrailleTableCatalog.table(withID: options.table)
+        let uebContracted: Bool? = table?.englishCode == .unified ? (table?.contraction != .no) : nil
+        var texts: [EmphasizedText] = []
+        var splices: [[(marker: String, cells: String)]] = []
+        texts.reserveCapacity(blocks.count)
+        splices.reserveCapacity(blocks.count)
+        for block in blocks {
+            let prepared = preparedForTranslation(block, uebContracted: uebContracted)
+            texts.append(prepared.text)
+            splices.append(prepared.splices)
+        }
+        if texts.contains(where: \.hasEmphasis), table?.englishCode == .american {
             omitAmericanLayoutEmphasis(blocks, texts: &texts)
         }
-        let braille = try BrailleTranslator.translate(
+        var braille = try BrailleTranslator.translate(
             texts, table: options.table, direction: .printToBraille, workingIn: folder
         )
         // One translation per block, in order; a mismatch would pair a block
@@ -107,30 +117,147 @@ enum BrailleDocumentWriter {
         guard braille.count == blocks.count else {
             throw BrailleTranslator.Failure.failed
         }
+        // Splice finished UEB math cells back in place of their eight-dot
+        // sentinels. If a third-party UEB table alters a sentinel, re-translate
+        // that block with its plain reading so no sentinel ever leaks.
+        var mathRangesByBlock = Array(repeating: [Range<Int>](), count: blocks.count)
+        var fallbackIndices: [Int] = []
+        for index in blocks.indices where !splices[index].isEmpty {
+            if let restored = restoreEquationCells(in: braille[index].text, splices: splices[index]) {
+                braille[index] = EmphasizedText(restored.text)
+                mathRangesByBlock[index] = restored.mathRanges
+            } else {
+                fallbackIndices.append(index)
+            }
+        }
+        if !fallbackIndices.isEmpty {
+            let fallbackTexts = fallbackIndices.map { printForBraille(blocks[$0].print) }
+            let fallbackBraille = try BrailleTranslator.translate(
+                fallbackTexts, table: options.table, direction: .printToBraille, workingIn: folder
+            )
+            guard fallbackBraille.count == fallbackIndices.count else {
+                throw BrailleTranslator.Failure.failed
+            }
+            for (index, cells) in zip(fallbackIndices, fallbackBraille) {
+                braille[index] = cells
+            }
+        }
         // An eight-dot cell a table makes from an ordinary character is never
         // written as its six-dot part: the book fails, naming the character
         // (review R1). Some tables write one for a character they define so,
         // such as "@". No table, bundled or on this Mac, writes an emphasis
         // indicator in eight dots (all 328 of macOS 26's were measured on
         // October 21, 2026), so emphasis adds no such failure.
-        for (text, cells) in zip(texts, braille) {
+        for (block, cells) in zip(blocks, braille) {
             guard let cell = BrailleCells.firstEightDotCell(in: cells.text) else { continue }
-            let character = try character(writtenWithEightDotsIn: text.text, table: options.table, workingIn: folder)
+            let source = printForBraille(block.print).text
+            let character = try character(writtenWithEightDotsIn: source, table: options.table, workingIn: folder)
             throw BrailleFileWriter.EightDotCell(cell: cell, character: character)
         }
         // The print pages are numbered together, as a label's neighbours say
         // how to read it, and each block then takes those that begin with it.
         var numbers = BraillePrintPageNumber.numbers(
-            for: blocks.flatMap(\.pagesBefore), code: BrailleTableCatalog.table(withID: options.table)?.englishCode
+            for: blocks.flatMap(\.pagesBefore), code: table?.englishCode
         )[...]
-        let translated = zip(blocks, braille).map { block, cells in
+        let translated = blocks.indices.map { index in
+            let block = blocks[index]
             let pages = Array(numbers.prefix(block.pagesBefore.count))
             numbers = numbers.dropFirst(pages.count)
             return BrailleLayoutBlock(
-                block: block.block.withText(cells.text), pagesBefore: pages, isContinuation: block.isContinuation
+                block: block.block.withText(braille[index].text),
+                pagesBefore: pages,
+                isContinuation: block.isContinuation,
+                mathRanges: mathRangesByBlock[index]
             )
         }
         return BrailleLayout.pages(of: translated, format: options.page)
+    }
+
+    /// Prepares `block` for liblouis: translates any equations to UEB cells when
+    /// `uebContracted` is non-nil and substitutes unique eight-dot sentinels
+    /// (U+28C0...U+28FF) so liblouis never runs `pass2` rules or typeform
+    /// indicators over finished math cells. Blocks without translated equations
+    /// return `printForBraille(block.print)` unchanged.
+    private static func preparedForTranslation(
+        _ block: BraillePrintBlock,
+        uebContracted: Bool?
+    ) -> (text: EmphasizedText, splices: [(marker: String, cells: String)]) {
+        guard let contracted = uebContracted, !block.equations.isEmpty else {
+            return (printForBraille(block.print), [])
+        }
+        var translatedSpans: [(range: Range<Int>, cells: String)] = []
+        for span in block.equations {
+            if let cells = UEBMathTranslator.braille(Data(span.mathML.utf8), contracted: contracted) {
+                translatedSpans.append((span.range, cells))
+            }
+        }
+        guard !translatedSpans.isEmpty else {
+            return (printForBraille(block.print), [])
+        }
+        // `printScalar` strips dots 7 and 8 from every braille pattern in the
+        // prose, so eight-dot sentinels (U+28C0...U+28FF) cannot collide with text.
+        var out = EmphasizedText()
+        var splices: [(marker: String, cells: String)] = []
+        let scalars = Array(block.block.text.unicodeScalars)
+        let emphasis = block.emphasis
+        var cursor = 0
+        var spanIndex = 0
+        while cursor < scalars.count {
+            if spanIndex < translatedSpans.count, cursor == translatedSpans[spanIndex].range.lowerBound {
+                let marker = equationMarker(spanIndex)
+                // Omit emphasis on math sentinels (ICEB GTM 1.5) so liblouis
+                // keeps surrounding emphasis without injecting indicators inside math.
+                out.append(contentsOf: marker, [])
+                splices.append((marker, translatedSpans[spanIndex].cells))
+                cursor = min(translatedSpans[spanIndex].range.upperBound, scalars.count)
+                spanIndex += 1
+                continue
+            }
+            if let kept = printScalar(scalars[cursor]) {
+                out.append(kept, emphasis.isEmpty ? [] : emphasis[cursor])
+            }
+            cursor += 1
+        }
+        return (out, splices)
+    }
+
+    /// Unique eight-dot braille sentinel for equation `index`, framed by U+28C0
+    /// and U+28FF with base-16 digits in U+28C1...U+28D0. Passes liblouis's
+    /// `braille-patterns.cti` 1:1 untouched by any six-dot UEB `pass2` rule.
+    private static func equationMarker(_ index: Int) -> String {
+        var digits: [Unicode.Scalar] = []
+        var value = index
+        repeat {
+            if let digit = Unicode.Scalar(0x28C1 + (value & 0xF)) { digits.append(digit) }
+            value >>= 4
+        } while value > 0
+        return String(String.UnicodeScalarView(["\u{28C0}"] + digits.reversed() + ["\u{28FF}"]))
+    }
+
+    /// Replaces each eight-dot sentinel in `braille` with its finished six-dot
+    /// UEB math cells, returning the restored string and each equation's scalar
+    /// range, or `nil` if any sentinel was altered by the table.
+    private static func restoreEquationCells(
+        in braille: String,
+        splices: [(marker: String, cells: String)]
+    ) -> (text: String, mathRanges: [Range<Int>])? {
+        var out = ""
+        var mathRanges: [Range<Int>] = []
+        var searchStart = braille.startIndex
+        var scalarCount = 0
+        for (marker, cells) in splices {
+            guard let found = braille.range(of: marker, range: searchStart..<braille.endIndex) else { return nil }
+            let prefix = braille[searchStart..<found.lowerBound]
+            out += prefix
+            scalarCount += prefix.unicodeScalars.count
+            let start = scalarCount
+            out += cells
+            scalarCount += cells.unicodeScalars.count
+            mathRanges.append(start..<scalarCount)
+            searchStart = found.upperBound
+        }
+        out += braille[searchStart...]
+        return (out, mathRanges)
     }
 
     /// BANA EBAE II §10a(2) omits type used for a centered heading or

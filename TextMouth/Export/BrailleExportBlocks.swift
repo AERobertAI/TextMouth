@@ -62,7 +62,7 @@ package enum BrailleExportBlocks {
         }
         maker.append(openingPages, itemDepth: nil)
         if let title = document.titleHeading {
-            maker.append(EmphasizedText(title.plainText)) { .heading(level: 1, $0) }
+            maker.append(EmphasizedText(title.plainText), equations: []) { .heading(level: 1, $0, equations: $1) }
         }
         maker.append(document.blocks[openingPages.endIndex...], itemDepth: nil)
         return maker.made
@@ -93,13 +93,13 @@ private struct PrintBlockMaker {
     mutating func append(_ blocks: some Sequence<ExportBlock>, itemDepth: Int?) {
         /// A block of `text`: a list item at `itemDepth` inside a list item,
         /// a paragraph elsewhere.
-        func textBlock(_ text: EmphasizedText) -> BraillePrintBlock {
-            itemDepth.map { .listItem(depth: $0, text) } ?? .paragraph(text)
+        func textBlock(_ text: EmphasizedText, _ equations: [BrailleMathSpan]) -> BraillePrintBlock {
+            itemDepth.map { .listItem(depth: $0, text, equations: equations) } ?? .paragraph(text, equations: equations)
         }
         for block in blocks {
             switch block {
             case let .heading(heading):
-                append(heading.runs) { .heading(level: heading.level, $0) }
+                append(heading.runs) { .heading(level: heading.level, $0, equations: $1) }
             case let .paragraph(runs):
                 append(runs, as: textBlock)
             case let .list(list):
@@ -112,13 +112,16 @@ private struct PrintBlockMaker {
                 // One block for each line that has text: braille wraps and
                 // indents by words, so an empty line holds nothing.
                 for line in code.components(separatedBy: "\n") where !line.isEmpty {
-                    append(EmphasizedText(line), as: textBlock)
+                    append(EmphasizedText(line), equations: [], as: textBlock)
                 }
             case let .table(table):
                 // One block for each row, its cells apart by a semicolon.
                 let pages = Dictionary(grouping: table.cellPages, by: \.row)
+                let equationCells = Dictionary(
+                    grouping: table.pictureCells.filter { $0.runs.contains { $0.equation != nil } }, by: \.row
+                )
                 for (index, row) in table.rows.enumerated() {
-                    append(Self.runs(ofRow: row, pages: pages[index] ?? []), as: textBlock)
+                    append(Self.runs(ofRow: row, pages: pages[index] ?? [], equationCells: equationCells[index] ?? []), as: textBlock)
                 }
             case let .pageBreak(page):
                 if includesPages { waitingPages.append(page.label) }
@@ -155,12 +158,20 @@ private struct PrintBlockMaker {
     }
 
     /// The runs of a table's `row`, its cells apart by a semicolon, with
-    /// `pages`, the pages that begin in them.
-    private static func runs(ofRow row: [String], pages: [ExportCellPage]) -> [ExportRun] {
-        guard !pages.isEmpty else { return [ExportRun(row.joined(separator: "; "))] }
+    /// `pages`, the pages that begin in them, and `equationCells`, the cells
+    /// that hold equations (`ExportTable.pictureCells`).
+    private static func runs(
+        ofRow row: [String], pages: [ExportCellPage], equationCells: [ExportPictureCell]
+    ) -> [ExportRun] {
+        guard !pages.isEmpty || !equationCells.isEmpty else { return [ExportRun(row.joined(separator: "; "))] }
+        let byColumn = Dictionary(uniqueKeysWithValues: equationCells.map { ($0.column, $0.runs) })
         var runs: [ExportRun] = []
         for (column, cell) in row.enumerated() {
             if column > 0 { runs.append(ExportRun("; ")) }
+            if let cellRuns = byColumn[column] {
+                runs.append(contentsOf: plainCellRuns(cellRuns))
+                continue
+            }
             var rest = cell[...]
             var written = 0
             for page in pages.filter({ $0.column == column }).sorted(by: { $0.offset < $1.offset }) {
@@ -174,36 +185,73 @@ private struct PrintBlockMaker {
         return runs
     }
 
+    /// Plain-text runs of a table cell holding an equation, matching
+    /// `ExportDocumentWalker.cellText`'s line-break and edge-space trimming
+    /// while keeping each equation and page break intact.
+    private static func plainCellRuns(_ cellRuns: [ExportRun]) -> [ExportRun] {
+        var plain: [ExportRun] = cellRuns.map { run in
+            if let page = run.pageBreak { return ExportRun("", pageBreak: page) }
+            let spaced = run.text.replacingOccurrences(of: "\n", with: " ")
+            return ExportRun(spaced, equation: run.equation)
+        }
+        if let first = plain.firstIndex(where: { $0.pageBreak == nil && !$0.text.isEmpty }), plain[first].equation == nil {
+            plain[first].text = String(plain[first].text.drop(while: \.isWhitespace))
+        }
+        if let last = plain.lastIndex(where: { $0.pageBreak == nil && !$0.text.isEmpty }), plain[last].equation == nil {
+            while plain[last].text.last?.isWhitespace == true { plain[last].text.removeLast() }
+        }
+        return plain
+    }
+
     // MARK: Text
 
-    /// Appends the block that `block` makes of `text`, with the pages that
-    /// wait for it.
-    mutating func append(_ text: EmphasizedText, as block: (EmphasizedText) -> BraillePrintBlock) {
-        var made = block(text)
+    /// Appends the block that `block` makes of `text` and `equations`, with the pages that wait for it.
+    mutating func append(
+        _ text: EmphasizedText,
+        equations: [BrailleMathSpan],
+        as block: (EmphasizedText, [BrailleMathSpan]) -> BraillePrintBlock
+    ) {
+        var made = block(text, equations)
         made.pagesBefore = waitingPages
         waitingPages = []
         self.made.append(made)
     }
 
     /// Appends the block that `block` makes of the text of `runs`, cut in
-    /// two wherever a page begins between its words.
-    ///
-    /// A page that begins inside a word begins after it: content.md has no
-    /// hyphen there to divide it with, as print does and Braille Formats
-    /// §1.10.1 would follow, and half a word is not read as one.
-    private mutating func append(_ runs: [ExportRun], as block: (EmphasizedText) -> BraillePrintBlock) {
+    /// two wherever a page begins between its words, keeping each intact
+    /// `ExportRun.equation` as a `BrailleMathSpan`.
+    private mutating func append(
+        _ runs: [ExportRun], as block: (EmphasizedText, [BrailleMathSpan]) -> BraillePrintBlock
+    ) {
+        /// Appends `run` to `text` and records its equation span when the whole reading is intact.
+        func appendRun(_ run: ExportRun, to text: inout EmphasizedText, spans: inout [BrailleMathSpan]) {
+            let start = text.text.unicodeScalars.count
+            text.append(contentsOf: run.text, run.emphasis)
+            let end = text.text.unicodeScalars.count
+            if let eq = run.equation, eq.reading == run.text, end > start {
+                spans.append(BrailleMathSpan(range: start..<end, mathML: eq.mathML))
+            }
+        }
         guard includesPages, runs.contains(where: { $0.pageBreak != nil }) else {
-            return append(EmphasizedText(runs: runs), as: block)
+            guard runs.contains(where: { $0.equation != nil }) else {
+                return append(EmphasizedText(runs: runs), equations: [], as: block)
+            }
+            var text = EmphasizedText()
+            var spans: [BrailleMathSpan] = []
+            for run in runs { appendRun(run, to: &text, spans: &spans) }
+            return append(text, equations: spans, as: block)
         }
         var text = EmphasizedText()
+        var spans: [BrailleMathSpan] = []
         var isContinuation = false
         /// Appends the text so far as a block of its own.
         func finish(_ maker: inout PrintBlockMaker, beforePages pages: [String]) {
-            maker.append(text, as: block)
+            maker.append(text, equations: spans, as: block)
             maker.made[maker.made.count - 1].isContinuation = isContinuation
             maker.waitingPages = pages
             isContinuation = true
             text = EmphasizedText()
+            spans = []
         }
         // The pages that begin after `text`, whose last word may go on.
         var pages: [String] = []
@@ -213,8 +261,14 @@ private struct PrintBlockMaker {
                 if text.isBlank { waitingPages.append(page.label) } else { pages.append(page.label) }
                 continue
             }
-            var rest = run.text[...]
             if !pages.isEmpty {
+                if run.equation != nil {
+                    finish(&self, beforePages: pages)
+                    pages = []
+                    appendRun(run, to: &text, spans: &spans)
+                    continue
+                }
+                var rest = run.text[...]
                 let end = text.endsInsideWord(before: rest) ? rest.firstIndex(where: \.isWhitespace) ?? rest.endIndex : rest.startIndex
                 text.append(contentsOf: String(rest[..<end]), run.emphasis)
                 rest = rest[end...]
@@ -225,8 +279,10 @@ private struct PrintBlockMaker {
                 }
                 finish(&self, beforePages: pages)
                 pages = []
+                text.append(contentsOf: String(rest), run.emphasis)
+                continue
             }
-            text.append(contentsOf: String(rest), run.emphasis)
+            appendRun(run, to: &text, spans: &spans)
         }
         finish(&self, beforePages: pages)
     }
