@@ -503,6 +503,7 @@ extension LibraryViewModel {
     func protectionRefusal(for book: Book, changing: Bool, access: MaintenanceFileAccess = .live) async -> String? {
         if book.format.isAudio { return ProtectionWording.audioRefusal }
         if textEditSessions.isEditing(book.id) { return ProtectionWording.editingRefusal }
+        if reloadingWebBooks.contains(book.id) { return WebSourceWording.working }
         if library.booksInPackage(of: book.id).count > 1 { return ProtectionWording.unavailable }
         if let refusal = textEncodingChangeRefusal(of: book) { return refusal }
         return await OffMainWork.run {
@@ -530,7 +531,8 @@ extension LibraryViewModel {
         guard let book = bookByID(id), !password.isEmpty else { return .failure(ProtectionWording.unavailable) }
         if let refusal = await protectionRefusal(for: book, changing: changing) { return .failure(refusal) }
         guard bookByID(id)?.filePath == book.filePath, library.booksInPackage(of: id).count == 1,
-              !textEditSessions.isEditing(id), textEncodingChangeRefusal(of: book) == nil else {
+              !textEditSessions.isEditing(id), !reloadingWebBooks.contains(id),
+              textEncodingChangeRefusal(of: book) == nil else {
             return .failure(ProtectionWording.unavailable)
         }
         textRereads.begin(id, for: .passwordChange)

@@ -311,7 +311,7 @@ extension ReadingPosition {
 extension Book {
     /// Older versions recognize the encrypted archive marker under the
     /// comic archive type and stop at Locked. The real format is inside
-    /// the envelope, and the original path remains valid through a stop.
+    /// the envelope. The package record names the file through a stop.
     fileprivate func protectedRow(using file: SealedFile) throws -> Book {
         var row = withoutPrivateDetails
         row.format = .comic
@@ -333,6 +333,15 @@ extension Book {
         row.epubLanguage = nil
         row.epubIdentifier = nil
         row.epubVersion = nil
+        row.sourceFilePath = nil
+        // Scheduled pages otherwise send just the address. Send a
+        // manual source so every device gets the sealed file instead,
+        // and leave any server response inside the original record.
+        if let source = webSource {
+            var manual = WebSource(address: source.address)
+            manual.archiveMember = source.archiveMember
+            row.webSource = manual
+        }
         row.details = BookDetails()
         row.textCacheFingerprint = nil
         row.cacheFormatVersion = nil
@@ -369,6 +378,10 @@ extension Book {
         row.epubLanguage = original.epubLanguage
         row.epubIdentifier = original.epubIdentifier
         row.epubVersion = original.epubVersion
+        if original.id == id {
+            row.sourceFilePath = original.sourceFilePath
+            row.webSource = original.webSource
+        }
         row.details = details.filled(from: original.details)
         row.editedText = original.editedText
         row.metadataReaderVersion = nil

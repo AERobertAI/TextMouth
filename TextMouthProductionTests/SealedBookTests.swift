@@ -120,6 +120,37 @@ final class SealedBookTests: XCTestCase {
         XCTAssertEqual(restored.readingPosition?.audioPlace, audio)
     }
 
+    /// A scheduled page usually travels only as an address. A protected
+    /// page has to travel as a file, with no unattended replacement.
+    @MainActor
+    func testTheWebReloadIntervalWaitsForPasswordRemoval() async throws {
+        var book = try makeBook()
+        var source = WebSource(address: try XCTUnwrap(URL(string: "https://example.invalid/parts.txt")))
+        source.reloadHours = 12
+        source.lastProblem = "A passage copied from a reply."
+        book.webSource = source
+        try book.makeBookInfo().save(to: book.tmbDirectory)
+        let library = LibraryViewModel()
+        library.library = Library(books: [book])
+        XCTAssertTrue(book.staysOffSyncBackup)
+        library.reloadingWebBooks.insert(book.id)
+        let refusal = await library.protectionRefusal(for: book, changing: false)
+        XCTAssertEqual(refusal, WebSourceWording.working)
+        library.reloadingWebBooks.remove(book.id)
+
+        let wrapped = try BookProtection.apply(.protect(password), to: book)
+        XCTAssertFalse(wrapped.book.offersWebReload)
+        XCTAssertFalse(wrapped.book.staysOffSyncBackup)
+        XCTAssertNil(wrapped.book.webSource?.lastProblem)
+        let values = SyncProjection.of(Library(books: [wrapped.book]), contents: [:]).values
+        let shared = try XCTUnwrap(values[.book(book.id, .source)])
+        let received = try XCTUnwrap(SyncValueCoding.decode(SyncSourceValue.self, from: shared))
+        XCTAssertNil(received.reload)
+        let plain = try BookProtection.apply(.remove(XCTUnwrap(wrapped.file)), to: wrapped.book).book
+        XCTAssertTrue(plain.offersWebReload)
+        XCTAssertEqual(plain.webSource?.reloadHours, source.reloadHours)
+    }
+
     /// A library file, a note with an anchor, a saved edit and the
     /// listener's own original survive protection, a change and removal.
     func testProtectReadChangeAndRemove() throws {
