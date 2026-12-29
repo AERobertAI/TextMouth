@@ -651554,7 +651554,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "保留这本图书的加密文本副本"
+            "value" : "保留此图书的加密文本副本"
           }
         },
         "zh-Hant" : {
@@ -652382,7 +652382,7 @@
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "گذرواژه‌ها یکسان نیستند."
+            "value" : "گذرواژه‌ها با هم تطابق ندارند."
           }
         },
         "fr" : {
@@ -652868,7 +652868,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth इस किताब के नोट्स तक नहीं पहुँच पा रहा है। सहेजे गए नोट्स में कोई बदलाव नहीं हुआ है।"
+            "value" : "TextMouth इस पुस्तक के नोट्स तक नहीं पहुँच पा रहा है। सहेजे गए नोट्स में कोई बदलाव नहीं हुआ है।"
           }
         },
         "id" : {
@@ -652886,7 +652886,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth はこの本のメモにアクセスできません。保存済みのメモは変更されていません。"
+            "value" : "TextMouthはこのブックのメモにアクセスできません。保存済みのメモは変更されていません。"
           }
         },
         "ko" : {
@@ -652958,7 +652958,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth 无法访问这本书的笔记。已保存的笔记未更改。"
+            "value" : "TextMouth 无法访问此图书的笔记。已保存的笔记未更改。"
           }
         },
         "zh-Hant" : {
@@ -653090,7 +653090,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Arşivinizdeki korunan kopyayı yalnızca TextMouth açabilir. Özgün dosyanız değişmez."
+            "value" : "Kitaplığınızdaki korumalı kopyayı yalnızca TextMouth açabilir. Orijinal dosyanız değişmez."
           }
         },
         "uk" : {
@@ -653804,7 +653804,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "इस किताब को सुरक्षित करने से पहले चुनें कि स्कैन किए गए पन्नों के लिए कौन सा टेक्स्ट रखना है।"
+            "value" : "इस पुस्तक को सुरक्षित करने से पहले चुनें कि स्कैन किए गए पृष्ठों के लिए कौन सा टेक्स्ट रखना है।"
           }
         },
         "id" : {
@@ -653822,7 +653822,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "この本を保護する前に、スキャンしたページのどのテキストを残すか選んでください。"
+            "value" : "このブックを保護する前に、スキャンしたページのどのテキストを残すか選んでください。"
           }
         },
         "ko" : {
@@ -653894,7 +653894,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "保护这本书之前，请选择要为扫描页面保留的文本。"
+            "value" : "保护此图书之前，请选择要为扫描页面保留的文本。"
           }
         },
         "zh-Hant" : {
