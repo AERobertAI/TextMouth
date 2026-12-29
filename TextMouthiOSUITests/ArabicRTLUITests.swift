@@ -289,8 +289,8 @@ final class ArabicRTLUITests: TextMouthUITestCase {
             assertOrder([Arabic.shortcuts], in: shortcutsElements)
             assertElementsWithinScreen(shortcutsElements, in: app, step: "Shortcuts screen in Arabic")
 
-            // Open one shortcut row to check shortcut text & Back in RTL.
-            let skipRow = button(beginning: Arabic.skipForward, in: app)
+            // Open one shortcut row to check shortcut text & Back in RTL. Its name stands between isolates (Q18).
+            let skipRow = button(beginning: "\u{2068}" + Arabic.skipForward, in: app)
             try swipe(to: skipRow, towardTheEnd: true, in: app)
             let commandBar = app.navigationBars[Arabic.skipForward]
             tap(skipRow, until: commandBar, in: app, what: "Skip Forward shortcut row")
