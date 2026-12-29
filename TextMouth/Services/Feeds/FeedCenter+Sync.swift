@@ -74,7 +74,7 @@ extension FeedCenter {
             case .deleted(let date):
                 do { try deleteItem(edit.itemID, of: feedID, syncedAt: date) }
                 catch { landed = false }
-            case .played: pending[edit.itemID] = edit
+            case .setPlayedDate: pending[edit.itemID] = edit
             }
         }
         guard !pending.isEmpty else { return landed }
@@ -82,7 +82,7 @@ extension FeedCenter {
         store.update(feedID) { record in
             for index in record.items.indices {
                 let item = record.items[index]
-                guard let edit = pending.removeValue(forKey: item.id), case .played(let date) = edit.mark else { continue }
+                guard let edit = pending.removeValue(forKey: item.id), case .setPlayedDate(let date) = edit.mark else { continue }
                 guard item.deletedDate == nil, item.playedDate == edit.wasPlayed else { landed = false; continue }
                 record.items[index].playedDate = date
                 if let id = item.state.linkedBookID {

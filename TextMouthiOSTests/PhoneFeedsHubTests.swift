@@ -72,7 +72,8 @@ final class PhoneFeedsHubTests: XCTestCase {
         let original = try XCTUnwrap(rows.sections.first?.rows.first)
         XCTAssertEqual(original.id, .feedItem(feedID: feed.id, itemID: item.id))
         let episode = SyncEpisode(feedID: feed.id, itemID: item.id)
-        let place = ReadingPosition(characterOffset: Int(720 * ReaderViewModel.audioCharsPerSecond))
+        // The wire format counts tenths of a second. No player is needed.
+        let place = ReadingPosition(characterOffset: 12 * 60 * 10)
         let entry = SyncTestFixtures.entry(.feedItem(episode, .position), SyncValueCoding.json(place), wall: 7)
         model.setWaitingEpisodes(SyncMerge.waitingEpisodes(in: SyncTestFixtures.registers([entry])))
         drainMainQueue()

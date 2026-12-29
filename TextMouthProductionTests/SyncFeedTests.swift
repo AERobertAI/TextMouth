@@ -376,7 +376,7 @@ final class SyncFeedTests: XCTestCase {
         XCTAssertTrue(waiting.hasArrival(from: Library(), to: landed, before: listed, now: listed))
         let next = SyncMerge.apply(Fixtures.registers(changes), to: landed, feeds: [show], voices: nil, feedRecords: listed)
         XCTAssertEqual(next.library.books.first?.readingPosition?.characterOffset, 60)
-        XCTAssertEqual(next.feeds.edits[show.id]?.first?.mark, .played(show.subscribedDate))
+        XCTAssertEqual(next.feeds.edits[show.id]?.first?.mark, .setPlayedDate(show.subscribedDate))
         XCTAssertFalse(next.feeds.hasArrival(from: landed, to: landed, before: listed, now: listed))
     }
 
@@ -397,7 +397,7 @@ final class SyncFeedTests: XCTestCase {
                             voices: nil, feedRecords: [show.id: record])
         }
         let heard = merging([played])
-        XCTAssertEqual(heard.feeds.edits[show.id]?.first?.mark, .played(item.firstSeen))
+        XCTAssertEqual(heard.feeds.edits[show.id]?.first?.mark, .setPlayedDate(item.firstSeen))
         XCTAssertTrue(heard.feeds.waiting.isEmpty)
         let gone = merging([deleted, played, later])
         XCTAssertEqual(gone.feeds.edits[show.id]?.map(\.mark), [.deleted(item.firstSeen)])

@@ -783,7 +783,7 @@ private struct SyncApplier {
             let played = SyncKey.feedItem(episode, .played)
             if let value = group[played]?.value, value == .null || SyncValueCoding.date(from: value) != nil {
                 appliedKeys.insert(played)
-                marks[episode] = .played(SyncValueCoding.date(from: value))
+                marks[episode] = .setPlayedDate(SyncValueCoding.date(from: value))
             }
         }
 
@@ -794,7 +794,7 @@ private struct SyncApplier {
             for item in record.items {
                 let episode = SyncEpisode(feedID: feedID, itemID: item.id)
                 guard let mark = marks[episode], item.deletedDate == nil else { continue }
-                if case .played(let date) = mark {
+                if case .setPlayedDate(let date) = mark {
                     marks[episode] = nil
                     if SyncValueCoding.json(date: date) == SyncValueCoding.json(date: item.playedDate) { continue }
                 }

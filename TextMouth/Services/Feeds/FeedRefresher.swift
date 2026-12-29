@@ -407,7 +407,7 @@ final class FeedRefresher {
                         let id = current.items[index].id
                         guard let mark = store.waitingState(of: id, in: feedID)?.mark else { continue }
                         switch mark {
-                        case .played(let date): current.items[index].playedDate = date
+                        case .setPlayedDate(let date): current.items[index].playedDate = date
                         case .deleted(let date): current.items[index].deletedDate = date
                         }
                         quiet.insert(id)

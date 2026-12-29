@@ -562,7 +562,8 @@ struct SyncApplication: Sendable {
 /// One decision for the feed record. Delete Episode takes precedence over
 /// played and unplayed marks, even a later one from a copy still playing.
 enum SyncEpisodeMark: Equatable, Sendable {
-    case played(Date?)
+    /// A nil date means the listener explicitly marked the episode unplayed.
+    case setPlayedDate(Date?)
     case deleted(Date)
 }
 
