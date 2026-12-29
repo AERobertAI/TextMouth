@@ -160,9 +160,7 @@ final class ContentAnalysisMergeTests: XCTestCase {
         let flushed = try BookInfo.load(from: original.tmbDirectory)
         XCTAssertEqual(flushed.metadata.title, "Retitled Meanwhile", "the newer writes reached the disk first")
 
-        let committed = try XCTUnwrap(try LibraryPersistenceService.saveContentAnalysis(
-            for: analysis.book, index: analysis.index, cacheFormatVersion: MarkdownCacheService.currentCacheVersion
-        ))
+        let committed = try XCTUnwrap(try commit(analysis))
 
         let reloaded = try BookInfo.load(from: original.tmbDirectory)
         assertNewerWritesSurvived(in: reloaded)
@@ -183,9 +181,7 @@ final class ContentAnalysisMergeTests: XCTestCase {
         let model = makeModel(with: [original])
 
         makeNewerWrites(to: original, through: model)
-        try LibraryPersistenceService.saveContentAnalysis(
-            for: analysis.book, index: analysis.index, cacheFormatVersion: MarkdownCacheService.currentCacheVersion
-        )
+        try commit(analysis)
 
         let merged = try BookInfo.load(from: original.tmbDirectory)
         assertNewerWritesSurvived(in: merged)
@@ -213,9 +209,7 @@ final class ContentAnalysisMergeTests: XCTestCase {
         newer.manualSortOrder = 7
         LibraryPersistenceService.saveBookInfo(for: newer)
 
-        XCTAssertThrowsError(try LibraryPersistenceService.saveContentAnalysis(
-            for: unwritable.book, index: unwritable.index, cacheFormatVersion: MarkdownCacheService.currentCacheVersion
-        ))
+        XCTAssertThrowsError(try commit(unwritable))
         LibraryPersistenceService.flushPendingSave()
 
         let record = try BookInfo.load(from: book.tmbDirectory)
@@ -256,9 +250,7 @@ final class ContentAnalysisMergeTests: XCTestCase {
         let replaced = try replaceSource(of: original, with: "# Second Edition\n\nOne two three four five six.")
         let before = try Data(contentsOf: TextMouthPaths.bookInfoPath(in: original.tmbDirectory))
 
-        let committed = try LibraryPersistenceService.saveContentAnalysis(
-            for: stale.book, index: stale.index, cacheFormatVersion: MarkdownCacheService.currentCacheVersion
-        )
+        let committed = try commit(stale)
 
         XCTAssertNil(committed)
         XCTAssertEqual(try Data(contentsOf: TextMouthPaths.bookInfoPath(in: original.tmbDirectory)), before)
@@ -287,9 +279,7 @@ final class ContentAnalysisMergeTests: XCTestCase {
         XCTAssertEqual(moved.folderPath, destination)
         model.persistReadingPosition(bookID: original.id, position: ReadingPosition(chapterIndex: 0, characterOffset: 5))
 
-        XCTAssertNil(try LibraryPersistenceService.saveContentAnalysis(
-            for: stale.book, index: stale.index, cacheFormatVersion: MarkdownCacheService.currentCacheVersion
-        ))
+        XCTAssertNil(try commit(stale))
         LibraryPersistenceService.flushPendingSave()
 
         let record = try BookInfo.load(from: moved.tmbDirectory)
@@ -309,9 +299,7 @@ final class ContentAnalysisMergeTests: XCTestCase {
         other.tmbDirectoryName = book.tmbDirectoryName
         try other.makeBookInfo().save(to: book.tmbDirectory)
 
-        XCTAssertNil(try LibraryPersistenceService.saveContentAnalysis(
-            for: analysis.book, index: analysis.index, cacheFormatVersion: MarkdownCacheService.currentCacheVersion
-        ))
+        XCTAssertNil(try commit(analysis))
 
         let record = try BookInfo.load(from: book.tmbDirectory)
         XCTAssertEqual(record.metadata.bookID, other.id)
@@ -334,9 +322,7 @@ final class ContentAnalysisMergeTests: XCTestCase {
             XCTAssertNotEqual(earlier.index, later.index)
 
             for result in laterFinishesFirst ? [later, earlier] : [earlier, later] {
-                try LibraryPersistenceService.saveContentAnalysis(
-                    for: result.book, index: result.index, cacheFormatVersion: MarkdownCacheService.currentCacheVersion
-                )
+                try commit(result)
             }
 
             let record = try BookInfo.load(from: original.tmbDirectory)
@@ -418,7 +404,10 @@ final class ContentAnalysisMergeTests: XCTestCase {
 
         let row = try XCTUnwrap(model.bookByID(original.id))
         XCTAssertTrue(Set(Self.fieldsThatDiffer(before, row)).isSubset(of: Self.analysisFieldNames))
-        XCTAssertEqual(row.contentAnalysisFields, analysis.book.contentAnalysisFields)
+        // Which page reader wrote content.md is no news of an analysis: the reader hands none over.
+        var expected = analysis.book.contentAnalysisFields
+        expected.pageReaderVersion = original.pageReaderVersion
+        XCTAssertEqual(row.contentAnalysisFields, expected)
         XCTAssertEqual(try BookInfo.load(from: original.tmbDirectory).contentIndex, analysis.index)
         try assertRowEqualsItsPackage(original, in: model)
     }
@@ -434,9 +423,7 @@ final class ContentAnalysisMergeTests: XCTestCase {
         _ = try LibraryPersistenceService.retirePackage(of: book)
 
         LibraryPersistenceService.saveBookInfo(for: book)
-        XCTAssertNil(try LibraryPersistenceService.saveContentAnalysis(
-            for: analysis.book, index: analysis.index, cacheFormatVersion: MarkdownCacheService.currentCacheVersion
-        ))
+        XCTAssertNil(try commit(analysis))
         LibraryPersistenceService.flushPendingSave()
         waitPastLibrarySaveDebounce()
 
@@ -457,9 +444,7 @@ final class ContentAnalysisMergeTests: XCTestCase {
         newer.manualSortOrder = 3
         LibraryPersistenceService.saveBookInfo(for: newer)
 
-        XCTAssertNotNil(try LibraryPersistenceService.saveContentAnalysis(
-            for: analysis.book, index: analysis.index, cacheFormatVersion: MarkdownCacheService.currentCacheVersion
-        ))
+        XCTAssertNotNil(try commit(analysis))
 
         let record = try BookInfo.load(from: book.tmbDirectory)
         XCTAssertEqual(record.contentIndex, analysis.index)
@@ -686,6 +671,15 @@ final class ContentAnalysisMergeTests: XCTestCase {
         var analyzed = book
         let index = try XCTUnwrap(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &analyzed))
         return (analyzed, index)
+    }
+
+    /// Saves `analysis` as a cache batch does, with the stamp of the page reader that wrote its text (PG09).
+    @discardableResult
+    private func commit(_ analysis: (book: Book, index: BookContentIndex)) throws -> Book? {
+        try LibraryPersistenceService.saveContentAnalysis(
+            for: analysis.book, index: analysis.index, cacheFormatVersion: MarkdownCacheService.currentCacheVersion,
+            pageReaderVersion: .some(analysis.book.pageReaderVersion)
+        )
     }
 
     /// Replaces `book`'s source file with `text` and records the new hash

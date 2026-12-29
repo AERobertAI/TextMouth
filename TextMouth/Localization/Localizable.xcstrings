@@ -225998,157 +225998,157 @@
       }
     },
     "epubExportWriter.hint" : {
-      "comment" : "Hint of Convert to picker in Export when EPUB is chosen. Apple Books: app name.",
+      "comment" : "EPUB export hint. Apple Books is the reading app.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "كتاب إلكتروني يضم عناوين الكتاب الرئيسية ومحتوياته وأي أرقام صفحات، لتطبيق Apple Books وتطبيقات القراءة الأخرى. الكتاب المستورد من ملف EPUB يحتفظ بصوره."
+            "value" : "ينشئ كتابًا إلكترونيًا لتطبيق Apple Books وتطبيقات القراءة الأخرى. يحتفظ بالعناوين الرئيسية وجدول المحتويات وأرقام الصفحات والصور وأوصافها متى توفرت."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "বইয়ের হেডিং, সূচি এবং পৃষ্ঠা নম্বরসহ একটি ই-বুক, Apple Books ও অন্যান্য পড়ার অ্যাপের জন্য। EPUB থেকে আমদানি করা বইয়ের ছবিগুলো থেকে যায়।"
+            "value" : "Apple Books ও অন্যান্য পড়ার অ্যাপের জন্য একটি ই-বুক তৈরি করে। হেডিং, সূচিপত্র, পৃষ্ঠা নম্বর, ছবি ও ছবির বিবরণ থাকলে সেগুলো রেখে দেয়।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ein E-Book mit den Überschriften, dem Inhalt und allen Seitenzahlen des Buchs, für Apple Books und andere Lese-Apps. Ein aus einem EPUB importiertes Buch behält seine Bilder."
+            "value" : "Erstellt ein E-Book für Apple Books und andere Lese-Apps. Behält Überschriften, Inhaltsverzeichnis, Seitenzahlen, Bilder und Bildbeschreibungen bei, sofern vorhanden."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "An e-book with the book's headings, contents, and any page numbers, for Apple Books and other reading apps. A book imported from an EPUB keeps its pictures."
+            "value" : "Creates an e-book for Apple Books and other reading apps. Keeps headings, the table of contents, page numbers, pictures, and their descriptions when available."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Un libro electrónico con los encabezados, el índice y los números de página del libro, para Apple Books y otras apps de lectura. Un libro importado de un EPUB conserva sus imágenes."
+            "value" : "Crea un libro electrónico para Apple Books y otras apps de lectura. Conserva los encabezados, el índice, los números de página, las imágenes y sus descripciones cuando están disponibles."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "یک کتاب الکترونیکی با سرفصل‌ها، فهرست مطالب و شماره صفحه‌های کتاب، برای Apple Books و دیگر برنامه‌های مطالعه. کتابی که از EPUB وارد شده باشد تصاویرش را حفظ می‌کند."
+            "value" : "یک کتاب الکترونیکی برای Apple Books و دیگر برنامه‌های مطالعه ایجاد می‌کند. سرفصل‌ها، فهرست مطالب، شماره صفحه‌ها، تصاویر و توضیحات آن‌ها را در صورت وجود حفظ می‌کند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Un livre numérique avec les en-têtes, la table des matières et les éventuels numéros de page du livre, pour Apple Books et d’autres apps de lecture. Un livre importé d’un EPUB garde ses images."
+            "value" : "Crée un livre numérique pour Apple Books et d’autres apps de lecture. Conserve les en-têtes, la table des matières, les numéros de page, les images et leurs descriptions, s’ils sont disponibles."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ספר אלקטרוני עם כותרות הספר, תוכן העניינים ומספרי העמודים, בשביל Apple Books ואפליקציות קריאה אחרות. ספר שיובא מ-EPUB שומר על התמונות שלו."
+            "value" : "יוצר ספר אלקטרוני עבור Apple Books ואפליקציות קריאה אחרות. שומר על הכותרות, תוכן העניינים, מספרי העמודים, התמונות והתיאורים שלהן, אם הם זמינים."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "पुस्तक की हेडिंग, विषय-सूची और पृष्ठ संख्याओं (यदि हों) के साथ एक ई-बुक, Apple Books और अन्य रीडिंग ऐप के लिए। EPUB से आयात की गई पुस्तक के चित्र बने रहते हैं।"
+            "value" : "Apple Books और अन्य रीडिंग ऐप के लिए ई-बुक बनाता है। हेडिंग, विषय-सूची, पृष्ठ संख्याएँ, चित्र और उनके विवरण उपलब्ध होने पर उन्हें बनाए रखता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "E-book berisi tajuk, daftar isi, dan nomor halaman buku, untuk Apple Books dan app baca lainnya. Buku yang diimpor dari EPUB tetap memuat gambarnya."
+            "value" : "Membuat e-book untuk Apple Books dan app baca lainnya. Mempertahankan tajuk, daftar isi, nomor halaman, gambar, dan deskripsinya jika tersedia."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Un e-book con le intestazioni, l’indice e gli eventuali numeri di pagina del libro, per l’app Libri di Apple e altre app di lettura. Un libro importato da un EPUB conserva le sue immagini."
+            "value" : "Crea un e-book per l’app Libri di Apple e altre app di lettura. Mantiene le intestazioni, l’indice, i numeri di pagina, le immagini e le relative descrizioni, se disponibili."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ブックの見出し、目次、ページ番号を収めた電子書籍で、Apple Books などの App で読めます。EPUB から読み込んだブックの画像は保持されます。"
+            "value" : "Apple Books などの読書用 App で読める電子書籍を作成します。見出し、目次、ページ番号、画像、画像の説明がある場合は、それらを保持します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "표제, 목차 및 페이지 번호가 있는 전자책으로, Apple Books 및 다른 독서 앱에서 사용할 수 있습니다. EPUB에서 가져온 책은 이미지가 유지됩니다."
+            "value" : "Apple Books 및 다른 독서 앱에서 읽을 수 있는 전자책을 생성합니다. 표제, 목차, 페이지 번호, 이미지 및 이미지 설명이 있으면 그대로 유지합니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Een e-boek met de koppen, de inhoudsopgave en eventuele paginanummers van het boek, voor Apple Books en andere leesapps. Een boek dat uit een EPUB is geïmporteerd, behoudt zijn afbeeldingen."
+            "value" : "Maakt een e-boek voor Apple Books en andere leesapps. Behoudt koppen, de inhoudsopgave, paginanummers, afbeeldingen en de bijbehorende beschrijvingen als die beschikbaar zijn."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "E-book z nagłówkami, spisem treści i numerami stron książki, dla aplikacji Apple Books i innych aplikacji do czytania. Książka zaimportowana z pliku EPUB zachowuje swoje obrazy."
+            "value" : "Tworzy e-book dla aplikacji Apple Books i innych aplikacji do czytania. Zachowuje nagłówki, spis treści, numery stron, obrazy i ich opisy, jeśli są dostępne."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Um e-book com os cabeçalhos, o sumário e os números de página do livro, para o Apple Books e outros apps de leitura. Um livro importado de um EPUB mantém suas imagens."
+            "value" : "Cria um e-book para o Apple Books e outros apps de leitura. Mantém os cabeçalhos, o sumário, os números de página, as imagens e suas descrições, quando disponíveis."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Электронная книга с заголовками, оглавлением и номерами страниц, если они есть, для Apple Books и других приложений для чтения. Книга, импортированная из EPUB, сохраняет свои изображения."
+            "value" : "Создаёт электронную книгу для Apple Books и других приложений для чтения. Сохраняет заголовки, оглавление, номера страниц, изображения и их описания, если они есть."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "En e-bok med bokens rubriker, innehåll och eventuella sidnummer, för Apple Books och andra läsappar. En bok som importerats från en EPUB behåller sina bilder."
+            "value" : "Skapar en e-bok för Apple Books och andra läsappar. Behåller rubriker, innehållsförteckning, sidnummer, bilder och bildbeskrivningar om de finns."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "หนังสืออิเล็กทรอนิกส์ที่มีหัวข้อ สารบัญ และเลขหน้าของหนังสือ สำหรับ Apple Books และแอปอ่านอื่น ๆ หนังสือที่นำเข้าจาก EPUB จะยังมีรูปภาพอยู่"
+            "value" : "สร้างหนังสืออิเล็กทรอนิกส์สำหรับ Apple Books และแอปอ่านอื่น ๆ โดยเก็บหัวข้อ สารบัญ เลขหน้า รูปภาพ และคำอธิบายรูปภาพไว้หากมี"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Kitabın başlıklarını, içindekilerini ve varsa sayfa numaralarını içeren, Apple Books ve diğer okuma uygulamaları için bir e-kitap. EPUB'dan içe aktarılan bir kitap resimlerini korur."
+            "value" : "Apple Books ve diğer okuma uygulamaları için bir e-kitap oluşturur. Varsa başlıkları, içindekiler bölümünü, sayfa numaralarını, resimleri ve resim açıklamalarını korur."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Електронна книга із заголовками, змістом і номерами сторінок книги, для Apple Books та інших програм для читання. Книга, імпортована з EPUB, зберігає свої зображення."
+            "value" : "Створює електронну книгу для Apple Books та інших програм для читання. Зберігає заголовки, зміст, номери сторінок, зображення та їхні описи, якщо вони є."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "کتاب کی سرخیوں، فہرست مضامین اور صفحہ نمبروں (اگر ہوں) کے ساتھ ایک ای بک، Apple Books اور دوسری ریڈنگ ایپس کے لیے۔ EPUB سے درآمد کی گئی کتاب کی تصاویر برقرار رہتی ہیں۔"
+            "value" : "Apple Books اور دیگر ریڈنگ ایپس کے لیے ای بک بناتا ہے۔ سرخیاں، فہرست مضامین، صفحہ نمبر، تصاویر اور ان کی تفصیلات دستیاب ہوں تو انہیں برقرار رکھتا ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Sách điện tử có các đề mục, mục lục và số trang (nếu có) của sách, dành cho Apple Books và các ứng dụng đọc khác. Sách được nhập từ EPUB vẫn giữ hình ảnh."
+            "value" : "Tạo sách điện tử cho Apple Books và các ứng dụng đọc sách khác. Giữ lại đề mục, mục lục, số trang, hình ảnh và phần mô tả hình ảnh nếu có."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "电子书，包含图书的章节标题、目录和页码（如有），适用于 Apple 图书和其他阅读 App。从 EPUB 导入的图书会保留图片。"
+            "value" : "创建可在 Apple 图书和其他阅读 App 中阅读的电子书。保留已有的章节标题、目录、页码、图片和图片描述。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "電子書，含書籍的標題、目錄和頁碼（如有），適用於 Apple Books 和其他閱讀 App。從 EPUB 輸入的書籍會保留圖片。"
+            "value" : "製作可在 Apple Books 和其他閱讀 App 中閱讀的電子書。保留原有的標題、目錄、頁碼、圖片和圖片描述。"
           }
         }
       }
@@ -886581,6 +886581,3126 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "無效的 TextMouth 套件：%@"
+          }
+        }
+      }
+    },
+    "tmouth.archive" : {
+      "comment" : "Terminal help for archive.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اعرض محتويات الأرشيف أو استخرجها إلى مجلد جديد."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আর্কাইভের বিষয়বস্তুর তালিকা দেখুন বা নতুন ফোল্ডারে বের করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Liste den Inhalt eines Archivs auf oder entpacke es in einen neuen Ordner."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "List an archive or extract it into a new folder."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Muestra el contenido de un archivo comprimido o extráelo en una carpeta nueva."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "محتوای آرشیو را فهرست کنید یا آن را در پوشه‌ای جدید استخراج کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Affichez le contenu d’une archive ou extrayez-le dans un nouveau dossier."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הצגת תוכן הארכיון או חילוץ שלו לתיקייה חדשה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "आर्काइव की सामग्री की सूची देखें या उसे नए फ़ोल्डर में निकालें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tampilkan isi arsip atau ekstrak ke folder baru."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Elenca il contenuto di un archivio o estrailo in una nuova cartella."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "アーカイブの内容を一覧表示するか、新しいフォルダに展開します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "압축 파일의 내용을 나열하거나 새 폴더에 압축을 풉니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Toon de inhoud van een archief of pak het uit in een nieuwe map."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wyświetl zawartość archiwum lub rozpakuj je do nowego folderu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Liste o conteúdo de um arquivo compactado ou extraia-o em uma nova pasta."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Выведите содержимое архива или извлеките его в новую папку."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lista innehållet i ett arkiv eller packa upp det i en ny mapp."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "แสดงรายการในไฟล์บีบอัดหรือแตกไฟล์ไปยังโฟลเดอร์ใหม่"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Arşivin içeriğini listeleyin veya yeni bir klasöre çıkarın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Покажіть вміст архіву або розпакуйте його в нову папку."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آرکائیو کے مواد کی فہرست دیکھیں یا اسے نئے فولڈر میں نکالیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Liệt kê nội dung tệp nén hoặc giải nén vào thư mục mới."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "列出压缩包的内容或将其解压到新文件夹。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "列出封存檔的內容或將其解壓縮到新檔案夾。"
+          }
+        }
+      }
+    },
+    "tmouth.chapter" : {
+      "comment" : "Chapter number outside this book.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اختر رقم فصل في هذا الكتاب بدءًا من 1."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই বইয়ের অধ্যায়ের নম্বর ১ থেকে শুরু করে বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wähle eine Kapitelnummer dieses Buchs ab 1."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a chapter number in this book, starting at 1."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Elige un número de capítulo de este libro a partir del 1."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "شمارهٔ یکی از فصل‌های این کتاب را از ۱ به بعد انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Choisissez un numéro de chapitre de ce livre à partir de 1."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "יש לבחור מספר פרק בספר זה, החל מ־1."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस पुस्तक के अध्याय का नंबर 1 से शुरू करके चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pilih nomor bab dalam buku ini, mulai dari 1."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Scegli un numero di capitolo di questo libro a partire da 1."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このブックの章番号を1から選択してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "1부터 시작하는 이 책의 장 번호를 선택하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kies een hoofdstuknummer in dit boek, te beginnen bij 1."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wybierz numer rozdziału tej książki, zaczynając od 1."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Escolha um número de capítulo deste livro a partir de 1."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Выберите номер главы этой книги, начиная с 1."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Välj ett kapitelnummer i boken, från 1 och uppåt."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เลือกหมายเลขบทในหนังสือเล่มนี้โดยเริ่มจาก 1"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu kitapta 1’den başlayan bir bölüm numarası seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Виберіть номер розділу цієї книги, починаючи з 1."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس کتاب کا باب نمبر 1 سے شروع کر کے منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chọn số chương trong sách này, bắt đầu từ 1."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "请选择这本图书的章节编号，从 1 开始。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "請選擇這本書的章節編號，從 1 開始。"
+          }
+        }
+      }
+    },
+    "tmouth.convert" : {
+      "comment" : "Terminal help for convert. Keep --force.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "حوّل ملفًا، ولا تستبدل ملف الإخراج الموجود إلا باستخدام --force."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ফাইল রূপান্তর করুন এবং কেবল --force ব্যবহার করলেই আগের আউটপুট ফাইল প্রতিস্থাপন করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Konvertiere eine Datei und ersetze die vorhandene Ausgabedatei nur mit --force."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Convert a file, replacing an existing output only with --force."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Convierte un archivo y reemplaza la salida existente solo si usas --force."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فایل را تبدیل کنید و فقط با --force فایل خروجی موجود را جایگزین کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Convertissez un fichier en ne remplaçant le fichier de sortie existant qu’avec --force."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "המרת קובץ והחלפת קובץ פלט קיים רק באמצעות --force."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "फ़ाइल बदलें और मौजूदा आउटपुट फ़ाइल को केवल --force के साथ बदलें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Konversi file dan ganti file keluaran yang ada hanya dengan --force."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Converti un file e sostituisci il file di destinazione esistente solo con --force."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ファイルを変換します。既存の出力ファイルを置き換えるには --force を指定します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "파일을 변환합니다. 기존 출력 파일은 --force를 사용할 때만 대치합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Converteer een bestand en vervang het bestaande uitvoerbestand alleen met --force."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Przekonwertuj plik, zastępując istniejący plik wyjściowy tylko z opcją --force."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Converta um arquivo e substitua o arquivo de saída existente somente com --force."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Преобразуйте файл, заменяя существующий выходной файл только с параметром --force."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Konvertera en fil och ersätt en befintlig utdatafil endast med --force."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "แปลงไฟล์และแทนที่ไฟล์ผลลัพธ์เดิมเมื่อใช้ --force เท่านั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dosyayı dönüştürün ve mevcut çıktı dosyasını yalnızca --force ile değiştirin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Перетворіть файл, замінюючи наявний вихідний файл лише з параметром --force."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فائل تبدیل کریں اور موجودہ آؤٹ پٹ فائل کو صرف --force کے ساتھ بدلیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chuyển đổi tệp, chỉ thay thế tệp đầu ra hiện có khi dùng --force."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "转换文件，仅在使用 --force 时才替换现有输出文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "轉換檔案，只有使用 --force 時才會取代現有的輸出檔案。"
+          }
+        }
+      }
+    },
+    "tmouth.copied" : {
+      "comment" : "VoiceOver after copying the install command.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نُسخ الأمر إلى الحافظة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "কমান্ডটি ক্লিপবোর্ডে কপি হয়েছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Befehl in die Zwischenablage kopiert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Command copied to the clipboard."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Comando copiado al portapapeles."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فرمان در کلیپ‌بورد کپی شد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Commande copiée dans le presse-papiers."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הפקודה הועתקה ללוח."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "कमांड क्लिपबोर्ड पर कॉपी हो गया।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Perintah disalin ke papan klip."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Comando copiato negli appunti."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "コマンドをクリップボードにコピーしました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "명령을 클립보드에 복사했습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Commando naar het klembord gekopieerd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Polecenie skopiowano do schowka."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Comando copiado para a área de transferência."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Команда скопирована в буфер обмена."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kommandot kopierades till urklipp."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "คัดลอกคำสั่งไปยังคลิปบอร์ดแล้ว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Komut panoya kopyalandı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Команду скопійовано в буфер обміну."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کمانڈ کلپ بورڈ پر کاپی ہو گئی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đã sao chép lệnh vào bảng nhớ tạm."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "命令已拷贝到剪贴板。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已將指令拷貝到剪貼板。"
+          }
+        }
+      }
+    },
+    "tmouth.copyFailed" : {
+      "comment" : "VoiceOver after a failed copy.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تعذّر نسخ الأمر."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "কমান্ডটি কপি করা যায়নি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Der Befehl konnte nicht kopiert werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The command could not be copied."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se ha podido copiar el comando."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فرمان کپی نشد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Impossible de copier la commande."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא ניתן להעתיק את הפקודה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "कमांड कॉपी नहीं हो सका।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Perintah tidak dapat disalin."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non è stato possibile copiare il comando."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "コマンドをコピーできませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "명령을 복사할 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het commando kon niet worden gekopieerd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie udało się skopiować polecenia."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não foi possível copiar o comando."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не удалось скопировать команду."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Det gick inte att kopiera kommandot."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไม่สามารถคัดลอกคำสั่งได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Komut kopyalanamadı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не вдалося скопіювати команду."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کمانڈ کاپی نہیں ہو سکی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không thể sao chép lệnh."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "无法拷贝命令。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "無法拷貝指令。"
+          }
+        }
+      }
+    },
+    "tmouth.destination" : {
+      "comment" : "Unsafe or occupied Terminal output path.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اختر اسمًا جديدًا خارج المكتبة وحزم الكتب."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "লাইব্রেরি ও বইয়ের প্যাকেজগুলোর বাইরে একটি নতুন নাম বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wähle einen neuen Namen außerhalb der Bibliothek und der Buchpakete."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a new name outside the library and book packages."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Elige un nombre nuevo fuera de la biblioteca y de los paquetes de libros."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نامی تازه بیرون از کتابخانه و بسته‌های کتاب انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Choisissez un nouveau nom en dehors de la bibliothèque et des paquets de livres."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "יש לבחור שם חדש מחוץ לספרייה ולחבילות הספרים."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "लाइब्रेरी और किताब के पैकेज से बाहर नया नाम चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pilih nama baru di luar perpustakaan dan paket buku."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Scegli un nuovo nome fuori dalla libreria e dai pacchetti dei libri."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ライブラリとブックパッケージの外で新しい名前を選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "보관함과 책 패키지 밖에서 새 이름을 선택하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kies een nieuwe naam buiten de bibliotheek en de boekpakketten."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wybierz nową nazwę poza biblioteką i pakietami książek."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Escolha um novo nome fora da biblioteca e dos pacotes de livros."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Выберите новое имя вне библиотеки и пакетов книг."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Välj ett nytt namn utanför biblioteket och bokpaketen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เลือกชื่อใหม่นอกไลบรารีและแพ็กเกจหนังสือ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitaplığın ve kitap paketlerinin dışında yeni bir ad seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Виберіть нове ім’я поза бібліотекою та пакетами книг."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لائبریری اور کتابوں کے پیکیج سے باہر نیا نام منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chọn tên mới bên ngoài thư viện và các gói sách."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "请在资料库和图书包之外选择一个新名称。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "請在書庫和書籍套件之外選擇新名稱。"
+          }
+        }
+      }
+    },
+    "tmouth.failed" : {
+      "comment" : "Terminal failure without a more specific cause.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تعذر على TextMouth إكمال الأمر."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth কমান্ডটি সম্পূর্ণ করতে পারেনি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth konnte den Befehl nicht ausführen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth could not complete the command."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth no pudo completar el comando."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth نتوانست فرمان را کامل کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth n’a pas pu exécuter la commande."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא היה ניתן להשלים את הפקודה ב־TextMouth."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth कमांड पूरी नहीं कर सका।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth tidak dapat menyelesaikan perintah."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth non ha potuto completare il comando."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth でコマンドを実行できませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth에서 명령을 완료할 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kon de opdracht niet voltooien."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth nie mógł wykonać polecenia."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth não conseguiu concluir o comando."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не удалось выполнить команду."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kunde inte slutföra kommandot."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ไม่สามารถดำเนินคำสั่งให้เสร็จได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth komutu tamamlayamadı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не вдалося виконати команду."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth کمانڈ مکمل نہیں کر سکا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth không thể hoàn tất lệnh."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 无法完成命令。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 無法完成指令。"
+          }
+        }
+      }
+    },
+    "tmouth.feed" : {
+      "comment" : "Terminal help for a local feed or OPML file.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اعرض عناصر موجز محفوظ أو الاشتراكات في ملف OPML."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সংরক্ষিত ফিডের আইটেম বা OPML ফাইলের সাবস্ক্রিপশনের তালিকা দেখুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Liste die Einträge eines gespeicherten Feeds oder die Abonnements einer OPML-Datei auf."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "List items in a saved feed or subscriptions in an OPML file."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Enumera los elementos de un canal guardado o las suscripciones de un archivo OPML."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "موارد فید ذخیره‌شده یا اشتراک‌های فایل OPML را فهرست کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Affichez les éléments d’un flux enregistré ou les abonnements d’un fichier OPML."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הצגת פריטים בערוץ שמור או רשימת ההרשמות בקובץ OPML."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सहेजी हुई फ़ीड के आइटम या OPML फ़ाइल के सब्सक्रिप्शन की सूची दिखाएँ।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tampilkan item dalam feed yang disimpan atau langganan dalam file OPML."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Elenca gli elementi di un feed salvato o gli abbonamenti di un file OPML."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "保存済みのフィードの項目、またはOPMLファイルの登録内容を一覧表示します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "저장된 피드의 항목이나 OPML 파일의 구독 목록을 표시합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Toon de onderdelen van een bewaarde feed of de abonnementen in een OPML-bestand."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wyświetl pozycje zapisanego kanału lub subskrypcje z pliku OPML."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Liste os itens de um feed salvo ou as assinaturas de um arquivo OPML."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Выведите список материалов сохранённой ленты или подписок из файла OPML."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lista objekt i ett sparat flöde eller prenumerationer i en OPML-fil."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "แสดงรายการในฟีดที่บันทึกไว้หรือการสมัครรับในไฟล์ OPML"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kayıtlı bir beslemedeki öğeleri veya bir OPML dosyasındaki abonelikleri listeleyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Покажіть список матеріалів збереженої стрічки або підписок із файлу OPML."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "محفوظ فیڈ کے آئٹمز یا OPML فائل کی سبسکرپشنز کی فہرست دکھائیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Liệt kê các mục trong nguồn cấp đã lưu hoặc các đăng ký trong tệp OPML."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "列出已保存的订阅源中的项目或 OPML 文件中的订阅。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "列出已儲存的摘要中的項目或 OPML 檔案中的訂閱。"
+          }
+        }
+      }
+    },
+    "tmouth.help" : {
+      "comment" : "Introduction to Terminal help.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أوامر TextMouth لتطبيق الوحدة الطرفية"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "টার্মিনালের জন্য TextMouth কমান্ড"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth-Befehle für Terminal"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth commands for Terminal"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Comandos de TextMouth para Terminal"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فرمان‌های TextMouth برای ترمینال"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Commandes de TextMouth pour Terminal"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "פקודות TextMouth ליישום ״המסוף״"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "टर्मिनल के लिए TextMouth कमांड"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Perintah TextMouth untuk Terminal"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Comandi di TextMouth per Terminale"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ターミナル用の TextMouth コマンド"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "터미널용 TextMouth 명령"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth-opdrachten voor Terminal"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Polecenia TextMouth w Terminalu"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Comandos do TextMouth para o Terminal"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Команды TextMouth для Терминала"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth-kommandon för Terminal"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "คำสั่ง TextMouth สำหรับเทอร์มินัล"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Terminal için TextMouth komutları"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Команди TextMouth для Термінала"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ٹرمینل کے لیے TextMouth کمانڈز"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Các lệnh TextMouth cho Terminal"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“终端”中的 TextMouth 命令"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「終端機」的 TextMouth 指令"
+          }
+        }
+      }
+    },
+    "tmouth.info" : {
+      "comment" : "Terminal help for info.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اعرض تفاصيل الكتاب."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বইয়ের বিবরণ দেখুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zeige die Buchdetails an."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show book details."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Muestra los detalles del libro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جزئیات کتاب را نمایش دهید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Affichez les détails du livre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הצגת פרטי הספר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पुस्तक का विवरण देखें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tampilkan detail buku."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mostra i dettagli del libro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ブックの詳細を表示します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "책 세부사항을 표시합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Toon boekdetails."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pokaż szczegóły książki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mostre os detalhes do livro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Покажите сведения о книге."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Visa bokinformation."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "แสดงรายละเอียดหนังสือ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitap ayrıntılarını gösterin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Покажіть відомості про книгу."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب کی تفصیلات دکھائیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hiển thị chi tiết sách."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "显示图书详细信息。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "顯示書籍詳細資訊。"
+          }
+        }
+      }
+    },
+    "tmouth.install" : {
+      "comment" : "Help submenu to copy one shell command. Keep tmouth.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نسخ أمر تثبيت tmouth لاستخدامه في الوحدة الطرفية"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "টার্মিনালের জন্য tmouth ইনস্টল করার কমান্ড কপি করুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Installationsbefehl für tmouth für das Terminal kopieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy tmouth Installation Command for Terminal"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Copiar el comando de instalación de tmouth para Terminal"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کپی فرمان نصب tmouth برای ترمینال"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Copier la commande d’installation de tmouth pour Terminal"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "העתקת פקודת ההתקנה של tmouth עבור ״מסוף״"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "टर्मिनल के लिए tmouth इंस्टॉल करने का कमांड कॉपी करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Salin Perintah Pemasangan tmouth untuk Terminal"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Copia il comando di installazione di tmouth per Terminale"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ターミナル用のtmouthインストールコマンドをコピー"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "터미널용 tmouth 설치 명령 복사"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kopieer installatiecommando voor tmouth voor Terminal"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kopiuj polecenie instalacji tmouth do Terminala"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Copiar comando de instalação do tmouth para o Terminal"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Скопировать команду установки tmouth для Терминала"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kopiera installationskommandot för tmouth för Terminal"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "คัดลอกคำสั่งติดตั้ง tmouth สำหรับเทอร์มินัล"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Terminal için tmouth Yükleme Komutunu Kopyala"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Скопіювати команду встановлення tmouth для Термінала"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ٹرمینل کے لیے tmouth کی تنصیب کی کمانڈ کاپی کریں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sao chép lệnh cài đặt tmouth cho Terminal"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "拷贝用于在终端安装 tmouth 的命令"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "拷貝用於在終端機安裝 tmouth 的指令"
+          }
+        }
+      }
+    },
+    "tmouth.list" : {
+      "comment" : "Terminal help for list.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اعرض الكتب ومعرّفاتها في المكتبة المحفوظة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সংরক্ষিত লাইব্রেরির বই ও সেগুলোর আইডি দেখুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Liste die Bücher und ihre IDs in der gespeicherten Bibliothek auf."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "List books and their IDs in the saved library."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Enumera los libros y sus identificadores en la biblioteca guardada."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب‌ها و شناسه‌های آن‌ها را در کتابخانهٔ ذخیره‌شده فهرست کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Affichez les livres et leurs identifiants dans la bibliothèque enregistrée."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הצגת הספרים והמזהים שלהם בספרייה השמורה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सहेजी हुई लाइब्रेरी की किताबें और उनके आईडी दिखाएँ।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tampilkan buku dan ID-nya di perpustakaan tersimpan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Elenca i libri e i loro ID nella libreria salvata."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "保存済みのライブラリのブックとIDを一覧表示します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "저장된 보관함의 책과 ID를 나열합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Toon de boeken en hun ID’s in de bewaarde bibliotheek."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wyświetl książki i ich identyfikatory w zapisanej bibliotece."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Liste os livros e seus IDs na biblioteca salva."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Выведите список книг и их идентификаторов в сохранённой библиотеке."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lista böcker och deras ID:n i det sparade biblioteket."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "แสดงรายการหนังสือและ ID ในไลบรารีที่บันทึกไว้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kayıtlı kitaplıktaki kitapları ve kimliklerini listeleyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Виведіть список книг та їхніх ідентифікаторів у збереженій бібліотеці."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "محفوظ لائبریری کی کتابیں اور ان کے آئی ڈی دکھائیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Liệt kê sách và ID của sách trong thư viện đã lưu."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "列出已保存的资料库中的图书及其 ID。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "列出已儲存書庫中的書籍及其 ID。"
+          }
+        }
+      }
+    },
+    "tmouth.noLibrary" : {
+      "comment" : "Library unavailable. Keep --data-dir.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اختر مجلد بيانات TextMouth تم تنزيله باستخدام --data-dir."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "--data-dir দিয়ে ডাউনলোড করা TextMouth ডেটা ফোল্ডার বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wähle mit --data-dir einen heruntergeladenen TextMouth-Datenordner."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a downloaded TextMouth data folder with --data-dir."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Elige una carpeta de datos de TextMouth descargada con --data-dir."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "با --data-dir یک پوشهٔ دادهٔ TextMouth را که بارگیری شده انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Choisissez un dossier de données TextMouth téléchargé avec --data-dir."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "יש לבחור תיקיית נתוני TextMouth שהורדה באמצעות --data-dir."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "--data-dir से डाउनलोड किया हुआ TextMouth डेटा फ़ोल्डर चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pilih folder data TextMouth yang sudah diunduh dengan --data-dir."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Scegli una cartella dati di TextMouth già scaricata con --data-dir."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "--data-dir でダウンロード済みのTextMouthデータフォルダを選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "--data-dir로 다운로드한 TextMouth 데이터 폴더를 선택하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kies met --data-dir een gedownloade gegevensmap van TextMouth."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wskaż pobrany folder danych TextMouth za pomocą --data-dir."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Escolha uma pasta de dados do TextMouth já baixada com --data-dir."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Укажите загруженную папку данных TextMouth с помощью --data-dir."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Välj en hämtad datamapp för TextMouth med --data-dir."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เลือกโฟลเดอร์ข้อมูล TextMouth ที่ดาวน์โหลดไว้ด้วย --data-dir"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "--data-dir ile indirilmiş bir TextMouth veri klasörü seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Укажіть завантажену папку даних TextMouth за допомогою --data-dir."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "--data-dir کے ذریعے ڈاؤن لوڈ کیا ہوا TextMouth ڈیٹا فولڈر منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dùng --data-dir để chọn thư mục dữ liệu TextMouth đã tải về."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "请用 --data-dir 选择已下载的 TextMouth 数据文件夹。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "請使用 --data-dir 選擇已下載的 TextMouth 資料檔案夾。"
+          }
+        }
+      }
+    },
+    "tmouth.password" : {
+      "comment" : "No terminal for a password prompt.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "شغّل هذا الأمر في الوحدة الطرفية لإدخال كلمة السر."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "পাসওয়ার্ড দিতে টার্মিনালে এই কমান্ডটি চালান।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Führe diesen Befehl in Terminal aus, um das Passwort einzugeben."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Run this command in Terminal to enter the password."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ejecuta este comando en Terminal para introducir la contraseña."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "برای وارد کردن گذرواژه این فرمان را در ترمینال اجرا کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Exécutez cette commande dans Terminal pour saisir le mot de passe."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "כדי להזין את הסיסמה יש להריץ את הפקודה ביישום ״המסוף״."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पासवर्ड दर्ज करने के लिए यह कमांड टर्मिनल में चलाएँ।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jalankan perintah ini di Terminal untuk memasukkan kata sandi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Esegui questo comando in Terminale per inserire la password."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "パスワードを入力するには、ターミナルでこのコマンドを実行してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "암호를 입력하려면 터미널에서 이 명령을 실행하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Voer deze opdracht uit in Terminal om het wachtwoord in te voeren."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Uruchom to polecenie w Terminalu, aby podać hasło."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Execute este comando no Terminal para inserir a senha."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Выполните эту команду в Терминале, чтобы ввести пароль."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kör det här kommandot i Terminal för att ange lösenordet."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เรียกใช้คำสั่งนี้ในเทอร์มินัลเพื่อป้อนรหัสผ่าน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Parolayı girmek için bu komutu Terminal’de çalıştırın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Виконайте цю команду в Терміналі, щоб ввести пароль."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پاس ورڈ درج کرنے کے لیے یہ کمانڈ ٹرمینل میں چلائیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chạy lệnh này trong Terminal để nhập mật khẩu."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "请在“终端”中运行此命令以输入密码。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "請在「終端機」中執行此指令來輸入密碼。"
+          }
+        }
+      }
+    },
+    "tmouth.read" : {
+      "comment" : "Terminal help for read and --headings.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اقرأ ملفًا أو اعرض قائمة بعناوينه الرئيسية."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ফাইল পড়ুন বা এর হেডিংগুলোর তালিকা দেখুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lies eine Datei oder liste ihre Überschriften auf."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read a file or list its headings."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lee un archivo o muestra sus encabezados."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فایل را بخوانید یا فهرست سرفصل‌های آن را ببینید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lisez un fichier ou affichez la liste de ses en-têtes."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "קריאת קובץ או הצגת רשימת הכותרות שלו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "फ़ाइल पढ़ें या उसकी हेडिंग की सूची देखें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Baca file atau tampilkan daftar tajuknya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Leggi un file o elencane le intestazioni."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ファイルを読み取るか、見出しの一覧を表示します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "파일을 읽거나 표제 목록을 표시합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lees een bestand of toon een lijst van de koppen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Odczytaj plik lub wyświetl listę jego nagłówków."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Leia um arquivo ou liste seus cabeçalhos."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Прочитайте файл или выведите список его заголовков."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Läs en fil eller lista dess rubriker."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "อ่านไฟล์หรือแสดงรายการหัวข้อในไฟล์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bir dosyayı okuyun veya başlıklarını listeleyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Прочитайте файл або виведіть список його заголовків."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فائل پڑھیں یا اس کی سرخیوں کی فہرست دیکھیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đọc tệp hoặc liệt kê các đề mục trong tệp."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "读取文件或列出其中的章节标题。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "讀取檔案或列出其中的標題。"
+          }
+        }
+      }
+    },
+    "tmouth.search" : {
+      "comment" : "Terminal help for search.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ابحث في عنوان الكتاب واسم المؤلف ونص القراءة المحفوظ."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "শিরোনাম, লেখক ও পড়ার জন্য সংরক্ষিত লেখায় খুঁজুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Durchsuche Titel, Autoren und den gespeicherten Lesetext."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search titles, authors and saved reading text."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Busca en los títulos, los autores y el texto de lectura guardado."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "در عنوان کتاب، نام نویسنده و متن ذخیره‌شده برای خواندن جست‌وجو کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Recherchez dans les titres, les auteurs et le texte de lecture enregistré."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "חיפוש בשם היצירה, בשם המחבר ובטקסט הקריאה השמור."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "शीर्षकों, लेखकों और पढ़ने के लिए सहेजे गए टेक्स्ट में खोजें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cari dalam judul, penulis, dan teks bacaan tersimpan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cerca nei titoli, negli autori e nel testo di lettura salvato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "タイトル、著者、保存済みの読み上げテキストを検索します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "제목, 저자 및 저장된 읽기 텍스트를 검색합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zoek in titels, auteurs en bewaarde leestekst."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Szukaj w tytułach, autorach i zapisanym tekście do czytania."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Busque em títulos, autores e no texto de leitura salvo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ищите по названиям, авторам и сохранённому тексту для чтения."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sök i titlar, författare och sparad lästext."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ค้นหาชื่อเรื่อง ผู้แต่ง และข้อความสำหรับอ่านที่บันทึกไว้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Başlıklarda, yazarlarda ve kayıtlı okuma metninde arayın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Шукайте за назвами, авторами та збереженим текстом для читання."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "عنوانات، مصنفین اور پڑھنے کے لیے محفوظ متن میں تلاش کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tìm trong tiêu đề, tác giả và văn bản đọc đã lưu."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "搜索书名、作者和已保存的阅读文本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "搜尋書名、作者和已儲存的朗讀文字。"
+          }
+        }
+      }
+    },
+    "tmouth.unreadable" : {
+      "comment" : "Terminal file error.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تعذر على TextMouth قراءة هذا الملف."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth এই ফাইলটি পড়তে পারেনি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth konnte diese Datei nicht lesen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth could not read this file."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth no pudo leer este archivo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth نتوانست این فایل را بخواند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth n’a pas pu lire ce fichier."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא ניתן היה לקרוא את הקובץ ביישום TextMouth."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth यह फ़ाइल नहीं पढ़ सका।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth tidak dapat membaca file ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth non ha potuto leggere questo file."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth でこのファイルを読み取れませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth에서 이 파일을 읽을 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kon dit bestand niet lezen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth nie mógł odczytać tego pliku."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth não conseguiu ler este arquivo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не удалось прочитать этот файл."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kunde inte läsa filen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ไม่สามารถอ่านไฟล์นี้ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth bu dosyayı okuyamadı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не вдалося прочитати цей файл."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth یہ فائل نہیں پڑھ سکا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth không thể đọc tệp này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 无法读取此文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 無法讀取此檔案。"
+          }
+        }
+      }
+    },
+    "tmouth.usage" : {
+      "comment" : "Terminal syntax error. Keep tmouth --help.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تحقق من الأمر باستخدام tmouth --help."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tmouth --help দিয়ে কমান্ডটি যাচাই করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Prüfe den Befehl mit tmouth --help."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check the command with tmouth --help."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Comprueba el comando con tmouth --help."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فرمان را با tmouth --help بررسی کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vérifiez la commande avec tmouth --help."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "אפשר לבדוק את הפקודה באמצעות tmouth --help."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tmouth --help से कमांड जाँचें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Periksa perintah dengan tmouth --help."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Controlla il comando con tmouth --help."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tmouth --help でコマンドを確認してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tmouth --help로 명령을 확인하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Controleer de opdracht met tmouth --help."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sprawdź polecenie za pomocą tmouth --help."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Confira o comando com tmouth --help."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Проверьте команду с помощью tmouth --help."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kontrollera kommandot med tmouth --help."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ตรวจสอบคำสั่งด้วย tmouth --help"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Komutu tmouth --help ile denetleyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Перевірте команду за допомогою tmouth --help."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tmouth --help سے کمانڈ کی جانچ کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kiểm tra lệnh bằng tmouth --help."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "请用 tmouth --help 检查命令。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "請使用 tmouth --help 檢查指令。"
+          }
+        }
+      }
+    },
+    "tmouth.whichBook" : {
+      "comment" : "Missing or ambiguous book. Keep tmouth list.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اختر عنوانًا فريدًا أو معرّف كتاب من tmouth list."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tmouth list থেকে একটি অনন্য শিরোনাম বা বইয়ের আইডি বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wähle einen eindeutigen Titel oder eine Buch-ID aus tmouth list."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a unique title or a book ID from tmouth list."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Elige un título único o un identificador de libro de tmouth list."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "از tmouth list عنوانی یکتا یا شناسهٔ کتاب را انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Choisissez un titre unique ou un identifiant de livre dans tmouth list."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "יש לבחור את שם היצירה אם הוא ייחודי, או מזהה ספר מתוך tmouth list."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tmouth list से कोई अनन्य शीर्षक या किताब का आईडी चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pilih judul unik atau ID buku dari tmouth list."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Scegli un titolo univoco o un ID libro da tmouth list."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tmouth list から重複のないタイトルまたはブックIDを選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tmouth list에서 중복되지 않는 제목이나 책 ID를 선택하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kies een unieke titel of boek-ID uit tmouth list."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wybierz unikatowy tytuł lub identyfikator książki z tmouth list."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Escolha um título único ou um ID de livro em tmouth list."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Выберите уникальное название или идентификатор книги из списка tmouth list."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Välj en unik titel eller ett bok-ID från tmouth list."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เลือกชื่อเรื่องที่ไม่ซ้ำกันหรือ ID หนังสือจาก tmouth list"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tmouth list içinden benzersiz bir başlık veya kitap kimliği seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Виберіть унікальну назву або ідентифікатор книги зі списку tmouth list."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tmouth list سے منفرد عنوان یا کتاب کا آئی ڈی منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chọn một tiêu đề duy nhất hoặc ID sách từ tmouth list."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "请从 tmouth list 中选择唯一的书名或图书 ID。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "請從 tmouth list 中選擇唯一的書名或書籍 ID。"
+          }
+        }
+      }
+    },
+    "tmouth.wrong" : {
+      "comment" : "Terminal password error.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم تفتح كلمة السر هذا الملف."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই পাসওয়ার্ড দিয়ে ফাইলটি খোলা যায়নি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mit diesem Passwort ließ sich die Datei nicht öffnen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The password did not open this file."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La contraseña no abrió este archivo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این گذرواژه فایل را باز نکرد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ce mot de passe n’a pas permis d’ouvrir le fichier."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא ניתן היה לפתוח את הקובץ באמצעות סיסמה זו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस पासवर्ड से फ़ाइल नहीं खुली।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kata sandi ini tidak dapat membuka file."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La password non ha aperto questo file."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このパスワードではファイルを開けませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 암호로 파일을 열 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Met dit wachtwoord kon het bestand niet worden geopend."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "To hasło nie otworzyło pliku."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A senha não abriu este arquivo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не удалось открыть файл с этим паролем."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Det gick inte att öppna filen med lösenordet."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "รหัสผ่านนี้ไม่สามารถเปิดไฟล์ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu parola dosyayı açamadı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не вдалося відкрити файл із цим паролем."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس پاس ورڈ سے فائل نہیں کھلی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không thể mở tệp này bằng mật khẩu đó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "无法用这个密码打开此文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "無法以此密碼打開檔案。"
           }
         }
       }

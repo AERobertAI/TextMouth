@@ -282,10 +282,8 @@ final class BookSettingsUITests: TextMouthUITestCase {
     /// the slider inside it takes the touch (run 50968448763).
     private func scrollToTheEndOf(_ row: XCUIElement, in app: XCUIApplication) throws {
         let window = app.windows.firstMatch.frame
-        let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70))
-        let higher = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
         let shows = try Self.repeatUntil(row.exists && window.contains(row.frame), atMost: 10) {
-            lower.press(forDuration: 0.1, thenDragTo: higher)
+            dragTheList(in: app)
             try waitUntilStill(app)
         }
         XCTAssertTrue(shows, "\(row) never showed whole:\n\(app.debugDescription)")

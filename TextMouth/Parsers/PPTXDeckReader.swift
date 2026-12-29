@@ -141,9 +141,10 @@ package enum PPTXDeckReader {
             case .block(let block):
                 slide.blocks.append(block)
                 continue
-            case .picture(let relationshipID):
+            case .picture(let relationshipID, let description):
                 // The file's own part tells an ornament that many slides show.
-                slide.blocks.append(.undescribedPicture(in: relationships.part(for: relationshipID) ?? ""))
+                let file = relationships.part(for: relationshipID) ?? ""
+                slide.blocks.append(.picture(description: PictureMarkdown.words(description: description, picture: file)))
                 continue
             case .diagram(let relationshipID):
                 linked = (relationshipID, .diagram)
@@ -465,9 +466,9 @@ package final class PPTXSlideReader: PPTXXMLReader {
     package enum Item: Equatable {
         /// Something read whole from this part.
         case block(SlideBlock)
-        /// A picture without a description, whose file is the part its
-        /// relationship names; an empty one when it names none.
-        case picture(relationshipID: String)
+        /// A picture whose file is the part its relationship names.
+        /// Only an export needs the part for a picture with words.
+        case picture(relationshipID: String, description: String = "")
         /// A diagram whose words are in the part its relationship names.
         case diagram(relationshipID: String)
         /// A chart whose title is in the part its relationship names, and
@@ -809,9 +810,10 @@ package final class PPTXSlideReader: PPTXXMLReader {
     private func producedOnSlide(by shape: Shape) -> [Item] {
         let isDescribed = !shape.isDecorative && !shape.description.isEmpty
         var picture: [Item] = isDescribed ? [.block(.picture(description: shape.description))] : []
-        if shape.element == "p:pic", !isDescribed, !shape.isDecorative, !shape.isRecording {
-            chargeDeck { try budget.spendBlock() }
-            picture = [.picture(relationshipID: shape.picture)]
+        if shape.element == "p:pic", !isDescribed || PictureMarkdown.exporting, !shape.isDecorative, !shape.isRecording {
+            // Reading a description has already charged this block.
+            if !isDescribed { chargeDeck { try budget.spendBlock() } }
+            picture = [.picture(relationshipID: shape.picture, description: shape.description)]
         }
         guard shape.element == "p:sp" else {
             // A picture, frame, group, or connector: its description, then
@@ -821,7 +823,7 @@ package final class PPTXSlideReader: PPTXXMLReader {
             let held = shape.items.filter { item in
                 switch item {
                 case .chart: return !isDescribed
-                case .picture: return !isDescribed && !shape.isDecorative
+                case .picture(_, let words): return !words.isEmpty || (!isDescribed && !shape.isDecorative)
                 case .block, .diagram: return true
                 }
             }

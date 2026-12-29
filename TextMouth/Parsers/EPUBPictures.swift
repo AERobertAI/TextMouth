@@ -45,9 +45,9 @@ package struct BookPicturePlace: Equatable, Sendable {
 
 /// A binary's local name can itself begin with "data:". The two kinds of
 /// address must stay distinct even in the digest cache.
-private struct PictureAddress: Hashable {
-    let path: String
-    var inline = false
+package struct PictureAddress: Hashable, Sendable {
+    package let path: String
+    package var inline = false
 }
 
 /// A chapter's text with its base for relative references. Most readers
@@ -106,10 +106,13 @@ package struct EPUBPictures: BookPictureSource {
 
     /// The path, inside the archive, of the picture that the document at
     /// `documentPath` names as `source`, or nil when the source names
-    /// nothing inside the book: it is empty, or has a scheme.
+    /// nothing inside the book: it is empty, or has a scheme or the two
+    /// slashes of a web address. One that climbs past the top folder
+    /// stays there, as EPUB 3.3 says of the container root URL, so that
+    /// a picture every reading app shows is found here too.
     package static func path(ofPictureAt source: String, inDocument documentPath: String) -> String? {
         let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !hasScheme(trimmed) else { return nil }
+        guard !trimmed.isEmpty, !trimmed.hasPrefix("//"), !hasScheme(trimmed) else { return nil }
         return ParserUtilities.resolvedPackagePath(trimmed, relativeTo: documentPath, preserveFragment: false)
     }
 
@@ -181,13 +184,13 @@ extension BookPictureSource {
     package var renderingSourceDigest: String? { nil }
 
     /// The same region need never be rendered for listing or weaving.
-    private func renderingDigest(at path: String) -> String? {
+    package func renderingDigest(at path: String) -> String? {
         renderingSourceDigest.map { BookPicture.digest(of: Data(($0 + path).utf8)) }
     }
 
     /// An inline address holds its own bytes and needs no chapter base.
     /// Keep page renderings confined to their numbered regions.
-    private func reference(
+    package func reference(
         _ name: String, in document: String, resolvingEdit: ((String) -> String?)? = nil
     ) -> PictureAddress? {
         if renderingSourceDigest == nil, InlinePictures.isInline(name) { return PictureAddress(path: name, inline: true) }
@@ -250,7 +253,7 @@ extension BookPictureSource {
 
     /// Individual readers also enforce this limit before allocating.
     /// Keep the same ceiling on every route into ImageIO.
-    private func boundedBytes(at address: PictureAddress) -> Data? {
+    package func boundedBytes(at address: PictureAddress) -> Data? {
         let loaded = address.inline ? InlinePictures().bytes(atPath: address.path) : bytes(atPath: address.path)
         guard let data = loaded, !data.isEmpty, data.count <= EPUBPictures.maximumPictureBytes else { return nil }
         return data

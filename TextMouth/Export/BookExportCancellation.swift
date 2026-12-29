@@ -20,13 +20,18 @@ package final class BookExportCancellation: Sendable {
     /// named for the import, whose Cancel it was made for.
     package let childProcesses = ImportCancellation()
 
-    /// Makes one, as the initializer Swift writes does; written out so that code outside
-    /// this module can call it (FR76).
-    package init() {}
+    /// Only a preview expires. A real export runs until it finishes or
+    /// the listener presses Stop, however long the book takes.
+    private let hasExpired: (@Sendable () -> Bool)?
+
+    /// Reuse the export's cancellation points for a time-limited preview.
+    package init(hasExpired: (@Sendable () -> Bool)? = nil) {
+        self.hasExpired = hasExpired
+    }
 
     /// Whether the export is to stop at its next file.
     package var isCancelled: Bool {
-        cancelled.withLock { $0 }
+        cancelled.withLock { $0 } || hasExpired?() == true
     }
 
     /// Stops the export before its next file, and kills the child process

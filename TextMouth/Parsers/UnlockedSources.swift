@@ -180,6 +180,10 @@ package enum ProtectionDetector {
     ///   available to rows until the new one is ready.
     package static func scheme(ofFileAt url: URL, format: BookFormat, afterReplacement: Bool = false) -> ProtectionScheme? {
         guard !format.isAudio else { return nil }
+        #if os(macOS)
+        // Even the unlock's second look must leave the saved answers alone.
+        if TextMouthRuntime.isTerminalCommand { return look(at: url, format: format) }
+        #endif
         // (A .docx may be a ZIP archive with a password or an encrypted package.)
         let path = url.standardizedFileURL.path
         // A file that is only in the cloud is not looked at: any read would

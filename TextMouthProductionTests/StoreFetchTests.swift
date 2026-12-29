@@ -1278,6 +1278,30 @@ final class StoreFetchTests: XCTestCase {
         }
     }
 
+    /// The file and the edit it supplies must agree byte for byte.
+    /// Expand the listener's chosen number only when reading the book.
+    func testFetchedEquationEditTravelsWithItsOwnNumber() async throws {
+        let term = Equation.token("x", "mi")
+        let data = Data(term.mathML.utf8).base64EncodedString()
+        let text = "\u{FEFF}Cafe\u{301} x<!-- math: 37 -->.\r\n\r\n<!-- math 37: \(data) -->\r\nAgain x<!-- math: 37 -->."
+        let bytes = Data(text.utf8)
+        let digest = FingerprintHasher.md5.digestOfData(bytes)
+        let world = try makeWorld(beside: [
+            TextMouthPaths.bookInfoFileName: try record(ofEdit: digest),
+            TextMouthPaths.contentMarkdownFileName: text
+        ])
+        try await world.fetch.fetch(package: world.placeholder)
+        try await world.fetch.bringEditInTextAlone(in: world.placeholder)
+        let saved = try XCTUnwrap(EditedTextTravel.read(in: world.placeholder))
+        let cache = TextMouthPaths.contentMarkdownPath(in: world.placeholder)
+        XCTAssertEqual(saved.digest, digest)
+        XCTAssertEqual(saved.text.map { Data($0.utf8) }, bytes)
+        XCTAssertEqual(try Data(contentsOf: cache), bytes)
+        let working = try ContentMarkdown.cacheText(from: bytes, at: cache, tables: nil)
+        let page = try MarkdownDocParser.parseChapterWithStructure(markdown: working)
+        XCTAssertEqual(page.structure.equations.count, 2)
+    }
+
     /// A damaged text that a person had changed on the other device isn't left out without a word, unless the change
     /// travels in a file of its own or in the transcript. Its record tells, and one that is damaged too counts as a change.
     func testALostEditIsNotLeftOutSilently() async throws {

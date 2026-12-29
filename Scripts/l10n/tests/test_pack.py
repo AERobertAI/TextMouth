@@ -249,6 +249,26 @@ class FixtureTests(PackCase):
         self.assertEqual(b"\xc3\x28\0", bad["en"][:3])
         self.assertEqual(good["en"].split(b"\0")[1:], bad["en"].split(b"\0")[1:])
 
+    def test_corrupt_fixture_uses_the_same_platform_ids_as_the_build(self):
+        """Only the English should be damaged, even in a pack with no Terminal commands."""
+        path = self.write_catalog({"a.one": line("One"), "tmouth.help": line("Commands")})
+        out = self.folder / "Bad.pack"
+        for platform in ("macosx", "iphoneos", "iphonesimulator"):
+            with self.subTest(platform=platform):
+                options = ["--catalog", path, "--platform", platform, "--out", out]
+                self.assertEqual(0, self.run_main("corrupt-fixture", *options)[0])
+                expected = pack.raw_blob(pack.build_plan(path, platform=platform).ids)
+                self.assertEqual(expected, self.raw_blobs_of(out.read_bytes())[pack.IDS_BLOB])
+
+    def test_corrupt_fixture_needs_an_english_entry_after_filtering(self):
+        """A catalog containing only Terminal commands leaves no iPhone entry to damage."""
+        path = self.write_catalog({"tmouth.help": line("Commands")})
+        out = self.folder / "Bad.pack"
+        status, _, error = self.run_main("corrupt-fixture", "--catalog", path, "--platform", "iphoneos", "--out", out)
+        self.assertEqual(1, status)
+        self.assertIn("no English entry", error)
+        self.assertFalse(out.exists())
+
     @staticmethod
     def raw_blobs_of(data):
         """{blob name: raw bytes} of the pack `data`, without checking its UTF-8 (so a corrupt pack can be read)."""
@@ -383,6 +403,28 @@ class FormatTests(PackCase):
 
 class BuildTests(PackCase):
     """The same input gives the same bytes; the window is the blob's own size; the stamp lets a build skip."""
+
+    def test_terminal_only_adds_bytes_on_the_mac(self):
+        """Switch platforms in place to test the stamp as well as the size."""
+        shared = {"a.one": line("One", es="Uno")}
+        path = self.write_catalog(shared)
+        previous = pack.build_bytes(pack.build_plan(path))
+        self.write_catalog({**shared, "tmouth.help": line("Commands", es="Comandos")})
+        out = self.folder / "Strings.pack"
+        for platform in ("macosx", "iphoneos", "iphonesimulator", "macosx"):
+            options = ["--catalog", path, "--platform", platform]
+            self.assertEqual(0, self.run_main("build", "--out", out, *options)[0])
+            stamp = pack.stamp_of(path, pack.MAX_ID_LENGTH, platform=platform)
+            self.assertTrue(pack.is_up_to_date(out, stamp), platform)
+            self.assertEqual(platform == "macosx", pack.is_up_to_date(out, pack.stamp_of(path, pack.MAX_ID_LENGTH)))
+            self.assertEqual(0, self.run_main("verify", out, *options)[0])
+            built = out.read_bytes()
+            ids = pack.read_pack(built).ids
+            if platform == "macosx":
+                self.assertEqual(ids, ["a.one", "tmouth.help"])
+            else:
+                self.assertEqual(ids, ["a.one"])
+                self.assertEqual(len(built), len(previous))
 
     def test_the_same_catalog_gives_the_same_bytes(self):
         path = FIXTURES / "plurals.xcstrings"

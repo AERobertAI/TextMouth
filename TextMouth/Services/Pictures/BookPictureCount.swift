@@ -47,12 +47,16 @@ extension Book {
         format.pictureReader != nil && !tmbDirectoryName.isEmpty
     }
 
+    /// The reading and the edition it came from. A package can hold
+    /// a newer record than the library row, or no fingerprint at all.
+    func pictureFingerprint(access: MaintenanceFileAccess) -> TextCacheFingerprint? {
+        BookTextEditSessions.recordedTextCacheFingerprint(of: self, access: access) ?? textCacheFingerprint
+    }
+
     /// The most recent text this command may use. Check it before
     /// reading any links and again when the journal takes its copy.
     func pictureTextDigest(edit: String?, access: MaintenanceFileAccess) -> String? {
-        if let edit { return edit }
-        let written = BookTextEditSessions.recordedTextCacheFingerprint(of: self, access: access) ?? textCacheFingerprint
-        return written?.cache.digest
+        edit ?? pictureFingerprint(access: access)?.cache.digest
     }
 
     /// Apply the same size and reference limits before listing pictures
