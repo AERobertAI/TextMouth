@@ -44,6 +44,8 @@ final class ArabicRTLUITests: TextMouthUITestCase {
         static let jumpToPercent = "الانتقال إلى النسبة المئوية"
         static let searchLibraryField = "البحث في المكتبة"
         static let skipForward = "تخطي للأمام"
+        /// How iOS begins the name of a scroll bar, vertical or horizontal.
+        static let scrollBar = "شريط تمرير"
     }
 
     /// Launches in Arabic into the reader with Alice loaded.
@@ -150,7 +152,7 @@ final class ArabicRTLUITests: TextMouthUITestCase {
     }
 
     /// Fails if any on-screen element in `elements` has a horizontal frame that
-    /// extends outside the app's screen bounds.
+    /// extends outside the app's screen bounds. The system's own scroll bars do in every language.
     private func assertElementsWithinScreen(
         _ elements: [Element],
         in app: XCUIApplication,
@@ -161,7 +163,7 @@ final class ArabicRTLUITests: TextMouthUITestCase {
         let screen = app.frame
         XCTAssertFalse(elements.isEmpty, "[\(stepName)] Read no elements on screen", file: file, line: line)
         let outside = elements.filter { element in
-            guard !element.frame.isEmpty else { return false }
+            guard !element.frame.isEmpty, !element.label.contains(Arabic.scrollBar) else { return false }
             // Ignore lazy list rows scrolled vertically outside the viewport.
             guard element.frame.maxY > screen.minY && element.frame.minY < screen.maxY else { return false }
             return element.frame.minX < screen.minX - 2 || element.frame.maxX > screen.maxX + 2
