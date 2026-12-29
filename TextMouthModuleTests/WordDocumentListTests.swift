@@ -1,3 +1,4 @@
+import SwiftSoup
 import XCTest
 @testable import TextMouthParsers
 
@@ -50,9 +51,20 @@ final class WordDocumentListTests: XCTestCase {
         XCTAssertEqual(try wordBody(of: data, pages: pages, speaksNumbers: false), silent, "numbers silent", file: file, line: line)
     }
 
-    /// An `ol` of the items `items` at one level.
-    private func ol(_ items: [String]) -> String {
-        "<ol>\n" + items.map { "<li>\($0)</li>\n" }.joined() + "</ol>\n"
+    /// An `ol` of the items `items` at one level, with `start` and `type` when
+    /// they differ from a decimal list beginning at 1.
+    private func ol(_ items: [String], start: Int = 1, type: String? = nil) -> String {
+        let typeAttr = type.map { " type=\"\($0)\"" } ?? ""
+        let startAttr = start == 1 ? "" : " start=\"\(start)\""
+        return "<ol\(typeAttr)\(startAttr)>\n" + items.map { "<li>\($0)</li>\n" }.joined() + "</ol>\n"
+    }
+
+    /// The Markdown `HTMLToMarkdownConverter` produces from the silent HTML of `data`.
+    private func wordMarkdown(of data: Data) throws -> String {
+        let html = try WordDocumentReader.html(from: data, includesPages: false, speaksListNumbers: false)
+        return try HTMLToMarkdownConverter.convert(
+            document: SwiftSoup.parse(html), readingFlow: PublicationSemantics.ReadingFlow(source: html), includesPages: false
+        )
     }
 
     // MARK: - Counting
@@ -68,7 +80,7 @@ final class WordDocumentListTests: XCTestCase {
         try assertBody(
             builder,
             words: "<p>1. First</p>\n<p>2. Second</p>\n<p>Between</p>\n<p>3. Third</p>\n",
-            silent: ol(["First", "Second"]) + "<p>Between</p>\n" + ol(["Third"])
+            silent: ol(["First", "Second"]) + "<p>Between</p>\n" + ol(["Third"], start: 3)
         )
     }
 
@@ -88,8 +100,8 @@ final class WordDocumentListTests: XCTestCase {
         try assertBody(
             builder,
             words: "<p>1. A</p>\n<p>1.1 B</p>\n<p>1.2 C</p>\n<p>(a) D</p>\n<p>(b) E</p>\n<p>2. F</p>\n<p>2.1 G</p>\n<p>(a) H</p>\n",
-            silent: "<ol>\n<li>A<ol>\n<li>B</li>\n<li>C<ol>\n<li>D</li>\n<li>E</li>\n</ol>\n</li>\n</ol>\n</li>\n"
-                + "<li>F<ol>\n<li>G<ol>\n<li>H</li>\n</ol>\n</li>\n</ol>\n</li>\n</ol>\n"
+            silent: "<ol>\n<li>A<ol>\n<li>B</li>\n<li>C<ol type=\"a\">\n<li>D</li>\n<li>E</li>\n</ol>\n</li>\n</ol>\n</li>\n"
+                + "<li>F<ol>\n<li>G<ol type=\"a\">\n<li>H</li>\n</ol>\n</li>\n</ol>\n</li>\n</ol>\n"
         )
     }
 
@@ -113,10 +125,13 @@ final class WordDocumentListTests: XCTestCase {
             words,
             "<p>Article III a</p>\n<p>i) b</p>\n<p>A. c</p>\n<p>a. d</p>\n<p>01 e</p>\n<p>1 f</p>\n<p>Article IV Article</p>\n"
         )
-        // Silent, the words alone, whatever the formats.
+        // Silent, the words alone, with each level's start and letter/Roman style on its `<ol>`.
         let silent = try wordBody(of: builder.build(), speaksNumbers: false)
         for number in ["III", "IV", "i)", "01"] { XCTAssertFalse(silent.contains(number), silent) }
-        XCTAssertTrue(silent.contains("<li>a<ol>"), silent)
+        XCTAssertEqual(
+            silent,
+            "<ol type=\"I\" start=\"3\">\n<li>a<ol type=\"i\">\n<li>b<ol type=\"A\">\n<li>c<ol type=\"a\">\n<li>d<ol>\n<li>e<ol>\n<li>f</li>\n</ol>\n</li>\n</ol>\n</li>\n</ol>\n</li>\n</ol>\n</li>\n</ol>\n</li>\n<li>Article</li>\n</ol>\n"
+        )
     }
 
     func testLegalNumberingWritesTheInheritedNumbersInArabicNumerals() throws {
@@ -198,7 +213,7 @@ final class WordDocumentListTests: XCTestCase {
         try assertBody(
             builder,
             words: "<p>1. numbered by style</p>\n<p>none</p>\n<p>also none</p>\n<p>2. second</p>\n",
-            silent: ol(["numbered by style"]) + "<p>none</p>\n<p>also none</p>\n" + ol(["second"])
+            silent: ol(["numbered by style"]) + "<p>none</p>\n<p>also none</p>\n" + ol(["second"], start: 2)
         )
     }
 
@@ -250,7 +265,7 @@ final class WordDocumentListTests: XCTestCase {
         try assertBody(
             builder,
             words: "<p>1. A</p>\n<p>skipped</p>\n<p>2. C</p>\n",
-            silent: ol(["A"]) + "<p>skipped</p>\n" + ol(["C"])
+            silent: ol(["A"]) + "<p>skipped</p>\n" + ol(["C"], start: 2)
         )
     }
 
@@ -262,13 +277,13 @@ final class WordDocumentListTests: XCTestCase {
             Paragraph("", modifiers: inList()),
             Paragraph("C", modifiers: inList()),
         ]
-        // Silent, an empty item has no words and is left out.
-        try assertBody(builder, words: "<p>1. A</p>\n<p>2.</p>\n<p>3. C</p>\n", silent: ol(["A", "C"]))
+        // Silent, an empty item has no words and is left out, and the next item keeps its own count.
+        try assertBody(builder, words: "<p>1. A</p>\n<p>2.</p>\n<p>3. C</p>\n", silent: ol(["A"]) + ol(["C"], start: 3))
         // With its mark hidden, or deleted, the number is not shown; a hidden one is counted.
         let hidden = WordDocumentBuilder.modifier(WordSprm.hidden, 1)
         let deleted = WordDocumentBuilder.modifier(WordSprm.deleted, 1)
         builder.paragraphs[1] = Paragraph("", modifiers: inList(), markModifiers: hidden)
-        try assertBody(builder, words: "<p>1. A</p>\n<p>3. C</p>\n", silent: ol(["A", "C"]))
+        try assertBody(builder, words: "<p>1. A</p>\n<p>3. C</p>\n", silent: ol(["A"]) + ol(["C"], start: 3))
         // A deleted one is not counted either: it is gone.
         builder.paragraphs[1] = Paragraph("", modifiers: inList(), markModifiers: deleted)
         try assertBody(builder, words: "<p>1. A</p>\n<p>2. C</p>\n", silent: ol(["A", "C"]))
@@ -318,7 +333,7 @@ final class WordDocumentListTests: XCTestCase {
             Paragraph(runs: [Run("hidden", hidden: 1)], modifiers: inList(), markModifiers: WordDocumentBuilder.modifier(WordSprm.hidden, 1)),
             Paragraph("shown", modifiers: inList()),
         ]
-        try assertBody(builder, words: "<p>2. shown</p>\n", silent: ol(["shown"]))
+        try assertBody(builder, words: "<p>2. shown</p>\n", silent: ol(["shown"], start: 2))
     }
 
     func testListsThatDoNotFitLoseTheNumbersAndNotTheDocument() throws {
@@ -345,7 +360,7 @@ final class WordDocumentListTests: XCTestCase {
         try assertBody(
             builder,
             words: "<p>1.1 a</p>\n<p>1.2 b</p>\n<p>1.3 c</p>\n<p>1.4 d</p>\n<p>2. e</p>\n",
-            silent: ol(["a", "b", "c", "d"]) + ol(["e"])
+            silent: ol(["a", "b", "c", "d"]) + ol(["e"], start: 2)
         )
     }
 
@@ -675,5 +690,153 @@ final class WordDocumentListTests: XCTestCase {
         let silent = try wordReadingChapter(of: data, speaksNumbers: false)
         XCTAssertEqual(silent.text, "Heading 1\n\nHeading 2\n\nHeading 3\n\nHeading 4\n\nHeading 5\n\nHeading 6")
         XCTAssertEqual(silent.headings.map(\.text), (1...6).map { "Heading \($0)" })
+    }
+
+    // MARK: - Preserved Start Numbers and Styles (B378)
+
+    /// A numbered list that begins at 5 writes `start="5"` on `<ol>`, keeps 5, 6, 7 in Markdown,
+    /// and leaves speech unspoken (`WordDocumentReader.speaksListNumbers` stays off).
+    func testListStartingAtFiveKeepsStartInHTMLAndMarkdownWithoutSpeakingNumbers() throws {
+        XCTAssertFalse(WordDocumentReader.speaksListNumbers)
+        var builder = listBuilder([ListLevel(0, "%1.", start: 5)])
+        builder.paragraphs = [
+            Paragraph("Five", modifiers: inList()),
+            Paragraph("Six", modifiers: inList()),
+            Paragraph("Seven", modifiers: inList()),
+        ]
+        let data = builder.build()
+        XCTAssertEqual(try wordBody(of: data, speaksNumbers: false), ol(["Five", "Six", "Seven"], start: 5))
+        XCTAssertEqual(try wordMarkdown(of: data), "5. Five\n6. Six\n7. Seven")
+        XCTAssertEqual(try wordReadingChapter(of: data, speaksNumbers: false).text, "Five\n\nSix\n\nSeven")
+    }
+
+    /// An interrupted list continues at its next number, a restarted list begins again at 1,
+    /// and a jumping or counting-down sequence keeps every item's own number in Markdown.
+    func testInterruptedRestartedAndJumpingListsKeepEveryItemsNumber() throws {
+        var interrupted = listBuilder([ListLevel(0, "%1.")])
+        interrupted.paragraphs = [
+            Paragraph("One", modifiers: inList()),
+            Paragraph("Two", modifiers: inList()),
+            Paragraph("Between"),
+            Paragraph("Three", modifiers: inList()),
+            Paragraph("Four", modifiers: inList()),
+        ]
+        let interruptedData = interrupted.build()
+        XCTAssertEqual(
+            try wordBody(of: interruptedData, speaksNumbers: false),
+            ol(["One", "Two"]) + "<p>Between</p>\n" + ol(["Three", "Four"], start: 3)
+        )
+        XCTAssertEqual(try wordMarkdown(of: interruptedData), "1. One\n2. Two\n\nBetween\n\n3. Three\n4. Four")
+
+        // A list that begins again at 1 straight after item 2, then jumps to 5, then counts down.
+        var restarted = listBuilder([ListLevel(0, "%1.")], extraInstances: [
+            WordDocumentBuilder.ListInstance(listIdentifier: 7, overrides: [WordDocumentBuilder.ListOverride(level: 0, startAt: 1)]),
+            WordDocumentBuilder.ListInstance(listIdentifier: 7, overrides: [WordDocumentBuilder.ListOverride(level: 0, startAt: 5)]),
+            WordDocumentBuilder.ListInstance(listIdentifier: 7, overrides: [WordDocumentBuilder.ListOverride(level: 0, startAt: 2)]),
+        ])
+        restarted.paragraphs = [
+            Paragraph("One", modifiers: inList(1)),
+            Paragraph("Two", modifiers: inList(1)),
+            Paragraph("Again", modifiers: inList(2)),
+            Paragraph("Next", modifiers: inList(2)),
+            Paragraph("Five", modifiers: inList(3)),
+            Paragraph("Two again", modifiers: inList(4)),
+        ]
+        let restartedData = restarted.build()
+        XCTAssertEqual(
+            try wordBody(of: restartedData, speaksNumbers: false),
+            ol(["One", "Two"]) + ol(["Again", "Next"]) + ol(["Five"], start: 5) + ol(["Two again"], start: 2)
+        )
+        XCTAssertEqual(
+            try wordMarkdown(of: restartedData),
+            "1. One\n2. Two\n\n1) Again\n2) Next\n\n5. Five\n\n2) Two again"
+        )
+    }
+
+    /// A nested list keeps both the outer and inner starting numbers and styles, and resumes the outer count.
+    func testNestedListKeepsOuterAndInnerStartsAndStyles() throws {
+        var builder = listBuilder([ListLevel(0, "%1.", start: 5), ListLevel(4, "%2)", start: 3)])
+        builder.paragraphs = [
+            Paragraph("Outer five", modifiers: inList(level: 0)),
+            Paragraph("Inner c", modifiers: inList(level: 1)),
+            Paragraph("Inner d", modifiers: inList(level: 1)),
+            Paragraph("Outer six", modifiers: inList(level: 0)),
+            Paragraph("Inner c again", modifiers: inList(level: 1)),
+        ]
+        let data = builder.build()
+        XCTAssertEqual(
+            try wordBody(of: data, speaksNumbers: false),
+            "<ol start=\"5\">\n<li>Outer five<ol type=\"a\" start=\"3\">\n<li>Inner c</li>\n<li>Inner d</li>\n</ol>\n</li>\n"
+                + "<li>Outer six<ol type=\"a\" start=\"3\">\n<li>Inner c again</li>\n</ol>\n</li>\n</ol>\n"
+        )
+        XCTAssertEqual(
+            try wordMarkdown(of: data),
+            "5. Outer five\n   \n   3. <!--list:a-->\n      Inner c\n   4. Inner d\n6. Outer six\n   \n   3. <!--list:a-->\n      Inner c again"
+        )
+        XCTAssertEqual(
+            try wordReadingChapter(of: data, speaksNumbers: false).text,
+            "Outer five\n\nInner c\n\nInner d\n\nOuter six\n\nInner c again"
+        )
+    }
+
+    /// Letters and Roman numerals keep their HTML `type` and `start`; legal numbering stays decimal;
+    /// bullets stay plain `<ul>`.
+    func testLettersRomanNumeralsLegalAndBulletsKeepTheirOwnListMarkup() throws {
+        let cases: [(format: Int, start: Int, type: String)] = [
+            (1, 3, "I"), (2, 4, "i"), (3, 2, "A"), (4, 5, "a"),
+        ]
+        for entry in cases {
+            var builder = listBuilder([ListLevel(entry.format, "%1.", start: entry.start)])
+            builder.paragraphs = [Paragraph("First", modifiers: inList()), Paragraph("Second", modifiers: inList())]
+            let data = builder.build()
+            XCTAssertEqual(try wordBody(of: data, speaksNumbers: false), ol(["First", "Second"], start: entry.start, type: entry.type))
+            XCTAssertEqual(
+                try wordMarkdown(of: data),
+                "\(entry.start). <!--list:\(entry.type)-->\n   First\n\(entry.start + 1). Second"
+            )
+            XCTAssertEqual(try wordReadingChapter(of: data, speaksNumbers: false).text, "First\n\nSecond")
+        }
+
+        // Legal numbering overrides a Roman format to decimal while keeping its start.
+        var legal = listBuilder([ListLevel(1, "%1.", start: 4, isLegal: true)])
+        legal.paragraphs = [Paragraph("Clause", modifiers: inList())]
+        XCTAssertEqual(try wordBody(of: legal.build(), speaksNumbers: false), ol(["Clause"], start: 4))
+
+        // Bullets write plain `<ul>` without `start` or `type`.
+        var bullets = listBuilder([ListLevel(0x17, "\u{F0B7}", start: 5)])
+        bullets.paragraphs = [Paragraph("Item one", modifiers: inList()), Paragraph("Item two", modifiers: inList())]
+        XCTAssertEqual(try wordBody(of: bullets.build(), speaksNumbers: false), "<ul>\n<li>Item one</li>\n<li>Item two</li>\n</ul>\n")
+    }
+
+    /// A numbered list inside a table cell keeps its start number and continues into the next cell,
+    /// while a bulleted cell stays `<ul>`.
+    func testNumberedListInTableCellKeepsStartAndContinuesAcrossCells() throws {
+        var builder = listBuilder([ListLevel(0, "%1.", start: 5), ListLevel(0x17, "\u{F0B7}")])
+        builder.paragraphs = [
+            Paragraph("Step five", modifiers: inTable + inList(level: 0)),
+            Paragraph("Step six", modifiers: inTable + inList(level: 0), mark: 0x07),
+            Paragraph("Step seven", modifiers: inTable + inList(level: 0), mark: 0x07),
+            Paragraph("Note", modifiers: inTable + inList(level: 1), mark: 0x07),
+            Paragraph("", modifiers: rowEnd, mark: 0x07),
+        ]
+        XCTAssertEqual(
+            try wordBody(of: builder.build(), speaksNumbers: false),
+            "<table>\n<tr><td><ol start=\"5\">\n<li>Step five</li>\n<li>Step six</li>\n</ol>\n</td>"
+                + "<td><ol start=\"7\">\n<li>Step seven</li>\n</ol>\n</td>"
+                + "<td><ul>\n<li>Note</li>\n</ul>\n</td></tr>\n</table>\n"
+        )
+    }
+
+    /// Every TestData `.doc` whose numbered lists begin at 1 writes plain `<ol>` with no `start` or `type`,
+    /// keeping its HTML and Markdown byte for byte as before.
+    func testTestDataDocsWithListsFromOneKeepPlainOrderedLists() throws {
+        for sample in ["doc/poi-lists.doc", "doc/libreoffice-list-nolevel.doc", "doc/libreoffice-tdf150197_anlv2ListFormat.doc"] {
+            let silent = try wordSampleBody(sample, speaksNumbers: false)
+            XCTAssertTrue(silent.contains("<ol>\n"), sample)
+            XCTAssertFalse(silent.contains("<ol "), sample)
+        }
+        // `poi-61911.doc` declares lists starting at 2 and 3 in `PlfLst` but assigns none to its paragraphs.
+        let unused = try wordSampleBody("doc/poi-61911.doc", speaksNumbers: false)
+        XCTAssertFalse(unused.contains("<ol"), unused)
     }
 }

@@ -160,10 +160,11 @@ package struct WordHTMLWriter {
     /// is dropped while this is not zero.
     private var instructionDepth = 0
 
-    /// The lists open, outermost first: the level of their items, and whether
-    /// each is an `ol` (true) or a `ul`. The last item of each is still open,
-    /// since a deeper list nests in it.
-    private var openLists: [(level: Int, ordered: Bool)] = []
+    /// The lists open, outermost first: the level of their items, whether
+    /// each is an `ol` (true) or a `ul`, its letter or Roman style, and the
+    /// number its next item has when it counts on. The last item of each is
+    /// still open, since a deeper list nests in it.
+    private var openLists: [(level: Int, ordered: Bool, style: NumberedListParts.Style?, next: Int)] = []
     /// The pictures alone in their paragraphs since the last item, as HTML.
     /// They are part of that item when another follows, so that the numbers go
     /// on after them, and otherwise stand after the list.
@@ -652,7 +653,7 @@ package struct WordHTMLWriter {
         // of a level that has none.
         var label = ""
         switch marker {
-        case .numbered(let text), .labelled(let text): label = numbersAreWords ? text : ""
+        case .numbered(let text, _, _), .labelled(let text): label = numbersAreWords ? text : ""
         case .bullet, .none: break
         }
         // A number written as words goes in front of the paragraph's words;
@@ -669,10 +670,10 @@ package struct WordHTMLWriter {
             }
         }
         // A paragraph that is an item of a list: a bullet, or a number that is not written as words.
-        let itemKind: Bool? = {
+        let listItem: (ordered: Bool, number: Int, style: NumberedListParts.Style?)? = {
             switch marker {
-            case .bullet: return false
-            case .numbered: return numbersAreWords ? nil : true
+            case .bullet: return (false, 1, nil)
+            case .numbered(_, let number, let style): return numbersAreWords ? nil : (true, number, style)
             case .labelled, .none: return nil
             }
         }()
@@ -704,7 +705,11 @@ package struct WordHTMLWriter {
             if isPicturesAlone {
                 writePictures("<p>" + shown + "</p>\n")
             } else if hasText || standsAlone {
-                if let ordered = itemKind, hasText { writeItem(content, level: level, ordered: ordered) } else { write("<p>" + shown + "</p>\n") }
+                if let item = listItem, hasText {
+                    writeItem(content, level: level, ordered: item.ordered, number: item.number, style: item.style)
+                } else {
+                    write("<p>" + shown + "</p>\n")
+                }
             }
             writeFloatingWords()
             // The mark of a cell of this table ends the cell; a cell of a
@@ -720,9 +725,9 @@ package struct WordHTMLWriter {
                 if let level = headingLevel(of: format) {
                     if inMainStory { hasRealHeading = true }
                     write("<h\(level)>" + shown + "</h\(level)>\n")
-                } else if let ordered = itemKind {
+                } else if let item = listItem {
                     // A bullet, or a number that is not heard, is an item of a list.
-                    writeItem(content, level: level, ordered: ordered)
+                    writeItem(content, level: level, ordered: item.ordered, number: item.number, style: item.style)
                 } else {
                     // A paragraph short enough to be a heading by its size or
                     // weight, if the document has no real headings.
@@ -830,30 +835,32 @@ package struct WordHTMLWriter {
     /// Writes an item of a list whose inline HTML is `content`, at `level`
     /// (0 to 8). The lists whose items are deeper are closed; an item of the
     /// level the innermost list is at is its next item (or, when it is the
-    /// other kind of list, `ol` for `ul`, begins a new list); and an item
+    /// other kind of list, `ol` for `ul`, has another numbering style, or its
+    /// number does not follow the one before, begins a new list); and an item
     /// deeper than any open one begins a list nested in the open item, so a
     /// list that begins at level 3 is a list at that level, and its next
     /// items are its own.
-    private mutating func writeItem(_ content: String, level: Int, ordered: Bool) {
+    private mutating func writeItem(
+        _ content: String, level: Int, ordered: Bool, number: Int = 1, style: NumberedListParts.Style? = nil
+    ) {
         writeWaitingPictures()
         while let innermost = openLists.last, innermost.level > level { closeInnermostList() }
-        if let innermost = openLists.last, innermost.level == level {
-            if innermost.ordered == ordered {
-                append(block: "</li>\n")
-            } else {
-                closeInnermostList()
-                openList(level: level, ordered: ordered)
-            }
+        if let innermost = openLists.last, innermost.level == level,
+           innermost.ordered == ordered, !ordered || (innermost.style == style && innermost.next == number) {
+            append(block: "</li>\n")
+            if ordered { openLists[openLists.count - 1].next = number + 1 }
         } else {
-            openList(level: level, ordered: ordered)
+            if openLists.last?.level == level { closeInnermostList() }
+            openList(level: level, ordered: ordered, start: number, style: style)
         }
         append(block: "<li>" + content)
     }
 
-    /// Opens a list at `level`.
-    private mutating func openList(level: Int, ordered: Bool) {
-        append(block: ordered ? "<ol>\n" : "<ul>\n")
-        openLists.append((level, ordered))
+    /// Opens a list at `level`, writing `type` and `start` only when they
+    /// differ from a decimal list beginning at 1.
+    private mutating func openList(level: Int, ordered: Bool, start: Int, style: NumberedListParts.Style?) {
+        append(block: (ordered ? NumberedListParts.opening(style: style, start: start) : "<ul>") + "\n")
+        openLists.append((level, ordered, style, start + 1))
     }
 
     /// The characters that begin a bullet only before a tab, as in textutil's

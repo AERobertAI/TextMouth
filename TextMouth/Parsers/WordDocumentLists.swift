@@ -50,6 +50,17 @@ package struct WordListLevel {
     /// `DOCXPageNumberFormat` know it.
     package var formatName: String { ListLevelFormat.name(ofCode: numberFormat) }
 
+    /// The HTML list style for lettered and Roman-numeral levels, or nil for decimal.
+    package var listStyle: NumberedListParts.Style? {
+        switch numberFormat {
+        case 1: return .upperRoman
+        case 2: return .lowerRoman
+        case 3: return .upperLetter
+        case 4: return .lowerLetter
+        default: return nil
+        }
+    }
+
     /// The level as the shared counters (`DOCXListCounter`) take it.
     package var counterFormat: ListLevelFormat {
         ListLevelFormat(numFmt: formatName, start: start, restartAfter: restartLimit)
@@ -337,8 +348,9 @@ package struct WordListNumbering {
         /// A bullet.
         case bullet
         /// A number, as the level's text writes it ("1.2.", "Article IV",
-        /// "(a)"); empty when the level's number is hidden text.
-        case numbered(String)
+        /// "(a)"); empty when the level's number is hidden text, with the
+        /// level's own count and letter or Roman style.
+        case numbered(String, number: Int, style: NumberedListParts.Style?)
         /// A level with no number sequence whose text is words ("Note:"): the
         /// words, and no number.
         case labelled(String)
@@ -381,6 +393,7 @@ package struct WordListNumbering {
         let counted = counter.marker(numId: name, level: level)
         counter.startLevels(moreSignificantThan: level, numId: name)
         if definition.isBullet { return .bullet }
+        guard case .number(let ownNumber) = counted else { return .bullet }
 
         // The level's text, with each placeholder replaced by the number of
         // the level it names: this paragraph's, or the latest of a more
@@ -399,8 +412,7 @@ package struct WordListNumbering {
                   !namedLevel.isBullet, !namedLevel.hasNoNumber else { continue }
             let value: Int
             if named == level {
-                guard case .number(let number) = counted else { continue }
-                value = number
+                value = ownNumber
             } else {
                 guard let latest = counter.lastNumber(numId: name, level: named) else { continue }
                 value = latest
@@ -411,6 +423,6 @@ package struct WordListNumbering {
         // A number that is hidden text is counted and not shown.
         if definition.numberIsHidden { text = "" }
         if definition.hasNoNumber { return text.isEmpty ? .none : .labelled(text) }
-        return .numbered(text)
+        return .numbered(text, number: ownNumber, style: definition.isLegal ? nil : definition.listStyle)
     }
 }
