@@ -191,10 +191,11 @@ enum MarkdownCacheService {
         ) throws -> MovedPlaces? {
             guard book.holdsPlacesToMove, previous?.text.keptBytes != bytes else { return nil }
             guard let snapshot else { throw RereadJournal.NotBegun() }
+            if checksPDFPlaces {
+                return try snapshot.movingPrintedPDFPlaces(to: content, isFeedItem: book.isFeedItem)
+            }
             do {
-                return try snapshot.movingPlaces(to: content, checkingPrintedPDF: checksPDFPlaces)
-            } catch let error as MarkedPDFWordRemoved {
-                throw error
+                return try snapshot.movingPlaces(to: content)
             } catch {
                 throw RereadJournal.NotBegun()
             }
