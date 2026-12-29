@@ -286,6 +286,26 @@ final class FeedUICommandsTests: XCTestCase {
         XCTAssertEqual(harness.world.center.listedItems(of: harness.feed.id).map(\.id), [Harness.secondID], "a check brought it back")
     }
 
+    /// The warning also covers waiting places and a book moved out of the feed.
+    /// If syncing changed since the question was asked, nothing goes.
+    func testDeleteEpisodeExplainsSyncAndRejectsChangedTerms() async throws {
+        let harness = try await Harness(self, label: "SyncDeleteEpisodeTerms")
+        let item = try XCTUnwrap(harness.item)
+        let episode = SyncEpisode(feedID: harness.feed.id, itemID: item.id)
+        harness.world.library.setWaitingEpisodes([episode: SyncEpisodeState(position: ReadingPosition(characterOffset: 1))])
+        harness.presenter.perform(harness.action(.deleteItem), in: harness.context)
+        var question = try XCTUnwrap(harness.presenter.confirmation)
+        let terms = try XCTUnwrap(question.terms)
+        XCTAssertEqual(question.message, FeedWording.deleteItemMessage(isArticle: false, keepsListenerState: true, syncIsOn: terms.syncIsOn))
+        for moved in [false, true] {
+            let words = FeedWording.deleteItemMessage(isArticle: false, isInLibrary: moved, syncIsOn: true)
+            XCTAssertTrue(words.hasSuffix("Sync is on, so what you remove here is also deleted on your other devices."))
+        }
+        question.terms = LibraryViewModel.RemovalTerms(mode: terms.mode, syncIsOn: !terms.syncIsOn)
+        harness.presenter.confirm(question, in: harness.context)
+        XCTAssertNil(harness.item?.deletedDate)
+    }
+
     // MARK: - A Feed's Commands
 
     /// Check Feed says it is checking, then how many new items came.
