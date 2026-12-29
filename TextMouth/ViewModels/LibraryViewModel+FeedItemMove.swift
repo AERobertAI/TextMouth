@@ -222,8 +222,7 @@ extension LibraryViewModel {
             guard FileImportService.namesManagedPackage(book) else {
                 DiagnosticLog.event(
                     .storage,
-                    "FEED_DOWNLOAD_MOVE_REFUSED: \"\(book.feedLogTag)\": its row names no package the library manages "
-                        + "(package name \"\(book.tmbDirectoryName)\", folder \"\(book.folderPath)\"); "
+                    "FEED_DOWNLOAD_MOVE_REFUSED: \"\(book.feedLogTag)\": its row names no package the library manages; "
                         + "it stays a book where it is"
                 )
                 continue

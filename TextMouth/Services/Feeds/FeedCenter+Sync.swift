@@ -112,7 +112,7 @@ extension FeedCenter {
         var arriving = feed
         arriving.newestItemDate = max(feed.subscribedDate, environment.now())
         store.add(FeedRecord(feed: arriving))
-        DiagnosticLog.event(.feeds, "FEED_SYNC: added \(feed.feedURL.host ?? "a feed") from another device") // l10n: no (debug log text, which stays English)
+        DiagnosticLog.event(.feeds, "FEED_SYNC: added \(feed.id.logTag) from another device") // l10n: no (debug log text, which stays English)
         refreshSoon(arriving)
         return true
     }
@@ -170,7 +170,7 @@ extension FeedCenter {
             store.update(feed.id) { $0.feed.unsubscribedDate = date }
         } else {
             store.update(feed.id) { $0.feed.unsubscribedDate = nil }
-            DiagnosticLog.event(.feeds, "FEED_SYNC: \(current.title): subscribed again on another device") // l10n: no (debug log text, which stays English)
+            DiagnosticLog.event(.feeds, "FEED_SYNC: \(current.id.logTag): subscribed again on another device") // l10n: no (debug log text, which stays English)
             refreshSoon(feed)
         }
     }

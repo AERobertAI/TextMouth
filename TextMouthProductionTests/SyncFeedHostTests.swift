@@ -217,6 +217,7 @@ final class SyncFeedHostTests: XCTestCase {
         let world = try FeedTestWorld(self, label: "SyncFeedHostAdd")
         await world.start()
         var show = try feed(in: world)
+        let host = try XCTUnwrap(show.feedURL.host)
         show.itemPolicyOverride = FeedItemPolicy(choice: .onlyNewestListed, newestCount: 2)
         let failed = await world.center.applySync(SyncFeedApplication(feedsToAdd: [show]))
         XCTAssertEqual(failed, [])
@@ -225,6 +226,9 @@ final class SyncFeedHostTests: XCTestCase {
         XCTAssertEqual(record.feed.itemPolicyOverride, show.itemPolicyOverride)
         XCTAssertEqual(record.feed.newestItemDate, world.clock.value)
         XCTAssertEqual(world.center.feed(inFolder: world.bookFolder.id)?.id, show.id)
+        let lines = debugLogLines(containing: "FEED_SYNC: added \(show.id.logTag)")
+        XCTAssertEqual(lines.count, 1)
+        XCTAssertFalse(lines.contains { $0.contains(host) })
     }
 
     /// A subscribed feed another device added is checked at once by an engine that works on its

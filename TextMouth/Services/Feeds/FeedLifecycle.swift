@@ -241,7 +241,7 @@ extension FeedCenter {
             throw failure.error
         }
         for removal in outcome.removed {
-            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DELETED: \(removal.row.id.logTag): \(Self.removalNote(removal)), by \(command)")
+            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DELETED: \(removal.row.feedLogTag): \(Self.removalNote(removal)), by \(command)")
         }
     }
 
