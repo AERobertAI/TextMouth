@@ -1134,7 +1134,10 @@ package enum DAISYParser {
             guard !ledger.isRead(target) else { continue }
 
             if includesPages, !split.fragment.isEmpty, isPhrase(target) {
-                text.add(sentence: target, reading: inlineText(of: target, ledger: ledger, includesPages: true), in: doc)
+                let words = PictureMarkdown.$daisyDocument.withValue(split.path) {
+                    inlineText(of: target, ledger: ledger, includesPages: true)
+                }
+                text.add(sentence: target, reading: words, in: doc)
                 ledger.markRead(target)
                 continue
             }
@@ -1264,7 +1267,8 @@ package enum DAISYParser {
     private static func appendInlineWords(of node: Node, to words: inout String, ledger: DAISY202ReadingLedger, includesPages: Bool) {
         for child in node.getChildNodes() {
             if let text = child as? TextNode {
-                words += text.getWholeText()
+                let plain = text.getWholeText()
+                words += includesPages && PictureMarkdown.includeNames ? MarkdownLiteral.escaped(plain) : plain
                 continue
             }
             guard let element = child as? SwiftSoup.Element,
@@ -1279,7 +1283,12 @@ package enum DAISYParser {
             case "img":
                 // An image reads as its description, as block conversion renders it.
                 let description = includesPages ? HTMLReadingText.alternativeText(of: element) : try? element.attr("alt")
-                words += " \(description ?? "") "
+                if includesPages, PictureMarkdown.includeNames {
+                    let source = (try? element.attr("src")) ?? ""
+                    words += " " + PictureMarkdown.image(description ?? "", source: source) + " "
+                } else {
+                    words += " \(description ?? "") "
+                }
             default:
                 // A block nested in an inline element, invalid but seen in
                 // real books, must not run its first or last word into its
@@ -1414,7 +1423,9 @@ private struct DAISY202Text {
         let words = DAISY202NCCParser.normalizedWhitespace(text)
         guard !words.isEmpty else { return }
         // As Markdown literals, or "1. a person who is blind" would lose its number (B201).
-        let markdown = MarkdownLiteral.escaped(words)
+        // A sentence retaining images has already escaped each text
+        // node. Escaping the whole would turn its image into spoken syntax.
+        let markdown = PictureMarkdown.includeNames ? words : MarkdownLiteral.escaped(words)
         let key = ObjectIdentifier(page)
         // The page is walked through once, at its first sentence.
         let known = places[key] ?? DAISY202SentencePlaces(in: page)

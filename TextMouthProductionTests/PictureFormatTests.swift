@@ -45,7 +45,9 @@ final class PictureFormatTests: XCTestCase {
             // Ordinary imports keep the original words, down to the
             // number of pictures named. The command alone sees all three.
             if namesOnRequest { XCTAssertEqual(PictureMarkdown.images(in: before).map(\.alternativeText), ["Platform plan"]) }
-            if book.format == .daisy { XCTAssertTrue(before.contains("../images/chart.png"), before) }
+            if book.format == .daisy, !PictureMarkdown.images(in: before).isEmpty {
+                XCTAssertTrue(before.contains("../images/chart.png"), before)
+            }
             before = try PictureMarkdown.$includeNames.withValue(true) {
                 try XCTUnwrap(MarkdownCacheService.extractedText(for: book, includesPages: true)).markdown
             }
@@ -160,7 +162,14 @@ final class PictureFormatTests: XCTestCase {
             <dtbook xmlns="http://www.daisy.org/z3986/2005/dtbook/" version="2005-3">
             <book><bodymatter><level1><h1>Timetable</h1><p>Evening \(images)</p></level1></bodymatter></book></dtbook>
             """
-        for files in [navigation, package] {
+        // A SMIL link to a sentence normally keeps only the words
+        // inside it. Describe Pictures must also see its images.
+        var sentence = navigation
+        sentence["text/splices.html"] = """
+            <html><body><h1 id="t1">Timetable</h1><p id="t2">Morning</p>
+            <h1 id="t3">Station</h1><p><span id="t4">Evening \(images)</span></p></body></html>
+            """
+        for files in [navigation, sentence, package] {
             try await checkArchive(files.mapValues { Data($0.utf8) }, folder: "images/", format: .daisy, suffix: "daisy")
         }
     }
