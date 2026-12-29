@@ -342,7 +342,7 @@ package enum PDFTextParser {
     /// printed over a scanned page doesn't hide that it is one.
     /// Nil when the PDF can't be opened, or `markdown` isn't a text of its pages.
     package static func isScan(at url: URL, readAs markdown: String) -> Bool? {
-        let texts = PageImageText.pageTexts(in: markdown)
+        let texts = PageImageText.pageTexts(in: markdown, includingPictures: false)
         guard let document = UnlockedSources.openPDF(at: url), !document.isLocked, document.pageCount == texts.count else { return nil }
         let read = texts.indices.filter { !texts[$0].isEmpty }
         var letters = (read: 0, own: 0)

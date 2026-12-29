@@ -371,7 +371,33 @@ final class PictureFormatTests: XCTestCase {
             _ = await library.describePictures(of: updated, describer: describer)
             XCTAssertEqual(reader.askedCount, 1)
             XCTAssertEqual(try String(contentsOf: cache, encoding: .utf8), after)
+            if format == .picture {
+                // On a later Redo, the caption on the second page must
+                // never outweigh the first words found on that page.
+                PageImageReader.defaultRecognizer = ScriptedPageRecognizer([
+                    .lines(PageImageFixtures.paragraph(["A previously recognized sentence."])),
+                    .lines(PageImageFixtures.paragraph(["Closed"]))
+                ])
+                let next = try MarkdownCacheService.newReading(of: updated).reading
+                XCTAssertEqual(next.pagesWithLess, 0)
+                XCTAssertTrue(next.better.contains("Closed"))
+                XCTAssertFalse(next.better.contains("Quarterly sales"))
+                PageImageReader.defaultRecognizer = nil
+            }
         }
+    }
+
+    /// A PDF can have several captions before its own words. Compare
+    /// only the words, preserving the blank line of an outline heading.
+    func testRecognizedPageTextOmitsOnlyGeneratedPictureLines() throws {
+        let header = "<!-- page: 1 -->"
+        let body = "\n\n\n# Café\n\n![Original](<#page-1-3>)"
+        let image = PictureMarkdown.weaving("![](<#page-1-1>)") { _ in PictureFixtures.machine("ca", "Entrance.") }
+        let first = header + "\n\n" + image + "\n\n![](<#page-1-2>)" + body
+        XCTAssertEqual(PageImageText.pdfPageTexts(in: first), PageImageText.pdfPageTexts(in: header + body))
+        let page = try XCTUnwrap(PageImageText.pageTexts(in: first).first)
+        XCTAssertTrue(page.contains("Entrance"))
+        XCTAssertTrue(page.contains("Original"))
     }
 
     /// A caption and one image on a larger sheet. Its region is

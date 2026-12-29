@@ -222,23 +222,26 @@ package enum PageImageText {
     /// The text of each page in `markdown`, a content.md that `markdown(of:includesPages:)`
     /// or a PDF's reader (`PDFTextParser`) wrote with its pages: what stands
     /// under each page's marker, as it is written there, and empty for a page
-    /// without text.
-    package static func pageTexts(in markdown: String) -> [String] {
-        pageLines(in: markdown).map { $0.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// without text. For recognition comparisons, omit the captions the
+    /// listener asked for after the earlier recognition.
+    package static func pageTexts(in markdown: String, includingPictures: Bool = true) -> [String] {
+        pageLines(in: markdown, includingPictures: includingPictures).map {
+            $0.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        }
     }
 
     /// A PDF marker and each page body end with one blank line. Remove
     /// just those separators so a retained page keeps the extra newline
     /// before an outline heading, exactly as a fresh reading writes it.
     static func pdfPageTexts(in markdown: String) -> [String] {
-        pageLines(in: markdown).map { lines in
+        pageLines(in: markdown, includingPictures: false).map { lines in
             let body = lines.dropFirst(lines.first == "" ? 1 : 0)
             return body.dropLast(body.last == "" ? 1 : 0).joined(separator: "\n")
         }
     }
 
     /// The lines between successive markers, including their blank lines.
-    private static func pageLines(in markdown: String) -> [[Substring]] {
+    private static func pageLines(in markdown: String, includingPictures: Bool) -> [[Substring]] {
         let chapters = ContentMarkdown.splitChapters(markdown).map(\.content)
         var pages: [[Substring]] = []
         // A book of one page has no chapters.
@@ -246,8 +249,15 @@ package enum PageImageText {
             for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
                 if MarkdownPageMarker.decode(String(line)) != nil {
                     pages.append([])
-                } else if !pages.isEmpty {
-                    pages[pages.count - 1].append(line)
+                } else if let index = pages.indices.last {
+                    // Undo exactly the blank line and picture that
+                    // namingPictures inserts after the page marker.
+                    if !includingPictures, pages[index].count == 1, pages[index].first?.isEmpty == true,
+                       PictureMarkdown.isPagePicture(line) {
+                        pages[index].removeLast()
+                    } else {
+                        pages[index].append(line)
+                    }
                 }
             }
         }

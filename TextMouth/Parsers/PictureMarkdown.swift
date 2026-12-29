@@ -181,6 +181,18 @@ package enum PictureMarkdown {
         return groups
     }
 
+    /// A reference inserted just under a page marker, either silent or
+    /// followed by a note or caption. Refuse any other words on the line.
+    static func isPagePicture(_ line: Substring) -> Bool {
+        guard line.hasPrefix("!["), line.contains("](<#page-") else { return false }
+        let bytes = Array(line.utf8)
+        guard let image = image(at: 0, in: bytes), image.destination.hasPrefix("#page-") else { return false }
+        let end = image.range.upperBound
+        if !image.hasAlternativeText { return end == bytes.count }
+        guard let mark = marker(at: end, in: bytes) else { return false }
+        return end + mark.markdown.utf8.count == bytes.count
+    }
+
     /// The image whose `!` is at `start`, or nil when what follows is not
     /// an image as the converter writes one.
     private static func image(at start: Int, in bytes: [UInt8]) -> Image? {
