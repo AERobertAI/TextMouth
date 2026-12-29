@@ -172,7 +172,7 @@ package enum ProtectionDetector {
         guard format == .pdf || format == .doc || zipFormats.contains(format) else { return nil }
         #if os(macOS)
         // Even the unlock's second look must leave the saved answers alone.
-        if TextMouthRuntime.readsStandaloneFile { return look(at: url, format: format) }
+        if TextMouthRuntime.isTerminalCommand { return look(at: url, format: format) }
         #endif
         // (A .docx may be a ZIP archive with a password or an encrypted package.)
         let path = url.standardizedFileURL.path

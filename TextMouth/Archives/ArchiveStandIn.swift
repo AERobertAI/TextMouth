@@ -335,7 +335,7 @@ package enum ArchiveStandIn {
                 #if os(macOS)
                 // A short-lived command cannot wait for the cache timer.
                 // A nil source unlinks the stand-in as soon as it opens.
-                if TextMouthRuntime.readsStandaloneFile { return nil }
+                if TextMouthRuntime.isTerminalCommand { return nil }
                 #endif
                 guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path),
                       let size = (attributes[.size] as? NSNumber)?.int64Value,

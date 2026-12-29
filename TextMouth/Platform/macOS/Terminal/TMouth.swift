@@ -10,8 +10,14 @@ struct TMouth {
     var diagnostic: (String) -> Void = { try? FileHandle.standardError.write(contentsOf: Data($0.utf8)) }
     var password: () -> Secret? = { terminalPassword() }
 
-    /// Only a complete, checked request reaches a reader or writer.
+    /// Keep every command read-only towards preferences, the saved
+    /// library and import caches, including calls made by file readers.
     @MainActor func run(_ arguments: [String]) -> Int32 {
+        TextMouthRuntime.$isTerminalCommand.withValue(true) { dispatch(arguments) }
+    }
+
+    /// Only a complete, checked request reaches a reader or writer.
+    @MainActor private func dispatch(_ arguments: [String]) -> Int32 {
         do {
             let request = try Request(arguments)
             switch request.command {

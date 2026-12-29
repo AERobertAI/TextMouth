@@ -31,18 +31,18 @@ The string pack builder and verifier take Xcode's platform name, also part of th
 They omit the `tmouth.` IDs from device and simulator packs.
 
 ## Files and saved books
-<!-- id: terminal-data; keys: read, info, list, search, bookmarks, data directory, password, staging; src: TextMouth/Platform/macOS/Terminal/TMouthReading.swift, TextMouth/Platform/macOS/Terminal/TMouthLibrary.swift, TextMouth/Platform/macOS/Terminal/TMouthWriting.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Base/TextMouthRuntime.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Parsers/WorkingFolder.swift, TextMouth/Archives/ArchiveStandIn.swift -->
+<!-- id: terminal-data; keys: read, info, list, search, bookmarks, data directory, password, staging; src: TextMouth/Platform/macOS/Terminal/TMouthReading.swift, TextMouth/Platform/macOS/Terminal/TMouthLibrary.swift, TextMouth/Platform/macOS/Terminal/TMouthWriting.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Base/TextMouthRuntime.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Parsers/WorkingFolder.swift, TextMouth/Archives/ArchiveStandIn.swift -->
 
 `MarkdownCacheService.standaloneText` calls the same extraction as import below the code that saves a cache.
 An unpacked publication goes through `FileImportService.packPublication` in a temporary folder, with the importer's size and checksum checks.
 The RTFD, BARD and DAISY readers accept their folders directly.
-`TextMouthRuntime.readsStandaloneFile` scopes the read from format detection onward.
+`TextMouthRuntime.isTerminalCommand` applies for the duration of each command.
 It keeps protection checks out of the saved answers, braille scratch files out of the source folder and temporary archives out of the minute-long reuse cache.
 Passwords come from `readpassphrase` with echo off and a terminal required.
 The reader releases the unlocked source on every exit.
 
 `TMouth.Shelf` reads one saved `library.json` with `LibraryPersistenceService.decodeIndex`.
-It uses the chosen data folder or follows the configured folder's bookmark without recording a move.
+It uses the chosen data folder or asks `TextMouthPaths.root(for:)` to follow the configured folder's bookmark without recording a move.
 Package paths come from that root and the library row, ignoring old absolute source paths.
 `DatalessFiles.withoutDownloading` leaves unavailable cloud files alone.
 A matching `bookInfo.json` can already hold a bookmark that the next index save will include.

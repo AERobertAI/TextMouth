@@ -4,19 +4,15 @@ import TextMouthExport
 import TextMouthParsers
 
 extension TMouth.Request {
-    /// Follow the app's choice, including a moved volume, without recording
-    /// a relocation, creating a storage generation or loading the library.
-    private static var configuredRoot: URL {
-        let runtime = TextMouthRuntime.current
-        guard let path = TextMouthPaths.customRootPath(for: runtime) else { return TextMouthPaths.defaultRoot }
-        let named = URL(fileURLWithPath: path, isDirectory: true)
-        let check = DataDirectoryCheck.of(root: named, preferences: runtime.preferences, runtime: runtime)
-        return check.relocatedLibrary()?.folder ?? named
+    /// Use a single folder path, even for a library that is offline.
+    private var selectedRoot: URL? {
+        options["--data-dir"].map { URL(fileURLWithPath: $0, isDirectory: true) }
     }
 
-    /// An explicit root is also off limits to every output command.
+    /// Follow the app's choice, including a moved volume, without
+    /// creating a storage generation or updating the preference.
     var libraryRoot: URL {
-        options["--data-dir"].map { URL(fileURLWithPath: $0, isDirectory: true) } ?? Self.configuredRoot
+        selectedRoot ?? TextMouthPaths.root(for: .current)
     }
 
     /// Resolve the parent even if the leaf does not exist. Never write
@@ -25,7 +21,8 @@ extension TMouth.Request {
         let named = options["--out"].map { URL(fileURLWithPath: $0) } ?? name
         let parent = named.deletingLastPathComponent().resolvingSymlinksInPath()
         let target = parent.appendingPathComponent(named.lastPathComponent, isDirectory: false)
-        var roots = [libraryRoot, Self.configuredRoot, TextMouthPaths.defaultRoot]
+        var roots = [TextMouthPaths.root(for: .current), TextMouthPaths.defaultRoot]
+        if let selectedRoot { roots.append(selectedRoot) }
         if let source, source.isFolder { roots.append(source) }
         guard parent.isFolder, !["", ".", "..", "/"].contains(named.lastPathComponent),
               roots.allSatisfy({

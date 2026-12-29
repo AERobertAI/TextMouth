@@ -29,7 +29,7 @@ package enum WorkingFolder {
         if PackageFileNames.isStagedPackageName(parent.lastPathComponent) {
             #if os(macOS)
             // Terminal did not create this folder, whatever its name.
-            if TextMouthRuntime.readsStandaloneFile { return try temporary(body) }
+            if TextMouthRuntime.isTerminalCommand { return try temporary(body) }
             #endif
             return try body(parent)
         }

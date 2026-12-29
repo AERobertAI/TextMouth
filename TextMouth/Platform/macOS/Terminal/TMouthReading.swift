@@ -50,39 +50,37 @@ extension TMouth {
     /// the book. Unlock exclusively in memory and release even on failure.
     func book(at url: URL) throws -> Reading {
         do {
-            return try TextMouthRuntime.$readsStandaloneFile.withValue(true) {
-                let folder = url.isFolder
-                if !folder {
-                    try Self.regularFile(url)
-                } else if let publication = PublicationFolder.detect(at: url) {
-                    // Only recognized books are packed. Use a private copy
-                    // for the file reader without making a library package.
-                    let checksum = try PublicationFolder.contentHash(of: url, only: publication.members)
-                    return try WorkingFolder.temporary { directory in
-                        let packed = try FileImportService.packPublication(publication, at: url, checksum: checksum, into: directory)
-                        return try book(at: packed)
-                    }
+            let folder = url.isFolder
+            if !folder {
+                try Self.regularFile(url)
+            } else if let publication = PublicationFolder.detect(at: url) {
+                // Only recognized books are packed. Use a private copy
+                // for the file reader without making a library package.
+                let checksum = try PublicationFolder.contentHash(of: url, only: publication.members)
+                return try WorkingFolder.temporary { directory in
+                    let packed = try FileImportService.packPublication(publication, at: url, checksum: checksum, into: directory)
+                    return try book(at: packed)
                 }
-                guard let detected = BookFormat.detect(from: url) else { throw Failure(message: TMouthWording.unreadable) }
-                if folder {
-                    // DAISY, BARD and RTFD already have folder readers.
-                    guard detected.canBeKeptAsFolder else { throw Failure(message: TMouthWording.unreadable) }
-                    if detected == .rtfd { try Self.regularFile(RTFDocumentReader.documentFile(at: url, as: .rtfd)) }
-                }
-                let format = BookFormat.promotingEBraille(detected, at: url)
-                if format.isAudio { return try audio(at: url) }
-                if format.usesTextFileDecoder { _ = try DocumentByteLimit.size(ofFileAt: url) }
-                try FileImportService.refuseProtectedKindleBook(at: url, format: format)
-                let locked = ProtectionDetector.scheme(ofFileAt: url, format: format) != nil
-                if locked {
-                    try withPassword { try UnlockedSources.unlock(fileAt: url, format: format, password: $0) }
-                }
-                defer { if locked { UnlockedSources.release(url) } }
-                let (markdown, names) = try MarkdownCacheService.standaloneText(at: url, format: format)
-                let reading = try Reading.text(markdown, title: names.title, author: names.author, format: format, language: names.language)
-                guard reading.chapters.contains(where: \.holdsText) else { throw FileImportError.noTextToRead }
-                return reading
             }
+            guard let detected = BookFormat.detect(from: url) else { throw Failure(message: TMouthWording.unreadable) }
+            if folder {
+                // DAISY, BARD and RTFD already have folder readers.
+                guard detected.canBeKeptAsFolder else { throw Failure(message: TMouthWording.unreadable) }
+                if detected == .rtfd { try Self.regularFile(RTFDocumentReader.documentFile(at: url, as: .rtfd)) }
+            }
+            let format = BookFormat.promotingEBraille(detected, at: url)
+            if format.isAudio { return try audio(at: url) }
+            if format.usesTextFileDecoder { _ = try DocumentByteLimit.size(ofFileAt: url) }
+            try FileImportService.refuseProtectedKindleBook(at: url, format: format)
+            let locked = ProtectionDetector.scheme(ofFileAt: url, format: format) != nil
+            if locked {
+                try withPassword { try UnlockedSources.unlock(fileAt: url, format: format, password: $0) }
+            }
+            defer { if locked { UnlockedSources.release(url) } }
+            let (markdown, names) = try MarkdownCacheService.standaloneText(at: url, format: format)
+            let reading = try Reading.text(markdown, title: names.title, author: names.author, format: format, language: names.language)
+            guard reading.chapters.contains(where: \.holdsText) else { throw FileImportError.noTextToRead }
+            return reading
         } catch let known as Failure { throw known }
         catch let large as DocumentTooLargeError { throw large }
         catch let locked as UnlockFailure { throw locked }

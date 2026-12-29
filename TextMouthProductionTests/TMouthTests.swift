@@ -199,7 +199,7 @@ final class TMouthTests: XCTestCase {
         XCTAssertTrue(PackageFileNames.isStagedPackageName(package.lastPathComponent))
         let compressed = try copyOfFormatSample("tar/books.tar.gz")
         XCTAssertNotNil(ArchiveStandIn.RecentStandIn.Source(of: compressed))
-        try TextMouthRuntime.$readsStandaloneFile.withValue(true) {
+        try TextMouthRuntime.$isTerminalCommand.withValue(true) {
             XCTAssertNil(ArchiveStandIn.RecentStandIn.Source(of: compressed))
             try WorkingFolder.$root.withValue(root) {
                 try WorkingFolder.beside(source) { folder in
@@ -209,7 +209,7 @@ final class TMouthTests: XCTestCase {
             }
         }
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), [package.lastPathComponent])
-        XCTAssertFalse(TextMouthRuntime.readsStandaloneFile)
+        XCTAssertFalse(TextMouthRuntime.isTerminalCommand)
     }
 
     /// No actual terminal or password source is used by these tests.
@@ -347,12 +347,39 @@ final class TMouthTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: target), before)
     }
 
+    /// Look up a renamed library in the command's actual scope using a
+    /// private preferences domain. The normal app can record the move later.
+    func testCommandFollowsAMovedLibraryWithoutRecordingTheNewLocation() throws {
+        let home = try makeSandboxDirectory("Terminal home")
+        let preferences = makeSandboxedPreferences("Terminal relocation")
+        let runtime = TextMouthRuntime(isHostedTest: false, homeDirectory: home, preferences: preferences)
+        let old = home.appendingPathComponent("Before", isDirectory: true)
+        let new = home.appendingPathComponent("After", isDirectory: true)
+        try FileManager.default.createDirectory(at: old, withIntermediateDirectories: false)
+        _ = try LibraryIdentity.adopt(in: old)
+        TextMouthPaths.setCustomRoot(old, in: preferences)
+        let bookmark = try XCTUnwrap(DataDirectoryPreferences.bookmark.read(from: preferences))
+        try FileManager.default.moveItem(at: old, to: new)
+
+        // The injected stream runs in the command's task. Resolve only
+        // once, without changing the host's process-wide runtime.
+        var located: URL?
+        let command = TMouth(output: { _ in
+            if located == nil { located = TextMouthPaths.root(for: runtime) }
+        })
+        XCTAssertEqual(command.run(["--help"]), 0)
+        XCTAssertEqual(located?.resolvingSymlinksInPath().path, new.resolvingSymlinksInPath().path)
+        XCTAssertEqual(DataDirectoryPreferences.customPath.read(from: preferences), old.path)
+        XCTAssertEqual(DataDirectoryPreferences.bookmark.read(from: preferences), bookmark)
+        XCTAssertFalse(TextMouthRuntime.isTerminalCommand)
+    }
+
     /// A real TextMouth index with a deterministic ID. The saved record
     /// is one bookmark ahead of the index, as during the app's save delay.
     private func libraryFixture() throws -> (root: URL, row: Book, package: URL, file: URL) {
         let root = try TextPipelineFixtures.temporaryFolder(for: self)
         let file = try copyOfFormatSample("epub3-pages/page-list.epub")
-        let reading = try TMouth().book(at: file)
+        let reading = try TextMouthRuntime.$isTerminalCommand.withValue(true) { try TMouth().book(at: file) }
         let markdown = try XCTUnwrap(reading.markdown)
         let id = try XCTUnwrap(UUID(uuidString: "8A7CCBE8-B291-4A8F-9F6B-146E54226F37"))
         let row = Book(id: id, title: reading.info.title, author: reading.info.author, format: .epub,

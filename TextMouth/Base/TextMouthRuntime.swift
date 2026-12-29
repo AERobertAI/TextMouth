@@ -39,10 +39,10 @@ import Foundation
 /// type that is not `Sendable`, `UserDefaults`, is documented thread-safe.
 package struct TextMouthRuntime: @unchecked Sendable {
     #if os(macOS)
-    /// Terminal owns no import staging area and will not live for a
-    /// delayed cleanup. Readers may use private scratch space only for
-    /// the duration of this call, without updating the app's caches.
-    @TaskLocal package static var readsStandaloneFile = false
+    /// A Terminal command may read saved preferences and use private
+    /// scratch space for this invocation only. It owns no app caches,
+    /// import staging area or background cleanup.
+    @TaskLocal package static var isTerminalCommand = false
     #endif
 
     /// Whether this process runs in a sandbox of its own, as a process hosting the XCTest bundle does: the isolation

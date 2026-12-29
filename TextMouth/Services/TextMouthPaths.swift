@@ -61,6 +61,11 @@ enum TextMouthPaths {
         let named = URL(fileURLWithPath: customPath, isDirectory: true)
         let check = DataDirectoryCheck.of(root: named, preferences: runtime.preferences, runtime: runtime)
         guard let relocated = check.relocatedLibrary()?.folder else { return named }
+        #if os(macOS)
+        // Terminal may follow the bookmark, but only an app launch may
+        // update the location in preferences or log the move.
+        if TextMouthRuntime.isTerminalCommand { return relocated }
+        #endif
         let line = recordRelocation(from: named, to: relocated, in: runtime.preferences)
         // Logged on a later turn of the main queue: a log line names paths
         // relative to the data directory, and the storage generation that
@@ -132,7 +137,7 @@ enum TextMouthPaths {
     /// and the background saves and logs that follow the root never leave
     /// the sandbox. Only a move a test publishes, into a folder of its own,
     /// takes the root elsewhere, until the test puts it back.
-    static func customRootPath(for runtime: TextMouthRuntime) -> String? {
+    private static func customRootPath(for runtime: TextMouthRuntime) -> String? {
         guard !runtime.isHostedTest,
               let path = DataDirectoryPreferences.customPath.read(from: runtime.preferences),
               !path.isEmpty else {
