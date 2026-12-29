@@ -896,15 +896,12 @@ private struct SyncApplier {
         if let entry, named != nil { appliedKeys.insert(entry.key) }
     }
 
-    /// Adds a record for each live feed another device subscribed to and this
-    /// device lacks, once its address, date, and folder have arrived (a folder
-    /// removed elsewhere counts: the feed comes without one, as it is there). A feed whose address this device subscribes
-    /// already is not added (the same feed subscribed on both devices stays one
-    /// here), and of two new feeds of one address the older, then the lower ID,
-    /// is added, so every device adds the same one. Nor is a feed added to a
-    /// folder another feed lists in (two feeds of one title, subscribed apart,
-    /// whose same-named folders the plan folded into one): a folder lists one
-    /// feed's episodes (`FeedStore.feed(inFolder:)`), so it waits, its keys unapplied.
+    /// Add each missing subscription once its address, date and folder arrive.
+    /// A removed folder leaves the feed without one. Distinct feeds with
+    /// matching titles get separate names from the folder plan. If two still
+    /// name the same folder ID, the second waits because a folder lists one feed.
+    /// Keep a local subscription to the same address, otherwise take the
+    /// earliest subscription and break a tie by ID.
     /// - Parameters:
     ///   - local: this device's feeds as the merge leaves them.
     ///   - known: the IDs of every feed this device has, the removed ones among them.

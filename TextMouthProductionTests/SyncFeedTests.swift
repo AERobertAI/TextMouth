@@ -903,6 +903,27 @@ final class SyncFeedTests: XCTestCase {
         XCTAssertEqual(equalDates.library.folders.first { $0.id == second.id }?.name, "News")
     }
 
+    /// A local subscription tries names through 99. Sync can meet all
+    /// of them and must make room for another digit without splitting a name.
+    func testTheHundredthFolderWithAWideTitleStillFitsOnDisk() throws {
+        let name = String(repeating: "📻", count: 63)
+        let first = BookFolder(name: name), second = BookFolder(name: name)
+        let occupied = (2...99).map { BookFolder(name: name + " \($0)") }
+        let a = feed(address: "https://one.example/show", folderID: first.id, subscribed: 10)
+        let b = feed(address: "https://two.example/show", folderID: second.id, subscribed: 20)
+        let other = [
+            Fixtures.entry(.folder(second.id, .presence), .bool(true), wall: 1),
+            Fixtures.entry(.folder(second.id, .name), .string(name), wall: 1)
+        ]
+        let library = Fixtures.library(folders: [first] + occupied)
+        let result = apply(entries(of: a, wall: 1) + entries(of: b, wall: 2) + other, to: library, feeds: [a])
+        let chosen = try XCTUnwrap(result.library.folders.first { $0.id == second.id }?.name)
+        XCTAssertEqual(chosen, String(name.dropLast()) + " 100")
+        XCTAssertTrue(FileNameLength(of: chosen).fits(in: .limit))
+        XCTAssertEqual(result.feeds.feedsToAdd.first?.folderID, second.id)
+        XCTAssertEqual(result.entriesToRecord[.folder(second.id, .name)], .string(chosen))
+    }
+
     /// Two copies of one address may still use the ordinary folder fold,
     /// even when one local device has the younger folder.
     func testTwoCopiesOfOneFeedStillFoldTheirFolders() {
