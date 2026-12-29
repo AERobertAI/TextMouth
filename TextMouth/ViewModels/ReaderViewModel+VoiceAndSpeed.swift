@@ -59,8 +59,7 @@ extension ReaderViewModel {
     /// is loaded ahead of Play.
     func setLocalVoice(_ voice: AVSpeechSynthesisVoice) {
         speechService.currentVoice = voice
-        refreshLookAhead()
-        warmUpVoice()
+        prepareCurrentVoice()
         keepPlaybackChoice(voice.identifier, as: \.voiceID, saying: VoiceAndSpeedWording.voiceChanged(to: voice.name))
     }
 
@@ -100,24 +99,20 @@ extension ReaderViewModel {
         prepareCurrentVoice()
     }
 
-    /// Keep the next chapter in the effective voice, including one that
-    /// arrived after the reader opened.
+    /// React to the effective voice after book and folder overrides, including
+    /// a voice that arrived late. Keep a pause until the listener resumes.
     func prepareCurrentVoice() {
-        // Speed and pitch are applied as the audio plays, so only a voice
-        // other than the one the next chapter renders in makes the look-ahead
-        // stale: each speed or pitch step in Settings, which every playing
-        // reader hears, leaves a look-ahead in the voice in effect alone
-        // (PERF02). The global voice may have changed before this runs, so
-        // the look-ahead's own voice is what is compared. A look-ahead whose
-        // render still waits for the lead (`lookAheadWait`) has no voice yet:
-        // it renders in the voice in effect when it falls due, so no step
-        // makes it stale.
-        let lookAheadVoiceIsCurrent = lookAheadWait != nil || lookAhead.map {
-            $0.signature.voiceIdentifier == speechService.currentVoice?.identifier
-        } ?? false
-        if !lookAheadVoiceIsCurrent {
-            refreshLookAhead()
+        let waiting = chapterSpeechCache.lookAheadSpeech?.inputs
+        let needsLanguage = spokenEquations.present || waiting?.equations.isEmpty == false
+        let language = needsLanguage ? speechService.currentVoice.flatMap { InterfaceLanguage.carriedLanguage($0.language) } : nil
+        if speechService.isActive, spokenEquations.present, spokenEquations.language != language {
+            if speechService.isPaused { restartPlaybackBackendOnNextResume = true }
+            else { restartPlaybackAtCursor() }
         }
+        // A waiting render has no voice yet, but its words are already prepared.
+        let stale = lookAheadWait != nil ? waiting?.equations.isEmpty == false && waiting?.language != language
+            : lookAhead == nil || lookAhead?.signature.voiceIdentifier != speechService.currentVoice?.identifier
+        if stale { refreshLookAhead() }
         warmUpVoice()
     }
 
@@ -156,6 +151,8 @@ extension ReaderViewModel {
     func applySpeechSettingsOfTheBook() {
         if isAudioBook {
             applyAudioSettingsOfTheBook()
+            if let voice = chosenVoice ?? settingsViewModel.selectedVoice { speechService.currentVoice = voice }
+            prepareCurrentVoice()
             return
         }
         applyGlobalSpeechSettingsWhereNoneIsChosen()
