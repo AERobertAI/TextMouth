@@ -429,4 +429,26 @@ final class PDFReadingOrderTests: XCTestCase {
         let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
         XCTAssertEqual(text, "We packed 125 cases. Each case holds four trays.\n\nReturn the slips.\n\n12. Sort the slips by date.\n\n13. Post the totals.")
     }
+
+    /// A PDF may have bookmarks for every section except the contents
+    /// themselves. The list with the same layout but other titles is prose.
+    func testUnmarkedContentsNeedSeveralOfTheBooksOwnHeadings() throws {
+        let titles = ["Delivery", "Fitting", "Repairs"]
+        let outline = PDFFixtures.outline(titles.enumerated().map { ($0.element, $0.offset + 2) })
+        let url = try PDFFixtures.makePDF(for: self, pages: 5, outline: outline) { context, page in
+            if page < 2 {
+                let list = page == 0 ? titles : ["Fitting", "Shipping", "Storage"]
+                PDFFixtures.drawText(page == 0 ? "In this book" : "Charges", size: 18, at: CGPoint(x: 64, y: 710), in: context)
+                for (index, title) in list.enumerated() {
+                    PDFFixtures.drawText("\(title) ... \(index + 3)", size: 12, at: CGPoint(x: 64, y: 680 - index * 18), in: context)
+                }
+            } else {
+                PDFFixtures.drawText("Keep the form.", size: 12, at: CGPoint(x: 64, y: 720), in: context)
+            }
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil).markdown
+        let headings = text.split(separator: "\n").filter { $0.hasPrefix("#") }
+        XCTAssertEqual(headings, ["# In this book", "# Delivery", "# Fitting", "# Repairs"])
+        XCTAssertTrue(text.contains("Charges"))
+    }
 }

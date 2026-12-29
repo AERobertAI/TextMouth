@@ -171,15 +171,11 @@ package enum PDFTextParser {
     private static func readDocument(
         _ document: PDFDocument, recognizer: (any PDFPageTextRecognizer)?, includesPages: Bool, keeping earlierMarkdown: String?
     ) throws -> Extraction {
-        // Try outline-based chapter extraction first
-        let outline = Dictionary(grouping: extractOutline(from: document), by: \.pageIndex)
-
-        // When the PDF has an outline, use that for headings and extract
-        // page text without font-based heading detection (avoids false positives
-        // from LaTeX/design fonts that use slightly different sizes for first
-        // paragraphs, drop caps, etc.). Only use font heuristics when there's
-        // no outline to provide structure.
-        let hasOutline = !outline.isEmpty
+        // Prefer the outline to guesses from type. The opening titles
+        // also identify a printed contents list omitted from the outline.
+        let entries = extractOutline(from: document)
+        let outline = Dictionary(grouping: entries, by: \.pageIndex)
+        let titles = Set(entries.prefix(32).map { titleWords($0.title) }.filter { !$0.isEmpty })
         // Each page's Markdown, empty for a page without text.
         var pageTexts: [String] = []
         var margins: [Int: [MarginLine]] = [:]
@@ -201,7 +197,7 @@ package enum PDFTextParser {
             // Each page's text, attributes, and pictures are temporary;
             // draining them page by page keeps a long PDF's memory flat.
             let reading = autoreleasepool {
-                readPage(page, number: i + 1, outline: hasOutline ? outline[i] ?? [] : nil, ocr: &ocr)
+                readPage(page, number: i + 1, outline: outline, titles: titles, ocr: &ocr)
             }
             diagnoses.append(reading.diagnosis)
             pageTexts.append(reading.markdown)
@@ -215,7 +211,7 @@ package enum PDFTextParser {
             try diagnostics.checkLastPageStop { number in
                 guard let page = document.page(at: number - 1) else { return false }
                 return autoreleasepool {
-                    readPage(page, number: number, outline: hasOutline ? outline[number - 1] ?? [] : nil, ocr: &ocr)
+                    readPage(page, number: number, outline: outline, titles: titles, ocr: &ocr)
                         .diagnosis.recognition == .recognizedText
                 }
             }
@@ -294,16 +290,17 @@ package enum PDFTextParser {
     /// with some has OCR read only the pictures that may hold more
     /// (`PDFRecognitionPlan`), and what OCR finds there is merged in
     /// reading order without repeating embedded text (`PDFPageTextMerger`).
-    /// A nil outline asks for type-based headings. An empty array means the
-    /// document has an outline but no entry for this particular page.
+    /// Only a PDF with no outline needs headings guessed from type alone.
     private static func readPage(
-        _ page: PDFPage, number: Int, outline: [OutlineEntry]?, ocr: inout OCRSession
+        _ page: PDFPage, number: Int, outline: [Int: [OutlineEntry]], titles: Set<String>, ocr: inout OCRSession
     ) -> PageReading {
-        var lines = embeddedLines(of: page, detectsHeadings: outline == nil)
-        let unmatched = placeHeadings(outline ?? [], on: page, in: &lines)
+        var lines = embeddedLines(of: page, detectsHeadings: outline.isEmpty)
+        let entries = outline[number - 1] ?? []
+        if entries.isEmpty { findContentsTitle(in: &lines, matching: titles) }
+        let unmatched = placeHeadings(entries, on: page, in: &lines)
         var reading = lines.isEmpty
             ? readScannedPage(page, number: number, ocr: &ocr)
-            : readEmbeddedPage(page, number: number, lines: lines, detectsHeadings: outline == nil, ocr: &ocr)
+            : readEmbeddedPage(page, number: number, lines: lines, detectsHeadings: outline.isEmpty, ocr: &ocr)
         reading.markdown = addingHeadings(unmatched, to: reading.markdown)
         return reading
     }
@@ -721,6 +718,34 @@ package enum PDFTextParser {
             lines[index].isHeading = true
             lines[index].headingLevel = min(6, 3 + number.count)
         }
+    }
+
+    /// A printed contents list can point at the opening sections without
+    /// having an outline entry of its own. Look for a larger title followed
+    /// by page numbers. A price list or a table needs the book's actual
+    /// titles to qualify. Only this decision ignores numbers and leaders.
+    private static func findContentsTitle(in lines: inout [TextLine], matching titles: Set<String>) {
+        guard titles.count >= 2 else { return }
+        for index in lines.indices.dropLast(3).prefix(8) {
+            let line = lines[index]
+            guard line.fontSize > lines[index + 1].fontSize * 1.15, line.text.utf8.count <= 96 else { continue }
+            let title = line.text.trimmingCharacters(in: CharacterSet(charactersIn: "*"))
+            guard title.first?.isLetter == true, title.last?.isLetter == true else { continue }
+            let entries = lines[(index + 1)...].prefix(6).prefix {
+                $0.text.utf8.count <= 512 && $0.text.last(where: { $0 != "*" })?.isNumber == true
+            }
+            guard entries.count >= 3, titles.intersection(entries.map { titleWords($0.text) }).count >= 2 else { continue }
+            lines[index].text = title
+            lines[index].isHeading = true
+            lines[index].headingLevel = 1
+            return
+        }
+    }
+
+    /// A contents row can add chapter numbers, leaders and a page number
+    /// to the title recorded in the outline.
+    private static func titleWords(_ text: String) -> String {
+        text.filter(\.isLetter).lowercased()
     }
 
     /// PDFKit can give a contents list column by column, even several
