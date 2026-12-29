@@ -61,10 +61,46 @@ struct OffsetMap: Equatable {
     /// could otherwise map past its equation before we undo the substitution.
     /// These stages record nonoverlapping edits in source order.
     func anchors(through ordered: [OffsetMap]) -> Self {
-        let edges = points.map { point in
-            (ordered.reduce(point.targetPos) { $1.mapped($0, fromSource: true) }, 0)
+        guard points.count >= 2 else { return OffsetMap(points: [], mapsWholeSpans: true) }
+        var edges: [(targetPos: Int, cumulativeDelta: Int)] = []
+        edges.reserveCapacity(points.count)
+        var previousEnd = 0
+        for index in stride(from: 0, to: points.count - 1, by: 2) {
+            let start = max(previousEnd, ordered.reduce(points[index].targetPos) { $1.anchoredTarget($0) })
+            let end = ordered.reduce(points[index + 1].targetPos) { $1.anchoredTarget($0) }
+            guard start < end else { continue }
+            edges.append((start, 0))
+            edges.append((end, 0))
+            previousEnd = end
         }
         return OffsetMap(points: edges, mapsWholeSpans: true)
+    }
+
+    /// Map one source position through a stage whose points record
+    /// nonoverlapping edits in source order, clamping inside any shrinking
+    /// replacement whose only breakpoint sits at its end.
+    private func anchoredTarget(_ offset: Int) -> Int {
+        var low = 0
+        var high = points.count
+        while low < high {
+            let mid = low + (high - low) / 2
+            let point = points[mid]
+            let edge = point.targetPos + point.cumulativeDelta
+            if edge < offset || (edge == offset && !mapsBeforeInsertions) {
+                low = mid + 1
+            } else {
+                high = mid
+            }
+        }
+        var target = offset
+        if low > 0 {
+            let point = points[low - 1]
+            target = mapsWholeSpans && low % 2 == 1 ? point.targetPos : offset - point.cumulativeDelta
+        }
+        if low < points.count {
+            target = min(target, points[low].targetPos)
+        }
+        return max(0, target)
     }
 
     /// Find the last boundary at or before this offset. Whole spans are

@@ -214,7 +214,7 @@ package struct XHTMLMarkup {
             return targetMarkup(target)
         }
         // A selection may include only part of a formula's reading.
-        let formula = run.equation.flatMap { $0.reading == run.text ? $0.mathML : nil }
+        let formula = run.equation.flatMap { $0.reading == run.text ? $0.displayMathML : nil }
         var markup = formula ?? pictureMarkup(of: run)
             ?? XMLEscaping.text(run.text).components(separatedBy: "\n").joined(separator: "<br/>")
         if run.isCode { markup = "<code>\(markup)</code>" }

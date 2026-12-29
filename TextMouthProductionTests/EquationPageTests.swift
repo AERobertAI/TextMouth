@@ -105,6 +105,29 @@ final class EquationPageTests: XCTestCase {
         XCTAssertEqual(words, ["Use a/b now.", "se a/b no", "b", "same", ""])
     }
 
+    /// An equation in an Arabic or Hebrew chapter renders left to right without
+    /// flipping an auto-directed surrounding paragraph that starts with it.
+    func testRightToLeftChapterKeepsMathLeftToRightAndSurroundingParagraphRTL() async throws {
+        let math = try HTMLToMarkdownConverter.convert("<p><math><msup><mi>x</mi><mn>2</mn></msup></math></p>")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        for (language, sentence) in [("ar", "\(math) هو مربع العدد."), ("he", "\(math) הוא הריבוע.")] {
+            let parsed = try MarkdownDocParser.parseChapterWithStructure(markdown: reopened(sentence))
+            let page = try XCTUnwrap(FormattedMarkdownWriter.write(parsed.chapter, structure: parsed.structure, language: language))
+            XCTAssertTrue(page.html.contains("<html dir=\"rtl\""), page.html)
+            XCTAssertTrue(page.html.contains("<math xmlns=\"http://www.w3.org/1998/Math/MathML\" dir=\"ltr\""), page.html)
+            let view = FormattedTextPage(rules: await FormattedTextLockdown.ruleList.value)
+            defer { view.takeDown() }
+            guard await view.load(page.html) else { return XCTFail("WebKit could not load the \(language) page") }
+            let directions = await view.script("""
+                const block = document.getElementById('b0');
+                const math = block?.querySelector('math');
+                if (!block || !math) { return []; }
+                return [getComputedStyle(block).direction, getComputedStyle(math).direction];
+                """, [:]) as? [String]
+            XCTAssertEqual(directions, ["rtl", "ltr"], language)
+        }
+    }
+
     /// All writers start with the same walk. Even the choice to keep
     /// a deeply nested chapter as written must omit the equation data.
     func testRawLinesAndExportsLeaveBothKindsOfCommentSilent() throws {

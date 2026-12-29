@@ -1340,4 +1340,59 @@ final class EquationTests: XCTestCase {
         let chapter = try MarkdownDocParser.parseChapter(markdown: line, includeNavigationHeadings: true)
         XCTAssertEqual(chapter.text, "After.")
     }
+
+    /// Equations inside a footnote's indented continuation paragraphs (four
+    /// spaces or a tab) compact and reopen like list continuations, while an
+    /// eight-space code block inside a footnote or a four-space code block
+    /// outside it still stays literal. A footnote mark right after an equation
+    /// keeps both the equation and the link.
+    func testEquationsInMarkdownFootnoteContinuationsAndAfterReferences() throws {
+        let square = try read("<msup><mi>x</mi><mn>2</mn></msup>")
+        let ratio = try read("<mfrac><mi>a</mi><mi>b</mi></mfrac>")
+        let raw = """
+            See \(square.markdown)[^1] and \(ratio.markdown)[^2].
+
+            [^1]: First note paragraph
+              wrapped by two spaces.
+
+                Continued with \(square.markdown).
+
+            \tTab paragraph with \(ratio.markdown).
+
+                    \(square.markdown)
+
+            [^2]:
+
+                Only continuation \(ratio.markdown).
+
+            After notes.
+
+                \(square.markdown)
+            """
+        let stored = Equation.storedText(from: raw)
+        XCTAssertTrue(stored.contains("<!-- math: 1 -->[^1]"))
+        XCTAssertTrue(stored.contains("Continued with x²<!-- math: 1 -->."))
+        XCTAssertTrue(stored.contains("\tTab paragraph with a/b<!-- math: 2 -->."))
+        XCTAssertTrue(stored.contains("Only continuation a/b<!-- math: 2 -->."))
+        // Code blocks (8 spaces inside the footnote, 4 spaces outside) stay untouched.
+        XCTAssertTrue(stored.contains("        \(square.markdown)"))
+        XCTAssertTrue(stored.contains("\n    \(square.markdown)"))
+
+        let reopened = Equation.workingText(from: stored)
+        XCTAssertTrue(reopened.utf8.elementsEqual(raw.utf8))
+
+        let parsed = try MarkdownDocParser.parseChapterWithStructure(markdown: reopened)
+        // Body has 2 equations; footnote 1 has 2 continuation equations; footnote 2 has 1.
+        XCTAssertEqual(parsed.structure.equations.count, 5)
+        let noteRefs = parsed.structure.events.compactMap { event -> Int? in
+            if case let .note(number, _, isDefinition) = event, !isDefinition { return number }
+            return nil
+        }
+        let noteDefs = parsed.structure.events.compactMap { event -> Int? in
+            if case let .note(number, _, isDefinition) = event, isDefinition { return number }
+            return nil
+        }
+        XCTAssertEqual(noteRefs, [1, 2])
+        XCTAssertEqual(noteDefs, [1, 2])
+    }
 }

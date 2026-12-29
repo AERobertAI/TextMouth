@@ -68,6 +68,18 @@ final class PhoneRightToLeftTests: XCTestCase {
         XCTAssertTrue(html.contains("<button id=\"tm-previous-part\" type=\"button\" lang=\"en\" dir=\"ltr\">"), html)
     }
 
+    /// FormattedMarkdownWriter keeps `<math>` left to right inside an RTL chapter on iOS.
+    func testFormattedMarkdownWriterIsolatesEquationsLeftToRightInRTL() throws {
+        let formula = try HTMLToMarkdownConverter.convert("<p><math><msup><mi>x</mi><mn>2</mn></msup></math></p>")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let parsed = try MarkdownDocParser.parseChapterWithStructure(markdown: "\(formula) هو مربع العدد.")
+        let page = try XCTUnwrap(FormattedMarkdownWriter.write(
+            parsed.chapter, structure: parsed.structure, language: "ar", styleSheet: ""
+        ))
+        XCTAssertTrue(page.html.contains("<html dir=\"rtl\""), page.html)
+        XCTAssertTrue(page.html.contains("<math xmlns=\"http://www.w3.org/1998/Math/MathML\" dir=\"ltr\""), page.html)
+    }
+
     /// Mixed-script assembled strings and opposite-direction search snippets carry FSI/PDI on iOS.
     func testBidiIsolationInAssembledStringsAndSnippets() {
         XCTAssertEqual(BookTextSearch.displayedSnippet("...مرحبا..."), "\u{2068}...مرحبا...\u{2069}")

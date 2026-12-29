@@ -444,6 +444,18 @@ final class HTMLExportWriterTests: XCTestCase {
         XCTAssertFalse(without.contains("lang"))
     }
 
+    /// A right-to-left book sets `dir="rtl"` on the HTML root; left-to-right does not.
+    func testRightToLeftLanguageSetsDocumentDirection() throws {
+        for language in ["ar", "he-IL"] {
+            let result = try page(of: ExportDocument(book: ExportBookDetails(title: "T", language: language), blocks: []))
+            XCTAssertTrue(result.contains(
+                "<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"\(language)\" xml:lang=\"\(language)\" dir=\"rtl\">\n"
+            ), result)
+        }
+        let english = try page(of: ExportDocument(book: ExportBookDetails(title: "T", language: "en"), blocks: []))
+        XCTAssertFalse(english.contains("dir=\"rtl\""))
+    }
+
     /// The author's meta line is there only with an author; the title and
     /// the title heading follow their own rules.
     func testAuthorTitleAndTitleHeadingLines() throws {

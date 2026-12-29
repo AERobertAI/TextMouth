@@ -864,8 +864,12 @@ extension EPUBParser {
                   withinTOC || !readingFlow.isHidden(element) else { continue }
             let tag = element.tagName()
             if tag == "a", let href = try? element.attr("href"),
-               let label = try? element.text(),
-               let target = navigationTarget(href: href, label: label, level: max(1, listLevel), relativeTo: path) {
+               let target = navigationTarget(
+                   href: href,
+                   label: HTMLReadingText.label(of: element),
+                   level: max(1, listLevel),
+                   relativeTo: path
+               ) {
                 result.append(target)
             }
             stack += pending(
