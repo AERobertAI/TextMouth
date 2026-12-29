@@ -352,23 +352,30 @@ actor SyncEngine {
         let openingFeeds = feeds != nil && !launchHold.hasObservedFeeds
         let joiningFeeds = openingFeeds && !baseline.values.keys.contains { $0.feedID != nil }
         let opening = !launchHold.hasObserved
+        // The feeds often load after the library (FR56). What a launch asks of a value, its first record alone answers:
+        // the feeds' record comes later, and must find nothing of the books to undo.
+        let isJustRead: @Sendable (SyncKey) -> Bool = { $0.subscription == nil ? opening : openingFeeds }
         launchHold.observeLaunch(baseline: baseline, now: projection)
         var changes = SyncMerge.changes(from: baseline, to: projection, hold: launchHold)
         // The rows the store has and this baseline doesn't: at launch they are copies from before it forgot them.
         let newRows = Set(changes.keys.compactMap(\.rowPresence)).filter(isNewToBaseline)
         let isNewRow = { (key: SyncKey) in key.rowPresence.map(newRows.contains) ?? false }
-        if opening || openingFeeds || isMergeUnsaved {
-            var measured = baseline
-            measured.absorb(SyncMerge.changesOfAMerge(
-                among: changes, in: library, feeds: feeds, rules: rules, held: heldContents(), winners: registers,
+        let doubted = changes.filter { isMergeUnsaved || isJustRead($0.key) }
+        if !doubted.isEmpty {
+            let made = SyncMerge.changesOfAMerge(
+                among: doubted, in: library, feeds: feeds, rules: rules, held: heldContents(), winners: registers,
                 isByHand: { projection.byHand.contains($0) }, isNewRow: isNewRow
-            ))
+            ).filter { isMergeUnsaved || isJustRead($0.key) }
+            var measured = baseline
+            measured.absorb(made)
             changes = SyncMerge.changes(from: measured, to: projection, hold: launchHold)
-            // A library just read from its file holds that merge for good. One that could not be saved can still lose
-            // it, so the baseline, which is saved, must not say it is there: with the older library read at the next
-            // start, the lack of it would be taken for a person's change.
-            if opening || openingFeeds, measured != baseline {
-                baseline = measured
+            // What was just read from its file holds that merge for good. A library that could not be saved can still
+            // lose it, so the baseline, which is saved, must not say it is there: with the older library read at the
+            // next start, the lack of it would be taken for a person's change.
+            var known = baseline
+            known.absorb(made.filter { isJustRead($0.key) })
+            if known != baseline {
+                baseline = known
                 try saveBaseline()
             }
         }
@@ -427,8 +434,9 @@ actor SyncEngine {
 
         // A rebuilt row can lack the saved place and its bookmarks.
         // Keep these differences local until the register values land.
-        var staying = opening || openingFeeds
-            ? baseline.olderReadingKeys(in: changes, now: projection, winners: sharedWinners(for: changes.keys)) : []
+        let justRead = changes.filter { isJustRead($0.key) }
+        var staying = justRead.isEmpty ? []
+            : baseline.olderReadingKeys(in: justRead, now: projection, winners: sharedWinners(for: justRead.keys))
         // Deleting a folder already moves its children on every device. Remember
         // the landing here so a later record cannot send it as a fresh edit (B133).
         staying.formUnion(automaticLandings(in: changes, now: projection))

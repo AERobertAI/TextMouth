@@ -1306,6 +1306,52 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         XCTAssertEqual(entries[.feedItem(key, .played)]?.stamp.wall, 81_000)
     }
 
+    /// The feed store can load after the library's first record, for a listener without a single feed too. The Mac's clock
+    /// was ahead when it saved the place and is right again, so what is read now has an earlier date, and still goes out.
+    func testFeedsLoadingAfterTheLibraryHoldBackNothingOfABook() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("feeds-load-late"))
+        var book = SyncTestFixtures.book(title: "Tide Tables")
+        /// The library with the book read to `offset` at `seconds`.
+        func library(at offset: Int, seconds: TimeInterval) -> Library {
+            book.readingPosition = ReadingPosition(characterOffset: offset)
+            book.readingPosition?.lastUpdated = Date(timeIntervalSince1970: seconds)
+            book.lastOpened = Date(timeIntervalSince1970: seconds)
+            return SyncTestFixtures.library(books: [book])
+        }
+        try await world.mac.engine.record(library: library(at: 100, seconds: 7_600), feeds: [])
+        try world.restart(\.mac)
+        let launch = try await world.mac.engine.record(library: library(at: 100, seconds: 7_600))
+        XCTAssertEqual(launch.recorded, 0)
+        let readOn = try await world.mac.engine.record(library: library(at: 200, seconds: 4_000), feeds: [])
+        XCTAssertEqual(readOn.recorded, 2, "the place and the last opening")
+    }
+
+    /// A merge brings a bookmark, and the library can't be saved. Then the feed store loads, and TextMouth stops: the
+    /// library read at the next start lacks the bookmark, which nobody deleted.
+    func testFeedsLoadingAfterAnUnsavedMergeDeleteNoBookmark() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("feeds-load-unsaved"))
+        let book = SyncTestFixtures.book(title: "Tide Tables")
+        let saved = SyncTestFixtures.library(books: [book])
+        try await world.mac.engine.record(library: saved)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        var marked = book
+        marked.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 40)]
+        try await world.phone.engine.record(library: SyncTestFixtures.library(books: [marked]), feeds: [])
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        let merge = await world.mac.engine.application(for: saved, voices: nil)
+        XCTAssertEqual(merge.library.books.first?.bookmarks.count, 1)
+        try await world.mac.engine.didApply(merge, keys: [])
+        let unsaved = try await world.mac.engine.record(library: merge.library, feeds: [])
+        XCTAssertEqual(unsaved.recorded, 0)
+
+        try world.restart(\.mac)
+        let sent = try await world.mac.engine.record(library: saved, feeds: [])
+        XCTAssertEqual(sent.recorded, 0, "the bookmark's lack went out as its deletion")
+        let again = await world.mac.engine.application(for: saved, feeds: [], voices: nil)
+        XCTAssertEqual(again.library.books.first?.bookmarks.count, 1)
+    }
+
     /// A subscription made on the Mac reaches the iPhone, and the iPhone's change of it reaches the Mac.
     func testAFeedAndItsSettingTravelBothWays() async throws {
         let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("feed-two-devices"))
@@ -1416,4 +1462,5 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         let onPhone = await world.phone.engine.application(for: phoneLibrary, feeds: [theirs], voices: nil)
         XCTAssertEqual(onPhone.feeds.feedsToRemove, [theirs.id])
     }
+
 }
