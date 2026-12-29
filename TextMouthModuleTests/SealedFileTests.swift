@@ -130,6 +130,20 @@ final class SealedFileTests: XCTestCase {
         XCTAssertThrowsError(try envelope.read(other))
     }
 
+    /// A position three bytes beyond four GiB must survive both ZIP64
+    /// offsets. Check the compatibility bytes without making a huge file.
+    func testDirectoryBeyondFourGiB() throws {
+        let directory = SealedFile.directory(at: 4_294_967_299)
+        let end = try XCTUnwrap(directory.range(of: Data([0x50, 0x4b, 6, 6])))
+        let locator = try XCTUnwrap(directory.range(of: Data([0x50, 0x4b, 6, 7])))
+        XCTAssertEqual(end.lowerBound, 54)
+        XCTAssertEqual(directory.dropFirst(end.lowerBound + 48).prefix(8), Data([3, 0, 0, 0, 1, 0, 0, 0]))
+        // The ZIP64 end follows the 54-byte directory. Only the legacy
+        // field in the final 22 bytes is clamped to its 32-bit sentinel.
+        XCTAssertEqual(directory.dropFirst(locator.lowerBound + 8).prefix(8), Data([57, 0, 0, 0, 1, 0, 0, 0]))
+        XCTAssertEqual(directory.suffix(6), Data([255, 255, 255, 255, 0, 0]))
+    }
+
     /// The previous version's detector and reader see a locked archive that
     /// cannot be made plain, even with the correct password.
     func testTheOldArchiveReaderFindsTheLockAndRefusesTheFile() throws {

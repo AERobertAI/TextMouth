@@ -232,8 +232,9 @@ package struct SealedFile: Sendable {
     }()
 
     /// The directory names only the marker at offset zero. Always use a
-    /// ZIP64 end record so its size is fixed even past four GiB.
-    private static func directory(at offset: UInt64) -> Data {
+    /// ZIP64 end record so its size is fixed even past four GiB. The
+    /// offset is the file position after writing the final tag.
+    static func directory(at offset: UInt64) -> Data {
         var directory = Data([0x50, 0x4b, 1, 2, 63, 0])
         directory.append(signature[4..<30])
         directory.append(Data(repeating: 0, count: 14))
