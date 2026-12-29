@@ -4,6 +4,9 @@ import TextMouthBase
 /// Help displays the exact shell command as a keyboard-operable menu
 /// item. Escape just closes the menu. Only selecting the line copies it.
 struct TMouthMenu: Commands {
+    /// Refresh the submenu title on a live language change, like View.
+    @ObservedObject private var language = InterfaceLanguage.observer
+
     var body: some Commands {
         CommandGroup(after: .help) {
             if let url = Bundle.main.executableURL, let command = Self.installationLine(for: url) {

@@ -100,6 +100,9 @@ final class TMouthTests: XCTestCase {
         }
         let french = InterfaceLanguage.$scopedLanguage.withValue("fr") { call(["--help"]) }
         XCTAssertNotEqual(french.text, help.text)
+        let frenchMenu = InterfaceLanguage.$scopedLanguage.withValue("fr") { TMouthWording.install }
+        XCTAssertNotEqual(frenchMenu, TMouthWording.install)
+        XCTAssertTrue(frenchMenu.contains("tmouth"))
         XCTAssertEqual(try TMouth.Request(["read", "--", "-file"]).words, ["-file"])
     }
 
