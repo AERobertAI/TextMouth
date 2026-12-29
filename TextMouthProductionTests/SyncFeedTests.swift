@@ -111,6 +111,65 @@ final class SyncFeedTests: XCTestCase {
         XCTAssertEqual(file.count, 2)
     }
 
+    /// The key reveals neither the GUID nor the enclosure. A reader predating the two new
+    /// prefixes can still read the subscription and cannot overwrite an unknown entry.
+    func testEpisodeKeysAndAnOlderSnapshot() throws {
+        let id = Fixtures.id(8)
+        let item = SyncEpisode(feedID: id, itemID: "guid:https://private.example/a/b")
+        let keys: [SyncKey] = [
+            .feedItem(item, .position), .feedItem(item, .played), .feedItem(item, .deleted), .feedBookmark(item, id: Fixtures.id(2)),
+        ]
+        XCTAssertEqual(item.digest.count, 32)
+        XCTAssertEqual(item.digest, String(WebFetcher.digest(ofText: "guid:https://private.example/a/b").prefix(32)))
+        for key in keys {
+            XCTAssertEqual(SyncKey(text: key.text), key)
+            XCTAssertNil(key.rowPresence)
+            XCTAssertNil(SyncKey(text: key.text.replacingOccurrences(of: item.digest, with: "private")))
+        }
+        XCTAssertEqual(keys.first?.text, "feedItem/\(id.uuidString.lowercased())/\(item.digest)/position")
+        XCTAssertEqual(keys.last?.text, "feedBookmark/\(id.uuidString.lowercased())/\(item.digest)/\(Fixtures.id(2).uuidString.lowercased())")
+        let known = Fixtures.entry(.feed(id, .presence), .bool(true), wall: 1)
+        let entries = [known] + keys.map { Fixtures.entry($0, .integer(7), wall: 2) }
+        let file = SyncChangeFile(formatVersion: 1, deviceID: "a", incarnation: id, seq: 1, kind: .changes,
+                                  count: entries.count, entries: entries)
+        let data = try SyncFormats.encode(file)
+        XCTAssertEqual(try SyncFormats.decodeChangeFile(data, named: "changes"), file)
+        // Give the current version the older reader's vocabulary by hiding just the new prefixes.
+        let older = String(decoding: data, as: UTF8.self)
+            .replacingOccurrences(of: "feedItem/", with: "futureItem/")
+            .replacingOccurrences(of: "feedBookmark/", with: "futureBookmark/")
+        XCTAssertFalse(older.contains("private.example"))
+        let read = try SyncFormats.decodeChangeFile(Data(older.utf8), named: "changes")
+        XCTAssertEqual(read.count, entries.count)
+        XCTAssertEqual(read.entries, [known])
+        var registers = Fixtures.registers(entries)
+        XCTAssertTrue(registers.merge(read.entries).isEmpty)
+        XCTAssertEqual(registers.entries.count, entries.count)
+    }
+
+    /// A visit on a fast recorder cannot pass an unseen newer place. Once heard, even an
+    /// entry beyond the clock's limit gives way to the next checkpoint, just as a book's does.
+    func testEpisodeCheckpointsUseTheBookClock() {
+        let id = Fixtures.id(1)
+        let episode = SyncEpisode(feedID: id, itemID: "ep")
+        var position = ReadingPosition(characterOffset: 80)
+        position.lastUpdated = Date(timeIntervalSince1970: 100)
+        let previous = SyncValueCoding.json(position)
+        position.characterOffset = 20
+        position.lastUpdated = Date(timeIntervalSince1970: 50)
+        let value = SyncValueCoding.json(position)
+        for key in [SyncKey.book(id, .position), .feedItem(episode, .position)] {
+            let winner = Fixtures.entry(key, previous, wall: 9_000_000_000)
+            let fast = SyncStamp(wall: winner.stamp.wall + 100, counter: 7, device: "z")
+            let now = Date(timeIntervalSince1970: 200)
+            let old = SyncMerge.checkpointStamp(for: key, value: value, previous: winner, held: nil, recorded: fast, now: now)
+            XCTAssertLessThan(old, winner.stamp)
+            XCTAssertEqual(old.wall, 50_000)
+            let fresh = SyncMerge.checkpointStamp(for: key, value: value, previous: winner, held: previous, recorded: fast, now: now)
+            XCTAssertEqual(fresh, winner.stamp.next(by: fast.device))
+        }
+    }
+
     // MARK: The projection
 
     /// A feed projects every field, a person's settings among them, and nothing a refresh reads.

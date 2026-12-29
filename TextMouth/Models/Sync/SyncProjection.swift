@@ -201,7 +201,23 @@ extension SyncKey {
         case .book(let id, _), .bookValue(let id, _): return id
         case .bookmark(let book, _): return book
         case .readingList(let book): return book
-        case .folder, .readingListOption, .feed, .feedSeen, .rule, .ruleOrder, .ruleEdition: return nil
+        case .folder, .readingListOption, .feed, .feedSeen, .feedItem, .feedBookmark, .rule, .ruleOrder, .ruleEdition: return nil
+        }
+    }
+
+    /// Episode keys never count as a change to the subscription or its local book.
+    var episode: SyncEpisode? {
+        switch self {
+        case .feedItem(let item, _), .feedBookmark(let item, _): item
+        default: nil
+        }
+    }
+
+    /// Both kinds of position take their stamp from the visit.
+    var isPosition: Bool {
+        switch self {
+        case .book(_, .position), .feedItem(_, .position): true
+        default: false
         }
     }
 
@@ -236,8 +252,8 @@ extension SyncKey {
     /// Whether the key is a place that a listener saved in a book. In a text it counts letters, and in a recording time.
     var isSavedPlace: Bool {
         switch self {
-        case .bookmark, .book(_, .position), .book(_, .skippedHeadings): true
-        default: false
+        case .bookmark, .feedBookmark, .book(_, .skippedHeadings): true
+        default: isPosition
         }
     }
 
@@ -262,7 +278,7 @@ extension SyncKey {
     /// `.null` is a value that is none (a detail cleared, say).
     func marksRemoval(_ value: JSONValue) -> Bool {
         switch self {
-        case .book(_, .presence), .bookmark, .readingList, .feed(_, .presence): return value == .null
+        case .book(_, .presence), .bookmark, .readingList, .feed(_, .presence), .feedBookmark, .feedItem(_, .played): return value == .null
         case .folder(_, .presence): return value == .null || value.stringValue != nil
         default: return false
         }
@@ -811,10 +827,10 @@ extension SyncValueCoding {
     /// place); and a place's heading index and global offset are left out.
     static func comparable(_ value: JSONValue, for key: SyncKey) -> JSONValue {
         switch key {
-        case .book(_, .position):
+        case .book(_, .position), .feedItem(_, .position):
             guard case .object(let members) = value else { return value }
             return .object(members.filter { ["chapterIndex", "characterOffset", "lastUpdated"].contains($0.key) })
-        case .bookmark:
+        case .bookmark, .feedBookmark:
             guard case .object(var members) = key.wireValue(value) else { return value }
             members["anchor"] = nil
             return .object(members)
@@ -871,7 +887,7 @@ extension SyncValueCoding {
     /// names in a recording the ones that `held` names in the text it was made from.
     static func isMovedAlone(_ value: JSONValue, from held: JSONValue, for key: SyncKey) -> Bool {
         switch key {
-        case .bookmark:
+        case .bookmark, .feedBookmark:
             guard case .object = value, case .object = held else { return false }
             return withoutNumbers(comparable(value, for: key)) == withoutNumbers(comparable(held, for: key))
         case .book(_, .skippedHeadings):
@@ -886,7 +902,7 @@ extension SyncValueCoding {
     /// Whether what is saved under `key` can move without a person's choice: the cases of `isMovedAlone`.
     static func canMove(_ key: SyncKey) -> Bool {
         switch key {
-        case .bookmark, .book(_, .skippedHeadings): true
+        case .bookmark, .feedBookmark, .book(_, .skippedHeadings): true
         default: false
         }
     }
@@ -908,7 +924,7 @@ extension SyncValueCoding {
     /// Whether `value` is a reading position or a bookmark that holds the words around it.
     private static func isPlaceWithWords(_ value: JSONValue, for key: SyncKey) -> Bool {
         switch key {
-        case .book(_, .position), .bookmark: value["anchor"].map { $0 != .null } ?? false
+        case .book(_, .position), .feedItem(_, .position), .bookmark, .feedBookmark: value["anchor"].map { $0 != .null } ?? false
         default: false
         }
     }
@@ -1179,7 +1195,7 @@ extension SyncMerge {
         if let previous, let held, SyncValueCoding.isMovedAlone(value, from: held, for: key) {
             return wasHere ? previous.stamp.next(by: recorded.device) : saved
         }
-        guard case .book(_, .position) = key, value != .null, saved.wall > 0 else {
+        guard key.isPosition, value != .null, saved.wall > 0 else {
             guard wasHere, let previous else { return recorded }
             let device = recorded.device
             return max(recorded, SyncValueCoding.canMove(key) ? previous.stamp.nextChoice(by: device) : previous.stamp.next(by: device))
@@ -1202,9 +1218,9 @@ extension SyncMerge {
     static func joiningStamp(for key: SyncKey, value: JSONValue, device: String, now: Date = Date()) -> SyncStamp {
         let dated: JSONValue?
         switch key {
-        case .book(_, .position): dated = value["lastUpdated"]
-        case .bookmark: dated = value["dateCreated"]
-        case .book(_, .lastOpened): dated = value
+        case .book(_, .position), .feedItem(_, .position): dated = value["lastUpdated"]
+        case .bookmark, .feedBookmark: dated = value["dateCreated"]
+        case .book(_, .lastOpened), .feedItem(_, .played), .feedItem(_, .deleted): dated = value
         default: dated = nil
         }
         let milliseconds = dated.flatMap { SyncValueCoding.date(from: $0) }.map { SyncClock.milliseconds(of: $0) } ?? 0

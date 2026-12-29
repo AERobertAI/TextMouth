@@ -179,6 +179,23 @@ enum SyncFeedField: String, Codable, Sendable, CaseIterable {
     case speechPlayback, audioPlayback
 }
 
+/// The stable part of a feed link. A GUID can itself be a long private address.
+struct SyncEpisode: Hashable, Sendable {
+    let feedID: UUID
+    let digest: String
+    static let length = 32
+}
+
+extension SyncEpisode {
+    /// Use the identity the record kept through refreshes, never today's enclosure.
+    init(feedID: UUID, itemID: String) {
+        self.init(feedID: feedID, digest: String(WebFetcher.digest(ofText: itemID).prefix(Self.length)))
+    }
+}
+
+/// Delete Episode has its own date. No value of a place or played mark can undo it.
+enum SyncFeedItemField: String, Sendable { case position, played, deleted }
+
 /// The reading list's options that sync, its own voice, speed, and pitch
 /// (FR23, `SyncPlaybackValues`) among them.
 enum SyncListOption: String, Codable, Sendable {
@@ -194,6 +211,8 @@ enum SyncKey: Hashable, Codable, Sendable {
     /// A receipt (FR99), separate from subscription fields so learning
     /// about an episode never revives a deleted subscription.
     case feedSeen(address: String, item: String)
+    /// Independent of the download's local book ID and of subscription presence.
+    case feedItem(SyncEpisode, SyncFeedItemField), feedBookmark(SyncEpisode, id: UUID)
     /// A book's shared value, by its name (FU25, `BookSharedValues`): a per-book choice that no typed
     /// field carries. A TextMouth before it knows no `bookValue/` key and leaves its entries out; this
     /// one keeps an entry whose name it does not know, a later TextMouth's, and applies it to nothing.
@@ -216,6 +235,8 @@ enum SyncKey: Hashable, Codable, Sendable {
         case .readingListOption(let option): return "readingListOption/\(option.rawValue)"
         case .feed(let id, let field): return "feed/\(Self.text(of: id))/\(field.rawValue)"
         case .feedSeen(let address, let item): return "feedSeen/\(address)/\(item)"
+        case .feedItem(let episode, let field): return "feedItem/\(Self.text(of: episode.feedID))/\(episode.digest)/\(field.rawValue)"
+        case .feedBookmark(let episode, let id): return "feedBookmark/\(Self.text(of: episode.feedID))/\(episode.digest)/\(Self.text(of: id))"
         case .bookValue(let id, let name): return "bookValue/\(Self.text(of: id))/\(name)"
         case .rule(let list, let id): return "rule/\(list.rawValue)/\(id)"
         case .ruleOrder(let list): return "ruleOrder/\(list.rawValue)"
@@ -249,6 +270,14 @@ enum SyncKey: Hashable, Codable, Sendable {
         case ("feedSeen", 3):
             guard SyncNames.isDigest(parts[1]), SyncNames.isDigest(parts[2]) else { return nil }
             self = .feedSeen(address: parts[1], item: parts[2])
+        case ("feedItem", 4), ("feedBookmark", 4):
+            guard let feed = UUID(uuidString: parts[1]), SyncNames.isDigest(parts[2], length: SyncEpisode.length) else { return nil }
+            let episode = SyncEpisode(feedID: feed, digest: parts[2])
+            if parts[0] == "feedItem", let field = SyncFeedItemField(rawValue: parts[3]) {
+                self = .feedItem(episode, field)
+            } else if parts[0] == "feedBookmark", let id = UUID(uuidString: parts[3]) {
+                self = .feedBookmark(episode, id: id)
+            } else { return nil }
         case ("bookValue", 3):
             guard let id = UUID(uuidString: parts[1]), BookSharedValues.isName(parts[2]) else { return nil }
             self = .bookValue(id, name: parts[2])
