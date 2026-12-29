@@ -134,6 +134,13 @@ enum PhoneLaunchRequest {
         sandboxText("TEXTMOUTH_UI_UNSAVED_BOOK", environment)
     }
 
+    /// A sandboxed interface test may supply the OPML file in place of
+    /// choosing it in Files. Leave the real picker in place for any other launch.
+    static func opmlFile(_ environment: [String: String]) -> URL? {
+        guard let path = sandboxText("TEXTMOUTH_UI_OPML", environment), path.hasPrefix("/") else { return nil }
+        return URL(fileURLWithPath: path)
+    }
+
     /// What `environment` gives `variable`, for a launch that asked for a sandbox; none when it is empty.
     private static func sandboxText(_ variable: String, _ environment: [String: String]) -> String? {
         guard runsInSandbox(environment), let text = environment[variable], !text.isEmpty else { return nil }

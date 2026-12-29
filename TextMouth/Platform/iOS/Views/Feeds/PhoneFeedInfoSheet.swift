@@ -284,10 +284,9 @@ struct PhoneFeedInfoSheet: View {
     private func choices(for row: PhoneFeedInfo.ChoiceRow) -> some View {
         switch row {
         case .folder:
-            PhoneChoiceSheet(
-                title: FeedWording.folderInfoLabel,
-                choices: PhoneFeedInfo.folderChoices(folderOptions),
-                selected: model.folderPath
+            PhoneFeedFolderChoices(
+                title: FeedWording.folderInfoLabel, library: model.library, picker: .feedDownloads(feedFolders),
+                options: folderOptions, selected: model.folderPath
             ) { path in
                 model.chooseFolder(atPath: path)
             }

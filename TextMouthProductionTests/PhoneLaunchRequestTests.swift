@@ -57,6 +57,17 @@ final class PhoneLaunchRequestTests: XCTestCase {
         XCTAssertNil(PhoneLaunchRequest.unsavedBook(["TEXTMOUTH_UI_TEST": "1", key: ""]))
     }
 
+    /// Only the test sandbox accepts a replacement for the Files picker,
+    /// and it must name an absolute path.
+    func testOPMLFileNeedsTheSandboxAndAnAbsolutePath() {
+        let key = "TEXTMOUTH_UI_OPML"
+        let path = "/tmp/Feeds.opml"
+        XCTAssertEqual(PhoneLaunchRequest.opmlFile(["TEXTMOUTH_UI_TEST": "1", key: path])?.path, path)
+        XCTAssertNil(PhoneLaunchRequest.opmlFile([key: path]))
+        XCTAssertNil(PhoneLaunchRequest.opmlFile(["TEXTMOUTH_UI_TEST": "1", key: "Feeds.opml"]))
+        XCTAssertNil(PhoneLaunchRequest.opmlFile(["TEXTMOUTH_UI_TEST": "1", key: ""]))
+    }
+
     /// A missing speech model is scripted only for a launch that asked for a sandbox and set the variable to exactly
     /// "missing" (DR27): no launch of a person's ever meets the stand-in.
     func testOnlyASandboxedLaunchScriptsAMissingSpeechModel() {

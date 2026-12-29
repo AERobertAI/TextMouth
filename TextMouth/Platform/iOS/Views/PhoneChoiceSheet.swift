@@ -81,12 +81,16 @@ struct PhoneChoiceSheet<ID: Hashable>: View {
     /// call it.
     let onChoose: (ID) -> Void
 
+    /// An optional command beside Cancel, such as making a folder for a feed.
+    private var command: PhoneSheetButton?
+
     /// The choices of every group, in the order they're offered.
     private var choices: [PhoneChoice<ID>] { groups.flatMap(\.choices) }
 
     /// A sheet of plain `choices`, with `selected` marked and `onChoose` called with the one made.
-    init(title: String, choices: [PhoneChoice<ID>], selected: ID?, onChoose: @escaping (ID) -> Void) {
+    init(title: String, choices: [PhoneChoice<ID>], selected: ID?, command: PhoneSheetButton? = nil, onChoose: @escaping (ID) -> Void) {
         self.init(title: title, groups: [PhoneChoiceGroup(id: "", title: nil, choices: choices)], selected: selected, onChoose: onChoose)
+        self.command = command
     }
 
     /// A sheet of `groups`, each under its heading (a group with a title), with `selected` marked and `onChoose` called with
@@ -139,6 +143,7 @@ struct PhoneChoiceSheet<ID: Hashable>: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 PhoneSheetButton(title: CommonWording.cancel) { dismiss() }
+                if let command { command }
             }
         }
     }
