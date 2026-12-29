@@ -536,7 +536,7 @@ struct SearchResultRow: View {
         // Counted, so a test can tell when the list draws its rows (TODO A10).
         let _ = ViewBodyCounter.record("SearchResultRow")
         VStack(alignment: .leading, spacing: 4) {
-            Text(result.contextSnippet)
+            Text(BookTextSearch.displayedSnippet(result.contextSnippet))
                 .font(.body)
                 .lineLimit(2)
 

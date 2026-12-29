@@ -153,7 +153,7 @@ struct PhoneSearchSheet: View {
             go(to: result)
         } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.context).phonePrimaryText()
+                Text(BookTextSearch.displayedSnippet(row.context)).phonePrimaryText()
                 if let location = row.location {
                     Text(location).phoneSecondaryText()
                 }

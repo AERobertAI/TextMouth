@@ -140,6 +140,12 @@ package final class InterfaceTextEngine: Sendable {
         id.withUTF8Buffer { text(idBytes: $0, english: english, language: language, locale: locale) }
     }
 
+    /// The validated pattern of the line `id` in `language`, whose English the code holds as `english`, without
+    /// formatting its arguments. Safe from any thread; never traps.
+    package func pattern(id: StaticString, english: InterfaceText.Format, language: String) -> String {
+        id.withUTF8Buffer { chosenPattern(idBytes: $0, english: english, language: language) }
+    }
+
     /// The same lookup for an ID that is not a literal: a runtime `String`. Only tools and tests use it (the pack
     /// probe of `make l10n-check` and the hosted test of the shipped pack walk every ID of the pack); the app's own
     /// calls pass a `StaticString`, so a sync tool can read every ID from the source.
@@ -150,6 +156,11 @@ package final class InterfaceTextEngine: Sendable {
     /// The lookup both entry points share, on the ID's UTF-8 bytes, which are compared in place and turned into a
     /// `String` only when the person has lines of their own or a problem is reported.
     private func text(idBytes: UnsafeBufferPointer<UInt8>, english: InterfaceText.Format, language: String, locale: Locale) -> String {
+        render(chosenPattern(idBytes: idBytes, english: english, language: language), english: english, locale: locale)
+    }
+
+    /// The validated pattern for `idBytes` in `language`: the person's own line, the pack's entry, or English fallback.
+    private func chosenPattern(idBytes: UnsafeBufferPointer<UInt8>, english: InterfaceText.Format, language: String) -> String {
         let count = english.firstNumber
         // English is decoded up front only for an English session; another language takes it when a line falls back.
         let snapshot = locked { $0.snapshot(language: language, needsEnglish: language == "en" && count != nil, open: open) }
@@ -171,13 +182,13 @@ package final class InterfaceTextEngine: Sendable {
         }
         if let candidate, let chosen = chosenText(candidate.entry, own: candidate.own, id: id, index: index,
                                                   table: snapshot.table, english: english, language: language) {
-            return render(chosen, english: english, locale: locale)
+            return chosen
         }
         // The fallback: English, whose plural forms come from the pack's English table, decoded now if it is needed and
         // not yet had (a call with a number, a line the pack knows).
         var englishTable = snapshot.englishTable
         if englishTable == nil, count != nil, index != nil { englishTable = locked { $0.englishTable() } }
-        return render(englishPattern(index: index, table: englishTable, english: english), english: english, locale: locale)
+        return englishPattern(index: index, table: englishTable, english: english)
     }
 
     /// The person's own entry for `id` in `language`, if the person has one.

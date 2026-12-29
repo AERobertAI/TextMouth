@@ -57,6 +57,15 @@ package enum ExportTextDirection {
         text.unicodeScalars.first(where: \.properties.isAlphabetic)?.isWrittenFromTheRight ?? false
     }
 
+    /// Whether a chapter in `language` (nil when the book names none) is
+    /// written from right to left: by the language tag when known, else by
+    /// whether the whole `chapterText` opens from the right. Used by both
+    /// Formatted Text and Plain Text so a book's reading direction follows its
+    /// chapter rather than shifting with a moving window or interface language.
+    package static func isRightToLeft(language: String?, chapterText: String) -> Bool {
+        language.map(isRightToLeft(language:)) ?? opensFromTheRight(chapterText)
+    }
+
     /// The stretches of a paragraph's text that are set from right to left
     /// and those that are not, for a format that marks each run of text with
     /// its direction, as Word's does. Word's mark is for right-to-left letters

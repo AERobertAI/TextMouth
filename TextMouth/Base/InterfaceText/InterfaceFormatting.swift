@@ -35,6 +35,21 @@ extension FormatStyle where Self == IntegerFormatStyle<Int> {
 }
 
 extension InterfaceLanguage {
+    /// Converts Unicode decimal digits of any script (such as Arabic-Indic
+    /// "١٢" or Persian "۱۲") to ASCII digits after removing invisible
+    /// writing-direction controls, leaving letters, punctuation, and fractions
+    /// unchanged.
+    package static func asciiDecimalDigits(_ text: String) -> String {
+        let visible = text.filter { !$0.isDirectionControl }
+        return String(visible.map { character in
+            // Only decimal digits, excluding fractions, superscripts and other numeric symbols.
+            guard !character.isASCII, character.unicodeScalars.count == 1,
+                  character.unicodeScalars.first?.properties.numericType == .decimal,
+                  let digit = character.wholeNumberValue else { return character }
+            return Character(String(digit))
+        })
+    }
+
     /// `text` as `Int` and `Double` read it, when its number was typed with the marks the interface writes, with the
     /// person's own, or with a point: a decimal mark becomes a point ("2,5" in Germany, "٢٫٥" in Egypt), and each decimal
     /// digit of any script its ASCII digit. So what a field starts with reads back, and so does a number copied from the
@@ -54,14 +69,7 @@ extension InterfaceLanguage {
     /// be such a number. Every other character stays as it was, so "1,5" in the United States fails to read too, and is
     /// never 15.
     package static func decimalInput(_ text: String, person: Locale = current.locale) -> String {
-        let visible = text.filter { !$0.isDirectionControl }
-        let typed = String(visible.map { character in
-            // Only decimal digits, excluding fractions, superscripts and other numeric symbols.
-            guard !character.isASCII, character.unicodeScalars.count == 1,
-                  character.unicodeScalars.first?.properties.numericType == .decimal,
-                  let digit = character.wholeNumberValue else { return character }
-            return Character(String(digit))
-        })
+        let typed = asciiDecimalDigits(text)
         // One to three digits, a mark, and three more, with no digit before or after: "1.500", and "%12.345" in Turkey.
         let thousands = marks(of: 12_345.interfaceFormatted(), and: person.groupingSeparator)
         if let mark = typed.wholeMatch(of: /\D*[1-9]\d{0,2}(\D)\d{3}\D*/)?.1.first, thousands.contains(mark) {
