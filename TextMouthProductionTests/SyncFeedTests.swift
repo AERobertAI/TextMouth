@@ -1,6 +1,7 @@
 import XCTest
 @testable import TextMouth
 @testable import TextMouthFeeds
+@testable import TextMouthParsers
 
 /// Feed sync (FR56) covers subscriptions, folders and the listener's
 /// episode marks, including launch recovery and older versions.
