@@ -529,7 +529,7 @@ struct SyncProjection: Equatable, Sendable {
 
     /// Notes that the files have all that the library holds, but for the records of `unsaved` feeds.
     mutating func noteSaved(besides unsaved: Set<UUID>) {
-        onDisk = onDisk.filter { $0.key.subscription.map(unsaved.contains) == true }
+        onDisk = onDisk.keepingEntries { $0.key.subscription.map(unsaved.contains) == true }
     }
 
     /// This baseline as its file says it, which the next start holds against the library's file: what is in memory alone

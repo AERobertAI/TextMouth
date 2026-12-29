@@ -936,7 +936,7 @@ actor SyncEngine {
         let refused = application.appliedKeys.subtracting(keys)
         if !keys.isEmpty { baseline.noteSaved(besides: Set(refused.compactMap(\.subscription))) }
         // A folder that was folded into another is gone from memory too, and nobody deleted it.
-        let folds = application.entriesToRecord.filter { $0.key.folderID != nil }
+        let folds = application.entriesToRecord.keepingEntries { $0.key.folderID != nil }
         baseline.noteUnsaved(refused, from: sharedWinners(for: refused), own: application.ownValues.merging(folds) { own, _ in own })
         try saveBaseline()
         // A host that deferred the folder change still holds the original
