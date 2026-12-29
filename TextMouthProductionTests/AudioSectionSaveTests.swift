@@ -179,6 +179,23 @@ final class AudioSectionSaveTests: XCTestCase {
         }
     }
 
+    /// Even the chooser must reject a linked manifest before it takes
+    /// section times from another book. A dangling link is no safer.
+    func testLinkedManifestCannotSupplyEditorTimes() throws {
+        let (_, book, package) = try sectionBook()
+        let manifest = book.bookFileURL.appendingPathComponent(AudioManifest.fileName)
+        let other = package.appendingPathComponent("elsewhere.json")
+        try FileManager.default.moveItem(at: manifest, to: other)
+        try FileManager.default.createSymbolicLink(at: manifest, withDestinationURL: other)
+        XCTAssertThrowsError(try AudioEditorTracks.of(book)) {
+            XCTAssertEqual($0 as? AudioEditError, .fileOutsidePackage)
+        }
+        try FileManager.default.moveItem(at: other, to: package.appendingPathComponent("away.json"))
+        XCTAssertThrowsError(try AudioEditorTracks.of(book)) {
+            XCTAssertEqual($0 as? AudioEditError, .fileOutsidePackage)
+        }
+    }
+
     /// A second copy of the history can arrive without changing the
     /// recording or its length. Do not save a different gain by mistake.
     func testSaveChecksWhichEditsTheListenerPreviewed() async throws {

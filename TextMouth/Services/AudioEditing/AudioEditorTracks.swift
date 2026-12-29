@@ -27,8 +27,13 @@ enum AudioEditorTracks: Equatable, Sendable {
     static func manifest(
         in folder: URL, package: URL
     ) throws -> (manifest: AudioManifest, location: AudioManifestLocation, bytes: Data)? {
+        guard !FileImportService.isSymbolicLink(package), !FileImportService.isSymbolicLink(folder)
+        else { throw AudioEditError.fileOutsidePackage }
         var found: (AudioManifest, AudioManifestLocation, Data)?
-        if let location = AudioManifestLocation.find(in: folder) {
+        // Check the expected name itself, even when a dangling link
+        // would make the reader's search report no manifest at all.
+        let location = AudioManifestLocation.find(in: folder) ?? .forNewManifest(in: folder)
+        if try AudioEditPackage.hasLocalFile(at: location.url) {
             guard let bytes = try? Data(contentsOf: location.url),
                   let manifest = try? AudioManifest.decoded(from: bytes) else { throw AudioEditError.sectionTiming }
             found = (manifest, location, bytes)

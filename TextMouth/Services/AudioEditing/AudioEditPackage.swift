@@ -316,9 +316,9 @@ enum AudioEditPackage {
         }
     }
 
-    /// A missing take is allowed after a save. A folder, a link, or a
-    /// file only in the cloud cannot vouch for a backup.
-    private static func hasLocalFile(at file: URL) throws -> Bool {
+    /// A take or manifest may be absent. A folder, link or file only
+    /// in the cloud cannot vouch for a backup or a section's timing.
+    static func hasLocalFile(at file: URL) throws -> Bool {
         var status = stat()
         guard lstat(file.path, &status) == 0 else {
             if errno == ENOENT { return false }
