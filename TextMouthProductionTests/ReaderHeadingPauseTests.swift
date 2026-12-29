@@ -159,6 +159,35 @@ final class ReaderHeadingPauseTests: XCTestCase {
         XCTAssertEqual(reader.lastAnnouncement, ReaderViewModel.sleepTimerStoppedAtHeadingEndAnnouncement)
     }
 
+    /// A timer set at the boundary itself must also consume the pending
+    /// start, even from a button that would normally start a resting book.
+    private func setTimerInPause(_ reader: ReaderViewModel, file: StaticString = #filePath, line: UInt = #line) throws {
+        let wait = try XCTUnwrap(reader.chapterStartAfterPause)
+        let next = try XCTUnwrap(reader.headingAfterPause)
+        reader.startSleepTimer(duration: .endOfHeading, startPlaybackIfNeeded: true)
+        XCTAssertTrue(wait.isCancelled, file: file, line: line)
+        XCTAssertFalse(reader.isPlaybackUnderWay, file: file, line: line)
+        XCTAssertFalse(reader.sleepTimerService.isActive, file: file, line: line)
+        XCTAssertEqual(reader.cursorPlace, next, file: file, line: line)
+        XCTAssertEqual(reader.lastAnnouncement, ReaderViewModel.sleepTimerStoppedAtHeadingEndAnnouncement, file: file, line: line)
+    }
+
+    /// Both tracks are silent and the listener still sees the one that ended.
+    func testEndOfHeadingSetDuringTheAudioWaitStopsImmediately() throws {
+        let reader = try reader()
+        reader.audioPlaybackService.onPlaybackFinished?()
+        try setTimerInPause(reader)
+        XCTAssertNil(reader.audioPlaybackService.loadedURL)
+    }
+
+    /// No word of the following heading is needed to finish this timer.
+    func testEndOfHeadingSetDuringTheSpeechWaitStopsImmediately() throws {
+        let reader = try waitingReader()
+        try setTimerInPause(reader)
+        XCTAssertFalse(reader.speechService.isSpeaking)
+        XCTAssertFalse(reader.readingStatsService.hasActiveSession)
+    }
+
     /// A choice that arrives on another device takes effect without moving
     /// this one, even when it switches a longer global pause off.
     func testSyncedPauseAtTheSamePlaceAppliesToTheOpenReader() throws {

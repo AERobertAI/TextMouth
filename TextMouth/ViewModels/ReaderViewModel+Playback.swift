@@ -992,13 +992,8 @@ extension ReaderViewModel {
         if let heading {
             // The voice has stopped just short of the timer's next word.
             if let end = sleepTimerNextHeading, end.startsAtOrBefore(chapterIndex: heading.chapter, characterOffset: heading.offset),
-               sleepTimerService.expireAtHeadingEnd(by: readerID) {
-                sleepTimerNextHeading = nil
-                stopPlaybackForSleepTimer(waitingAt: TextPlace(chapter: end.chapterIndex, offset: end.characterOffset))
-                announceToVoiceOver(Self.sleepTimerStoppedAtHeadingEndAnnouncement)
-            } else {
-                startCursorChapter(afterPause: chapterPauses.pause(afterChapter: nil, headingPause: headingPause), heading: heading)
-            }
+               stopAtHeadingPauseIfNeeded(TextPlace(chapter: end.chapterIndex, offset: end.characterOffset)) { return }
+            startCursorChapter(afterPause: chapterPauses.pause(afterChapter: nil, headingPause: headingPause), heading: heading)
             return
         }
         guard let speech = nextSpeakableChapterSpeech(from: play.chapterIndex + 1) else {
@@ -1147,6 +1142,10 @@ extension ReaderViewModel {
         )
         recordPlaybackStopped()
         savePosition()
+        #if os(iOS)
+        // End any hold for the silence and flush the place in the background.
+        phoneHooks.audioEnded?()
+        #endif
     }
 
     /// Makes the reader's own the stop the speech service made when the
@@ -1311,6 +1310,16 @@ extension ReaderViewModel {
     }
 
     // MARK: - Stopping Where a Heading Ends (finding #787)
+
+    /// The heading ends when its last word does. A timer set during the
+    /// silence stops at the same place as one set before that word.
+    private func stopAtHeadingPauseIfNeeded(_ place: TextPlace) -> Bool {
+        guard sleepTimerService.expireAtHeadingEnd(by: readerID) else { return false }
+        sleepTimerNextHeading = nil
+        stopPlaybackForSleepTimer(waitingAt: place)
+        announceToVoiceOver(Self.sleepTimerStoppedAtHeadingEndAnnouncement)
+        return true
+    }
 
     /// Stops playback where the heading this reader's End of heading sleep
     /// timer waits for ends, once playback has carried the cursor there.
@@ -3675,6 +3684,7 @@ extension ReaderViewModel {
             onFadeCancelled: handlers.onFadeCancelled,
             fadeOutDuration: fadeOutDuration
         )
+        if let headingAfterPause, stopAtHeadingPauseIfNeeded(headingAfterPause) { return }
         // A timer for the end of the heading stops playback at this chapter's
         // end when the heading ends with it, as an audiobook's does, where no
         // file may follow on; any other timer lets the next chapter's file
