@@ -68,15 +68,15 @@ package struct Equation: Equatable, Sendable {
     var isBlank: Bool { reading.allSatisfy(\.isWhitespace) }
 
     /// The root of the equation, including the fallback for a text reader.
-    package var mathML: String {
-        "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" alttext=\"\(XMLEscaping.attribute(reading))\">\(content)</math>"
-    }
+    package var mathML: String { markup(direction: "") }
 
-    /// The same MathML with an explicit left-to-right base direction so an
-    /// equation inside a right-to-left page renders left to right and does not
-    /// flip an auto-directed surrounding paragraph.
-    package var displayMathML: String {
-        "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" dir=\"ltr\" alttext=\"\(XMLEscaping.attribute(reading))\">\(content)</math>"
+    /// The same for a page. Every equation runs from left to right by itself.
+    /// Saying so keeps its letters out of `dir="auto"`: an Arabic paragraph
+    /// that begins with an equation would else take its direction from them.
+    package var displayMathML: String { markup(direction: " dir=\"ltr\"") } // l10n: no (markup)
+
+    private func markup(direction: String) -> String {
+        "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"\(direction) alttext=\"\(XMLEscaping.attribute(reading))\">\(content)</math>"
     }
 
     /// The comment follows its words, so it cannot start an HTML block.
