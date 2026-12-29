@@ -45,7 +45,7 @@ final class OldOfficePasswordTests: XCTestCase {
         ] {
             let encrypted = try sample(name)
             XCTAssertTrue(LegacyWordEncryption.isOpenable(encrypted), name)
-            XCTAssertFalse(LegacyWordEncryption.locksProperties(encrypted), name)
+            XCTAssertTrue(LegacyWordEncryption.canRemovePassword(from: encrypted), name)
             let plain = try LegacyWordEncryption.decrypt(encrypted, password: Secret(password))
             XCTAssertEqual(plain.count, encrypted.count, "streams are written over in place: \(name)")
             XCTAssertFalse(LegacyWordEncryption.isOpenable(plain), name)
@@ -59,6 +59,8 @@ final class OldOfficePasswordTests: XCTestCase {
             let table = try XCTUnwrap(saved.stream(named: "1Table"))
             XCTAssertEqual(table.prefix(length), Data(repeating: 0, count: length))
             XCTAssertEqual(saved.rootEntries, original.rootEntries)
+            // This sample reserves an unused Data stream filled with zeros.
+            XCTAssertEqual(try saved.stream(named: "Data"), try original.stream(named: "Data"))
             for stream in ["\u{5}SummaryInformation", "\u{5}DocumentSummaryInformation", "\u{1}CompObj"] {
                 XCTAssertEqual(try saved.stream(named: stream), try XCTUnwrap(original.stream(named: stream)))
             }

@@ -458,8 +458,8 @@ extension LibraryViewModel {
             case .success(let newHash):
                 passwordWasRemoved(bookID: bookID, oldHash: book.md5Hash, newHash: newHash)
                 outcome = .success(ProtectionWording.removed)
-            case .failure(ProtectionRemoval.Failure.wouldLoseProperties):
-                outcome = .failure(ProtectionWording.removeWouldLoseProperties)
+            case .failure(ProtectionRemoval.Failure.wouldChangeDocument):
+                outcome = .failure(ProtectionWording.removeWouldChangeDocument)
             case .failure:
                 outcome = .failure(ProtectionWording.removeFailed)
             }

@@ -165,10 +165,10 @@ enum ProtectionWording {
         InterfaceText.line("protection.removeFailed", "The password could not be removed. The book is as it was.")
     }
 
-    /// Why the password was left on a Word 97-2003 document.
-    static var removeWouldLoseProperties: String {
-        // Translators: Said when TextMouth won't take the password off an old Word document, because the document's title and author are locked too and would be lost. The book stays as it was and can still be read.
-        InterfaceText.line("protection.removeKeepsProperties", "TextMouth can't remove this password: the document's title and author are locked too and would be lost. To remove it, open the document in Word and save it without a password.")
+    /// Why the password was left on a document that can still be read.
+    static var removeWouldChangeDocument: String {
+        // Translators: Removing the password might invalidate a signature or lose an embedded object or property. The document is unchanged.
+        InterfaceText.line("protection.removeKeepsProperties", "TextMouth left the file unchanged because removing the password could damage it.")
     }
 
     /// Why other work on the book waits while its password is taken off.

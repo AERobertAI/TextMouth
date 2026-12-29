@@ -61,6 +61,16 @@ package enum OpenDocumentDecryptor {
         try manifest(at: url)?.protection ?? .none
     }
 
+    /// Signatures can cover the encrypted bytes themselves. Keeping the
+    /// signature file in a plain package would leave an invalid signature.
+    /// Leave any other package metadata we cannot account for alone too.
+    package static func canRemovePassword(fromFileAt url: URL) -> Bool {
+        guard let records = ZipCentralDirectory.records(ofFileAt: url) else { return false }
+        return records.allSatisfy { record in
+            record.isFolder || !record.name.lowercased().hasPrefix("meta-inf/") || record.name == manifestPath
+        }
+    }
+
     /// Always read the original, including when another window already
     /// holds a plain copy. Enforce the limit on both declared and actual bytes.
     private static func manifest(at url: URL) throws -> Manifest? {

@@ -68,43 +68,74 @@ final class OldOfficeUnlockTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: url), received)
     }
 
-    /// Remove Password writes the whole plain file in place of the locked one.
+    /// Remove Password writes the whole plain file in place of the locked
+    /// one. Check both readers before and after the held bytes are released.
     func testRemovingThePasswordLeavesAFileThatOpens() throws {
         for (name, format, password, words) in [
-            ("poi-cryptoapi.doc", BookFormat.doc, "password", "This is a test"),
-            ("libreoffice-aes-sha256.odt", .odt, "password", "secret")
+            ("poi-rc4.doc", BookFormat.doc, "tika", "encrypted Word 2007"),
+            ("poi-cryptoapi.doc", .doc, "password", "This is a test"),
+            ("libreoffice-blowfish.ods", .spreadsheet, "test", "2")
         ] {
             let url = try copyOfFormatSample("protected/\(name)")
-            try UnlockedSources.unlock(fileAt: url, format: format, password: Secret(password))
-            try ProtectionRemoval.removePassword(fromFileAt: url, format: format)
-            UnlockedSources.release(url)
+            let checksum: String
+            do {
+                try UnlockedSources.unlock(fileAt: url, format: format, password: Secret(password))
+                defer { UnlockedSources.release(url) }
+                let held = try XCTUnwrap(UnlockedSources.plainArchiveData(for: url))
+                checksum = try ProtectionRemoval.removePassword(fromFileAt: url, format: format)
+                XCTAssertEqual(try Data(contentsOf: url), held, name)
+            }
+            XCTAssertEqual(try FileImportService.contentChecksum(of: url, format: format), checksum)
             XCTAssertNil(ProtectionDetector.scheme(ofFileAt: url, format: format), name)
-            let html = format == .doc
+            let text = format == .doc
                 ? try WordDocumentReader.html(of: url, includesPages: false)
-                : try ODTDocumentReader.html(of: url, includesPages: false)
-            XCTAssertTrue(html.contains(words), name)
+                : try SpreadsheetReader.extractMarkdown(from: url)
+            XCTAssertTrue(text.contains(words), name)
             XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path), [url.lastPathComponent])
         }
     }
 
-    /// A document whose title and author are encrypted too keeps its password:
-    /// the plain file could not carry them.
-    func testADocumentWhoseTitleIsLockedKeepsItsPassword() throws {
-        let original = try CompoundFile(Data(contentsOf: formatSampleURL("protected/poi-cryptoapi.doc")))
-        var builder = CompoundFileBuilder()
-        for entry in original.rootEntries where entry.isStream {
-            builder.streams.append((entry.name, [UInt8](try XCTUnwrap(original.stream(named: entry.name)))))
-        }
-        builder.streams.append(("encryption", [UInt8](repeating: 1, count: 100)))
-        let url = try makeSandboxDirectory("OldOfficeUnlockTests").appendingPathComponent("Titled.doc")
-        try builder.build().data.write(to: url)
+    /// Several signatures in this fixture cover the encrypted macro bytes.
+    /// All parts can be read, but saving them plain would invalidate the signatures.
+    func testSignedOpenDocumentOpensButKeepsItsPassword() throws {
+        let url = try copyOfFormatSample("protected/libreoffice-aes-sha256.odt")
         let before = try Data(contentsOf: url)
-        try UnlockedSources.unlock(fileAt: url, format: .doc, password: Secret("password"))
+        try UnlockedSources.unlock(fileAt: url, format: .odt, password: Secret("password"))
         defer { UnlockedSources.release(url) }
-        XCTAssertThrowsError(try ProtectionRemoval.removePassword(fromFileAt: url, format: .doc)) {
-            XCTAssertEqual($0 as? ProtectionRemoval.Failure, .wouldLoseProperties)
+        XCTAssertTrue(try ODTDocumentReader.html(of: url, includesPages: false).contains("secret"))
+        XCTAssertThrowsError(try ProtectionRemoval.removePassword(fromFileAt: url, format: .odt)) {
+            XCTAssertEqual($0 as? ProtectionRemoval.Failure, .wouldChangeDocument)
         }
         XCTAssertEqual(try Data(contentsOf: url), before)
+        XCTAssertTrue(UnlockedSources.isUnlocked(url))
+    }
+
+    /// An unrecognized stream, a signature, a macro or an OLE object could
+    /// need more than the main story rewritten. Keep the original in each case.
+    func testAWordDocumentWithOtherProtectedOrEmbeddedPartsKeepsItsPassword() throws {
+        let original = try CompoundFile(Data(contentsOf: formatSampleURL("protected/poi-cryptoapi.doc")))
+        for extra in ["encryption", "ObjectPool", "Macros", "Signatures", "XML Signatures", "Other", "Data", "Properties"] {
+            var builder = CompoundFileBuilder()
+            for entry in original.rootEntries where entry.isStream {
+                var part = try XCTUnwrap(original.stream(named: entry.name))
+                if extra == "Data", entry.name == "Data" { part = part.patched(at: 0, to: 42) }
+                // Signal encrypted properties even if the separate stream is missing.
+                if extra == "Properties", entry.name == "1Table" {
+                    part = part.patched(at: 4, to: 4).patched(at: 12, to: 4)
+                }
+                builder.streams.append((entry.name, [UInt8](part)))
+            }
+            if extra != "Data", extra != "Properties" { builder.streams.append((extra, [1, 2, 3])) }
+            let url = try makeSandboxDirectory("OldOfficeUnlockTests").appendingPathComponent("Titled.doc")
+            let before = builder.build().data
+            try before.write(to: url)
+            try UnlockedSources.unlock(fileAt: url, format: .doc, password: Secret("password"))
+            defer { UnlockedSources.release(url) }
+            XCTAssertThrowsError(try ProtectionRemoval.removePassword(fromFileAt: url, format: .doc), extra) {
+                XCTAssertEqual($0 as? ProtectionRemoval.Failure, .wouldChangeDocument)
+            }
+            XCTAssertEqual(try Data(contentsOf: url), before, extra)
+        }
     }
 }
 #endif

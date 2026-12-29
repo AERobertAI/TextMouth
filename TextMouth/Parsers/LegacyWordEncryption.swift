@@ -37,15 +37,16 @@ package enum LegacyWordEncryption {
     private static let encryptedFlag = 0x0100
     private static let oneTableFlag = 0x0200
     private static let obfuscatedFlag = 0x8000
-    /// The stream CryptoAPI keeps the title and author in when they are
-    /// encrypted too ([MS-OFFCRYPTO] 2.3.5.4).
-    private static let lockedPropertiesStream = "encryption"
+    /// The optional stream in which encrypted Word can keep embedded objects.
+    private static let dataStream = "Data"  // l10n: no (a stream name)
 
     // MARK: Looking
 
     /// What the encryption header says: how to make a block's cipher and
     /// check a password.
     private struct Scheme {
+        /// Whether the property sets can stay in their original streams.
+        let propertiesArePlain: Bool
         /// The verifier and its hash, encrypted.
         let verifier: [UInt8]
         let verifierHash: [UInt8]
@@ -70,11 +71,25 @@ package enum LegacyWordEncryption {
         (try? open(data)) != nil
     }
 
-    /// Whether the title and author of the document in `data` are encrypted
-    /// too, which the plain document could not carry (`ProtectionRemoval`).
-    package static func locksProperties(_ data: Data) -> Bool {
-        guard let file = try? CompoundFile(data) else { return false }
-        return file.entry(named: lockedPropertiesStream) != nil
+    /// Reading the story needs less than safely rewriting the listener's
+    /// document. An encryption stream, a signature, a macro or a storage
+    /// we don't understand keeps the password in place. In particular an
+    /// embedded OLE object in Data can need an ObjectPool in a plain file.
+    package static func canRemovePassword(from data: Data) -> Bool {
+        guard let parts = try? open(data), parts.scheme.propertiesArePlain else { return false }
+        for entry in parts.file.rootEntries {
+            guard entry.isStream else { return false }
+            switch entry.name.uppercased() {
+            case "WORDDOCUMENT", parts.tableName.uppercased(), "\u{1}COMPOBJ": continue
+            case "\u{5}SUMMARYINFORMATION", "\u{5}DOCUMENTSUMMARYINFORMATION":
+                // Plain property sets start with the little-endian byte order mark.
+                guard let prefix = try? parts.file.streamBytes(named: entry.name, upTo: 2), prefix == [0xFE, 0xFF] else { return false }
+            case dataStream.uppercased():
+                guard let bytes = try? parts.file.streamBytes(named: entry.name), bytes.allSatisfy({ $0 == 0 }) else { return false }
+            default: return false
+            }
+        }
+        return true
     }
 
     /// Reads the FIB and the encryption header.
@@ -112,6 +127,7 @@ package enum LegacyWordEncryption {
                 guard header.count == 52 else { throw Failure.damaged }
                 let salt = Array(try header.slice(offset: 4, length: 16))
                 return Scheme(
+                    propertiesArePlain: true,
                     verifier: Array(try header.slice(offset: 20, length: 16)),
                     verifierHash: Array(try header.slice(offset: 36, length: 16)),
                     ciphers: { password in
@@ -151,6 +167,8 @@ package enum LegacyWordEncryption {
         guard try header.u32(verifier) == 16, try header.u32(verifier + 36) == 20 else { throw Failure.damaged }
         let salt = Array(try header.slice(offset: verifier + 4, length: 16))
         return Scheme(
+            // [MS-OFFCRYPTO] 2.3.1 requires bit 3 clear for encrypted properties.
+            propertiesArePlain: flags & 0x08 != 0,
             verifier: Array(try header.slice(offset: verifier + 20, length: 16)),
             verifierHash: Array(try header.slice(offset: verifier + 40, length: 20)),
             ciphers: { password in
@@ -201,9 +219,11 @@ package enum LegacyWordEncryption {
         try writeStory(parts, cipher: cipher, into: &output)
         // The optional Data stream can be large. Release the two story
         // buffers before allocating it, and never make a second full copy.
-        if var extra = try parts.file.streamBytes(named: "Data") {  // l10n: no (a stream's name)
+        // Word can allocate Data as entirely zero padding even when the
+        // story has no objects. Leave that padding byte for byte as it was.
+        if var extra = try parts.file.streamBytes(named: dataStream), !extra.allSatisfy({ $0 == 0 }) {
             transform(&extra, keeping: 0, cipher: cipher)
-            try parts.file.overwrite("Data", with: extra, in: &output)  // l10n: no (a stream's name)
+            try parts.file.overwrite(dataStream, with: extra, in: &output)
         }
         return Data(output)
     }
