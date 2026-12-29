@@ -1001,9 +1001,11 @@ extension LibraryViewModel {
             guard let found = try FileImportService.folderBooks(
                 in: url, looking: { DispatchQueue.main.async { progress.showFolder(url.lastPathComponent) } }
             ) else { return false }
-            var everything = true
+            // With no unpacked book to bring in there is nothing to ask: the
+            // refusal is told alone, and the other files stay where they are.
+            var everything = !found.unpacked.isEmpty
             let singles = found.singleFileCount
-            if singles > 0 {
+            if everything, singles > 0 {
                 let questions = LibraryCollectionQuestions(library: self, cancellation: cancellation)
                 guard let choice = questions.folder(url.lastPathComponent, books: found.unpacked.count, files: singles) else {
                     // Cancelled as an archive's question is.

@@ -84,7 +84,9 @@ extension FileImportService {
         } else {
             try gather(folder, prefix: "", taken: [], into: &found)
         }
-        return found
+        // With no book and no refusal (the only book is out of reach, say),
+        // the folder is as one that holds none.
+        return found.unpacked.isEmpty && found.failures.isEmpty ? nil : found
     }
 
     /// Imports `books`, a batch of what `found` holds, each as it would import

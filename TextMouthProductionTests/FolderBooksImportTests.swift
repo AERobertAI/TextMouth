@@ -345,6 +345,25 @@ final class FolderBooksImportTests: XCTestCase {
         XCTAssertEqual(model.library.books.map(\.format.rawValue), ["txt"])
     }
 
+    /// With no unpacked book to bring in, nothing is asked: the refusal is
+    /// told alone and the single file stays where it is.
+    @MainActor
+    func testAnUnsureLooseBookAloneAsksNothing() async throws {
+        let model = try makeLibrary()
+        let downloads = try writeFolder(
+            Publications.wordDocument.merging(["Receipt.txt": "Two fenders, paid."]) { first, _ in first },
+            named: "Office Downloads"
+        )
+
+        model.importDAISYFolders([downloads], toFolder: folderPath)
+
+        let told = await eventually(timeout: 60) { model.showError }
+        XCTAssertTrue(told)
+        XCTAssertNil(model.collectionQuestion)
+        XCTAssertTrue(model.library.books.isEmpty)
+        XCTAssertTrue(model.errorMessage?.contains("Office Downloads") == true, model.errorMessage ?? "")
+    }
+
     /// A folder with no single file is imported without a question.
     @MainActor
     func testAFolderWithoutSingleFilesAsksNothing() async throws {
