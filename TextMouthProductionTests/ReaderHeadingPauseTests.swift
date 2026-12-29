@@ -311,6 +311,26 @@ final class ReaderHeadingPauseTests: XCTestCase {
         XCTAssertEqual(reader.lastAnnouncement, ReaderViewModel.sleepTimerStoppedAtHeadingEndAnnouncement)
     }
 
+    /// A loop with no audio or spoken passages would report the end
+    /// again immediately. Hold any attempted restart to bound the test.
+    func testLoopStopsWhenAllTheAudioWasCut() throws {
+        let reader = try readerWithCutSection()
+        let empty = try XCTUnwrap(reader.audioSegments.first { $0.clips.first?.empty == true })
+        reader.audioSegments = Array(repeating: empty, count: reader.audioSegments.count)
+        reader.book.localEndOfBookBehavior = EndOfBookBehavior.loop.rawValue
+        let updates = reader.libraryViewModel.bookUpdates
+        updates.packagesWillMove([reader.book.id])
+        defer {
+            reader.stop()
+            updates.packagesDidMove([reader.book.id])
+        }
+        reader.handleEndOfBook()
+        XCTAssertTrue(reader.hasFinishedBook)
+        XCTAssertFalse(reader.isPlaybackUnderWay)
+        XCTAssertNil(reader.audioPausedForMove)
+        XCTAssertFalse(reader.isWaitingOutChapterPause)
+    }
+
     /// A DAISY chapter can end inside a file. Stop the item there, even if
     /// the next clock tick comes late. Loading clips alone plays no audio.
     func testTheLastClipStopsBeforeTheNextHeadingsWords() throws {

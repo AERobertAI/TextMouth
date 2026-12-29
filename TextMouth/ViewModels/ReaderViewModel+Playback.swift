@@ -3160,13 +3160,16 @@ extension ReaderViewModel {
         // folder's options, else the global setting (`EndOfBookRule`).
         let rule = endOfBookRule
         var behavior = rule.behavior
-        // Looping restarts speech at the first chapter with anything to say.
-        // A text book with none (every section skipped, or all text deleted
-        // by substitutions) would reach its end again at once, forever, so
-        // it stops instead.
-        if behavior == .loop, !isAudioBook, nextSpeakableChapterSpeech(from: 0) == nil {
-            DiagnosticLog.trace(.playback, "end of book: nothing speakable to loop to; stopping")
-            behavior = .stop
+        // A loop must have something to play. After the last recorded
+        // section is cut, only the voice might still have a turn.
+        if behavior == .loop {
+            let silent = isAudioBook
+                ? !audioSegments.isEmpty && nextAudioChapter(from: 0) == audioSegments.count
+                : nextSpeakableChapterSpeech(from: 0) == nil
+            if silent {
+                DiagnosticLog.trace(.playback, "end of book: nothing speakable to loop to; stopping")
+                behavior = .stop
+            }
         }
 
         switch behavior {
