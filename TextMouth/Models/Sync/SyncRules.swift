@@ -436,7 +436,7 @@ struct SyncRules: Equatable, Sendable {
         // Most lists have none, and a long list's IDs take a moment to make.
         guard !versions.isEmpty else { return [] }
         // Where each rule stands first: the same rule twice is no second version.
-        let places = Dictionary(rules.indices.map { (id(rules[$0]), $0) }, uniquingKeysWith: { first, _ in first })
+        let places = rules.indices.dictionaryKeepingFirst { (id(rules[$0]), $0) }
         return versions.compactMap { version in
             let standing = version.compactMap { places[$0] }
             return standing.count > 1 ? standing.min().map { name(rules[$0]) } : nil

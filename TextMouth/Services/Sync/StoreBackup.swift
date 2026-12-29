@@ -370,7 +370,7 @@ struct StoreBackup: Sendable {
 
         // Clone each file into staging first and hash that copy, so the digest is of exactly the bytes copied
         // even if the book changes meanwhile.
-        let recorded = Dictionary((pointer?.files ?? []).map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        let recorded = (pointer?.files ?? []).dictionaryKeepingFirst { ($0.path, $0) }
         var entries: [StoreManifest.File] = []
         var staged: [(blob: String, url: URL, size: Int64)] = []
         var modified: [String: Int64] = [:]
@@ -535,7 +535,7 @@ struct StoreBackup: Sendable {
         return StoreBackupResult(
             manifestName: pointer.manifest, manifest: stored,
             bytesCopied: 0, uploadNames: Array(Set(stored.files.map(\.blob))).sorted() + [pointer.manifest],
-            modified: Dictionary(refreshed.files.map { ($0.path, $0.modified) }, uniquingKeysWith: { first, _ in first })
+            modified: refreshed.files.dictionaryKeepingFirst { ($0.path, $0.modified) }
         )
     }
 
@@ -616,10 +616,7 @@ struct StoreBackup: Sendable {
     static func looksChanged(_ package: URL, since pointer: StorePointer, source: String? = nil) -> Bool {
         guard let listed = try? listedFiles(of: package, source: source) else { return false }
         let local = listed.filter { $0.travels }
-        let recorded = Dictionary(
-            pointer.files.filter { $0.travels && $0.onThisDevice }.map { ($0.path, $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        let recorded = pointer.files.filter { $0.travels && $0.onThisDevice }.dictionaryKeepingFirst { ($0.path, $0) }
         guard local.count == recorded.count else { return true }
         return local.contains { file in recorded[file.path].map { !isAsRecorded(file.url, by: $0) } ?? true }
     }
@@ -814,7 +811,7 @@ extension StoreBackup {
         // What a listing leaves behind goes at once: a look over 1,000 books of 20 files held 130 MB more by its end (FU128).
         guard let pointer = StoreFetch.pointer(in: package), pointer.storeID == storeID, pointer.bookID == bookID,
               let listing = try? autoreleasepool(invoking: { try folder.access.list(bookFolder) }) else { return true }
-        let listed = Dictionary(listing.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        let listed = listing.dictionaryKeepingFirst { ($0.name, $0) }
         /// Whether the copy of `entry` may be damaged, and can be read now.
         func isDoubtful(_ entry: StoreManifest.File) -> Bool {
             guard let there = listed[entry.blob], let size = there.size, size != entry.size else { return false }

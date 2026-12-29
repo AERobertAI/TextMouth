@@ -306,7 +306,7 @@ extension StorePointer {
         func isOfBook(_ file: StoreManifest.File) -> Bool {
             file.isBookFile ? !StoreBackup.couldBeCacheNamedSource(file.path) : StoreBackup.isReadFromContent(file.path)
         }
-        let listed = Dictionary(files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        let listed = files.dictionaryKeepingFirst { ($0.path, $0) }
         var version = version
         // Its line is of that file as well, and not of the one here (B370).
         for file in version.files where file.isBookFile { version.carriedFrom?[file.path] = nil }
@@ -1114,8 +1114,7 @@ struct StoreFetch: Sendable {
         // It calls the safety copies it doesn't know content, too, on a
         // device someone went back to it on: those are told by their names.
         lazy var source = recorded ?? StoredBookRecord.sourceName(in: package)
-        lazy var known = Dictionary(pointer.files.map { ($0.path, $0) },
-                                    uniquingKeysWith: { first, _ in first })
+        lazy var known = pointer.files.dictionaryKeepingFirst { ($0.path, $0) }
         // It also sent the temporary file of a save it was stopped in.
         manifest.files.removeAll { SaveTemporaryNames.isTemporary(($0.path as NSString).lastPathComponent) }
         let listed = manifest.files

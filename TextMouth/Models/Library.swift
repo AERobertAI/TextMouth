@@ -2,6 +2,20 @@ import Foundation
 import TextMouthBase
 import TextMouthParsers
 
+extension Sequence {
+    /// Index the rows in their given order. A repeated ID or path in a
+    /// saved library or a sync file must resolve to its first occurrence,
+    /// just as a search from the start of the rows would.
+    ///
+    /// As in StableSort, share the map and dictionary merge across the
+    /// different kinds of rows. Callers supply just the key and value.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
+    func dictionaryKeepingFirst<Key: Hashable, Value>(_ pair: (Element) -> (Key, Value)) -> [Key: Value] {
+        Dictionary(map(pair), uniquingKeysWith: { first, _ in first })
+    }
+}
+
 /// Per-folder sort configuration. Stored in library.json keyed by folder
 /// path, or by a category's reserved key (see `LibraryLocation`). A window
 /// shows it through `LibrarySortState`, which applies the rule for manual
@@ -996,10 +1010,7 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         equivalence: FolderPathEquivalence = .library
     ) -> EquivalentFolderRepair {
         var repair = EquivalentFolderRepair()
-        let originalPositions = Dictionary(
-            folders.enumerated().map { ($0.element.fullPath, $0.offset) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        let originalPositions = folders.enumerated().dictionaryKeepingFirst { ($0.element.fullPath, $0.offset) }
 
         // Visit parents before children (library order among equals), so a
         // subfolder resolves against its parent's surviving spelling and

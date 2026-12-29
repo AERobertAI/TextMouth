@@ -429,7 +429,7 @@ struct SyncRegisters: Codable, Equatable, Sendable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let list = try container.decode(SyncOwnList<SyncEntry>.self, forKey: .entries)
-        entries = Dictionary(list.known.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+        entries = list.known.dictionaryKeepingFirst { ($0.key, $0) }
         laterEntries = list.later
         throughSeq = try container.decode(Int.self, forKey: .throughSeq)
     }

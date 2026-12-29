@@ -1506,7 +1506,7 @@ struct SyncCenterEnvironment {
         status.booksToBackUp = contents.count + found.filter { $0.0.recorded == nil }.count
         status.booksBackedUp = contents.count
         let ordered = StoreBackup.order(found.map { StoreBackupCandidate(bookID: $0.0.bookID, isText: !$0.0.book.format.isAudio, bytes: $0.1) })
-        let byID = Dictionary(found.map { ($0.0.bookID, $0) }, uniquingKeysWith: { first, _ in first })
+        let byID = found.dictionaryKeepingFirst { ($0.0.bookID, $0) }
         scan.candidates = ordered.compactMap { candidate -> BackupCandidate? in
             guard let (row, bytes, tracked) = byID[candidate.bookID] else { return nil }
             return BackupCandidate(

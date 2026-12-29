@@ -17,6 +17,22 @@ final class SyncRegistersTests: XCTestCase {
         XCTAssertEqual(registers.entries[key]?.value, .string("a"))
     }
 
+    /// A damaged file may list a key twice. Reading it keeps the first
+    /// entry even if a merge would give the second entry precedence.
+    func testARepeatedKeyInOneStoredListKeepsItsFirstEntry() throws {
+        struct File: Encodable {
+            let entries: [SyncEntry]
+            let throughSeq: Int
+        }
+        let key = SyncKey.book(UUID(), .title)
+        let original = entry(key, .string("First"), wall: 1)
+        let repeated = entry(key, .string("Second"), wall: 2)
+        let data = try SyncFormats.encode(File(entries: [original, repeated], throughSeq: 7))
+        let read = try SyncValueCoding.makeDecoder().decode(SyncRegisters.self, from: data)
+        XCTAssertEqual(read.inOrder, [original])
+        XCTAssertEqual(read.throughSeq, 7)
+    }
+
     /// A later entry replaces an earlier, and an earlier does not replace a later.
     func testLaterEntryWins() {
         let key = SyncKey.book(UUID(), .title)

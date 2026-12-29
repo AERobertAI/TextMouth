@@ -748,7 +748,7 @@ extension SyncProjection {
         var restored = library
         // The folders' paths by the merge's own rules, which leave no two folders at one path.
         let pathByID = SyncFolderPlan(library: Library(), entries: entries { $0.folderID != nil }).pathByID
-        let idByPath = Dictionary(pathByID.map { ($0.value, $0.key) }, uniquingKeysWith: { first, _ in first })
+        let idByPath = pathByID.dictionaryKeepingFirst { ($0.value, $0.key) }
         // An ID that a row has already is never given to a second one.
         var used = Set(library.folders.map(\.id))
         restored.folders = library.folders.map { folder in

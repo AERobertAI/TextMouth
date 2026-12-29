@@ -172,9 +172,7 @@ struct StoreRemoval: Sendable {
 
         // Step 1: the manifest the pointer names, read and checked.
         let bookFolder = folder.bookFolder(bookID)
-        let listing = Dictionary(
-            ((try? folder.access.list(bookFolder)) ?? []).map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first }
-        )
+        let listing = ((try? folder.access.list(bookFolder)) ?? []).dictionaryKeepingFirst { ($0.name, $0) }
         let manifest = try await readManifest(named: pointer.manifest, bookID: bookID, in: bookFolder, listing: listing, mayDownload: mayDownload)
 
         // Step 2: every file of the copy is in the folder and reported uploaded. These are the cheap looks: they
@@ -284,7 +282,7 @@ struct StoreRemoval: Sendable {
     /// there now. A file gone is a change too: an edit that took a track away, or a package moved or removed
     /// meanwhile, which holds none of them, so nothing is ever reported freed that this removal did not free.
     private static func requireUnchanged(_ hashed: [OwnFile], then current: [OwnFile]) throws {
-        let before = Dictionary(hashed.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        let before = hashed.dictionaryKeepingFirst { ($0.path, $0) }
         let now = Set(current.map(\.path))
         if let gone = hashed.first(where: { !now.contains($0.path) }) { throw SyncRemovalRefusal.changedHere(gone.path) }
         for file in current {
@@ -338,7 +336,7 @@ struct StoreRemoval: Sendable {
     /// blob proven below is exactly what leaves this device. Or it holds nothing, though the manifest's does: a power cut
     /// left it so, and a download brings the book back (B174). Anything else is a change not backed up.
     private static func requireFilesHereAreTheStores(_ files: [OwnFile], manifest: StoreManifest) throws {
-        let byPath = Dictionary(manifest.files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        let byPath = manifest.files.dictionaryKeepingFirst { ($0.path, $0) }
         for file in files {
             if let entry = byPath[file.path], StoreBackup.isEmptied(file.url, size: entry.size) { continue }
             guard let entry = byPath[file.path], entry.size == file.size,

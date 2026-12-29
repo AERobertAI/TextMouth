@@ -65,7 +65,7 @@ struct SyncRowMerge: Equatable {
     ) -> SyncRowMerge {
         var result = SyncRowMerge(library: current)
         let folderPaths = Set(current.folders.map(\.fullPath))
-        let startRows = Dictionary(start.books.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let startRows = start.books.dictionaryKeepingFirst { ($0.id, $0) }
         var currentIndexes: [UUID: Int] = [:]
         for (index, book) in current.books.enumerated() where currentIndexes[book.id] == nil {
             currentIndexes[book.id] = index
@@ -153,8 +153,8 @@ struct SyncRowMerge: Equatable {
         // changes, each only where this row's bookmark is as it was.
         if merged.bookmarks != start.bookmarks {
             var bookmarks = row.bookmarks
-            let startByID = Dictionary(start.bookmarks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            let mergedByID = Dictionary(merged.bookmarks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let startByID = start.bookmarks.dictionaryKeepingFirst { ($0.id, $0) }
+            let mergedByID = merged.bookmarks.dictionaryKeepingFirst { ($0.id, $0) }
             for (id, mark) in mergedByID where startByID[id] != mark {
                 if let place = bookmarks.firstIndex(where: { $0.id == id }) {
                     if bookmarks[place] == startByID[id] { bookmarks[place] = mark } else if bookmarks[place] != mark { stale = true }
@@ -209,7 +209,7 @@ struct SyncRowMerge: Equatable {
             moves.library.folderSortSettings = application.sortPaths.applying(to: current.folderSortSettings)
             moves.sortPaths = application.sortPaths
         }
-        let merged = Dictionary(application.library.folders.map { ($0.fullPath, $0) }, uniquingKeysWith: { first, _ in first })
+        let merged = application.library.folders.dictionaryKeepingFirst { ($0.fullPath, $0) }
         var held = Set(moves.library.folders.map(\.fullPath))
         // Puts the folder at a path in the library, and the ones above it, where it lacks them; false if the merge does too.
         func hold(_ path: String) -> Bool {
@@ -223,8 +223,8 @@ struct SyncRowMerge: Equatable {
             held.formUnion(needed.map(\.fullPath))
             return true
         }
-        let startPaths = Dictionary(start.books.map { ($0.id, $0.folderPath) }, uniquingKeysWith: { first, _ in first })
-        let mergedPaths = Dictionary(application.library.books.map { ($0.id, $0.folderPath) }, uniquingKeysWith: { first, _ in first })
+        let startPaths = start.books.dictionaryKeepingFirst { ($0.id, $0.folderPath) }
+        let mergedPaths = application.library.books.dictionaryKeepingFirst { ($0.id, $0.folderPath) }
         for (index, book) in current.books.enumerated() {
             // A book added here meanwhile, or moved by the person, goes where its folder goes; any other where the merge has it.
             let path = startPaths[book.id] == book.folderPath ? mergedPaths[book.id] : moves.sortPaths?.path(of: book.folderPath)
@@ -423,7 +423,7 @@ extension LibraryViewModel: SyncLibraryHost {
 
         // The readers of the books whose place changed hear of it, after the
         // records are queued, so a reader at rest moves to it.
-        let startRows = Dictionary(start.books.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let startRows = start.books.dictionaryKeepingFirst { ($0.id, $0) }
         for id in merge.changedBookIDs where isBookOpenNow(id) {
             guard let row = bookByID(id), let before = startRows[id],
                   row.readingState != before.readingState else { continue }
