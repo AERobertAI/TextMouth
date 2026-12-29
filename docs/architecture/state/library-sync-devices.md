@@ -33,7 +33,7 @@ An updated device reads the episode entries it ignored before at its first sync 
 An item or a row that takes one of them sends nothing: a change of an episode that equals its winner goes into the baseline alone.
 An open reader receives the same `SyncedReadingState` as for a book, with the writer of the episode's position.
 It takes bookmarks while playing and moves to a later place only at rest.
-If the listener moves during the merge, `SyncRowMerge` leaves that change for the next recording.
+If the listener moves during the merge, `SyncRowMerge` leaves that change for the next recording, and it alone waits (`staleEpisodeKeys`).
 
 ### Episode details in the debug log
 <!-- id: sync-episode-log; keys: FR56, logTag, diagnosticTitle, playback, save failure, private feed; src: TextMouth/Models/FeedBookLink.swift, TextMouth/Services/Feeds/FeedItemPackage.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/PersistenceFailureCenter.swift, TextMouth/Services/BookCloudStorageService.swift -->

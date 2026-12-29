@@ -44,6 +44,9 @@ struct SyncRowMerge: Equatable {
     var changedBookIDs: Set<UUID> = []
     /// The books with a field changed meanwhile, which the merge left alone.
     var staleBookIDs: Set<UUID> = []
+    /// The keys under which such a book, if it is an episode, holds something else than the merge has. They alone wait: a
+    /// bookmark that landed beside them could not be removed before the next sync if the baseline didn't know it (FR56).
+    var staleEpisodeKeys: [UUID: Set<SyncKey>] = [:]
     /// The new books that joined the library.
     var addedBookIDs: Set<UUID> = []
     /// The new books the library refused, for a hash a book of this device has.
@@ -77,7 +80,10 @@ struct SyncRowMerge: Equatable {
             guard current.feedLink == startRow.feedLink else { result.staleBookIDs.insert(current.id); return nil }
             var row = current
             let outcome = mergeFields(from: startRow, merged: merged, into: &row, folderPaths: folderPaths)
-            if outcome.stale { result.staleBookIDs.insert(merged.id) }
+            if outcome.stale {
+                result.staleBookIDs.insert(merged.id)
+                result.staleEpisodeKeys[merged.id] = row.feedLink.map { episodeKeys(of: $0, thatDifferIn: row, and: merged) }
+            }
             guard outcome.changed else { return nil }
             result.changedBookIDs.insert(merged.id)
             return row
@@ -190,6 +196,21 @@ struct SyncRowMerge: Equatable {
         return (changed, stale)
     }
 
+    /// The keys of the episode `link` names under which its rows `row` and `merged` hold different values.
+    private static func episodeKeys(of link: FeedBookLink, thatDifferIn row: Book, and merged: Book) -> Set<SyncKey> {
+        let episode = SyncEpisode(feedID: link.feedID, itemID: link.itemID)
+        /// The bookmarks of `book` as they travel, by ID.
+        func marks(_ book: Book) -> [UUID: SyncBookmarkValue] {
+            Dictionary(book.bookmarks.map { ($0.id, SyncBookmarkValue($0)) }, uniquingKeysWith: { first, _ in first })
+        }
+        let here = marks(row), there = marks(merged)
+        var keys = Set(Set(here.keys).union(there.keys).filter { here[$0] != there[$0] }.map { SyncKey.feedBookmark(episode, id: $0) })
+        if SyncBookValues.value(of: .position, in: row) != SyncBookValues.value(of: .position, in: merged) {
+            keys.insert(.feedItem(episode, .position))
+        }
+        return keys
+    }
+
     /// What the merge's folders do to the library, before its rows' other fields are merged.
     struct FolderMoves {
         /// The library with the folders in it, and the books where they go.
@@ -266,7 +287,8 @@ struct SyncRowMerge: Equatable {
             case .readingList(let book): return !readingListIsStale && !missing.contains(book)
             case .readingListOption: return !readingListIsStale
             case .feedItem(let episode, .position), .feedBookmark(let episode, _):
-                return application.feeds.rows[episode].map { !skipped.contains($0) } ?? true
+                guard let row = application.feeds.rows[episode], skipped.contains(row) else { return true }
+                return staleEpisodeKeys[row].map { !$0.contains(key) } ?? false
             default: return key.bookID.map { !skipped.contains($0) } ?? true
             }
         }
