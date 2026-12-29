@@ -54,6 +54,21 @@ final class PhoneRouteTests: XCTestCase {
         XCTAssertFalse(PhoneRoute.showsReader([.librarySearch]))
     }
 
+    /// Back from a new search returns to the book. After choosing a match
+    /// there is one results screen under the book, however often we repeat.
+    func testSearchFromABookKeepsOneReaderAndOneResultsScreen() {
+        let folder: [PhoneRoute] = [.folder(path: "Novels")]
+        let reading = folder + [.reader]
+        let searching = PhoneRoute.showingLibrarySearch(on: reading)
+        XCTAssertEqual(searching, reading + [.librarySearch])
+        XCTAssertEqual(Array(searching.dropLast()), reading)
+        let result = PhoneRoute.showingReader(on: searching)
+        XCTAssertEqual(result, folder + [.librarySearch, .reader])
+        XCTAssertEqual(PhoneRoute.showingLibrarySearch(on: result), folder + [.librarySearch])
+        XCTAssertEqual(PhoneRoute.showingReader(on: PhoneRoute.showingLibrarySearch(on: result)), result)
+        XCTAssertEqual(PhoneRoute.leavingReader(result), folder + [.librarySearch])
+    }
+
     /// Whether a path shows the reader's screen, on top or under another.
     func testWhetherAPathShowsTheReader() {
         XCTAssertFalse(PhoneRoute.showsReader([]))

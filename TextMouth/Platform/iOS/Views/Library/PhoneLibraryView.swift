@@ -281,6 +281,11 @@ struct PhoneLibraryView: View {
         }
         // Published delivers the new path before model.path changes.
         .onReceive(model.$path.removeDuplicates().dropFirst()) { path in
+            // Save the visible folder or view for Search in, including when
+            // the reader opens next and the listener searches from there.
+            if (path.last == .reader || path.last == .librarySearch), PhoneRoute.showsLibrary(at: routeFolder, on: model.path) {
+                rows.prepareLibrarySearch()
+            }
             rows.interruptEditing(from: model.path, to: path)
             if case .selection = alert { alert = nil }
         }
@@ -536,7 +541,6 @@ struct PhoneLibraryView: View {
     private var searchLibraryButton: some View {
         Button {
             searchFieldFocused = false
-            rows.prepareLibrarySearch()
             model.path.append(.librarySearch)
         } label: {
             Label(PhoneLibrarySearchVocabulary.title, systemImage: "text.magnifyingglass")

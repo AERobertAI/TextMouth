@@ -100,7 +100,6 @@ For an audiobook it holds the transcript, once there is one, from the sentence b
   A bookmark with a note is removed only after a question, here and with Remove bookmark in the reader.
   Remove takes only the bookmark the question named: if it changed meanwhile, as when a sync brings another note, VoiceOver says "Bookmark 3 changed.
   Nothing was removed."
-  To search every book at once, use Search Library on the Library screen (see [Search Library](search-library.md#on-the-iphone)).
 - In a text book, Go to Spoken Passage follows Export this book and opens no sheet: it takes VoiceOver to the paragraph being spoken (see Show text as, below).
 - [Move to Library…](feeds-on-iphone.md#move-to-library) appears for an episode or article downloaded in its feed.
   The book stays open.
@@ -112,6 +111,7 @@ For an audiobook it holds the transcript, once there is one, from the sentence b
 - Edit Text… is for a text book that is no feed's article and has no password, and for a transcribed audiobook.
   Edit Manifest… is for an audiobook of tracks.
   Each opens the editor over the reader (see The editor, below), and when it closes, VoiceOver's focus returns to Book Actions.
+- [Search Library…](search-library.md#on-the-iphone) searches the text of all your books, or just the folder or view you came from.
 - [Release Media Controls](reader-media-and-sleep-timer.md#release-media-controls) stops the book and lets other apps take the controls, and appears only while this book holds them.
 - Just before Speak Info, [Speak Import Progress](import-progress-and-errors.md#cancel-and-speaking-the-overlay) appears while files are being copied or imported, and Speak Download Progress while a feed download runs.
   VoiceOver reads the latest progress after the menu closes.

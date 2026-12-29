@@ -557,7 +557,7 @@ extension PhoneShortcuts {
     }
 
     static let reader = Set(controls.keys).union(bookCommands.keys).union(common).union([
-        .releaseMediaControls, .moveBetweenContentAndControls,
+        .releaseMediaControls, .moveBetweenContentAndControls, .searchLibrary,
         .increaseSpeed, .decreaseSpeed, .nextHeading, .previousHeading, .nextBookmark, .previousBookmark,
         .cycleForwardNavigationUnit, .cycleBackwardNavigationUnit, .whereAmIFull,
         .restartSleepTimer, .copyReadingPosition, .speakInfo, .speakFullInfo, .goToLibrary

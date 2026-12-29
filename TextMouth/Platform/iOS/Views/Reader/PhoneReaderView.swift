@@ -367,9 +367,8 @@ struct PhoneReaderView: View {
             }
             // Edit Text… and Edit Manifest…, each for a book the Mac offers its command for, open the editor over the reader (FR84).
             items += PhoneBookEditCommand.menuItems(for: reader)
-            if let release = menuAction(.releaseMediaControls, for: reader, keys: keys) {
-                items.append(release)
-            }
+            // Keep these after the book's own commands and before the spoken reports.
+            items += [ShortcutAction.searchLibrary, .releaseMediaControls].compactMap { menuAction($0, for: reader, keys: keys) }
         }
         // Read both cards as the menu opens, without observing progress in the reader.
         let library = session.library
@@ -531,8 +530,8 @@ struct PhoneReaderView: View {
             case .stays, nil: return nil
             }
         }
-        // These two leave the reader's screen, or cover it.
-        guard command == .goToLibrary || command == .moveToLibrary else { return run }
+        // These commands leave the reader's screen, or cover it.
+        guard command == .goToLibrary || command == .moveToLibrary || command == .searchLibrary else { return run }
         guard let ours, !ours.holdsWork else { return nil }
         return {
             commandAfterSheet = command
@@ -559,6 +558,12 @@ struct PhoneReaderView: View {
             return action(for: item)
         }
         switch command {
+        case .searchLibrary:
+            return {
+                let app = TextMouthAppDelegate.model
+                guard app.path.last == .reader else { return }
+                app.path = PhoneRoute.showingLibrarySearch(on: app.path)
+            }
         case .whereAmIFull: return { model.whereAmIFullSummary() }
         case .cycleForwardNavigationUnit, .cycleBackwardNavigationUnit:
             return {

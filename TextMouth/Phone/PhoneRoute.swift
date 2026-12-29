@@ -14,16 +14,24 @@ enum PhoneRoute: Hashable, Sendable {
     case reader
     /// Settings, pushed from the Library's root.
     case settings
-    /// Search Library, pushed from any Library screen (DR01). A result
+    /// Search Library, pushed from the Library or a reader. A result
     /// pushes the reader over it, so Back from the book returns to the
     /// results.
     case librarySearch
 
     /// `path` with the reader's screen on top: pushed when it is not there,
-    /// and otherwise everything above it taken away. The stack never holds it
-    /// twice, or Back would land on the same screen.
+    /// and otherwise everything above it taken away. Keep a new search
+    /// below its result, even when the search started from the reader.
     static func showingReader(on path: [PhoneRoute]) -> [PhoneRoute] {
         guard let index = path.firstIndex(of: .reader) else { return path + [.reader] }
+        if path.last == .librarySearch { return Array(path[..<index]) + [.librarySearch, .reader] }
+        return Array(path[...index])
+    }
+
+    /// From a result, return to its search. Otherwise keep the book under
+    /// the search until a match is chosen, so Back can return to it.
+    static func showingLibrarySearch(on path: [PhoneRoute]) -> [PhoneRoute] {
+        guard let index = path.firstIndex(of: .librarySearch) else { return path + [.librarySearch] }
         return Array(path[...index])
     }
 

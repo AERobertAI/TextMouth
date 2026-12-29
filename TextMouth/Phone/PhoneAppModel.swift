@@ -46,6 +46,7 @@ final class PhoneAppModel: ObservableObject {
     @Published var path: [PhoneRoute] = [] {
         didSet {
             if oldValue != path { screenConfirmations.close() }
+            if !path.contains(.librarySearch) { searchRowLeft = nil }
             folderHistory.followStack(from: oldValue, to: path)
             session.readerScreenShows = PhoneRoute.showsReader(path)
             if PhoneRoute.showsReader(oldValue), !session.readerScreenShows {
@@ -67,6 +68,10 @@ final class PhoneAppModel: ObservableObject {
     /// leaving the screen keeps the query, its options, and its results, and
     /// opening it again shows them.
     private(set) lazy var librarySearch: LibrarySearchModel = PhoneLibrarySearch.makeModel(for: self)
+
+    /// The match to return to. Choosing one from a reader's new search
+    /// changes the order of the screens and can rebuild the search view.
+    var searchRowLeft: String?
 
     /// Whether the reader's screen waits for the index recovery sheet to
     /// close (`showReader()`).

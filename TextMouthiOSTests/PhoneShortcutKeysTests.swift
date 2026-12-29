@@ -73,6 +73,8 @@ final class PhoneShortcutKeysTests: XCTestCase {
         XCTAssertEqual(words(for: .togglePlayback, on: reader), "Space or K")
         XCTAssertEqual(words(for: .whereAmIFull, on: reader), "W twice")
         XCTAssertEqual(words(for: .goBack, on: reader), "Command + Left Bracket")
+        XCTAssertEqual(words(for: .searchLibrary, on: reader), "Option + Command + F")
+        XCTAssertEqual(words(for: .searchLibrary, on: library), words(for: .searchLibrary, on: reader))
         XCTAssertNil(words(for: .whereAmIFull, on: library))
         XCTAssertNil(words(for: .moveBookUp, on: reader))
         // Not a letter alone, which VoiceOver's Quick Nav takes in a list (FR120).
@@ -535,7 +537,7 @@ final class PhoneShortcutKeysTests: XCTestCase {
         ])
         XCTAssertTrue(library.fixedKeys.allSatisfy { $0.key.keyboardShortcut != nil })
 
-        XCTAssertEqual(screen(.reader, PhoneShortcuts.reader).fixedKeys.map(\.name), ["Edit Details: Save"])
+        XCTAssertEqual(screen(.reader, PhoneShortcuts.reader).fixedKeys.map(\.name), ["Search Library: Stop", "Edit Details: Save"])
         XCTAssertEqual(screen(.recording, PhoneShortcuts.recording).fixedKeys.map(\.name), [])
     }
 
