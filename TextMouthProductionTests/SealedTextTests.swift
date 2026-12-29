@@ -21,6 +21,8 @@ final class SealedTextTests: XCTestCase {
             var bytes = try Data(contentsOf: file)
             bytes.append(0x20)
             try SavedFile.write(bytes, to: file)
+            let date = Date(timeIntervalSince1970: 1_700_000_000)
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
         }
         book.filePath = file.path
         try UnlockedSources.unlock(fileAt: file, format: .pdf, password: Secret("secret"))
@@ -58,6 +60,30 @@ final class SealedTextTests: XCTestCase {
         XCTAssertEqual(saved.bookmarks.first?.label, note.label)
         XCTAssertGreaterThan(saved.state.revision ?? 0, 0)
         XCTAssertFalse(FileManager.default.fileExists(atPath: cache.path))
+    }
+
+    /// Another device can supply a different PDF with the same password.
+    /// Removal must not combine its file with the open edition's notes.
+    func testNativeRemovalRefusesAnotherEditionWithTheSamePassword() throws {
+        var book = try readyBook(trailingSpace: true)
+        let id = book.id
+        addTeardownBlock { PasswordChangeJournal.finish(id) }
+        let source = book.bookFileURL
+        let date = try XCTUnwrap(source.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+        let key = try XCTUnwrap(UnlockedSources.readingKey(for: source))
+        let note = Bookmark(number: 1, chapterIndex: 0, characterOffset: 1, label: "Use the earlier copy.")
+        book.bookmarks = [try note.sealed(using: key)]
+        try book.makeBookInfo().save(to: book.tmbDirectory)
+        let before = try Data(contentsOf: source)
+        // PDF readers ignore white space after the trailer.
+        let received = before.dropLast() + Data([0x0a])
+        try received.write(to: source)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: source.path)
+        let protected = try SealedBook.inventory(in: book.tmbDirectory)
+        XCTAssertThrowsError(try BookProtection.apply(.removeNative, to: book))
+        XCTAssertEqual(try SealedBook.inventory(in: book.tmbDirectory), protected)
+        XCTAssertThrowsError(try ProtectionRemoval.removePassword(fromFileAt: source, format: .pdf))
+        XCTAssertEqual(try Data(contentsOf: source), received)
     }
 
     /// PDFKit accepts both the user password and the owner password.

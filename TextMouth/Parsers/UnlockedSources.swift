@@ -313,10 +313,8 @@ package enum UnlockedSources {
     /// What is held for one book.
     private enum Held {
         /// The plain ZIP archive made from a protected one, or, for a Word
-        /// 97-2003 document, its plain compound file. A Word or OpenDocument
-        /// file also keeps the digest of the original for Remove Password.
-        /// Neither goes in a book record.
-        case archive(Data, digest: String? = nil)
+        /// 97-2003 document, its plain compound file.
+        case archive(Data)
         /// The password of a PDF, for `unlock(withPassword:)`.
         case pdfPassword(Secret)
         /// The file key authenticated by TextMouth, never the password.
@@ -328,7 +326,10 @@ package enum UnlockedSources {
         var held: Held
         var holders: Int
         /// The file's stamp before it was read for `held`.
-        var stamp: FileStamp?
+        var stamp: OriginalFileStamp?
+        /// The native file whose password was proved. Reuse the reading
+        /// copy's salt to check the source before a permanent replacement.
+        var sourceDigest: String?
         /// For the book's private reading files, only while a window holds it.
         var readingKey: SymmetricKey?
     }
@@ -349,7 +350,8 @@ package enum UnlockedSources {
             // A book that is not protected holds nothing, and needs nothing.
             throw UnlockFailure.notProtected
         }
-        let stamp = FileStamp(of: url)
+        let stamp = OriginalFileStamp(of: url)
+        var sourceDigest: String?
         let held: Held
         switch scheme {
         case .sealed:
@@ -373,16 +375,16 @@ package enum UnlockedSources {
             do {
                 if scheme == .openDocument {
                     _ = try DocumentByteLimit.size(ofFileAt: url)
-                    let digest = try FileDigest.sha256(of: url)
-                    held = .archive(try OpenDocumentDecryptor.decrypt(archiveAt: url, password: password), digest: digest)
+                    sourceDigest = try FileDigest.sha256(of: url)
+                    held = .archive(try OpenDocumentDecryptor.decrypt(archiveAt: url, password: password))
                 } else {
                     let file = try DocumentByteLimit.contents(of: url)
                     if scheme == .wordBinary {
-                        let digest = SHA256.hash(data: file).lowercaseHex
-                        held = .archive(try LegacyWordEncryption.decrypt(file, password: password), digest: digest)
+                        held = .archive(try LegacyWordEncryption.decrypt(file, password: password))
                     } else {
                         held = .archive(try OfficeCryptoDecryptor.decrypt(file, password: password))
                     }
+                    sourceDigest = SHA256.hash(data: file).lowercaseHex
                 }
             } catch let failure as OfficeCryptoDecryptor.Failure {
                 switch failure {
@@ -425,11 +427,16 @@ package enum UnlockedSources {
         if case .sealed(let file) = held {
             readingKey = file.readingKey
         } else {
-            readingKey = try? SealedFile.passwordKey(password, salt: Data(FileDigest.sha256(of: url).utf8))
+            if sourceDigest == nil { sourceDigest = try? FileDigest.sha256(of: url) }
+            readingKey = sourceDigest.flatMap { try? SealedFile.passwordKey(password, salt: Data($0.utf8)) }
         }
+        // Do not bind a reading or note to an edition that arrived
+        // between the password check and the source digest.
+        guard let stamp, let now = OriginalFileStamp(of: url), stamp.stillHoldsArchive(now) else { throw UnlockFailure.readFailed }
         entries.withLock { all in
             let path = key(url)
-            all[path] = Entry(held: held, holders: (all[path]?.holders ?? 0) + 1, stamp: stamp, readingKey: readingKey)
+            all[path] = Entry(held: held, holders: (all[path]?.holders ?? 0) + 1, stamp: stamp,
+                              sourceDigest: sourceDigest, readingKey: readingKey)
         }
     }
 
@@ -469,7 +476,8 @@ package enum UnlockedSources {
             guard key(old) != key(new), var entry = all.removeValue(forKey: key(old)) else { return }
             entry.holders -= 1
             if entry.holders > 0 { all[key(old)] = entry }
-            all[key(new), default: Entry(held: entry.held, holders: 0, stamp: entry.stamp, readingKey: entry.readingKey)].holders += 1
+            entry.holders = 0
+            all[key(new), default: entry].holders += 1
         }
     }
 
@@ -491,7 +499,7 @@ package enum UnlockedSources {
     /// The plain archive held for the file at `url`, or nil.
     private static func archiveData(for url: URL) -> Data? {
         entries.withLock { all in
-            if case .archive(let data, _)? = all[key(url)]?.held { return data }
+            if case .archive(let data)? = all[key(url)]?.held { return data }
             return nil
         }
     }
@@ -511,7 +519,7 @@ package enum UnlockedSources {
     /// publishes it. Windows still showing this book can then take theirs,
     /// and a change of password replaces the old header in every hold.
     package static func holdReplacement(_ file: SealedFile, at url: URL) {
-        let stamp = FileStamp(of: url)
+        let stamp = OriginalFileStamp(of: url)
         let path = key(url)
         entries.withLock { all in
             all[path] = Entry(held: .sealed(file), holders: (all[path]?.holders ?? 0) + 1,
@@ -523,9 +531,14 @@ package enum UnlockedSources {
     /// at the same path cannot supply the bytes of a different edition.
     private static func currentEntry(for url: URL) -> Entry? {
         guard let entry = entries.withLock({ $0[key(url)] }),
-              let made = entry.stamp, let now = FileStamp(of: url),
-              now.byteCount == made.byteCount, now.hasSameModificationTime(as: made) else { return nil }
+              let made = entry.stamp, let now = OriginalFileStamp(of: url), made.matches(now) else { return nil }
         return entry
+    }
+
+    /// Capture this before writing. A later unlock at the same path
+    /// must not authorize replacing another edition with the plain copy.
+    package static func nativeSourceDigest(for url: URL) -> String? {
+        currentEntry(for: url)?.sourceDigest
     }
 
     /// The plain archive held for the book at `url`, for rewriting its file
@@ -533,8 +546,8 @@ package enum UnlockedSources {
     /// when the file is no longer the one it was made from, as another Mac
     /// that shares the library can replace it: that file's words would go.
     package static func plainArchiveData(for url: URL) -> Data? {
-        guard case .archive(let data, let digest)? = currentEntry(for: url)?.held else { return nil }
-        if let digest, (try? FileDigest.sha256(of: url)) != digest { return nil }
+        guard let entry = currentEntry(for: url), case .archive(let data) = entry.held,
+              let digest = entry.sourceDigest, (try? FileDigest.sha256(of: url)) == digest else { return nil }
         return data
     }
 

@@ -208,6 +208,29 @@ final class UnlockedSourcesTests: XCTestCase {
         XCTAssertEqual(try folderListing(), before, "a plain copy was left")
     }
 
+    /// Sync can replace an archive without changing its length or date.
+    /// Its directory still names a valid entry, but it now has a new name.
+    func testRemovalRefusesAnArchiveReplacedWithTheSameSizeAndDate() throws {
+        let url = try lockedZIP()
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+        try UnlockedSources.unlock(fileAt: url, format: .epub, password: Secret("secret"))
+        defer { UnlockedSources.release(url) }
+        let old = try Data(contentsOf: url)
+        var arrived = old
+        let name = Data("notes.txt".utf8)
+        for _ in 0..<2 {
+            let range = try XCTUnwrap(arrived.range(of: name))
+            arrived.replaceSubrange(range, with: Data("parts.txt".utf8))
+        }
+        XCTAssertEqual(arrived.count, old.count)
+        try arrived.write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+        XCTAssertNil(UnlockedSources.plainArchiveData(for: url))
+        XCTAssertThrowsError(try ProtectionRemoval.removePassword(fromFileAt: url, format: .epub))
+        XCTAssertEqual(try Data(contentsOf: url), arrived)
+    }
+
     /// The checksum a removal gives the book is its new file's.
     func testARemovalReturnsTheNewFilesChecksum() throws {
         let url = try lockedZIP()

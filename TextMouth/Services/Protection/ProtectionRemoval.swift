@@ -45,8 +45,8 @@ enum ProtectionRemoval {
         }
         let temporary = destination ?? url.deletingLastPathComponent().appendingPathComponent(temporaryPrefix + UUID().uuidString)
         guard !FileManager.default.fileExists(atPath: temporary.path) else { throw Failure.couldNotWrite }
+        let original = UnlockedSources.nativeSourceDigest(for: url)
         let newHash: String
-        var prepared: Data?
         do {
             switch scheme {
             case .sealed:
@@ -55,7 +55,6 @@ enum ProtectionRemoval {
                 throw Failure.wouldChangeDocument
             case .zip, .officeOpenXML, .ownArchive, .openDocument, .wordBinary:
                 guard let plain = UnlockedSources.plainArchiveData(for: url) else { throw Failure.notUnlocked }
-                if scheme == .wordBinary || scheme == .openDocument { prepared = plain }
                 // A document may be readable while a signature, protected
                 // property set or object cannot safely be saved plain.
                 if scheme == .wordBinary, try !LegacyWordEncryption.canRemovePassword(from: DocumentByteLimit.contents(of: url)) {
@@ -83,8 +82,9 @@ enum ProtectionRemoval {
             // just after it must not leave a name over bytes never written.
             try SavedFile.flushToDisk(temporary)
             newHash = try FileImportService.contentChecksum(of: temporary, format: format)
-            // A sync can also replace the original during a long write.
-            if let prepared, UnlockedSources.plainArchiveData(for: url) != prepared { throw Failure.notUnlocked }
+            // A sync can replace the original during a long write. A
+            // second PDF can even accept the first one's password.
+            guard let original, try FileDigest.sha256(of: url) == original else { throw Failure.notUnlocked }
             if destination == nil { try SavedFile.renameReplacing(temporary, url) }
         } catch let failure as Failure {
             discard(temporary)
