@@ -178,6 +178,8 @@ package struct CompoundFile: Sendable {
     private let miniFAT: [Int]
     /// The mini stream: the bytes the small streams are cut from.
     private let miniStream: OLEBytes
+    /// The sectors the mini stream is kept in, in order.
+    private let miniStreamSectors: [Int]
     /// The streams and storages in the root storage, in no particular order.
     package let rootEntries: [Entry]
 
@@ -240,12 +242,18 @@ package struct CompoundFile: Sendable {
         let root = try Self.entry(at: 0, in: directory, sizeIsLow32Bits: sizeIsLow32Bits)
         guard root.type == 5 else { throw OLEDamage(reason: "the directory has no root entry") }
         var miniStream = OLEBytes([UInt8]())
+        var miniStreamSectors: [Int] = []
         if root.size > 0, root.startSector != Self.endOfChain {
+            miniStreamSectors = try Self.readChain(
+                from: root.startSector, in: fat, sectorCount: sectorCount,
+                neededSectors: (min(root.size, bytes.count) + sectorSize - 1) / sectorSize
+            )
             miniStream = OLEBytes(try Self.readRegularStream(
                 from: root.startSector, size: root.size, bytes: bytes, sectorSize: sectorSize, fat: fat, sectorCount: sectorCount
             ))
         }
         self.miniStream = miniStream
+        self.miniStreamSectors = miniStreamSectors
 
         // The root storage's children: a walk over the tree, with a stack.
         self.rootEntries = try Self.rootChildren(of: root, in: directory, sizeIsLow32Bits: sizeIsLow32Bits)
@@ -267,6 +275,46 @@ package struct CompoundFile: Sendable {
     package func stream(named name: String) throws -> Data? {
         guard let entry = entry(named: name), entry.isStream else { return nil }
         return Data(try contents(of: entry))
+    }
+
+    // MARK: Writing Over a Stream
+
+    /// Puts `replacement` in place of the stream `name` in `file`, a copy of
+    /// the bytes this was read from, along the stream's own sectors: nothing
+    /// else of the file moves. The replacement must be as long as the stream.
+    /// - Throws: `OLEDamage` when the root has no such stream, the lengths
+    ///   differ, or the chain does not fit the file.
+    package func overwrite(_ name: String, with replacement: [UInt8], in file: inout [UInt8]) throws {
+        guard let entry = entry(named: name), entry.isStream, entry.size == replacement.count, file.count == bytes.count else {
+            throw OLEDamage(reason: "no stream of that length to write over")
+        }
+        // Where each piece of the stream is, as offsets into the file.
+        var pieces: [(offset: Int, length: Int)] = []
+        if entry.size < Self.miniStreamCutoff {
+            let needed = (entry.size + Self.miniSectorSize - 1) / Self.miniSectorSize
+            let chain = try Self.readChain(
+                from: entry.startSector, in: miniFAT, sectorCount: miniStream.count / Self.miniSectorSize,
+                neededSectors: needed
+            )
+            for mini in chain {
+                let inStream = mini * Self.miniSectorSize
+                let sector = miniStreamSectors[inStream / sectorSize]
+                pieces.append(((sector + 1) * sectorSize + inStream % sectorSize, Self.miniSectorSize))
+            }
+        } else {
+            let needed = (entry.size + sectorSize - 1) / sectorSize
+            let chain = try Self.readChain(from: entry.startSector, in: fat, sectorCount: sectorCount, neededSectors: needed)
+            pieces = chain.map { (($0 + 1) * sectorSize, sectorSize) }
+        }
+        var written = 0
+        for piece in pieces {
+            let length = min(piece.length, replacement.count - written)
+            // A file may end inside its last sector: what it lacks was read
+            // as zeros and is not written.
+            let held = min(length, max(file.count - piece.offset, 0))
+            file.replaceSubrange(piece.offset..<piece.offset + held, with: replacement[written..<written + held])
+            written += length
+        }
     }
 
     /// The bytes of `entry`, held to its declared size.
