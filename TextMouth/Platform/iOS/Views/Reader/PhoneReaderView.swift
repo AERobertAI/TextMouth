@@ -332,13 +332,13 @@ struct PhoneReaderView: View {
     /// (FR22). Focus comes back to Book Actions when the sheet closes, since
     /// the item's own button isn't on screen.
     ///
-    /// The commands that open no sheet of the reader's come last, each only
-    /// for a book it applies to (`PhoneBookActionCommand.commands(for:)`):
+    /// The book's own commands follow its sheets, each only for a book
+    /// it applies to (`PhoneBookActionCommand.commands(for:)`):
     /// Edit Audio… for an audiobook whose audio can be edited (FR61),
     /// Describe Pictures… for a book whose pictures TextMouth can describe, and
     /// Move to Library… for an episode or article in its feed (FR101).
-    /// Speak Info and Speak Full Info end the menu, for every book (FR86),
-    /// in the Mac's order.
+    /// Search Library, Release Media Controls and Sync Now use their key
+    /// handlers. Progress and the two Speak Info commands end the menu.
     private func bookActionsMenu() -> [UIMenuElement] {
         let model = model
         let keys = readerShortcuts.namedKeys()

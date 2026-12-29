@@ -47,9 +47,12 @@ The Search Library window (libsearch): the one window that searches the text of 
   - and LibrarySearchSpecialsTests (whose sweep checks, on whichever macOS runs it, that each ASCII query Foundation finds in a scalar is made of what the scalar stands for), in the reader-text area of Scripts/test/areas.conf.
 
 ## Scope, feed items and audio times
-<!-- id: search-library-scope-timing; keys: Include feeds, Search in, audio chapters; src: TextMouth/ViewModels/LibrarySearchScope.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Services/LibrarySearchAudioPlaces.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibrarySearchView.swift -->
+<!-- id: search-library-scope-timing; keys: Include feeds, Search in, audio chapters; src: TextMouth/ViewModels/LibrarySearchScope.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Services/LibrarySearchAudioPlaces.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibrarySearchView.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Phone/PhoneLibraryRows.swift, TextMouth/Phone/PhoneAppModel.swift -->
 
 `LibrarySearchModel` clears results on a scope or feed switch change.
+On the iPhone only the visible `PhoneLibraryView` saves its folder or view in `LibraryViewModel.shownLocation` when pushing a search or a reader.
+The path publisher delivers the new path before replacing the old one, so the covered Library screens can tell which was visible.
+This gives [a search started from the reader](reader-navigation.md#search-library-on-the-iphone) the same Search In choices as the Library it came from.
 `refreshShownPlace` compares folder path or view name so a book leaving Unopened doesn't lose the row under VoiceOver.
 The next request reads current membership.
 `LibrarySearchSelection` tests a feed item's folder by the feed's path and filters downloads out unless requested.
