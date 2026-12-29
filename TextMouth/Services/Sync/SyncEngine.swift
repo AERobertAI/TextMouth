@@ -337,7 +337,8 @@ actor SyncEngine {
         var projection = SyncProjection.of(library, contents: heldContents(), feeds: feeds, rules: rules.lists, feedRecords: feedRecords)
         let otherKind = booksOfOtherKind(in: library)
         projection.leaveOut(placesOf: otherKind.replaced, settingsOf: otherKind.awaited)
-        baseline.absorbUnsaved(in: projection)
+        let requests = (removalIDs ?? []).compactMap { local.removal($0, device: outbox.device) }
+        baseline.absorbUnsaved(in: projection, removed: Set(requests.map(\.book)))
         // A backup can write a content key into an otherwise lost
         // baseline. Only a full library record can vouch for removals.
         let joining = !baseline.hasLibraryRecord
@@ -396,7 +397,6 @@ actor SyncEngine {
         // Keep the launch hold intact for everything else, even another book
         // missing from the very same index. A failed or undone action leaves
         // a live row, and an unreadable row cannot vouch for a deletion.
-        let requests = (removalIDs ?? []).compactMap { local.removal($0, device: outbox.device) }
         var requested: [SyncKey: SyncStamp] = [:]
         if removalIDs != nil {
             changes = changes.keepingEntries { key, value in

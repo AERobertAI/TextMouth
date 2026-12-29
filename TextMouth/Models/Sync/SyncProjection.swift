@@ -308,7 +308,7 @@ struct SyncFolderIndex: Sendable {
 ///
 /// A baseline is kept only through `absorb(_:)` (what this device recorded),
 /// `absorbApplied(_:from:)` (what an apply took from the winners) and
-/// `absorbUnsaved(in:)` (what of it could not be saved, but is in memory):
+/// `absorbUnsaved(in:removed:)` (what of it could not be saved, but is in memory):
 /// removals are forgotten, hand edits noted, and each book's place on the
 /// reading list kept as its order key. The values cannot be set from outside,
 /// so a caller cannot keep one wrongly. A baseline is saved and read as
@@ -497,7 +497,7 @@ struct SyncProjection: Equatable, Sendable {
     }
 
     /// Notes what a merge brought under `keys`, which did not land, mostly because the library or a feed's record could not
-    /// be saved. The library can have it all the same, in memory: the next record looks (`absorbUnsaved(in:)`). A list of
+    /// be saved. The library can have it all the same, in memory: the next record looks (`absorbUnsaved(in:removed:)`). A list of
     /// rules never has, as it is written before it is used, and while it is being edited no look could tell.
     mutating func noteUnsaved(_ keys: Set<SyncKey>, from winners: SyncRegisters, own: [SyncKey: JSONValue] = [:]) {
         guard !keys.isEmpty else { return }
@@ -511,9 +511,11 @@ struct SyncProjection: Equatable, Sendable {
     /// Takes what a merge brought that could not be saved, as far as the library, `now`, doesn't say otherwise. So it is no
     /// change made here, whatever the other devices say by the time it is saved, and the listener's change of it is one
     /// (B379). What `now` has otherwise never reached the library, or the listener has changed it already.
-    mutating func absorbUnsaved(in now: SyncProjection) {
+    /// - Parameter removed: The books the listener removed here. One that the merge brought had reached the library.
+    mutating func absorbUnsaved(in now: SyncProjection, removed: Set<UUID>) {
         guard !brought.isEmpty else { return }
         var others = Set(SyncMerge.changes(from: taking(brought), to: now, atLaunch: false).keys)
+        others.subtract(removed.map { .book($0, .presence) })
         // A bookmark goes with the recording it is of, and the reading list goes whole: its keys only say what comes first.
         others.formUnion(others.compactMap(\.audioPlaceKey))
         let isOnList = { (key: SyncKey) in if case .readingList = key { true } else { false } }

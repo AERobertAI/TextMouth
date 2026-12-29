@@ -378,6 +378,30 @@ final class SyncTwoDeviceTests: XCTestCase {
         }
     }
 
+    /// A merge that couldn't be saved brought a book, and the listener removes it before the next recording, as while other
+    /// books download. The removal goes to the other device, and the next merge doesn't bring the book again (B379).
+    func testABookThatAnUnsavedMergeBroughtIsRemovedForGood() async throws {
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-unsaved-arrival"))
+        let phone = world.phone, kept = SyncTestFixtures.book(title: "Tide Tables"), new = SyncTestFixtures.book(title: "Harbor Signals")
+        let before = SyncTestFixtures.library(books: [kept]), both = SyncTestFixtures.library(books: [kept, new])
+        try await world.mac.engine.record(library: both)
+        for book in both.books { try await world.mac.engine.recordContent(SyncTestFixtures.content(of: book), for: book.id) }
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        try await phone.engine.record(library: before, removalIDs: [])
+        _ = try await phone.engine.exchange(in: world.folder)
+        let merge = await phone.engine.application(for: before, voices: nil)
+        XCTAssertEqual(merge.addedBookIDs, [new.id])
+        try await phone.engine.didApply(merge, keys: [])
+
+        try phone.files.removing(new.id, at: Date()) {}
+        try await phone.engine.record(library: before, removalIDs: phone.files.removalIDs())
+        _ = try await phone.engine.exchange(in: world.folder)
+        let next = await phone.engine.application(for: before, voices: nil)
+        XCTAssertEqual(next.addedBookIDs, [])
+        let mac = try await world.sync(world.mac.engine, holding: both).library
+        XCTAssertEqual(mac.books.map(\.title), ["Tide Tables"])
+    }
+
     /// A second device joins with the Reading List's options as TextMouth comes, which are nobody's choice: the first
     /// device keeps the ones a person chose there before it synced, and the second takes them.
     func testAJoiningDeviceKeepsTheReadingListsOptions() async throws {

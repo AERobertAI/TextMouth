@@ -126,7 +126,7 @@ final class SyncBaselineTests: XCTestCase {
             // The listener takes the bookmarks out after the next recording, or before it.
             for (looked, now, made) in [(library, library, [:]), (library, emptied, removals), (emptied, emptied, removals)] {
                 var known = noted
-                known.absorbUnsaved(in: SyncProjection.of(looked, contents: [:]))
+                known.absorbUnsaved(in: SyncProjection.of(looked, contents: [:]), removed: [])
                 XCTAssertEqual(SyncMerge.changes(from: known, to: SyncProjection.of(now, contents: [:]), atLaunch: false), made, "\(part)")
                 XCTAssertEqual(known.saved, baseline, "\(part)")
             }
