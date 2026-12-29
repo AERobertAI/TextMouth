@@ -179,6 +179,35 @@ final class OldOfficePasswordTests: XCTestCase {
         }
     }
 
+    /// Newer LibreOffice keeps the whole document in encrypted-package.
+    /// There is no visible content.xml for the sheet or slide reader to find.
+    func testArgon2idIsExplainedForSpreadsheetsAndSlides() throws {
+        let source = try formatSampleURL("protected/libreoffice-argon2.odt")
+        let archive = try XCTUnwrap(UnlockedSources.archiveOpenedForReading(at: source))
+        let part = try XCTUnwrap(archive.file(at: "encrypted-package"))
+        let encrypted = try ArchiveEntryReader.read(part, in: archive).data
+        let manifest = try entry("META-INF/manifest.xml", of: source)
+        let refusal = PasswordProtectedDocument(isNewerKind: true)
+        for kind in ["spreadsheet", "presentation"] {
+            let type = "application/vnd.oasis.opendocument.\(kind)"
+            let xml = manifest.replacingOccurrences(of: "application/vnd.oasis.opendocument.text", with: type)
+            let url = try makeODT(entries: [
+                TestZIPEntry("mimetype", Data(type.utf8)),
+                TestZIPEntry("encrypted-package", encrypted),
+                TestZIPEntry("META-INF/manifest.xml", Data(xml.utf8))
+            ])
+            if kind == "spreadsheet" {
+                XCTAssertThrowsError(try SpreadsheetReader.extractMarkdown(from: url)) {
+                    XCTAssertEqual($0 as? PasswordProtectedDocument, refusal)
+                }
+            } else {
+                XCTAssertThrowsError(try SlideDeckReader.deck(at: url)) {
+                    XCTAssertEqual($0 as? PasswordProtectedDocument, refusal)
+                }
+            }
+        }
+    }
+
     // MARK: - The Manifest and the Other Parts
 
     /// Make one change to a real encrypted package. Keep the original
