@@ -122,8 +122,8 @@ package final class TarArchive {
     // MARK: - Opening
 
     /// Opens the archive in the file at `url`, and lists it.
-    package convenience init(fileAt url: URL) throws {
-        try self.init(volume: ArchiveFileVolume(url: url), name: url.lastPathComponent)
+    package convenience init(fileAt url: URL, limits: ArchiveReaderLimits = .standard) throws {
+        try self.init(volume: ArchiveFileVolume(url: url), name: url.lastPathComponent, limits: limits)
     }
 
     /// Opens the archive in `volume`, whose file is named `name`, and

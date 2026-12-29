@@ -234,6 +234,53 @@ final class PictureFormatTests: XCTestCase {
         }
     }
 
+    // MARK: - Page pictures
+
+    /// A spoken first page, a deleted scan, a picture and a broken
+    /// picture. Natural order disagrees with both file and lexical order.
+    func testComicPicturesFollowThePagesTheReaderKept() throws {
+        let image = try chart()
+        let parts = [
+            "10.png": Data(), "3.png": image, "2.png": Data([2]), "1.png": Data([1]), ".hidden.png": Data([99]),
+            "ComicInfo.xml": Data(#"<ComicInfo><Pages><Page Image="1" Type="Deleted"/></Pages></ComicInfo>"#.utf8)
+        ]
+        let zip = try makeTemporaryZip(prefix: "ComicPictures", entries: parts)
+        defer { try? FileManager.default.removeItem(at: zip) }
+        let rar = try makeSandboxDirectory("ComicPictures").appendingPathComponent("Pages.cbr")
+        try Data(RAR5Builder.archive(parts.map { RAR5Builder.file($0.key, data: Array($0.value)) })).write(to: rar)
+        let markdown = PageImageText.markdown(of: [
+            PageImagePageText(title: "First", paragraphs: [["Platform plan"]]),
+            PageImagePageText(title: "Second", paragraphs: []),
+            PageImagePageText(title: "Third", paragraphs: [])
+        ], includesPages: true)
+        for url in [zip, rar] {
+            let source = try ComicPictures(at: url)
+            XCTAssertEqual(source.pageCount, 3)
+            let named = try source.namingPictures(in: markdown)
+            XCTAssertEqual(PictureMarkdown.images(in: named).map(\.destination), ["#page-2", "#page-3"])
+            XCTAssertEqual(try source.namingPictures(in: named), named)
+            let list = source.pictures(in: [(named, "")])
+            XCTAssertEqual(list.missing, 1)
+            XCTAssertEqual(list.places.map(\.digest), [BookPicture.digest(of: image)])
+            XCTAssertNil(source.bytes(atPath: "#page-0"))
+            XCTAssertNil(source.bytes(atPath: "#page-9223372036854775807"))
+            XCTAssertThrowsError(try source.namingPictures(in: "<!-- page: 1 -->"))
+        }
+    }
+
+    /// All three files contain the very same pages in reverse order.
+    /// Neither a 7z nor a tar reader needs a temporary ZIP to find one.
+    func testComicPagesAgreeAcrossContainers() throws {
+        let zip = try ComicPictures(at: copyOfFormatSample("cbz/harbour-notices.cbz"))
+        for name in ["7z/harbour-notices.cb7", "tar/harbour-notices.cbt"] {
+            let comic = try ComicPictures(at: copyOfFormatSample(name))
+            XCTAssertEqual(comic.pageCount, 2)
+            for path in ["#page-1", "#page-2"] {
+                XCTAssertEqual(try XCTUnwrap(comic.bytes(atPath: path)), try XCTUnwrap(zip.bytes(atPath: path)))
+            }
+        }
+    }
+
     // MARK: - Binary Office
 
     /// A PNG record and its file entry. Word can embed it beside the

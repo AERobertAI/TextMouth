@@ -254,3 +254,53 @@ package enum PageImageText {
         return pages
     }
 }
+
+/// Books whose pictures have positions on pages rather than names in
+/// their text. Preserve every line the first reading found, including
+/// pages without chapters of their own.
+package protocol PagePictureSource: BookPictureSource {
+    /// The number of page markers that correspond to this file.
+    var pageCount: Int { get }
+
+    /// The picture keys in reading order on one page, numbered from one.
+    func names(onPage number: Int, text: String) -> [String]
+}
+
+extension PagePictureSource {
+    /// A reference is local to these pages. Never open an outside address.
+    package static func path(ofPictureAt source: String, inDocument documentPath: String) -> String? {
+        source.hasPrefix("#page-") ? source : nil
+    }
+
+    /// Insert references immediately under existing page markers, only
+    /// on request. A different page count cannot be matched safely.
+    package func namingPictures(in markdown: String) throws -> String {
+        guard pageCount <= MarkdownPageMarker.maximumPagesPerBook else { throw PageImageError.tooManyPages(pageCount) }
+        try DocumentByteLimit.check(byteCount: Int64(markdown.utf8.count))
+        let texts = PageImageText.pageTexts(in: markdown)
+        guard texts.count == pageCount else { throw PageImageError.cannotDecode }
+        var result = "", copied = markdown.startIndex, start = copied, page = 0
+        while start < markdown.endIndex {
+            let end = markdown[start...].firstIndex(of: "\n") ?? markdown.endIndex
+            defer { start = end == markdown.endIndex ? end : markdown.index(after: end) }
+            let line = markdown[start..<end]
+            guard line.hasPrefix(MarkdownPageMarker.prefix), MarkdownPageMarker.decode(String(line)) != nil else { continue }
+            try ImportCancellation.throwIfCancelled()
+            guard texts.indices.contains(page) else { throw PageImageError.cannotDecode }
+            let text = texts[page]
+            page += 1
+            // A second run already has the references from the first.
+            guard !text.contains("](<#page-") else { continue }
+            let names = autoreleasepool { self.names(onPage: page, text: text) }
+            guard !names.isEmpty else { continue }
+            result += markdown[copied..<end]
+            copied = end
+            for name in names { result += "\n\n" + PictureMarkdown.image("", source: name) }
+            try DocumentByteLimit.check(byteCount: Int64(result.utf8.count))
+        }
+        guard page == pageCount else { throw PageImageError.cannotDecode }
+        result += markdown[copied...]
+        try DocumentByteLimit.check(byteCount: Int64(result.utf8.count))
+        return result
+    }
+}
