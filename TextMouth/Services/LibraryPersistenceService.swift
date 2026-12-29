@@ -1218,10 +1218,12 @@ enum LibraryPersistenceService {
     /// A line break in the title or a path becomes a space, so the entry
     /// stays on one line.
     private static func logDroppedAnalysis(of book: Book, because change: String) {
-        logLine(
-            "CONTENT_ANALYSIS_DROPPED: book \(book.id.logTag) \"\(book.title)\": "
-                + "\(change); the result was not saved"
-        )
+        book.withBookLogging {
+            logLine(
+                "CONTENT_ANALYSIS_DROPPED: book \(book.id.logTag) \"\(book.title)\": "
+                    + "\(change); the result was not saved"
+            )
+        }
     }
 
     /// Records `line` as a storage event: in the debug log and the console,
@@ -1265,6 +1267,12 @@ enum LibraryPersistenceService {
     /// or it left the library, after this write was queued. Must run on
     /// bookInfoSaveQueue.
     private static func writeQueuedBookInfo(_ book: Book, contentIndex: BookContentIndex?) {
+        book.withBookLogging { writeQueuedRecord(book, contentIndex: contentIndex) }
+    }
+
+    /// The record writer itself still receives the full title and path so
+    /// a failed save can tell the listener which book needs attention.
+    private static func writeQueuedRecord(_ book: Book, contentIndex: BookContentIndex?) {
         // The place and the rest of the row are saved all the same.
         let contentIndex = contentIndex.flatMap { isOvertaken($0, of: book) ? nil : $0 }
         do {
@@ -1440,11 +1448,13 @@ enum LibraryPersistenceService {
     /// written again. Must run on bookInfoSaveQueue.
     private static func noteRecordInCloud(of book: Book, at item: URL) {
         guard booksWithRecordsInCloud.insert(book.id).inserted else { return }
-        logLine(
-            "BOOK_RECORD_IN_CLOUD: book \(book.id.logTag) \"\(book.title)\": "
-                + "\(DiagnosticLog.loggablePath(item)) is only in the cloud, so the library index alone "
-                + "holds its saves until the record is on this Mac"
-        )
+        book.withBookLogging {
+            logLine(
+                "BOOK_RECORD_IN_CLOUD: book \(book.id.logTag) \"\(book.title)\": "
+                    + "\(DiagnosticLog.loggablePath(item)) is only in the cloud, so the library index alone "
+                    + "holds its saves until the record is on this Mac"
+            )
+        }
     }
 
     /// Makes package metadata writes reach the files already in a package

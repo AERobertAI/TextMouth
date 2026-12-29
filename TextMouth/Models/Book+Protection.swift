@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 import TextMouthParsers
 
 // MARK: - A Book Protected by a Password (FR41)
@@ -24,6 +25,23 @@ struct BookPasswordRequest: Identifiable {
 }
 
 extension Book {
+    /// A queued diagnostic may outlive its reader. Use the detector's
+    /// existing answer without fetching a cloud file just for the log.
+    var privateForLogs: Bool {
+        isProtectedForDisplay || (!format.isAudio && UnlockedSources.isUnlocked(bookFileURL))
+    }
+
+    /// Cloud progress can precede the first look at the file. Use an ID
+    /// for a text book until its format can be checked.
+    var cloudLogName: String { format.isAudio ? title : id.logTag }
+
+    /// Limit parser details and persistence failures to the affected
+    /// book's ID, keeping their full explanation available to the UI.
+    func withBookLogging(_ body: () -> Void) {
+        if privateForLogs { DiagnosticLog.$protectedBookID.withValue(id, operation: body) }
+        else { body() }
+    }
+
     /// The password scheme protecting the book's own file, or nil. Found by
     /// looking at the file, not recorded: a record keeps no secret and no
     /// marker, so an older TextMouth reads every book as before.

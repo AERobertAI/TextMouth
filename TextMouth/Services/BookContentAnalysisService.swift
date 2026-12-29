@@ -110,12 +110,14 @@ enum BookContentAnalysisService {
         // and index. The original remains the authority for every rebuild.
         if book.isPasswordProtected {
             guard UnlockedSources.isUnlocked(book.bookFileURL) else { throw BookLockedError() }
-            let content = try SealedText.load(book, regenerate: regenerateTextCache) {
-                if let file = UnlockedSources.sealedFile(for: book.bookFileURL) {
-                    return try SealedBook.read(book, from: file)
-                }
-                return try readingAsRecorded(book) {
-                    try BookParser.parse(url: book.bookFileURL, format: book.format)
+            let content = try DiagnosticLog.$protectedBookID.withValue(book.id) {
+                try SealedText.load(book, regenerate: regenerateTextCache) {
+                    if let file = UnlockedSources.sealedFile(for: book.bookFileURL) {
+                        return try SealedBook.read(book, from: file)
+                    }
+                    return try readingAsRecorded(book) {
+                        try BookParser.parse(url: book.bookFileURL, format: book.format)
+                    }
                 }
             }
             let index = content.contentIndex.replacingFormat(book.format)

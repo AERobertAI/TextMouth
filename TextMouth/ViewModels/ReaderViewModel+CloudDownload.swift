@@ -550,7 +550,7 @@ extension ReaderViewModel {
             cloudSession.refusedReads += 1
             DiagnosticLog.event(
                 .storage,
-                "READER_READ_REFUSED: \(book.title): a file was only in the cloud (refusal \(cloudSession.refusedReads))"
+                "READER_READ_REFUSED: \(book.cloudLogName): a file was only in the cloud (refusal \(cloudSession.refusedReads))"
             )
             if cloudSession.refusedReads == 1 {
                 startDownload(.opening)
@@ -628,7 +628,7 @@ extension ReaderViewModel {
             provider: provider,
             chapterNumber: purpose.chapterNumber
         ))
-        DiagnosticLog.event(.storage, "READER_DOWNLOAD_STARTED: \(book.title)\(Self.logSuffix(for: purpose))")
+        DiagnosticLog.event(.storage, "READER_DOWNLOAD_STARTED: \(book.cloudLogName)\(Self.logSuffix(for: purpose))")
 
         let storage = cloudServices.storage
         let package = BookPackage(book)
@@ -754,7 +754,7 @@ extension ReaderViewModel {
     private func downloadDidFinish(_ purpose: ReaderDownloadPurpose) {
         endDownloadWork(cancelling: false)
         cloudServices.states.record(.downloaded, for: book.id)
-        DiagnosticLog.event(.storage, "READER_DOWNLOAD_FINISHED: \(book.title)\(Self.logSuffix(for: purpose))")
+        DiagnosticLog.event(.storage, "READER_DOWNLOAD_FINISHED: \(book.cloudLogName)\(Self.logSuffix(for: purpose))")
         switch purpose {
         case .opening:
             announceCloud(ReaderCloudWording.downloadedLoading)
@@ -786,7 +786,7 @@ extension ReaderViewModel {
         cloudServices.states.record(.downloadFailed(explanation), for: book.id)
         DiagnosticLog.event(
             .storage,
-            "READER_DOWNLOAD_FAILED: \(book.title)\(Self.logSuffix(for: purpose)): \(cloudError.logReason)"
+            "READER_DOWNLOAD_FAILED: \(book.cloudLogName)\(Self.logSuffix(for: purpose)): \(cloudError.logReason)"
         )
         switch purpose {
         case .opening where !isAudioBook:
@@ -822,7 +822,7 @@ extension ReaderViewModel {
     private func stopWaitingForDownload(_ purpose: ReaderDownloadPurpose, because reason: String? = nil) {
         endDownloadWork(cancelling: true)
         let why = reason.map { ": \($0)" } ?? ""
-        DiagnosticLog.event(.storage, "READER_DOWNLOAD_CANCELLED: \(book.title)\(Self.logSuffix(for: purpose))\(why)")
+        DiagnosticLog.event(.storage, "READER_DOWNLOAD_CANCELLED: \(book.cloudLogName)\(Self.logSuffix(for: purpose))\(why)")
         recordStateFoundAfterDownload()
     }
 
@@ -916,7 +916,7 @@ extension ReaderViewModel {
             // rather than download over and over.
             DiagnosticLog.event(
                 .storage,
-                "READER_READ_REFUSED: \(book.title): chapter \(chapterNumber) was only in the cloud after its download"
+                "READER_READ_REFUSED: \(book.cloudLogName): chapter \(chapterNumber) was only in the cloud after its download"
             )
             stopAtChapter(because: .partNotOnThisMac, message: ReaderCloudWording.partNotOnThisMac(title: book.title))
             return false

@@ -42,6 +42,15 @@ enum BookProtection {
     static func apply(
         _ edit: Edit, to book: Book, swap: (URL, URL) -> Int32? = SavedFile.swapItems
     ) throws -> Replacement {
+        try DiagnosticLog.$protectedBookID.withValue(book.id) {
+            try exchange(edit, book: book, swap: swap)
+        }
+    }
+
+    /// Never ask a cloud provider to supply missing files mid-exchange.
+    private static func exchange(
+        _ edit: Edit, book: Book, swap: (URL, URL) -> Int32?
+    ) throws -> Replacement {
         try DatalessFiles.withoutDownloading {
             let package = try checkedPackage(of: book)
             let before = try SealedBook.inventory(in: package)
