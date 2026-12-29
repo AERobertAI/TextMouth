@@ -382,6 +382,17 @@ final class PictureFormatTests: XCTestCase {
                 XCTAssertEqual(next.pagesWithLess, 0)
                 XCTAssertTrue(next.better.contains("Closed"))
                 XCTAssertFalse(next.better.contains("Quarterly sales"))
+                // With less on the first page and still nothing on the
+                // second, both choices must include the saved caption.
+                PageImageReader.defaultRecognizer = ScriptedPageRecognizer([
+                    .lines(PageImageFixtures.paragraph(["Short"])), .lines([])
+                ])
+                let choice = try MarkdownCacheService.newReading(of: updated).reading
+                XCTAssertEqual(choice.pagesWithLess, 1)
+                XCTAssertTrue(choice.whole.contains("Short"))
+                XCTAssertTrue(choice.better.contains("previously recognized"))
+                XCTAssertTrue(choice.whole.contains("Quarterly sales"))
+                XCTAssertTrue(choice.better.contains("Quarterly sales"))
                 PageImageReader.defaultRecognizer = nil
             }
         }

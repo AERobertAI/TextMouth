@@ -739,12 +739,18 @@ enum MarkdownCacheService {
             // An explicit later Redo or a first reading of a synced book
             // has new page markers. Match descriptions to those pages too.
             let pages = includesPages ? source as? any PagePictureSource : nil
-            let named = try pages?.namingPictures(in: result.markdown) ?? result.markdown
-            let woven = try source.weaving(descriptions, into: [(named, "")])
-            if woven.wroteAny, let text = woven.markdown.first {
+            /// Apply the saved descriptions to either choice after a
+            /// rescan. A page may have words in only one of the two.
+            func described(_ markdown: String) throws -> String? {
+                let named = try pages?.namingPictures(in: markdown) ?? markdown
+                let woven = try source.weaving(descriptions, into: [(named, "")])
+                return woven.wroteAny ? woven.markdown.first : nil
+            }
+            if let text = try described(result.markdown) {
                 result.markdown = text
                 result.chapters = nil
             }
+            result.wholeMarkdown = try result.wholeMarkdown.map { try described($0) ?? $0 }
         }
         /// `markdown` as content.md holds it, and whether a picture's note was written into it.
         func finished(_ markdown: String) -> (markdown: String, wroteNotes: Bool) {
