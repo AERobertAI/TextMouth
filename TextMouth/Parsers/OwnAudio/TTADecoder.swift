@@ -44,6 +44,10 @@ package struct TTABitReader {
     /// The number of 1 bits before the next 0 bit, which is used up too.
     /// - Throws: `OwnAudioError.truncated` when the bits end first, and
     ///   `.damaged` for a run past `maximumUnary`.
+    // Every sample asks for one of these. Compiled for size, two of its
+    // instructions become a call to a piece shared with other code, which
+    // made whole files 3 % slower to decode (TL125).
+    @_optimize(speed)
     package mutating func unary() throws -> UInt32 {
         var value: UInt32 = 0
         while true {
