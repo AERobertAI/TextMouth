@@ -134,7 +134,7 @@ struct ODTMasterPageCollector {
         case "text:page-number": margin?.lines.add(MarginText.pageNumberEnd)
         case "style:master-page":
             defer { page = nil }
-            page?.margins = found.sorted { $0.key < $1.key }.map(\.value)
+            page?.margins = found.sortedStably { $0.key < $1.key }.map(\.value)
             return page
         default:
             if let finished = margin, Self.marginElements[finished.place] == name {

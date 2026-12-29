@@ -573,7 +573,7 @@ package enum EPUBPackageEditor {
 
         // The splices must not touch one another: applying them is then one
         // pass over the bytes.
-        splices.sort { $0.range.lowerBound < $1.range.lowerBound }
+        splices.sortStably { $0.range.lowerBound < $1.range.lowerBound }
         for (earlier, later) in zip(splices, splices.dropFirst()) where earlier.range.upperBound > later.range.lowerBound {
             throw EPUBParserError.writeFailed("The package document's metadata elements overlap") // l10n: no (a parser's damage reason)
         }

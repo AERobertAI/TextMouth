@@ -582,7 +582,7 @@ private struct PPTShapeReader {
             // A cell without a place keeps the file's order, after the others.
             placed.append((shape.top ?? Int.max, shape.left ?? Int.max, order, text))
         }
-        placed.sort { ($0.top, $0.left, $0.order) < ($1.top, $1.left, $1.order) }
+        placed.sortStably { ($0.top, $0.left, $0.order) < ($1.top, $1.left, $1.order) }
         var rows: [[String]] = []
         var rowTop: Int?
         for cell in placed {

@@ -759,7 +759,7 @@ final class PDFPageComposer {
             let runs = Dictionary(grouping: (CTLineGetGlyphRuns(line) as NSArray) as? [CTRun] ?? []) { run in
                 ((CTRunGetAttributes(run) as NSDictionary)[Self.segmentAttribute.rawValue] as? Int) ?? 0
             }
-            for (segment, runs) in runs.sorted(by: { $0.key < $1.key }) {
+            for (segment, runs) in runs.sortedStably(by: { $0.key < $1.key }) {
                 let link = piece.segments.indices.contains(segment) ? piece.segments[segment] : nil
                 var element = owner
                 if link != nil {

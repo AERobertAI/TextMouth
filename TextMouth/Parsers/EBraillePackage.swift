@@ -319,7 +319,7 @@ package struct EBraillePackage {
     /// for a book with neither. It is a reference, not yet looked up in the
     /// files.
     private static func navigationReference(of package: EPUBParser.OPFData, packageDocumentPath: String) -> String? {
-        let items = package.manifest.values.sorted { $0.href < $1.href }
+        let items = package.manifest.values.sortedStably { $0.href < $1.href }
         if let named = items.first(where: isNavigationItem) {
             return resolved(named.href, relativeTo: packageDocumentPath)
         }
