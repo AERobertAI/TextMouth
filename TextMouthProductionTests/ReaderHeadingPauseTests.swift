@@ -278,18 +278,46 @@ final class ReaderHeadingPauseTests: XCTestCase {
         XCTAssertFalse(reader.isWaitingOutChapterPause)
     }
 
-    /// The voice still has a turn between the two recorded sections,
-    /// with a wait on each side, when the narrator omitted a passage.
-    func testCutSectionStillSpeaksItsUnrecordedPassageBetweenWaits() throws {
-        let reader = try readerWithCutSection()
+    /// Put the words that remain after the cut into the reader's index.
+    private func addText(
+        to reader: ReaderViewModel, sentences: [TranscriptSentence] = [], passages: [TranscriptPassage]? = nil
+    ) throws {
         let index = try XCTUnwrap(reader.content?.contentIndex)
-        var words = TranscriptFixtures.transcript([("a.wav", 2_000, [])])
+        var words = TranscriptFixtures.transcript([("a.wav", 2_000, sentences)])
         words.source = .daisyNarration
-        words.passages = [TranscriptFixtures.passage("Children travel free.", chapter: 1, at: 1_000)]
+        words.passages = passages
         let chapters = TranscriptTextBuilder.chapters(of: words, over: index, bookFileName: "")
         let text = try XCTUnwrap(TranscriptTextBuilder.text(of: chapters, bookTitle: reader.book.title, bookAuthor: ""))
         let layer = TranscriptTextBuilder.index(of: text, from: words, fingerprint: .init(source: .ofNoFile, cache: .ofNoFile))
         reader.content?.transcript = TranscriptText(chapters: text.chapters, index: layer)
+    }
+
+    /// Two cut sentences share one time. Text begins at the first one
+    /// unless the listener has chosen a particular place in the words.
+    func testTextReadsEverySentenceOfACutHeading() throws {
+        let reader = try readerWithCutSection()
+        let sentences = ["One fare each.", "Children travel free."].map { text in
+            var sentence = TranscriptFixtures.sentence(text, from: 1_000, to: 1_000)
+            sentence.silentChapter = 1
+            return sentence
+        }
+        try addText(to: reader, sentences: sentences)
+        XCTAssertTrue(reader.isSilentSection(1))
+        reader.prefersNarrationText = true
+        reader.currentChapterIndex = 1
+        XCTAssertFalse(reader.isSilentSection(1))
+        let entries = try XCTUnwrap(reader.content?.transcript?.index.chapter(1)?.sentences)
+        XCTAssertEqual(entries.count, 2)
+        XCTAssertEqual(reader.narrationSpeech?.offset, entries.first?.characterOffset)
+        reader.passageCursor = .init(entry: 1, offset: 0)
+        XCTAssertEqual(reader.narrationSpeech?.offset, entries.last?.characterOffset)
+    }
+
+    /// The voice still has a turn between the two recorded sections,
+    /// with a wait on each side, when the narrator omitted a passage.
+    func testCutSectionStillSpeaksItsUnrecordedPassageBetweenWaits() throws {
+        let reader = try readerWithCutSection()
+        try addText(to: reader, passages: [TranscriptFixtures.passage("Children travel free.", chapter: 1, at: 1_000)])
         reader.audioPlaybackService.onPlaybackFinished?()
         XCTAssertEqual(reader.headingAfterPause, TextPlace(chapter: 1, offset: 0))
         try XCTUnwrap(reader.chapterStartAfterPause).perform()

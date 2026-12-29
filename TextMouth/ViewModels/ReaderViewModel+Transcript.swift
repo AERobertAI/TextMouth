@@ -168,7 +168,11 @@ extension ReaderViewModel {
         let entries = narratedEntries
         guard let text = narratedTranscript?.chapterText(currentChapterIndex), let first = entries.first else { return nil }
         if prefersNarrationText, entries.contains(where: { $0.unrecorded == nil }) {
-            let offset = max(first.characterOffset, cursorInShownText)
+            // Several cut sentences can all start at zero. The audio
+            // cursor selects the last one, but Text reads all of them
+            // when entering the heading without an explicit word.
+            let atOpening = currentCharacterOffset == 0 && passageCursor == nil && first.endMilliseconds == 0
+            let offset = atOpening ? first.characterOffset : max(first.characterOffset, cursorInShownText)
             guard offset >= 0, offset < text.utf16.count else { return nil }
             return NarrationSpeech(text: text, start: 0, offset: offset, lastPassage: nil)
         }
