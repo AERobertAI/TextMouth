@@ -35,9 +35,21 @@ A DAISY book and an NLS BARD braille book are none of these and keep their route
   The import queue reads the folder's markers before trying any loose package file as DAISY.
 - A file that stands for such a folder, chosen on its own, imports the folder on the Mac and is refused on the iPhone (F2, see [Imports: a book's index file](imports-index-files.md)).
 - The iPhone's Import Folder… runs this code on its own copy of the folder (see [A folder chosen on the iPhone](imports.md#a-folder-chosen-on-the-iphone)).
-- Not built: a folder of several books and a ZIP holding an unpacked book (F3), and a talking book's folder with its audio (F4).
+- Not built: a ZIP holding an unpacked book (F3).
 - Left: a folder with only a package document, or only a `mimetype`, with the EPUB reader's "missing META-INF/container.xml" sentence.
   An alias is packed as a small file, and a folder name over 250 bytes fails in the system's words.
+
+## A folder of several books
+<!-- id: folder-of-several-books; keys: folderBooks, importFolderBooks, FolderChoice, talking book folder, loose book, F3, F4; src: TextMouth/Services/FileImportService+FolderBooks.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift; issues: FR79 -->
+
+`FileImportService.folderBooks(in:)` looks through a folder chosen to import, and returns nil when it is imported as one item: one book, a folder of tracks, or a folder with no book beneath.
+`LibraryViewModel.importsFolderOfBooks` runs it on the import queue.
+- It asks `CollectionQuestion` only with an unpacked book to import and single files or archives beside it.
+- `importFolderBooks` runs the batch through `importSupportedFiles`, so duplicates, progress, Cancel, and the closing words are a ZIP's.
+- Archives are not part of the batch: each is queued as its own import, before the folder's import counts as over, when the iPhone may sweep its copy.
+- A subfolder is treated as if chosen alone; links, hidden items, and packages are never entered.
+- A loose book (`PublicationIndexFile.looseBook`) is packed from its own files (`PublicationFolder.members`), and its names are kept from the rest of the walk.
+- `importFolderItem` imports a DAISY book whose files hold audio as an audiobook (`talkingBookInventory`).
 
 ## Copying tracks, and room for them
 <!-- id: copying-tracks-room-them; keys: disk space, free space, reserve, APFS clone, copy on write, playlist, M3U; src: TextMouth/Services/FileImportService.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Services/SpeechExport/SpeechExportSpace.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift -->
@@ -54,14 +66,15 @@ The same rule is written out again in ArchiveBudget's admission of an archive, S
 ## A folder with a DAISY book beneath it
 <!-- id: folder-daisy-book-beneath-it; keys: nested DAISY, __MACOSX, symlink, Finder metadata, enumerator, subfolder; src: TextMouth/Services/FileImportService.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Models/ImportProgressWording.swift -->
 
-A folder with a DAISY book in a folder beneath it, at any depth, is no folder of tracks either, and throws FolderWithoutBookError too.
-Here isFolderOfTracks is false when holdsDAISYBookBeneath finds a folder holding a DAISY book at its top level (DAISYParser.isDAISYDirectory), since such a folder is no book and its tracks belong to the books beneath it.
-The search runs only once the folder is known to hold audio, and passes over hidden items, Finder's __MACOSX folder, and symbolic links.
-Every walk of tracks (AudioBookParser.audioFiles, filesHeld, and holdsDAISYBookBeneath) calls skipFinderMetadataFolder, which skips only a real folder of that name.
-NSDirectoryEnumerator.skipDescendants() on a file or a symbolic link skips the contents of the next folder listed beside it, so only a real folder is skipped, and MaintenanceFileAccess's walk of a package skips only folders for the same reason.
-A book folder that is itself a symbolic link still scans as an error: isFolderOfTracks is false and filesHeld is 0.
+A folder with a DAISY book in a folder beneath it, at any depth, is no folder of tracks, since such a folder is no book and its tracks belong to the books beneath it.
+`isFolderOfTracks` asks `holdsBookBeneath` with `isDAISYBookFolder`: a DAISY book's folder that is no part of an unpacked book, whose package folder has a package file too.
+An unpacked book beneath changes nothing, and `ownTrackPaths` leaves its files out of the tracks, their narration included.
+The search runs only once the folder is known to hold tracks of its own, and passes over hidden items, Finder's __MACOSX folder, and symbolic links.
+Every walk of tracks (`AudioBookParser.audioFiles`, `filesHeld`, and `holdsBookBeneath`) calls `skipFinderMetadataFolder`, which skips only a real folder of that name.
+`NSDirectoryEnumerator.skipDescendants()` on a file or a symbolic link skips the contents of the next folder listed beside it, so only a real folder is skipped, and `MaintenanceFileAccess`'s walk of a package skips only folders for the same reason.
+A book folder that is itself a symbolic link still scans as an error: `isFolderOfTracks` is false and `filesHeld` is 0.
 Whether an item is a folder has two answers: `URL.isFolder` follows a link, as for a folder the listener picks, and `FolderContents.isFolder(_:)`, which the walks ask, doesn't.
-The error's words (ImportProgressWording.noBookInFolder) list the files the folder holds at any depth, and do not say the books are inside it.
+The error's words (`ImportProgressWording.noBookInFolder`) list the files the folder holds at any depth, and do not say the books are inside it.
 
 ## A folder's original is never deleted
 <!-- id: folder-original-never-deleted; keys: delete original, keep original, folder import, cover, lyrics, Move to Trash; src: TextMouth/Services/FileImportService.swift -->
