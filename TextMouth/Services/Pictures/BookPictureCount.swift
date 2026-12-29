@@ -16,12 +16,22 @@ extension BookFormat {
             }
         case .kfx: return { try KFXPictures(at: $0) }
         case .daisy: return { try DAISYPictures(at: $0) }
-        case .rtf, .rtfd: return { try RichTextPictures(at: $0, format: self) }
+        case .rtf, .rtfd, .doc, .wordml, .odt:
+            // Some programs give rich text or Word XML a .doc extension.
+            // The picture reader must follow the same evidence as the text.
+            return { url in
+                switch try DocumentHTMLReader.reading(of: url, bookFormat: self) {
+                case .rtf, .rtfd: return try RichTextPictures(at: url, format: self)
+                case .wordml: return try WordMLPictures(at: url)
+                case .doc: return try OfficeArtPictures(at: url)
+                case .odt: return try OfficePictures(at: url, format: .odt)
+                case nil: return InlinePictures()
+                }
+            }
         case .html: return { _ in InlinePictures() }
         case .webarchive: return { WebArchivePictures(at: $0) }
-        case .doc: return { try OfficeArtPictures(at: $0) }
         case .slides: return { try SlideDeckReader.pictures(at: $0) }
-        case .docx, .odt, .iworkPages, .iworkKeynote, .iworkNumbers:
+        case .docx, .iworkPages, .iworkKeynote, .iworkNumbers:
             return { try OfficePictures(at: $0, format: self) }
         default: return nil
         }

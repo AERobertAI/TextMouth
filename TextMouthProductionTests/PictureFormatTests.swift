@@ -312,6 +312,41 @@ final class PictureFormatTests: XCTestCase {
         try await checkPictures(in: book, image: image)
     }
 
+    /// Saved Word XML may still have a .doc extension. Use both names
+    /// and require a single embedded binary for each VML reference.
+    @MainActor
+    func testWord2003XMLPictures() async throws {
+        let image = try chart()
+        let folder = try makeSandboxDirectory("Word XML")
+        let xml = """
+            <w:wordDocument xmlns:w="http://schemas.microsoft.com/office/word/2003/wordml"
+                xmlns:v="urn:schemas-microsoft-com:vml">
+            <w:body><w:p><w:r><w:t>Timetable </w:t></w:r>
+            <w:r><w:pict><v:shape alt="Platform plan"/></w:pict></w:r>
+            <w:r><w:t> then </w:t></w:r><w:r><w:pict>
+            <w:binData w:name="wordml://01.png">
+            <![CDATA[\(image.base64EncodedString())]]>
+            </w:binData>
+            <v:shape><v:imagedata src="wordml://01.png"/></v:shape></w:pict></w:r>
+            <w:r><w:t> then </w:t></w:r><w:r><w:pict>
+            <v:shape><v:imagedata src="wordml://02.png"/></v:shape></w:pict></w:r>
+            </w:p></w:body></w:wordDocument>
+            """
+        for (format, suffix) in [(BookFormat.wordml, "xml"), (.doc, "doc")] {
+            let file = folder.appendingPathComponent("Test." + suffix)
+            try Data(xml.utf8).write(to: file)
+            let book = try makePictureBook(holding: file, format: format, suffix: suffix)
+            try await checkPictures(in: book, image: image)
+        }
+        let duplicate = folder.appendingPathComponent("Duplicate.xml")
+        let repeated = xml.replacingOccurrences(
+            of: "</w:binData>", with: #"</w:binData><w:binData w:name="wordml://01.png">YQ==</w:binData>"#
+        )
+        try Data(repeated.utf8).write(to: duplicate)
+        XCTAssertNil(try WordMLPictures(at: duplicate).bytes(atPath: "wordml://01.png"))
+        XCTAssertNil(WordMLPictures.path(ofPictureAt: "file:///elsewhere.png", inDocument: ""))
+    }
+
     // MARK: - Rich Text
 
     /// A Word picture's description lives in a nested property group.

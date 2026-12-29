@@ -154,7 +154,7 @@ package enum DocumentHTMLReader {
     /// - any other file is read as the format its book says.
     /// - Throws: `FileImportError.unsupportedFormat` for a format that is not
     ///   one of these.
-    private static func reading(of url: URL, bookFormat: BookFormat) throws -> ReaderDocumentFormat? {
+    package static func reading(of url: URL, bookFormat: BookFormat) throws -> ReaderDocumentFormat? {
         guard let declared = ReaderDocumentFormat(bookFormat) else {
             throw FileImportError.unsupportedFormat(bookFormat.rawValue)
         }
