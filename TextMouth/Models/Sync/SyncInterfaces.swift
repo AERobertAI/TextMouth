@@ -608,6 +608,27 @@ struct SyncFeedApplication: Equatable, Sendable {
 
     /// Whether the merge changes no feed.
     var isEmpty: Bool { feedsToAdd.isEmpty && feedsToChange.isEmpty && feedsToRemove.isEmpty && edits.isEmpty && waiting.isEmpty }
+
+    /// A refresh or download can finish while the engine computes a merge. If
+    /// the waiting item now has a home, use the normal merge on the new row.
+    /// Unchanged arrays share storage. Inspect only listings that changed.
+    func hasArrival(from start: Library, to current: Library, before: [UUID: FeedRecord], now: [UUID: FeedRecord]) -> Bool {
+        guard !waiting.isEmpty else { return false }
+        if start.books != current.books || start.feedShelf.rows != current.feedShelf.rows {
+            for row in [current.books, current.feedShelf.rows].joined() {
+                guard let link = row.feedLink else { continue }
+                let episode = SyncEpisode(feedID: link.feedID, itemID: link.itemID)
+                if rows[episode] == nil && waiting[episode] != nil { return true }
+            }
+        }
+        for (id, record) in now where record.items != before[id]?.items {
+            let previous = Set(before[id]?.items.map(\.id) ?? [])
+            for item in record.items where !previous.contains(item.id) {
+                if waiting[SyncEpisode(feedID: id, itemID: item.id)]?.mark != nil { return true }
+            }
+        }
+        return false
+    }
 }
 
 /// The pure merge: what changed locally, and what a merged state does to a

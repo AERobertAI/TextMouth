@@ -349,6 +349,32 @@ final class SyncFeedTests: XCTestCase {
         XCTAssertTrue(stillLoading.appliedKeys.isDisjoint(with: changes.map(\.key)))
     }
 
+    /// Between projecting and applying, a download or a refresh can turn a
+    /// waiting change into a live one. A second pass sees the actual row.
+    func testAListingOrDownloadThatArrivesDuringTheMergeGetsOneMorePass() throws {
+        let show = feed(folderID: UUID())
+        let episode = SyncEpisode(feedID: show.id, itemID: "one")
+        let changes = [
+            Fixtures.entry(.feedItem(episode, .position), SyncValueCoding.json(ReadingPosition(characterOffset: 60)), wall: 1),
+            Fixtures.entry(.feedItem(episode, .played), SyncValueCoding.json(date: show.subscribedDate), wall: 2)
+        ]
+        let waiting = apply(changes, to: Library(), feeds: [show]).feeds
+        let unrelated = FeedItem(id: "two", title: "Two", firstSeen: show.subscribedDate)
+        var record = FeedRecord(feed: show, items: [unrelated])
+        XCTAssertFalse(waiting.hasArrival(from: Library(), to: Library(), before: [:], now: [show.id: record]))
+        record.items.append(FeedItem(id: "one", title: "One", firstSeen: show.subscribedDate))
+        let listed = [show.id: record]
+        XCTAssertTrue(waiting.hasArrival(from: Library(), to: Library(), before: [:], now: listed))
+        var row = download("one", of: show)
+        row.readingPosition = nil
+        let landed = Fixtures.library(books: [row])
+        XCTAssertTrue(waiting.hasArrival(from: Library(), to: landed, before: listed, now: listed))
+        let next = SyncMerge.apply(Fixtures.registers(changes), to: landed, feeds: [show], voices: nil, feedRecords: listed)
+        XCTAssertEqual(next.library.books.first?.readingPosition?.characterOffset, 60)
+        XCTAssertEqual(next.feeds.edits[show.id]?.first?.mark, .played(show.subscribedDate))
+        XCTAssertFalse(next.feeds.hasArrival(from: landed, to: landed, before: listed, now: listed))
+    }
+
     /// Only a played decision changes a played date. Delete Episode stands
     /// even against a newer checkpoint made while its source was offline.
     func testEpisodeDeletionStandsAgainstLaterPlaybackAndInvalidDatesDoNothing() throws {

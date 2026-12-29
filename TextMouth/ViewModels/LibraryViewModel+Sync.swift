@@ -402,6 +402,9 @@ extension LibraryViewModel: SyncLibraryHost {
         guard bin?.applyingSync != true else { return [] }
         bin?.applyingSync = true
         defer { bin?.applyingSync = false }
+        // Publish before yielding. A download or listing that finishes during
+        // the package writes below must already see its waiting marks.
+        if !application.feeds.waitsForFeeds { setWaitingEpisodes(application.feeds.waiting) }
         for newBook in application.booksToAdd where !known.contains(newBook.book.id) {
             do {
                 added.append(try await OffMainWork.runThrowing {
@@ -499,7 +502,6 @@ extension LibraryViewModel: SyncLibraryHost {
         let applied = merge.appliedKeys(of: application, failed: failed)
         let (landing, waiting) = Self.feedsWithTheirFolders(application, in: library)
         var waitingFeeds = waiting
-        if !landing.waitsForFeeds { setWaitingEpisodes(landing.waiting) }
         if !application.feeds.isEmpty { waitingFeeds.formUnion(await feeds.applySync(landing)) }
         // Like the index above, a feed's record is on disk before its keys
         // count as applied: the next launch would read the old record, and
