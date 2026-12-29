@@ -21,20 +21,10 @@ final class FormattedTextTreeMacUITests: XCTestCase {
     /// How long a launch by a file has to show a window: five of them must fit into the time one test may take.
     static let launchPatience: TimeInterval = 30
 
-    /// Opens the sample book with File, Open Book, as formatted text, and checks what the web view's tree holds.
+    /// Opens the sample book as Finder does, which imports it and shows its reader, as formatted text, and checks what
+    /// the web view's tree holds. (File, Open Book… would only add it to the library.)
     func testTheTreeHoldsTheBooksParts() throws {
-        let app = try launch(arguments: ["-bookContentMode", "formatted"])
-        let library = app.windows.firstMatch
-        XCTAssertTrue(library.waitForExistence(timeout: Self.patience), "No Library window:\n\(app.debugDescription)")
-
-        // The Open panel: Command-Shift-G takes a whole path, the first Return chooses the file, the second opens it.
-        app.menuBars.menuBarItems["File"].click()
-        app.menuItems["Open Book…"].click()
-        XCTAssertTrue(app.sheets.firstMatch.waitForExistence(timeout: Self.patience), "No Open panel:\n\(app.debugDescription)")
-        app.typeKey("g", modifierFlags: [.command, .shift])
-        app.typeText(FormattedTreeSample.path + "\r")
-        app.typeKey(.return, modifierFlags: [])
-
+        let app = try launch(arguments: ["-bookContentMode", "formatted"], opening: URL(fileURLWithPath: FormattedTreeSample.path))
         let web = app.webViews.firstMatch
         XCTAssertTrue(web.waitForExistence(timeout: Self.patience), "No web view:\n\(app.debugDescription)")
         let first = web.staticTexts.firstMatch
