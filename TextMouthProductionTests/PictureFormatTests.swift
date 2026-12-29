@@ -710,6 +710,37 @@ final class PictureFormatTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: cache), Data(expected.utf8))
     }
 
+    /// A file can change under an edit before the request or while its
+    /// pictures are read. Never publish captions for the other edition.
+    @MainActor
+    func testAnEditCannotDescribeAReplacementBook() async throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let name = "../images/chart.png"
+        let first = try writePictureEPUB(chapters: ["<img src=\"\(name)\"/>"], pictures: ["chart.png": try chart()])
+        let next = try writePictureEPUB(chapters: ["<p>Second edition</p><img src=\"\(name)\"/>"],
+                                        pictures: ["chart.png": try DrawnPictures.plainPNG(width: 150, height: 150)])
+        let replacement = try Data(contentsOf: next)
+        for beforehand in [true, false] {
+            var book = try makePictureBook(holding: first, format: .epub, suffix: "epub")
+            let text = "My heading. ![](<\(name)>)\n"
+            _ = try setEdit(text, of: &book)
+            let library = LibraryViewModel(initializeServices: false)
+            library.library = Library(books: [book])
+            let url = book.bookFileURL
+            if beforehand { try replacement.write(to: url, options: .atomic) }
+            let reader = ScriptedEvidenceReader { _, _ in
+                if !beforehand { try replacement.write(to: url, options: .atomic) }
+                return PictureFixtures.chart
+            }
+            let result = await library.describePictures(of: book, describer: PictureFixtures.describer(reader: reader))
+            XCTAssertEqual(result, PictureWording.failed(PictureWording.tryAgain))
+            XCTAssertEqual(reader.askedCount, beforehand ? 0 : 1)
+            XCTAssertNil(PictureDescriptionStore.read(from: book.tmbDirectory).record)
+            XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: book)), Data(text.utf8))
+        }
+    }
+
     /// Closing the editor makes a saved text eligible. Deleting all its
     /// pictures must never trigger the old-reader refresh.
     @MainActor

@@ -234,6 +234,7 @@ extension LibraryViewModel {
                     return try boundary.perform(.textExtraction) { _ in
                         let current = boundary.rebasedToCurrent(book)
                         guard !current.isPasswordProtected else { throw LibraryEditFailure(message: ProtectionWording.explanation) }
+                        if edit != nil { try Self.checkEditedSource(of: current) }
                         return try PictureDescriptionStore.writeDescribed(record, since: existing, for: current)
                     }
                 }
@@ -323,6 +324,15 @@ extension LibraryViewModel {
         }
     }
 
+    /// As for a travelling edit, check that the file still belongs to
+    /// this text. A replacement can arrive before or during recognition,
+    /// and the description record is saved before the text writer runs.
+    private nonisolated static func checkEditedSource(of book: Book) throws {
+        guard let source = BookTextEditSessions.recordedTextCacheFingerprint(of: book, access: .live)?.source,
+              !BookTextEditSessions.hasChanged(source, at: book.bookFileURL, access: .live)
+        else { throw LibraryEditFailure(message: PictureWording.tryAgain) }
+    }
+
     /// Open and digest off the main thread. A cancellation while gathering
     /// places must never prune descriptions of the remaining pictures.
     private nonisolated static func readPictureList(of book: Book, mayRefresh: Bool) -> PictureDescriptionReadiness {
@@ -361,6 +371,7 @@ extension LibraryViewModel {
                 if PictureMarkdown.candidates(in: markdown).isEmpty {
                     return .ready(list: BookPictureList(), existing: nil, edit: edit)
                 }
+                try checkEditedSource(of: book)
             } else if mayRefresh, pages == nil {
                 // Word and DAISY can lose a part's base, KFX a silent
                 // picture and rich text the position behind a shared tag.
