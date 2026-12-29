@@ -406,6 +406,72 @@ final class PictureFormatTests: XCTestCase {
         }
     }
 
+    // MARK: - A saved edit
+
+    /// Mark this exact text as one the user saved and sync already carries.
+    private func setEdit(_ text: String, of book: inout Book) throws -> EditedTextEnvelope {
+        try setText(text, of: &book)
+        let digest = try XCTUnwrap(book.textCacheFingerprint?.cache.digest)
+        let date = Date(timeIntervalSince1970: 10_000)
+        book.editedText = EditedText(cacheDigest: digest, takenAt: date)
+        let saved = EditedTextEnvelope(takenAt: date, digest: digest, text: text)
+        try EditedTextTravel.write(saved, in: book.tmbDirectory)
+        return saved
+    }
+
+    /// Try to add a saved caption to one particular edition of the text.
+    @MainActor
+    private func rewriteEdit(in model: LibraryViewModel, book: Book, digest: String, picture: String) async -> Bool {
+        await withCheckedContinuation { continuation in
+            let started = model.rewriteText(
+                afterDescribingPicturesOf: book, from: .pictureEdit(digest: digest, references: [0: picture])
+            ) { left in
+                continuation.resume(returning: !left)
+            }
+            if !started { continuation.resume(returning: false) }
+        }
+    }
+
+    /// A failed record write or a listener saving newer words must leave
+    /// the user's text, its sync copy, their place and their bookmark intact.
+    @MainActor
+    func testPictureRewriteRollsBackOrLeavesALaterSaveAlone() async throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let file = try makeSandboxDirectory("PictureEdit").appendingPathComponent("Test.html")
+        try Data("<p>Original</p>".utf8).write(to: file)
+        for lateSave in [false, true] {
+            var book = try makePictureBook(holding: file, format: .html, suffix: "html")
+            let text = "My own words. ![](<plan.png>)\n"
+            let copy = try setEdit(text, of: &book)
+            let digest = try XCTUnwrap(copy.digest)
+            book.readingPosition = ReadingPosition(characterOffset: 3)
+            book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 4)]
+            let description = PictureFixtures.machine("ab", "A crossing.")
+            try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: [description]), into: book.tmbDirectory)
+            let cache = MarkdownCacheService.cacheURL(for: book)
+            let latest = lateSave ? text + "A later save." : text
+            if lateSave {
+                try SavedFile.write(Data(latest.utf8), to: cache)
+            } else {
+                // Prevent a record commit after the text has been written.
+                try FileManager.default.createDirectory(
+                    at: TextMouthPaths.bookInfoPath(in: book.tmbDirectory), withIntermediateDirectories: false
+                )
+            }
+            let library = LibraryViewModel(initializeServices: false)
+            library.library = Library(books: [book])
+            let result = await rewriteEdit(in: library, book: book, digest: digest, picture: description.digest)
+            XCTAssertFalse(result)
+            XCTAssertEqual(try Data(contentsOf: cache), Data(latest.utf8))
+            XCTAssertEqual(EditedTextTravel.read(in: book.tmbDirectory), copy)
+            let saved = try XCTUnwrap(library.library.books.first)
+            XCTAssertEqual(saved.editedText, book.editedText)
+            XCTAssertEqual(saved.readingPosition, book.readingPosition)
+            XCTAssertEqual(saved.bookmarks, book.bookmarks)
+        }
+    }
+
     // MARK: - Binary Office
 
     /// A PNG record and its file entry. Word can embed it beside the

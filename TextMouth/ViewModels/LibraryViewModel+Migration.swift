@@ -1086,11 +1086,12 @@ extension LibraryViewModel {
     @discardableResult
     func rewriteText(
         afterDescribingPicturesOf book: Book,
+        from text: MarkdownCacheService.TextSource? = nil,
         access: MaintenanceFileAccess = .live,
         completion: @escaping @MainActor @Sendable (_ wasLeft: Bool) -> Void
     ) -> Bool {
         guard !isExtracting, readingAgainRefusal() == nil else { return false }
-        let source: MarkdownCacheService.TextSource = HeldTextReading.formats.contains(book.format) ? .picturePages : .file
+        let source = text ?? (HeldTextReading.formats.contains(book.format) ? .picturePages : .file)
         rebuildTextCaches(books: [book], force: true, from: source, access: access) { left in
             completion(!left.isEmpty)
         }
@@ -1359,6 +1360,8 @@ extension LibraryViewModel {
             skips.record(book)
             pages?.record(.skippedInCloud)
             return .summaryOnly(nil)
+        } catch is MarkdownCacheService.NoPictureChanges {
+            return .summaryOnly(nil)
         } catch is BookTextEditPending {
             held.record(book.id)
             pages?.record(.keptChanged)
@@ -1541,7 +1544,9 @@ extension LibraryViewModel {
             }
         }
         var updatedBook = book
-        let batch = MarkdownCacheService.BatchWrite(access: access, leavesEditedText: source.keepsText)
+        let batch = MarkdownCacheService.BatchWrite(
+            access: access, leavesEditedText: source.keepsText, expectedEdit: source.expectedEdit
+        )
         var saved = false
         defer { batch.finish(book, committed: saved) }
         // Redo Text Extraction reads the book's file over an edit too (B12);
@@ -1554,6 +1559,16 @@ extension LibraryViewModel {
         // A file that went to the cloud while the cache was written may have
         // been read only in part, so nothing is committed from it.
         try access.requireOnThisMac(book, reading: files)
+        // A description added to a saved edit must still travel as an
+        // edit and record which text it continued. Never publish a drop.
+        var edit: EditedText?
+        if let expected = source.expectedEdit {
+            guard let digest = generated.content.contentIndex.textCacheFingerprint?.cache.digest,
+                  BookTextEditSessions.recordedEditDigest(of: book, access: access) == expected,
+                  try access.hasher.digestOfFile(MarkdownCacheService.cacheURL(for: book)) == digest
+            else { throw EditedTextKept(bookTitle: book.title) }
+            edit = BookTextEditSessions.record(ofEditWith: digest, in: book, from: nil, access: access)
+        }
         // `book` is the row as it was when the batch was queued. The
         // result lands on the book's latest state; a dropped one, or one
         // that can't be saved, leaves the library version unchanged, so a
@@ -1563,6 +1578,7 @@ extension LibraryViewModel {
             index: generated.content.contentIndex,
             cacheFormatVersion: currentVersion,
             movedPlaces: generated.movedPlaces,
+            editedText: edit,
             // The content.md just written has its format's pages (PG09).
             pageReaderVersion: .some(generated.pageReaderVersion),
             // How it read its tables (B26), which Redo Text Extraction
@@ -1570,7 +1586,8 @@ extension LibraryViewModel {
             tableReading: generated.tableReading
         ) else {
             // The package was retired, changed or moved to the cloud. Roll back
-            // our write quietly. Only a thrown save error belongs in the tally.
+            // our write quietly. Tell a waiting picture command to retry.
+            if source.keepsText { throw EditedTextKept(bookTitle: book.title) }
             return .summaryOnly(nil)
         }
         saved = true

@@ -829,7 +829,7 @@ final class BookTextEditSessions: Sendable {
     /// the edits it was written over; one made here names the edit that it
     /// replaces (`EditedText.namedByTheNext`), and is later than the one that
     /// traveled here before it (`EditedTextTravel.time(in:now:)`).
-    private static func record(
+    static func record(
         ofEditWith digest: String, in book: Book, from traveling: EditedTextEnvelope?, access: MaintenanceFileAccess
     ) -> EditedText {
         guard let traveling else {

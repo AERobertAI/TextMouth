@@ -118,17 +118,22 @@ enum MarkdownCacheService {
         /// A change of a library switch must leave a hand edit in place,
         /// including one saved during extraction. It never drops a synced edit.
         fileprivate let leavesEditedText: Bool
+        /// Describe Pictures alone can add to a saved edit, after checking
+        /// the same bytes it used to identify the surviving references.
+        private let expectedEdit: String?
         /// Whether the book is read again only to say its tables' column names
         /// (FR25), so a text without any to say stays as it is.
         fileprivate let isForColumnNames: Bool
 
         /// Redo may deliberately replace a dataless cache without downloading it (FR02).
         init(
-            access: MaintenanceFileAccess, requiresJournal: Bool = false, leavesEditedText: Bool = false, isForColumnNames: Bool = false
+            access: MaintenanceFileAccess, requiresJournal: Bool = false, leavesEditedText: Bool = false,
+            isForColumnNames: Bool = false, expectedEdit: String? = nil
         ) {
             self.access = access
-            self.requiresJournal = requiresJournal || leavesEditedText
-            self.leavesEditedText = leavesEditedText
+            self.requiresJournal = requiresJournal || leavesEditedText || expectedEdit != nil
+            self.leavesEditedText = leavesEditedText || expectedEdit != nil
+            self.expectedEdit = expectedEdit
             self.isForColumnNames = isForColumnNames
         }
 
@@ -142,12 +147,13 @@ enum MarkdownCacheService {
             if leavesEditedText {
                 // Test the very bytes being journaled. The earlier check
                 // predates extraction, and a record can be ahead of its row.
-                guard BookTextEditSessions.recordedEdit(of: book, access: access) == nil else {
+                guard BookTextEditSessions.recordedEditDigest(of: book, access: access) == expectedEdit,
+                      expectedEdit == nil || text.keptBytes != nil else {
                     throw EditedTextKept(bookTitle: book.title)
                 }
                 if let bytes = text.keptBytes {
                     let written = BookTextEditSessions.recordedTextCacheFingerprint(of: book, access: access) ?? book.textCacheFingerprint
-                    guard let written, written.cache.digest == access.hasher.digestOfData(bytes) else {
+                    guard let wanted = expectedEdit ?? written?.cache.digest, wanted == access.hasher.digestOfData(bytes) else {
                         throw EditedTextKept(bookTitle: book.title)
                     }
                 }
@@ -407,12 +413,20 @@ enum MarkdownCacheService {
         case reading(HeldTextReading, HeldTextReading.Text, report: ExtractionReport)
         /// Describe Pictures keeps the transcript of an earlier recognition.
         case picturePages
+        /// Only these numbered references survived in the text with this digest.
+        case pictureEdit(digest: String, references: [Int: String])
+
+        /// An edit is the input to the write and must remain an edit afterwards.
+        var expectedEdit: String? {
+            if case .pictureEdit(let digest, _) = self { return digest }
+            return nil
+        }
 
         /// A projection of an existing text needs that exact text to survive
         /// until the journal can check it, including during a late save.
         var keepsText: Bool {
             if case .picturePages = self { return true }
-            return false
+            return expectedEdit != nil
         }
     }
 
@@ -468,7 +482,22 @@ enum MarkdownCacheService {
         let sourceFingerprint = FileFingerprint(of: fileURL, hasher: .md5)
 
         let extracted: ExtractedCache
-        if case .picturePages = source {
+        if case .pictureEdit(let digest, let references) = source {
+            // Never parse a fresh book over an edit or use the parser's
+            // normalized text for writing. The journal checks these same
+            // bytes again after parsing and just before the atomic write.
+            guard batch?.leavesEditedText == true,
+                  let record = try pictureDescriptions(of: book) else { throw HeldTextReading.Outdated() }
+            let bytes = try DatalessFiles.withoutDownloading { try DocumentByteLimit.contents(of: cachePath) }
+            guard FingerprintHasher.md5.digestOfData(bytes) == digest, let old = ContentMarkdown.exactText(of: bytes),
+                  let sourceFingerprint,
+                  BookTextEditSessions.recordedTextCacheFingerprint(of: book, access: .live)?.source.digest == sourceFingerprint.digest
+            else { throw EditedTextKept(bookTitle: book.title) }
+            let woven = PictureMarkdown.weavingIntoEdit(old, references: references, record: record)
+            guard !old.utf8.elementsEqual(woven.utf8) else { throw NoPictureChanges() }
+            try DocumentByteLimit.check(byteCount: Int64(woven.utf8.count))
+            extracted = ExtractedCache(markdown: woven, tableReading: book.tableReading)
+        } else if case .picturePages = source {
             // The reader already recognized these pages. Weave at the
             // saved page markers and retain every other character.
             guard let previous = earlierRecognizedText(of: book, readFrom: sourceFingerprint),
@@ -627,6 +656,9 @@ enum MarkdownCacheService {
     /// (FR25): no table of the book's file declares a header with any. Even
     /// spaces between its cells stay, as in a text from before B26.
     struct NoColumnNames: Error {}
+
+    /// A repeated request must not create a newer edit with unchanged words.
+    struct NoPictureChanges: Error {}
 
     /// Read the same table rule for both a rebuild and the launch comparison
     /// (B26). Only a fresh import, Storage's Redo, and a changed copy from
