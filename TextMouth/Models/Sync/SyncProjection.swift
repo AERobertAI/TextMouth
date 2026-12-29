@@ -727,14 +727,20 @@ extension SyncUnreadableParts {
 extension SyncProjection {
     /// A package used in a rebuild can predate the library's last
     /// checkpoint. Follow Book.readingState(standingAgainst:) for the
-    /// places and settings it carries. Last opened has its own date.
+    /// places and settings it carries. Last opened and played have their own dates.
     /// A bookmark of such a package that was deleted since (`winners` holds
     /// its removal) is as old, though this baseline has forgotten it.
-    func olderReadingKeys(in changes: [SyncKey: JSONValue], winners: SyncRegisters) -> Set<SyncKey> {
+    func olderReadingKeys(in changes: [SyncKey: JSONValue], now: SyncProjection, winners: SyncRegisters) -> Set<SyncKey> {
         var older = Set<UUID>()
         var olderEpisodes = Set<SyncEpisode>()
         var held = Set<SyncKey>()
         for (key, value) in changes {
+            // A never-opened episode projects no position key, so the
+            // position comparison below cannot see this older package.
+            if case .feedBookmark(let episode, _) = key {
+                let position = SyncKey.feedItem(episode, .position)
+                if values[position] != nil, now.values[position] == nil { olderEpisodes.insert(episode) }
+            }
             guard let previous = values[key] else { continue }
             switch key {
             case .book(_, .position), .feedItem(_, .position):
@@ -743,7 +749,7 @@ extension SyncProjection {
                     if let id = key.bookID { older.insert(id) }
                     if let episode = key.episode { olderEpisodes.insert(episode) }
                 }
-            case .book(_, .lastOpened):
+            case .book(_, .lastOpened), .feedItem(_, .played):
                 if let saved = SyncValueCoding.date(from: previous),
                    saved > (SyncValueCoding.date(from: value) ?? .distantPast) {
                     held.insert(key)

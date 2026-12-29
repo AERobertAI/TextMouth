@@ -427,7 +427,8 @@ actor SyncEngine {
 
         // A rebuilt row can lack the saved place and its bookmarks.
         // Keep these differences local until the register values land.
-        var staying = opening || openingFeeds ? baseline.olderReadingKeys(in: changes, winners: sharedWinners(for: changes.keys)) : []
+        var staying = opening || openingFeeds
+            ? baseline.olderReadingKeys(in: changes, now: projection, winners: sharedWinners(for: changes.keys)) : []
         // Deleting a folder already moves its children on every device. Remember
         // the landing here so a later record cannot send it as a fresh edit (B133).
         staying.formUnion(automaticLandings(in: changes, now: projection))

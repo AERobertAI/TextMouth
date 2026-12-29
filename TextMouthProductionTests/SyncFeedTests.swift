@@ -336,6 +336,35 @@ final class SyncFeedTests: XCTestCase {
                        [.feedBookmark(episode, id: mark.id): .null, .feedItem(episode, .played): .null])
     }
 
+    /// A package can predate the very first visit. Missing a position is
+    /// just as old as having an earlier one, even if a bookmark survived.
+    func testAnOlderEpisodeWithNoPositionCannotRenameASavedBookmark() throws {
+        let show = feed(folderID: UUID())
+        var item = FeedItem(id: "heard", title: "Test", firstSeen: show.subscribedDate)
+        let episode = SyncEpisode(feedID: show.id, itemID: item.id)
+        var row = download(item.id, of: show)
+        item.playedDate = Date(timeIntervalSince1970: 500)
+        let saved = projected(FeedRecord(feed: show, items: [item]), Fixtures.library(books: [row]))
+        let entries = saved.values.map { Fixtures.entry($0.key, $0.value, wall: 1) }
+        var baseline = SyncProjection()
+        baseline.absorb(entries)
+        var old = try XCTUnwrap(row.bookmarks.first)
+        old.label = "Previous label"
+        let extra = Bookmark(number: 2, chapterIndex: 0, characterOffset: 120)
+        row.bookmarks = [old, extra]
+        item.playedDate = Date(timeIntervalSince1970: 400)
+        let savedPlace = try XCTUnwrap(row.readingPosition)
+        for restored in [nil, savedPlace] {
+            row.readingPosition = restored
+            let now = projected(FeedRecord(feed: show, items: [item]), Fixtures.library(books: [row]))
+            let changes = SyncMerge.changes(from: baseline, to: now, atLaunch: true)
+            let held = baseline.olderReadingKeys(in: changes, now: now, winners: Fixtures.registers(entries))
+            XCTAssertEqual(held.contains(.feedBookmark(episode, id: old.id)), restored == nil)
+            XCTAssertFalse(held.contains(.feedBookmark(episode, id: extra.id)))
+            XCTAssertTrue(held.contains(.feedItem(episode, .played)))
+        }
+    }
+
     /// A feed projects every field, a person's settings among them, and nothing a refresh reads.
     func testProjectionHoldsTheFeedsFields() {
         let folder = BookFolder(name: "Show")
