@@ -12,6 +12,7 @@ A book whose files are away is a placeholder ([Library sync: books and rules](li
 <!-- id: sync-episode-devices; keys: FR56, SyncEpisode, waitingEpisodes, feedBookmark, playedDate, deletedDate, SyncedReadingState, unplayedForSync; src: TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Feeds/FeedStore.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift -->
 
 An episode or article has a local book ID on each device.
+`SyncEpisode` names it by the first 32 hex digits of SHA-256 of the retained `FeedItem.id` in NFC, matching Swift string equality.
 `SyncProjection` reads the [episode keys](library-sync.md#keys-registers-and-merging) from the download or kept row and the played and deletion dates from the feed record.
 A missing row cannot remove bookmarks, and an item missing from the listing cannot report Mark Unplayed.
 After Mark Unplayed, a short list keeps the item in the record until `syncDidRecordFeeds` sees the cleared date or sync stops.
@@ -28,6 +29,7 @@ The feed stays subscribed while one copy is (`SyncFeedAliases.isOfOneCopy`).
 No episode file or placeholder crosses the sync folder.
 For an item without a row, `SyncFeedApplication.waiting` gives the feed store the winning place and bookmarks for the [first download](library-index-reading-feeds.md#removing-and-restoring-a-feed-items-file).
 The registers keep these values across launches.
+An updated device reads the episode entries it ignored before at its first sync (`SyncReader.readAgain`).
 An item or a row that takes one of them sends nothing: a change of an episode that equals its winner goes into the baseline alone.
 An open reader receives the same `SyncedReadingState` as for a book, with the writer of the episode's position.
 It takes bookmarks while playing and moves to a later place only at rest.

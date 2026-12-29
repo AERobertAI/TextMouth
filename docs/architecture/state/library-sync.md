@@ -134,7 +134,6 @@ The v1 forms in `SyncKey.text` include `book/<id>/<field>`, `bookValue/<book id>
 - `feedSeen` holds the digests of a feed's address and of an item a device has seen in it, never a title, so that no other device tells of it as new (FR99).
 - `feedItem/<feed>/<digest>/<field>` carries `position`, `played` or `deleted`.
   `feedBookmark/<feed>/<digest>/<id>` carries one bookmark.
-  `SyncEpisode` takes the first 32 hex digits of SHA-256 of the retained `FeedItem.id` in NFC, matching Swift string equality.
   Null clears a bookmark or played date.
   A deletion date takes precedence over every later visit.
 - Global feed settings, folder listening options, `Library.unreadableRows`, manual order and playback times stay local.
@@ -151,7 +150,7 @@ A new feed waits for its folder to arrive or for a removal that leaves it withou
 `SyncFeedAliases` groups live subscriptions by `FeedAddress.comparisonKey`.
 The earliest subscription, then the lowest ID, receives an episode's edits for the group.
 Each device reads the winners under its own ID, keeping its links and packages.
-Address changes, settings and Delete Feed reach each copy, with ordinary presence values older versions can read.
+Address changes, settings and Delete Feed reach each copy, in values that older versions can read.
 [Deleting a feed](feeds.md#deleting-a-feed) from another device waits for a later sync if any download is busy, uses this device's Trash setting and leaves the library folder to its own keys.
 
 The reading list sorts by key, then ID.
@@ -261,7 +260,7 @@ Every writer changes `LibraryViewModel.library`, whose `didSet` calls `SyncCente
 Recording waits for a merge to finish and then takes changes made during it.
 
 `LibraryViewModel.followFeedsForSync` watches subscriptions, receipts and `episodeMarksChanged`.
-The [episode projection](library-sync-devices.md#a-feed-item-on-two-devices) uses the book clock, baseline and launch hold.
+[Episodes](library-sync-devices.md#a-feed-item-on-two-devices) use the book clock, baseline and launch hold.
 [Delete Feed…](feeds.md#deleting-a-feed) keeps the feed in the sync projection until its record is gone from disk.
 After the store flushes, keys for `unsavedFeedIDs` wait for a later sync, including an unsubscribe.
 Until `FeedStore.canSyncRecords`, `syncFeeds` is nil and no feed key is recorded or applied, so a launch never reads as every feed removed.
@@ -291,7 +290,7 @@ Applying a merge, on the main actor:
 A new book joins by `Library.addBook`, which refuses an `md5Hash` this device has, so a book imported on both stays one on each.
 A book's voice that this device lacks isn't applied (`availableVoiceIDs`).
 A place's voice, speed, and pitch for one kind of playback travel as one value, so the later change wins whole, a voice missing here included.
-An updated device learns the ones it ignored before from the others' next snapshot (100 change files or a day), and those of episodes at its first sync (`SyncReader.readAgain`).
+An updated device learns the ones it ignored before from the others' next snapshot (100 change files or a day).
 While `maySyncNow` is false, sync waits without polling for a storage hold or move to end, or for `libraryWasReadAgain()` when the library returns or recovery ends.
 
 ### Places in edited recordings
