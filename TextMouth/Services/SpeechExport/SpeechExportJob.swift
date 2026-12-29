@@ -511,6 +511,9 @@ extension SpeechExportJob {
             _ index: Int, in opened: SpeechExportStore.Folders, stop: BookExportCancellation, framesWritten: @escaping (Int64) -> Void
         ) throws {
             try store.checkFolders(matching: opened)
+            // A file can arrive at the chapter's name while the voice is
+            // speaking. Only a leftover already there can be replaced.
+            let previous = BookExportService.ItemIdentity(ofItemAt: store.chapterURL(index))
             let section = sections[index]
             _ = try SpeechChapterRenderer.render(
                 title: section.title,
@@ -525,7 +528,7 @@ extension SpeechExportJob {
                 pictureNote: request.preparation.pictureNote,
                 framesWritten: framesWritten
             )
-            try store.finishChapter(index, in: opened)
+            try store.finishChapter(index, in: opened, replacing: previous)
         }
 
         /// Start with the kept prefix and publish each new chapter only

@@ -45,10 +45,12 @@ enum FormattedTreeSample {
         return found
     }
 
-    /// The words a snapshot carries: its label, value, and title, those that are not empty.
+    /// The words a snapshot carries: its label, value, and title, those that are not empty. A heading's value is its level,
+    /// as words on the iPhone and as a number on the Mac.
     @MainActor
     static func words(of snapshot: any XCUIElementSnapshot) -> [String] {
-        [snapshot.label, snapshot.value as? String ?? "", snapshot.title].filter { !$0.isEmpty }
+        let value = snapshot.value as? String ?? (snapshot.value as? NSNumber)?.stringValue ?? ""
+        return [snapshot.label, value, snapshot.title].filter { !$0.isEmpty }
     }
 
     /// One line for each element, so that a failed run shows what the tree held.

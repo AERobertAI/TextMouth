@@ -372,6 +372,21 @@ final class SpeechExportEncoderTests: XCTestCase {
 
     // MARK: - Chapters That Can't Be Joined
 
+    /// A stopped export may have finished speaking both chapters before
+    /// the encoder noticed the change. Retrying must be able to replace them.
+    func testResumingStartsAgainWhenTheVoiceChangedFormat() throws {
+        for (rate, channels) in [(16_000.0, AVAudioChannelCount(1)), (Self.rate, AVAudioChannelCount(2))] {
+            let (root, _) = try makeFolders(for: .m4b)
+            let store = SpeechExportStore(root: root, key: "spoken")
+            XCTAssertEqual(try store.open(), 0)
+            try writeChapterFile(store.chapterName(0), seconds: 0.1, in: store.folder)
+            try writeChapterFile(store.chapterName(1), seconds: 0.1, in: store.folder, sampleRate: rate, channels: channels)
+
+            XCTAssertEqual(try store.open(upTo: 2), 0)
+            XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: store.folder.path).isEmpty)
+        }
+    }
+
     /// Chapters whose files differ in sample rate, or in channels, can't be
     /// one file's sound: the encode is refused before anything is written.
     func testChaptersWhoseAudioDiffersAreRefused() async throws {

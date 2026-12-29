@@ -108,6 +108,8 @@ Empty sections and headings you skip take no chapter.
   - "With these options, only the audio file is left to make."
   - "With these options, the export deletes them and starts over.", for another range, speed, or pitch.
   - "The book's text or the way it is spoken has changed, so the export deletes them and starts over.", for a new text, voice, substitution rule, or pause.
+- If an update of the voice changed the form of its sound, the kept chapters can't be joined to new ones.
+  The export then speaks all of them again.
 - The button after the line, Discard Spoken Chapters, asks no question.
   Its hint is "Deletes them at once.
   The next export starts over."

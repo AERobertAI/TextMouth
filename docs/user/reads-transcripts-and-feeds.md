@@ -57,6 +57,7 @@ You might hear a dedication before the recording starts, or a footnote between t
 - To get these passages in a book imported before 0.6.19, import the original again and choose Replace Existing.
   If you edited or cleaned up the old transcript, TextMouth keeps it when it still fits the recording.
 - Clean Up Transcript also corrects the printed passages.
+  Do it only in TextMouth 0.6.19 or later, on every device: an older one can lose them.
   Retranscribe Audio replaces the transcript with what can be heard in the recording, so you lose those passages.
   A bookmark in one still takes you to its time.
 

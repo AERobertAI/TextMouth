@@ -1132,6 +1132,28 @@ final class PictureDescriberTests: XCTestCase {
         }
     }
 
+    /// The source or the whole package can change during recognition.
+    /// Neither the replacement's descriptions nor its backup belong to this run.
+    func testALateRunLeavesAReplacementBooksDescriptionsAlone() throws {
+        let book = try makeBook(holding: makeEPUB().url)
+        let other = try makeBook(holding: book.bookFileURL)
+        var revised = book
+        revised.md5Hash = String(repeating: "7", count: 32)
+        let package = book.tmbDirectory
+        let backup = TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package)
+        let previous = Data("An earlier copy".utf8)
+        try previous.write(to: backup)
+        let kept = PictureDescriptionRecord(pictures: [PictureFixtures.machine("a1", "New book.")])
+        let run = PictureDescriptionRecord(pictures: [PictureFixtures.machine("b2", "Earlier book.")])
+        let bytes = try PictureDescriptionStore.write(kept, into: package)
+        for replacement in [revised, other] {
+            try replacement.saveBookInfoThrowing(inPackageAt: package)
+            XCTAssertThrowsError(try PictureDescriptionStore.writeDescribed(run, since: nil, for: book))
+            XCTAssertEqual(try Data(contentsOf: TextMouthPaths.pictureDescriptionsPath(in: package)), bytes)
+            XCTAssertEqual(try Data(contentsOf: backup), previous)
+        }
+    }
+
     /// A link arriving during recognition cannot be exchanged. Refuse
     /// it without copying the linked file over the previous descriptions.
     func testALinkInPlaceOfTheDescriptionsLeavesThePreviousCopyAlone() throws {

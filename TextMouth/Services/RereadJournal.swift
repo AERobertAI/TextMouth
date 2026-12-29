@@ -2,6 +2,7 @@ import Foundation
 import os
 import TextMouthBase
 import TextMouthParsers
+import TextMouthSearch
 
 // MARK: - A Re-read Is Whole or Not at All (FR33's review)
 
@@ -55,6 +56,10 @@ struct RereadJournal: Sendable {
         /// Digest of the intended content.md. Keep the original batch key on
         /// disk. Older single-book journals have no digest.
         var batchDigest: String?
+        /// Replace Existing keeps the book's ID. The original's checksum
+        /// distinguishes the two books even when their text is identical.
+        /// Absent in journals begun before this check.
+        var sourceDigest: String?
     }
 
     /// The journal's own folder in the journals folder, named
@@ -62,6 +67,21 @@ struct RereadJournal: Sendable {
     let folder: URL
     /// What the journal keeps of the book besides its files.
     let record: Record
+
+    /// Identify an index our write left behind before the record refused it.
+    /// A sync or a second reader may have already indexed a different text,
+    /// even one with the size and date of the file we wrote.
+    func writtenIndexStamp(at url: URL, for stamp: FileStamp?) -> FileStamp? {
+        struct Index: Decodable {
+            let textCacheFingerprint: TextCacheFingerprint
+        }
+        guard let stamp, let digest = record.batchDigest else { return nil }
+        return PackageFileBeforeInstall.checkWrite(at: url) { bytes in
+            guard let index = try? JSONDecoder().decode(Index.self, from: bytes) else { return false }
+            let cache = index.textCacheFingerprint.cache
+            return cache.stamp == stamp && cache.digest == digest
+        }.confirmedStamp
+    }
 
     // MARK: Beginning and Finishing
 
@@ -91,7 +111,7 @@ struct RereadJournal: Sendable {
             let record = Record(
                 bookID: book.id, title: book.title, takenAt: Date(),
                 text: try text.keepAside(in: journalFolder), index: try index.keepAside(in: journalFolder),
-                batchDigest: batchDigest
+                batchDigest: batchDigest, sourceDigest: book.md5Hash
             )
             try SavedFile.write(JSONEncoder().encode(record), to: recordURL(in: journalFolder))
             return RereadJournal(folder: journalFolder, record: record)
@@ -188,12 +208,28 @@ struct RereadJournal: Sendable {
         }
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
         let recordURL = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)
+        let indexURL = TextMouthPaths.contentIndexPath(in: book.tmbDirectory)
+        // A sync can finish the very write this journal was about to
+        // undo, delivering only its index or its record during a long read.
+        let savedRecord = ContentFileIdentity(of: recordURL)
+        let savedIndex = ContentFileIdentity(of: indexURL)
+        let savedText = ContentFileIdentity(of: cacheURL)
         // A batch may be creating a book's first record. A record that
         // exists but cannot be read may already describe a committed write.
         let info = try? access.read(recordURL) { try BookInfo.load(from: book.tmbDirectory) }
         guard info != nil || access.presence(of: recordURL) == .absent else { return .left }
-        let stamp = FileStamp(of: cacheURL)
+        // This library may have taken a different book at the same path
+        // while the app was away. Leave both its files and the journal alone.
+        guard book.id == record.bookID, record.sourceDigest == nil || record.sourceDigest == book.md5Hash else { return .left }
+        if let info, info.metadata.bookID != book.id || info.metadata.md5Hash != book.md5Hash { return .left }
+        /// A save can keep both the length and the date. Also distinguish
+        /// a missing file from a name that we could not read.
+        func unchanged(_ url: URL, since identity: ContentFileIdentity?) -> Bool {
+            guard let identity else { return access.isGone(url) }
+            return PackageFileBeforeInstall.regularFileStamp(url) != nil && ContentFileIdentity(of: url) == identity
+        }
         let current = try? access.hasher.digestOfFile(cacheURL)
+        guard unchanged(cacheURL, since: savedText), unchanged(recordURL, since: savedRecord) else { return .left }
         if let current, current == info?.state.textCacheFingerprint?.cache.digest {
             finish()
             return .whole
@@ -217,10 +253,12 @@ struct RereadJournal: Sendable {
             }
             // Restore the index first. Until the text matches the record the
             // next launch can still tell a stop here needs another attempt.
-            let indexURL = TextMouthPaths.contentIndexPath(in: book.tmbDirectory)
-            try PackageFileBeforeInstall(indexURL, from: record.index, in: folder).putBackWhateverIsThere()
+            let index = try PackageFileBeforeInstall(indexURL, from: record.index, in: folder)
+            guard unchanged(indexURL, since: savedIndex), unchanged(recordURL, since: savedRecord),
+                  unchanged(cacheURL, since: savedText) else { return .left }
+            try index.putBackWhateverIsThere()
             // An editor may have saved even while the index was being restored.
-            guard FileStamp(of: cacheURL) == stamp else { return .left }
+            guard unchanged(recordURL, since: savedRecord), unchanged(cacheURL, since: savedText) else { return .left }
             try text.putBackWhateverIsThere()
         } catch {
             let failure = error as NSError

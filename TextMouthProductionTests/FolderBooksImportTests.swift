@@ -91,6 +91,83 @@ final class FolderBooksImportTests: XCTestCase {
         XCTAssertEqual(second.skippedDuplicates, 2)
     }
 
+    /// A replacement during copying must not take the original book's
+    /// checksum and make the still readable second copy disappear.
+    func testAChangedFileDoesNotHideTheNextBookAsADuplicate() throws {
+        let words = "The west berth is free until seven."
+        let shelf = try writeFolder(
+            DAISY.entries(Publications.epub(), inFolder: "Almanac")
+                .merging(["1.txt": words, "2.txt": words]) { first, _ in first }, named: "Shelf"
+        )
+        let found = try XCTUnwrap(look(through: shelf))
+        let first = shelf.appendingPathComponent("1.txt")
+        let replacement = Data("A different book.".utf8)
+        let result = FileImportService.importFolderBooks(
+            found.batch(includingSingles: true), of: found, toFolder: folderPath, progress: { event in
+                guard case .importingBook(_, _, "1.txt", .copying) = event else { return }
+                do { try replacement.write(to: first, options: .atomic) }
+                catch { XCTFail(error.localizedDescription) }
+            }
+        )
+        XCTAssertEqual(try Data(contentsOf: first), replacement)
+        XCTAssertEqual(result.failures.map(\.fileName), ["1.txt"])
+        XCTAssertEqual(result.skippedDuplicates, 0)
+        let text = try XCTUnwrap(result.books.first { $0.format == .txt })
+        XCTAssertEqual(try Data(contentsOf: text.bookFileURL), Data(words.utf8))
+        XCTAssertEqual(text.md5Hash, try FileImportService.md5Hash(of: text.bookFileURL))
+    }
+
+    /// The first book is safely in the library. The second, now at the
+    /// same path in a different folder, was never selected.
+    func testImportStopsAtAReplacementFolderBetweenBooks() throws {
+        let shelf = try makeMixedFolder()
+        let replacement = try makeMixedFolder()
+        let moved = try XCTUnwrap(sources).appendingPathComponent("Moved")
+        let found = try XCTUnwrap(look(through: shelf))
+        let result = FileImportService.importFolderBooks(
+            found.batch(includingSingles: true), of: found, toFolder: folderPath, progress: { event in
+                guard case .importing(1, _, _) = event else { return }
+                do {
+                    try FileManager.default.moveItem(at: shelf, to: moved)
+                    try FileManager.default.moveItem(at: replacement, to: shelf)
+                } catch { XCTFail(error.localizedDescription) }
+            }
+        )
+        // By name, Berths.txt is the first.
+        XCTAssertEqual(result.books.map(\.format), [.txt])
+        XCTAssertEqual(result.failures.map(\.fileName), [shelf.lastPathComponent])
+        XCTAssertFalse(found.source.isCurrent)
+    }
+
+    /// A changed chapter of an unpacked book must not give a package a
+    /// checksum that it cannot pass, or hide a second, unchanged copy.
+    func testAChapterChangedDuringPackingLeavesTheOtherCopyToImport() throws {
+        let files = Publications.epub()
+        let shelf = try writeFolder(
+            DAISY.entries(files, inFolder: "First").merging(DAISY.entries(files, inFolder: "Second")) { a, _ in a },
+            named: "Two copies"
+        )
+        let found = try XCTUnwrap(look(through: shelf))
+        let chapter = shelf.appendingPathComponent("First/OEBPS/ch1.xhtml")
+        let later = Data(Publications.epubChapter.replacingOccurrences(of: "Moorings", with: "Departure").utf8)
+        // The packer checks free space after hashing and before reading
+        // the first entry. Let the source change during that check.
+        let limits = ArchiveBudgetTests.limits(audio: .max, other: .max) { _ in
+            if (try? Data(contentsOf: chapter)) != later {
+                do { try later.write(to: chapter, options: .atomic) }
+                catch { XCTFail(error.localizedDescription) }
+            }
+            return .max
+        }
+        let result = ArchiveLimits.$current.withValue(limits) { importAll(found) }
+        XCTAssertEqual(try Data(contentsOf: chapter), later)
+        XCTAssertEqual(result.failures.map(\.fileName), ["First"])
+        XCTAssertEqual(result.skippedDuplicates, 0)
+        let book = try XCTUnwrap(result.books.first)
+        XCTAssertEqual(book.sourceFilePath, shelf.appendingPathComponent("Second").path)
+        XCTAssertEqual(try PublicationFolder.contentHash(ofPackedFileAt: book.bookFileURL), book.md5Hash)
+    }
+
     /// Writes a silent WAVE file at each of `paths` in `folder`.
     private func writeTracks(_ paths: [String], in folder: URL) throws {
         for path in paths {
@@ -328,6 +405,31 @@ final class FolderBooksImportTests: XCTestCase {
         }
     }
 
+    /// A provider may put a different folder at this path while Import
+    /// Everything waits for an answer. The answer was for the first one.
+    @MainActor
+    func testAnsweringTheQuestionDoesNotImportAReplacementFolder() async throws {
+        let model = try makeLibrary()
+        let original = try makeMixedFolder()
+        let other = try makeMixedFolder()
+        let before = try contents(of: other)
+        model.importDAISYFolders([original], toFolder: folderPath)
+        guard await eventually(timeout: 60, { model.collectionQuestion != nil }) else {
+            return XCTFail("Missing folder question")
+        }
+        defer { if model.collectionQuestion != nil { model.cancelCollectionQuestion() } }
+        try FileManager.default.moveItem(at: original, to: sources.appendingPathComponent("Moved"))
+        try FileManager.default.moveItem(at: other, to: original)
+
+        model.answerFolder(.everything)
+
+        let ended = await eventually(timeout: 15) { model.showError || !model.library.books.isEmpty }
+        XCTAssertTrue(ended)
+        XCTAssertTrue(model.showError)
+        XCTAssertTrue(model.library.books.isEmpty)
+        XCTAssertEqual(try contents(of: original), before)
+    }
+
     /// Cancel adds nothing.
     @MainActor
     func testCancellingTheQuestionAddsNothing() async throws {
@@ -375,6 +477,115 @@ final class FolderBooksImportTests: XCTestCase {
         let finished = await eventually(timeout: 60) { model.library.books.count == 1 }
         XCTAssertTrue(finished)
         XCTAssertNil(model.collectionQuestion)
+    }
+
+    /// A library folder can be inside the folder the person picks. Stop
+    /// before even creating a missing subfolder or a staging directory.
+    @MainActor
+    func testImportFolderCannotPublishBackIntoTheChosenFolder() async throws {
+        let model = try makeLibrary()
+        try TextMouthPaths.ensureLibrarySubfolder(folderPath)
+        let chosen = TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true)
+        _ = try DAISY.writeFolder(Publications.epub(), named: "Schedules", in: chosen)
+        let before = try contents(of: chosen)
+        XCTAssertThrowsError(try FileImportService.requireSeparateDestination(for: chosen, toFolder: folderPath))
+        XCTAssertNoThrow(try FileImportService.requireSeparateDestination(for: chosen, toFolder: folderPath + " Two"))
+
+        model.importDAISYFolders([chosen], toFolder: folderPath + "/Copies")
+
+        let ended = await eventually(timeout: 15) { model.showError || !model.library.books.isEmpty }
+        XCTAssertTrue(ended)
+        XCTAssertTrue(model.showError)
+        XCTAssertTrue(model.library.books.isEmpty)
+        XCTAssertEqual(try contents(of: chosen), before)
+    }
+
+    /// An existing link at the destination can hide the overlap even if
+    /// its subfolder has yet to be made.
+    func testImportFolderChecksTheDestinationThroughLinks() throws {
+        let chosen = try makeMixedFolder()
+        try TextMouthPaths.ensureDirectoryStructure()
+        let link = TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: chosen)
+        XCTAssertThrowsError(try FileImportService.requireSeparateDestination(for: chosen, toFolder: folderPath + "/Copies"))
+    }
+
+    /// Move the chosen folder and leave an unrelated file at its name,
+    /// dropping any resource values cached when the folder was present.
+    private func replaceFolder(_ shelf: inout URL, with bytes: Data) throws -> URL {
+        try FileManager.default.moveItem(at: shelf, to: sources.appendingPathComponent("Moved"))
+        let replacement = URL(fileURLWithPath: shelf.path)
+        try bytes.write(to: replacement, options: .withoutOverwriting)
+        shelf.removeAllCachedResourceValues()
+        XCTAssertFalse(FolderContents.isFolder(shelf))
+        return replacement
+    }
+
+    /// A file at the chosen name by the time the queue gets to it must
+    /// neither enter the library nor become a candidate for deletion.
+    @MainActor
+    func testImportFolderRefusesAFileThatArrivesWhileWaiting() async throws {
+        useAfterImportingBehavior(.askEachTime)
+        let model = try makeLibrary()
+        var shelf = try writeFolder(DAISY.entries(Publications.epub(), inFolder: "Orders"), named: "Invoices.txt")
+        let notes = Data("Private notes".utf8)
+        let replacement = try replaceFolder(&shelf, with: notes)
+
+        model.importDAISYFolders([shelf], toFolder: folderPath)
+        let finished = await eventually(timeout: 15) { model.showError || !model.library.books.isEmpty }
+        XCTAssertTrue(finished)
+        XCTAssertTrue(model.showError)
+        XCTAssertTrue(model.library.books.isEmpty)
+        XCTAssertTrue(model.importDecisions.isEmpty)
+        XCTAssertEqual(try Data(contentsOf: replacement), notes)
+    }
+
+    /// A cloud move can put a file at the chosen folder's old path before
+    /// publication. It must never reach After Importing a Book.
+    @MainActor
+    func testAFileThatReplacesTheFolderIsNeverOfferedForDeletion() throws {
+        useAfterImportingBehavior(.askEachTime)
+        let model = try makeLibrary()
+        var shelf = try writeFolder(DAISY.entries(Publications.epub(), inFolder: "Timetables"), named: "Downloads")
+        let request = ImportRequest().importing(shelf)
+        let result = importAll(try XCTUnwrap(look(through: shelf)))
+        XCTAssertEqual(result.books.count, 1)
+        XCTAssertFalse(result.keepsOriginal)
+        let notes = Data("My notes".utf8)
+        let replacement = try replaceFolder(&shelf, with: notes)
+
+        model.completeZIPImport(result, originalURL: shelf, folderPath: folderPath, request: request)
+
+        XCTAssertTrue(result.isFolder)
+        XCTAssertTrue(model.importDecisions.isEmpty)
+        XCTAssertEqual(try Data(contentsOf: replacement), notes)
+    }
+
+    /// A folder can move after the batch finishes, before its first ZIP starts.
+    @MainActor
+    func testAnArchiveStillWaitingInTheQueueChecksItsFolder() async throws {
+        let model = try makeLibrary()
+        let shelf = try writeFolder(DAISY.entries(Publications.epub(), inFolder: "Schedules"), named: "Books")
+        let moved = try XCTUnwrap(sources).appendingPathComponent("Moved")
+        let replacement = try writeFolder([:], named: "Other")
+        for (folder, text) in [(shelf, "The chosen book."), (replacement, "Someone else's book.")] {
+            let zip = try makeTemporaryZip(prefix: "Batch", entries: ["Book.txt": Data(text.utf8)])
+            try FileManager.default.moveItem(at: zip, to: folder.appendingPathComponent("Book.zip"))
+        }
+        model.archiveReport = { _, result in
+            guard result?.isFolder == true else { return }
+            do {
+                try FileManager.default.moveItem(at: shelf, to: moved)
+                try FileManager.default.moveItem(at: replacement, to: shelf)
+            } catch { XCTFail(error.localizedDescription) }
+        }
+        model.importDAISYFolders([shelf], toFolder: folderPath)
+        guard await eventually(timeout: 60, { model.collectionQuestion != nil }) else { return XCTFail("Missing question") }
+        model.answerFolder(.everything)
+        let ended = await eventually(timeout: 60) { model.showError || model.library.books.count > 1 }
+        XCTAssertTrue(ended)
+        XCTAssertTrue(model.showError)
+        XCTAssertEqual(model.library.books.map(\.format), [.epub])
     }
 
     /// Each ZIP of tracks comes in as one audiobook, as when chosen alone.

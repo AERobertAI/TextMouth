@@ -7,6 +7,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
 ## 0.6.19 (December 29, 2026)
 
 Update TextMouth on every device together.
+Both apps are about 0.3 MB larger.
 
 ### Listening
 
@@ -14,6 +15,7 @@ Update TextMouth on every device together.
   This works in audiobooks that bring their own text, such as DAISY books and EPUBs with a recording.
   Your place and your bookmarks can be in those passages too.
   To have them in a book you added earlier, import it again and choose Replace Existing.
+  Don't clean up such a book's transcript in an older TextMouth: it can lose these passages.
 - In Formatted Text, Go Back after a footnote's link always returns to that link.
   Now and then it was the start of its paragraph.
 
@@ -32,6 +34,8 @@ Update TextMouth on every device together.
 - Before you begin, it tells you about how long the audio will play and how large the file will be.
 - It makes Apple Lossless, FLAC, WAV, AIFF and CAF files too, besides M4B, M4A and MP3.
 - The wait at the end is short now, since each finished chapter is written while the voice speaks the next one.
+- An export that goes on after an update of its voice no longer fails at the end.
+  If the update changed the form of the voice's sound, TextMouth speaks the finished chapters again.
 
 ### Adding and editing books
 
@@ -47,6 +51,9 @@ Update TextMouth on every device together.
   Until now only an import did that.
   "Use the Book's Own Chapter Names" puts the book's names back.
 - An import now also names the chapters of talking books in MP2, Ogg or AC-3.
+- When a file, a folder or a book was replaced at the very moment TextMouth worked on it, the new one could be taken for the old one.
+  In rare cases Delete After Import then deleted it, or a failed Edit Text or Describe Pictures wrote over it.
+  They now make sure first.
 
 ### Library and sync
 
