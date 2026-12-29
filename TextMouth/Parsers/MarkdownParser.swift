@@ -117,11 +117,11 @@ package enum MarkdownDocParser {
     ) throws -> (chapter: Chapter, trimmedPrefixLength: Int) {
         // Capture headings while emitting their text. Searching for their
         // labels afterwards can bind a heading to an earlier body paragraph.
+        let notes = try MarkdownFootnotes(markdown, limits: limits)
         var textExtractor = PlainTextExtractor(
             includeNavigationHeadings: includeNavigationHeadings,
-            tables: tables, limits: limits, observer: observer
+            tables: tables, limits: limits, observer: observer, notes: notes
         )
-        let notes = try MarkdownFootnotes(markdown, limits: limits)
         MarkdownTree.read(notes.markdown) { document in textExtractor.visit(document) }
         // A tree deeper than the limit was not walked past it: the text read is partial, so refuse it.
         if textExtractor.exceededDepth { throw MarkupRefusal.nestedTooDeeply(limit: limits.deepestNesting) }
@@ -295,17 +295,21 @@ private struct PlainTextExtractor {
     /// the headings, the pages, and the pictures are the same with one as
     /// without.
     private let observer: (any MarkdownWalkObserver)?
+    /// The marks this reading made, so an observer can link them without
+    /// writing anything into the reading text.
+    private let notes: MarkdownFootnotes
 
     /// Only generated cache/EPUB Markdown opts into navigation annotations
     /// and page markers (PG01).
     init(
         includeNavigationHeadings: Bool, tables: ContentMarkdown.TableLines?, limits: MarkupGuard.Limits,
-        observer: (any MarkdownWalkObserver)? = nil
+        observer: (any MarkdownWalkObserver)?, notes: MarkdownFootnotes
     ) {
         self.includeNavigationHeadings = includeNavigationHeadings
         self.tables = tables
         self.limits = limits
         self.observer = observer
+        self.notes = notes
     }
 
     /// The reading text the walk made, built from its bytes: ask once and
@@ -347,6 +351,10 @@ private struct PlainTextExtractor {
     mutating func visit(_ node: MarkdownNode) {
         guard enterLevel() else { return }
         defer { leaveLevel() }
+        if let observer, let note = notes.note(at: node) {
+            observer.note(note.number, at: utf16Length, isDefinition: note.isDefinition)
+            return
+        }
         // An observer hears an element open before anything of it is read
         // and close after everything of it was. The element is made only
         // for an observer, so a walk without one does no more than before.

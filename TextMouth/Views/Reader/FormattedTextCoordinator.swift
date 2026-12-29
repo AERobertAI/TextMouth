@@ -1862,8 +1862,17 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             // Previous part (-1) or Next part (1).
             showPart(block < 0 ? .previous : .next)
         case "link": // l10n: no (a message's type)
-            // A link of the book's own document was pressed: its number.
+            // The number of the link that was pressed, for Go Back.
             pressedLink = (block, now())
+        case "note": // l10n: no (a message's type)
+            // Only the generated page has chapter offsets for its marks.
+            // Use the same page turn and link return as the book's own
+            // document, leaving the spoken place alone.
+            guard isReady, ownPage == nil, let shown, (0..<shown.textLength).contains(block),
+                  let origin = takePressedLink(), origin.link != nil else { return }
+            lastScroll = now()
+            turnPage(to: block, focusing: .link(nil, offset: block))
+            setLinkReturn(origin)
         default:
             break
         }

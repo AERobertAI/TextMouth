@@ -101,6 +101,8 @@ package protocol MarkdownWalkObserver: AnyObject {
     /// of the walk's reading text before its ends are trimmed. What the
     /// walk writes between blocks and cells to keep them apart is no run.
     func text(_ range: Range<Int>)
+    /// A silent footnote mark or the beginning of the words it points to.
+    func note(_ number: Int, at offset: Int, isDefinition: Bool)
 }
 
 // MARK: - A Chapter's Structure
@@ -121,6 +123,8 @@ package struct MarkdownStructure: Equatable, Sendable {
         /// A run of the book's text, at UTF-16 offsets of the chapter's
         /// reading text (`Chapter.text`), never empty.
         case text(Range<Int>)
+        /// A mark or its destination, between characters of the chapter.
+        case note(Int, at: Int, isDefinition: Bool)
     }
 
     /// The walk's steps, in reading order.
@@ -149,6 +153,11 @@ final class MarkdownStructureRecorder: MarkdownWalkObserver {
         events.append(.text(range))
     }
 
+    /// Keep only the number and place, never a source label or address.
+    func note(_ number: Int, at offset: Int, isDefinition: Bool) {
+        events.append(.note(number, at: offset, isDefinition: isDefinition))
+    }
+
     /// The structure in the chapter's own offsets. The chapter's text is
     /// the walk's with the white space at its ends trimmed
     /// (`MarkdownDocParser.readChapter`), so each run moves back by
@@ -158,6 +167,9 @@ final class MarkdownStructureRecorder: MarkdownWalkObserver {
     func structure(trimmingPrefix prefix: Int, textLength: Int) -> MarkdownStructure {
         let kept = 0..<textLength
         return MarkdownStructure(events: events.compactMap { event in
+            if case let .note(number, offset, definition) = event {
+                return .note(number, at: min(max(0, offset - prefix), textLength), isDefinition: definition)
+            }
             guard case .text(let range) = event else { return event }
             let lower = min(max(range.lowerBound - prefix, kept.lowerBound), kept.upperBound)
             let upper = min(max(range.upperBound - prefix, lower), kept.upperBound)

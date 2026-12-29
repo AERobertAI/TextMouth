@@ -13,7 +13,18 @@ package struct MarkdownFootnotes {
     /// They contribute no text to speech, a heading's label or an export.
     package let markdown: String
     /// Only links made by this pass can give Formatted Text a note.
-    let prefix: String
+    private let prefix: String
+
+    /// Recover the two ends of a pair from this chapter's empty links.
+    /// No temporary label or destination belongs in the recorded structure.
+    func note(at node: MarkdownNode) -> (number: Int, isDefinition: Bool)? {
+        guard !prefix.isEmpty, node.kind == .link, node.firstChild == nil,
+              let address = node.destination, address.hasPrefix(prefix) else { return nil }
+        let suffix = address.dropFirst(prefix.count)
+        guard let kind = suffix.first, kind == "d" || kind == "r",
+              let number = Int(suffix.dropFirst()), number > 0 else { return nil }
+        return (number, kind == "d")
+    }
 
     /// One possible use of a label. A definition's range includes its colon.
     private struct Candidate {

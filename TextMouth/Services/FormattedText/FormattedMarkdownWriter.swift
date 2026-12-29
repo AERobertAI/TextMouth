@@ -38,8 +38,9 @@ import TextMouthParsers
 ///   `mailto` address) is a link, an `a` with its address, around its own
 ///   text inside its block, so VoiceOver's link commands find it by its
 ///   words; the block's text, id, and place in the map are as without it.
-///   Every other link shows as its text until phase 5, and raw HTML is not
-///   shown at all, as the reading text leaves it out.
+///   A footnote mark links to a numbered item, even on another page. Its
+///   number is outside the map, as a page break's is. Other links show as
+///   their text alone and raw HTML stays out.
 /// - A window that cuts a list writes the items it holds, numbered as in
 ///   the whole list; an element with nothing in the window is left out.
 /// - A window that cuts a table begins it with the table's header row all
@@ -98,6 +99,10 @@ enum FormattedMarkdownWriter {
         /// with text in the window, or anything else that holds one that
         /// is written.
         var isWritten: [Bool]
+        /// Where each note starts in the whole chapter, including notes
+        /// outside this window, and which list item carries its anchor.
+        var notes: [Int: Int] = [:]
+        var noteItems: [Int: Int] = [:]
 
         /// The plan of `events` for `frame`'s window, or nil when the
         /// events do not fit the chapter.
@@ -114,6 +119,8 @@ enum FormattedMarkdownWriter {
             // The text block open, by its event, and its text so far.
             var textBlock: Int?
             var textRange: Range<Int>?
+            // A paragraph consisting solely of a mark has no spoken block.
+            var hasMark = false
             // Where the last run ended: the runs stand in reading order.
             var lastEnd = 0
             // Whether the row open is a table's header row.
@@ -129,10 +136,29 @@ enum FormattedMarkdownWriter {
                         guard textBlock == nil else { return nil }
                         textBlock = index
                         textRange = nil
+                        hasMark = false
                     }
                     if case .table = element { headerRow = nil }
                     if case .tableRow(let isHeader) = element { inHeaderRow = isHeader }
                     open.append(index)
+                case let .note(number, offset, definition):
+                    guard textBlock != nil, let inner = open.last, offset >= 0,
+                          offset <= frame.whole.upperBound else { return nil }
+                    if definition {
+                        notes[number] = offset
+                        if let item = open.dropLast().last, case .open(.listItem) = events[item] {
+                            noteItems[item] = number
+                        }
+                    } else {
+                        // A mark at a cut goes with the words before it,
+                        // except where it opens its own paragraph.
+                        let place = textRange == nil ? offset : offset - 1
+                        if frame.window.contains(place) {
+                            hasMark = true
+                            isWritten[index] = true
+                            isWritten[inner] = true
+                        }
+                    }
                 case .text(let range):
                     // In order, inside the chapter, and inside a text block.
                     guard !range.isEmpty, range.lowerBound >= lastEnd, range.upperBound <= frame.whole.upperBound,
@@ -162,7 +188,7 @@ enum FormattedMarkdownWriter {
                             blocks.append(FormattedBlock(kind: kind, range: shown, spokenStart: name))
                             isWritten[opened] = true
                         } else {
-                            isWritten[opened] = false
+                            isWritten[opened] = hasMark
                         }
                     }
                     // What holds something written is written, and a table
@@ -311,6 +337,13 @@ enum FormattedMarkdownWriter {
                         break
                     }
                     begin(element, at: index)
+                case let .note(number, _, definition):
+                    if !definition, plan.isWritten[index], let offset = plan.notes[number] {
+                        // The hidden numeral never counts as chapter text
+                        // in the script. The link itself has the EPUB name.
+                        let label = XMLEscaping.attribute(BookContentWording.footnoteLink(String(number)))
+                        html += "<a href=\"#fn\(number)\" role=\"doc-noteref\" data-tm-note=\"\(offset)\"\(frame.appLang) aria-label=\"\(label)\"><sup aria-hidden=\"true\">\(number)</sup></a>" // l10n: no (markup)
+                    }
                 case .text(let range):
                     // The run's part in the block, after any text the walk
                     // put between two runs, which no run names.
@@ -371,16 +404,29 @@ enum FormattedMarkdownWriter {
         private mutating func begin(_ element: MarkdownWalkElement, at index: Int) {
             switch element {
             case .paragraph, .heading, .codeBlock:
-                beginTextBlock(plan.blockOf[index])
+                if plan.blockOf[index] < 0 {
+                    // A mark alone takes focus as a link. With no words
+                    // of its own it has no id or place in the speech map.
+                    push("<p>", "</p>") // l10n: no (markup)
+                } else {
+                    beginTextBlock(plan.blockOf[index])
+                }
             case .tableCell(let columns, let rows):
-                beginTextBlock(plan.blockOf[index], extra: cellAttributes(columns: columns, rows: rows))
+                let attributes = cellAttributes(columns: columns, rows: rows)
+                if plan.blockOf[index] < 0 {
+                    let tag = inHeaderRow ? "th" : "td" // l10n: no (markup)
+                    push("<\(tag)\(attributes)>", "</\(tag)>") // l10n: no (markup)
+                } else {
+                    beginTextBlock(plan.blockOf[index], extra: attributes)
+                }
             case .blockQuote:
                 push("<blockquote>", "</blockquote>") // l10n: no (markup)
             case .list(let ordered, let start, let style):
                 lists.append(List(isOrdered: ordered, style: style, start: start, nextNumber: start))
                 push(ordered ? NumberedListParts.opening(style: style) : "<ul>", ordered ? "</ol>" : "</ul>", role: .list) // l10n: no (markup)
             case .listItem(let task):
-                push("<li\(itemNumber())>\(task.map(checkbox) ?? "")", "</li>") // l10n: no (markup)
+                let anchor = plan.noteItems[index].map { " id=\"fn\($0)\"" } ?? "" // l10n: no (markup)
+                push("<li\(itemNumber())\(anchor)>\(task.map(checkbox) ?? "")", "</li>") // l10n: no (markup)
             case .table:
                 tableBodies.append(false)
                 push("<table>", "", role: .table) // l10n: no (markup)

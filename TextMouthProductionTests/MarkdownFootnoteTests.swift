@@ -1,3 +1,4 @@
+import WebKit
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -64,6 +65,105 @@ final class MarkdownFootnoteTests: XCTestCase {
         """#
         let lines = try reading(source).split(whereSeparator: \.isNewline).map(String.init)
         XCTAssertEqual(lines, ["Real. [^n] [^n] inside [^n] alt [^n]", "[^n]: Code", "[^n]", "Prose"])
+    }
+
+    /// Number in order of reference. The visible digits are outside the
+    /// text map, which counts the emoji in UTF-16 and counts no mark.
+    @MainActor
+    func testSpokenNamesNumbersAndPageCuts() throws {
+        let source = "📖 Read[^smith] now[^9] again[^smith].\n\n[^9]: Nine.\n[^smith]: Smith."
+        let read = try MarkdownDocParser.parseChapterWithStructure(markdown: source)
+        let text = "📖 Read now again.\n\nNine.\n\nSmith."
+        XCTAssertEqual(read.chapter.text, text)
+        let cut = "📖 Read".utf16.count
+        let smith = (text as NSString).range(of: "Smith.").location
+        /// The writer still plans destinations outside this window.
+        func page(_ window: Range<Int>? = nil) throws -> FormattedChapter {
+            try XCTUnwrap(FormattedMarkdownWriter.write(read.chapter, structure: read.structure, range: window))
+        }
+        let all = try page()
+        let one = BookContentWording.footnoteLink("1")
+        let two = BookContentWording.footnoteLink("2")
+        XCTAssertEqual(all.html.components(separatedBy: "aria-label=\"\(one)\"").count, 3, all.html)
+        XCTAssertTrue(all.html.contains("aria-label=\"\(two)\""), all.html)
+        XCTAssertTrue(all.html.contains("<li value=\"2\" id=\"fn2\">"), all.html)
+        XCTAssertTrue(all.html.contains("id=\"fn1\""), all.html)
+        XCTAssertEqual(all.blocks.map(\.range.count), ["📖 Read now again.", "Nine.", "Smith."].map { $0.utf16.count })
+        let first = try page(0..<cut)
+        XCTAssertTrue(first.html.contains("data-tm-note=\"\(smith)\""), first.html)
+        XCTAssertFalse(first.html.contains("id=\"fn1\""), first.html)
+        let rest = try page(cut..<text.utf16.count)
+        XCTAssertEqual(rest.html.components(separatedBy: "aria-label=\"\(one)\"").count, 2, rest.html)
+    }
+
+    /// A mark may be a paragraph by itself. Its number is never a word in
+    /// the chapter. An ordinary link, escaped mark and code never get targets.
+    @MainActor
+    func testAMarkByItselfAndMarksThatStayLiteral() throws {
+        let source = "[^a]\n\n[See [^a]](https://example.org) `[^a]` \\[^a]\n\n[^a]: Alone."
+        let read = try MarkdownDocParser.parseChapterWithStructure(markdown: source)
+        let page = try XCTUnwrap(FormattedMarkdownWriter.write(read.chapter, structure: read.structure))
+        XCTAssertEqual(page.html.components(separatedBy: "data-tm-note=").count, 2, page.html)
+        XCTAssertEqual(page.html.components(separatedBy: "[^a]").count, 4, page.html)
+        XCTAssertTrue(page.html.contains("href=\"https://example.org"), page.html)
+        XCTAssertEqual(page.blocks.count, 2)
+    }
+
+    /// WebKit must accept the real speech map. The second mark opens the
+    /// note on the next page, then Go Back returns to that exact link.
+    /// The reader never gets a request to play or to open a browser.
+    @MainActor
+    func testGoBackReturnsToTheExactMarkAcrossPages() async throws {
+        let source = "First[^s] and second[^s].\n\n[^s]: Stamp the ticket."
+        let read = try MarkdownDocParser.parseChapterWithStructure(markdown: source)
+        let target = "First and second.\n\n".utf16.count
+        let pages = BookPages(breaks: [
+            PageBreak(label: "1", chapterIndex: 0, characterOffset: 0),
+            PageBreak(label: "2", chapterIndex: 0, characterOffset: target),
+        ])
+        #if os(macOS)
+        let host = FormattedTextHost(chapters: [read.chapter])
+        defer { host.takeDown() }
+        let coordinator = host.coordinator
+        #else
+        let coordinator = FormattedTextCoordinator()
+        coordinator.webView.frame = CGRect(x: 0, y: 0, width: 390, height: 800)
+        defer { coordinator.webView.stopLoading() }
+        #endif
+        coordinator.reader = FormattedTextCoordinator.Reader(
+            chapter: { $0 == 0 ? read.chapter : nil }, isPaused: { true },
+            play: { _ in XCTFail("A note started speech") }, pages: { pages }, structure: { _, _ in read.structure }
+        )
+        coordinator.links.open = { _ in XCTFail("A note left the book") }
+        coordinator.show(ReaderSpokenPlace(chapterIndex: 0, offset: 0))
+        let ready = await eventually(timeout: 30) { coordinator.isReady || coordinator.problem != nil }
+        guard ready, coordinator.problem == nil else { return XCTFail("WebKit did not accept the chapter map") }
+        let link = try await coordinator.webView.callAsyncJavaScript("""
+            const marks = document.querySelectorAll('a[data-tm-note]');
+            const mark = marks[1];
+            if (!mark) { return 'missing'; }
+            mark.focus();
+            mark.click();
+            return mark.getAttribute('aria-label');
+            """, arguments: [:], in: nil, contentWorld: FormattedTextLockdown.world)
+        XCTAssertEqual(link as? String, BookContentWording.footnoteLink("1"))
+        let reached = await eventually(timeout: 30) {
+            coordinator.shown?.window.lowerBound == target && coordinator.isReady && coordinator.focusedBlock == 0
+        }
+        XCTAssertTrue(reached, "The note did not take focus")
+        XCTAssertNil(coordinator.linkQuestion)
+        XCTAssertEqual(coordinator.linkReturn?.link, 1)
+        XCTAssertTrue(coordinator.returnToLink())
+        let back = await eventually(timeout: 30) {
+            coordinator.shown?.window.lowerBound == 0 && coordinator.isReady && coordinator.linkHasFocus
+        }
+        XCTAssertTrue(back)
+        let focused = try await coordinator.webView.callAsyncJavaScript(
+            "return document.activeElement === document.querySelectorAll('a[data-tm-note]')[1]",
+            arguments: [:], in: nil, contentWorld: FormattedTextLockdown.world
+        )
+        XCTAssertEqual(focused as? Bool, true)
+        XCTAssertNil(coordinator.linkReturn)
     }
 
     /// These writers have no note part. Each must retain a note and its
