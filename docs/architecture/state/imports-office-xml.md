@@ -9,6 +9,8 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 The DOCX reader's reading policy (0.4.0; DOCXParser and its extensions, which turn a Word document into Markdown directly, not through the HTML of OwnDocumentReaders).
 The converter holds a paragraph's state in one struct (ParagraphState) and gathers a paragraph's runs as raw text with a style for each scalar, a stretch at a time (StyledLine), writing emphasis through MarkdownEmphasis so that no mark is spoken.
 A page break, a line break, or a link ends a stretch, and strikethrough is written plain.
+An `m:oMath` ends a stretch too and gives the [equation reader](imports-documents.md#office-math-and-mathml) the whole expression.
+Only when there is no enclosing run or paragraph does the converter give it one, so a number in the next run stays beside the equation.
 A run's text is split at its line feeds by `String.splitAtLineFeeds()`, which finds none with one `memchr` and gives the run whole.
 `ParserUtilities.stripNamespacePrefix(_:)` cuts an ASCII element name at its last colon byte, and gives any other name to Foundation (see [Shared helpers: readers and markup guards](../shared-helpers-parsers.md)).
 
@@ -103,10 +105,22 @@ They share a base and a writer, and reuse the rich text reader's RTFBlockBuilder
 - ODT headings are text:h with text:outline-level, a paragraph whose style has style:default-outline-level, and the styles Title (1), Subtitle (2), and Heading (the base of Writer's headings) when the style names no outline level.
   The size guess (RTFSizeHeadings) runs only when the document names none.
   Text under text:tracked-changes is skipped, as are text:display="none", text:hidden-paragraph, text:hidden-text, a hidden text:section, ruby text, text:script, and, unless the listener asks for them, comments. text:note bodies follow in file order if their paragraph is read.
-  A picture, formula, or chart (draw:frame, draw:object) is its svg:desc, else svg:title, as a paragraph after the anchor's paragraph.
+  A picture or chart, or a formula with no readable MathML, gives its `svg:desc`, else `svg:title`, after the anchor's paragraph.
   Automatic numbers (text:number) are not words.
   `OfficeOpenList` counts items by list style, text:start-value, text:continue-numbering, and text:continue-list; a link (text:a, draw:a) keeps a web or mail address (`DocumentLink`); a covered cell is empty; and a wordless paragraph whose style has a border above or below is a line.
   Pages: a style's fo:break-before and fo:break-after, a master page named on a paragraph or table (a paragraph naming one breaks every time), and text:soft-page-break, labelled 1 to N; a soft break between letters adds no space, and one at the start of a paragraph begins a page.
+
+### OpenDocument formulas
+<!-- id: imports-opendocument-formulas; keys: ODF, Writer, Impress, draw:object, draw:frame, xlink:href, MathML; src: TextMouth/Parsers/ODTDocumentReader.swift, TextMouth/Parsers/ODTContentReader.swift, TextMouth/Parsers/ODTXMLReader.swift, TextMouth/Parsers/ODPDeckReader.swift, TextMouth/Parsers/EquationReader.swift, TextMouth/Parsers/OfficePartPaths.swift -->
+
+Writer and Impress can put MathML in the frame itself or point at the directory of an embedded object.
+`linkedEquation(_:)` resolves the object's `content.xml` inside the package, including a directory named with a final slash or escaped spaces.
+An equation takes the place of the frame's preview.
+
+The package reads the small candidates before parsing the body, so no XML callback starts another parser.
+Each source has 64 KiB and the whole table at most 16 MiB or the document limit, whichever is less.
+Each candidate costs at least 1 KiB plus any reading and markup kept.
+`EquationXML` accepts LibreOffice's fixed MathML declaration by stripping it before the XML guard.
 
 ### Flat OpenDocument text
 <!-- id: flat-opendocument-text; keys: .fodt, FMT59, com.textmouth.fodt, beginsAsMarkup, hasTextBody; src: TextMouth/Parsers/ODTDocumentReader.swift, TextMouth/Parsers/ODTContentReader.swift, TextMouth/Parsers/DocumentSourceCheck.swift, TextMouth/Services/FileImportService.swift, TextMouth/Resources/Info.plist, Scripts/make-xml-book-samples.py -->

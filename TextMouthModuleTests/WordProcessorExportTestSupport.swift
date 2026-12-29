@@ -5,7 +5,7 @@ import ZIPFoundation
 @testable import TextMouthExport
 @testable import TextMouthParsers
 
-/// What the tests of the Word (.docx) and the OpenDocument text writer share (FMT29): a document made from Markdown as an
+/// What the tests of the Word (.docx, .doc) and OpenDocument text writers share (FMT29, FR47): a document made from Markdown as an
 /// export makes it, the parts of the file a writer makes of it, and what a listener gets of a document's blocks.
 enum WordProcessorExportTestSupport {
     /// The date the tests' files carry: May 28, 2026, 20:26:40 UTC.
@@ -86,7 +86,8 @@ enum WordProcessorExportTestSupport {
         }
     }
 
-    /// The text of the part at `path`, checked to be XML.
+    #if os(macOS)
+    /// The text of the part at `path`, checked to be XML by a parser that iOS doesn't have.
     static func part<Writer: TextExportFileWriter>(
         _ path: String, of document: ExportDocument, by writer: Writer, file: StaticString = #filePath, line: UInt = #line
     ) throws -> String where Writer.Options == NoTextExportOptions {
@@ -94,6 +95,7 @@ enum WordProcessorExportTestSupport {
         XCTAssertNoThrow(try XMLDocument(xmlString: text), path, file: file, line: line)
         return text
     }
+    #endif
 
     /// What a listener gets of `blocks`, one line for each heading, paragraph, and table row: "H2 Harbours", "1. Ropes",
     /// "* Ropes" for a list's item, and the words alone for the rest.
@@ -124,6 +126,11 @@ enum WordProcessorExportTestSupport {
     static func outline(of document: ExportDocument) -> [String] {
         outline(of: (document.titleHeading.map { [.heading($0)] } ?? []) + document.blocks)
     }
+
+    /// Lists whose numbers don't begin at 1, count backwards, or begin again after a paragraph.
+    static let numberedLists = [
+        "5. Five\n6. Six\n7. Seven", "3. Three\n\n<!-- -->\n\n2. Two\n\n<!-- -->\n\n1. One", "1. One\n2. Two\n\nText.\n\n1. One again",
+    ]
 
     /// A book with something of everything the walk of a book makes.
     static let everything = """

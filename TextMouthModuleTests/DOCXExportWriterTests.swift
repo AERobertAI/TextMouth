@@ -117,7 +117,7 @@ final class DOCXExportWriterTests: XCTestCase {
     /// Numbers that don't begin at 1, count backwards, or jump are the document's own numbering, begun again where the
     /// book does, and read back as the numbers they were, in lists with nothing between them too.
     func testNumbersOfListsReadBack() throws {
-        for markdown in ["5. Five\n6. Six\n7. Seven", "3. Three\n\n<!-- -->\n\n2. Two\n\n<!-- -->\n\n1. One", "1. One\n2. Two\n\nText.\n\n1. One again"] {
+        for markdown in Support.numberedLists {
             let document = try Support.document(markdown)
             XCTAssertEqual(try outlineReadBack(from: document), Support.outline(of: document))
         }

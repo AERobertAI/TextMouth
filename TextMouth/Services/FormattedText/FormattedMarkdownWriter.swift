@@ -74,7 +74,7 @@ enum FormattedMarkdownWriter {
         plan.notes.merge(structure.otherNotes) { local, _ in local }
         let breaks = FormattedChapterWriter.pageBreaks(of: chapter, in: frame.window, blocks: plan.blocks)
         var body = Body(frame: frame, plan: plan, breaks: breaks)
-        body.write(structure.events)
+        body.write(structure.events, equations: structure.equations)
         var page = frame.document(body: body.html, blocks: plan.blocks, styleSheet: styleSheet)
         page.notes = plan.notes
         return page
@@ -325,7 +325,7 @@ enum FormattedMarkdownWriter {
         }
 
         /// Writes `events`, then the page breaks after the last block.
-        mutating func write(_ events: [MarkdownStructure.Event]) {
+        mutating func write(_ events: [MarkdownStructure.Event], equations: [Int: Equation]) {
             var index = 0
             while index < events.count {
                 switch events[index] {
@@ -350,7 +350,10 @@ enum FormattedMarkdownWriter {
                     // The run's part in the block, after any text the walk
                     // put between two runs, which no run names.
                     let shown = range.clamped(to: cursor..<textEnd)
-                    if !shown.isEmpty { writeText(through: shown.upperBound) }
+                    if !shown.isEmpty {
+                        let equation = shown.upperBound == range.upperBound ? equations[range.upperBound] : nil
+                        writeText(through: shown.upperBound, equation: equation)
+                    }
                 case .close:
                     if let start = startOfNextPart(after: index, in: events) {
                         // The next list's items are more of this one's.
@@ -527,7 +530,7 @@ enum FormattedMarkdownWriter {
 
         /// Writes the open block's text from where it has been written up
         /// to `end`, with each page break that cuts it there in its place.
-        private mutating func writeText(through end: Int) {
+        private mutating func writeText(through end: Int, equation: Equation? = nil) {
             while let pageBreak = pendingBreaks.first, pageBreak.offset < end {
                 let cut = max(pageBreak.offset, cursor)
                 html += frame.escaped(cursor..<cut) + pageBreak.markup
@@ -535,6 +538,16 @@ enum FormattedMarkdownWriter {
                 pendingBreaks.removeFirst()
             }
             guard end > cursor else { return }
+            // A window edge or a page start may cut the formula in two.
+            // Write MathML only for the entire original reading in one piece.
+            if let equation {
+                let start = end - equation.reading.utf16.count
+                if start >= cursor, frame.units[frame.local(start..<end)].elementsEqual(equation.reading.utf16) {
+                    html += frame.escaped(cursor..<start) + equation.mathML
+                    cursor = end
+                    return
+                }
+            }
             html += frame.escaped(cursor..<end)
             cursor = end
         }

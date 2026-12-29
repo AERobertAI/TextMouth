@@ -620,7 +620,7 @@ final class BookExportModel: ObservableObject, Identifiable {
         let layers = playbackLayers(book)
         let global = SpeechExportVoiceSettings.global(in: speechDefaults)
         let voiceInfo = speechEnvironment.voiceInfo
-        let preparation = SpeechPreparationSettings.current(substitutions: substitutionService, defaults: speechDefaults)
+        let preparation = SpeechPreparationSettings.current(substitutions: substitutionService, defaults: speechDefaults, book: book)
         let request = UUID()
         speechOptionsMaking = .making(request)
         Task { [weak self, access, selectedText] in
@@ -1207,7 +1207,7 @@ final class BookExportModel: ObservableObject, Identifiable {
                 pitch: choices.pitch
             ),
             skippedHeadingIDs: Set(book.skippedHeadingIDs ?? []),
-            preparation: SpeechPreparationSettings.current(substitutions: substitutionService, defaults: speechDefaults)
+            preparation: SpeechPreparationSettings.current(substitutions: substitutionService, defaults: speechDefaults, book: book)
         )
     }
 

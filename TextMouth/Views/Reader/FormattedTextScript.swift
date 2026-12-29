@@ -280,8 +280,8 @@ enum FormattedTextScript {
     ///
     /// A text block's words may be several text nodes: a page break parts
     /// them, and WebKit's parser splits a long run of text. The script takes
-    /// a block's text to be its text nodes in order, without any inside an
-    /// element hidden from assistive technology (a page break's number).
+    /// a block's text to be its text nodes and math readings in order,
+    /// without anything hidden from assistive technology (a page number).
     static let source = #"""
     (function () {
       'use strict';
@@ -328,18 +328,25 @@ enum FormattedTextScript {
         CSS.highlights.set('tm-word', word);
       }
 
-      // A block's text nodes, in order, without those hidden from assistive
-      // technology, and their total length.
+      // Count a formula by its saved reading. A fraction bar or a power
+      // has no text node of its own. Keep the math subtree for VoiceOver.
       function textOf(element) {
-        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
-          acceptNode: (node) => node.parentElement.closest('[aria-hidden="true"]')
-            ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+        // TreeWalker visits only descendants. Check the block itself too.
+        if (element.closest('[aria-hidden="true"]')) { return {nodes: [], length: 0}; }
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+          acceptNode: (node) => {
+            if (node.parentElement.localName === 'math') { return NodeFilter.FILTER_REJECT; }
+            if (node.nodeType === Node.TEXT_NODE) { return NodeFilter.FILTER_ACCEPT; }
+            if (node.getAttribute('aria-hidden') === 'true') { return NodeFilter.FILTER_REJECT; }
+            return node.localName === 'math' ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+          }
         });
         const nodes = [];
         let length = 0;
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          nodes.push({node: node, start: length});
-          length += node.length;
+          const reading = node.localName === 'math' ? (node.getAttribute('alttext') ?? node.textContent) : null;
+          nodes.push({node: node, start: length, reading: reading});
+          length += (reading ?? node.data).length;
         }
         return {nodes: nodes, length: length};
       }
@@ -918,7 +925,15 @@ enum FormattedTextScript {
         const local = Math.min(Math.max(offset - block.start, 0), block.length);
         let index = block.nodes.length - 1;
         while (index > 0 && block.nodes[index].start > local) { index -= 1; }
-        return {node: block.nodes[index].node, offset: local - block.nodes[index].start};
+        const entry = block.nodes[index];
+        const inside = local - entry.start;
+        // A highlight that touches a step of a formula covers that whole
+        // expression. A range ending just before it still ends before it.
+        if (entry.reading != null) {
+          const past = inside >= entry.reading.length || (isEnd && inside > 0);
+          return {node: entry.node, offset: past ? entry.node.childNodes.length : 0};
+        }
+        return {node: entry.node, offset: inside};
       }
 
       // The DOM range of the chapter offsets from..<to, or null when empty.
@@ -1029,7 +1044,7 @@ enum FormattedTextScript {
         };
         if (full) {
           result.tags = blocks.map((block) => block.element.tagName.toLowerCase());
-          result.texts = blocks.map((block) => block.nodes.map((entry) => entry.node.data).join(''));
+          result.texts = blocks.map((block) => block.nodes.map((entry) => entry.reading ?? entry.node.data).join(''));
           result.starts = blocks.map((block) => block.start);
         }
         return result;
@@ -1062,11 +1077,124 @@ enum FormattedTextScript {
         return node instanceof Element ? node.closest('a[href]') : null;
       }
 
+      // A native fraction has no slash in its text nodes. For a selection
+      // containing a complete formula, use the generated page's text map.
+      // Its nodes already leave out page numbers and silent note marks.
+      // A publisher's page needs the source check below instead.
+      function selectedReading(selection) {
+        if (aligned || selection?.rangeCount !== 1 || selection.isCollapsed || !document.querySelector('math')) {
+          return null;
+        }
+        const range = selection.getRangeAt(0);
+        let usedMath = false;
+        const pieces = [];
+        let previous = null;
+        for (const block of blocks) {
+          if (!range.intersectsNode(block.element)) { continue; }
+          let words = '';
+          for (const {node, reading} of block.nodes) {
+            if (!range.intersectsNode(node)) { continue; }
+            // Only the two endpoints can cut a node. A fresh range
+            // leaves the selection, its direction and focus untouched.
+            const begins = node.contains(range.startContainer);
+            const ends = node.contains(range.endContainer);
+            if (begins || ends) {
+              const part = document.createRange();
+              part.selectNodeContents(node);
+              if (begins) { part.setStart(range.startContainer, range.startOffset); }
+              if (ends) { part.setEnd(range.endContainer, range.endOffset); }
+              const selected = part.toString();
+              if (reading == null || selected !== node.textContent) { words += selected; continue; }
+            }
+            if (reading != null) { usedMath = true; }
+            words += reading ?? node.data;
+          }
+          if (!words) { continue; }
+          if (previous) {
+            const row = block.element.closest('tr');
+            pieces.push(row && row === previous.closest('tr') ? '\t' : '\n\n');
+          }
+          pieces.push(words);
+          previous = block.element;
+        }
+        return usedMath ? pieces.join('') : null;
+      }
+
+      // Where the letters of `text` end in `words`, read from `start` on,
+      // or -1 where other letters stand. The two differ in white space:
+      // WebKit's words join a source's lines, and have the parts of a
+      // formula on lines of their own. An operator nobody sees is no letter.
+      function endOfLetters(text, words, start) {
+        const isSilent = (code) => code <= 32 || code === 160 || (code >= 0x2061 && code <= 0x2064);
+        let end = start;
+        for (let index = 0, at = start; start >= 0 && index < text.length; index++) {
+          const code = text.charCodeAt(index);
+          if (isSilent(code)) { continue; }
+          while (isSilent(words.charCodeAt(at))) { at += 1; }
+          if (words.charCodeAt(at) !== code) { return -1; }
+          end = at += 1;
+        }
+        return end;
+      }
+
+      // A publisher's math has no entry in the generated page's map.
+      // Hand the reader just the complete formulas, interleaved with
+      // the selected prose. Never substitute hidden or unselected text
+      // when WebKit's visible selection and the nodes disagree.
+      function publisherSelection(selection, words) {
+        if (!words || selection.rangeCount !== 1 || !document.querySelector('math')) { return words; }
+        const rest = selection.getRangeAt(0).cloneRange();
+        const pieces = [];
+        const serializer = new XMLSerializer();
+        let checked = 0;
+        let last = null;
+        // Of WebKit's white space beside a formula only an empty line says
+        // something. Whether a space stands there, the page's nodes tell.
+        const beside = (gap, isSpaced) => !gap ? '' : gap.includes('\n\n') ? '\n\n' : isSpaced ? ' ' : '';
+        // The prose after the last formula, which is `source` in the nodes.
+        const prose = (source, end) => {
+          const found = words.slice(checked, end);
+          const bare = last ? found.trimStart() : found;
+          return beside(found.slice(0, found.length - bare.length), /^\s/.test(source) || !last?.nextSibling) + bare;
+        };
+        for (const math of document.querySelectorAll('math')) {
+          if (!rest.intersectsNode(math)) { continue; }
+          // Bound separate XML parses even on a page of tiny formulas.
+          // The book's page already has a two megabyte limit.
+          if (pieces.length >= 3 * 128) { return words; }
+          // A formula cut by the selection is left to WebKit's own words.
+          if (rest.comparePoint(math, 0) !== 0 || rest.comparePoint(math, math.childNodes.length) !== 0) { return words; }
+          const before = rest.cloneRange();
+          before.setEndBefore(math);
+          const source = before.toString();
+          // Its source in TeX, which many publishers add, is never shown.
+          const seen = math.cloneNode(true);
+          seen.querySelectorAll('annotation,annotation-xml').forEach((note) => note.remove());
+          const start = endOfLetters(source, words, checked);
+          const end = endOfLetters(seen.textContent, words, start);
+          if (end <= start) { return words; }
+          const literal = words.slice(start, end).trimStart();
+          const gap = words.slice(start, end - literal.length);
+          pieces.push(prose(source, start) + beside(gap, /\s$/.test(source) || !math.previousSibling),
+            serializer.serializeToString(math), literal);
+          checked = end;
+          last = math;
+          rest.setStartAfter(math);
+        }
+        const source = rest.toString();
+        const end = endOfLetters(source, words, checked);
+        if (!last || end < 0 || words.slice(end).trim()) { return words; }
+        pieces.push(prose(source, words.length));
+        return pieces;
+      }
+
       // The words selected in the page, without page labels, buttons
       // and the silent numbers of Markdown notes. They stay out
       // only while this runs: kept out of every selection by a style sheet,
       // they would be another page to VoiceOver and to Copy.
       function selectedWords() {
+        const reading = selectedReading(getSelection());
+        if (reading != null) { return reading; }
         const marks = document.querySelectorAll('[role~="doc-pagebreak"],[*|type~="pagebreak"],button'
           + (aligned ? '' : ',a[data-tm-note]'));
         // A publisher may already have set user-select, or have a rule
@@ -1074,7 +1202,9 @@ enum FormattedTextScript {
         const styles = Array.from(marks, (mark) => mark.getAttribute('style'));
         try {
           marks.forEach((mark) => mark.style?.setProperty('-webkit-user-select', 'none', 'important'));
-          return getSelection()?.toString() || '';
+          const selection = getSelection();
+          const words = selection?.toString() || '';
+          return aligned ? publisherSelection(selection, words) : words;
         } finally {
           marks.forEach((mark, index) => {
             // Written first even where there was none: WebKit leaves an

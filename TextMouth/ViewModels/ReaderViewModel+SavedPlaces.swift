@@ -181,6 +181,7 @@ extension ReaderViewModel {
         let skippedBefore = skippedHeadingIDs
         var standing = book.readingState
         standing.bookmarks = state.bookmarks
+        if let pause = state.localHeadingPause { standing.localHeadingPause = pause }
         standing.skippedHeadingIDs = state.skippedHeadingIDs
         standing.skippedHeadings = state.skippedHeadings
         standing.waitingSkippedHeadings = state.waitingSkippedHeadings

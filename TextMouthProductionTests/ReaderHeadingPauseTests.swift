@@ -1,0 +1,649 @@
+import AVFoundation
+import XCTest
+@testable import TextMouth
+@testable import TextMouthParsers
+
+/// Exercise the reader and the real command handlers with speech captured
+/// in memory. Player items loaded in these tests are never played.
+@MainActor
+final class ReaderHeadingPauseTests: XCTestCase {
+    /// No audio file, speech synthesizer, system media keys, or VoiceOver.
+    /// The callbacks are the player's and the command center's real callbacks.
+    private func reader(
+        _ format: BookFormat = .audio, chapters: [Chapter]? = nil,
+        rules: [SubstitutionRule] = [], skipping: Set<String> = [], initialPause: Double = 5
+    ) throws -> ReaderViewModel {
+        let shelf = try LibraryIndexSandbox.capture()
+        addTeardownBlock { shelf.restore() }
+        let announcements = AnnouncementCapture()
+        let previous = ReadingStatsService.shared.stats
+        addTeardownBlock { @MainActor in
+            announcements.stop()
+            ReadingStatsService.shared.endSession()
+            ReadingStatsService.shared.stats = previous
+            ReadingStatsService.shared.save()
+        }
+        let defaults = makeSandboxedPreferences("heading-pauses")
+        let settings = SettingsViewModel(notificationCenter: NotificationCenter(), initializeServices: false, userDefaults: defaults)
+        settings.headingPauseSeconds = initialPause
+        settings.sleepFadeOutDuration = 0
+        let audio = ["Opening", "Fares", "Timetable"].map { title in
+            Chapter(title: title, text: String(repeating: " ", count: 100), headings: [Heading(level: 1, text: title)])
+        }
+        let content = DocumentContent(title: "Service guide", author: "", chapters: chapters ?? audio)
+        var book = Book(title: content.title, format: format, filePath: "/nowhere/\(UUID())", md5Hash: UUID().uuidString)
+        book.skippedHeadingIDs = content.allHeadings.filter { skipping.contains($0.text) }.map(\.id)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let reader = ReaderViewModel(
+            book: book, libraryViewModel: library, settingsViewModel: settings,
+            substitutionService: TextSubstitutionService(rules: rules), autoplayRequests: ReaderAutoplayRequests(),
+            notificationCenter: NotificationCenter(), renderScheduler: SilentRenderQueue(),
+            nowPlaying: NowPlayingService(installsSystemIntegrations: false, scheduleRemoteCommandAction: { $0() }),
+            sleepTimer: SleepTimerService(userDefaults: defaults)
+        )
+        reader.silenceSpeechForTesting()
+        reader.content = content
+        reader.isLoading = false
+        addTeardownBlock { @MainActor in reader.close() }
+        return reader
+    }
+
+    /// The old heading stays current until the pause ends. A second finish
+    /// for the same track cannot extend or repeat the pause.
+    func testPauseHoldsTheOldAudioHeadingAndPauseKeySavesTheNextOne() throws {
+        let reader = try reader()
+        reader.currentCharacterOffset = 98
+        reader.chapterPauses = ChapterPauses(afterEachChapter: [0.5])
+        let finish = try XCTUnwrap(reader.audioPlaybackService.onPlaybackFinished)
+        reader.nowPlayingService.updateNowPlayingInfo(title: reader.book.title, author: "", isPlaying: true)
+        let remaining = reader.timeRemaining
+        finish()
+        let wait = try XCTUnwrap(reader.chapterStartAfterPause)
+        finish()
+        // Neither a repeated finish nor a late tick may cross the mark.
+        reader.audioPlaybackService.onPositionUpdate?(10)
+        XCTAssertTrue(wait === reader.chapterStartAfterPause)
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 0, offset: 98))
+        XCTAssertTrue(reader.isPlaybackUnderWay)
+        XCTAssertTrue(reader.isCurrentlyPlaying)
+        XCTAssertFalse(reader.isCurrentlyPaused)
+        XCTAssertEqual(reader.timeRemaining, remaining)
+        XCTAssertEqual(reader.nowPlayingCoordinator.playingOwnerID, reader.nowPlayingService.ownerID)
+        XCTAssertEqual(reader.nowPlayingCoordinator.acceptRemoteCommand(.pause), .success)
+        XCTAssertFalse(reader.isPlaybackUnderWay)
+        XCTAssertTrue(wait.isCancelled)
+        XCTAssertTrue(reader.isCurrentlyPaused)
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 1, offset: 0))
+    }
+
+    /// Hold the next file as a package move does. This lets the tests see
+    /// the first request to start it without ever loading or playing audio.
+    private func audioCommand(
+        to expected: TextPlace, file: StaticString = #filePath, line: UInt = #line,
+        _ command: (ReaderViewModel) -> Void
+    ) throws {
+        let reader = try reader()
+        let updates = reader.libraryViewModel.bookUpdates
+        reader.chapterPauses = ChapterPauses(afterEachChapter: [6])
+        updates.packagesWillMove([reader.book.id])
+        defer {
+            reader.stop()
+            updates.packagesDidMove([reader.book.id])
+        }
+        reader.currentCharacterOffset = 98
+        reader.audioPlaybackService.onPlaybackFinished?()
+        let wait = try XCTUnwrap(reader.chapterStartAfterPause)
+        XCTAssertNil(reader.audioPausedForMove, file: file, line: line)
+        command(reader)
+        XCTAssertTrue(wait.isCancelled, file: file, line: line)
+        XCTAssertFalse(reader.isWaitingOutChapterPause, file: file, line: line)
+        XCTAssertNotNil(reader.audioPausedForMove, file: file, line: line)
+        XCTAssertEqual(reader.cursorPlace, expected, file: file, line: line)
+        XCTAssertNil(reader.audioPlaybackService.loadedURL, file: file, line: line)
+    }
+
+    /// Play alone ends the wait, even with a longer manifest pause.
+    func testPlayDuringAnAudioPause() throws {
+        try audioCommand(to: TextPlace(chapter: 1, offset: 0)) { $0.playOrResume() }
+    }
+
+    /// Pausing in the gap consumes it. The next Play starts immediately.
+    func testPauseThenPlayDuringAnAudioPause() throws {
+        try audioCommand(to: TextPlace(chapter: 1, offset: 0)) { reader in
+            reader.pause()
+            XCTAssertNil(reader.audioPausedForMove)
+            reader.playOrResume()
+        }
+    }
+
+    /// A skip counts from the position the listener can still inspect.
+    func testAudioSkipDuringThePause() throws {
+        try audioCommand(to: TextPlace(chapter: 0, offset: 88)) { $0.skipCharacters(count: -10) }
+    }
+
+    /// Next Heading hears the pending chapter, without skipping over it.
+    func testNextHeadingDuringAnAudioPause() throws {
+        try audioCommand(to: TextPlace(chapter: 1, offset: 0)) { $0.nextHeading() }
+    }
+
+    /// The current chapter remains available to restart.
+    func testRestartDuringAnAudioPause() throws {
+        try audioCommand(to: TextPlace(chapter: 0, offset: 0)) { reader in
+            reader.navigateTo(chapterIndex: reader.currentChapterIndex, characterOffset: 0)
+        }
+    }
+
+    /// An expiring minutes timer uses the same stop as a physical Pause.
+    func testMinutesTimerCancelsTheAudioWait() throws {
+        let reader = try reader()
+        reader.audioPlaybackService.onPlaybackFinished?()
+        let wait = try XCTUnwrap(reader.chapterStartAfterPause)
+        reader.startSleepTimer(duration: .minutes(30))
+        reader.sleepTimerService._expireForTesting()
+        XCTAssertTrue(wait.isCancelled)
+        XCTAssertFalse(reader.isPlaybackUnderWay)
+        XCTAssertEqual(reader.currentChapterIndex, 1)
+        XCTAssertEqual(reader.lastAnnouncement, ReaderViewModel.sleepTimerExpiredAnnouncement)
+    }
+
+    /// With both sources asking for a pause, reaching the chosen end wins.
+    func testEndOfHeadingPrecedesAnyAudioWait() throws {
+        let reader = try reader()
+        reader.chapterPauses = ChapterPauses(afterEachChapter: [6])
+        reader.startSleepTimer(duration: .endOfHeading)
+        reader.audioPlaybackService.onPlaybackFinished?()
+        XCTAssertNil(reader.chapterStartAfterPause)
+        XCTAssertFalse(reader.isPlaybackUnderWay)
+        XCTAssertEqual(reader.currentChapterIndex, 1)
+        XCTAssertEqual(reader.lastAnnouncement, ReaderViewModel.sleepTimerStoppedAtHeadingEndAnnouncement)
+    }
+
+    /// A timer set at the boundary itself must also consume the pending
+    /// start, even from a button that would normally start a resting book.
+    private func setTimerInPause(_ reader: ReaderViewModel, file: StaticString = #filePath, line: UInt = #line) throws {
+        let wait = try XCTUnwrap(reader.chapterStartAfterPause)
+        let next = try XCTUnwrap(reader.headingAfterPause)
+        reader.startSleepTimer(duration: .endOfHeading, startPlaybackIfNeeded: true)
+        XCTAssertTrue(wait.isCancelled, file: file, line: line)
+        XCTAssertFalse(reader.isPlaybackUnderWay, file: file, line: line)
+        XCTAssertFalse(reader.sleepTimerService.isActive, file: file, line: line)
+        XCTAssertEqual(reader.cursorPlace, next, file: file, line: line)
+        XCTAssertEqual(reader.lastAnnouncement, ReaderViewModel.sleepTimerStoppedAtHeadingEndAnnouncement, file: file, line: line)
+    }
+
+    /// Both tracks are silent and the listener still sees the one that ended.
+    func testEndOfHeadingSetDuringTheAudioWaitStopsImmediately() throws {
+        let reader = try reader()
+        reader.audioPlaybackService.onPlaybackFinished?()
+        try setTimerInPause(reader)
+        XCTAssertNil(reader.audioPlaybackService.loadedURL)
+    }
+
+    /// No word of the following heading is needed to finish this timer.
+    func testEndOfHeadingSetDuringTheSpeechWaitStopsImmediately() throws {
+        let reader = try waitingReader()
+        try setTimerInPause(reader)
+        XCTAssertFalse(reader.speechService.isSpeaking)
+        XCTAssertFalse(reader.readingStatsService.hasActiveSession)
+    }
+
+    /// A choice that arrives on another device takes effect without moving
+    /// this one, even when it switches a longer global pause off.
+    func testSyncedPauseAtTheSamePlaceAppliesToTheOpenReader() throws {
+        let reader = try reader()
+        var state = reader.book.readingState
+        state.localHeadingPause = 0
+        reader.takeSyncedReadingState(SyncedReadingState(bookID: reader.book.id, state: state, device: "Phone"))
+        XCTAssertEqual(reader.pauseAfterChapter(0), 0)
+        state.localHeadingPause = SettingsPolicy.inheritHeadingPause
+        reader.takeSyncedReadingState(SyncedReadingState(bookID: reader.book.id, state: state, device: "Phone"))
+        XCTAssertEqual(reader.pauseAfterChapter(0), 5)
+    }
+
+    /// No play command is sent. A clock tick at a chapter mark can advance
+    /// the book in place, keeping exactly the same player and item. A pause
+    /// sets the item's precise end at the next mark, independent of rate.
+    func testContinuousFileKeepsItsItemAtNoneAndStopsExactlyForAPause() throws {
+        let reader = try reader()
+        let directory = try AudioTestFixtures.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("guide.wav")
+        try AudioTestFixtures.writeSilence(to: file, duration: 30)
+        let service = reader.audioPlaybackService
+        XCTAssertTrue(service.load(url: file))
+        defer { service.stop() }
+        let item = try XCTUnwrap(service._playerItemForTesting)
+        let player = try XCTUnwrap(service._playerForTesting)
+        let cross = try XCTUnwrap(service.onChapterMark)
+        reader.book.localHeadingPause = 0
+        reader.setRecordingBoundary()
+        XCTAssertFalse(item.forwardPlaybackEndTime.isValid)
+        XCTAssertTrue(cross())
+        XCTAssertEqual(reader.currentChapterIndex, 1)
+        XCTAssertTrue(service._playerItemForTesting === item)
+        XCTAssertTrue(service._playerForTesting === player)
+        XCTAssertNil(reader.chapterStartAfterPause)
+
+        reader.book.localHeadingPause = 1.25
+        reader.setAudioSpeed(2)
+        reader.setRecordingBoundary()
+        XCTAssertFalse(cross())
+        XCTAssertEqual(item.forwardPlaybackEndTime.seconds, 20, accuracy: 0.001)
+        XCTAssertEqual(reader.pauseAfterChapter(1), 1.25)
+        reader.book.localHeadingPause = 0
+        reader.setRecordingBoundary()
+        XCTAssertFalse(item.forwardPlaybackEndTime.isValid)
+        XCTAssertTrue(cross())
+        XCTAssertEqual(reader.currentChapterIndex, 2)
+        XCTAssertTrue(service._playerItemForTesting === item)
+        XCTAssertFalse(cross(), "No mark after the final chapter")
+    }
+
+    /// A DAISY chapter can end inside a file. Stop the item there, even if
+    /// the next clock tick comes late. Loading clips alone plays no audio.
+    func testTheLastClipStopsBeforeTheNextHeadingsWords() throws {
+        let reader = try reader()
+        let directory = try AudioTestFixtures.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("tickets.wav")
+        try AudioTestFixtures.writeSilence(to: file, duration: 4)
+        let service = reader.audioPlaybackService
+        defer { service.stop() }
+        let chain = try XCTUnwrap(AudioClipChain(clips: [
+            .init(url: file, start: 0, end: 1),
+            .init(url: file, start: 1, end: 2.05)
+        ]))
+        XCTAssertFalse(service.loadClip(-1, of: chain))
+        XCTAssertFalse(service.loadClip(Int.max, of: chain))
+        XCTAssertTrue(service.loadClip(0, of: chain))
+        let item = try XCTUnwrap(service._playerItemForTesting)
+        XCTAssertFalse(item.forwardPlaybackEndTime.isValid)
+        XCTAssertTrue(service.loadClip(1, of: chain))
+        XCTAssertTrue(service._playerItemForTesting === item)
+        XCTAssertEqual(item.forwardPlaybackEndTime.seconds, 2.05, accuracy: 0.001)
+        reader.book.localHeadingPause = 0
+        service.refreshClipBoundary()
+        XCTAssertFalse(item.forwardPlaybackEndTime.isValid)
+        XCTAssertTrue(service.loadClip(1, of: chain.cut(at: 1.75)))
+        XCTAssertEqual(item.forwardPlaybackEndTime.seconds, 1.75, accuracy: 0.001)
+    }
+
+    /// Report a natural end with the speech service idle, as both paths do.
+    private func finishSpeech(_ reader: ReaderViewModel) {
+        reader.speechService.stop()
+        reader.speechService.onUtteranceFinished?()
+    }
+
+    /// A chapter with enough opening text to move back to it during the gap.
+    private func waitingReader() throws -> ReaderViewModel {
+        let opening = try headingPauseChapter("Opening\nWalk along the platform.", ["Opening"])
+        let fares = try headingPauseChapter("Fares\nShow a ticket.", ["Fares"])
+        let reader = try reader(.txt, chapters: [opening, fares])
+        reader.play()
+        XCTAssertFalse(reader.isWaitingOutChapterPause)
+        reader.currentCharacterOffset = "Opening\nWalk along the ".utf16.count
+        finishSpeech(reader)
+        XCTAssertTrue(reader.isWaitingOutChapterPause)
+        return reader
+    }
+
+    /// The heading shown and handed to the formatted text changes at the
+    /// end of the wait. The listening session and the AirPods stay with it.
+    func testFollowingAndNowPlayingAcrossTheWait() throws {
+        let reader = try waitingReader()
+        let wait = try XCTUnwrap(reader.chapterStartAfterPause)
+        let resting = reader.cursorPlace
+        reader.speechService.onWordSpoken?(NSRange(location: 0, length: 7), "Opening")
+        XCTAssertEqual(reader.cursorPlace, resting)
+        reader.refreshPlaybackUI()
+        XCTAssertEqual(reader.displayChapterIndex, 0)
+        XCTAssertEqual(reader.currentHeadingPosition.heading?.text, "Opening")
+        XCTAssertFalse(reader.speechService.isSpeaking)
+        XCTAssertTrue(reader.isPlaybackUnderWay)
+        XCTAssertTrue(reader.isCurrentlyPlaying)
+        XCTAssertTrue(reader.readingStatsService.hasActiveSession)
+        XCTAssertEqual(reader.nowPlayingCoordinator.playingOwnerID, reader.nowPlayingService.ownerID)
+        XCTAssertNil(reader.lastAnnouncement)
+
+        // Expire the work item without making the suite sleep five seconds.
+        wait.perform()
+        reader.refreshPlaybackUI()
+        XCTAssertFalse(reader.isWaitingOutChapterPause)
+        XCTAssertTrue(reader.speechService.isSpeaking)
+        XCTAssertEqual(reader.displayChapterIndex, 1)
+        XCTAssertEqual(reader.currentHeadingPosition.heading?.text, "Fares")
+        XCTAssertEqual(reader.speechService.currentText, "Fares\nShow a ticket.")
+        XCTAssertTrue(reader.readingStatsService.hasActiveSession)
+    }
+
+    /// The wait can finish during Where Am I? without speaking over it or
+    /// routing a text chapter through the audiobook player.
+    func testWhereAmIHoldsTheNextSpokenHeadingThroughItsEndSound() throws {
+        let reader = try waitingReader()
+        let end = WhereAmIEndSoundClock(holdingFor: reader)
+        reader.whereAmI()
+        XCTAssertTrue(reader.isWhereAmISpeaking)
+        try XCTUnwrap(reader.chapterStartAfterPause).perform()
+        XCTAssertTrue(reader.isChapterHeldByWhereAmI)
+        XCTAssertTrue(reader.isPlaybackUnderWay)
+        XCTAssertFalse(reader.speechService.isSpeaking)
+        reader.whereAmIAnnouncementFinished()
+        XCTAssertTrue(reader.isWhereAmIEndSoundPlaying)
+        XCTAssertEqual(reader.currentChapterIndex, 0)
+        end.passEndSound()
+        XCTAssertFalse(reader.isChapterHeldByWhereAmI)
+        XCTAssertFalse(reader.isWaitingOutChapterPause)
+        XCTAssertEqual(reader.currentChapterIndex, 1)
+        XCTAssertEqual(reader.speechService.currentText, "Fares\nShow a ticket.")
+    }
+
+    /// Closing the window must leave no start for a late callback to revive.
+    func testClosingDuringASpeechWaitCancelsTheStart() throws {
+        let reader = try waitingReader()
+        let wait = try XCTUnwrap(reader.chapterStartAfterPause)
+        reader.close()
+        XCTAssertTrue(wait.isCancelled)
+        wait.perform()
+        XCTAssertFalse(reader.speechService.isSpeaking)
+        XCTAssertNil(reader.chapterStartAfterPause)
+        XCTAssertNil(reader.headingAfterPause)
+        XCTAssertFalse(reader.readingStatsService.hasActiveSession)
+    }
+
+    /// A toggle sent through the remote command center pauses a silent
+    /// book too. Resuming it must not ask for another wait.
+    func testRemoteToggleThenPlayStartsAtTheHeadingImmediately() throws {
+        let reader = try waitingReader()
+        let wait = try XCTUnwrap(reader.chapterStartAfterPause)
+        let commands = reader.nowPlayingCoordinator
+        XCTAssertEqual(commands.acceptRemoteCommand(.togglePlayPause), .success)
+        XCTAssertTrue(wait.isCancelled)
+        XCTAssertFalse(reader.isPlaybackUnderWay)
+        XCTAssertFalse(reader.readingStatsService.hasActiveSession)
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 1, offset: 0))
+        XCTAssertEqual(commands.acceptRemoteCommand(.play), .success)
+        XCTAssertTrue(reader.speechService.isSpeaking)
+        XCTAssertFalse(reader.isWaitingOutChapterPause)
+        XCTAssertEqual(reader.speechService.currentText, "Fares\nShow a ticket.")
+    }
+
+    /// Explicit Play alone ends a listener's wait.
+    func testPlayFinishesTheWait() throws {
+        let reader = try waitingReader()
+        reader.playOrResume()
+        XCTAssertTrue(reader.speechService.isSpeaking)
+        XCTAssertNil(reader.chapterStartAfterPause)
+        XCTAssertEqual(reader.currentChapterIndex, 1)
+    }
+
+    /// The next heading is still the one the listener hasn't heard.
+    func testNextHeadingTakesOverTheWait() throws {
+        let reader = try waitingReader()
+        reader.nextHeading()
+        XCTAssertTrue(reader.speechService.isSpeaking)
+        XCTAssertFalse(reader.isWaitingOutChapterPause)
+        XCTAssertEqual(reader.currentChapterIndex, 1)
+        XCTAssertEqual(reader.libraryViewModel.bookByID(reader.book.id)?.readingPosition?.chapterIndex, 1)
+        XCTAssertEqual(reader.lastAnnouncement, "Heading: Fares")
+    }
+
+    /// Restart the chapter that is still current and hear it at once.
+    func testRestartingTheChapterReplacesThePendingStart() throws {
+        let reader = try waitingReader()
+        reader.navigateTo(chapterIndex: reader.currentChapterIndex, characterOffset: 0)
+        XCTAssertTrue(reader.speechService.isSpeaking)
+        XCTAssertFalse(reader.isWaitingOutChapterPause)
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 0, offset: 0))
+        XCTAssertTrue(reader.speechService.currentText.hasPrefix("Opening"))
+    }
+
+    /// A time skip uses the usual book clock and starts where it landed.
+    func testSkipFromThePauseMovesImmediately() throws {
+        let reader = try waitingReader()
+        let before = reader.currentCharacterOffset
+        reader.skipByTime(seconds: -1)
+        XCTAssertFalse(reader.isWaitingOutChapterPause)
+        XCTAssertTrue(reader.speechService.isSpeaking)
+        XCTAssertLessThan(reader.currentCharacterOffset, before)
+        XCTAssertEqual(reader.currentChapterIndex, 0)
+        let saved = try XCTUnwrap(reader.libraryViewModel.bookByID(reader.book.id)?.readingPosition)
+        XCTAssertEqual(saved.characterOffset, reader.currentCharacterOffset)
+    }
+
+    /// Expiry while both voices are silent still ends the session.
+    func testMinutesTimerDuringASpeechWaitStopsThere() throws {
+        let reader = try waitingReader()
+        reader.startSleepTimer(duration: .minutes(30))
+        reader.sleepTimerService._expireForTesting()
+        XCTAssertFalse(reader.isPlaybackUnderWay)
+        XCTAssertEqual(reader.currentChapterIndex, 1)
+        XCTAssertFalse(reader.readingStatsService.hasActiveSession)
+        XCTAssertEqual(reader.lastAnnouncement, ReaderViewModel.sleepTimerExpiredAnnouncement)
+        reader.play()
+        XCTAssertTrue(reader.speechService.isSpeaking)
+        XCTAssertFalse(reader.isWaitingOutChapterPause)
+    }
+
+    /// An internal heading uses the same cut in the direct utterance and
+    /// the render signature. Speech on each side maps to the printed text.
+    func testAnInlinePauseSurvivesEditsAndKeepsWordOffsets() throws {
+        let text = "Index\n🚏 Rd. 5\nFares\nPay here."
+        let chapter = try headingPauseChapter(text, ["Index", "Fares"])
+        let rule = SubstitutionRule(name: "Road", pattern: "Rd.", replacement: "Road number", isRegex: false)
+        let reader = try reader(.txt, chapters: [chapter], rules: [rule])
+        let prepared = try XCTUnwrap(reader.preparedSpeech(forChapterAt: 0))
+        let request = reader.renderRequest(for: prepared)
+        XCTAssertEqual(request.text, "Index\n🚏 Road number 5\n")
+        reader.play()
+        XCTAssertTrue(reader.speechService.usingDirectMode)
+        XCTAssertEqual(reader.speechService.currentText, request.text)
+        XCTAssertFalse(reader.isWaitingOutChapterPause)
+        finishSpeech(reader)
+        let wait = try XCTUnwrap(reader.chapterStartAfterPause)
+        XCTAssertEqual(reader.headingAfterPause?.offset, chapter.headings.last?.characterOffset)
+        wait.perform()
+        XCTAssertEqual(reader.speechService.currentText, "Fares\nPay here.")
+        reader.speechService.onWordSpoken?(NSRange(location: "Fares\n".utf16.count, length: 3), "Pay")
+        XCTAssertEqual(reader.currentCharacterOffset, "Index\n🚏 Rd. 5\nFares\n".utf16.count)
+        XCTAssertFalse(reader.isWaitingOutChapterPause)
+        // Jump back across the cut and hear the preceding section immediately.
+        reader.navigateTo(chapterIndex: 0, characterOffset: 0)
+        XCTAssertEqual(reader.speechService.currentText, request.text)
+        XCTAssertFalse(reader.isWaitingOutChapterPause)
+    }
+
+    /// A substitution can put a heading's mapped offset inside a single
+    /// character. The voice must get its first word, never an empty slice.
+    func testACutInsideTheFirstSpokenCharacterKeepsTheWholeWord() throws {
+        let chapters = try [headingPauseChapter("\nTickets\nShow one.", ["Tickets"]), headingPauseChapter("\nFares", ["Fares"])]
+        let reader = try reader(.txt, chapters: chapters, rules: [
+            SubstitutionRule(pattern: "\nT", replacement: "🚌 T"),
+            SubstitutionRule(pattern: "\nF", replacement: "e\u{301} F")
+        ])
+        for (index, expected) in ["🚌 Tickets\nShow one.", "e\u{301} Fares"].enumerated() {
+            let speech = try XCTUnwrap(reader.preparedSpeech(forChapterAt: index))
+            XCTAssertEqual(speech.text, expected)
+            XCTAssertEqual(reader.renderRequest(for: speech).text, speech.text)
+        }
+    }
+
+    /// A chapter that starts at offset zero includes words put there by
+    /// a substitution, both after an automatic wait and after Pause and Play.
+    func testTheChapterAfterAWaitKeepsItsInsertedOpening() throws {
+        let reader = try reader(.txt, chapters: [
+            headingPauseChapter("Start here.", []),
+            headingPauseChapter("Tickets\nShow one.", ["Tickets"]),
+            headingPauseChapter("Fares\nPay here.", ["Fares"])
+        ], rules: [SubstitutionRule(pattern: "^", replacement: "Entry: ", isRegex: true)])
+        reader.play()
+        finishSpeech(reader)
+        try XCTUnwrap(reader.chapterStartAfterPause).perform()
+        XCTAssertEqual(reader.speechService.currentText, "Entry: Tickets\nShow one.")
+        finishSpeech(reader)
+        XCTAssertTrue(reader.isWaitingOutChapterPause)
+        reader.pause()
+        reader.playOrResume()
+        XCTAssertEqual(reader.speechService.currentText, "Entry: Fares\nPay here.")
+        XCTAssertFalse(reader.isWaitingOutChapterPause)
+    }
+
+    /// The timer owns an internal cut too. Play after the stop speaks the heading.
+    func testEndOfHeadingInsideAChapterComesBeforeItsPause() throws {
+        let part = try headingPauseChapter("Terms\nWho can ride.\nFares\nWhere to pay.", ["Terms", "Fares"])
+        let reader = try reader(.txt, chapters: [part])
+        reader.play()
+        reader.startSleepTimer(duration: .endOfHeading)
+        finishSpeech(reader)
+        XCTAssertFalse(reader.sleepTimerService.isActive)
+        XCTAssertNil(reader.chapterStartAfterPause)
+        XCTAssertEqual(reader.currentCharacterOffset, part.headings.last?.characterOffset)
+        XCTAssertEqual(reader.lastAnnouncement, ReaderViewModel.sleepTimerStoppedAtHeadingEndAnnouncement)
+        reader.play()
+        XCTAssertEqual(reader.speechService.currentText, "Fares\nWhere to pay.")
+        XCTAssertFalse(reader.isWaitingOutChapterPause)
+    }
+
+    /// A rule leaves nothing to hear before the next chapter's first title.
+    /// The timer stops there even though the printed heading isn't at zero.
+    func testEndOfHeadingPrecedesTheWaitAfterAnUnspokenLead() throws {
+        let reader = try reader(.txt, chapters: [
+            headingPauseChapter("Tickets\nShow one.", ["Tickets"]),
+            headingPauseChapter("Omit this.\nFares\nPay here.", ["Fares"])
+        ], rules: [SubstitutionRule(pattern: "Omit this.", replacement: "")])
+        reader.play()
+        reader.startSleepTimer(duration: .endOfHeading)
+        finishSpeech(reader)
+        XCTAssertFalse(reader.sleepTimerService.isActive)
+        XCTAssertNil(reader.chapterStartAfterPause)
+        XCTAssertFalse(reader.isPlaybackUnderWay)
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 1, offset: "Omit this.\n".utf16.count))
+        XCTAssertEqual(reader.lastAnnouncement, ReaderViewModel.sleepTimerStoppedAtHeadingEndAnnouncement)
+        reader.play()
+        XCTAssertEqual(reader.speechService.currentText, "Fares\nPay here.")
+    }
+
+    /// A skipped section, an untitled chapter and the rest of a group of
+    /// titles don't earn a pause. The first title does.
+    func testOnePauseForSuccessiveTitlesAcrossChapterFiles() throws {
+        let reader = try reader(.txt, chapters: [
+            headingPauseChapter("Read this.", []),
+            headingPauseChapter("Details\nPast timetables.", ["Details"]),
+            headingPauseChapter("Still here.\nPart Two", ["Part Two"]),
+            headingPauseChapter("\nTickets\nExchanges\nShow the receipt.", ["Tickets", "Exchanges"])
+        ], skipping: ["Details"])
+        reader.play()
+        finishSpeech(reader)
+        XCTAssertFalse(reader.isWaitingOutChapterPause)
+        XCTAssertEqual(reader.speechService.currentText, "Still here.\n")
+        finishSpeech(reader)
+        let wait = try XCTUnwrap(reader.chapterStartAfterPause)
+        wait.perform()
+        XCTAssertEqual(reader.speechService.currentText, "Part Two")
+        finishSpeech(reader)
+        XCTAssertFalse(reader.isWaitingOutChapterPause)
+        XCTAssertEqual(reader.speechService.currentText, "\nTickets\nExchanges\nShow the receipt.")
+        finishSpeech(reader)
+        XCTAssertFalse(reader.isWaitingOutChapterPause, "Never wait after the book ends")
+    }
+
+    /// A substitution can remove a title and leave its entire chapter silent.
+    /// Keep one wait after prose, then none between the remaining titles.
+    func testMutedChaptersDoNotConsumeOrMultiplyAGroupPause() throws {
+        let reader = try reader(.txt, chapters: [
+            headingPauseChapter("Start\nRead this.", ["Start"]),
+            headingPauseChapter("Part Two", ["Part Two"]),
+            headingPauseChapter("Fares", ["Fares"]),
+            headingPauseChapter("Details\nOmit.", ["Details"]),
+            headingPauseChapter("Tickets\nShow one.", ["Tickets"])
+        ], rules: [
+            SubstitutionRule(pattern: "Part Two", replacement: ""),
+            SubstitutionRule(pattern: "Details\nOmit.", replacement: "")
+        ])
+        reader.play()
+        finishSpeech(reader)
+        XCTAssertEqual(reader.headingAfterPause, TextPlace(chapter: 2, offset: 0))
+        try XCTUnwrap(reader.chapterStartAfterPause).perform()
+        XCTAssertEqual(reader.speechService.currentText, "Fares")
+        finishSpeech(reader)
+        XCTAssertNil(reader.chapterStartAfterPause)
+        XCTAssertEqual(reader.speechService.currentText, "Tickets\nShow one.")
+    }
+
+    /// Enabling a pause in a one-chapter book takes effect at the next
+    /// heading. Moving through several stops restarts the current word once.
+    func testEnablingAPauseRecutsTheSpokenChapterFromTheCurrentWord() async throws {
+        let chapter = try headingPauseChapter("Opening\nKeep this word.\nFares\nPay here.", ["Opening", "Fares"])
+        let reader = try reader(.txt, chapters: [chapter], initialPause: 0)
+        reader.play()
+        XCTAssertEqual(reader.speechService.currentText, chapter.text)
+        let generation = reader.chapterPlaybackGeneration
+        for seconds in [0.25, 0.5, 1.75, 2] { reader.settingsViewModel.headingPauseSeconds = seconds }
+        let offset = "Opening\nKeep ".utf16.count
+        reader.speechService.onWordSpoken?(NSRange(location: offset, length: 4), "this")
+        XCTAssertEqual(reader.chapterPlaybackGeneration, generation)
+        let cut = await eventually { reader.utteranceRange != nil }
+        XCTAssertTrue(cut)
+        XCTAssertTrue(reader.speechService.usingDirectMode)
+        XCTAssertEqual(reader.speechService.currentText, "this word.\n")
+        XCTAssertEqual(reader.currentCharacterOffset, offset)
+        XCTAssertEqual(reader.chapterPlaybackGeneration, generation + 1)
+        finishSpeech(reader)
+        XCTAssertEqual(reader.pauseAfterChapter(nil), 2)
+        try XCTUnwrap(reader.chapterStartAfterPause).perform()
+        XCTAssertEqual(reader.speechService.currentText, "Fares\nPay here.")
+    }
+
+    /// A book-specific setting must never wake the book, even after the
+    /// slider has had time to settle.
+    func testEnablingAPauseLeavesAPausedBookAlone() async throws {
+        let chapter = try headingPauseChapter("Opening\nKeep this word.\nFares\nPay here.", ["Opening", "Fares"])
+        let reader = try reader(.txt, chapters: [chapter], initialPause: 0)
+        reader.play()
+        reader.pause()
+        let generation = reader.chapterPlaybackGeneration
+        reader.book.localHeadingPause = 2
+        let restarted = await eventually(timeout: 0.6) { reader.chapterPlaybackGeneration != generation }
+        XCTAssertFalse(restarted)
+        XCTAssertFalse(reader.isPlaybackUnderWay)
+        XCTAssertNil(reader.chapterStartAfterPause)
+    }
+
+    /// A section cut before the choice changed finishes on its own path.
+    /// None means no scheduled wait or background hold at that old cut.
+    func testTurningOffPausesBeforeACutContinuesImmediately() throws {
+        let chapter = try headingPauseChapter("Terms\nWho can ride.\nFares\nPay here.", ["Terms", "Fares"])
+        let reader = try reader(.txt, chapters: [chapter])
+        reader.play()
+        XCTAssertEqual(reader.speechService.currentText, "Terms\nWho can ride.\n")
+        reader.book.localHeadingPause = 0
+        finishSpeech(reader)
+        XCTAssertNil(reader.chapterStartAfterPause)
+        XCTAssertNil(reader.headingAfterPause)
+        XCTAssertEqual(reader.currentCharacterOffset, chapter.headings.last?.characterOffset)
+        XCTAssertTrue(reader.speechService.isSpeaking)
+        XCTAssertEqual(reader.speechService.currentText, chapter.text)
+    }
+
+    /// With None even the rendered text is the old full chapter. Reader
+    /// time estimates count the same book content at every pause setting.
+    func testNonePreservesWholeChaptersAndBookTime() throws {
+        let part = try headingPauseChapter("Terms\nWho can ride.\nFares\nWhere to pay.", ["Terms", "Fares"])
+        let reader = try reader(.txt, chapters: [part, headingPauseChapter("Refunds\nApply here.", ["Refunds"])])
+        let total = reader.totalEstimatedTime
+        let heading = try XCTUnwrap(reader.headings.first)
+        let section = reader.timeEstimateForHeading(heading)
+        reader.book.localHeadingPause = 0
+        XCTAssertEqual(reader.totalEstimatedTime, total)
+        XCTAssertEqual(reader.timeRemaining, total)
+        XCTAssertEqual(reader.timeEstimateForHeading(heading), section)
+        let prepared = try XCTUnwrap(reader.preparedSpeech(forChapterAt: 0))
+        XCTAssertEqual(reader.renderRequest(for: prepared).text, part.text)
+        reader.play()
+        XCTAssertNil(reader.utteranceRange)
+        XCTAssertEqual(reader.speechService.currentText, part.text)
+        finishSpeech(reader)
+        XCTAssertEqual(reader.currentChapterIndex, 1)
+        XCTAssertFalse(reader.isWaitingOutChapterPause)
+    }
+}

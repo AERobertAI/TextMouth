@@ -379,6 +379,9 @@ private struct PlainTextExtractor {
             // Text leaves provide ordinary prose and inline formatting
             // contents; inline code is read as its characters.
             append(node.literalBytes, isBookText: true)
+            if let observer, let equation = node.endingEquation {
+                observer.equation(equation, endingAt: utf16Length)
+            }
         case .softBreak:
             // A wrapped Markdown source line is a space in the spoken
             // paragraph, but not inside Chinese or Japanese.

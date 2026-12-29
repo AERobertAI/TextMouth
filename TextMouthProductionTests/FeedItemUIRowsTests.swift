@@ -209,6 +209,7 @@ final class FeedItemUIRowsTests: XCTestCase {
             ("a voice", { $0.localVoiceID = "com.apple.voice.compact.en-GB.Daniel" }),
             ("a speed", { $0.localWPM = 220 }),
             ("a pitch", { $0.localPitch = 1.1 }),
+            ("no pause between headings", { $0.localHeadingPause = 0 }),
             ("headings skipped", { $0.skippedHeadingIDs = ["chapter-2"] }),
             ("an end of its own", { $0.localEndOfBookBehavior = "stop" }),
             ("a skip forward", { $0.localSkipForwardUnit = "30s" }),
@@ -226,6 +227,7 @@ final class FeedItemUIRowsTests: XCTestCase {
         // Gone back to a chapter at a time, as every book shows (FR95).
         var goneBack = plain
         goneBack.formattedTextScope = "chapter"
+        goneBack.localHeadingPause = SettingsPolicy.inheritHeadingPause
         XCTAssertFalse(goneBack.hasOwnSettings)
     }
 

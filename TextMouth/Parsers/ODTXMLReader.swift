@@ -41,6 +41,23 @@ package class ODTXMLReader: OfficeXMLReader {
         "http://www.w3.org/1999/xlink": "xlink",
     ]
 
+    /// Both Impress and Writer can embed a formula or name its directory.
+    /// Other readers need neither the table nor an equation parser.
+    var formulas: [String: Equation] = [:]
+    lazy var equation = EquationReader()
+
+    /// Never follow URLs or paths on disk. Resolve escaped package names
+    /// relative to content.xml, rejecting anything above the package root.
+    func linkedEquation(_ href: String?) -> Equation? {
+        guard let href, !href.hasPrefix("/"), !href.contains(":") else { return nil }
+        // The reference names a directory, with or without a final slash.
+        // Resolve the member inside it, since a directory alone is no part.
+        let folder = href.prefix { $0 != "#" && $0 != "?" }
+        let content = ODTDocumentReader.Package.contentPath
+        guard !folder.isEmpty, let path = OfficePartPaths.resolve("\(folder)/\(content)", relativeTo: content) else { return nil }
+        return formulas[path]
+    }
+
     /// Prepares to read `data`, the part at `file` in the package, ending the
     /// read of a part that cannot be read with `unreadable`: by default the
     /// sentence of an OpenDocument text document, and a spreadsheet's reader

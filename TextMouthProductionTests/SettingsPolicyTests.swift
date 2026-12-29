@@ -18,6 +18,7 @@ final class SettingsPolicyTests: XCTestCase {
             (SettingsPolicy.rewindSmartThreshold, 5...600, 70),
             (SettingsPolicy.sleepFadeOutDuration, 0...10, 0),
             (SettingsPolicy.punctuationPauseLevel, 0...3, 0),
+            (SettingsPolicy.headingPauseSeconds, 0...5, 0),
             (SettingsPolicy.bluetoothDisconnectDelay, 1...10, 2),
             (SettingsPolicy.restartTimerGestureWindow, 0.5...10, 2),
             (SettingsPolicy.soundEffectsVolume, 0...1, 0.5),
@@ -29,6 +30,20 @@ final class SettingsPolicyTests: XCTestCase {
             XCTAssertTrue(rule.range.contains(rule.defaultValue), rule.key)
         }
         XCTAssertEqual(SettingsPolicy.pitchStep, 0.1)
+    }
+
+    /// Values typed outside Settings stay within the slider's 21 stops.
+    func testHeadingPauseUsesRealQuarterSeconds() {
+        for quarter in 0...20 {
+            let seconds = Double(quarter) / 4
+            XCTAssertEqual(SettingsPolicy.validatedHeadingPause(seconds), seconds)
+        }
+        XCTAssertEqual(SettingsPolicy.validatedHeadingPause(0.12), 0)
+        XCTAssertEqual(SettingsPolicy.validatedHeadingPause(0.13), 0.25)
+        XCTAssertEqual(SettingsPolicy.validatedHeadingPause(-2), 0)
+        XCTAssertEqual(SettingsPolicy.validatedHeadingPause(60), 5)
+        XCTAssertEqual(SettingsPolicy.validatedHeadingPause(.infinity), 0)
+        XCTAssertEqual(SettingsPolicy.validatedHeadingPause(.nan), 0)
     }
 
     /// The double-press time (FR12) is half a second until the user picks

@@ -1792,13 +1792,21 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     func selectedTextForExport(_ receive: @escaping @MainActor (String?) -> Void) {
         guard isReady else { receive(nil); return }
         let page = generation
-        call("return textmouth.selectedWords()", [:]) { [weak self] answer in // l10n: no (script)
-            guard let self, isReady, generation == page,
-                  let text = (try? answer.get()) as? String, !text.isEmpty else {
-                receive(nil)
-                return
-            }
+        // Check again after any time spent reading a publisher's MathML.
+        let deliver: @MainActor (String?) -> Void = { [weak self] text in
+            guard let self, isReady, generation == page, let text, !text.isEmpty else { receive(nil); return }
             receive(text)
+        }
+        call("return textmouth.selectedWords()", [:]) { answer in // l10n: no (script)
+            let selected = try? answer.get()
+            guard let pieces = selected as? [String] else { deliver(selected as? String); return }
+            // Keep XML parsing off the main actor, as for page alignment.
+            Task {
+                let text = await Task.detached(priority: .userInitiated) {
+                    Equation.readingOfSelection(pieces)
+                }.value
+                deliver(text)
+            }
         }
     }
 

@@ -388,12 +388,17 @@ final class PlaybackSettingsAuditTests: XCTestCase {
 
         try withHostedControls(ReaderBookSettingsSheet(viewModel: reader)) { controls in
             let adjustable = controls.filter { [.slider, .incrementor].contains($0.role) }
-            XCTAssertEqual(adjustable.map(\.role), [.slider, .slider], "\(controls.map(\.label))")
+            XCTAssertEqual(adjustable.map(\.role), [.slider, .slider, .slider], "\(controls.map(\.label))")
             XCTAssertEqual(
                 adjustable.map(\.label),
-                [BookSettingsWording.audioSpeedLabel, BookSettingsWording.audioPitchLabel],
-                "the speed's slider, then the pitch's under it"
+                [BookSettingsWording.audioSpeedLabel, BookSettingsWording.audioPitchLabel, SettingsWording.headingPause],
+                "the speed, pitch and pause in that order"
             )
+            let pause = try XCTUnwrap(adjustable.last)
+            XCTAssertEqual(pause.valueDescription, "Same as in Settings (None)")
+            _ = pause.element.accessibilityPerformIncrement()
+            XCTAssertEqual(reader.book.ownHeadingPause, 0)
+            XCTAssertTrue(waitUntil(timeout: 30) { pause.element.accessibilityValueDescription() == "None" })
             let slider = try XCTUnwrap(adjustable.first)
             XCTAssertEqual(slider.label, BookSettingsWording.audioSpeedLabel)
             XCTAssertEqual(slider.label, "Audio speed")
@@ -558,6 +563,11 @@ final class PlaybackSettingsAuditTests: XCTestCase {
             size: size,
             until: { view in self.accessibleControls(in: view).filter { labels.contains($0.label) }.count == 2 }
         ) { hostingView in
+            let pauses = accessibleControls(in: hostingView).filter { $0.label == SettingsWording.headingPause }
+            XCTAssertEqual(pauses.map(\.role), [.slider])
+            XCTAssertEqual(pauses.first?.hint, SettingsWording.headingPauseHint)
+            _ = pauses.first?.element.accessibilityPerformIncrement()
+            XCTAssertEqual(settings.headingPauseSeconds, 0.25)
             let found = accessibleControls(in: hostingView).filter { labels.contains($0.label) }
             XCTAssertEqual(found.map(\.role), [.slider, .slider], "no stepper beside either slider")
             XCTAssertEqual(found.map(\.label), ["Default audio speed", "Default audio pitch"])

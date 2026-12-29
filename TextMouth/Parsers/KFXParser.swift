@@ -87,6 +87,35 @@ package enum KFXParser {
 
     // MARK: Containers
 
+    /// A manual may quote MathML as plain text. Only an annotation in a
+    /// story, section or inline object names a real formula. Ion writes
+    /// symbol IDs as big-endian integers. Skip parts lacking the final
+    /// two bytes of this ID before asking the bounded decoder to check.
+    static func hasMathML(in url: URL) throws -> Bool {
+        let opened = try containers(at: url)
+        let id = KFXSymbol.mathML
+        let suffix = [UInt8(truncatingIfNeeded: id >> 8), UInt8(truncatingIfNeeded: id)]
+        var budget = KFXContainer.maximumValues
+        return (opened.main + opened.sidecars).contains { container in
+            container.entities.contains { entity in
+                guard [KFXSymbol.storyline, KFXSymbol.section, KFXSymbol.inlineFragment].contains(entity.type),
+                      let payload = try? container.payload(of: entity),
+                      payload.bytes[payload.range].firstRange(of: suffix) != nil,
+                      let root = try? IonReader.firstValue(in: payload, budget: &budget) else { return false }
+                var pending = [root]
+                while let value = pending.popLast() {
+                    if let object = value.structValue {
+                        if object[KFXSymbol.annotationKind]?.symbolID == id { return true }
+                        for field in object.fields { pending.append(field.value) }
+                    } else if let items = value.listValue {
+                        pending.append(contentsOf: items)
+                    }
+                }
+                return false
+            }
+        }
+    }
+
     /// Whether anything beside the book at `url` (its `.sdr` folder, a
     /// voucher with its name) says it is protected. The app asks this of a
     /// source file before it copies the file into the library, where the

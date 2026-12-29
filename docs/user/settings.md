@@ -13,7 +13,7 @@ Every tab but Text and Library scrolls when it is taller than the window, its gr
 A slider is labelled by its setting alone, as "Default speed" or "Bluetooth disconnect delay", since VoiceOver names the kind of control itself, and the value shown beside a slider is read once, as the slider's value, with its unit.
 
 On the iPhone, Settings is one list of sections, each under a heading that VoiceOver's Headings rotor moves by.
-They are Voice, Navigation, Rewind on Resume, Punctuation Pauses, Text, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Documents, Tables and Spreadsheets, and Pictures.
+They are Voice, Navigation, Rewind on Resume, Playback, Punctuation Pauses, Text, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Documents, Tables and Spreadsheets, and Pictures.
 Then come Transcription, Feeds, Removal Behavior, Storage, Library, Titles, Statistics, Interface Language, About, and Sync.
 Shortcuts is a row under Navigation, Views a button under Library, and Titles holds the leading articles and narrator choices (see [Settings: the Library tab](settings-library.md#on-the-iphone) and [Settings: the Shortcuts tab](settings-shortcuts.md#on-the-iphone)).
 Its Feeds section is in [Settings for feeds](feeds-on-iphone.md#settings-for-feeds).
@@ -51,6 +51,9 @@ The Playback tab begins with these groups:
 - Rewind on Resume takes a book read aloud back to the start of its sentence, paragraph, or heading when you play it again after a pause.
   It starts at None, and an audiobook always goes on where it paused.
   With Smart rewind mode on, a pause must last at least as long as the Minimum pause threshold, 70 seconds until you choose from 5 to 600.
+- [Pause between headings](book-information.md#pause-between-headings) sets how long the book waits as it plays on.
+  The slider starts at None and goes up in quarter seconds to 5 seconds.
+  On the iPhone, it is under Playback, between Rewind on Resume and Punctuation Pauses.
 - Punctuation Pauses makes the voice wait longer: Subtle after sentences, Moderate after commas too, and Heavy at paragraph breaks as well.
   It starts at Off.
 - Auto-play after navigation, off until you check it, plays the book when you choose a heading, a bookmark, or a search result.

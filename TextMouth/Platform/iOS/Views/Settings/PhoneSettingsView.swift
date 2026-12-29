@@ -263,6 +263,8 @@ struct PhoneSettingsView: View {
                     smartMode: settings.rewindSmartMode
                 )
             )
+        case .playback:
+            sliderRow(.headingPause(), value: noted($settings.headingPauseSeconds))
         case .punctuationPauses:
             stepperRow(.punctuationPauseLevel, value: noted($settings.punctuationPauseLevel))
         case .text:

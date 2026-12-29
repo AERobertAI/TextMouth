@@ -86,7 +86,8 @@ package enum MarkdownMarker {
                 // the space too. Leaving that comment in the rest would
                 // make the whole line raw HTML and hide its words (FR68).
                 hasPagePair = true
-            } else if MarkdownTranscriptTime.milliseconds(in: comment) != nil || NumberedListParts.Style(comment: comment) != nil
+            } else if comment.hasPrefix(Equation.markerPrefix) || MarkdownTranscriptTime.milliseconds(in: comment) != nil
+                        || NumberedListParts.Style(comment: comment) != nil
                         || (withColumnNames && ColumnNameMark(comment) != nil) {
                 foundFormatting = true
             } else {

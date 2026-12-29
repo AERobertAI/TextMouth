@@ -338,6 +338,12 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// page's number stands; nil in any other part.
     private var marginFields: WordMarginFields?
 
+    /// OMML has runs and properties of its own. Only the completed formula
+    /// belongs to Word's run, or to a run and paragraph supplied for it.
+    private let equation = EquationReader()
+    private var equationOwnsRun = false
+    private var equationOwnsParagraph = false
+
     /// What cuts a run in two.
     fileprivate enum RunCut {
         /// A page start; `joinsWords` when it is a `w:br`, which stood
@@ -345,6 +351,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         case pageStart(joinsWords: Bool)
         /// A picture in the line, with the words it is read as.
         case picture(String)
+        /// An equation between two pieces of ordinary Word text.
+        case equation(Equation)
         /// The link that a field is begins, to this address, or ends (nil).
         case link(String?)
     }
@@ -456,6 +464,10 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
 
         // Cancel is heard while a very large part is parsed
         if stopIfCancelled(parser) { return }
+        if equation.isOpen {
+            _ = equation.start(elementName, attributes)
+            return
+        }
 
         // A subtree that is not read is passed over whole, and the structure
         // that nests paragraphs or chooses between copies is settled before
@@ -477,6 +489,14 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         guard trackedChangeDepth == 0 else { return }
 
         switch localName {
+        case "oMath" where elementName != "w:oMath":
+            // The same local name in Word's namespace is a run property.
+            // m:oMath may stand on its own in a display (m:oMathPara).
+            equationOwnsParagraph = !paragraph.isOpen
+            equationOwnsRun = !paragraph.isInRun
+            if equationOwnsParagraph { startParagraph() }
+            if equationOwnsRun { startRun() }
+            _ = equation.start(elementName, attributes)
         case "p":
             // Start of a paragraph -- reset paragraph state
             startParagraph()
@@ -681,6 +701,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     }
 
     package func parser(_ parser: XMLParser, foundCharacters string: String) {
+        if equation.isOpen { equation.characters(string); return }
         // Only capture text inside <w:t> elements (handled by element context),
         // and not in a subtree that is skipped, in a hidden run, or in text a
         // tracked change deleted or moved away (its words are read once, where
@@ -733,6 +754,18 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             if !elementStack.isEmpty {
                 elementStack.removeLast()
             }
+        }
+
+        if equation.isOpen {
+            if let result = equation.end(), !runIsUnread, !paragraph.runSkipsText, marginFields?.leavesWordsOut != true {
+                cutRun(.equation(result))
+                producedText = true
+            }
+            if !equation.isOpen {
+                if equationOwnsRun { endRun() }
+                if equationOwnsParagraph { endParagraph() }
+            }
+            return
         }
 
         // The end of a skipped subtree, or of structure that nested or chose
@@ -810,13 +843,12 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
 
     /// The namespace prefixes of a `mc:Choice`'s `Requires` whose content the
     /// reader finds by element name: the text boxes of word processing shapes
-    /// (`wps`), of their groups (`wpg`), and of their canvases (`wpc`); in the
-    /// LibreOffice test documents these are the only ones whose choices hold
-    /// words. It is not a list of what the reader cannot read: a prefix it has
+    /// (`wps`), of their groups (`wpg`), of their canvases (`wpc`), and Office
+    /// equations (`m`). A prefix it has
     /// never heard of must send the reader to the fallback, which older readers
     /// get (a typed emoji is a `w16se:symEx` choice and the character itself in
     /// the fallback).
-    private static let understoodPrefixes: Set<String> = ["wps", "wpg", "wpc"]
+    private static let understoodPrefixes: Set<String> = ["wps", "wpg", "wpc", "m"]
 
     /// Whether every prefix in `requires` (a `mc:Choice`'s attribute: prefixes
     /// separated by white space) is one the reader understands.
@@ -1337,6 +1369,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
                 }
             case .picture(let words):
                 appendPicture(words)
+            case .equation(let formula):
+                appendRunText(formula.reading, equation: formula)
             case .link(let address):
                 setFieldLink(address)
             }
@@ -1347,7 +1381,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// Adds `piece`, a run or a piece of one, to the paragraph (or to the
     /// hyperlink label being read) in the run's emphasis. A page that has begun
     /// is written first when `piece` holds a word.
-    private func appendRunText(_ piece: String) {
+    private func appendRunText(_ piece: String, equation: Equation? = nil) {
         // After a page `w:br` the whitespace that begins the next words is
         // dropped: one space separates the words on either side of the break,
         // written with the marker (or in the link label), as the newline the
@@ -1388,6 +1422,13 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         // dashes, and ellipses are not turned typographic (`MarkdownEmphasis`
         // writes every stretch through `MarkdownLiteral`). A line break ends
         // the stretch; tabs are not punctuation, so they pass through.
+        // A closing emphasis delimiter between the reading and its marker
+        // would separate them in Markdown. The equation has its own styling.
+        if let equation {
+            appendFixed(equation.markdown)
+            paragraph.hasContent = true
+            return
+        }
         var style = MarkdownEmphasis.Style()
         if paragraph.runIsBold && marginFields == nil { style.insert(.strong) }
         if paragraph.runIsItalic && marginFields == nil { style.insert(.emphasis) }

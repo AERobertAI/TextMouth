@@ -70,8 +70,8 @@ Limits today:
 ## What the formatted text shows of the book's structure
 <!-- id: reader-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/MarkdownFootnoteTests.swift -->
 
-Formatted text shows how the chapter is laid out as well as its paragraphs, headings, and page breaks.
-The words are the same as in Plain Text, and so are the speech and the highlight that follows it.
+Formatted text adds the chapter's layout to its paragraphs, headings and page breaks.
+The words and speech are the same as in Plain Text.
 
 - Lists keep their nesting and numbers, including skips, reverse order and starts partway through a chapter.
   Web pages, EPUBs and PowerPoint slides keep letters and Roman numerals too.
@@ -80,6 +80,8 @@ The words are the same as in Plain Text, and so are the speech and the highlight
   A part of a long chapter that begins inside a table shows them again.
   A cell that takes more than one column or row covers them, and a cell with no words is empty.
   The speech and the highlight go from cell to cell, one at a time, and the highlight stops at a cell's edge.
+- Try exploring a complete [equation](what-textmouth-reads.md#equations) with VoiceOver.
+  The highlight covers it as a whole.
 - Emphasis is italic, strong emphasis is bold, struck-through text is struck through, and code inside a line, and code on lines of its own, are in a fixed-width font.
   Code on lines of its own keeps its line breaks and spaces.
 - A quotation is set in from a line at its side, and a quotation inside a quotation is set in again.
@@ -333,10 +335,11 @@ Copy Reading Position adds the place's time, as in "at 2:13:05 of 9:41:07 in the
 ### A book's own settings
 <!-- id: reader-book-own-settings; keys: per-book voice, per-book speed, Voice button, Audio Settings button, Audio pitch, Reset, default audio speed, FR81; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/ViewModels/ReaderViewModel+VoiceAndSpeed.swift, TextMouth/Models/BookGlobalDefaults.swift -->
 
-A book's voice, speed, and pitch, and what happens when it ends, stand first in [Book Settings](book-information.md), which the reader's toolbar opens.
+The reader's toolbar opens [Book Settings](book-information.md).
+The book's voice, speed, and pitch come first, then [Pause between headings](book-information.md#pause-between-headings) and what happens when the book ends.
 Save to Global Settings, which the playback bar offers too, makes a text book's voice, speed, and pitch the defaults, and Reset to Global Settings removes all three from the book, saying "Using global voice, speed, and pitch settings".
 Where the book's feed, its folder, or the Reading List has a voice and speed of its own, [the sheet differs](own-voice-and-speed.md#settings-for-one-book-there).
-For an audiobook there are two sliders, then what happens when the book ends, Save to Global Settings, and Reset, dimmed while the book has no settings of its own.
+An audiobook begins with Audio speed and Audio pitch, followed by the same pause and end choices, Save to Global Settings, and Reset.
 - Audio speed is one slider VoiceOver reads as "Audio speed, 1.25 times speed", which moves by 0.05 times.
 - Audio pitch, under it, reads as "Audio pitch, 1.25 times pitch", from 0.5 to 2 times in steps of 0.05.
   Its hint is "Changes the pitch in steps of 0.05 times".

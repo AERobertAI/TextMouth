@@ -239,6 +239,12 @@ Limits today:
 - VoiceOver says "Row header Column header" as well as its name on a table's first cell, the one in the first row and column, however TextMouth marks that cell.
   No other cell has extra words.
 
+### Equations
+<!-- id: iphone-formatted-equations; keys: VoiceOver, MathML, fraction; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Views/Reader/FormattedTextScript.swift -->
+
+TextMouth's page keeps the parts of a complete [equation](what-textmouth-reads.md#equations) for VoiceOver to explore.
+The highlight follows the equation as a whole, even when the voice is reading just the top of a fraction.
+
 ### Markdown footnotes
 <!-- id: iphone-markdown-footnotes; keys: Footnote 1, Return to previous reading position, Go To; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouthiOSUITests/FormattedTextTreeUITests.swift -->
 
@@ -354,6 +360,7 @@ An audiobook's [Book Settings](book-information.md) begins with its speed and pi
 The controls are the Mac's, with the same words (see [Reader windows](reader-windows.md#a-books-own-settings)):
 - Audio speed, which VoiceOver reads as "Audio speed, 1.25 times speed", and Audio pitch under it, "Audio pitch, 1.25 times pitch", each a slider that moves by 0.05 times, the pitch from 0.5 to 2 times.
   The pitch changes the sound of the recording without changing its speed, and its costs are in [Speed and pitch](reads-audiobooks.md#speed-and-pitch).
+- [Pause between headings](book-information.md#pause-between-headings), the same slider as in a text book.
 - When this book ends, a row that opens its choices.
 - Save to Global Settings, which makes the book's speed and pitch the defaults of every audiobook without its own, and Reset.
   Its words are Reset to Normal Speed and Pitch while both defaults are normal, and Reset to Global Settings once either is another.
