@@ -354,6 +354,33 @@ final class EquationTests: XCTestCase {
         XCTAssertEqual(try read("<mfrac linethickness=\"0.5pt\"><mn>1</mn><mn>2</mn></mfrac>").reading, "1/2")
     }
 
+    /// ISO/IEC 29500-1 §22.1.2.99 puts the base last. MathML 3 §3.4.7
+    /// puts it first and marks where the indices to its left begin.
+    func testScriptsOnBothSidesOfTheBase() throws {
+        let office = """
+            <m:sPre><m:sub><m:r><m:t>6</m:t></m:r></m:sub><m:sup><m:r><m:t>14</m:t></m:r></m:sup>
+            <m:e><m:r><m:t>C</m:t></m:r></m:e></m:sPre>
+            """
+        let carbon = try read(office, office: true)
+        XCTAssertEqual(carbon.reading, "¹⁴₆C")
+        XCTAssertEqual(carbon, try read("<mmultiscripts><mi>C</mi><mprescripts/><mn>6</mn><mn>14</mn></mmultiscripts>"))
+        let tensor = try read("""
+            <mmultiscripts><mi>F</mi><mn>1</mn><none/><mprescripts/><mn>0</mn><none/></mmultiscripts>
+            """)
+        XCTAssertEqual(tensor.reading, "₀F₁")
+        for term in [carbon, tensor] {
+            XCTAssertTrue(term.mathML.contains("<mprescripts/>"))
+            let markdown = try HTMLToMarkdownConverter.convert("<p>\(term.mathML)</p>")
+            let saved = try MarkdownDocParser.parseChapterWithStructure(markdown: markdown)
+            XCTAssertEqual(saved.chapter.text, term.reading)
+            XCTAssertEqual(saved.structure.equations.values.first, term)
+        }
+        for bad in ["<mprescripts/><mi>F</mi>", "<mi>F</mi><mi>i</mi>", "<mi>F</mi><mprescripts/><mprescripts/>"] {
+            let xml = "<math alttext=\"symbol\"><mmultiscripts>\(bad)</mmultiscripts></math>"
+            XCTAssertEqual(EquationXML.equation(in: Data(xml.utf8))?.reading, "symbol", bad)
+        }
+    }
+
     /// A script is unambiguous in full even when Unicode has only part.
     func testTermsAndFallbackNotation() throws {
         let samples = [

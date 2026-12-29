@@ -205,6 +205,28 @@ package struct Equation: Equatable, Sendable {
         return Self(reading: line, content: "<\(tag)>\(children)</\(tag)>", form: large ? .limits : .script)
     }
 
+    /// Each pair is stored lower first. Read a left pair from the top,
+    /// as in an isotope, and a right pair like an ordinary subscript and
+    /// power. Empty rows occupy their slots without contributing a digit.
+    func multiscripts(before: ArraySlice<Self>, after: ArraySlice<Self>) -> Self? {
+        guard !reading.isEmpty, before.count.isMultiple(of: 2), after.count.isMultiple(of: 2) else { return nil }
+        /// Read the pairs on one side of the base, preserving their order.
+        func indices(_ slots: ArraySlice<Self>, left: Bool) -> String {
+            var iterator = slots.makeIterator()
+            var text = ""
+            while let lower = iterator.next(), let upper = iterator.next() {
+                let sub = Self.script(lower.reading, raised: false)
+                let sup = Self.script(upper.reading, raised: true)
+                text += left ? sup + sub : sub + sup
+            }
+            return text
+        }
+        let line = indices(before, left: true) + operand(asBase: true) + indices(after, left: false)
+        let prefix = before.isEmpty ? "" : "<mprescripts/>" + before.map(\.content).joined()
+        let children = content + after.map(\.content).joined() + prefix
+        return Self(reading: line, content: "<mmultiscripts>\(children)</mmultiscripts>", form: .script)
+    }
+
     /// A hat, vector arrow, bar, tilde, or dot stays on its base, without
     /// turning an ordinary upper limit into an accent.
     func accent(_ mark: Self, below: Bool) -> Self? {

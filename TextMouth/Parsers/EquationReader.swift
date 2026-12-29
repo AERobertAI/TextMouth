@@ -42,7 +42,12 @@ final class EquationReader {
         case "annotation", "annotation-xml", "mphantom", "script", "style", "del", "moveFrom": return true
         default: break
         }
-        if office, name.hasSuffix("Pr") {
+        if !office, name == "mprescripts", let parent = stack.indices.last, stack[parent].name == "mmultiscripts" {
+            // The divider is not itself an index. A second divider makes
+            // the positions of all subsequent pairs ambiguous.
+            if stack[parent].prescripts != nil { exceeded = true }
+            stack[parent].prescripts = stack[parent].parts.count
+        } else if office, name.hasSuffix("Pr") {
             stack.append(Frame(name: name))
         } else if office, stack.last?.name.hasSuffix("Pr") == true {
             // OMML properties live one level below their owner's property
@@ -155,6 +160,8 @@ final class EquationReader {
         let name: String
         var text = ""
         var parts: [Equation] = []
+        /// The first index to the left of the base, when there is a divider.
+        var prescripts: Int?
         var options: [String: String] = [:]
 
         /// Office on/off flags with an omitted value mean on.
@@ -198,6 +205,14 @@ final class EquationReader {
             case "msubsup", "sSubSup", "munderover":
                 guard hasOperands(3) else { return nil }
                 return parts[0].scripts(lower: parts[1], upper: parts[2], limits: name == "munderover")
+            case "sPre":
+                guard parts.count == 3 else { return nil }
+                return parts[2].multiscripts(before: parts.prefix(2), after: [])
+            case "none": return .row([])
+            case "mmultiscripts":
+                let split = prescripts ?? parts.count
+                guard let base = parts.first, split > 0 else { return nil }
+                return base.multiscripts(before: parts[split...], after: parts[1..<split])
             case "nary":
                 guard parts.count == 3 else { return nil }
                 let sign = Equation.token(options["chr"] ?? "∫")
