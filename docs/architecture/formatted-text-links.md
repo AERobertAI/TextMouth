@@ -11,7 +11,8 @@ What the person sees is in [Reader windows](../user/reader-windows.md#web-links-
 - `FormattedTextLinkPolicy.webLink(to:)` is the one rule of what a web link is: an `http` or `https` address with a host, or a `mailto` address with an `@` in its addressee.
   Every other destination is nil and stays text: none, a relative address, a file, a script, `data`, the app's own scheme, one with a control or format character, a host over 253 characters, an addressee over 254.
 - The rule is applied twice, so nothing the page holds is trusted.
-  `FormattedMarkdownWriter` writes only a web link as an `a` with its address as the rule reads it (`url.absoluteString`, escaped), around its own text inside its block; the block's text, id, and map entry are as without it.
+  For a web or mail link, `FormattedMarkdownWriter` wraps its words in an `a` with the checked address (`url.absoluteString`, escaped).
+  The block keeps its text, id and map entry.
   `linkPressed(_:)` reads the address of a pressed link again.
 - The question names what is opened.
   For a web address it is the host as sent: `encodedHost`, lowercase, so a name in another script is its ASCII form ("xn--…"), which cannot pass for a name it only looks like, and never the user name and password an address may put before its host.
@@ -47,7 +48,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#web-links-
   That a right click on a Mac link shows no menu is the check's reading of WebKit, not run.
 
 ## Links within the book
-<!-- id: formatted-text-book-links; keys: bookLinkPressed, LinkReturn, returnToLink, hasFormattedLinkReturn, pressedLink, Go Back, footnote link, contents page; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift -->
+<!-- id: formatted-text-book-links; keys: bookLinkPressed, LinkReturn, returnToLink, hasFormattedLinkReturn, pressedLink, Go Back, footnote link, contents page, Markdown footnotes, doc-noteref; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift, TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouth/Models/BookContentWording.swift, TextMouthProductionTests/MarkdownFootnoteTests.swift -->
 
 Phase 5: a link of a book's own document ([A book's own document](formatted-text-own.md)) keeps its place in the book, as `textmouth-page://book/own/<path>#<place>`.
 - The view cancels the link's navigation like any other; `linkPressed(_:)` hands an address in the book (`bookPath(of:)`) and its fragment to `bookLinkPressed(path:anchor:)`, and every other address to the web link rules above.
@@ -55,9 +56,15 @@ Phase 5: a link of a book's own document ([A book's own document](formatted-text
 - A place in the document shown is the page's to find (`goToAnchor`): by id or name, it is scrolled to, and focus goes to the block that holds it or the first after it.
   A place the page does not hold, or one in a part hidden as another chapter's, goes nowhere.
 - Another file is shown as the chapter read from it (`chapterIndex(forDocument:of:)`), with focus at the place once it is set up; a file that is no one chapter's (a picture, a document outside the reading order, one several chapters share) goes nowhere.
+- On TextMouth's page, `FormattedMarkdownWriter` writes each Markdown mark as a `doc-noteref` link with the same localized name as an EPUB footnote (`BookContentWording.footnoteLink`).
+  The raised number is outside the text map and `selectedWords` omits it when exporting a selection.
+  The script posts the pressed link's index, cancels navigation and posts the note number (`note`).
+  The coordinator looks up that number in `FormattedChapter.notes` and focuses the note's words, even on another page or in another chapter.
 - Speech never moves, and the view holds still after the move as after the person's own scroll (`lastScroll`).
   With Play from VoiceOver's place on, Play then starts at the paragraph VoiceOver landed on, as anywhere in the formatted text.
-- The link is kept as the place Go Back returns to (`LinkReturn`: its chapter, its number, and the block focus was on), and the reader learns of it through `linkReturnChanged`, which sets `ReaderViewModel.hasFormattedLinkReturn`.
+- `LinkReturn` keeps the chapter, the link's index on the page and the offset of the focused block or the start of the part shown.
+  Go Back can then return to the right mark even when several lead to one note.
+  `linkReturnChanged` sets `ReaderViewModel.hasFormattedLinkReturn`.
 - Go Back and the Return button (`goBack` and `returnToSavedPosition`) try the link first (`returnToFormattedLink`).
   `returnToLink` shows the link's chapter again if another is shown, and puts focus on the link (`focusLink`), or on that block when the link's number is not known.
   Speech does not move, and nothing is announced: VoiceOver reads the link.

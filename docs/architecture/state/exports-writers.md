@@ -17,7 +17,7 @@ What each format keeps and leaves out is in [Exporting books](../../user/exporti
   TextMouth/Export/ holds the writers and what they read:
 
 ### The document, the walker, and the first writers
-<!-- id: document-walker-first-writers; keys: ExportDocument, MarkdownTree, chapter markers, HTML export, RTF export, Word export, page breaks, BCP 47; src: TextMouth/Export/ExportDocument.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/TextExportFileWriter.swift, TextMouth/Export/HTMLExportWriter.swift, TextMouth/Export/RTFExportWriter.swift, TextMouth/Platform/macOS/Services/Export/WordDocExportWriter.swift, TextMouth/Export/XHTMLMarkup.swift, TextMouth/Base/XMLEscaping.swift, TextMouth/Parsers/MarkdownMarker.swift -->
+<!-- id: document-walker-first-writers; keys: ExportDocument, MarkdownTree, chapter markers, HTML export, RTF export, Word export, page breaks, BCP 47, footnotes; src: TextMouth/Export/ExportDocument.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/TextExportFileWriter.swift, TextMouth/Export/HTMLExportWriter.swift, TextMouth/Export/RTFExportWriter.swift, TextMouth/Platform/macOS/Services/Export/WordDocExportWriter.swift, TextMouth/Export/XHTMLMarkup.swift, TextMouth/Base/XMLEscaping.swift, TextMouth/Parsers/MarkdownMarker.swift, TextMouth/Parsers/MarkdownFootnotes.swift -->
 
 - ExportDocument, the model every writer reads.
   For a writer that asks (EPUB, since 0.4.1) it also says where each chapter begins (chapterStarts, ExportChapterStart).
@@ -26,19 +26,21 @@ What each format keeps and leaves out is in [Exporting books](../../user/exporti
   The target is a heading annotation of content.md that a converted book carries for a contents entry naming a styled paragraph, an anchor, or a deeper entry of a Kindle book.
   ExportContentsItem is one entry of the contents, a heading or a target.
   All three are read where the reader reads them.
-- ExportDocumentWalker, the one walk of content.md, which reads cmark-gfm's own tree (MarkdownTree), since Markdown stays the base.
-  It joins the parts of a numbered list that counts backwards or jumps (NumberedListParts) into one ExportList, whose items keep their numbers (ExportListItem.number).
+- `ExportDocumentWalker` reads cmark-gfm's tree of `content.md` (`MarkdownTree`).
+  Markdown footnotes keep the reader's numbering across chapters.
+  Empty links give no runs, so Markdown, HTML, EPUB and DOCX get each note once, as a numbered item in place.
+  It joins the parts of a list that counts backwards or jumps (`NumberedListParts`) in one `ExportList`, keeping each jump (`ExportListItem.number`).
   A lettered or Roman list has a comment on its first item in each part, read as `NumberedListParts.Style` by both the export and Formatted Text.
   HTML and EPUB write them as `value`, Word and OpenDocument as numbering of their own, RTF and braille as words (`ExportList.numbers`), and Markdown writes the parts again.
-  It splits the text into chapters at the markers exactly as the reader does, so text before the first marker is left out, as the reader leaves it out.
+  Like the reader it splits at chapter markers, omitting text before the first.
   ExportWalkOptions says what the walk keeps besides the words, and a writer asks for it in TextExportFileWriter.walkOptions:
   - .plain keeps nothing more (Markdown, RTF, Word, and OpenDocument);
   - .pages the page markers (HTML, BRF, and PEF, PG15);
   - .bookStructure the chapters, page markers, navigation targets, and pictures (EPUB).
 
-  The decoding of a marker line is MarkdownMarker (Parsers/MarkdownMarker.swift), shared with the reader and the exporters; the walk keeps the words that follow a marker on the same line.
+  `MarkdownMarker` decodes a marker line for both walks, keeping any words after the marker.
   A target in a table cell is a place before the table; a page that starts in a cell stays in it.
-  The walk holds the reader's nesting limit, 128 quotes or lists and 272 levels of tree ([MarkdownNesting](../shared-helpers-values.md#markdownnesting)), and runs on MarkupGuard.onLargeStack, since content.md is untrusted: Edit Text and a file's own text can put any depth in it.
+  The walk runs on `MarkupGuard.onLargeStack` with the reader's [nesting limits](../shared-helpers-values.md#markdownnesting) of 128 quotes or lists and 272 tree levels.
   A chapter that nests past it throws ExportWalkError.nestedTooDeeply(chapter:limit:), naming the chapter by its number, or none for a text with no chapter markers.
   BookExportWording.nestedTooDeeply(chapter:limit:) words it: "Chapter 1 of this book nests quotes, lists, or emphasis more than 128 levels deep, which TextMouth can't export safely.
   Choose Edit Text, flatten the nesting, and save; then export again."
