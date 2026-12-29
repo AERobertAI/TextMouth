@@ -108,6 +108,26 @@ final class EquationSpeechTests: XCTestCase {
         )
     }
 
+    /// A derivative uses the short fraction in the order the voice expects.
+    /// A name starting with d or an unrelated numerator still needs grouping.
+    func testDifferentialsAndTheirPowers() throws {
+        let d = "<mi>d</mi>", partial = "<mo>∂</mo>", x = "<mi>x</mi>", y = "<mi>y</mi>", two = "<mn>2</mn>"
+        /// Keep the importer in the test, including its invisible operators.
+        func over(_ top: String, _ bottom: String) -> String {
+            "<mfrac><mrow>\(top)</mrow><mrow>\(bottom)</mrow></mfrac>"
+        }
+        try check(over(d + y, d + x), "d y over d x", de: "d y durch d x", fr: "d y sur d x", ja: "d x分のd y", ar: "d y على d x")
+        try check(over(d, d + "<mi>t</mi>"), "d over d t")
+        try check(over(partial + "<mi>f</mi>", partial + x), "partial f over partial x")
+        try check(over("<msup>\(d)\(two)</msup>\(y)", "\(d)<msup>\(x)\(two)</msup>"), "d squared y over d x squared")
+        try check(over("<msup>\(partial)\(two)</msup>\(y)", partial + x + partial + y), "partial squared y over partial x partial y")
+        let italic = "<mi>ⅆ</mi><mo>&#x2062;</mo>"
+        try check(over(italic + y, italic + x), "d y over d x")
+        try check(over("<mi>data</mi>", d + x), "fraction data, over d x, end fraction")
+        try check(over(d + y + "<mo>+</mo>" + x, d + x), "fraction d y plus x, over d x, end fraction")
+        try check(over("<mi>a</mi>", d + x), "fraction a, over d x, end fraction")
+    }
+
     /// Read a charge and the left indices of an isotope in their own order.
     func testIndicesAndRoots() throws {
         try check("<msup><mi>x</mi><mn>3</mn></msup>", "x cubed")

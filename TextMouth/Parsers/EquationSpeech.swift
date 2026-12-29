@@ -22,6 +22,8 @@ private extension EquationReader.Frame {
     var firstToken: String { children.first?.firstToken ?? text }
     /// A row supplies neighbours, even when a writer groups the fences separately.
     var terms: [Self] { name == "mrow" ? children.flatMap(\.terms) : [self] }
+    /// Ignore layout and implied products when pairing terms.
+    var rowTerms: [Self] { children.flatMap(\.terms).filter { $0.name != "mspace" && !["\u{2062}", "\u{2064}", " "].contains($0.text) } }
 
     /// Only the subset produced by Equation is expected in a saved comment.
     func say(_ language: String, limit: Bool = false) throws -> String {
@@ -33,6 +35,7 @@ private extension EquationReader.Frame {
             return W.sign(String(sign)).words(language) + " " + text.dropFirst()
         case "mi", "mo":
             if text.utf8.count == 1, text.first?.isLetter == true { return text }
+            if text == "ⅆ" { return "d" }
             if text == "√" { return W.squareRoot("").words(language).whitespaceCollapsed }
             if text == "\u{2063}" { return "," }
             return W.sign(text).words(language)
@@ -55,7 +58,10 @@ private extension EquationReader.Frame {
         switch name {
         case "mfrac":
             let short = children.allSatisfy { ["mn", "mi", "msub", "msup", "msubsup"].contains($0.name) }
-            phrase = stacked ? .choose(a, b) : short ? .simple(a, b) : .fraction(a, b)
+            let derivative = last.name == "mrow" && base.firstToken == last.firstToken
+                && Equation.isDifferential(last.rowTerms, token: \.text)
+                && (base.name != "mrow" || Equation.isDifferential(base.rowTerms, token: \.firstToken))
+            phrase = stacked ? .choose(a, b) : short || derivative ? .simple(a, b) : .fraction(a, b)
         case "msqrt", "mroot":
             let root: W = b == "2" ? .squareRoot(a) : b == "3" ? .cubeRoot(a) : .root(b, a)
             return (base.compound ? W.endRoot(root.words(language)) : root).words(language)
@@ -123,7 +129,7 @@ private extension EquationReader.Frame {
             || ($0.name == "mo" && ["+", "−", "=", "-"].contains($0.text)) }) {
             return try children.map { try $0.say(language) }.joined(separator: " ")
         }
-        var parts = children.flatMap(\.terms).filter { $0.name != "mspace" && !["\u{2062}", "\u{2064}", " "].contains($0.text) }[...]
+        var parts = rowTerms[...]
         var result: [String] = []
         while let part = parts.popFirst() {
             let sign = part.text
@@ -269,6 +275,8 @@ private enum EquationSpeechWording {
         case .sign("∏"): InterfaceText.line("equationSpeech.product", "product", language: language)
         // Translators: Spoken math. Integration
         case .sign("∫"): InterfaceText.line("equationSpeech.integral", "integral", language: language)
+        // Translators: Spoken math. Partial differential sign before a variable.
+        case .sign("∂"): InterfaceText.line("equationSpeech.partial", "partial", language: language)
         // Translators: Spoken math. Limit without bounds
         case .sign("lim"): InterfaceText.line("equationSpeech.limit", "limit", language: language) // l10n: no (MathML name)
         // Translators: Spoken math. Simple fraction. %1$@ numerator, %2$@ denominator.

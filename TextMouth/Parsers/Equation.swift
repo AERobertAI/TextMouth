@@ -239,15 +239,19 @@ package struct Equation: Equatable, Sendable {
             // In (a + b)² the power stands on the closing bracket.
             shown.last { !$0.isBlank }?.form == .script ? .script : .atom
         } else if words.allSatisfy(\.isNumber) { .atom } else {
-            !isProduct ? .expression
-                : shown.count.isMultiple(of: 2) && shown.indices.allSatisfy({ $0 % 2 == 1 || differentials.contains(shown[$0].reading) })
-                ? .differential : .product
+            !isProduct ? .expression : isDifferential(shown, token: \.reading) ? .differential : .product
         }
         return Self(reading: words.whitespaceCollapsed, content: "<mrow>" + parts.map(\.content).joined() + "</mrow>",
                     form: form, opensWithName: parts.first?.opensWithName == true)
     }
 
     private static let differentials: Set<String> = ["d", "∂", "ⅆ"]
+    /// Printed and spoken derivatives share a sequence of pairs, each
+    /// starting with a differential sign, never a name beginning in d.
+    static func isDifferential<T>(_ terms: [T], token: (T) -> String) -> Bool {
+        terms.count.isMultiple(of: 2) && terms.indices.allSatisfy { $0 % 2 == 1 || differentials.contains(token(terms[$0])) }
+    }
+
     /// A bar tells nothing about its side.
     private static let opening = Set("([{⟨⟦⟪⌊⌈〈"), closing = Set(")]}⟩⟧⟫⌋⌉〉"), bars = Set("|‖∣∥")
     private static let fences = opening.union(closing).union(bars)
