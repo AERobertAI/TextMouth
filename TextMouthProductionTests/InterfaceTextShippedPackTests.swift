@@ -152,11 +152,7 @@ final class InterfaceTextShippedPackTests: XCTestCase {
         /// The complete expected catalog for this host. The iPhone carries
         /// neither the Mac Terminal commands nor their help.
         var expectedIDs: [String] {
-            #if os(iOS)
-            catalog.texts.keys.filter { !$0.hasPrefix("tmouth.") }.sorted()
-            #else
-            catalog.texts.keys.sorted()
-            #endif
+            catalog.texts.keys.filter { !ThisDevice.isPhone || !$0.hasPrefix("tmouth.") }.sorted()
         }
     }
 
