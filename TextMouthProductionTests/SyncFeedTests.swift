@@ -143,8 +143,13 @@ final class SyncFeedTests: XCTestCase {
         let read = try SyncFormats.decodeChangeFile(Data(older.utf8), named: "changes")
         XCTAssertEqual(read.count, entries.count)
         XCTAssertEqual(read.entries, [known])
+        // The older device writes a snapshot of what it understood. Its
+        // omissions are neither null values nor evidence for deleting keys.
+        let copy = SyncChangeFile(formatVersion: 1, deviceID: "b", incarnation: Fixtures.id(90), seq: 2,
+                                  kind: .snapshot, count: read.entries.count, entries: read.entries)
+        let snapshot = try SyncFormats.decodeChangeFile(SyncFormats.encode(copy), named: "snapshot")
         var registers = Fixtures.registers(entries)
-        XCTAssertTrue(registers.merge(read.entries).isEmpty)
+        XCTAssertTrue(registers.merge(snapshot.entries).isEmpty)
         XCTAssertEqual(registers.entries.count, entries.count)
     }
 
@@ -1068,6 +1073,51 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         let heard = await world.phone.engine.application(for: onPhone, feeds: [edited], voices: nil)
         XCTAssertEqual(heard.library.books.first?.bookmarks.map(\.id), [note.id])
         XCTAssertTrue(heard.feeds.feedsToAdd.isEmpty)
+    }
+
+    /// One listener deletes the episode. While offline the other plays it
+    /// to the end and bookmarks it. A newer visit cannot revive a deletion,
+    /// including after the local catalogue ages the item's row away.
+    func testAnOfflineFinishAndBookmarkCannotBringBackADeletedEpisode() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("episode-delete-offline"))
+        let folder = BookFolder(name: "Show")
+        let show = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.org/report")), folderID: folder.id,
+                        subscribedDate: Date(timeIntervalSince1970: 1))
+        var item = FeedItem(id: "guid:a", title: "Report", firstSeen: show.subscribedDate)
+        let episode = SyncEpisode(feedID: show.id, itemID: item.id)
+        let library = SyncTestFixtures.library(folders: [folder])
+        let date = Date(timeIntervalSince1970: 10)
+        item.deletedDate = date
+        let removed = FeedRecord(feed: show, items: [item])
+        try await world.mac.engine.record(library: library, feeds: [removed.feed], feedRecords: [show.id: removed])
+        _ = try await world.mac.engine.exchange(in: world.folder)
+
+        item.deletedDate = nil
+        item.playedDate = Date(timeIntervalSince1970: 50)
+        let old = FeedRecord(feed: show, items: [item])
+        var row = SyncTestFixtures.book(format: .audio)
+        row.feedLink = FeedBookLink(feedID: show.id, itemID: item.id)
+        row.readingPosition = ReadingPosition(characterOffset: 600)
+        row.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 500)]
+        var phone = library
+        phone.books = [row]
+        try await world.phone.engine.record(library: phone, feeds: [old.feed], feedRecords: [show.id: old])
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        let offered = await world.phone.engine.application(for: phone, feeds: [old.feed], voices: nil, feedRecords: [show.id: old])
+        XCTAssertEqual(offered.feeds.edits[show.id]?.map(\.mark), [.deleted(date)])
+        XCTAssertEqual(offered.library.books.first, row, "Only the host can check the file and remove it")
+
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        let back = await world.mac.engine.application(for: library, feeds: [removed.feed], voices: nil, feedRecords: [show.id: removed])
+        XCTAssertTrue(back.feeds.edits.isEmpty)
+        XCTAssertTrue(back.booksToAdd.isEmpty)
+        try await world.mac.engine.didApply(back, keys: back.appliedKeys)
+        let expired = FeedRecord(feed: removed.feed)
+        let quiet = try await world.mac.engine.record(library: library, feeds: [expired.feed], feedRecords: [show.id: expired])
+        XCTAssertEqual(quiet.recorded, 0)
+        try world.restart(\.mac)
+        let restored = await world.mac.engine.waitingEpisodes()
+        XCTAssertEqual(restored[episode], SyncEpisodeState(mark: .deleted(date)))
     }
 
     /// Feeds may load after the library. An upgrade that already recorded the
