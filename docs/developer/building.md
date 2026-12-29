@@ -25,7 +25,7 @@ Run these from the repository root:
 ### Building, installing, and signing
 <!-- id: building-installing-signing; keys: make build, make install, make uninstall, SMALL_CODE, Release, dSYM, atos, codesign; src: Makefile, project.yml, Scripts/keep-installed-dsym.sh, Scripts/make-signing-identity.sh, TextMouthBraille/main.c -->
 
-- `make build` regenerates the project and builds the Release app as build/TextMouth.app, 21.8 MB with every size setting (see [The Release size settings](building-release.md#the-release-size-settings)):
+- `make build` regenerates the project and builds the Release app as build/TextMouth.app, 25.7 MB with the light settings, 25.0 with the full ones of `make install` (see [The Release size settings](building-release.md#the-release-size-settings)):
   - without the code coverage Xcode's scheme gathers for tests;
   - with code nothing reaches left out;
   - and with its symbols stripped into build/DerivedData/Build/Products/Release/TextMouth.app.dSYM, which the next Release build replaces.
