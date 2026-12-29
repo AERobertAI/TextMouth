@@ -358,10 +358,11 @@ extension LibraryViewModel {
             // Never read pictures through an editor's link and later
             // replace the link itself with a detached copy.
             guard PackageFileBeforeInstall.regularFileStamp(cache) != nil else { return .failed(PictureWording.tryAgain) }
+            let expected = book.pictureTextDigest(edit: edit, access: access)
             var markdown = try access.read(cache) {
                 let bytes = try DocumentByteLimit.contents(of: cache)
                 guard let text = ContentMarkdown.exactText(of: bytes) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
-                if let edit, access.hasher.digestOfData(bytes) != edit { throw EditedTextKept(bookTitle: book.title) }
+                if let expected, access.hasher.digestOfData(bytes) != expected { throw EditedTextKept(bookTitle: book.title) }
                 try PictureMarkdown.checkForDescriptions(text)
                 return text
             }

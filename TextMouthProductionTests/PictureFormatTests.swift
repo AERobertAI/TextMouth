@@ -710,6 +710,29 @@ final class PictureFormatTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: cache), Data(expected.utf8))
     }
 
+    /// An editor's save may reach content.md ahead of the edit record.
+    /// Wait for that save to be taken before doing any work on its links.
+    @MainActor
+    func testAnUnrecordedSaveCannotSupplyPictures() async throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let url = try makeSandboxDirectory("Draft").appendingPathComponent("Times.md")
+        try Data("Original words.".utf8).write(to: url)
+        var book = try makePictureBook(holding: url, format: .markdown, suffix: "md")
+        try setText("Original words.", of: &book)
+        let bytes = Data("Work in progress. ![](data:image/png;base64,\(try chart().base64EncodedString()))".utf8)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        try SavedFile.write(bytes, to: cache)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let reader = ScriptedEvidenceReader.finding(PictureFixtures.chart)
+        let message = await library.describePictures(of: book, describer: PictureFixtures.describer(reader: reader))
+        XCTAssertEqual(message, PictureWording.failed(EditedTextKept(bookTitle: book.title).localizedDescription))
+        XCTAssertEqual(reader.askedCount, 0)
+        XCTAssertNil(PictureDescriptionStore.read(from: book.tmbDirectory).record)
+        XCTAssertEqual(try Data(contentsOf: cache), bytes)
+    }
+
     /// A file can change under an edit before the request or while its
     /// pictures are read. Never publish captions for the other edition.
     @MainActor

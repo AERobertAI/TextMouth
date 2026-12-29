@@ -152,8 +152,7 @@ enum MarkdownCacheService {
                     throw EditedTextKept(bookTitle: book.title)
                 }
                 if let bytes = text.keptBytes {
-                    let written = BookTextEditSessions.recordedTextCacheFingerprint(of: book, access: access) ?? book.textCacheFingerprint
-                    guard let wanted = expectedEdit ?? written?.cache.digest ?? unrecordedDigest,
+                    guard let wanted = book.pictureTextDigest(edit: expectedEdit, access: access) ?? unrecordedDigest,
                           wanted == access.hasher.digestOfData(bytes) else {
                         throw EditedTextKept(bookTitle: book.title)
                     }

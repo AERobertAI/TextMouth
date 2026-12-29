@@ -47,6 +47,14 @@ extension Book {
         format.pictureReader != nil && !tmbDirectoryName.isEmpty
     }
 
+    /// The most recent text this command may use. Check it before
+    /// reading any links and again when the journal takes its copy.
+    func pictureTextDigest(edit: String?, access: MaintenanceFileAccess) -> String? {
+        if let edit { return edit }
+        let written = BookTextEditSessions.recordedTextCacheFingerprint(of: self, access: access) ?? textCacheFingerprint
+        return written?.cache.digest
+    }
+
     /// A document whose text came from page recognition must reuse it.
     /// For iWork, only the package can tell an object file from a preview.
     func picturePages() throws -> (any PagePictureSource)? {
