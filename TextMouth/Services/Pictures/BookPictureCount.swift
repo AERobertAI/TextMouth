@@ -71,8 +71,9 @@ extension Book {
 /// and how many of them have no description. Decoration and ornaments, which
 /// the book's text leaves silent, are not counted.
 enum BookPictureCount {
-    /// Picture counts and the command use the same set of readers.
-    static let formats = Set(BookFormat.allCases.filter { $0.pictureReader != nil })
+    /// A Markdown page can supply an inline picture but does not mark
+    /// every picture in the text. Its total would be misleading.
+    static let formats = Set(BookFormat.allCases.filter { $0 != .markdown && $0.pictureReader != nil })
 
     /// The line's value for `book`, "12, 3 without a description"; nil when the
     /// book shows no picture, or its text doesn't tell. Reads the stored text
@@ -84,9 +85,11 @@ enum BookPictureCount {
         let hasReaderVersion = PageReaderVersions.current(for: book.format) != nil
         return await OffMainWork.run {
             guard let bytes = try? SavedFile.readWithoutDownloading(TextMouthPaths.contentMarkdownPath(in: package)) else { return nil }
-            let count = PictureMarkdown.count(
-                in: String(decoding: bytes, as: UTF8.self), wordless: PictureDescriptionStore.wordlessPictures(in: package)
-            )
+            let markdown = String(decoding: bytes, as: UTF8.self)
+            // Before a requested reading, KFX names only the pictures
+            // with author text. A note or a caption identifies a later text.
+            if book.format == .kfx, !markdown.contains(MarkdownPictureMarker.prefix) { return nil }
+            let count = PictureMarkdown.count(in: markdown, wordless: PictureDescriptionStore.wordlessPictures(in: package))
             // Nothing says how old the text of such a format is: one with silent
             // pictures and no note may be from before the notes.
             if !hasReaderVersion, count.hasSilent, !count.hasNotes { return nil }

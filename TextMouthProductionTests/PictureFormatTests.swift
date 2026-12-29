@@ -44,6 +44,12 @@ final class PictureFormatTests: XCTestCase {
         XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
         let cache = MarkdownCacheService.cacheURL(for: book)
         var before = try String(contentsOf: cache, encoding: .utf8)
+        // A standalone Markdown source can omit references, as can an
+        // ordinary KFX extraction. Neither has a trustworthy total yet.
+        if book.format == .markdown || book.format == .kfx {
+            let count = await BookPictureCount.line(for: book)
+            XCTAssertNil(count)
+        }
         if namesOnRequest || [.daisy, .doc, .docx, .rtf, .rtfd].contains(book.format) {
             // Ordinary imports keep the original words, down to the
             // number of pictures named. The command alone sees all three.
