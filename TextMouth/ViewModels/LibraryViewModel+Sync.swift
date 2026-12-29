@@ -340,7 +340,7 @@ extension LibraryViewModel: SyncLibraryHost {
     func isPackageBeingWritten(_ id: UUID) -> Bool {
         audioEditActivity.isBeingEdited(id) || TranscribedBooks.shared.transcribingBookID == id
             || booksBeingFreed.contains(id) || oggConversion.isConverting(id)
-            || textRereads.works[id] == .passwordRemoval
+            || textRereads.works[id] == .passwordRemoval || textRereads.works[id] == .passwordChange
             || BookCloudStates.shared.state(of: id)?.isDownloading == true
     }
 

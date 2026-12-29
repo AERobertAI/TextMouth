@@ -91,7 +91,11 @@ extension ReaderViewModel {
             }
             let finished = outcome
             DispatchQueue.main.async {
-                self?.finishUnlock(finished, choice: choice, book: book)
+                guard let self else {
+                    if case .success = finished { UnlockedSources.release(book.bookFileURL) }
+                    return
+                }
+                self.finishUnlock(finished, choice: choice, book: book)
             }
         }
     }
@@ -198,6 +202,11 @@ extension ReaderViewModel {
     /// password opens the book.
     func followRemovedPassword(newHash: String) {
         releaseUnlockedBook()
+        if let restored = libraryViewModel.bookByID(book.id) {
+            book.format = restored.format
+            book.bookmarks = restored.bookmarks
+            bookmarks = restored.bookmarks
+        }
         book.becomeBook(withoutPassword: newHash)
         if unlockPrompt != nil {
             unlockPrompt = nil

@@ -170,7 +170,7 @@ extension Bookmark {
         let anchor: TextAnchor?
     }
 
-    private static let prefix = "\u{1e}TM1:"
+    private static let prefix = "\u{1e}TM1:"  // l10n: no (encrypted bookmark record identifier)
     /// A note copied from a different bookmark must fail authentication.
     private var context: Data { Data(("TextMouth.Bookmark.1." + id.uuidString).utf8) }
 

@@ -450,17 +450,28 @@ extension LibraryViewModel {
             let removal = await OffMainWork.run {
                 StorageBoundary.shared.perform(.textExtraction) { _ in
                     Result {
+                        LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+                        if let held = UnlockedSources.sealedFile(for: file) {
+                            return try BookProtection.apply(.remove(held), to: book).book
+                        }
+                        _ = try BookProtection.checkedPackage(of: book)
+                        var plain = book
+                        if let key = UnlockedSources.readingKey(for: file) {
+                            plain.bookmarks = try book.bookmarks.map { try $0.opened(using: key) }
+                        }
                         let digest = try ProtectionRemoval.removePassword(fromFileAt: file, format: book.format)
                         SealedText.remove(from: book, includingChoice: true)
-                        return digest
+                        plain.becomeBook(withoutPassword: digest)
+                        return plain
                     }
                 }
             }
             UnlockedSources.release(file)
             let outcome: OperationOutcome
             switch removal {
-            case .success(let newHash):
-                passwordWasRemoved(bookID: bookID, oldHash: book.md5Hash, newHash: newHash)
+            case .success(let plain):
+                publishReplacement(plain, of: book)
+                bookUpdates.passwordRemoved(bookID: bookID, newHash: plain.md5Hash)
                 outcome = .success(ProtectionWording.removed)
             case .failure(ProtectionRemoval.Failure.wouldChangeDocument):
                 outcome = .failure(ProtectionWording.removeWouldChangeDocument)
@@ -474,15 +485,89 @@ extension LibraryViewModel {
         }
     }
 
-    /// The row of the book whose file lost its password becomes the row of a
-    /// new book: the checksum of the file it is now, no password kept for the
-    /// file it was, and the metadata reader's version cleared so the next
-    /// refresh reads its real title and author (FR41). A device that syncs
-    /// the plain copy then finds a book that is not the protected one.
-    private func passwordWasRemoved(bookID: UUID, oldHash: String, newHash: String) {
-        updateBook(id: bookID) { $0.becomeBook(withoutPassword: newHash) }
-        forgetPassword(ofFile: oldHash)
-        bookUpdates.passwordRemoved(bookID: bookID, newHash: newHash)
+    /// The file changed while a reader may have moved. Take the newer
+    /// numbers, never the words of an old position over a protected file.
+    /// The index must follow the package before sync and quit are released.
+    private func publishReplacement(_ replacement: Book, of previous: Book) {
+        updateBook(id: previous.id) { current in
+            var next = replacement
+            if current.readingPosition != previous.readingPosition {
+                next.readingPosition = current.readingPosition
+                next.readingPosition?.anchor = nil
+            }
+            next.localVoiceSettings = current.localVoiceSettings
+            current = next
+        }
+        LibraryPersistenceService.saveAndWait(library)
+        forgetPassword(ofFile: previous.md5Hash)
+    }
+
+    /// Refuse unavailable books before the password field appears. The
+    /// final exchange repeats the ownership and editing checks.
+    func protectionRefusal(for book: Book, changing: Bool, access: MaintenanceFileAccess = .live) async -> String? {
+        if book.format.isAudio { return ProtectionWording.audioRefusal }
+        if textEditSessions.isEditing(book.id) { return ProtectionWording.editingRefusal }
+        if let refusal = textEncodingChangeRefusal(of: book) { return refusal }
+        return await OffMainWork.run {
+            DatalessFiles.withoutDownloading {
+                if access.fileInCloud(of: book, reading: .all) != nil ||
+                    StoreFetch.pointer(in: book.tmbDirectory)?.files.contains(where: { !$0.onThisDevice && $0.travels }) == true {
+                    return ProtectionWording.cloudRefusal
+                }
+                guard (try? BookProtection.checkedPackage(of: book)) != nil,
+                      changing ? book.protectionScheme == .sealed : !book.isPasswordProtected
+                else { return ProtectionWording.unavailable }
+                return nil
+            }
+        }
+    }
+
+    /// Protect a book or replace its password slot. An open book has
+    /// already proved its password. A closed one needs the current one.
+    func setPassword(
+        of id: UUID, changing: Bool, current: Secret?, password: Secret, remember: Bool
+    ) async -> OperationOutcome {
+        guard let book = bookByID(id), !password.isEmpty else { return .failure(ProtectionWording.unavailable) }
+        if let refusal = await protectionRefusal(for: book, changing: changing) { return .failure(refusal) }
+        guard bookByID(id)?.filePath == book.filePath, textEncodingChangeRefusal(of: book) == nil else {
+            return .failure(ProtectionWording.unavailable)
+        }
+        textRereads.begin(id, for: .passwordChange)
+        defer { textRereads.end(id) }
+        do {
+            let result = try await OffMainWork.runThrowing {
+                try StorageBoundary.shared.perform(.textExtraction) { _ in
+                    LibraryPersistenceService.writePendingBookInfoNow(bookID: id)
+                    var edit = BookProtection.Edit.protect(password)
+                    if changing {
+                        let source = book.bookFileURL
+                        let file: SealedFile
+                        if let current { file = try SealedFile.unlock(source, password: current) }
+                        else if let open = UnlockedSources.sealedFile(for: source) { file = open }
+                        else { throw UnlockFailure.wrongPassword }
+                        edit = .change(file, password)
+                    }
+                    return try BookProtection.apply(edit, to: book)
+                }
+            }
+            if let file = result.file {
+                UnlockedSources.holdReplacement(file, at: book.bookFileURL)
+                defer { UnlockedSources.release(book.bookFileURL) }
+                publishReplacement(result.book, of: book)
+            }
+            if remember {
+                let store = CredentialStores.current
+                let kept = await OffMainWork.run(on: CredentialStores.writes) {
+                    store.remember(password, forBook: result.book.md5Hash)
+                }
+                if !kept { return .success(ProtectionWording.notRemembered) }
+            }
+            return .success(ProtectionWording.passwordSet)
+        } catch let error as UnlockFailure {
+            return .failure(error.words)
+        } catch {
+            return .failure(ProtectionWording.setFailed)
+        }
     }
 }
 

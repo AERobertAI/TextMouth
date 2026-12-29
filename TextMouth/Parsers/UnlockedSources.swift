@@ -503,6 +503,18 @@ package enum UnlockedSources {
         return file
     }
 
+    /// Give an already verified replacement one hold while the library
+    /// publishes it. Windows still showing this book can then take theirs,
+    /// and a change of password replaces the old header in every hold.
+    package static func holdReplacement(_ file: SealedFile, at url: URL) {
+        let stamp = FileStamp(of: url)
+        let path = key(url)
+        entries.withLock { all in
+            all[path] = Entry(held: .sealed(file), holders: (all[path]?.holders ?? 0) + 1,
+                              stamp: stamp, readingKey: file.readingKey)
+        }
+    }
+
     /// Capture the material and its stamp together so that a new unlock
     /// at the same path cannot supply the bytes of a different edition.
     private static func currentEntry(for url: URL) -> Entry? {

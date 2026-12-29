@@ -184,6 +184,66 @@ final class SealedBookTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: outside), words)
     }
 
+    /// The preflight explains each refusal before a person types anything.
+    @MainActor
+    func testProtectionRefusals() async throws {
+        let book = try makeBook()
+        let library = LibraryViewModel()
+        library.library = Library(books: [book])
+        var audio = book
+        audio.format = .audio
+        let audioReason = await library.protectionRefusal(for: audio, changing: false)
+        XCTAssertEqual(audioReason, ProtectionWording.audioRefusal)
+        let cloud = MaintenanceFileAccess(isDataless: { $0 == book.bookFileURL })
+        let cloudReason = await library.protectionRefusal(for: book, changing: false, access: cloud)
+        XCTAssertEqual(cloudReason, ProtectionWording.cloudRefusal)
+        let sessions = BookTextEditSessions()
+        library.textEditSessions = sessions
+        let baseline = BookTextBaseline(source: nil, cache: FileFingerprint(stamp: FileStamp(byteCount: 0, modificationTimeNanoseconds: 0), digest: ""))
+        sessions.begin(book.id, .init(baseline: baseline, report: { _, _ in }))
+        defer { sessions.end(book.id) }
+        let editReason = await library.protectionRefusal(for: book, changing: false)
+        XCTAssertEqual(editReason, ProtectionWording.editingRefusal)
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), words)
+    }
+
+    /// A closed book requires the old password. Both choices of Remember
+    /// and a removal use the sandbox store and the new checksum.
+    @MainActor
+    func testLibraryAndRememberedPasswordFollowTheFile() async throws {
+        let store = InMemoryCredentialStore()
+        let restore = CredentialStores.use(store)
+        defer { restore() }
+        let book = try makeBook()
+        let library = LibraryViewModel()
+        library.textRereads = TextRereads()
+        library.library = Library(books: [book])
+        let first = await library.setPassword(of: book.id, changing: false, current: nil, password: password, remember: true)
+        XCTAssertTrue(first.succeeded, first.message ?? "")
+        let locked = try XCTUnwrap(library.bookByID(book.id))
+        XCTAssertTrue(locked.isLocked)
+        XCTAssertEqual(store.password(forBook: locked.md5Hash), password)
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.md5Hash, locked.md5Hash)
+        let second = Secret("receipt 83")
+        let failed = await library.setPassword(of: book.id, changing: true, current: second, password: second, remember: false)
+        XCTAssertFalse(failed.succeeded)
+        XCTAssertEqual(library.bookByID(book.id)?.md5Hash, locked.md5Hash)
+        let changed = await library.setPassword(of: book.id, changing: true, current: password, password: second, remember: false)
+        XCTAssertTrue(changed.succeeded, changed.message ?? "")
+        CredentialStores.waitForWrites()
+        XCTAssertTrue(store.rememberedPasswords().isEmpty)
+        try UnlockedSources.unlock(fileAt: book.bookFileURL, format: .comic, password: second)
+        let removal: OperationOutcome = await withCheckedContinuation { answer in
+            library.removePassword(of: book.id) { answer.resume(returning: $0) }
+        }
+        UnlockedSources.release(book.bookFileURL)
+        XCTAssertTrue(removal.succeeded, removal.message ?? "")
+        XCTAssertEqual(library.bookByID(book.id)?.md5Hash, book.md5Hash)
+        XCTAssertEqual(library.bookByID(book.id)?.format, .txt)
+        XCTAssertFalse(library.textRereads.isReadingAgain(book.id))
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), words)
+    }
+
     /// Directory entries supplied by another device are untrusted, even
     /// after their envelope has been authenticated.
     func testAnUnsafeNameCannotEscapeTheStagingDirectory() throws {

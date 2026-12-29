@@ -5,6 +5,7 @@ import SwiftUI
 import XCTest
 @testable import TextMouth
 @testable import TextMouthArchives
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// A reader of a password-protected book (FR41): it asks for the password in
@@ -50,6 +51,17 @@ final class ProtectedBookReaderTests: XCTestCase {
             let directory = book.tmbDirectory
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+            // Removal must be authorized by a real package. Keep these
+            // memory-only tests independent of the optional text copy.
+            folder = directory
+            let file = directory.appendingPathComponent(url.lastPathComponent)
+            try FileManager.default.copyItem(at: url, to: file)
+            book.filePath = file.path
+            try book.makeBookInfo().save(to: directory)
+            let preferences = TextMouthRuntime.current.preferences
+            let before = preferences.object(forKey: SealedText.preference.key)
+            SealedText.preference.write(false, to: preferences)
+            addTeardownBlock { @MainActor in preferences.set(before, forKey: SealedText.preference.key) }
         }
         listingAtStart = try listing()
         announcementsBefore = VoiceOverAnnouncer.recordedAnnouncements.count

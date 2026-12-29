@@ -75,6 +75,13 @@ extension ReaderViewModel {
         appliedLibraryRevision = update.revision
         let previous = book
         book.libraryFields = update.book.libraryFields
+        // A verified envelope is held across this synchronous update.
+        // Keep an already open reader at its own cursor through the change.
+        if previous.md5Hash != book.md5Hash, !hasClosed,
+           ProtectionDetector.keptScheme(ofFileAt: book.bookFileURL) == .sealed {
+            book.format = update.book.format
+            if !holdsUnlockedBook { holdsUnlockedBook = UnlockedSources.hold(book.bookFileURL) }
+        }
         // Settling an edit at launch can change the advice without sending
         // another text. Only the text itself can clear the warning above.
         if missingFiles == .pageTexts, MissingBookFiles.pageNote(for: book) == .pagesNeedRedo {

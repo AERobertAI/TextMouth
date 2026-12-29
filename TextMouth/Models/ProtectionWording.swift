@@ -7,6 +7,51 @@ import TextMouthExport
 /// display shows a control's name with its role, and VoiceOver speaks each
 /// outcome in one sentence.
 enum ProtectionWording {
+    static var audioRefusal: String {
+        // Translators: Refusal before protecting an audiobook.
+        InterfaceText.line("protection.audioRefusal", "Audiobooks can’t be protected with a password yet.")
+    }
+
+    static var editingRefusal: String {
+        // Translators: Refusal while Edit Text is open.
+        InterfaceText.line("protection.editingRefusal", "Finish editing this book before changing its password.")
+    }
+
+    static var cloudRefusal: String {
+        // Translators: Refusal for a cloud-only book.
+        InterfaceText.line("protection.cloudRefusal", "Download this book before setting its password.")
+    }
+
+    static var unavailable: String {
+        // Translators: Refusal for an unavailable library copy.
+        InterfaceText.line("protection.unavailable", "TextMouth can’t change the password of this copy.")
+    }
+
+    static var changing: String {
+        // Translators: Progress and reason to wait.
+        InterfaceText.line("protection.changing", "TextMouth is setting the book’s password.")
+    }
+
+    static var changingQuitWork: String {
+        // Translators: Work to finish before quitting. Lowercase.
+        InterfaceText.line("protection.changingQuitWork", "setting a book’s password")
+    }
+
+    static var passwordSet: String {
+        // Translators: Announced after setting a password.
+        InterfaceText.line("protection.passwordSet", "Password set.")
+    }
+
+    static var notRemembered: String {
+        // Translators: Success with a Keychain warning.
+        InterfaceText.line("protection.notRemembered", "The password is set, but the Keychain couldn’t save it.")
+    }
+
+    static var setFailed: String {
+        // Translators: A failed write with no change.
+        InterfaceText.line("protection.setFailed", "TextMouth couldn’t set the password. The book is as it was.")
+    }
+
 
     // MARK: The Panel
 
