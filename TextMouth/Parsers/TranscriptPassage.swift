@@ -13,7 +13,11 @@ import TextMouthBase
 /// clip, as a printed page's does (`AudioSegment.Page`), and the time there.
 package struct TranscriptPassage: Codable, Hashable, Sendable {
     /// The passage's words, on one line, with single spaces between them.
-    package var text: String
+    package var text: String {
+        // Both Clean Up and Edit Text can move another copy of the same
+        // signs to this offset. Only the original bytes own the marks.
+        didSet { if equations != nil, !text.utf8.elementsEqual(oldValue.utf8) { equations = nil } }
+    }
     /// The audiobook's chapter in which it is read, counted from 0.
     package var chapter: Int
     /// The chapter's clip that has played up to it, counted from 0; the clip
