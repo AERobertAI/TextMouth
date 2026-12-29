@@ -117,6 +117,27 @@ final class FolderBooksImportTests: XCTestCase {
         XCTAssertEqual(text.md5Hash, try FileImportService.md5Hash(of: text.bookFileURL))
     }
 
+    /// The first book is safely in the library. The second, now at the
+    /// same path in a different folder, was never selected.
+    func testImportStopsAtAReplacementFolderBetweenBooks() throws {
+        let shelf = try makeMixedFolder()
+        let replacement = try makeMixedFolder()
+        let moved = try XCTUnwrap(sources).appendingPathComponent("Moved")
+        let found = try XCTUnwrap(look(through: shelf))
+        let result = FileImportService.importFolderBooks(
+            found.batch(includingSingles: true), of: found, toFolder: folderPath, progress: { event in
+                guard case .importing(1, _, _) = event else { return }
+                do {
+                    try FileManager.default.moveItem(at: shelf, to: moved)
+                    try FileManager.default.moveItem(at: replacement, to: shelf)
+                } catch { XCTFail(error.localizedDescription) }
+            }
+        )
+        XCTAssertEqual(result.books.map(\.format), [.epub])
+        XCTAssertEqual(result.failures.map(\.fileName), [shelf.lastPathComponent])
+        XCTAssertFalse(found.source.isCurrent)
+    }
+
     /// A changed chapter of an unpacked book must not give a package a
     /// checksum that it cannot pass, or hide a second, unchanged copy.
     func testAChapterChangedDuringPackingLeavesTheOtherCopyToImport() throws {

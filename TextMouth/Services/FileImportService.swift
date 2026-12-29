@@ -3414,6 +3414,8 @@ enum FileImportService {
     /// - Parameters:
     ///   - companionFiles: the files that the search of the archive found
     ///     to belong beside these books.
+    ///   - sourceFolder: the chosen folder for a folder batch, nil for
+    ///     files in an archive's private extraction.
     ///   - existingHashes: the checksums of the books the library holds; a
     ///     file known by one of them is skipped as a duplicate.
     ///   - existingBookIDs: the books the library lists; a package whose
@@ -3443,6 +3445,7 @@ enum FileImportService {
     static func importSupportedFiles(
         _ supportedFiles: [URL],
         companionFiles: [URL] = [],
+        sourceFolder: FolderSource? = nil,
         toFolder folderPath: String,
         existingHashes: Set<String> = [],
         existingBookIDs: Set<UUID> = [],
@@ -3543,13 +3546,21 @@ enum FileImportService {
             let package: Result<TMBImportSource, Error>?
             let hash: String?
             let sourceBeforeHash: OriginalFileStamp?
-            if isTMBPackageFolder(fileURL) {
-                beganStep(.checkingPackage)
+            let isPackage = isTMBPackageFolder(fileURL)
+            beganStep(isPackage ? .checkingPackage : .readingSource)
+            // Keep the books already published and leave the contents of
+            // a replacement folder alone, even at the very same names.
+            if let sourceFolder, !sourceFolder.isCurrent {
+                failures.append(ZipImportFailure(
+                    fileName: sourceFolder.url.lastPathComponent, message: ImportFailure.reason(for: OriginalFileChanged())
+                ))
+                return result()
+            }
+            if isPackage {
                 sourceBeforeHash = nil
                 package = Result { try identifyTMBPackage(at: fileURL) }
                 hash = try? package?.get().md5Hash
             } else {
-                beganStep(.readingSource)
                 package = nil
                 sourceBeforeHash = OriginalFileStamp(of: fileURL)
                 hash = try? checksum(fileURL)
@@ -3599,9 +3610,11 @@ enum FileImportService {
                     beganStep(step)
                     // A changed file would take its predecessor's checksum
                     // and hide a later copy of that book as a duplicate.
-                    if let sourceBeforeHash, step == .copying || step == .publishing {
-                        guard OriginalFileStamp(of: fileURL)?.stillHoldsArchive(sourceBeforeHash) == true
-                        else { throw OriginalFileChanged() }
+                    if step == .copying || step == .publishing {
+                        guard sourceFolder?.isCurrent != false else { throw OriginalFileChanged() }
+                        if let sourceBeforeHash, OriginalFileStamp(of: fileURL)?.stillHoldsArchive(sourceBeforeHash) != true {
+                            throw OriginalFileChanged()
+                        }
                     }
                     // Record only this archive's copies, before the directory
                     // is renamed and visible to another program.

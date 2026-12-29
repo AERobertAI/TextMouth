@@ -1036,7 +1036,6 @@ extension LibraryViewModel {
             guard FileIdentity(of: url) == original else { throw OriginalFileChanged() }
             try FileImportService.requireSeparateDestination(for: url, toFolder: folderPath)
             let books = found.batch(includingSingles: everything)
-            let archives = everything ? found.archives : []
             let existing = DispatchQueue.main.sync { self.archiveMatches }
             let result = FileImportService.importFolderBooks(
                 books,
@@ -1049,6 +1048,9 @@ extension LibraryViewModel {
                 isCancelled: cancellation.check,
                 chapterNames: chapterNames
             )
+            // A move during this batch also invalidates the archives
+            // waiting to be queued, which came from the same listing.
+            let archives = everything && found.source.isCurrent ? found.archives : []
             DispatchQueue.main.sync {
                 // A folder of archives alone has no batch to sum up.
                 if !books.books.isEmpty || !books.failures.isEmpty || archives.isEmpty {
