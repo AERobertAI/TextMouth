@@ -157,6 +157,8 @@ final class KeptCopiesModel: ObservableObject {
         /// Keeps the book in use, so that no file goes that it is heard from.
         let lease: AudioEditActivity.Lease
         let player: any AudioEditorPlayback
+        /// Only this preview can write or remove these files.
+        let scratch: URL
         /// Reads the files, and computes the filters of edits, which can take a while for a long book.
         let loading: Task<Void, any Error>
     }
@@ -183,24 +185,32 @@ final class KeptCopiesModel: ObservableObject {
         }
         problem = nil
         let player = makePlayer(), makeProcessor = library.audioEditProcessorFactory()
+        let scratch = AudioEditCaches.newClipFolder()
         let loading = Task {
             try await OffMainWork.runThrowing { try copy.check(in: current.tmbDirectory) }
             let preview: AudioEditComposition
             if let edits = audio.edits {
-                preview = try await AudioEditSession.preview(ofSetAside: edits, in: current, makeProcessor: makeProcessor)
+                preview = try await AudioEditSession.preview(ofSetAside: edits, in: current, scratch: scratch, makeProcessor: makeProcessor)
             } else {
-                preview = try await AudioEditSession.preview(of: AudioEditList(audioFile: copy.path), in: current, makeProcessor: makeProcessor)
+                preview = try await AudioEditSession.preview(
+                    of: AudioEditList(audioFile: copy.path), in: current, scratch: scratch, makeProcessor: makeProcessor
+                )
             }
             try Task.checkCancellation()
             player.load(preview, at: 0)
         }
-        hearing = Hearing(lease: library.audioEditActivity.lease(book.id), player: player, loading: loading)
+        hearing = Hearing(lease: library.audioEditActivity.lease(book.id), player: player, scratch: scratch, loading: loading)
         playing = copy.id
         isLoading = true
         Self.heard = self
         let outcome = await loading.result
         // Stopped meanwhile, and another copy may be heard by now.
-        guard hearing?.player === player else { return }
+        guard hearing?.player === player else {
+            // Stopped while still computing. Only now has the last
+            // writer let go of this preview's temporary files.
+            AudioEditCaches.endClipFolder(scratch)
+            return
+        }
         isLoading = false
         if case .failure(let error) = outcome {
             stop()
@@ -221,12 +231,12 @@ final class KeptCopiesModel: ObservableObject {
         guard let hearing else { return }
         self.hearing = nil
         playing = nil
+        let wasLoading = isLoading
         isLoading = false
         hearing.loading.cancel()
         hearing.player.close()
         hearing.lease.end()
-        // An audio editor that has opened since keeps what it computed.
-        if !library.audioEditActivity.isBeingEdited(book.id) { AudioEditScratch.remove(for: book.id) }
+        if !wasLoading { AudioEditCaches.endClipFolder(hearing.scratch) }
         #if os(iOS)
         PhoneAudioSession.shared.deactivateIfIdle()
         #endif

@@ -835,20 +835,23 @@ extension AudioEditSession {
     /// The sound of `list`, edits of `book` that were set aside, over its audio as it is now.
     /// - Throws: `AudioEditError.editDoesNotFit` where that isn't the audio they were made in, and the errors of `open`.
     static func preview(
-        ofSetAside list: AudioEditList, in book: Book, makeProcessor: AudioEditProcessorFactory
+        ofSetAside list: AudioEditList, in book: Book, scratch: URL, makeProcessor: AudioEditProcessorFactory
     ) async throws -> AudioEditComposition {
         let audio = try await audioNow(for: list, in: book)
-        let result = try await preview(of: audio.forPreview(list), in: book, makeProcessor: makeProcessor)
+        let result = try await preview(of: audio.forPreview(list), in: book, scratch: scratch, makeProcessor: makeProcessor)
         try await OffMainWork.runThrowing { try audio.requireUnchanged() }
         return result
     }
 
     /// The sound of `list` over the audio it names. One without edits gives a sound that was set aside by itself. The takes
     /// that `list` uses are played from where they were set aside.
-    static func preview(of list: AudioEditList, in book: Book, makeProcessor: AudioEditProcessorFactory) async throws -> AudioEditComposition {
+    static func preview(
+        of list: AudioEditList, in book: Book, scratch: URL, makeProcessor: AudioEditProcessorFactory
+    ) async throws -> AudioEditComposition {
         let place = AudioBookPlace(book: book), package = place.package
         let base = try await loadBase(of: list, place: place)
-        let sources = AudioEditComposition.Sources(base: base, package: package, scratch: try AudioEditScratch.folder(for: book.id))
+        try AudioEditScratch.make(scratch)
+        let sources = AudioEditComposition.Sources(base: base, package: package, scratch: scratch)
         let timeline = try await Self.timeline(of: list, over: base, processor: makeProcessor(sources))
         return try await AudioEditComposition.make(timeline, sources: sources)
     }
@@ -870,8 +873,10 @@ extension AudioEditSession {
     ) async throws -> PutBackOutcome {
         try await OffMainWork.runThrowing { try requireCopy() }
         let audio = try await audioNow(for: list, in: book)
-        defer { AudioEditScratch.remove(for: book.id) }
-        _ = try await preview(of: audio.forPreview(list), in: book, makeProcessor: makeProcessor)
+        // A separate editor may still have files in the book's scratch folder.
+        let scratch = AudioEditCaches.newClipFolder()
+        defer { AudioEditCaches.endClipFolder(scratch) }
+        _ = try await preview(of: audio.forPreview(list), in: book, scratch: scratch, makeProcessor: makeProcessor)
         let place = AudioBookPlace(book: book)
         return try await changeHistory(place: place) { history in
             try requireCopy()

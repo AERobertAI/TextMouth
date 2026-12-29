@@ -821,6 +821,24 @@ final class AudioEditSetAsideTests: XCTestCase {
         XCTAssertFalse(reader.isPlaying)
     }
 
+    /// Neither preview may erase the filters or silence that a separate
+    /// editor made. The sentry stands in for one of its computed files.
+    func testPlayAndPutBackLeaveTheEditorsScratchFilesAlone() async throws {
+        let started = try await startedOver(), fixture = started.fixture, list = await OpenList(of: fixture)
+        try started.bringAudioBack()
+        let row = try XCTUnwrap(list.edits.first)
+        let scratch = try AudioEditScratch.folder(for: fixture.book.id), file = scratch.appendingPathComponent("filter.caf")
+        defer { AudioEditScratch.remove(for: fixture.book.id) }
+        let bytes = Data("another session".utf8)
+        try bytes.write(to: file)
+        await list.model.playOrStop(row)
+        list.model.stop()
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
+        let said = await list.answer(row, isDeleting: false)
+        XCTAssertNotNil(said, list.model.problem ?? "")
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
+    }
+
     /// A copy that is heard stops for what comes next: its own command again, a question, the iPhone's two-finger double tap, the
     /// end of the list, and a book that begins to play.
     func testWhatStopsACopyThatIsHeard() async throws {
