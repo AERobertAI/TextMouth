@@ -3,8 +3,16 @@ import TextMouthParsers
 
 // MARK: - Preparation Settings
 
-/// Settings for the reader and spoken export. The reader takes them at each
-/// chapter and the exporter once for its whole file, before leaving the main actor.
+/// The settings a chapter's speech is prepared with besides the chapter
+/// itself, as `ChapterSpeechInputs` takes them: how runs of a repeated
+/// symbol are read, the punctuation pause level, the substitution rules
+/// (FMT43), what is said of pictures and the language of the voice for equations.
+///
+/// A speech export reads them once, on the main actor, as it is asked for
+/// (`current(substitutions:defaults:book:language:)`), then prepares every chapter with
+/// them, off the main actor if it likes: being values, they cannot change
+/// under an export that is running, so every chapter of one file is spoken
+/// alike.
 struct SpeechPreparationSettings: Equatable, Sendable {
     /// How runs of a repeated symbol are read.
     var repeatedSymbolRule: RepeatedSymbolRule
@@ -23,8 +31,19 @@ struct SpeechPreparationSettings: Equatable, Sendable {
     /// The selected voice's language. Only equations depend on it.
     var language: String?
 
-    /// Read the reader's validated settings and the export voice's language
-    /// once. Tests can supply a private substitution service and defaults.
+    /// The settings in force now, read as the reader reads them
+    /// (`ReaderViewModel.speechInputs(forChapterAt:)`). The repeated-symbol
+    /// rule and the substitution rules come from `service`, and the punctuation
+    /// pause level stored in `defaults` is validated by the rule the Settings
+    /// model validates it with, so a value out of range is clamped and a
+    /// missing one is the default.
+    /// - Parameters:
+    ///   - service: The substitution service, which also keeps the
+    ///     repeated-symbol settings, the app's own unless a test gives one.
+    ///   - defaults: The preferences store holding the pause level, the
+    ///     app's own unless a test gives a sandboxed one.
+    ///   - book: The book whose own heading pause takes priority, if any.
+    ///   - language: The export voice's language for equations.
     @MainActor
     static func current(
         substitutions service: TextSubstitutionService = .shared,
@@ -40,8 +59,15 @@ struct SpeechPreparationSettings: Equatable, Sendable {
         )
     }
 
-    /// Build the same inputs for playback and export. Both supply a valid
-    /// chapter index and the book's headings, computed once for the book.
+    /// What chapter `index` of `content` is prepared from with these
+    /// settings, shared by playback and export. Only a chapter with equations
+    /// keeps the language. Only a skip in the chapter keeps its headings.
+    /// - Parameters:
+    ///   - index: The chapter's index. The caller makes sure the book has it.
+    ///   - content: The book.
+    ///   - headings: `content.allHeadings`, which the caller builds once
+    ///     for the book.
+    ///   - skippedHeadingIDs: The IDs of the book's skipped headings.
     func inputs(
         forChapterAt index: Int,
         of content: DocumentContent,

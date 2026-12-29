@@ -17,8 +17,11 @@ struct NarrationSpeech {
     let start: Int
     /// Where in `text` the voice begins.
     let offset: Int
-    /// After this entry the recording resumes, or nil to read to the end.
+    /// When these are passages without a recording (FR113), after which the
+    /// recording goes on: the last of them, among their chapter's sentences
+    /// and passages. Nil for the chapter's text to its end.
     let lastPassage: Int?
+    /// The passages and sentences covered by `text`, still in chapter coordinates.
     let entries: ArraySlice<BookContentSentenceIndex>
 
     /// Move each passage's equations into this stretch of the transcript.
@@ -156,8 +159,15 @@ extension ReaderViewModel {
         narratedTranscript?.passageRanges(inChapter: chapter).isEmpty == false
     }
 
-    /// Text starts at the timed sentence or later, past the synthetic title.
-    /// With Narrator, read only the unrecorded passages due here (FR113).
+    /// What the voice speaks from the cursor on, or nil when the recording
+    /// plays there. With Text chosen it is only the transcript, starting at
+    /// the timed sentence, or in the passage without a recording (FR113).
+    /// Starting at the first sentence avoids reading the synthetic chapter
+    /// label twice.
+    ///
+    /// With Narrator, and where no words are timed, it is only such passages,
+    /// when the cursor is at them.
+    /// In either case the entries carry any equations in the text to speak.
     var narrationSpeech: NarrationSpeech? {
         let entries = narratedEntries
         guard let text = narratedTranscript?.chapterText(currentChapterIndex), let first = entries.first else { return nil }

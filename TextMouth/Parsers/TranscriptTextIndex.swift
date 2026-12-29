@@ -250,9 +250,14 @@ package struct BookContentTranscriptChapterIndex: Codable, Hashable, Sendable {
 /// the chapter plays (a segmented chapter's clips one after another), as in
 /// `[1204, 61, 95040, 99300]`.
 ///
-/// An unrecorded passage lasts no time. A fifth number gives its kind,
-/// then its optional equations, with ends relative to the passage.
-/// Earlier versions ignore the fields they do not read.
+/// A whole passage that the recording of a narrated book leaves out (FR113)
+/// is an entry too, at the moment between two phrases where it is read. It
+/// lasts no time, and a fifth number says what it is, as in
+/// `[1266, 140, 99300, 99300, 1]`. An earlier TextMouth reads the four
+/// numbers and passes over the fifth, so the passage's words have their
+/// place and their time there too.
+/// A sixth field, present only for a passage with equations, keeps their
+/// marks relative to its words. Older readers pass over this field too.
 package struct BookContentSentenceIndex: Hashable, Sendable {
     /// Where the sentence begins in its chapter's text, in UTF-16 units.
     package var characterOffset: Int
@@ -264,6 +269,7 @@ package struct BookContentSentenceIndex: Hashable, Sendable {
     package var endMilliseconds: Int
     /// What a passage that no audio reads is; nil for a sentence.
     package var unrecorded: TranscriptPassage.Kind?
+    /// Ends relative to this passage, measured in UTF-16 units.
     package var equations: [EquationMark]?
     /// Whether it is a passage at which the recording gives way to the
     /// voice. A heading right over recorded words is not: the narrator says
@@ -291,7 +297,8 @@ package struct BookContentSentenceIndex: Hashable, Sendable {
 }
 
 extension BookContentSentenceIndex: Codable {
-    /// Ordinary sentences and older passages end after their numbers.
+    /// Reads a sentence as the index writes it: four whole numbers, and a
+    /// fifth for a passage that no audio reads. Older passages end there.
     package init(from decoder: Decoder) throws {
         var container = try decoder.unkeyedContainer()
         characterOffset = try container.decode(Int.self)
@@ -302,6 +309,7 @@ extension BookContentSentenceIndex: Codable {
         equations = try container.isAtEnd ? nil : container.decode([EquationMark].self)
     }
 
+    /// Writes a sentence as four whole numbers, and a passage as five.
     /// Only a passage containing math needs a sixth field.
     package func encode(to encoder: Encoder) throws {
         var container = encoder.unkeyedContainer()

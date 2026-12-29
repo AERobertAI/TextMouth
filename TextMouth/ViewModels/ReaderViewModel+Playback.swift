@@ -1834,9 +1834,11 @@ extension ReaderViewModel {
         /// Everything this speech was prepared from; while they stay the
         /// same, so does the speech (`ChapterSpeechCache`).
         let inputs: ChapterSpeechInputs
-        /// Result of the text substitutions, the pipeline's last stage.
+        /// Result of the text substitutions and marks for picture sounds.
         let transformation: TextTransformation
-        /// Offsets through every stage, between original and spoken text.
+        /// Offsets through every stage (omissions, equations, repeated symbols,
+        /// punctuation pauses, substitutions and picture marks), between
+        /// original and spoken text.
         let offsetMap: ComposedOffsetMap
 
         /// Index of the chapter this speech was prepared from.
@@ -1853,17 +1855,34 @@ extension ReaderViewModel {
         }
     }
 
-    /// Playback and look-ahead share a chapter prepared with the current settings
-    /// (PERF02), including the voice's language for equations. A missing
-    /// chapter has no speech.
+    /// Run one chapter through the playback text pipeline: remove skipped
+    /// sections and silent pictures, expand equations, rewrite runs of a
+    /// repeated symbol, add punctuation pauses,
+    /// then apply text substitutions (`ChapterSpeechInputs.prepare()`).
+    /// Speaking a chapter and pre-rendering the next one both use this, so
+    /// look-ahead audio always matches what playback would speak. Every
+    /// setting is read as the chapter is asked for, so a change applies from
+    /// the next chapter spoken. A change to the language of the voice
+    /// also refreshes equations in a chapter already playing.
+    ///
+    /// A chapter is prepared once while everything it is prepared from stays
+    /// the same, and its speech is used again until any of it changes
+    /// (PERF02).
+    ///
+    /// - Returns: Nil when no content is loaded or the index is out of range.
     func preparedSpeech(forChapterAt chapterIndex: Int) -> ChapterSpeech? {
         speechInputs(forChapterAt: chapterIndex).map { preparedSpeech(for: $0) }
     }
 
-    /// Take the current settings without rebuilding the book's headings.
-    /// Ordinary chapters need no information from the voice.
+    /// What chapter `chapterIndex`'s speech is prepared from now: its text,
+    /// its skipped sections, its pictures and the Pictures settings, and the
+    /// repeated-symbol, punctuation pause, and substitution settings in
+    /// force. Only a chapter with equations needs the voice's language.
+    /// Nil when no content is loaded or the index is out of range.
     func speechInputs(forChapterAt chapterIndex: Int) -> ChapterSpeechInputs? {
         guard let content, content.chapters.indices.contains(chapterIndex) else { return nil }
+        // `headings` always equals `content.allHeadings`. Reading it avoids
+        // rebuilding every heading of the book for each chapter.
         return SpeechPreparationSettings(
             repeatedSymbolRule: substitutionService.repeatedSymbolRule,
             punctuationPauseLevel: settingsViewModel.punctuationPauseLevel,

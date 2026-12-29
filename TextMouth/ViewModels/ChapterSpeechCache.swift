@@ -4,22 +4,40 @@ import TextMouthParsers
 
 // MARK: - Inputs
 
-/// All inputs to speech preparation, including off the main actor. A voice
-/// changes the text only through its language, and only for equations.
+/// Everything one chapter's speech is prepared from, as values: the
+/// chapter's text, the sections of it that are skipped, the pictures'
+/// words the Pictures setting leaves unspoken and those a sound comes
+/// before, the equations and the language to say them in, how runs of a
+/// repeated symbol are read, the punctuation pause level, and the substitution rules.
+///
+/// Preparing speech reads nothing else, so speech prepared from equal inputs
+/// is the same speech, and a reader uses what it prepared again for as long
+/// as the inputs stay the same (`ChapterSpeechCache`). Being values, the
+/// inputs can also be carried off the main actor, where a long chapter is
+/// prepared. The voice shapes the audio, which its render signature covers.
+/// Only a chapter with equations needs the voice's language for its words.
 struct ChapterSpeechInputs: Equatable, Sendable {
     /// The chapter's index in its book.
     let chapterIndex: Int
     /// The chapter's text, as the book holds it.
     let text: String
+    /// UTF-16 ends and still encoded MathML comments, in reading order.
     let equations: [EquationMark]
+    /// Nil for a chapter with no equations or a voice with no supported language.
     let language: String?
-    /// Only a skip in this chapter makes its headings part of the cache key.
+    /// The chapter's headings while any of its sections is skipped, and
+    /// otherwise none. Without a skipped section they shape nothing, so a
+    /// section skipped in another chapter leaves these inputs as they were.
     let headings: [Heading]
     /// The IDs of the chapter's skipped headings.
     let skippedHeadingIDs: Set<String>
-    /// UTF-16 ranges of descriptions omitted along with skipped sections.
+    /// The places of the pictures' words that are not spoken, as UTF-16
+    /// ranges of the text (`PictureLineFilter.silentRanges`), none while
+    /// every description is read.
     let silentPictureRanges: [Range<Int>]
-    /// UTF-16 offsets where a sound precedes a description.
+    /// Where the pictures' words begin that a short sound comes before, as
+    /// UTF-16 offsets of the text (`PictureNoteMark.places`), none while the
+    /// sound is off.
     let notedPicturePlaces: [Int]
     /// How runs of a repeated symbol are read.
     let repeatedSymbolRule: RepeatedSymbolRule
@@ -28,7 +46,12 @@ struct ChapterSpeechInputs: Equatable, Sendable {
     /// The substitution rules in force.
     let substitutions: SubstitutionPass
 
-    /// Keep only settings that can change this chapter's speech.
+    /// The inputs of chapter `chapterIndex`, whose text is `text` and whose
+    /// headings are `chapterHeadings`, in a book whose skipped headings are
+    /// `bookSkippedHeadingIDs`. `pictures` are the chapter's pictures, of
+    /// which `pictureReading` says whose words are spoken, and
+    /// `notesPictures` whether a short sound comes before them.
+    /// Only a chapter with `equations` keeps the supported language of its voice.
     init(
         chapterIndex: Int,
         text: String,
@@ -102,10 +125,24 @@ struct ChapterSpeechInputs: Equatable, Sendable {
         return copied == 0 ? (text, .identity) : (output + text[cursor...], map.offsetMap)
     }
 
-    /// Apply omissions, equation words, symbol counts, pauses, substitutions
-    /// and picture sounds in order. Pause marks must not add to symbol runs.
+    /// The chapter's speech: skipped sections and unspoken pictures' words
+    /// removed, intact equations spoken in words, runs of a repeated
+    /// symbol rewritten, punctuation pauses
+    /// added, the substitution rules applied, then a mark put before each
+    /// description that a sound comes before, with the map through every
+    /// stage.
+    ///
+    /// Repeated symbols are rewritten before the pauses are added: the pause
+    /// marks are periods and commas, which would lengthen runs of those
+    /// symbols, and the substitution rules then see the counts.
+    ///
+    /// Pure: it reads nothing but these inputs, so it may run on any thread.
     func prepare() -> ReaderViewModel.ChapterSpeech {
-        // Remove overlapping omissions just once, including a skipped picture.
+        // Each stage reports how it shifted character offsets. Composing the
+        // stages converts between original chapter text and spoken text.
+        // One removal takes out the skipped sections and the pictures'
+        // words that are not spoken, so the two never disagree about a
+        // picture that stands inside a skipped section.
         let excluded = SkippedSectionFilter.excludedRanges(
             textLength: text.utf16Length,
             headings: headings,

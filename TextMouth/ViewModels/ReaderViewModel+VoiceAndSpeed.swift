@@ -73,9 +73,19 @@ extension ReaderViewModel {
         renderScheduler.warmUp(speechService.currentVoice)
     }
 
-    /// Book and folder choices (FR23) take priority at open and after a
-    /// global change. In audiobooks only the voice applies. Speed and pitch
-    /// are audio multipliers and would slow or distort Where Am I (FR81).
+    /// Apply the voice, speed, and pitch set for this book, by the book itself
+    /// or by a place around it (FR23), to the speech engine. Runs when the
+    /// reader opens and again after global speech settings change, because
+    /// both take priority over those. A voice
+    /// that changed either way also brings the look-ahead up to date, and the
+    /// voice in effect is loaded ahead of Play.
+    ///
+    /// Audio books store their playback multiplier in `localWPM`, so their
+    /// saved speed must never reach the speech engine: 1.25 would clamp to
+    /// the 50 WPM minimum and make "Where Am I?" speak at a crawl. Their
+    /// `localPitch` is their audio's pitch (FR81), which must not reach it
+    /// either: "Where Am I?" speaks in the voice's own pitch. A voice means
+    /// the same thing for every format and is still applied.
     func applyLocalSpeechOverrides() {
         if !isAudioBook, let speed = playbackChoice(\.speed) {
             speechService.setSpeedRealtime(speed)
@@ -92,8 +102,10 @@ extension ReaderViewModel {
     /// Both ordinary chapters and a narrator's gaps use this language.
     var equationLanguage: String? { speechService.currentVoice.flatMap { InterfaceLanguage.carriedLanguage($0.language) } }
 
-    /// React to the effective voice after book and folder overrides, including
-    /// a voice that arrived late. Keep a pause until the listener resumes.
+    /// Keep the next chapter in the effective voice, including one that
+    /// arrived after the reader opened.
+    /// When a new language changes the words of equations in this chapter,
+    /// restart at the cursor, or wait for Resume if the listener paused.
     func prepareCurrentVoice() {
         let waiting = chapterSpeechCache.lookAheadSpeech?.inputs
         let needsLanguage = spokenEquations.present || waiting?.equations.isEmpty == false
@@ -102,7 +114,15 @@ extension ReaderViewModel {
             if speechService.isPaused { restartPlaybackBackendOnNextResume = true }
             else { restartPlaybackAtCursor() }
         }
-        // A waiting render has no voice yet, but its words are already prepared.
+        // Speed and pitch are applied as the audio plays, so only a voice
+        // other than the one the next chapter renders in makes the look-ahead
+        // stale. Each speed or pitch step in Settings, which every playing
+        // reader hears, leaves a look-ahead in the voice in effect alone
+        // (PERF02). The global voice may have changed before this runs, so
+        // the look-ahead's own voice is what is compared. A look-ahead whose
+        // render still waits for the lead (`lookAheadWait`) has no voice yet.
+        // It renders in the voice in effect when it falls due, but the words
+        // for its equations already depend on the language.
         let stale = lookAheadWait != nil ? waiting?.equations.isEmpty == false && waiting?.language != language
             : lookAhead == nil || lookAhead?.signature.voiceIdentifier != speechService.currentVoice?.identifier
         if stale { refreshLookAhead() }
@@ -134,9 +154,13 @@ extension ReaderViewModel {
         }
     }
 
-    /// A newer book record, a folder change or Reset can remove a local
-    /// choice. Restore each global default it uncovers, including the voice
-    /// that reads gaps in an audiobook.
+    /// Applies the voice, speed, and pitch set for this book as they are now,
+    /// and the global ones for those that are not, as a reader must when they
+    /// change under it: the settings its record held, taken as the book
+    /// opened (`takeNewerRecordedState(_:)`, risk 2), which may clear one the
+    /// reader opened with, a place's (`followPlaybackPlaces(_:)`), and a
+    /// Reset. An audiobook takes its speed and pitch as the reader takes them
+    /// when it opens. Its voice can still read a gap in the narration.
     func applySpeechSettingsOfTheBook() {
         if isAudioBook {
             applyAudioSettingsOfTheBook()
