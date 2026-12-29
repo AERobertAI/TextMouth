@@ -494,13 +494,17 @@ package struct DAISYPackageInventory {
                 || package.manifest.values.contains(where: { $0.mediaType.contains("dtbook") || $0.mediaType.hasPrefix("audio/") }) else {
             return "the manifest of “\(entryPath)” lists no DTBook content file" // l10n: no (a parser's damage reason)
         }
-        for href in package.manifest.values.map(\.href).sortedStably() {
+        // Every file of the manifest first, so a link that leads out of the
+        // book's folder is refused as the package file's.
+        let listed = try package.manifest.values.map(\.href).sortedStably().compactMap { try collector.add($0, in: entryPath) }
+        for path in listed where path.lowercased().hasSuffix(".smil") {
             // What a SMIL file plays or shows is the book's too, also when
             // the manifest leaves it out, or a talking book would lose its
             // recording (FR79). A SMIL file that can't be read adds nothing.
-            guard let path = try collector.add(href, in: entryPath), path.lowercased().hasSuffix(".smil"),
-                  let smil = collector.source(of: path),
-                  let named = try ImportCancellation.attempt({ try referencesOfSMIL(at: smil, named: path) })
+            guard let smil = collector.source(of: path),
+                  let named = try ImportCancellation.attempt({
+                      try referencesOfSMIL(in: DirectoryFileProvider.contents(ofFileAt: smil, named: path), named: path)
+                  })
             else { continue }
             for reference in named.text + named.audio {
                 try collector.add(reference, in: path)
@@ -550,9 +554,12 @@ package struct DAISYPackageInventory {
         for smilPath in smilPaths {
             // A missing SMIL file is passed over, as the reader passes it over.
             guard let smil = collector.source(of: smilPath) else { continue }
+            // One past the text limit is refused by its name here (B86); only
+            // a damaged one means that the whole folder must be taken.
+            let smilData = try DirectoryFileProvider.contents(ofFileAt: smil, named: smilPath)
             let named: (text: [String], audio: [String])
             do {
-                named = try referencesOfSMIL(at: smil, named: smilPath)
+                named = try referencesOfSMIL(in: smilData, named: smilPath)
             } catch let cancelled as ImportCancelled {
                 throw cancelled
             } catch {
@@ -582,12 +589,11 @@ package struct DAISYPackageInventory {
         return nil
     }
 
-    /// The text and audio references of the SMIL file at `url`, the book's
-    /// file `path`.
-    private static func referencesOfSMIL(at url: URL, named path: String) throws -> (text: [String], audio: [String]) {
-        let data = try DirectoryFileProvider.contents(ofFileAt: url, named: path)
-        return (try DAISYSMILParser(data: data, file: path).parseTextReferences(),
-                try DAISYAudioSMILParser(data: data, file: path).parse().map(\.file))
+    /// The text and audio references in `data`, the SMIL file `path` of the
+    /// book.
+    private static func referencesOfSMIL(in data: Data, named path: String) throws -> (text: [String], audio: [String]) {
+        (try DAISYSMILParser(data: data, file: path).parseTextReferences(),
+         try DAISYAudioSMILParser(data: data, file: path).parse().map(\.file))
     }
 
     /// Adds the style sheets and images the HTML document `document`, the
