@@ -42,25 +42,29 @@ final class FormattedTextTreeMacUITests: XCTestCase {
         FormattedTreeSample.assertHoldsTheBook(elements)
     }
 
-    /// A book named as TextMouth starts, as when it is opened from Finder while TextMouth isn't running, shows a
-    /// window. The book is one of the repository's, not the tree's, so the two tests import nothing twice.
-    func testABookNamedAtLaunchShowsAWindow() throws {
+    /// A book opened while TextMouth isn't running, as from Finder, shows a window. The book is one of the
+    /// repository's, not the tree's, so the two tests import nothing twice.
+    func testABookOpenedWhileNotRunningShowsAWindow() throws {
         let book = URL(fileURLWithPath: FormattedTreeSample.path).deletingLastPathComponent()
-            .appendingPathComponent("alice.epub").path
-        let app = try launch(arguments: [book])
+            .appendingPathComponent("alice.epub")
+        let app = try launch(opening: book)
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: Self.patience), "No window:\n\(app.debugDescription)")
     }
 
-    /// Launches the app the script names with `arguments`, tracing its debug log, without what was open last time.
-    /// Skips unless the script's variables are set.
-    private func launch(arguments: [String]) throws -> XCUIApplication {
+    /// Launches the app the script names with `arguments`, or by opening `file`, tracing its debug log, without
+    /// what was open last time. Skips unless the script's variables are set.
+    private func launch(arguments: [String] = [], opening file: URL? = nil) throws -> XCUIApplication {
         let environment = ProcessInfo.processInfo.environment
         try XCTSkipUnless(environment[Self.allowedVariable] == "1", "Only runner_mac_ui.py runs this, on a GitHub runner.")
         let path = try XCTUnwrap(environment[Self.appVariable], "The script names the app in \(Self.appVariable)")
         let app = XCUIApplication(url: URL(fileURLWithPath: path))
         app.launchEnvironment = ["TEXTMOUTH_TRACE_LOG": "1"]
         app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"] + arguments
-        app.launch()
+        if let file {
+            app.open(file)
+        } else {
+            app.launch()
+        }
         return app
     }
 }
