@@ -159,9 +159,13 @@ final class SealedTextTests: XCTestCase {
     /// that would depend on who else is using the runner.
     func testReopeningAMegabyteOfRecognizedText() async throws {
         let book = try readyBook()
-        var original = reading
-        let chapter = try XCTUnwrap(original.chapters.first)
-        original.chapters = Array(repeating: chapter, count: 16)
+        // Build the index and page map from all sixteen chapters. They
+        // are fixed at initialization and checked on a second opening.
+        let sample = reading
+        let chapter = try XCTUnwrap(sample.chapters.first)
+        let original = DocumentContent(title: sample.title, author: sample.author,
+                                       chapters: Array(repeating: chapter, count: 16))
+        XCTAssertEqual(original.contentIndex.chapters.count, original.chapters.count)
         _ = SealedText.load(book, regenerate: false) { original }
         UnlockedSources.release(book.bookFileURL)
 
