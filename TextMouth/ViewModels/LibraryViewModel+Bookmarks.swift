@@ -57,7 +57,7 @@ extension LibraryViewModel {
             VoiceOverAnnouncer.announce(ProtectionWording.changing)
             return
         }
-        if !book.isPasswordProtected && !book.bookmarks.contains(where: \.hasSealedWords) {
+        if !book.isPasswordProtected && !book.isProtectedForDisplay {
             edit(&library)
             save()
             if let changed = bookByID(id) { LibraryPersistenceService.saveBookInfo(for: changed) }

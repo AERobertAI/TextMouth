@@ -745,6 +745,26 @@ final class SealedBookTests: XCTestCase {
         XCTAssertEqual(try first.opened(using: held.readingKey).label, "Use a spacer")
     }
 
+    /// The listener's words can include any prefix, even the one used to
+    /// carry a sealed note through an older device's bookmark register.
+    func testAnOrdinaryLabelWithTheSealedPrefixIsStillANote() throws {
+        var book = try makeBook()
+        let label = "\u{1e}TM1:Check the second drawer"
+        let mark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 2, label: label)
+        book.bookmarks = [mark]
+        try book.makeBookInfo().save(to: book.tmbDirectory)
+        XCTAssertEqual(book.readerBookmarks.first, mark)
+        let result = try BookProtection.apply(.protect(password), to: book)
+        let file = try XCTUnwrap(result.file)
+        let stored = try XCTUnwrap(result.book.bookmarks.first)
+        XCTAssertFalse(stored.label.contains("drawer"))
+        XCTAssertEqual(try stored.opened(using: file.readingKey), mark)
+        let changed = try BookProtection.apply(.change(file, Secret("toolbox")), to: result.book)
+        XCTAssertEqual(changed.book.bookmarks.first, stored)
+        let restored = try BookProtection.apply(.remove(XCTUnwrap(changed.file)), to: changed.book).book
+        XCTAssertEqual(restored.readerBookmarks.first, mark)
+    }
+
     /// A copy on this device can predate protection, or come from a
     /// delayed background read. Neither can keep the book searchable.
     func testProtectionDiscardsMachineCopiesAndRejectsLateSearchText() throws {

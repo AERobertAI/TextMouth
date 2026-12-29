@@ -100,7 +100,7 @@ enum BookProtection {
             case .change(let held, let password) where companions.isEmpty:
                 let changed = try held.changingPassword(of: book.bookFileURL, to: password, into: destination)
                 file = changed
-                next = try book.protectedRow(using: changed)
+                next = try book.protectedRow(using: changed, rewrapping: true)
                 // The reading and notes keep their key when the password changes.
                 try carryCompanions(readings, of: book, to: folder)
             case .change(let held, let password):
@@ -349,10 +349,15 @@ extension Book {
     /// Older versions recognize the encrypted archive marker under the
     /// comic archive type and stop at Locked. The real format is inside
     /// the envelope. The package record names the file through a stop.
-    fileprivate func protectedRow(using file: SealedFile) throws -> Book {
+    fileprivate func protectedRow(using file: SealedFile, rewrapping: Bool = false) throws -> Book {
         var row = withoutPrivateDetails
         row.format = .comic
-        row.bookmarks = try bookmarks.map { try $0.sealed(using: file.readingKey) }
+        // Only an already protected row can contain ciphertext. A plain
+        // book can contain any label, including the on-disk marker.
+        row.bookmarks = try bookmarks.map { mark in
+            if rewrapping, mark.hasSealedWords { return mark }
+            return try mark.sealed(using: file.readingKey)
+        }
         return row
     }
 
@@ -450,10 +455,10 @@ extension Bookmark {
     /// A note copied from a different bookmark must fail authentication.
     private var context: Data { Data(("TextMouth.Bookmark.1." + id.uuidString).utf8) }
 
-    /// Only the reader sees the words. A numbered place with neither
-    /// note nor anchor needs no ciphertext.
+    /// The caller supplies a plain mark, including a newly typed note.
+    /// A numbered place with neither note nor anchor needs no ciphertext.
     func sealed(using key: SymmetricKey) throws -> Bookmark {
-        guard needsSealing else { return self }
+        guard !label.isEmpty || needsSealing else { return self }
         // Use the bookmark's own coding rules to keep older audio marks
         // and future fields together with the words that give them meaning.
         let data = try JSONEncoder().encode(self)
@@ -489,7 +494,7 @@ extension Book {
     /// Report an authentication or decoding failure separately. A mark
     /// can legitimately have an empty label and no text anchor.
     func openingBookmarks() -> (marks: [Bookmark], damaged: Bool) {
-        guard bookmarks.contains(where: \.hasSealedWords) || (!bookmarks.isEmpty && isProtectedForDisplay) else {
+        guard !bookmarks.isEmpty, isProtectedForDisplay || (bookmarks.contains(where: \.hasSealedWords) && isPasswordProtected) else {
             return (bookmarks, false)
         }
         guard let key = UnlockedSources.readingKey(for: bookFileURL) else { return (bookmarks.map(\.withoutWords), false) }
