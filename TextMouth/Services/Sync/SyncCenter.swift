@@ -271,6 +271,8 @@ struct SyncCenterEnvironment {
               let storeID = SyncPreferences.storeID.read(from: preferences) else { return }
         let files = SyncLocalFiles(dataDirectory: dataDirectory, storeID: storeID)
         installing = files
+        // From here on a removal's question says that it counts on every device (`maySendRemovals`).
+        let started = environment.now()
         // R6 and this store's files are looked at off the main actor (R2); sync is on once they are found.
         installTask = Task { [weak self] in
             guard let self else { return }
@@ -279,7 +281,7 @@ struct SyncCenterEnvironment {
             // Whoever cancelled this look has said what comes after it.
             guard !Task.isCancelled else { return }
             self.installing = nil
-            guard mayStart, self.activate(bookmark: bookmark, storeID: storeID) else { return }
+            guard mayStart, self.activate(bookmark: bookmark, storeID: storeID, started: started) else { return }
             self.moment(.launch)
         }
     }
@@ -350,9 +352,9 @@ struct SyncCenterEnvironment {
     }
 
     /// Starts the engine (off the main actor) and the timers for the store `storeID` in the folder
-    /// `bookmark` leads to.
+    /// `bookmark` leads to. Removals count on every device since `started`.
     @discardableResult
-    private func activate(bookmark: Data, storeID: UUID) -> Bool {
+    private func activate(bookmark: Data, storeID: UUID, started: Date) -> Bool {
         guard let dataDirectory else { return false }
         let environment = environment
         let installID = SyncPreferences.installIDCreatingIfNeeded(in: environment.preferences)
@@ -361,7 +363,7 @@ struct SyncCenterEnvironment {
         let now = environment.now
         // The engine reads the device's files, megabytes of JSON for a large library: not on the main actor (R2).
         engineTask = Task { [weak self] in
-            guard let engine = try? await SyncEngine.open(local: files, identity: identity, now: now) else { return nil }
+            guard let engine = try? await SyncEngine.open(local: files, identity: identity, now: now, started: started) else { return nil }
             let episodes = await engine.waitingEpisodes()
             guard !Task.isCancelled else { return nil }
             self?.host?.setWaitingEpisodes(episodes)
@@ -471,7 +473,7 @@ struct SyncCenterEnvironment {
             stop()
             SyncPreferences.bookmark.write(bookmark, to: environment.preferences)
             SyncPreferences.storeID.write(store.storeID, to: environment.preferences)
-            guard activate(bookmark: bookmark, storeID: store.storeID) else { throw SyncProblem.folderMissing }
+            guard activate(bookmark: bookmark, storeID: store.storeID, started: environment.now()) else { throw SyncProblem.folderMissing }
             let isReady = await readyEngine() != nil
             guard installs == installed, host?.isLibraryMoving != true else { continue }
             if isReady { break }

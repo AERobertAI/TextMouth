@@ -1241,7 +1241,8 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
     }
 
     /// Delete Episode… of an earlier TextMouth was for one device, and another may keep that episode on purpose. Only a
-    /// deletion made while sync records takes the other device's download with it.
+    /// deletion made with sync on takes the other device's download with it, one in the moment before a launch's first
+    /// record too.
     func testAnEpisodeDeletedBeforeTheFirstRecordStaysOnOtherDevices() async throws {
         var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("episode-deleted-earlier"))
         let folder = BookFolder(name: "Show")
@@ -1255,11 +1256,12 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         let first = try await world.mac.engine.record(library: library, feeds: [show], feedRecords: [show.id: record])
         XCTAssertFalse(first.changesWaitingEpisodes)
 
-        // A new start finds nothing to say of it either. A deletion made now goes out alone.
+        // A new start finds nothing to say of it either. A deletion made since goes out alone.
         try world.restart(\.mac)
         let again = try await world.mac.engine.record(library: library, feeds: [show], feedRecords: [show.id: record])
         XCTAssertEqual(again.recorded, 0)
-        let date = Date(timeIntervalSince1970: 20)
+        try world.restart(\.mac)
+        let date = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
         record.items[1].deletedDate = date
         let second = try await world.mac.engine.record(library: library, feeds: [show], feedRecords: [show.id: record])
         XCTAssertEqual(second.recorded, 1)

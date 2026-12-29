@@ -18,7 +18,7 @@ After Mark Unplayed, a short list keeps the item in the record until `syncDidRec
 An earlier recording still carrying the played date cannot release it.
 `SyncLaunchHold` protects missing marks in a rebuilt index until the host accepts them, even if the first save fails.
 It also protects the bookmarks of an episode whose row is gone, as after Move to Library, or made anew, and the record asks for a merge (`changesWaitingEpisodes`).
-A deletion that the first record with the feeds finds goes into the baseline alone: it was made for this device.
+A deletion older than this start of TextMouth that the first record with the feeds finds goes into the baseline alone: it was made for this device.
 A mark that the host refuses, such as the deletion of an open episode, waits alone (`SyncFeedRefusals`).
 
 `SyncMerge` uses the book's checkpoint stamps and bookmark numbering.

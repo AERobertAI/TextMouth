@@ -95,6 +95,8 @@ actor SyncEngine {
     private let identity: SyncDeviceIdentity
     /// Reads the time, so a test sets it.
     private let now: @Sendable () -> Date
+    /// Since when this start of TextMouth has told the listener that a removal counts on every device.
+    private let started: Date
     private var outbox: SyncOutbox
     private var clock: SyncClock
     private var registers: SyncRegisters
@@ -138,10 +140,12 @@ actor SyncEngine {
     /// `throughSeq` that a crash kept out (section 4, step 6).
     ///
     /// It reads megabytes of JSON for a large library: call it off the main actor (`SyncEngine.open`).
-    init(local: SyncLocalFiles, identity: SyncDeviceIdentity, now: @escaping @Sendable () -> Date = { Date() }) throws {
+    /// - Parameter started: when the launch began, or sync was turned on; now by default.
+    init(local: SyncLocalFiles, identity: SyncDeviceIdentity, now: @escaping @Sendable () -> Date = { Date() }, started: Date? = nil) throws {
         self.local = local
         self.identity = identity
         self.now = now
+        self.started = started ?? now()
         try local.prepare()
 
         var state = local.loadDevice()
@@ -174,9 +178,9 @@ actor SyncEngine {
     }
 
     /// Opens the engine off the main actor: its files are read there.
-    static func open(local: SyncLocalFiles, identity: SyncDeviceIdentity, now: @escaping @Sendable () -> Date = { Date() }) async throws -> SyncEngine {
+    static func open(local: SyncLocalFiles, identity: SyncDeviceIdentity, now: @escaping @Sendable () -> Date, started: Date) async throws -> SyncEngine {
         try await Task.detached(priority: .utility) {
-            try SyncEngine(local: local, identity: identity, now: now)
+            try SyncEngine(local: local, identity: identity, now: now, started: started)
         }.value
     }
 
@@ -439,8 +443,13 @@ actor SyncEngine {
             : baseline.olderReadingKeys(in: justRead, now: projection, winners: sharedWinners(for: justRead.keys))
         // An episode found deleted when the feeds are first looked at was deleted while nothing was recorded, most often
         // with a TextMouth whose Delete Episode… was for its own device alone (FR56). Another device may keep that episode
-        // on purpose, so its download goes only for a choice made while the deletion counts on every device (R7).
-        if openingFeeds { staying.formUnion(changes.keys.filter(\.isEpisodeDeletion)) }
+        // on purpose, so its download goes only for a choice made while the deletion counts on every device (R7): one
+        // made since this start, whose question said so. A value holds its date to the second.
+        if openingFeeds {
+            staying.formUnion(changes.filter { key, value in
+                key.isEpisodeDeletion && SyncValueCoding.date(from: value) ?? .distantPast < started.addingTimeInterval(-1)
+            }.keys)
+        }
         // Deleting a folder already moves its children on every device. Remember
         // the landing here so a later record cannot send it as a fresh edit (B133).
         staying.formUnion(automaticLandings(in: changes, now: projection))
