@@ -280,6 +280,9 @@ extension LibraryViewModel: SyncLibraryHost {
         feeds.syncFeeds
     }
 
+    /// A value snapshot. The sync actor reads dates without the main thread scanning the catalogue.
+    var syncFeedRecords: [UUID: FeedRecord] { feeds.store.records }
+
     /// The lists of rules the sync records and merges (FR117).
     var syncRules: SyncRuleFiles { SyncRuleHost().files() }
 
@@ -292,6 +295,7 @@ extension LibraryViewModel: SyncLibraryHost {
         // The row leaves the screen before its record leaves disk.
         // Only the latter makes a removal available to the recorder.
         feeds.store.removalSaved
+            .merge(with: feeds.store.episodeMarksChanged)
             .sink { SyncCenter.shared.libraryDidChange() }
             .store(in: &cancellables)
         feeds.store.$records

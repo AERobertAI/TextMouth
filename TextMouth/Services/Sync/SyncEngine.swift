@@ -315,11 +315,11 @@ actor SyncEngine {
     @discardableResult
     func record(
         library: Library, feeds: [Feed]? = nil, rules: SyncRuleFiles = SyncRuleFiles(), readAgain: Bool = false,
-        removalIDs: Set<UUID>? = nil, confirming: Set<SyncKey> = []
+        removalIDs: Set<UUID>? = nil, confirming: Set<SyncKey> = [], feedRecords: [UUID: FeedRecord] = [:]
     ) throws -> SyncRecordResult {
         // A book's content is what this device holds of it, never the registers' winner: another device's
         // version is no change of this device's, and stays out of the baseline until its files are here (B37).
-        var projection = SyncProjection.of(library, contents: heldContents(), feeds: feeds, rules: rules.lists)
+        var projection = SyncProjection.of(library, contents: heldContents(), feeds: feeds, rules: rules.lists, feedRecords: feedRecords)
         let otherKind = booksOfOtherKind(in: library)
         projection.leaveOut(placesOf: otherKind.replaced, settingsOf: otherKind.awaited)
         if readAgain { launchHold = SyncLaunchHold() }
@@ -341,15 +341,15 @@ actor SyncEngine {
         var joiningRules = projection.ruleLists.subtracting(recordedRules)
         if rules.textStandsIn, projection.ruleLists.contains(.text) { joiningRules.insert(.text) }
         for list in joiningRules { baseline.forgetRules(of: list) }
-        let joiningFeeds = feeds != nil && !launchHold.hasObservedFeeds
-            && !baseline.values.keys.contains { $0.feedID != nil }
+        let openingFeeds = feeds != nil && !launchHold.hasObservedFeeds
+        let joiningFeeds = openingFeeds && !baseline.values.keys.contains { $0.feedID != nil }
         let opening = !launchHold.hasObserved
         launchHold.observeLaunch(baseline: baseline, now: projection)
         var changes = SyncMerge.changes(from: baseline, to: projection, hold: launchHold)
         // The rows the store has and this baseline doesn't: at launch they are copies from before it forgot them.
         let newRows = Set(changes.keys.compactMap(\.rowPresence)).filter(isNewToBaseline)
         let isNewRow = { (key: SyncKey) in key.rowPresence.map(newRows.contains) ?? false }
-        if opening || isMergeUnsaved {
+        if opening || openingFeeds || isMergeUnsaved {
             var measured = baseline
             measured.absorb(SyncMerge.changesOfAMerge(
                 among: changes, in: library, feeds: feeds, rules: rules, held: heldContents(), winners: registers,
@@ -359,7 +359,7 @@ actor SyncEngine {
             // A library just read from its file holds that merge for good. One that could not be saved can still lose
             // it, so the baseline, which is saved, must not say it is there: with the older library read at the next
             // start, the lack of it would be taken for a person's change.
-            if opening, measured != baseline {
+            if opening || openingFeeds, measured != baseline {
                 baseline = measured
                 try saveBaseline()
             }
@@ -419,7 +419,7 @@ actor SyncEngine {
 
         // A rebuilt row can lack the saved place and its bookmarks.
         // Keep these differences local until the register values land.
-        var staying = opening ? baseline.olderReadingKeys(in: changes, winners: registers) : []
+        var staying = opening || openingFeeds ? baseline.olderReadingKeys(in: changes, winners: registers) : []
         // Deleting a folder already moves its children on every device. Remember
         // the landing here so a later record cannot send it as a fresh edit (B133).
         staying.formUnion(automaticLandings(in: changes, now: projection))
@@ -458,9 +458,11 @@ actor SyncEngine {
         requested.merge(followingItsRow(askedNow), uniquingKeysWith: { _, now in now })
         let recorded = try append(ordered.map { key, value in
             let answers = replaced(key)
+            // A first record after an upgrade discovers marks older than the sync itself.
+            let oldEpisode = openingFeeds && key.episode != nil && baseline.values[key] == nil
             return PendingChange(
                 key: key, value: value, byHand: projection.byHand.contains(key),
-                recovering: joining || (joiningFeeds && key.feedID != nil) || (opening && isNewRow(key)) || isOfReturned(key)
+                recovering: joining || oldEpisode || (joiningFeeds && key.feedID != nil) || (opening && isNewRow(key)) || isOfReturned(key)
                     || (answers == nil && isReadFromFile(key)) || key.ruleList.map(joiningRules.contains) ?? false,
                 staysHere: staying.contains(key), answers: answers, reserved: requested[key]
             )
@@ -882,7 +884,7 @@ actor SyncEngine {
         // Its in-memory values still came from this merge. Sending them as
         // local edits would advance the baseline past the record on disk.
         isMergeUnsaved = (!application.appliedKeys.isEmpty && application.appliedKeys.isDisjoint(with: keys))
-            || application.appliedKeys.contains { $0.feedID != nil && !keys.contains($0) }
+            || application.appliedKeys.contains { ($0.feedID != nil || $0.episode != nil) && !keys.contains($0) }
         try saveBaseline()
         // A host that deferred the folder change still holds the original
         // row. Publishing the fold now would forget it in the baseline.

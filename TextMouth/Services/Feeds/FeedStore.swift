@@ -183,6 +183,9 @@ final class FeedStore: ObservableObject {
     private var removing: [UUID: Feed] = [:]
     let removalSaved = PassthroughSubject<Void, Never>()
 
+    /// Only a played or deleted mark needs a record. Download progress and refreshes do not.
+    let episodeMarksChanged = PassthroughSubject<Void, Never>()
+
     /// A queued or failed deletion must never appear in a sync as an absence.
     var feedsForSync: [Feed]? {
         canSyncRecords ? feeds + Array(removing.values) : nil
@@ -545,6 +548,7 @@ final class FeedStore: ObservableObject {
               records[feedID]?.items[index].id == itemID else { return }
         records[feedID]?.items[index] = item
         if item.durable != before.durable { write(feedID) }
+        if item.playedDate != before.playedDate || item.deletedDate != before.deletedDate { episodeMarksChanged.send() }
     }
 
     // MARK: Writing

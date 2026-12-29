@@ -231,6 +231,8 @@ enum SyncActivity {
     /// then no feed key is recorded or applied, and nothing reads as a feed removed. The host's
     /// `applySync` carries out `SyncApplication.feeds`.
     var syncFeeds: [Feed]? { get }
+    /// The episode marks in those same records, before the recorder yields.
+    var syncFeedRecords: [UUID: FeedRecord] { get }
     /// The lists of rules (FR117), as they are at this moment: they are read with the library, with nothing
     /// awaited in between, so no record takes what a merge has just written for a change made here. The host's
     /// `applySync` carries out `SyncApplication.rules`.
@@ -277,6 +279,9 @@ extension SyncLibraryHost {
 
     /// A host that keeps no feeds leaves them alone.
     var syncFeeds: [Feed]? { nil }
+
+    /// A host without episode records publishes no played or deleted dates.
+    var syncFeedRecords: [UUID: FeedRecord] { [:] }
 
     /// A host that keeps no rules has none to sync.
     var syncRules: SyncRuleFiles { SyncRuleFiles() }

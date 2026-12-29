@@ -154,6 +154,7 @@ extension FeedCenter {
             }
         }
         if marked > 0 {
+            store.episodeMarksChanged.send()
             requestSweep()
             requestItemPolicyPass(for: [feedID])
             library?.feedBooksMarkedPlayed(markedBookIDs)

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
 
 /// Feeds in the sync (FR56, phase 1): a subscription's keys, what changes
 /// and what doesn't, a feed made from another device's entries, the same
@@ -171,6 +172,89 @@ final class SyncFeedTests: XCTestCase {
     }
 
     // MARK: The projection
+
+    /// The same episode can have different book IDs, or no download on one device.
+    private func download(_ episode: String, of show: Feed) -> Book {
+        var row = Fixtures.book()
+        row.feedLink = FeedBookLink(feedID: show.id, itemID: episode)
+        row.readingPosition = ReadingPosition(characterOffset: 420)
+        row.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 240, label: "Revisit")]
+        return row
+    }
+
+    /// The projection that a host with one loaded feed gives the recorder.
+    private func projected(_ record: FeedRecord, _ library: Library) -> SyncProjection {
+        SyncProjection.of(library, contents: [:], feeds: [record.feed], feedRecords: [record.feed.id: record])
+    }
+
+    /// A newer file at the same guid and newest-N removing the download are both local.
+    /// Even with no row at all, the saved baseline still holds the place and mark.
+    func testRefreshMovingAnEnclosureAndLosingTheDownloadWriteNoEpisodeChanges() throws {
+        let show = feed(folderID: UUID())
+        var record = FeedRecord(feed: show)
+        var cache = FeedTextCache()
+        /// A real read of the same guid under an updated title and enclosure.
+        func refresh(_ name: String) throws {
+            let rss = """
+                <rss version="2.0"><channel><title>Show</title><item><guid>fixed</guid>
+                <title>\(name)</title><enclosure url="https://media.example/\(name).mp3"
+                length="40" type="audio/mpeg"/></item></channel></rss>
+                """
+            let parsed = try FeedParser.parse(Data(rss.utf8), baseURL: nil)
+            FeedReconciler.merge(parsed, into: &record, keepEntries: 1, now: show.subscribedDate, texts: &cache)
+        }
+        try refresh("first")
+        let item = try XCTUnwrap(record.item("guid:fixed"))
+        let row = download(item.id, of: show)
+        let episode = SyncEpisode(feedID: show.id, itemID: item.id)
+        var library = Fixtures.library(books: [row])
+        let original = projected(record, library)
+        XCTAssertEqual(original.values.keys.filter { $0.episode == episode }.count, 2)
+        XCTAssertFalse(original.values.keys.contains { $0.bookID == row.id })
+        var baseline = SyncProjection()
+        baseline.absorb(original.values.map { Fixtures.entry($0.key, $0.value, wall: 1) })
+        try refresh("second")
+        XCTAssertEqual(record.item(item.id)?.enclosure?.url.lastPathComponent, "second.mp3")
+        XCTAssertTrue(SyncMerge.changes(from: baseline, to: projected(record, library), atLaunch: false).isEmpty)
+        library.books = []
+        library.feedShelf.put(row)
+        XCTAssertTrue(SyncMerge.changes(from: baseline, to: projected(record, library), atLaunch: false).isEmpty)
+        library.feedShelf = FeedShelf()
+        let saved = try SyncFormats.encode(baseline)
+        let reopened = try JSONDecoder().decode(SyncProjection.self, from: saved)
+        XCTAssertTrue(SyncMerge.changes(from: reopened, to: projected(record, library), atLaunch: false).isEmpty)
+        XCTAssertNotNil(reopened.values[.feedItem(episode, .position)])
+    }
+
+    /// Only a real row can remove a mark. A played episode can also be deleted
+    /// without implicitly marking it unplayed on the way out.
+    func testEpisodeRemovalsNeedALocalItemAndExplicitChanges() throws {
+        let show = feed(folderID: UUID())
+        let untouched = FeedItem(id: "no-book", title: "No download", firstSeen: show.subscribedDate)
+        var heard = FeedItem(id: "heard", title: "Private", firstSeen: show.subscribedDate)
+        heard.playedDate = show.subscribedDate
+        let episode = SyncEpisode(feedID: show.id, itemID: heard.id)
+        var row = download(heard.id, of: show)
+        let mark = try XCTUnwrap(row.bookmarks.first)
+        let record = FeedRecord(feed: show, items: [untouched, heard])
+        let original = projected(record, Fixtures.library(books: [row]))
+        XCTAssertEqual(original.values.keys.compactMap(\.episode), [episode, episode, episode])
+        var baseline = SyncProjection()
+        baseline.absorb(original.values.map { Fixtures.entry($0.key, $0.value, wall: 1) })
+        var later = record
+        later.items = [untouched]
+        XCTAssertTrue(SyncMerge.changes(from: baseline, to: projected(later, Library()), atLaunch: false).isEmpty)
+        row.bookmarks = []
+        heard.playedDate = nil
+        later.items = [heard]
+        let edited = projected(later, Fixtures.library(books: [row]))
+        XCTAssertEqual(SyncMerge.changes(from: baseline, to: edited, atLaunch: false),
+                       [.feedBookmark(episode, id: mark.id): .null, .feedItem(episode, .played): .null])
+        heard.deletedDate = show.subscribedDate
+        later.items = [heard]
+        XCTAssertEqual(SyncMerge.changes(from: baseline, to: projected(later, Library()), atLaunch: false),
+                       [.feedItem(episode, .deleted): SyncValueCoding.json(date: heard.deletedDate)])
+    }
 
     /// A feed projects every field, a person's settings among them, and nothing a refresh reads.
     func testProjectionHoldsTheFeedsFields() {

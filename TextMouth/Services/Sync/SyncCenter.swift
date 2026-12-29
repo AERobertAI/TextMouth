@@ -813,7 +813,8 @@ struct SyncCenterEnvironment {
             let requests = try local?.removalIDs() ?? []
             wasReadAgain = false
             result = try await engine.record(
-                library: library, feeds: feeds, rules: rules, readAgain: readAgain, removalIDs: requests, confirming: keys
+                library: library, feeds: feeds, rules: rules, readAgain: readAgain, removalIDs: requests, confirming: keys,
+                feedRecords: host?.syncFeedRecords ?? [:]
             )
         } catch {
             // The change may not even be in the outbox yet. Give the next sync or quit another chance

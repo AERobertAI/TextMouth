@@ -337,6 +337,10 @@ struct SyncProjection: Equatable, Sendable {
     /// Missing from the projection because they did not read: a bookmark's
     /// location, or a place's own voice, speed, and pitch.
     fileprivate var unreadableMarks: Set<SyncKey> = []
+    /// Evidence for removals only, never stored. Losing a download or dropping an item from
+    /// the newest-N window must not say Mark as Unplayed or delete a bookmark.
+    fileprivate var episodeRows: Set<SyncEpisode> = []
+    fileprivate var episodeRecords: [UUID: FeedRecord] = [:]
     /// The books whose saved places this projection leaves out (`leaveOut(placesOf:settingsOf:)`).
     fileprivate var booksWithoutPlaces: Set<UUID> = []
     /// What a later TextMouth left in the two lists of a saved baseline (`SyncOwnList`): nothing here compares it, and
@@ -510,7 +514,7 @@ struct SyncProjection: Equatable, Sendable {
         case .folder(let id, .presence):
             for gone in values.keys.filter({ $0.folderID == id }) { values[gone] = nil; byHand.remove(gone) }
         case .feed(let id, .presence):
-            for gone in values.keys.filter({ $0.feedID == id }) { values[gone] = nil; byHand.remove(gone) }
+            for gone in values.keys.filter({ $0.feedID == id || $0.episode?.feedID == id }) { values[gone] = nil; byHand.remove(gone) }
         default:
             values[key] = nil
             byHand.remove(key)
@@ -545,7 +549,7 @@ extension SyncProjection: Codable {
 
     /// Writes the baseline in a fixed order.
     func encode(to encoder: Encoder) throws {
-        let pairs = values.sorted { $0.key.text < $1.key.text }.map { Stored.Pair(key: $0.key, value: $0.key.wireValue($0.value)) }
+        let pairs = values.sorted(byKey: \.key).map { Stored.Pair(key: $0.key, value: $0.key.wireValue($0.value)) }
         let stored = Stored(
             values: SyncOwnList(known: pairs, later: laterValues),
             byHand: SyncOwnList(known: byHand.sorted { $0.text < $1.text }, later: laterByHand),
@@ -563,10 +567,12 @@ extension SyncProjection {
     ///   - feeds: the subscriptions (FR56), or nil when the host has none to give yet (its feed
     ///     store not loaded): the projection then holds no feed key and leaves the feeds alone.
     ///   - rules: the lists of rules that can be read now (FR117); it leaves any other list alone.
+    ///   - feedRecords: the local played and deleted dates, read with the subscriptions.
     /// - Note: A book's place on the reading list is its order, a whole number.
-    ///   Feed items are left out, and so is `keep`, which no row holds.
+    ///   Feed items stay off the shared reading list and out of book backups.
     static func of(
-        _ library: Library, contents: [UUID: SyncContent], feeds: [Feed]? = nil, rules: [SyncRules] = []
+        _ library: Library, contents: [UUID: SyncContent], feeds: [Feed]? = nil, rules: [SyncRules] = [],
+        feedRecords: [UUID: FeedRecord] = [:]
     ) -> SyncProjection {
         var values: [SyncKey: JSONValue] = [:]
         var byHand = Set<SyncKey>()
@@ -650,7 +656,40 @@ extension SyncProjection {
         result.leavesListAlone = !library.readingList.unreadable.isEmpty
         result.unreadableBooks = library.unreadableBookIDs
         result.unreadableMarks = unreadableMarks
+        if let feeds { result.projectEpisodes(in: library, feeds: feeds, records: feedRecords) }
         return result
+    }
+
+    /// Only a listener's state travels. A feed book can be in either index, and a played or
+    /// deleted item need never have had a book here. The record keeps its first identity.
+    private mutating func projectEpisodes(in library: Library, feeds: [Feed], records: [UUID: FeedRecord]) {
+        let known = Set(feeds.map(\.id))
+        for feedID in known {
+            guard let record = records[feedID] else { continue }
+            episodeRecords[feedID] = record
+            for item in record.items where item.deletedDate != nil || item.playedDate != nil {
+                let episode = SyncEpisode(feedID: feedID, itemID: item.id)
+                if let deleted = item.deletedDate {
+                    values[.feedItem(episode, .deleted)] = SyncValueCoding.json(date: deleted)
+                } else if let played = item.playedDate {
+                    values[.feedItem(episode, .played)] = SyncValueCoding.json(date: played)
+                }
+            }
+        }
+        for row in [library.books, library.feedShelf.rows].joined() {
+            guard let link = row.feedLink, known.contains(link.feedID),
+                  !library.feedShelf.indexesLeftAlone.contains(link.feedID) else { continue }
+            let episode = SyncEpisode(feedID: link.feedID, itemID: link.itemID)
+            guard episodeRows.insert(episode).inserted else { continue }
+            if let place = row.readingPosition, !place.hasUnreadableLocation {
+                values[.feedItem(episode, .position)] = SyncValueCoding.json(place)
+            }
+            for mark in row.bookmarks {
+                let key = SyncKey.feedBookmark(episode, id: mark.id)
+                if mark.hasUnreadableLocation { unreadableMarks.insert(key) }
+                else { values[key] = SyncValueCoding.json(SyncBookmarkValue(mark)) }
+            }
+        }
     }
 }
 
@@ -693,14 +732,16 @@ extension SyncProjection {
     /// its removal) is as old, though this baseline has forgotten it.
     func olderReadingKeys(in changes: [SyncKey: JSONValue], winners: SyncRegisters) -> Set<SyncKey> {
         var older = Set<UUID>()
+        var olderEpisodes = Set<SyncEpisode>()
         var held = Set<SyncKey>()
         for (key, value) in changes {
             guard let previous = values[key] else { continue }
             switch key {
-            case .book(let id, .position):
+            case .book(_, .position), .feedItem(_, .position):
                 if let saved = SyncValueCoding.decode(ReadingPosition.self, from: previous),
                    saved.isSavedLater(than: SyncValueCoding.decode(ReadingPosition.self, from: value)) {
-                    older.insert(id)
+                    if let id = key.bookID { older.insert(id) }
+                    if let episode = key.episode { olderEpisodes.insert(episode) }
                 }
             case .book(_, .lastOpened):
                 if let saved = SyncValueCoding.date(from: previous),
@@ -710,8 +751,12 @@ extension SyncProjection {
             default: break
             }
         }
-        guard !older.isEmpty else { return held }
+        guard !older.isEmpty || !olderEpisodes.isEmpty else { return held }
         for key in changes.keys {
+            if let episode = key.episode, olderEpisodes.contains(episode), key.isSavedPlace,
+               values[key] != nil || winners.entries[key]?.value == .null {
+                held.insert(key)
+            }
             guard let id = key.bookID, older.contains(id), values[key] != nil || winners.entries[key]?.value == .null else { continue }
             switch key {
             case .bookmark, .book(_, .position), .book(_, .skippedHeadings),
@@ -1096,7 +1141,9 @@ extension SyncMerge {
             }
         }
 
-        // What was in the baseline and is gone.
+        // Check the local catalogue only when a played date went missing. Most
+        // records need never hash the identities of thousands of untouched items.
+        var unplayed: [UUID: Set<SyncEpisode>] = [:]
         for (key, stored) in baseline.values where now.values[key] == nil {
             if now.unreadableMarks.contains(key) { continue }
             if let book = key.bookID, now.unreadableBooks.contains(book) { continue }
@@ -1113,6 +1160,15 @@ extension SyncMerge {
             case .bookmark(let book, _):
                 // A vanished book takes its bookmarks with it.
                 if now.values[.book(book, .presence)] != nil { changes[key] = .null }
+            case .feedBookmark(let episode, _):
+                if now.episodeRows.contains(episode) { changes[key] = .null }
+            case .feedItem(let episode, .played):
+                let id = episode.feedID
+                if unplayed[id] == nil, let record = now.episodeRecords[id] {
+                    unplayed[id] = Set(record.items.lazy.filter { $0.playedDate == nil && $0.deletedDate == nil }
+                        .map { SyncEpisode(feedID: id, itemID: $0.id) })
+                }
+                if unplayed[id]?.contains(episode) == true { changes[key] = .null }
             case .readingList:
                 // Membership and order are compared together below.
                 break
