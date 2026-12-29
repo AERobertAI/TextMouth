@@ -467,6 +467,31 @@ final class BookExportPictureTests: XCTestCase {
         XCTAssertNil(pictures.missing)
     }
 
+    /// If a preview stops while opening an old book, it must not read
+    /// that book again for the addresses of its pictures.
+    func testCancellingDuringOpenPreventsASecondReadingForNames() throws {
+        var fixture = MOBIFixture()
+        fixture.html = #"<html><body><p>Before <img recindex="1" alt="Plan"/> after.</p></body></html>"#
+        fixture.resources = [Array(ExportPictureFixtures.png)]
+        let book = try makePictureBook(holding: writeMOBI(fixture.data()), format: .mobi, suffix: "mobi")
+        let saved = Data("Before ![Plan](<>) after.".utf8)
+        try SavedFile.write(saved, to: MarkdownCacheService.cacheURL(for: book))
+        let file = book.bookFileURL
+        let cancellation = BookExportCancellation()
+        let reads = OSAllocatedUnfairLock(initialState: 0)
+        let access = MaintenanceFileAccess(isDataless: { _ in false }, refusesRead: { url in
+            if url == file {
+                reads.withLock { $0 += 1 }
+                cancellation.cancel()
+            }
+            return false
+        })
+        let pictures = try finder(of: XCTUnwrap(BookExportPictureSource(book)), access: access, cancellation: cancellation)
+        XCTAssertEqual(pictures.namingPictures(in: saved), saved)
+        XCTAssertEqual(reads.withLock { $0 }, 1)
+        XCTAssertNil(pictures.missing)
+    }
+
     /// A picture TextMouth found nothing to say of is known by the package's descriptions, so that the export does not
     /// claim words for it.
     func testAPictureNothingWasSaidOfIsKnown() throws {

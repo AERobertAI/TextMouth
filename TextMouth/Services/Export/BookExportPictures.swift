@@ -188,9 +188,13 @@ final class BookExportPictures {
         if original.format == .mobi, !saved.contains("!["), original.textCacheFingerprint != nil,
            !book.reader.withLockUnchecked({ $0 is KFXPictures }) { return bytes }
         return autoreleasepool {
-            guard let named = try? access.read(source.file, {
-                try PictureMarkdown.withExportNames {
-                    try MarkdownCacheService.extractedText(for: original, includesPages: true)?.markdown
+            // Opening the book can use the rest of the preview budget.
+            // A Stop during extraction reaches the reader's own checks.
+            guard !cancellation.isCancelled, let named = try? access.read(source.file, {
+                try ImportCancellation.$current.withValue(cancellation.childProcesses) {
+                    try PictureMarkdown.withExportNames {
+                        try MarkdownCacheService.extractedText(for: original, includesPages: true)?.markdown
+                    }
                 }
             }), !cancellation.isCancelled, named != saved, named.contains("!["),
                   (try? PictureMarkdown.checkForDescriptions(saved)) != nil,
@@ -276,6 +280,7 @@ final class BookExportPictures {
     /// including a sidecar or an attachment inside the book, also runs
     /// with downloads refused.
     private func openBook() -> OpenBook? {
+        guard !cancellation.isCancelled else { return nil }
         guard let open = source.book.format.pictureReader else {
             bookLoss = .allOfTheirKind
             return nil
@@ -287,6 +292,7 @@ final class BookExportPictures {
         }
         do {
             return try access.read(source.file) {
+                guard !cancellation.isCancelled else { return nil }
                 guard MaintenanceFileAccess.isItem(source.file, inside: source.package, resolvingSymlinks: true),
                       !source.book.isPasswordProtected else { throw CocoaError(.fileReadNoPermission) }
                 // A replacement edition may reuse the picture names of
@@ -369,7 +375,7 @@ final class BookExportPictures {
                 reader.withLockUnchecked { $0.boundedBytes(at: key) }
             }
         }
-        guard let bytes = read() else {
+        guard let bytes = read(), !cancellation.isCancelled else {
             leaveOut(name, because: "it is missing, damaged or too large") // l10n: no (debug log)
             return nil
         }
@@ -393,7 +399,7 @@ final class BookExportPictures {
             isUndescribed: book.undescribed.contains(digest),
             read: { [leftOut, cancellation] in
                 autoreleasepool {
-                    if let data = read(), rendered != nil || BookPicture.digest(of: data) == digest {
+                    if let data = read(), !cancellation.isCancelled, rendered != nil || BookPicture.digest(of: data) == digest {
                         if let original, ExportPictureKind(of: data) == original { return data }
                         if original == nil, let png = PageImageSource.exportBytes(data, asPNG: true) { return png }
                     }
