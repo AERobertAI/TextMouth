@@ -24,22 +24,24 @@ final class AudioSectionSave {
     /// Examine hidden items too. A missing download, a link or a special
     /// file cannot safely be copied and then exchanged as part of a book.
     private static func snapshot(_ package: URL) throws -> [String: Stamp] {
-        guard !AudioEditSetAside.isArriving(package) else { throw AudioEditError.fileChanged }
-        var pending = [package]
+        var pending = [(package, "")]
         var result: [String: Stamp] = [:]
-        while let url = pending.popLast() {
+        while let (url, path) = pending.popLast() {
             var info = stat()
             guard lstat(url.path, &info) == 0 else { throw POSIXError(errno: errno) }
+            let kind = info.st_mode & S_IFMT
+            guard kind == S_IFDIR || kind == S_IFREG else { throw AudioEditError.fileOutsidePackage }
             guard !DatalessFiles.isDataless(url) else { throw AudioEditError.audioInCloud }
-            switch info.st_mode & S_IFMT {
-            case S_IFDIR:
-                pending += try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)
-            case S_IFREG: break
-            default: throw AudioEditError.fileOutsidePackage
+            guard info.st_flags & UInt32(UF_IMMUTABLE) == 0 else { throw POSIXError(errno: EPERM) }
+            if kind == S_IFDIR {
+                let items = try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)
+                pending += items.map { ($0, path + "/" + $0.lastPathComponent) }
             }
-            let stamp = Stamp(file: FileIdentity(info), changed: FileStamp.nanoseconds(since1970: info.st_ctimespec),
-                              size: Int64(info.st_size))
-            guard result.updateValue(stamp, forKey: url.path) == nil else { throw AudioEditError.fileChanged }
+            // Renaming the package changes the root's status time. Every
+            // item inside must still match under its relative name.
+            let changed = path.isEmpty ? 0 : FileStamp.nanoseconds(since1970: info.st_ctimespec)
+            let stamp = Stamp(file: FileIdentity(info), changed: changed, size: Int64(info.st_size))
+            guard result.updateValue(stamp, forKey: path) == nil else { throw AudioEditError.fileChanged }
         }
         return result
     }
@@ -55,6 +57,7 @@ final class AudioSectionSave {
         }
         try request.checkCancellation()
         before = try Self.snapshot(request.package)
+        guard !AudioEditSetAside.isArriving(request.package) else { throw AudioEditError.fileChanged }
         let staging = try ImportStaging.makeEmpty(publishingTo: request.package)
         do {
             try DatalessFiles.withoutDownloading { try staging.copyContents(of: request.package) }
@@ -160,14 +163,38 @@ final class AudioSectionSave {
     /// with sync, a reader or a new take, leaving the live package intact.
     func publish(_ book: Book, index: BookContentIndex, request: AudioEditBookRender.Request, exchange: Exchange) throws {
         try stage.published(book).saveBookInfoThrowing(contentIndex: index, inPackageAt: stage.directory)
+        let prepared = try Self.snapshot(stage.directory)
         try SavedFile.flushAllToDisk(at: stage.directory)
         try AudioEditHistoryStore.writing(in: stage.destination, bookFile: request.bookFile) {
             let lock = try AudioEditHistoryStore.lockPackage(stage.directory, bookFile: request.bookFile)
             defer { close(lock) }
             guard try Self.snapshot(stage.destination) == before else { throw AudioEditError.fileChanged }
+            // Until the displaced package is verified it must survive
+            // even a stop followed by import's abandoned-package cleanup.
+            let holding = LibraryIndexQuarantine.copyURL(for: stage.directory, at: Date())
+            guard SavedFile.renameWithoutReplacing(stage.directory.path, holding.path) == 0 else {
+                throw POSIXError(errno: errno)
+            }
+            var disposable = prepared
+            defer {
+                if (try? Self.snapshot(holding)) == disposable {
+                    _ = ImportStaging.removeStagedPackage(at: holding)
+                } else {
+                    DiagnosticLog.event(.storage, "AUDIO_EDITS_SAVED: kept a changed package at \(ImportScratchSpace.loggablePath(holding))")
+                }
+            }
             guard request.mayReplace() else { throw AudioEditError.bookIsOpen }
             try request.checkCancellation()
-            if let failure = exchange(stage.directory, stage.destination) { throw POSIXError(errno: failure) }
+            if let failure = exchange(holding, stage.destination) { throw POSIXError(errno: failure) }
+            // An outside writer need not take the editor's lock. Restore
+            // its last-moment change only over our own untouched copy.
+            guard (try? Self.snapshot(holding)) == before else {
+                if (try? Self.snapshot(stage.destination)) == prepared {
+                    _ = SavedFile.swapItems(holding, stage.destination)
+                }
+                throw AudioEditError.fileChanged
+            }
+            disposable = before
         }
     }
 }

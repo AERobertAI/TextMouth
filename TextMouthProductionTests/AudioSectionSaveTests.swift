@@ -68,7 +68,7 @@ final class AudioSectionSaveTests: XCTestCase {
             do {
                 try await session.save()
                 XCTFail("Saved an edit over a different book.")
-            } catch AudioEditError.fileChanged {}
+            } catch { XCTAssertEqual(error as? AudioEditError, .fileChanged) }
             XCTAssertEqual(try urls.map { try Data(contentsOf: $0) }, before)
         }
 
@@ -90,6 +90,36 @@ final class AudioSectionSaveTests: XCTestCase {
         let changed = try Data(contentsOf: original)
         try await refusesSave()
         XCTAssertEqual(try Data(contentsOf: original), changed)
+    }
+
+    /// A recording can arrive even after the last look at the package.
+    /// Simulate that writer in the exchange itself, without a timing race.
+    func testNewTakeAtTheExchangeRestoresTheCompetingPackage() async throws {
+        let (model, book, package) = try sectionBook()
+        let session = try await AudioEditSession.open(bookID: book.id, audioFile: "audio/a.wav", in: model)
+        defer { session.close() }
+        try await session.perform(.cut(.init(start: 1, end: 2)))
+        let track = book.bookFileURL.appendingPathComponent("a.wav")
+        let manifest = book.bookFileURL.appendingPathComponent(AudioManifest.fileName)
+        let urls = [track, manifest, AudioEditPackage.historyURL(in: package)]
+        let before = try urls.map { try Data(contentsOf: $0) }
+        let take = try Data(contentsOf: track)
+        do {
+            _ = try await model.saveAudioEdits(
+                ofBook: book.id, audioFile: session.audioFile, timeRoute: session.savedFileRoute,
+                sectionClock: session.timeline.sectionClock, exchange: { staged, live in
+                    do {
+                        try take.write(to: live.appendingPathComponent(".new-take.wav"), options: .withoutOverwriting)
+                    } catch { return EIO }
+                    return SavedFile.swapItems(staged, live)
+                }
+            )
+            XCTFail("A competing recording was replaced.")
+        } catch { XCTAssertEqual(error as? AudioEditError, .fileChanged) }
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(".new-take.wav")), take)
+        XCTAssertEqual(try urls.map { try Data(contentsOf: $0) }, before)
+        XCTAssertEqual(model.bookByID(book.id)?.md5Hash, book.md5Hash)
+        XCTAssertTrue(session.hasUnsavedEdits)
     }
 
     /// Remove a whole heading's sound, reopen the package and restore it.
