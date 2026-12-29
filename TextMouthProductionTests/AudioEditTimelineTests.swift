@@ -402,6 +402,34 @@ final class AudioEditTimelineTests: XCTestCase {
         XCTAssertEqual(before, input)
     }
 
+    /// Correcting the words clears their individual times. Undoing an
+    /// earlier audio edit must keep that correction and its sentence.
+    func testUndoAfterCorrectingATranscriptKeepsTheNewWords() throws {
+        let section = AudioSegment(title: "Dock", file: "a", startTime: 0, endTime: 2)
+        let audio = BookContentIndex.build(fromChapters: [Chapter(title: section.title, text: " ")],
+                                           format: .audio, audioSegments: [section])
+        let original = TranscriptFixtures.transcript([("a", 2000, [
+            TranscriptFixtures.sentence("Next stop.", from: 200, to: 900)
+        ])])
+        var timeline = makeTimeline(seconds: 2)
+        timeline.sectionClock = .init(duration: 2)
+        try timeline.applyRearranging(.trimStart(to: 0.1))
+        var trim = AudioSectionEdit(previous: nil, clock: try XCTUnwrap(timeline.sectionClock))
+        var saved = try trim.transcript(original, over: audio, file: "a", renamed: "a", duration: 1.9, fingerprint: .ofNoFile)
+        var file = try XCTUnwrap(saved.files.first)
+        var sentence = try XCTUnwrap(file.sentences.first)
+        sentence.rewrite(as: "Prochaine escale à Québec.")
+        file.sentences = [sentence]
+        saved.files = [file]
+        var undo = AudioSectionEdit(previous: trim.next, clock: .init(duration: 2))
+        let restored = try undo.transcript(saved, over: audio, file: "a", renamed: "a", duration: 2, fingerprint: .ofNoFile)
+        let corrected = try XCTUnwrap(restored.files.first?.sentences.first)
+        XCTAssertEqual(corrected.text, sentence.text)
+        XCTAssertEqual(corrected.startMilliseconds, 200)
+        XCTAssertEqual(corrected.endMilliseconds, 900)
+        XCTAssertTrue(corrected.words.isEmpty)
+    }
+
     /// A paste at a cut can move the surviving sentence past its first,
     /// now silent word. That word still belongs to the same sentence.
     func testCutWordAtAPasteStaysInItsSentence() throws {

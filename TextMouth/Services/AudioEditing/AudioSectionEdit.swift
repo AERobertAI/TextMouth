@@ -245,7 +245,10 @@ extension AudioSectionEdit {
         _ live: TranscriptSentence, from source: AudioSectionHistory.Sentence, by clock: AudioSectionClock
     ) throws -> TranscriptSentence {
         var sentence = live
-        guard source.times.count == 2 + 2 * sentence.words.count else { throw AudioEditError.sectionTiming }
+        // A correction discards the old words' times. Keep checking
+        // the sentence, and every word that still has a time.
+        guard source.times.count >= 2, sentence.words.isEmpty || source.times.count == 2 + 2 * sentence.words.count
+        else { throw AudioEditError.sectionTiming }
         /// Two adjacent timestamps bound the sentence or one of its words.
         func mapped(_ index: Int) throws -> (Int, Int) {
             let timed = try clock.speech(
