@@ -1074,8 +1074,11 @@ enum FormattedTextScript {
           return getSelection()?.toString() || '';
         } finally {
           marks.forEach((mark, index) => {
+            // Written first even where there was none: WebKit leaves an
+            // empty attribute in place of one that only a script's
+            // setProperty made.
+            mark.setAttribute('style', styles[index] ?? '');
             if (styles[index] === null) { mark.removeAttribute('style'); }
-            else { mark.setAttribute('style', styles[index]); }
           });
         }
       }
