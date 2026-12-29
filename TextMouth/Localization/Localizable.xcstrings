@@ -587425,6 +587425,318 @@
         }
       }
     },
+    "passwordProtectedDocument.error.newer" : {
+      "comment" : "Why the import stopped. Keep the name Argon2id unchanged.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لا يستطيع TextMouth فتح المستندات المحمية باستخدام Argon2id."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth-এ Argon2id দিয়ে সুরক্ষিত নথি খোলা যায় না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kann mit Argon2id geschützte Dokumente nicht öffnen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth can't open documents protected with Argon2id."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth no puede abrir documentos protegidos con Argon2id."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth نمی‌تواند سندهای محافظت‌شده با Argon2id را باز کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ne peut pas ouvrir les documents protégés par Argon2id."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "אין אפשרות לפתוח ב־TextMouth מסמכים המוגנים באמצעות Argon2id."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth में Argon2id से सुरक्षित दस्तावेज़ नहीं खोले जा सकते।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth tidak dapat membuka dokumen yang dilindungi dengan Argon2id."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth non può aprire i documenti protetti con Argon2id."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth は Argon2id で保護された書類を開けません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth는 Argon2id로 보호된 문서를 열 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kan geen documenten openen die met Argon2id zijn beveiligd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth nie może otworzyć dokumentów chronionych za pomocą Argon2id."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth não consegue abrir documentos protegidos com Argon2id."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не может открыть документы, защищённые с помощью Argon2id."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kan inte öppna dokument som skyddas med Argon2id."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth เปิดเอกสารที่ป้องกันด้วย Argon2id ไม่ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth, Argon2id ile korunan belgeleri açamaz."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не може відкрити документи, захищені за допомогою Argon2id."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ان دستاویزات کو نہیں کھول سکتا جنہیں Argon2id سے محفوظ کیا گیا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth không thể mở tài liệu được bảo vệ bằng Argon2id."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 无法打开使用 Argon2id 保护的文档。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 無法打開使用 Argon2id 保護的文件。"
+          }
+        }
+      }
+    },
+    "passwordProtectedDocument.error.newerWithout" : {
+      "comment" : "Save the copy in LibreOffice, then import it into TextMouth.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "احفظ نسخة بلا كلمة مرور في LibreOffice، ثم استوردها."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "LibreOffice-এ পাসওয়ার্ড ছাড়া একটি কপি সংরক্ষণ করুন, তারপর সেটি ইমপোর্ট করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Speichere in LibreOffice eine Kopie ohne Passwort und importiere sie dann."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save a copy without a password in LibreOffice, then import it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Guarda una copia sin contraseña en LibreOffice e impórtala."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "در LibreOffice یک کپی بدون گذرواژه ذخیره کنید و سپس آن را وارد کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dans LibreOffice, enregistrez une copie sans mot de passe, puis importez-la."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "שמרו עותק ללא סיסמה ב־LibreOffice ואז ייבאו אותו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "LibreOffice में बिना पासवर्ड के एक प्रति सहेजें, फिर उसे आयात करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Simpan salinan tanpa kata sandi di LibreOffice, lalu impor salinan itu."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Salva una copia senza password in LibreOffice, poi importala."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "LibreOffice でパスワードなしのコピーを保存し、そのコピーを読み込んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "LibreOffice에서 암호 없이 복사본을 저장한 다음 가져오세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bewaar in LibreOffice een kopie zonder wachtwoord en importeer die kopie."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zapisz kopię bez hasła w LibreOffice, a następnie ją zaimportuj."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Salve uma cópia sem senha no LibreOffice e depois importe essa cópia."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Сохраните копию без пароля в LibreOffice, затем импортируйте её."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Spara en kopia utan lösenord i LibreOffice och importera sedan kopian."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "บันทึกสำเนาโดยไม่ตั้งรหัสผ่านใน LibreOffice แล้วนำเข้าสำเนานั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "LibreOffice’te parolasız bir kopya kaydedin, ardından bu kopyayı içe aktarın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Збережіть копію без пароля в LibreOffice, а потім імпортуйте її."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "LibreOffice میں پاس ورڈ کے بغیر ایک کاپی محفوظ کریں، پھر اسے درآمد کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lưu một bản sao không có mật khẩu trong LibreOffice, rồi nhập bản sao đó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "请在 LibreOffice 中保存一份不带密码的副本，然后将其导入。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "請在 LibreOffice 中儲存一份沒有密碼的副本，再將副本輸入。"
+          }
+        }
+      }
+    },
     "passwordProtectedDocument.error.without" : {
       "comment" : "Last sentence of why a password-protected document could not be imported: what to do.",
       "extractionState" : "manual",
@@ -648753,6 +649065,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "無法移除密碼。這本書維持原樣。"
+          }
+        }
+      }
+    },
+    "protection.removeKeepsProperties" : {
+      "comment" : "Removing the password might invalidate a signature or lose an embedded object or property. The document is unchanged.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ترك TextMouth الملف دون تغيير لأن إزالة كلمة المرور قد تتلفه."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "পাসওয়ার্ড সরালে ফাইলটি ক্ষতিগ্রস্ত হতে পারে বলে TextMouth ফাইলটি অপরিবর্তিত রেখেছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth hat die Datei unverändert gelassen, weil das Entfernen des Passworts sie beschädigen könnte."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth left the file unchanged because removing the password could damage it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth dejó el archivo sin cambios porque quitar la contraseña podría dañarlo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth فایل را تغییر نداد چون برداشتن گذرواژه ممکن است به آن آسیب بزند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth a laissé le fichier intact, car la suppression du mot de passe risquerait de l’endommager."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth השאיר את הקובץ ללא שינוי כי הסרת הסיסמה עלולה לפגוע בו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पासवर्ड हटाने से फ़ाइल खराब हो सकती थी, इसलिए TextMouth ने उसमें कोई बदलाव नहीं किया।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth tidak mengubah file karena menghapus kata sandi bisa merusaknya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ha lasciato il file invariato perché togliere la password potrebbe danneggiarlo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "パスワードを削除するとファイルが破損するおそれがあるため、TextMouth はファイルを変更しませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "암호를 제거하면 파일이 손상될 수 있어 TextMouth는 파일을 변경하지 않았습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth heeft het bestand niet gewijzigd omdat het verwijderen van het wachtwoord het bestand kan beschadigen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth pozostawił plik bez zmian, ponieważ usunięcie hasła mogłoby go uszkodzić."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth manteve o arquivo intacto porque remover a senha poderia danificá-lo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth оставил файл без изменений, так как удаление пароля может его повредить."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth lämnade filen oförändrad eftersom den kan skadas om lösenordet tas bort."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ไม่ได้แก้ไขไฟล์ เพราะการเอารหัสผ่านออกอาจทำให้ไฟล์เสียหาย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Parolayı kaldırmak dosyaya zarar verebileceği için TextMouth dosyayı değiştirmedi."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth залишив файл без змін, бо вилучення пароля може його пошкодити."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پاس ورڈ ہٹانے سے فائل خراب ہو سکتی تھی، اس لیے TextMouth نے فائل میں کوئی تبدیلی نہیں کی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth giữ nguyên tệp vì việc xóa mật khẩu có thể làm hỏng tệp."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "移除密码可能会损坏文件，因此 TextMouth 未更改文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "移除密碼可能會損壞檔案，因此 TextMouth 未更改檔案。"
           }
         }
       }

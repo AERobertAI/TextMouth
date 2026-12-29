@@ -143,7 +143,8 @@ package enum DocumentSourceCheck {
     /// the block is found without parsing the compound file, by
     /// `fibOffset(in:from:)` over the file read in chunks.
     package static func isEncryptedWordDocument(_ url: URL) -> Bool {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        // One unlocked for now is read from its plain bytes.
+        guard !UnlockedSources.isUnlocked(url), let handle = try? FileHandle(forReadingFrom: url) else { return false }
         defer { try? handle.close() }
         // A multiple of the stream alignment, so a block never straddles
         // two chunks.
@@ -200,28 +201,20 @@ package enum DocumentSourceCheck {
 
     // MARK: - An OpenDocument package with a password
 
-    /// The package's manifest. It is found without regard to the case of its
-    /// path, and read up to the most TextMouth reads from one document
-    /// (`DocumentByteLimit`): a manifest of a package of many files can be large.
-    private static let manifestPath = "META-INF/manifest.xml"
-
-    /// Whether the OpenDocument package at `url` (.odt or .ott) has an
-    /// encrypted part: its `META-INF/manifest.xml` holds a
-    /// `manifest:encryption-data` element for each one. False when the file
-    /// is no ZIP, the manifest is missing, too large, or unreadable.
+    /// A successfully unlocked package is already plain in memory. Every
+    /// other look uses exactly the manifest rules of the password panel.
     package static func isEncryptedOpenDocument(_ url: URL) -> Bool {
-        guard let archive = Archive.openedForReading(at: url),
-              let entry = archive.file(at: manifestPath),
-              let manifest = try? ArchiveEntryReader.read(entry, in: archive, limit: DocumentByteLimit.current).data
-        else { return false }
+        !UnlockedSources.isUnlocked(url) && OpenDocumentDecryptor.protection(ofFileAt: url) != .none
+    }
 
-        // A manifest that the parser would take too long over (`XMLInputGuard`)
-        // is not read, and is taken for one with no encryption data.
-        guard XMLInputGuard.problem(with: manifest) == nil else { return false }
-        let finder = EncryptionDataFinder()
-        let parser = XMLParser.untrusted(manifest, delegate: finder, namespaces: true)
-        parser.parse()
-        return finder.found
+    /// A damaged manifest cannot establish that the whole document is
+    /// plain. Never present just the unencrypted parts as the whole book.
+    package static func refuseEncryptedOpenDocument(at url: URL) throws {
+        guard !UnlockedSources.isUnlocked(url) else { return }
+        guard let kind = try? OpenDocumentDecryptor.checkedProtection(ofFileAt: url) else {
+            throw FileImportError.unreadableArchive
+        }
+        if kind != .none { throw PasswordProtectedDocument(isNewerKind: kind == .newer) }
     }
 
     // MARK: - Shared
@@ -237,36 +230,29 @@ package enum DocumentSourceCheck {
     }
 }
 
-/// Watches a manifest for an element whose local name is `encryption-data`
-/// and stops the parse at the first one.
-private final class EncryptionDataFinder: NSObject, XMLParserDelegate {
-    /// Whether an `encryption-data` element was met.
-    private(set) var found = false
-
-    func parser(
-        _ parser: XMLParser,
-        didStartElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName qName: String?,
-        attributes attributeDict: [String: String] = [:]
-    ) {
-        // With namespaces processed the name is the local one, but a prefix
-        // is dropped here as well in case the parser keeps it.
-        if elementName.split(separator: ":").last == "encryption-data" {
-            found = true
-            parser.abortParsing()
-        }
-    }
-}
-
 // MARK: - The Refusal
 
 /// A document protected by a password, which a reader would fail on as on a
 /// damaged one. Its sentence tells the listener what to do; it never
 /// names the file, which the import's failure does (`ImportFailure`).
 package struct PasswordProtectedDocument: LocalizedError, LogDescribing, Equatable {
+    /// Whether it is protected by a newer kind (OpenDocument's Argon2id).
+    package let isNewerKind: Bool
+
+    package init(isNewerKind: Bool = false) {
+        self.isNewerKind = isNewerKind
+    }
+
     package var errorDescription: String? {
-        SentenceWording.joined([
+        if isNewerKind {
+            return SentenceWording.joined([
+                // Translators: Why the import stopped. Keep the name Argon2id unchanged.
+                InterfaceText.line("passwordProtectedDocument.error.newer", "TextMouth can't open documents protected with Argon2id."),
+                // Translators: Save the copy in LibreOffice, then import it into TextMouth.
+                InterfaceText.line("passwordProtectedDocument.error.newerWithout", "Save a copy without a password in LibreOffice, then import it."),
+            ])
+        }
+        return SentenceWording.joined([
             // Translators: First sentence of why a document could not be imported: it is locked with a password TextMouth does not have.
             InterfaceText.line("passwordProtectedDocument.error.locked", "This document is protected by a password."),
             // Translators: Last sentence of why a password-protected document could not be imported: what to do.

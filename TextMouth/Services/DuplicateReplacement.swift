@@ -321,16 +321,31 @@ enum DuplicateReplacement {
     /// inside the package. A file outside its package, which no import
     /// makes, is taken to be at the top of it.
     static func location(of copy: Book, movedTo package: URL, folderPath: String) -> Book.FileLocation {
+        Book.FileLocation(
+            folderPath: folderPath,
+            filePath: movedFile(of: copy, into: package).path,
+            tmbDirectoryName: copy.tmbDirectoryName
+        )
+    }
+
+    /// Keep the row and its cached password check on the same file, even
+    /// when the book's own file is below the top level of its package.
+    private static func movedFile(of copy: Book, into package: URL) -> URL {
         let published = copy.tmbDirectory.standardizedFileURL.path + "/"
         let file = URL(fileURLWithPath: copy.filePath).standardizedFileURL.path
         let inside = file.hasPrefix(published)
             ? String(file.dropFirst(published.count))
             : URL(fileURLWithPath: copy.filePath).lastPathComponent
-        return Book.FileLocation(
-            folderPath: folderPath,
-            filePath: package.appendingPathComponent(inside).path,
-            tmbDirectoryName: copy.tmbDirectoryName
-        )
+        return package.appendingPathComponent(inside)
+    }
+
+    /// A row asks for its Locked note without reading the file. Move the
+    /// answer only after a successful move, in either direction (FR41).
+    private static func movePackage(of book: Book, from source: URL, to destination: URL) throws {
+        try FileManager.default.moveItem(at: source, to: destination)
+        if book.isProtectedForDisplay {
+            ProtectionDetector.didMoveFile(from: book.bookFileURL, to: movedFile(of: book, into: destination))
+        }
     }
 
     // MARK: The Places
@@ -604,7 +619,7 @@ enum DuplicateReplacement {
         /// new copy is committed. What cannot be put back is logged; the
         /// question stays either way.
         func undo() {
-            DuplicateReplacement.undo(publishedAt: publishedAt, movedTo: movedTo, namesBefore: namesBefore, originalAdditions: originalAdditions)
+            DuplicateReplacement.undo(publishedAt: publishedAt, movedTo: movedTo, book: book, namesBefore: namesBefore, originalAdditions: originalAdditions)
             // Once the package is back where its files were kept.
             if let copyReadAgain {
                 copyReadAgain.putBack(committedRecordDigest: committedRecordDigest)
@@ -749,13 +764,13 @@ enum DuplicateReplacement {
             StoreFetch.noteDeleted(pointer?.files.map(\.path) ?? [], in: publishedAt)
             if destination.standardizedFileURL.path != publishedAt.standardizedFileURL.path {
                 try TextMouthPaths.ensureLibrarySubfolder(existing.folderPath)
-                try FileManager.default.moveItem(at: publishedAt, to: destination)
+                try movePackage(of: newCopy, from: publishedAt, to: destination)
                 movedTo = destination
                 // The copy moved with its package.
                 keptText = keptText.map { movedTo.appendingPathComponent($0.lastPathComponent) }
             }
         } catch {
-            undo(publishedAt: publishedAt, movedTo: movedTo, namesBefore: namesBefore, originalAdditions: originalAdditions)
+            undo(publishedAt: publishedAt, movedTo: movedTo, book: newCopy, namesBefore: namesBefore, originalAdditions: originalAdditions)
             throw error
         }
         let book = carriedBook(
@@ -1407,12 +1422,12 @@ enum DuplicateReplacement {
     /// `publishedAt`: moved back from `movedTo`, where it went, and holding
     /// only the names it held before (`namesBefore`), each other entry
     /// removed. What cannot be put back is logged, and left.
-    private static func undo(publishedAt: URL, movedTo: URL, namesBefore: Set<String>, originalAdditions: [String]) {
+    private static func undo(publishedAt: URL, movedTo: URL, book: Book, namesBefore: Set<String>, originalAdditions: [String]) {
         let fileManager = FileManager.default
         var package = movedTo
         if movedTo.standardizedFileURL.path != publishedAt.standardizedFileURL.path {
             do {
-                try fileManager.moveItem(at: movedTo, to: publishedAt)
+                try movePackage(of: book, from: movedTo, to: publishedAt)
                 package = publishedAt
             } catch {
                 DiagnosticLog.event(

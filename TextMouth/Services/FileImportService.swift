@@ -1817,7 +1817,7 @@ enum FileImportService {
                 // An unlocked copy contains only the counted entries. Check
                 // here, since a locked import skips the book's ordinary reader
                 // and an older copy must still open as far as it goes.
-                if scheme == .zip {
+                if scheme == .zip || scheme == .openDocument {
                     guard try ZipCentralDirectory.records(
                         ofFileAt: stagedFile, checkingCancellation: ImportCancellation.throwIfCancelled, listingFollows: false,
                         onUncounted: { throw FileImportError.unreadableArchive }

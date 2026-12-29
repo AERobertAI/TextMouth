@@ -292,9 +292,8 @@ So nothing is said of an EPUB that lost pictures and nothing else.
 ### Documents protected by a password
 <!-- id: documents-protected-password; keys: encrypted, password, locked PDF, Save a copy without the password, protected collection, FR65; src: TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Parsers/DocumentSourceCheck.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Archives/EncryptedArchive.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift, TextMouth/Archives/ZipDecryptor.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/ViewModels/ReaderViewModel+Unlock.swift -->
 
-- A Word 97-2003 document (a Word 6 or Word 95 one too) or an OpenDocument document protected by a password is refused with "This document is protected by a password.
-  Save a copy without the password, then import that copy."
-- A PDF, a Word (.docx) document, or a ZIP-based book (EPUB, DAISY, comic archive, KFX) that a password protects is added locked.
+- Some are refused with words about the password: Word 6 or 95 documents, the old XOR protection, and LibreOffice's newest OpenDocument protection (Argon2id), whose message says how to save the file without one.
+- A PDF, a Word (.docx or Word 97-2003 .doc) document, an OpenDocument text, spreadsheet, or presentation, or a ZIP-based book (EPUB, DAISY, comic archive, KFX) that a password protects is added locked.
   When you add one such book by itself, a question asks for its password first, with Show password, Remember this password, Cancel, Import Locked and Unlock.
   A wrong password keeps it open, and VoiceOver says "Wrong password.
   Try again."
@@ -317,6 +316,7 @@ So nothing is said of an EPUB that lost pictures and nothing else.
   It asks first, since anyone who has the book's file can then read it, and Return and Escape press Cancel.
   The original file you imported keeps its password.
   If the file can't be rewritten, as on a full disk, VoiceOver says so, and the book stays as it was, with its password.
+  A Word 97-2003 document whose title and author are locked too keeps its password, since removing it would lose them; VoiceOver says to remove it in Word.
   While it is open nothing of its text is written to disk: no text cache, headings, search text, or saved words, and its sections cannot be skipped.
   A PDF that only restricts copying or printing is not locked and imports as usual.
 - A ZIP, RAR, or 7z archive whose files a password protects, when it holds several books or an audiobook's tracks, asks for its password once, in a panel headed Unlock and the archive's name, which says "This archive is protected by a password."

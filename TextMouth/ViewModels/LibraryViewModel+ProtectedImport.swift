@@ -447,15 +447,26 @@ extension LibraryViewModel {
         guard UnlockedSources.hold(file) else { return finished(.failure(ProtectionWording.removeFailed)) }
         textRereads.begin(bookID, for: .passwordRemoval)
         Task {
-            let newHash = await OffMainWork.run {
+            let removal = await OffMainWork.run {
                 StorageBoundary.shared.perform(.textExtraction) { _ in
-                    try? ProtectionRemoval.removePassword(fromFileAt: file, format: book.format)
+                    Result { try ProtectionRemoval.removePassword(fromFileAt: file, format: book.format) }
                 }
             }
             UnlockedSources.release(file)
-            if let newHash { passwordWasRemoved(bookID: bookID, oldHash: book.md5Hash, newHash: newHash) }
+            let outcome: OperationOutcome
+            switch removal {
+            case .success(let newHash):
+                passwordWasRemoved(bookID: bookID, oldHash: book.md5Hash, newHash: newHash)
+                outcome = .success(ProtectionWording.removed)
+            case .failure(ProtectionRemoval.Failure.wouldChangeDocument):
+                outcome = .failure(ProtectionWording.removeWouldChangeDocument)
+            case .failure:
+                outcome = .failure(ProtectionWording.removeFailed)
+            }
+            // Publish the new checksum before releasing the iPhone's hold
+            // or letting sync, Replace Existing and quit proceed.
             textRereads.end(bookID)
-            finished(newHash == nil ? .failure(ProtectionWording.removeFailed) : .success(ProtectionWording.removed))
+            finished(outcome)
         }
     }
 
@@ -525,12 +536,15 @@ extension LibraryViewModel {
     /// looks only at files that changed), and then redraws the list if a row
     /// begins or stops saying "Locked" (FR41): the Mac's by a change of this
     /// model, the iPhone's by `lockedNotesChanged`, row by row.
-    func lookForProtectedBooks(among books: [Book]? = nil) {
-        let books = books ?? library.books
+    /// - Parameter changedBooks: Files sync has replaced, or nil at launch.
+    func lookForProtectedBooks(among changedBooks: [Book]? = nil) {
+        let books = changedBooks ?? library.books
         // What the rows say now, asked before another pass, such as a reader that opens, can look at a file first.
         let shown = books.map(\.isProtectedForDisplay)
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            for book in books { _ = book.protectionScheme }
+            for book in books where !book.format.isAudio {
+                _ = ProtectionDetector.scheme(ofFileAt: book.bookFileURL, format: book.format, afterReplacement: changedBooks != nil)
+            }
             let changed = Set(zip(books, shown).filter { book, wasProtected in book.isProtectedForDisplay != wasProtected }.map(\.0.id))
             guard !changed.isEmpty else { return }
             DispatchQueue.main.async {

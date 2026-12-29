@@ -165,6 +165,12 @@ enum ProtectionWording {
         InterfaceText.line("protection.removeFailed", "The password could not be removed. The book is as it was.")
     }
 
+    /// Why the password was left on a document that can still be read.
+    static var removeWouldChangeDocument: String {
+        // Translators: Removing the password might invalidate a signature or lose an embedded object or property. The document is unchanged.
+        InterfaceText.line("protection.removeKeepsProperties", "TextMouth left the file unchanged because removing the password could damage it.")
+    }
+
     /// Why other work on the book waits while its password is taken off.
     static func removingRefusal(bookTitle: String) -> String {
         // Translators: Why a book can't be replaced or read again just now: TextMouth is still taking the password off its file. %@ is the book's title.
