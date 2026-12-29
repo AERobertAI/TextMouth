@@ -142,6 +142,30 @@ final class SyncBothFilesKeptTests: XCTestCase {
 
     // MARK: - Both changes were sent
 
+    /// One device has a damaged history the sync never sees. The other
+    /// takes the very same deletions because no local edit depends on them.
+    func testADeviceOnlyHistoryKeepsItsSoundsWhenADeletionArrives() async throws {
+        let file = "minutes.wav", live = AudioEditPackage.takesFolder + "/live.caf"
+        let kept = AudioEditPackage.setAsideTakesFolder + "/stored.caf", original = AudioEditPackage.originalFile(forAudioFile: file)
+        let texts = [file: "book", live: "live", kept: "stored", original: "original"]
+        let devices = try await makeDevices(3, texts: texts, source: file)
+        let mac = try XCTUnwrap(devices.first), phone = try XCTUnwrap(devices.dropFirst().first), other = try XCTUnwrap(devices.last)
+        let local = AudioEditPackage.historyPath + LibraryIndexQuarantine.nameMarker + "20261220T121100Z"
+        try write("damaged", as: local, on: phone)
+        let removed = [kept, live, original]
+        try deleteInTextMouth(removed, in: mac.package)
+        let version = try send(from: mac, source: file)
+        let held = try await take(version, on: phone, source: file)
+        let accepted = try await take(version, on: other, source: file)
+        XCTAssertTrue(held.keptLocalChanges)
+        for path in removed {
+            XCTAssertEqual(try Data(contentsOf: phone.package.appendingPathComponent(path)), Data(try XCTUnwrap(texts[path]).utf8))
+            XCTAssertFalse(held.changedPaths.contains(path))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: other.package.appendingPathComponent(path).path))
+            XCTAssertTrue(accepted.changedPaths.contains(path))
+        }
+    }
+
     /// Start Over puts the sound aside on one device. An unsent edit on
     /// the second still needs the take at its old path. A third device
     /// with no local change takes the new empty history normally. The

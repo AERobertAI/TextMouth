@@ -1440,23 +1440,6 @@ extension StoreFetch {
             // An earlier file of the book is passed over without a word, but not without a copy.
             plan.keepIncoming += incoming.conflicts + [earlier].compactMap(\.self)
             plan.remove.removeAll(where: isLeft)
-            // Start Over elsewhere put the takes aside. A history edited
-            // here can still need one at its original path (FU108). Leave
-            // it with that history for the next backup. If this device is
-            // taking the reset too, the old history has no say.
-            let takes = AudioEditPackage.takesFolder + "/"
-            if plan.keptLocalChanges, plan.remove.contains(where: { $0.hasPrefix(takes) }),
-               !plan.fetch.contains(where: { $0.path == AudioEditPackage.historyPath }),
-               !plan.remove.contains(AudioEditPackage.historyPath) {
-                switch AudioEditHistoryStore.read(fromPackage: package, bookFile: original ?? "") {
-                case .found(let history, _):
-                    let used = history.takesInUse
-                    plan.remove.removeAll { $0.hasPrefix(takes) && used.contains($0) }
-                case .inCloud, .unsupportedVersion, .unusable, .linkedElsewhere:
-                    // An unreadable list kept here could still use any take.
-                    plan.remove.removeAll { $0.hasPrefix(takes) }
-                }
-            }
             // Of a file to keep that a power cut emptied (B174), the store still has the bytes.
             if shared != nil {
                 for known in pointer.files where plan.keepLocal[known.path] == known.sha256
@@ -1558,9 +1541,25 @@ extension StoreFetch {
         // Then the dropped ones go, and the pointer names the new version last.
         // Keep the old manifest on failure so a leftover file cannot
         // look like a new local addition on the next backup.
-        for path in plan.remove {
+        // Finish every history change first. Under the same lock as a
+        // Put Back, ask the histories that actually stayed, including
+        // this device's unreadable copies, about each sound (FU108).
+        let sounds = plan.remove.filter(AudioEditPackage.isEditSound)
+        for path in plan.remove where !AudioEditPackage.isEditSound(path) {
             try requireUnchanged(path)
             try remove(path, dated: seen[path], of: pointer.manifest, from: package)
+        }
+        if !sounds.isEmpty {
+            let references = try AudioEditSetAside.References(in: package)
+            let held = Set(sounds.filter { !references.permitsSyncRemoval(of: $0, in: package) })
+            for path in sounds where !held.contains(path) {
+                try requireUnchanged(path)
+                try remove(path, dated: seen[path], of: pointer.manifest, from: package)
+            }
+            if !held.isEmpty {
+                plan.keptLocalChanges = true
+                outcome.changedPaths.removeAll(where: held.contains)
+            }
         }
         try Self.removeIndex(damaged: damaged, in: package)
         let retired = try retireSource(plan.replacedSource, of: pointer, in: package, replacedBy: manifest)

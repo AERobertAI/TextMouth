@@ -166,6 +166,19 @@ enum AudioEditSetAside {
             kept?.contains(Self.key(path)) != false
         }
 
+        /// FU108 also applies to copies only this device has. A local
+        /// current edit needs its live take, a kept edit its kept one.
+        /// Never drop the only working copy from either location.
+        func permitsSyncRemoval(of path: String, in package: URL) -> Bool {
+            let live = currentNeeds(path), saved = keptNeeds(path)
+            guard live || saved else { return true }
+            if AudioEditPackage.isOriginal(path) { return false }
+            let isLive = AudioEditPackage.isTake(path)
+            if isLive ? live : saved { return false }
+            let take = AudioEditPackage.takesFolder + "/" + (path as NSString).lastPathComponent
+            return AudioEditPackage.hasBothCopies(of: take, in: package)
+        }
+
         /// Prefer a known current use to a less specific reason to wait.
         func hold(on sound: String, isArriving: Bool) -> Hold? {
             let name = Self.key(sound)

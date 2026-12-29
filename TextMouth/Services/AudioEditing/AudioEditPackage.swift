@@ -102,6 +102,11 @@ enum AudioEditPackage {
         path == BookOrigin.originalTakeFileName || (isInsidePackage(path) && path.hasPrefix("\(folderName)/\(originalsFolderName)/"))
     }
 
+    /// Files whose removal by sync must wait for the edit histories.
+    static func isEditSound(_ path: String) -> Bool {
+        isTake(path) || path.hasPrefix(setAsideTakesFolder + "/") || isOriginal(path)
+    }
+
     // MARK: Paths Inside the Package
 
     /// Whether `path` names a place inside a package: relative, not empty,
@@ -287,6 +292,18 @@ enum AudioEditPackage {
         guard status.st_mode & S_IFMT == S_IFREG else { throw AudioEditError.fileOutsidePackage }
         guard !DatalessFiles.isDataless(file) else { throw AudioEditError.audioInCloud }
         return true
+    }
+
+    /// Sync can drop one name of a sound when every edit uses the other
+    /// name and that file has the very same bytes, here on this device.
+    static func hasBothCopies(of take: String, in package: URL) -> Bool {
+        guard isTake(take), !holdsLink(in: package) else { return false }
+        let live = package.appendingPathComponent(take), kept = package.appendingPathComponent(setAsideCopy(ofTake: take))
+        return DatalessFiles.withoutDownloading {
+            do {
+                return try hasSound(at: live) && hasSound(at: kept) && FileDigest.sha256(of: live) == FileDigest.sha256(of: kept)
+            } catch { return false }
+        }
     }
 
     /// Back up a take before retiring it. Put Back also needs a live copy,
