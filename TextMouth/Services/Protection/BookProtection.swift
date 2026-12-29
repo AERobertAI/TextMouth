@@ -476,6 +476,13 @@ extension Book {
         return row
     }
 
+    /// What the file says of itself in words. One list for hiding and for
+    /// giving back, so that no field can be hidden and never restored.
+    private static let privateTexts: [WritableKeyPath<Book, String?>] = [
+        \.audioAlbum, \.audioGenre, \.audioYear, \.epubPublisher, \.epubPublicationDate, \.epubISBN, \.epubLanguage,
+        \.epubIdentifier, \.epubVersion,
+    ]
+
     /// The same fields stay out of outgoing sync when a device still
     /// has an older row at the time the protected file arrives.
     /// On an ordinary launch the wrapped row can also have fields a
@@ -486,19 +493,11 @@ extension Book {
         row.readingPosition?.omitWords()
         row.setSkippedHeadings(nil)
         row.waitingSkippedHeadings = nil
-        row.epubPublisher = nil
-        row.epubPublicationDate = nil
-        row.epubISBN = nil
-        row.epubLanguage = nil
-        row.epubIdentifier = nil
-        row.epubVersion = nil
+        for field in Self.privateTexts { row[keyPath: field] = nil }
         row.sourceFilePath = nil
         // An address can contain a search or a private archive path.
         // The protected book travels as a file until removal.
         row.webSource = nil
-        row.audioAlbum = nil
-        row.audioGenre = nil
-        row.audioYear = nil
         row.details = BookDetails()
         row.textCacheFingerprint = nil
         row.cacheFormatVersion = nil
@@ -526,15 +525,7 @@ extension Book {
         }
         row.setSkippedHeadings(original.skippedHeadings)
         row.waitingSkippedHeadings = original.waitingSkippedHeadings
-        row.audioAlbum = original.audioAlbum
-        row.audioGenre = original.audioGenre
-        row.audioYear = original.audioYear
-        row.epubPublisher = original.epubPublisher
-        row.epubPublicationDate = original.epubPublicationDate
-        row.epubISBN = original.epubISBN
-        row.epubLanguage = original.epubLanguage
-        row.epubIdentifier = original.epubIdentifier
-        row.epubVersion = original.epubVersion
+        for field in Self.privateTexts { row[keyPath: field] = original[keyPath: field] }
         if original.id == id {
             row.unknownKeys = UnknownKeys(plan.extraFields ?? [:])
             row.unknownKeys.unreadable = plan.unreadableFields ?? [:]
