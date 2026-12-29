@@ -8,8 +8,9 @@ import XCTest
 @testable import TextMouthExport
 @testable import TextMouthParsers
 
-/// Run the listener's command on small books from the real readers. Each
-/// names a picture with words, one needing words and one missing file.
+/// Run the listener's command and export small books from the real readers.
+/// The illustrated ones name a picture with words, one needing words and
+/// one missing file. The others must export without a picture warning.
 final class PictureFormatTests: XCTestCase {
     /// A different image from the one the author described, to catch a
     /// reader following the wrong relationship or counting from zero.
@@ -32,7 +33,16 @@ final class PictureFormatTests: XCTestCase {
     private func readExport(_ book: Book, missing: Int, silent: Int) throws -> (url: URL, images: [ExportedImage]) {
         let cache = MarkdownCacheService.cacheURL(for: book)
         let saved = try Data(contentsOf: cache)
+        // The sheet and the writer see the same unchanged book and a new
+        // destination. Each should name exactly the same lost pictures.
+        let expected = BookExportService.pictureLosses(
+            in: [BookExportService.offer(for: book)],
+            convertingWith: TextExportConversion(EPUBExportWriter(), options: NoTextExportOptions()),
+            destination: try makeSandboxDirectory("PicturePreview"),
+            access: .live, memoryGuard: nil, cancellation: BookExportCancellation()
+        )
         let outcome = try exportPictureBook(book, by: EPUBExportWriter())
+        XCTAssertEqual(outcome.pictureLosses, expected, "\(book.format)")
         XCTAssertEqual(try Data(contentsOf: cache), saved)
         XCTAssertEqual(outcome.failures, [])
         let url = try XCTUnwrap(outcome.exported.first)
@@ -186,6 +196,100 @@ final class PictureFormatTests: XCTestCase {
             XCTAssertNil(try Data(contentsOf: file).range(of: image), path)
         }
     }
+
+    // MARK: - Books without pictures
+
+    /// Start from a file with no pictures at all. Keep the library row
+    /// unstamped as it can be for a reading made by an earlier version.
+    @MainActor
+    private func checkWithoutPictures(_ file: URL, _ format: BookFormat, _ suffix: String) throws {
+        let book = try makePictureBook(holding: file, format: format, suffix: suffix)
+        XCTAssertTrue(MarkdownCacheService.generateCache(for: book), suffix)
+        let text = try String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8)
+        XCTAssertFalse(text.isEmpty, suffix)
+        XCTAssertTrue(PictureMarkdown.images(in: text).isEmpty, suffix)
+        XCTAssertTrue(try readExport(book, missing: 0, silent: 0).images.isEmpty, suffix)
+    }
+
+    /// Single files follow the same import and export as the packages.
+    @MainActor
+    private func checkWithoutPictures(_ data: Data, _ format: BookFormat, _ suffix: String) throws {
+        let file = try makeSandboxDirectory("Unillustrated").appendingPathComponent("Timetable." + suffix)
+        try data.write(to: file)
+        try checkWithoutPictures(file, format, suffix)
+    }
+
+    /// An HTML body or chapter need never have named a file.
+    @MainActor
+    func testUnillustratedBooksAndWebPages() throws {
+        let html = Data("<html><body><p>Timetable</p></body></html>".utf8)
+        try checkWithoutPictures(html, .html, "html")
+        try checkWithoutPictures(webArchiveBytes(data: html), .webarchive, "webarchive")
+        try checkWithoutPictures(Data("Timetable".utf8), .markdown, "md")
+        let fiction = "<FictionBook><body><section><p>Timetable</p></section></body></FictionBook>"
+        try checkWithoutPictures(Data(fiction.utf8), .fictionBook, "fb2")
+        try checkWithoutPictures(writePictureEPUB(chapters: ["<p>Timetable</p>"], pictures: [:]), .epub, "epub")
+        let entries = DAISYPackageFixtures.packageBook.mapValues { Data($0.utf8) }
+        let daisy = try makeTemporaryZip(prefix: "Timetable", entries: entries)
+        defer { try? FileManager.default.removeItem(at: daisy) }
+        try checkWithoutPictures(daisy, .daisy, "daisy")
+    }
+
+    /// The lack of Kindle resources is ordinary for a book of text.
+    @MainActor
+    func testUnillustratedKindleBooks() throws {
+        var mobi = MOBIFixture()
+        mobi.html = "<html><body><p>Timetable</p></body></html>"
+        let kf8 = KF8Fixture(body: "<p>Timetable</p>")
+        var kfx = KFXTestBook()
+        kfx.sections = [("c0", [.text("Timetable")])]
+        try checkWithoutPictures(Data(mobi.data()), .mobi, "mobi")
+        try checkWithoutPictures(Data(kf8.data()), .mobi, "azw3")
+        try checkWithoutPictures(Data(kfx.build()), .kfx, "kfx")
+    }
+
+    /// Here there are no drawing relationships, attachments or data streams.
+    @MainActor
+    func testUnillustratedWordProcessingDocuments() throws {
+        var word = WordDocumentBuilder()
+        word.paragraphs = [.init("Timetable")]
+        try checkWithoutPictures(word.build(), .doc, "doc")
+        let xml = """
+            <w:wordDocument xmlns:w="http://schemas.microsoft.com/office/word/2003/wordml">
+            <w:body><w:p><w:r><w:t>Timetable</w:t></w:r></w:p></w:body></w:wordDocument>
+            """
+        try checkWithoutPictures(Data(xml.utf8), .wordml, "xml")
+        let document = docxDocumentXML(docxParagraph(docxRun("Timetable")))
+        try checkWithoutPictures(makeDOCXPackage(document: document), .docx, "docx")
+        try checkWithoutPictures(makeODT(body: "<text:p>Timetable</text:p>"), .odt, "odt")
+        let richText = Data(#"{\rtf1\ansi Timetable.\par}"#.utf8)
+        try checkWithoutPictures(richText, .rtf, "rtf")
+        let folder = try makeSandboxDirectory("Timetable").appendingPathComponent("Times.rtfd")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try richText.write(to: folder.appendingPathComponent("TXT.rtf"))
+        try checkWithoutPictures(folder, .rtfd, "rtfd")
+    }
+
+    /// A title, a paragraph or a table can be the document's only content.
+    @MainActor
+    func testUnillustratedSlidesAndIWorkDocuments() throws {
+        var deck = PPTDeckBuilder()
+        deck.slides = [.init(shapes: [.textbox(.init(PPTRawText.otherType, "Timetable"))])]
+        try checkWithoutPictures(deck.file(), .slides, "ppt")
+        let slides = [pptxSlideXML(pptxTitle("Timetable"))]
+        try checkWithoutPictures(makePPTXPackage(slides: slides), .slides, "pptx")
+        let content = odpContentXML(odpPage(odpFrame("<text:p>Timetable</text:p>")))
+        try checkWithoutPictures(makeODPPackage(content: content), .slides, "odp")
+        let pages = [IWorkFixture.pagesDocument(body: 100), IWorkFixture.storage(100, "Timetable")]
+        let show = IWorkFixture.show(nodes: [11]) + IWorkFixture.slide(node: 11, title: "Timetable")
+        let sheet = IWorkFixture.numbersDocument(drawables: [320])
+            + IWorkFixture.table(base: 320, words: [["Timetable", "Morning"]], headerRows: 0)
+        try checkWithoutPictures(makeIWorkDocument(named: "Times.pages", objects: pages), .iworkPages, "pages")
+        try checkWithoutPictures(makeIWorkDocument(named: "Times.key", objects: show), .iworkKeynote, "key")
+        try checkWithoutPictures(makeIWorkDocument(named: "Times.numbers", objects: sheet), .iworkNumbers, "numbers")
+    }
+
+    // MARK: - Illustrated books
 
     /// Both Kindle variants number their resources from one but use
     /// different attributes, encodings and record layouts.
