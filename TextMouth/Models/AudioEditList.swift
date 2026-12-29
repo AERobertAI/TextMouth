@@ -458,10 +458,10 @@ struct AudioEditList: Hashable, Sendable {
         return list
     }
 
-    /// Whether the list and `other` give the same audio, undone edits, and markers. Identities and dates don't count, as
+    /// Whether the list and `other` give the same track, audio, undone edits, and markers. Identities and dates don't count, as
     /// `goingOn` changes them. Without an original, both must start from the same file.
     func isSameState(as other: AudioEditList) -> Bool {
-        entries.map(\.edit) == other.entries.map(\.edit) && cursor == other.cursor
+        audioFile == other.audioFile && entries.map(\.edit) == other.entries.map(\.edit) && cursor == other.cursor
             && markers.map(\.time) == other.markers.map(\.time) && markers.map(\.name) == other.markers.map(\.name)
             && original?.file == other.original?.file
             && (original != nil || file.checksum == other.file.checksum && renderedCursor == other.renderedCursor)
@@ -632,7 +632,7 @@ struct AudioEditHistory: Codable, Equatable, Sendable {
     }
 
     /// Where the list of `audioFile` is in `files`.
-    private func index(of audioFile: String) -> Int? {
+    func index(of audioFile: String) -> Int? {
         files.firstIndex { $0.audioFile == audioFile } ?? files.firstIndex { $0.describing(audioFile) != nil }
     }
 

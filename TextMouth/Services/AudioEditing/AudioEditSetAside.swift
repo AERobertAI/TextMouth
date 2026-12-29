@@ -211,11 +211,14 @@ enum AudioEditSetAside {
         // Work backwards so even a long run of unreadable files needs
         // only one pass. Retain no array of the raw history bytes.
         var next = today, result: [Copy] = []
-        for (file, date) in files.reversed() {
+        for (file, date, track) in files.reversed() {
             let data = bytes(of: file)
             if let now, data == now { continue }
             let history = data.flatMap(AudioEditHistoryStore.history(in:))
-            let list = history.flatMap { listPutAside(with: $0, before: next) }
+            let list = history.flatMap { history -> AudioEditList? in
+                guard let track else { return listPutAside(with: history, before: next) }
+                return history.files.indices.contains(track) ? history.files[track] : nil
+            }
             let path = "\(AudioEditPackage.folderName)/\(file.lastPathComponent)"
             result.append(Copy(path: path, date: date, history: history, list: list))
             if let history { next = history }

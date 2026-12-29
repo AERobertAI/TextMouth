@@ -15,7 +15,7 @@ import TextMouthParsers
 ///             originals/<Title>.m4b         an imported file's original, while the policy keeps it
 ///             originals/audio/Disc 2/03.mp3 the original of one track of a book of several
 ///             takes/<ID>.caf                the replacement audio of punch-ins
-///             edits.json.set-aside-<time>   a history as it was when edits in it were started over
+///             edits.json.set-aside-…        a history as it was when edits in it were started over
 ///             takes-set-aside/<ID>.caf      the takes such edits used (`AudioEditSetAside`)
 ///
 /// Everything lives in one folder at the package root, so the code that
@@ -48,6 +48,9 @@ enum AudioEditPackage {
     private static let setAsideTakesFolderName = "takes-set-aside"
     /// Separates the history's name from the time in the name of a copy that `keepSetAside` made.
     private static let setAsideMarker = ".set-aside-"
+    /// A new copy says which list in its unchanged history was set aside.
+    private static let trackMarker = setAsideMarker + "track-"
+    private static let dateMarker = ".at-"
 
     /// The history's folder in the package at `package`.
     static func folder(in package: URL) -> URL {
@@ -186,7 +189,13 @@ enum AudioEditPackage {
     static func keepSetAside(_ list: AudioEditList, inPackage package: URL) throws -> String {
         let history = historyURL(in: package)
         let bytes = try SavedFile.readWithoutDownloading(history)
-        guard let copy = SavedFile.preserveUnusable(history, bytes: bytes, marker: setAsideMarker),
+        // Two devices can start over in the same second. Distinguish the
+        // histories by their contents, yet let a retry reuse its own copy.
+        guard let index = AudioEditHistoryStore.history(in: bytes)?.index(of: list.audioFile) else {
+            throw AudioEditError.fileChanged
+        }
+        let marker = trackMarker + "\(index)-" + (try FileDigest.sha256(of: history)) + dateMarker
+        guard let copy = SavedFile.preserveUnusable(history, bytes: bytes, marker: marker),
               !FileImportService.isSymbolicLink(copy), try SavedFile.readWithoutDownloading(copy) == bytes else {
             throw CocoaError(.fileWriteUnknown)
         }
@@ -208,17 +217,20 @@ enum AudioEditPackage {
 
     /// One directory read for every generation of the history. A failed
     /// listing must never be taken for proof that no copy needs a sound.
-    static func historyCopies(inPackage package: URL) throws -> [(file: URL, date: Date?)] {
+    static func historyCopies(inPackage package: URL) throws -> [(file: URL, date: Date?, track: Int?)] {
         let directory = folder(in: package)
         // Older recordings can still have just an origin record.
         if FileIdentity(itemAt: directory) == nil, errno == ENOENT { return [] }
         let names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
         let markers = [setAsideMarker, LibraryIndexQuarantine.nameMarker]
-        var copies: [(file: URL, date: Date?)] = []
+        var copies: [(file: URL, date: Date?, track: Int?)] = []
         for name in names {
             guard let marker = markers.first(where: { name.hasPrefix(historyFileName + $0) }) else { continue }
-            let date = LibraryIndexQuarantine.date(ofCopyNamed: name, marker: marker)
-            copies.append((directory.appendingPathComponent(name), date))
+            let prefix = historyFileName + trackMarker
+            // An invalid index is distinct from an older, unmarked copy.
+            let track = name.hasPrefix(prefix) ? Int(name.dropFirst(prefix.count).prefix(while: \.isNumber)) ?? -1 : nil
+            let date = LibraryIndexQuarantine.date(ofCopyNamed: name, marker: track == nil ? marker : dateMarker)
+            copies.append((directory.appendingPathComponent(name), date, track))
         }
         // Names made in one second have numeric suffixes through 100.
         return copies.sorted {

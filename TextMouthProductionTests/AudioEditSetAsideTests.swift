@@ -67,7 +67,9 @@ final class AudioEditSetAsideTests: XCTestCase {
             try fixture.changeEdits(of: file) { $0.record(.trimEnd(at: 0.2), at: Date()) }
         }
         try AudioEditHistoryStore.update(package: package, bookFile: fixture.book.fileInPackage) { history in
-            _ = try AudioEditPackage.keepSetAside(XCTUnwrap(history.files.first), inPackage: package)
+            // An old copy has no track in its name.
+            let file = AudioEditPackage.historyURL(in: package)
+            _ = try XCTUnwrap(SavedFile.preserveUnusable(file, bytes: Data(contentsOf: file), marker: ".set-aside-"))
             for list in history.files { history.removeList(for: list.audioFile) }
         }
 
@@ -77,6 +79,27 @@ final class AudioEditSetAsideTests: XCTestCase {
         XCTAssertFalse(list.model.canPutBack(row))
         XCTAssertEqual(row.audio?.canBeHeard, false)
         XCTAssertNil(row.audio?.hold)
+    }
+
+    /// A listener can delete the next history. No new copy should need
+    /// that neighbor to tell which of several identical trims belongs to it.
+    func testTheChosenTrackSurvivesDeletionOfTheNextCopy() async throws {
+        let fixture = try trackBook(), package = fixture.package
+        let first = "audio/b.wav", second = "audio/a.wav"
+        for file in [first, second] {
+            try fixture.changeEdits(of: file) { $0.record(.trimEnd(at: 0.2), at: Date()) }
+        }
+        let before = try Data(contentsOf: AudioEditPackage.historyURL(in: package))
+        try fixture.startOver(first)
+        try fixture.startOver(second)
+        let list = await OpenList(of: fixture)
+        let a = try XCTUnwrap(list.edits.first { $0.audio?.edits?.audioFile == first })
+        let b = try XCTUnwrap(list.edits.first { $0.audio?.edits?.audioFile == second })
+        XCTAssertEqual(try Data(contentsOf: a.id), before)
+        XCTAssertFalse(try XCTUnwrap(a.audio?.edits).isSameState(as: XCTUnwrap(b.audio?.edits)))
+        try b.delete(in: package, preserving: fixture.book.bookFileURL)
+        await list.model.reload()
+        XCTAssertEqual(list.edits.compactMap { $0.audio?.edits?.audioFile }, [first])
     }
 
     /// A history that can't be read is listed once it is started over, with the sounds of its edits. Before that it is still the
@@ -689,7 +712,8 @@ final class AudioEditSetAsideTests: XCTestCase {
         let own = list.goingOn(in: "new.wav", holding: "mine", at: date)
         XCTAssertEqual(own.audioFile, "new.wav")
         XCTAssertTrue(own.continues(from: "mine"))
-        XCTAssertTrue(own.isSameState(as: list))
+        XCTAssertFalse(own.isSameState(as: list), "the same edit on another track is a separate copy")
+        XCTAssertTrue(own.isSameState(as: list.goingOn(in: "new.wav", holding: "mine")))
         XCTAssertNotEqual(own.entries.map(\.id), list.entries.map(\.id))
         XCTAssertNotEqual(own.markers.map(\.id), list.markers.map(\.id))
         XCTAssertEqual(own.entries.map(\.madeAt), [date])
@@ -715,7 +739,7 @@ final class AudioEditSetAsideTests: XCTestCase {
         list.record(.trimEnd(at: 5), at: Date())
         let own = list.goingOn(in: "new.wav", holding: "any")
         XCTAssertTrue(own.continues(from: "any"))
-        XCTAssertTrue(own.isSameState(as: list))
+        XCTAssertTrue(own.isSameState(as: list.goingOn(in: "new.wav", holding: "any")))
         list.keepOriginal(AudioOriginal(file: "audioEdits/originals/old.wav", lastEditedAt: Date()))
         XCTAssertNil(list.goingOn(in: "old.wav", holding: "any").renderedCursor)
     }
