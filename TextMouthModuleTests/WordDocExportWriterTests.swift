@@ -365,39 +365,29 @@ final class WordDocExportWriterTests: XCTestCase {
     /// Asian and `sprmCLidBi` for right-to-left languages, and omits all three
     /// when a tag has no Windows LCID >= 0x0400.
     func testNormalStyleCarriesBookLanguageForScriptsAndOmitsUnknown() throws {
-        func normalSprms(for language: String) throws -> [UInt16: UInt16] {
+        func normalSprms(for language: String) throws -> [Int: Int] {
             let doc = try document("Hello.", language: language)
             let data = try WordDocExportWriter.wordData(of: doc)
             let file = try CompoundFile(data)
-            let word = try XCTUnwrap(try file.streamBytes(named: "WordDocument"))
-            let table = try XCTUnwrap(try file.streamBytes(named: "1Table"))
-            let fib = try WordFileInformationBlock(OLEBytes(word))
-            let stsh = try XCTUnwrap(fib.range(of: .styleSheet, in: OLEBytes(table)))
-            let cbStshi = Int(try XCTUnwrap(table.littleEndian(UInt16.self, at: stsh.lowerBound)))
+            let word = OLEBytes(try XCTUnwrap(try file.stream(named: "WordDocument")))
+            let tableBytes = try XCTUnwrap(try file.streamBytes(named: "1Table"))
+            let table = OLEBytes(tableBytes)
+            let fib = try WordFileInformationBlock.read(from: word, as: .modern)
+            let stsh = try XCTUnwrap(try fib.range(of: .styleSheet, in: table))
+            let cbStshi = try table.u16(stsh.lowerBound)
             let pos = stsh.lowerBound + 2 + cbStshi
-            let cbStd = Int(try XCTUnwrap(table.littleEndian(UInt16.self, at: pos)))
+            let cbStd = try table.u16(pos)
             let stdStart = pos + 2
-            let bchUpe = Int(try XCTUnwrap(table.littleEndian(UInt16.self, at: stdStart + 6)))
-            XCTAssertEqual(bchUpe, cbStd)
-            let cchName = Int(try XCTUnwrap(table.littleEndian(UInt16.self, at: stdStart + 10)))
-            var upx = stdStart + 10 + 2 + (cchName + 1) * 2
-            let cbPapx = Int(try XCTUnwrap(table.littleEndian(UInt16.self, at: upx)))
-            upx += 2 + cbPapx + (cbPapx & 1)
-            let cbChpx = Int(try XCTUnwrap(table.littleEndian(UInt16.self, at: upx)))
-            let chpxStart = upx + 2
-            var found: [UInt16: UInt16] = [:]
-            var cursor = chpxStart
-            while cursor + 4 <= chpxStart + cbChpx {
-                let opcode = try XCTUnwrap(table.littleEndian(UInt16.self, at: cursor))
-                let spra = (opcode >> 13) & 7
-                if spra == 2 || spra == 4 || spra == 5 {
-                    found[opcode] = try XCTUnwrap(table.littleEndian(UInt16.self, at: cursor + 2))
-                    cursor += 4
-                } else if spra == 0 || spra == 1 {
-                    cursor += 3
-                } else {
-                    break
-                }
+            XCTAssertEqual(try table.u16(stdStart + 6), cbStd)
+            let cchName = try table.u16(stdStart + 10)
+            let papxPos = stdStart + 12 + (cchName + 1) * 2
+            let cbPapx = try table.u16(papxPos)
+            let chpxPos = papxPos + 2 + cbPapx + (cbPapx & 1)
+            let cbChpx = try table.u16(chpxPos)
+            let chpxStart = chpxPos + 2
+            var found: [Int: Int] = [:]
+            WordSprm.forEach(in: tableBytes[chpxStart..<(chpxStart + cbChpx)]) { opcode, operand in
+                found[opcode] = WordSprm.value(of: operand)
             }
             return found
         }
@@ -434,33 +424,39 @@ final class WordDocExportWriterTests: XCTestCase {
         let doc = try document("| A | B |\n| --- | --- |\n| 1 | 2 |\n")
         let data = try WordDocExportWriter.wordData(of: doc)
         let file = try CompoundFile(data)
-        let word = try XCTUnwrap(try file.streamBytes(named: "WordDocument"))
-        let table = try XCTUnwrap(try file.streamBytes(named: "1Table"))
-        let fib = try WordFileInformationBlock(OLEBytes(word))
+        let word = OLEBytes(try XCTUnwrap(try file.stream(named: "WordDocument")))
+        let table = OLEBytes(try XCTUnwrap(try file.stream(named: "1Table")))
+        let fib = try WordFileInformationBlock.read(from: word, as: .modern)
 
         // FibBase fcMin (24) and fcMac (28).
-        XCTAssertEqual(word.littleEndian(UInt32.self, at: 24), 1024)
-        XCTAssertEqual(word.littleEndian(UInt32.self, at: 28), UInt32(1024 + fib.mainTextLength * 2))
+        XCTAssertEqual(try word.u32(24), 1024)
+        XCTAssertEqual(try word.u32(28), 1024 + fib.mainTextLength * 2)
 
         // Stshif.nVerBuiltInNamesWhenSaved == 0 (offset 12 within Stshif, i.e. +14 from STSH start).
-        let stsh = try XCTUnwrap(fib.range(of: .styleSheet, in: OLEBytes(table)))
-        XCTAssertEqual(table.littleEndian(UInt16.self, at: stsh.lowerBound + 14), 0)
+        let stsh = try XCTUnwrap(try fib.range(of: .styleSheet, in: table))
+        XCTAssertEqual(try table.u16(stsh.lowerBound + 14), 0)
 
         // SttbfAssoc: 0xFFFF, 18 strings, 0 extra, 18 empty counts (42 bytes).
-        let assoc = try XCTUnwrap(fib.range(of: .associatedStrings, in: OLEBytes(table)))
+        let assoc = try XCTUnwrap(try fib.range(of: .associatedStrings, in: table))
         XCTAssertEqual(assoc.count, 42)
-        XCTAssertEqual(table.littleEndian(UInt16.self, at: assoc.lowerBound), 0xFFFF)
-        XCTAssertEqual(table.littleEndian(UInt16.self, at: assoc.lowerBound + 2), 18)
-        XCTAssertEqual(table.littleEndian(UInt16.self, at: assoc.lowerBound + 4), 0)
+        XCTAssertEqual(try table.u16(assoc.lowerBound), 0xFFFF)
+        XCTAssertEqual(try table.u16(assoc.lowerBound + 2), 18)
+        XCTAssertEqual(try table.u16(assoc.lowerBound + 4), 0)
 
         // Dop97.lvlDop == 9 ("All levels") in bits 1..4 of byte 410.
-        let dop = try XCTUnwrap(fib.range(of: .documentProperties, in: OLEBytes(table)))
-        XCTAssertEqual((table[dop.lowerBound + 410] >> 1) & 0x0F, 9)
+        let dop = try XCTUnwrap(try fib.range(of: .documentProperties, in: table))
+        XCTAssertEqual((try table.u8(dop.lowerBound + 410) >> 1) & 0x0F, 9)
 
         // Every table paragraph (cells + row-end mark) carries sprmPItap (0x6649) == 1.
-        let papxRuns = try WordDocumentProperties.read(fib: fib, wordStream: OLEBytes(word), tableStream: OLEBytes(table), dataStream: nil).paragraphs
-        let tableRuns = papxRuns.filter(\.value.inTable)
+        let pieces = try WordPieceTable(
+            clx: try XCTUnwrap(try fib.range(of: .complexInformation, in: table)), table: table, document: word
+        )
+        let paraRuns = try WordDocumentProperties.paragraphRuns(
+            binTable: try XCTUnwrap(try fib.range(of: .paragraphBinTable, in: table)),
+            table: table, document: word, pieces: pieces, limit: pieces.characterCount
+        )
+        let tableRuns = paraRuns.runs.filter(\.format.isInTable)
         XCTAssertEqual(tableRuns.count, 6) // 2 rows * (2 cells + 1 row-end mark)
-        XCTAssertTrue(tableRuns.allSatisfy { $0.value.tableDepth == 1 })
+        XCTAssertTrue(tableRuns.allSatisfy { $0.format.tableDepth == 1 })
     }
 }
