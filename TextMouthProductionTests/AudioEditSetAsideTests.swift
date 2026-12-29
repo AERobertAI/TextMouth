@@ -1,0 +1,716 @@
+import Combine
+import XCTest
+@testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthExport
+@testable import TextMouthParsers
+
+/// What Start Over in Edit Audio put aside, in Kept Copies (FR127): each file is named and dated, and can be heard, put back,
+/// exported and deleted. No test plays a sound: the player is `FakeAudioEditorPlayer`.
+///
+/// Such a sound can be the only recording of something the listener said. So after each refusal, failure and cancel, the
+/// package is compared with what it was, file by file.
+@MainActor
+final class AudioEditSetAsideTests: XCTestCase {
+    // MARK: - The List
+
+    /// Start Over leaves a row for the edits and one for the sound they recorded. Each says what it is and how large, and never
+    /// what the file is called inside the package.
+    func testStartingOverLeavesTheEditsAndTheirSoundInTheList() async throws {
+        let started = try await startedOver(), list = await OpenList(of: started.fixture)
+        let edits = try XCTUnwrap(list.edits.first), sound = try XCTUnwrap(list.sounds.first)
+
+        XCTAssertEqual(list.model.copies.count, 2)
+        XCTAssertTrue(edits.label.hasPrefix("Audio edits, "), edits.label)
+        XCTAssertTrue(sound.label.hasPrefix("Recorded or pasted sound, "), sound.label)
+        for row in list.model.copies {
+            let said = KeptCopyWording.row(row)
+            for name in [started.name, "edits.json", "set-aside", "takes"] { XCTAssertFalse(said.contains(name), said) }
+        }
+        XCTAssertTrue(list.model.canPutBack(edits))
+        XCTAssertFalse(list.model.canPutBack(sound), "the edits bring their sounds along")
+        let summary = await KeptCopiesModel.summary(of: started.fixture.book)
+        XCTAssertEqual(summary, "2, " + ImportProgressWording.size(edits.bytes + sound.bytes))
+    }
+
+    /// Edits are called by their track, as Edit Audio lists it, and dated by the copy's name; a sound by the edit that recorded
+    /// it. So copies from before Kept Copies listed any are dated as well. One copy holds the edits of every track, and
+    /// what the next one lacks tells which of them were put aside.
+    func testEachRowSaysItsTrackAndDate() async throws {
+        let fixture = try trackBook(), recorded = Date(timeIntervalSince1970: 1_790_000_000), day = 86_400.0
+        try fixture.recordTake("a horn", in: "audio/b.wav", at: recorded)
+        try fixture.changeEdits(of: "audio/a.wav") { $0.record(.trimEnd(at: 0.2), at: recorded) }
+        try fixture.startOver("audio/b.wav", at: recorded.addingTimeInterval(day))
+        let list = await OpenList(of: fixture)
+        /// What each row is called, and how many days after the recording it is from.
+        func rows() -> [String] {
+            list.model.copies.map { "\(KeptCopyWording.name($0.kind)), \($0.date.timeIntervalSince(recorded) / day)" }
+        }
+
+        let first = ["Audio edits of “Second Crossing”, 1.0", "Recorded or pasted sound for “Second Crossing”, 0.0"]
+        XCTAssertEqual(rows(), first)
+        XCTAssertEqual(list.edits.first?.audio?.edits?.audioFile, "audio/b.wav")
+        XCTAssertEqual(list.sounds.first?.label, KeptCopyWording.label(
+            name: "Recorded or pasted sound for “Second Crossing”", date: recorded, bytes: 6
+        ))
+
+        try fixture.startOver("audio/a.wav", at: recorded.addingTimeInterval(2 * day))
+        await list.model.reload()
+        XCTAssertEqual(rows(), ["Audio edits of “a”, 2.0"] + first)
+    }
+
+    /// A copy with edits of several tracks, none of which is in the next one, doesn't tell which were put aside. It can be
+    /// handed out and deleted, but neither heard nor put back.
+    func testEditsThatNobodyCanTellApartAreNotPutBack() async throws {
+        let fixture = try trackBook(), package = fixture.package
+        for file in ["audio/a.wav", "audio/b.wav"] {
+            try fixture.changeEdits(of: file) { $0.record(.trimEnd(at: 0.2), at: Date()) }
+        }
+        try AudioEditHistoryStore.update(package: package, bookFile: fixture.book.fileInPackage) { history in
+            _ = try AudioEditPackage.keepSetAside(XCTUnwrap(history.files.first), inPackage: package)
+            for list in history.files { history.removeList(for: list.audioFile) }
+        }
+
+        let list = await OpenList(of: fixture), row = try XCTUnwrap(list.model.copies.first)
+        XCTAssertEqual(list.model.copies.count, 1)
+        XCTAssertEqual(KeptCopyWording.name(row.kind), "Audio edits")
+        XCTAssertFalse(list.model.canPutBack(row))
+        XCTAssertEqual(row.audio?.canBeHeard, false)
+        XCTAssertNil(row.audio?.hold)
+    }
+
+    /// A history that can't be read is listed once it is started over, with the sounds of its edits. Before that it is still the
+    /// editor's, though a look at it has made a copy.
+    func testDamagedEditsAreListedOnceTheyAreStartedOver() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self), history = AudioEditPackage.historyURL(in: fixture.package)
+        try fixture.recordTake("a correction")
+        try Data("not a history".utf8).write(to: history)
+        _ = AudioEditHistoryStore.read(fromPackage: fixture.package, bookFile: fixture.book.fileInPackage)
+        XCTAssertEqual(LibraryIndexQuarantine.existingCopies(of: history).count, 1)
+        let list = await OpenList(of: fixture)
+        XCTAssertEqual(list.model.copies.map(\.label), [])
+
+        try await AudioEditSession.open(bookID: fixture.book.id, in: fixture.library, startingOver: true).close()
+        await list.model.reload()
+        XCTAssertEqual(list.model.copies.count, 2)
+        let edits = try XCTUnwrap(list.edits.first), sound = try XCTUnwrap(list.sounds.first)
+        XCTAssertEqual(KeptCopyWording.name(edits.kind), "Audio edits that can't be read")
+        XCTAssertFalse(list.model.canPutBack(edits))
+        XCTAssertEqual(edits.audio?.canBeHeard, false)
+        XCTAssertFalse(edits.travels, "the sync leaves this copy on the device")
+        XCTAssertEqual(KeptCopyWording.name(sound.kind), "Recorded or pasted sound")
+        XCTAssertEqual(sound.audio?.canBeHeard, true)
+    }
+
+    /// A link in the place of TextMouth's own folder can lead to another book's sounds. Nothing there is listed, and a row from
+    /// before deletes nothing through it.
+    func testNothingIsDeletedThroughALink() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self)
+        try fixture.recordTake("a correction")
+        try fixture.startOver()
+        let list = await OpenList(of: fixture), sound = try XCTUnwrap(list.sounds.first)
+        let folder = fixture.package.appendingPathComponent(AudioEditPackage.setAsideTakesFolder)
+        let elsewhere = try makeSandboxDirectory("Another Book").appendingPathComponent("takes")
+        try FileManager.default.moveItem(at: folder, to: elsewhere)
+        try FileManager.default.createSymbolicLink(at: folder, withDestinationURL: elsewhere)
+
+        let said = await list.answer(sound, isDeleting: true)
+        XCTAssertNil(said)
+        XCTAssertEqual(list.model.problem, KeptCopyWording.unavailable)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: elsewhere.path).count, 1)
+        await list.model.reload()
+        XCTAssertEqual(list.model.copies.map(\.label), [])
+    }
+
+    // MARK: - Put Back
+
+    /// Put Back makes the edits those of the editor again, their sound with them, and touches no other file: the book sounds as
+    /// before until they are saved. The copy and its sound stay in the list. While the editor is open, its edits are its own.
+    func testPutBackBringsTheEditsAndTheirSoundToTheEditor() async throws {
+        let started = try await startedOver(), fixture = started.fixture, list = await OpenList(of: fixture)
+        let edits = try XCTUnwrap(list.edits.first)
+        try started.bringAudioBack()
+        var before = try files(in: started.package)
+        list.model.ask(about: edits, isDeleting: false)
+        let question = try XCTUnwrap(list.model.question)
+        XCTAssertEqual(question.title, edits.label)
+        XCTAssertEqual(question.message, "Put these edits back in Edit Audio? TextMouth will keep a copy of any edits you have there now. "
+            + "The book won’t sound different until you save in Edit Audio.")
+        XCTAssertEqual(question.answer, "Put Back")
+
+        let said = await list.answer(edits, isDeleting: false)
+        XCTAssertEqual(said, "The edits are back in Edit Audio.", list.model.problem ?? "")
+        var after = try files(in: started.package)
+        XCTAssertNotEqual(after[AudioEditPackage.historyPath], before[AudioEditPackage.historyPath])
+        after[AudioEditPackage.historyPath] = before[AudioEditPackage.historyPath]
+        before[started.take] = started.sound
+        XCTAssertEqual(after, before, "another file changed")
+        XCTAssertEqual(list.model.copies.count, 2)
+
+        let session = try await AudioEditSession.open(bookID: fixture.book.id, in: fixture.library)
+        XCTAssertTrue(session.canUndo)
+        XCTAssertEqual(session.duration, 11, accuracy: 0.001)
+        let refused = await list.answer(edits, isDeleting: false)
+        XCTAssertNil(refused)
+        XCTAssertEqual(list.model.problem, KeptCopyWording.unavailable)
+        session.close()
+    }
+
+    /// Edits that are in the editor now are put aside in turn, and the words say so. Going back and forth between two sets of
+    /// edits adds no further copies, and the ones that are there already change nothing.
+    func testEditsThatAreThereNowArePutAsideInTurn() async throws {
+        let started = try await startedOver(), fixture = started.fixture, package = started.package
+        try started.bringAudioBack()
+        try await insertSound(lasting: 0.5, at: 2, in: fixture)
+        let today = try XCTUnwrap(AudioEditPackage.allTakes(inPackage: package).first)
+        let list = await OpenList(of: fixture), earlier = try XCTUnwrap(list.edits.first)
+        XCTAssertEqual(list.model.copies.count, 2)
+
+        let both = "The edits are back in Edit Audio. The edits that were there are now in this list."
+        let said = await list.answer(earlier, isDeleting: false)
+        XCTAssertEqual(said, both, list.model.problem ?? "")
+        XCTAssertEqual([list.edits.count, list.sounds.count], [2, 2])
+        XCTAssertEqual(try AudioEditPackage.allTakes(inPackage: package), [started.take])
+
+        let later = try XCTUnwrap(list.edits.first { $0.id != earlier.id })
+        for (copy, take) in [(later, today), (earlier, started.take)] {
+            let said = await list.answer(copy, isDeleting: false)
+            XCTAssertEqual(said, both, list.model.problem ?? "")
+            XCTAssertEqual(try AudioEditPackage.allTakes(inPackage: package), [take])
+            XCTAssertEqual([list.edits.count, list.sounds.count], [2, 2])
+        }
+        let before = try files(in: package), again = await list.answer(earlier, isDeleting: false)
+        XCTAssertEqual(again, "Edit Audio already has the same edits as this copy.")
+        XCTAssertEqual(try files(in: package), before)
+    }
+
+    /// Whatever stops a Put Back on its way, every sound stays, and so do the edits in the editor: while a sound is copied, as
+    /// today's own are put aside, and as the history is written. The next try does it all.
+    func testAPutBackThatFailsLosesNothing() async throws {
+        let started = try await startedOver(), fixture = started.fixture, package = started.package
+        try started.bringAudioBack()
+        try await insertSound(lasting: 0.5, at: 2, in: fixture)
+        let list = await OpenList(of: fixture), edits = try XCTUnwrap(list.edits.first), rows = Set(list.model.copies.map(\.id))
+        let before = try files(in: package), takes = try AudioEditPackage.allTakes(inPackage: package)
+        /// Checks that all is as it was, but for further copies of what is there.
+        func assertNothingIsLost(_ what: String) async throws {
+            let now = try files(in: package)
+            for (path, bytes) in before { XCTAssertEqual(now[path], bytes, "\(what): \(path)") }
+            XCTAssertEqual(try AudioEditPackage.allTakes(inPackage: package), takes, what)
+            await list.model.reload()
+            XCTAssertTrue(rows.isSubset(of: list.model.copies.map(\.id)), what)
+        }
+
+        struct Stopped: Error {}
+        let setAside = try XCTUnwrap(edits.audio?.edits)
+        do {
+            _ = try await AudioEditSession.putBack(
+                setAside, in: fixture.book, makeProcessor: fixture.library.audioEditProcessorFactory(), requiring: {},
+                copyingBy: { source, copy in
+                    try Data(contentsOf: source).prefix(100).write(to: copy)
+                    throw Stopped()
+                }
+            )
+            XCTFail("The edits came back without their sound")
+        } catch is Stopped {}
+        try await assertNothingIsLost("a sound copied half")
+
+        let folder = package.appendingPathComponent(AudioEditPackage.setAsideTakesFolder), history = AudioEditPackage.historyURL(in: package)
+        let troubles: [(what: String, item: URL, on: [FileAttributeKey: Any], off: [FileAttributeKey: Any])] = [
+            ("today's sound not put aside", folder, [.posixPermissions: 0o555], [.posixPermissions: 0o755]),
+            ("a history not written", history, [.immutable: true], [.immutable: false]),
+        ]
+        for trouble in troubles {
+            try FileManager.default.setAttributes(trouble.on, ofItemAtPath: trouble.item.path)
+            let said = await list.answer(edits, isDeleting: false)
+            try FileManager.default.setAttributes(trouble.off, ofItemAtPath: trouble.item.path)
+            XCTAssertNil(said, trouble.what)
+            XCTAssertEqual(list.model.problem, KeptCopyWording.unavailable, trouble.what)
+            try await assertNothingIsLost(trouble.what)
+        }
+
+        let said = await list.answer(edits, isDeleting: false)
+        XCTAssertEqual(said, "The edits are back in Edit Audio. The edits that were there are now in this list.", list.model.problem ?? "")
+        XCTAssertEqual([list.edits.count, list.sounds.count], [2, 2])
+        let after = try files(in: package)
+        XCTAssertEqual(after[started.take], started.sound)
+        for take in takes { XCTAssertEqual(after[AudioEditPackage.setAsideCopy(ofTake: take)], before[take], "today's own sound") }
+    }
+
+    /// Edits that were made in other audio than the book has now are neither put back nor heard: the editor would only ask to
+    /// start over again.
+    func testEditsMadeInOtherAudioStayWhereTheyAre() async throws {
+        let started = try await startedOver(), list = await OpenList(of: started.fixture)
+        let edits = try XCTUnwrap(list.edits.first), before = try files(in: started.package)
+        let reason = "These edits were made in other audio than the book has now, so they can't be used with it."
+
+        let said = await list.answer(edits, isDeleting: false)
+        XCTAssertNil(said)
+        XCTAssertEqual(list.model.problem, reason)
+        list.model.problem = nil
+        await list.model.playOrStop(edits)
+        XCTAssertEqual(list.model.problem, reason)
+        XCTAssertNil(list.model.playing)
+        XCTAssertEqual(list.players.flatMap(\.plays), [])
+        XCTAssertEqual(try files(in: started.package), before)
+    }
+
+    /// A copy of an earlier TextMouth doesn't say by a checksum which audio it means, and the library may have converted the
+    /// file since, under another name. Its edits go on in the book's file as it is called now, if they fit it.
+    func testAnOldCopyGoesOnInTheFileAsItIsCalledNow() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self), old = "Harbour Survey.aac"
+        try fixture.changeEdits(of: old) { $0.record(.trimEnd(at: 0.5), at: Date()) }
+        try fixture.startOver(old)
+        let list = await OpenList(of: fixture), edits = try XCTUnwrap(list.edits.first)
+        XCTAssertEqual(KeptCopyWording.name(edits.kind), "Audio edits")
+
+        let said = await list.answer(edits, isDeleting: false)
+        XCTAssertEqual(said, "The edits are back in Edit Audio.", list.model.problem ?? "")
+        let session = try await AudioEditSession.open(bookID: fixture.book.id, in: fixture.library)
+        XCTAssertEqual(session.duration, 0.5, accuracy: 0.001)
+        session.close()
+    }
+
+    // MARK: - Delete
+
+    /// The question names the copy, how much storage it frees, and what can't be done without it. Only its answer deletes, and
+    /// only that one file. The edits can't be put back then, and a try at it changes nothing.
+    func testDeleteAsksAndTakesOnlyTheFileItNames() async throws {
+        let started = try await startedOver(), list = await OpenList(of: started.fixture), rows = list.model.copies
+        let edits = try XCTUnwrap(list.edits.first), sound = try XCTUnwrap(list.sounds.first)
+        try started.bringAudioBack()
+        var expected = try files(in: started.package)
+        list.model.ask(about: sound, isDeleting: true)
+        let question = try XCTUnwrap(list.model.question)
+        XCTAssertEqual(question.title, "Delete \(sound.label) permanently?")
+        XCTAssertEqual(question.message, "This frees \(ImportProgressWording.size(sound.bytes)) of storage. "
+            + "Without it, the audio edits in this list that use it can't be put back. You can't undo this.")
+        XCTAssertEqual(question.answer, "Delete")
+        list.model.question = nil
+        XCTAssertEqual(try files(in: started.package), expected, "the question alone changed something")
+
+        let said = await list.answer(sound, isDeleting: true)
+        XCTAssertEqual(said, "Deleted \(sound.label).", list.model.problem ?? "")
+        expected[started.kept] = nil
+        XCTAssertEqual(try files(in: started.package), expected)
+        XCTAssertEqual(list.model.copies.map(\.id), [edits.id])
+        XCTAssertEqual(list.model.returnRow(for: sound.id, before: rows), edits.id)
+
+        let refused = await list.answer(edits, isDeleting: false)
+        XCTAssertNil(refused)
+        XCTAssertEqual(list.model.problem, "A sound that these edits need is no longer in the book, so they can't be used.")
+        XCTAssertEqual(try files(in: started.package), expected)
+
+        // Nothing needs a copy of edits. With the sync on, a deletion reaches the other devices.
+        let frees = "This frees \(ImportProgressWording.size(edits.bytes)) of storage. "
+        XCTAssertEqual(KeptCopiesModel.Question(copy: edits, isDeleting: true).message, frees + "You can't undo this.")
+        XCTAssertEqual(
+            KeptCopiesModel.Question(copy: edits, isDeleting: true, isSynced: true).message,
+            frees + "Sync is on, so what you remove here is also deleted on your other devices. You can't undo this."
+        )
+    }
+
+    /// A sound that an edit in the editor uses can't be deleted, nor one of an edit that was undone there, which Redo would
+    /// bring back. Its row says why. A row from before the edits came back is refused for the same reason.
+    func testASoundThatTheEditorUsesCannotBeDeleted() async throws {
+        let started = try await startedOver(), fixture = started.fixture, list = await OpenList(of: fixture)
+        let edits = try XCTUnwrap(list.edits.first), unheld = try XCTUnwrap(list.sounds.first)
+        let reason = "It can't be deleted, because edits in Edit Audio still use it."
+        XCTAssertNil(unheld.audio?.hold)
+        try started.bringAudioBack()
+        _ = await list.answer(edits, isDeleting: false)
+
+        let said = await list.answer(unheld, isDeleting: true)
+        XCTAssertNil(said)
+        XCTAssertEqual(list.model.problem, reason)
+        XCTAssertEqual(try files(in: started.package)[started.kept], started.sound)
+
+        let session = try await AudioEditSession.open(bookID: fixture.book.id, in: fixture.library)
+        for isUndone in [false, true] {
+            if isUndone { try await session.undo() }
+            await list.model.reload()
+            let row = try XCTUnwrap(list.sounds.first)
+            XCTAssertEqual(row.audio?.hold, .inUse, "undone: \(isUndone)")
+            XCTAssertEqual(KeptCopyWording.row(row), "\(row.label). \(reason)")
+        }
+        // The next edit drops the one that was undone, and nothing uses the sound any more.
+        try await session.perform(.trimEnd(at: 5))
+        session.close()
+        await list.model.reload()
+        XCTAssertNil(try XCTUnwrap(list.sounds.first).audio?.hold)
+    }
+
+    /// While changes of the book may still be on their way from another device, or the editor's own can't be read, no sound
+    /// goes: they may use it. That is asked again after the question.
+    func testASoundThatUnknownEditsMayUseCannotBeDeleted() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self), history = AudioEditPackage.historyURL(in: fixture.package)
+        let kept = AudioEditPackage.setAsideCopy(ofTake: try fixture.recordTake("a correction"))
+        try fixture.startOver()
+        let today = try Data(contentsOf: history)
+        let list = await OpenList(of: fixture), unheld = try XCTUnwrap(list.sounds.first)
+        /// Checks that the row gives `reason`, and that the answer to a question asked before deletes nothing.
+        func assertItStays(_ reason: String, _ what: String) async throws {
+            await list.model.reload()
+            XCTAssertEqual(try KeptCopyWording.row(XCTUnwrap(list.sounds.first)), "\(unheld.label). \(reason)", what)
+            let said = await list.answer(unheld, isDeleting: true)
+            XCTAssertNil(said, what)
+            XCTAssertEqual(list.model.problem, reason, what)
+            XCTAssertEqual(try files(in: fixture.package)[kept], Data("a correction".utf8), what)
+        }
+
+        let arriving = "It can't be deleted yet, because changes from your other devices may still be on their way."
+        list.model.awaitsVersion = { _ in true }
+        try await assertItStays(arriving, "a version of the book is still to come")
+        list.model.awaitsVersion = { _ in false }
+        let wasOn = SyncActivity.isOn
+        defer { SyncActivity.set(wasOn) }
+        SyncActivity.set(true)
+        try fixture.book.writeSyncPointer(away: ["audioEdits/takes/another.caf"])
+        try await assertItStays(arriving, "a file of the book is still to come")
+        SyncActivity.set(wasOn)
+
+        let unreadable = "It can't be deleted, because the edits in Edit Audio can't be read, and may use it."
+        for damaged in ["not a history", #"{"version":99,"lanes":[]}"#] {
+            try Data(damaged.utf8).write(to: history)
+            try await assertItStays(unreadable, damaged)
+        }
+
+        try today.write(to: history)
+        await list.model.reload()
+        let said = await list.answer(try XCTUnwrap(list.sounds.first), isDeleting: true)
+        XCTAssertEqual(said, "Deleted \(unheld.label).", list.model.problem ?? "")
+    }
+
+    /// The sync is told of each file that goes. Untold, it would take the file for lost and bring it back.
+    func testTheSyncIsToldOfADeletion() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self)
+        try fixture.recordTake("a correction")
+        try fixture.startOver()
+        let list = await OpenList(of: fixture), rows = list.model.copies
+        XCTAssertEqual(rows.map(\.travels), [true, true])
+        try fixture.book.writeSyncPointer(away: [], here: rows.map(\.path))
+        for row in rows {
+            let said = await list.answer(row, isDeleting: true)
+            XCTAssertNotNil(said, list.model.problem ?? "")
+        }
+        XCTAssertEqual(StoreFetch.pointer(in: fixture.package)?.deleted?.keys.sorted(), rows.map(\.path).sorted())
+    }
+
+    /// Another device can have edits that it never sent, and that still use a sound that was put aside and deleted here. It keeps
+    /// the sound at its own place, and sends it back with them (FU108).
+    func testAnotherDevicesUnsentEditsKeepASoundThatIsDeletedHere() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self), mac = fixture.package
+        let bookID = fixture.book.id, file = fixture.book.fileInPackage, storeID = UUID()
+        let sandbox = try makeSandboxDirectory("Set Aside Elsewhere"), phone = sandbox.appendingPathComponent("Phone.tmb", isDirectory: true)
+        let drive = SyncTestDrive(root: sandbox.appendingPathComponent("cloud", isDirectory: true))
+        let folder = SyncFolder(root: drive.root, access: drive)
+        let backup = StoreBackup(folder: folder, storeID: storeID, staging: sandbox.appendingPathComponent("Sent"))
+        let fetch = StoreFetch(folder: folder, storeID: storeID, staging: sandbox.appendingPathComponent("Fetched"))
+        /// Sends what `package` holds as the book's next version, and gives that one's name.
+        func send(_ package: URL) throws -> String {
+            let result = try backup.back(up: package, bookID: bookID, source: file)
+            try backup.markUploaded(package: package, bookID: bookID, result: result)
+            return result.manifestName
+        }
+        for package in [mac, phone] {
+            try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+            try Data("{}".utf8).write(to: package.appendingPathComponent(TextMouthPaths.bookInfoFileName))
+        }
+
+        // The edit and its sound reach the phone, where another edit follows that isn't sent.
+        let sound = Data("one spoken correction".utf8), take = try fixture.recordTake("one spoken correction")
+        let pointer = StorePointer(formatVersion: 1, storeID: storeID, bookID: bookID, manifest: try send(mac), files: [])
+        try StoreFetch.write(pointer, in: phone)
+        try await fetch.fetch(package: phone)
+        try AudioEditHistoryStore.update(package: phone, bookFile: file) { history in
+            var list = try XCTUnwrap(history.list(for: file))
+            list.record(.trimEnd(at: 3), at: Date())
+            history.setList(list)
+        }
+
+        // Here the edits are started over, and then the sound is deleted. The phone takes one version after the other.
+        try fixture.startOver()
+        _ = try await fetch.update(package: phone, to: try send(mac), takesDerivedText: true, source: file)
+        let kept = phone.appendingPathComponent(AudioEditPackage.setAsideCopy(ofTake: take))
+        XCTAssertEqual(try Data(contentsOf: kept), sound)
+        let list = await OpenList(of: fixture), said = await list.answer(try XCTUnwrap(list.sounds.first), isDeleting: true)
+        XCTAssertNotNil(said, list.model.problem ?? "")
+        _ = try await fetch.update(package: phone, to: try send(mac), takesDerivedText: true, source: file)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: kept.path), "the deletion never reached the phone")
+        XCTAssertEqual(try Data(contentsOf: phone.appendingPathComponent(take)), sound)
+
+        _ = try await fetch.update(package: mac, to: try send(phone), takesDerivedText: true, source: file)
+        XCTAssertEqual(try Data(contentsOf: mac.appendingPathComponent(take)), sound)
+        guard case .found(let history, _) = AudioEditHistoryStore.read(fromPackage: mac, bookFile: file) else {
+            return XCTFail("The phone's edits didn't come")
+        }
+        XCTAssertEqual(history.list(for: file)?.entries.count, 2)
+    }
+
+    /// The sync leaves a book alone that is in use. So it is in use before the first of its files changes until after the last, in
+    /// a Put Back and in a deletion.
+    func testTheSyncLeavesTheBookAloneWhileItsCopiesChange() async throws {
+        let started = try await startedOver(), fixture = started.fixture, list = await OpenList(of: fixture)
+        let edits = try XCTUnwrap(list.edits.first), library = fixture.library, id = fixture.book.id
+        try started.bringAudioBack()
+        var isBusy: [Bool] = []
+        let watch = list.model.$isWorking.dropFirst().sink { _ in isBusy.append(library.isBookBusyForSync(id)) }
+        defer { watch.cancel() }
+        for isDeleting in [false, true] {
+            isBusy = []
+            let said = await list.answer(edits, isDeleting: isDeleting)
+            XCTAssertNotNil(said, list.model.problem ?? "")
+            XCTAssertEqual(isBusy, [true, true], "as the work began and ended, deleting: \(isDeleting)")
+            XCTAssertFalse(library.isBookBusyForSync(id))
+        }
+    }
+
+    // MARK: - Export
+
+    /// An export is a whole file of its own, called by what it holds.
+    func testEachCopyIsExportedWhole() async throws {
+        let started = try await startedOver(), list = await OpenList(of: started.fixture), before = try files(in: started.package)
+        let edits = try XCTUnwrap(list.edits.first), sound = try XCTUnwrap(list.sounds.first)
+        let expected = [(edits, "Audio edits", "json"), (sound, "Recorded or pasted sound", (started.take as NSString).pathExtension)]
+        for (copy, name, type) in expected {
+            let folder = try makeSandboxDirectory("Set Aside Export")
+            let said = await list.model.export(copy, to: folder)
+            XCTAssertNotNil(said, list.model.problem ?? "")
+            let exported = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            XCTAssertEqual(exported.count, 1)
+            let file = try XCTUnwrap(exported.first)
+            XCTAssertTrue(file.lastPathComponent.hasPrefix(name), file.lastPathComponent)
+            XCTAssertFalse(file.lastPathComponent.contains(started.name), file.lastPathComponent)
+            XCTAssertEqual(file.pathExtension, type)
+            XCTAssertEqual(try Data(contentsOf: file), before[copy.path])
+        }
+    }
+
+    // MARK: - Playing
+
+    /// A sound is heard by itself, and edits over the book's audio, each from its start. A book that plays is paused for it, and
+    /// stays so. While a copy is heard the book is in use, so that no sync takes a file from under it.
+    func testACopyIsHeardFromItsStart() async throws {
+        let started = try await startedOver(), fixture = started.fixture, list = await OpenList(of: fixture)
+        try started.bringAudioBack()
+        let reader = list.readingBook(), sound = try XCTUnwrap(list.sounds.first), edits = try XCTUnwrap(list.edits.first)
+        for (copy, seconds) in [(sound, 1.0), (edits, 11.0)] {
+            await list.model.playOrStop(copy)
+            XCTAssertNil(list.model.problem)
+            XCTAssertEqual(list.model.playing, copy.id)
+            XCTAssertFalse(list.model.isLoading)
+            let player = try XCTUnwrap(list.players.last)
+            XCTAssertEqual(player.loadedFrames, [Int64(seconds * AudioEditorTestBook.rate)])
+            XCTAssertEqual(player.plays, [FakeAudioEditorPlayer.Play(from: 0, until: nil)])
+            player.tick(to: 0.5)
+            XCTAssertEqual(list.model.playing, copy.id)
+            XCTAssertTrue(fixture.library.isBookBusyForSync(fixture.book.id))
+        }
+        XCTAssertEqual(list.players.map(\.isClosed), [true, false], "the edits took over from the sound")
+
+        list.players.last?.finishPlaying(at: 11)
+        XCTAssertNil(list.model.playing)
+        XCTAssertFalse(fixture.library.isBookBusyForSync(fixture.book.id))
+        XCTAssertEqual(reader.pauses, 1)
+        XCTAssertFalse(reader.isPlaying)
+    }
+
+    /// A copy that is heard stops for what comes next: its own command again, a question, the iPhone's two-finger double tap, the
+    /// end of the list, and a book that begins to play.
+    func testWhatStopsACopyThatIsHeard() async throws {
+        let started = try await startedOver(), fixture = started.fixture, list = await OpenList(of: fixture)
+        let sound = try XCTUnwrap(list.sounds.first), reader = list.readingBook()
+        /// Plays the sound, does what `stop` does, and checks that it is over.
+        func assertItStops(_ what: String, by stop: @MainActor () async -> Void) async {
+            await list.model.playOrStop(sound)
+            XCTAssertEqual(list.model.playing, sound.id, what)
+            await stop()
+            XCTAssertNil(list.model.playing, what)
+            XCTAssertEqual(list.players.last?.isClosed, true, what)
+            XCTAssertFalse(fixture.library.isBookBusyForSync(fixture.book.id), what)
+            XCTAssertFalse(KeptCopiesModel.stopWhatIsHeard(), what)
+        }
+        await assertItStops("its command") { await list.model.playOrStop(sound) }
+        await assertItStops("a question") { list.model.ask(about: sound, isDeleting: true) }
+        await assertItStops("the double tap") { XCTAssertTrue(KeptCopiesModel.stopWhatIsHeard()) }
+        await assertItStops("the list's end") { list.model.stop() }
+        await assertItStops("a book") {
+            list.play(reader)
+            list.players.last?.tick(to: 0.5)
+        }
+        XCTAssertTrue(reader.isPlaying, "the book was paused in turn")
+        XCTAssertNil(list.model.problem)
+    }
+
+    /// A copy chosen while another is still made ready is the one that is heard.
+    func testTheCopyChosenLastIsTheOneThatIsHeard() async throws {
+        let started = try await startedOver(), list = await OpenList(of: started.fixture)
+        try started.bringAudioBack()
+        let sound = try XCTUnwrap(list.sounds.first), edits = try XCTUnwrap(list.edits.first)
+        let first = Task { await list.model.playOrStop(edits) }
+        let hasBegun = await eventually(timeout: 10) { list.model.playing == edits.id }
+        XCTAssertTrue(hasBegun)
+        await list.model.playOrStop(sound)
+        await first.value
+
+        XCTAssertEqual(list.model.playing, sound.id)
+        XCTAssertNil(list.model.problem)
+        XCTAssertEqual(list.players.map(\.isClosed), [true, false])
+        XCTAssertEqual(list.players.last?.plays.count, 1)
+    }
+
+    // MARK: - Going On
+
+    /// In the very file they were made in, edits go on as they were, whatever it is called by now. Any other holds edits that they
+    /// don't know, so they wait to be saved over their original, and without one they can't go on. Each gets an identity of
+    /// its own, which doesn't make it another state.
+    func testEditsGoOnOnlyInTheirOwnAudio() {
+        let date = Date(timeIntervalSince1970: 1_790_000_000)
+        var list = AudioEditList(audioFile: "old.wav")
+        list.record(.trimEnd(at: 5), at: date, madeOn: "mine")
+        list.setMarkers([AudioEditMarker(id: UUID(), time: 1, name: "Pier")])
+        let own = list.goingOn(in: "new.wav", holding: "mine", at: date)
+        XCTAssertEqual(own.audioFile, "new.wav")
+        XCTAssertTrue(own.continues(from: "mine"))
+        XCTAssertTrue(own.isSameState(as: list))
+        XCTAssertNotEqual(own.entries.map(\.id), list.entries.map(\.id))
+        XCTAssertNotEqual(own.markers.map(\.id), list.markers.map(\.id))
+        XCTAssertEqual(own.entries.map(\.madeAt), [date])
+        XCTAssertFalse(list.goingOn(in: "old.wav", holding: "another").continues(from: "another"))
+        var further = own
+        further.record(.trimStart(to: 1), at: date)
+        XCTAssertFalse(further.isSameState(as: list))
+
+        list.keepOriginal(AudioOriginal(file: "audioEdits/originals/old.wav", lastEditedAt: date))
+        let waiting = list.goingOn(in: "old.wav", holding: "another")
+        XCTAssertFalse(waiting.isRendered)
+        XCTAssertTrue(waiting.canUndo)
+        // Where the file that is there is the original itself, the edits start from it.
+        var today = AudioEditList(audioFile: "old.wav")
+        today.keepOriginal(AudioOriginal(file: "audioEdits/originals/old.wav", lastEditedAt: date))
+        XCTAssertEqual(list.goingOn(in: "old.wav", holding: "another", over: today).renderedCursor, 0)
+    }
+
+    /// A list of an earlier TextMouth names no checksum. The file that is there is taken for its own, as in the editor. But where
+    /// it has an original, its edits wait to be saved over that.
+    func testEditsWithoutAChecksumGoOnInTheFileThatIsThere() {
+        var list = AudioEditList(audioFile: "old.wav")
+        list.record(.trimEnd(at: 5), at: Date())
+        let own = list.goingOn(in: "new.wav", holding: "any")
+        XCTAssertTrue(own.continues(from: "any"))
+        XCTAssertTrue(own.isSameState(as: list))
+        list.keepOriginal(AudioOriginal(file: "audioEdits/originals/old.wav", lastEditedAt: Date()))
+        XCTAssertNil(list.goingOn(in: "old.wav", holding: "any").renderedCursor)
+    }
+
+    // MARK: - Helpers
+
+    /// A book whose edits the editor itself started over, since another file had taken the place of its audio.
+    @MainActor
+    private struct StartedOver {
+        let fixture: AudioEditorTestBook
+        /// The ten seconds of audio that the edits were made in. The book has five seconds of other audio now.
+        let audio: Data
+        /// The path of the sound, a second long, that an edit had inserted, as it was before; and its bytes.
+        let take: String, sound: Data
+
+        var package: URL { fixture.package }
+        /// Where the sound is now, as a path inside the package.
+        var kept: String { AudioEditPackage.setAsideCopy(ofTake: take) }
+        /// The sound's file name, a UUID, without its extension.
+        var name: String { ((take as NSString).lastPathComponent as NSString).deletingPathExtension }
+
+        /// Gives the book the audio back that the edits were made in, as from a backup.
+        func bringAudioBack() throws { try audio.write(to: fixture.book.bookFileURL, options: .atomic) }
+    }
+
+    /// Makes such a book.
+    private func startedOver() async throws -> StartedOver {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 10, for: self), file = fixture.book.bookFileURL
+        try await insertSound(lasting: 1, at: 8, in: fixture)
+        let take = try XCTUnwrap(AudioEditPackage.allTakes(inPackage: fixture.package).first)
+        let started = StartedOver(
+            fixture: fixture, audio: try Data(contentsOf: file),
+            take: take, sound: try Data(contentsOf: fixture.package.appendingPathComponent(take))
+        )
+        try FileManager.default.removeItem(at: file)
+        let rate = AudioEditorTestBook.rate
+        try AudioTestFixtures.writeIdentityRamp(to: file, frames: Int(5 * rate), sampleRate: rate)
+        try await AudioEditSession.open(bookID: fixture.book.id, in: fixture.library, startingOver: true).close()
+        return started
+    }
+
+    /// Inserts `seconds` seconds of sound into the audio of `fixture` at `time` in the editor, and closes it.
+    private func insertSound(lasting seconds: Double, at time: TimeInterval, in fixture: AudioEditorTestBook) async throws {
+        let source = try makeSandboxDirectory("Harbour Survey Take").appendingPathComponent("take.wav"), rate = AudioEditorTestBook.rate
+        try AudioTestFixtures.writeIdentityRamp(to: source, frames: Int(seconds * rate), sampleRate: rate)
+        let session = try await AudioEditSession.open(bookID: fixture.book.id, in: fixture.library)
+        try await session.insert(takeAt: source, at: time)
+        session.close()
+    }
+
+    /// A book of two tracks. Only b.wav has a title.
+    private func trackBook() throws -> AudioEditorTestBook {
+        try AudioEditorTestBook.tracks(
+            manifest: AudioManifest(title: "Ferry Log", chapters: ["b.wav": "Second Crossing"], order: ["b.wav", "a.wav"]), for: self
+        )
+    }
+
+    /// Every file in the package at `package`, by its path there, with its bytes.
+    private func files(in package: URL) throws -> [String: Data] {
+        var files: [String: Data] = [:]
+        for path in try FileManager.default.subpathsOfDirectory(atPath: package.path) {
+            let file = package.appendingPathComponent(path)
+            if !FolderContents.isFolder(file) { files[path] = try Data(contentsOf: file) }
+        }
+        return files
+    }
+
+    /// Kept Copies of a book, with players that make no sound, readers of its own, and no sync.
+    @MainActor
+    private final class OpenList {
+        let model: KeptCopiesModel
+        private let readers = NowPlayingService(installsSystemIntegrations: false, diagnosticSink: { _ in })
+        /// The players that were made, the newest last.
+        private(set) var players: [FakeAudioEditorPlayer] = []
+
+        init(of fixture: AudioEditorTestBook) async {
+            model = KeptCopiesModel(book: fixture.book, library: fixture.library)
+            model.readers = readers
+            model.awaitsVersion = { _ in false }
+            model.makePlayer = { [weak self] in
+                let player = FakeAudioEditorPlayer()
+                self?.players.append(player)
+                return player
+            }
+            await model.reload()
+        }
+
+        /// The rows of edits, the newest first.
+        var edits: [PhoneKeptCopy] { model.copies.filter { if case .edits = $0.audio { true } else { false } } }
+        /// The rows of sounds, the newest first.
+        var sounds: [PhoneKeptCopy] { model.copies.filter { if case .sound = $0.audio { true } else { false } } }
+
+        /// Asks about `copy`, and gives the answer that deletes it or puts it back.
+        /// - Returns: What is said of it; nil where it wasn't done.
+        func answer(_ copy: PhoneKeptCopy, isDeleting: Bool) async -> String? {
+            model.ask(about: copy, isDeleting: isDeleting)
+            guard let question = model.question else { return nil }
+            model.question = nil
+            return await model.carryOut(question)
+        }
+
+        /// A book that plays.
+        func readingBook() -> FakeReader {
+            let reader = FakeReader(playing: false, in: readers)
+            play(reader)
+            return reader
+        }
+
+        /// Has the book of `reader` play.
+        func play(_ reader: FakeReader) {
+            reader.isPlaying = true
+            readers.updateNowPlayingInfo(ownerID: reader.ownerID, title: "Ferry Log", author: "", isPlaying: true)
+        }
+    }
+}
