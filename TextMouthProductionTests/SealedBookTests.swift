@@ -181,10 +181,13 @@ final class SealedBookTests: XCTestCase {
         XCTAssertEqual(BookPasswordRequest(protected)?.button, ProtectionWording.change)
         XCTAssertTrue(protected.isLocked)
         XCTAssertEqual(protected.format, .comic)
-        XCTAssertEqual(protected.bookFileURL.path, book.filePath)
+        XCTAssertNotEqual(protected.bookFileURL.path, book.filePath)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: book.filePath))
+        XCTAssertEqual(protected.originalReadingFormat, book.format)
         XCTAssertNotEqual(protected.md5Hash, book.md5Hash)
         let row = try JSONEncoder().encode(protected)
-        for text in [Data(note.utf8), Data("small washers".utf8), Data("Fittings".utf8), Data("Workshop Editions".utf8), edit, words] {
+        for text in [Data(book.bookFileURL.lastPathComponent.utf8), Data(note.utf8), Data("small washers".utf8),
+                     Data("Fittings".utf8), Data("Workshop Editions".utf8), edit, words] {
             XCTAssertNil(row.range(of: text))
             for url in try FileManager.default.contentsOfDirectory(at: package, includingPropertiesForKeys: nil) {
                 XCTAssertNil(try Data(contentsOf: url).range(of: text))
@@ -204,8 +207,8 @@ final class SealedBookTests: XCTestCase {
         let previous = try XCTUnwrap(result.file)
         let changed = try BookProtection.apply(.change(previous, second), to: protected)
         XCTAssertNotEqual(try Data(contentsOf: cache), sealed)
-        XCTAssertThrowsError(try SealedFile.unlock(book.bookFileURL, password: password))
-        let current = try SealedFile.unlock(book.bookFileURL, password: second)
+        XCTAssertThrowsError(try SealedFile.unlock(changed.book.bookFileURL, password: password))
+        let current = try SealedFile.unlock(changed.book.bookFileURL, password: second)
         XCTAssertNotEqual(previous.readingKey, current.readingKey)
         let privateNote = try XCTUnwrap(changed.book.bookmarks.first)
         XCTAssertThrowsError(try privateNote.opened(using: previous.readingKey))
@@ -223,6 +226,7 @@ final class SealedBookTests: XCTestCase {
         XCTAssertEqual(BookPasswordRequest(restored)?.button, ProtectionWording.protect)
         XCTAssertFalse(restored.isPasswordProtected)
         XCTAssertEqual(restored.format, book.format)
+        XCTAssertEqual(restored.filePath, book.filePath)
         XCTAssertEqual(restored.md5Hash, book.md5Hash)
         XCTAssertEqual(restored.bookmarks.first?.label, note)
         XCTAssertEqual(restored.bookmarks.first?.anchor, anchor)
@@ -248,7 +252,7 @@ final class SealedBookTests: XCTestCase {
         let book = try makeBook()
         let wrapped = try BookProtection.apply(.protect(password), to: book).book
         let package = book.tmbDirectory
-        let source = book.bookFileURL
+        let source = wrapped.bookFileURL
         try UnlockedSources.unlock(fileAt: source, format: wrapped.format, password: password)
         do {
             defer { UnlockedSources.release(source) }
@@ -315,8 +319,8 @@ final class SealedBookTests: XCTestCase {
         try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
         let wrapped = try BookProtection.apply(.protect(password), to: earlier).book
         XCTAssertFalse(FileManager.default.fileExists(atPath: wrapped.tmbDirectory.appendingPathComponent(SealedText.name).path))
-        try UnlockedSources.unlock(fileAt: file, format: wrapped.format, password: password)
-        defer { UnlockedSources.release(file) }
+        try UnlockedSources.unlock(fileAt: wrapped.bookFileURL, format: wrapped.format, password: password)
+        defer { UnlockedSources.release(wrapped.bookFileURL) }
         let read = try BookContentAnalysisService.load(book: wrapped)
         XCTAssertTrue(read.content.chapters.map(\.text).joined().contains(String(decoding: replacement, as: UTF8.self)))
     }
@@ -494,9 +498,12 @@ final class SealedBookTests: XCTestCase {
         let book = try makeBook()
         let result = try BookProtection.apply(.protect(password), to: book)
         try SealedText.setEnabled(false, for: result.book)
-        try UnlockedSources.unlock(fileAt: book.bookFileURL, format: book.format, password: password)
-        defer { UnlockedSources.release(book.bookFileURL) }
-        let read = try BookContentAnalysisService.load(book: book)
+        // The row has learned the new path but still names the old reader.
+        var oldFormat = book
+        oldFormat.filePath = result.book.filePath
+        try UnlockedSources.unlock(fileAt: oldFormat.bookFileURL, format: oldFormat.format, password: password)
+        defer { UnlockedSources.release(oldFormat.bookFileURL) }
+        let read = try BookContentAnalysisService.load(book: oldFormat)
         XCTAssertTrue(read.content.chapters.map(\.text).joined().contains("small washers"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.appendingPathComponent(SealedText.name).path))
     }
@@ -592,7 +599,7 @@ final class SealedBookTests: XCTestCase {
         XCTAssertThrowsError(try BookProtection.apply(.remove(held), to: wrapped.book))
         XCTAssertEqual(try Data(contentsOf: note), newer)
         let folder = try makeSandboxDirectory("ConflictingNotes")
-        _ = try SealedBook.unpack(held, at: book.bookFileURL, into: folder)
+        _ = try SealedBook.unpack(held, at: wrapped.book.bookFileURL, into: folder)
         XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent(note.lastPathComponent)), words)
     }
 
@@ -696,7 +703,7 @@ final class SealedBookTests: XCTestCase {
         let after = try SealedBook.inventory(in: book.tmbDirectory)
         XCTAssertThrowsError(try BookProtection.apply(.remove(held), to: result.book, swap: { _, _ in EIO }))
         XCTAssertEqual(try SealedBook.inventory(in: book.tmbDirectory), after)
-        XCTAssertNoThrow(try held.read(book.bookFileURL))
+        XCTAssertNoThrow(try held.read(result.book.bookFileURL))
     }
 
     /// A stale path, a second row sharing the directory or the listener's
@@ -817,8 +824,8 @@ final class SealedBookTests: XCTestCase {
         XCTAssertTrue(changed.succeeded, changed.message ?? "")
         CredentialStores.waitForWrites()
         XCTAssertTrue(store.rememberedPasswords().isEmpty)
-        try UnlockedSources.unlock(fileAt: book.bookFileURL, format: .comic, password: second)
-        defer { UnlockedSources.release(book.bookFileURL) }
+        try UnlockedSources.unlock(fileAt: locked.bookFileURL, format: .comic, password: second)
+        defer { UnlockedSources.release(locked.bookFileURL) }
         // A missing completion should fail just this test, and a second
         // completion must never trap the test host.
         var answer: OperationOutcome?
@@ -903,7 +910,7 @@ final class SealedBookTests: XCTestCase {
         }
         XCTAssertThrowsError(try BookProtection.apply(.change(held, Secret("box 29")), to: wrong))
         XCTAssertThrowsError(try BookProtection.apply(.remove(held), to: wrong))
-        XCTAssertEqual(try ContentChecksum.contentChecksum(of: book.bookFileURL, format: .comic), result.book.md5Hash)
+        XCTAssertEqual(try ContentChecksum.contentChecksum(of: wrong.bookFileURL, format: .comic), result.book.md5Hash)
         XCTAssertEqual(try first.opened(using: held.readingKey).label, "Use a spacer")
     }
 
@@ -963,6 +970,8 @@ final class SealedBookTests: XCTestCase {
         maps.store(["A private heading.xhtml"], for: book.id, key: key)
         XCTAssertNil(maps.documents(ofEPUBAt: result.book.bookFileURL, bookID: book.id))
         XCTAssertFalse(FileManager.default.fileExists(atPath: map.path))
+        ProtectionDetector.forget(result.book.bookFileURL)
+        XCTAssertTrue(book.isPasswordProtected, "A stale row could still export the earlier text")
         XCTAssertThrowsError(try LibrarySearchTextStore.shared.cacheDownload(at: other, for: earlier, version: old))
         // Imitate a stale file delivered beside a sealed package.
         try SavedFile.write(words, to: content)

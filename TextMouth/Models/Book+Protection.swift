@@ -59,7 +59,7 @@ extension Book {
         // An audiobook is never protected here: its tracks are not a file a
         // password locks, and a protected audiobook is not supported yet.
         guard !format.isAudio else { return nil }
-        return ProtectionDetector.scheme(ofFileAt: bookFileURL, format: format)
+        return ProtectionDetector.scheme(ofFileAt: bookFileURL, format: format, bookID: id)
     }
 
     /// Whether the book's file has a password. While it does, TextMouth
@@ -68,7 +68,7 @@ extension Book {
     /// book unlocked for now always has one, whatever its file looks like
     /// meanwhile (`ProtectionDetector.isProtected(fileAt:format:)`).
     var isPasswordProtected: Bool {
-        !format.isAudio && ProtectionDetector.isProtected(fileAt: bookFileURL, format: format)
+        !format.isAudio && ProtectionDetector.isProtected(fileAt: bookFileURL, format: format, bookID: id)
     }
 
     /// `isPasswordProtected` for a list: from the answer already kept for the

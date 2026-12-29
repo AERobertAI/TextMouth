@@ -21,6 +21,12 @@ package struct SealedFile: Sendable {
     private let header: Data
     private let key: SymmetricKey
 
+    /// A new package name would move the whole book. Give just the
+    /// source a stable name that reveals its reader but no private words.
+    package static func libraryName(for id: UUID, format: BookFormat) -> String {
+        "\(id.uuidString).\(format.rawValue).cbz"
+    }
+
     /// A different key for the reader's side files. The raw file key is used
     /// only for this file's numbered chunks, never for a second stream.
     package var readingKey: SymmetricKey {

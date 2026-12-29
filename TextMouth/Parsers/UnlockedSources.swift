@@ -178,7 +178,9 @@ package enum ProtectionDetector {
     /// - Parameter afterReplacement: Sync knows a different file arrived,
     ///   even if its size and date stayed the same. Keep the old answer
     ///   available to rows until the new one is ready.
-    package static func scheme(ofFileAt url: URL, format: BookFormat, afterReplacement: Bool = false) -> ProtectionScheme? {
+    package static func scheme(
+        ofFileAt url: URL, format: BookFormat, afterReplacement: Bool = false, bookID: UUID? = nil
+    ) -> ProtectionScheme? {
         guard !format.isAudio else { return nil }
         #if os(macOS)
         // Even the unlock's second look must leave the saved answers alone.
@@ -191,6 +193,14 @@ package enum ProtectionDetector {
         ensureLoaded()
         guard let stamp = stamp(of: url) else {
             if afterReplacement { forget(url) }
+            // A search, export offer or saved row may still name the
+            // original just after Protect replaced it with one archive.
+            if let bookID {
+                let name = SealedFile.libraryName(for: bookID, format: format)
+                let replacement = url.deletingLastPathComponent().appendingPathComponent(name)
+                if replacement.path != url.path,
+                   DatalessFiles.withoutDownloading({ SealedFile.recognizes(replacement) }) { return .sealed }
+            }
             return nil
         }
         // Revisit only negative answers made without checking the manifest.
@@ -252,8 +262,8 @@ package enum ProtectionDetector {
     /// plain form is in memory: a look that finds nothing while it is open
     /// (its file only in the cloud, replaced by a sync, or not readable for
     /// a moment) can never let that plain form be written to a file.
-    package static func isProtected(fileAt url: URL, format: BookFormat) -> Bool {
-        UnlockedSources.isUnlocked(url) || scheme(ofFileAt: url, format: format) != nil
+    package static func isProtected(fileAt url: URL, format: BookFormat, bookID: UUID? = nil) -> Bool {
+        UnlockedSources.isUnlocked(url) || scheme(ofFileAt: url, format: format, bookID: bookID) != nil
     }
 
     /// Forgets what was found about the file at `url`, after it was rewritten.

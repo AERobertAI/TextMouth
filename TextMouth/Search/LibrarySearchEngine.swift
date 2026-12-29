@@ -36,6 +36,8 @@ package struct LibrarySearchBook: Sendable, Identifiable, Equatable {
     /// Its own file, whose password, if it has one, is why it has no text
     /// (FU10); nil for an audiobook and a book made in a test that names none.
     package var ownFileURL: URL?
+    /// A folder or a ZIP can have a reader its extension does not name.
+    package var ownFormat: BookFormat?
 
     /// A stale content.md or a downloaded search copy cannot speak for a
     /// protected file, even when another window has its key. Ask only on
@@ -43,10 +45,10 @@ package struct LibrarySearchBook: Sendable, Identifiable, Equatable {
     fileprivate var excludesText: Bool {
         guard let source = ownFileURL, !isAudiobook else { return false }
         if ProtectionDetector.keptScheme(ofFileAt: source) != nil || UnlockedSources.isUnlocked(source) { return true }
-        guard let format = BookFormat.format(forExtension: source.pathExtension) else {
+        guard let format = ownFormat ?? BookFormat.format(forExtension: source.pathExtension) else {
             return DatalessFiles.withoutDownloading { SealedFile.recognizes(source) }
         }
-        return ProtectionDetector.isProtected(fileAt: source, format: format)
+        return ProtectionDetector.isProtected(fileAt: source, format: format, bookID: id)
     }
 
     /// The book with these fields; tests make their own, and the app makes

@@ -87,15 +87,9 @@ enum BookProtection {
                 // Its fingerprint then looks exactly like a generated cache.
                 if book.editedText == nil { book.editedText = record.info.state.editedText }
                 let plan = try SealedBook(book, inventory: before)
-                // A peer installs new files before removing old ones.
-                // Give a wrapped folder its own name so neither endpoint
-                // must replace a nonempty directory with a regular file.
-                // An ambiguous extension (such as a DAISY or braille ZIP)
-                // also needs to name its reader while the book is closed.
-                if BookFormat.format(forExtension: book.bookFileURL.pathExtension.lowercased()) != book.format
-                    || before.contains(where: { $0.path == name && $0.digest == nil }) {
-                    destination = folder.appendingPathComponent("\(book.id.uuidString).\(book.format.rawValue).cbz")
-                }
+                // Keep the listener's file name inside. A different path
+                // also lets a peer install a wrapped folder as one file.
+                destination = folder.appendingPathComponent(SealedFile.libraryName(for: book.id, format: book.format))
                 let wrapped = try plan.seal(package, to: destination, password: password)
                 SealedText.seed(from: book, in: folder, key: wrapped.readingKey)
                 file = wrapped
