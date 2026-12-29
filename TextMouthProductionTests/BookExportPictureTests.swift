@@ -1,4 +1,5 @@
 import os
+import UniformTypeIdentifiers
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
@@ -10,7 +11,7 @@ import ZIPFoundation
 
 /// EPUBs made for the tests of an export's pictures (DR22) and of the pictures in tables (B171).
 enum PictureBookFixtures {
-    /// A picture of a kind an export leaves out: the first bytes of a TIFF.
+    /// A broken TIFF with a good signature but no image.
     static let tiff = Data([0x49, 0x49, 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])
 
     /// An EPUB read in the order of `documents`, each the path of a document in the archive and the markup of its body,
@@ -204,7 +205,7 @@ final class BookExportPictureTests: XCTestCase {
 
     // MARK: - What Is Left Out
 
-    /// A picture the book does not hold, one whose data is damaged, and one of a kind reading apps can't show are left
+    /// A picture the book does not hold, one whose data is damaged, and an incomplete TIFF are left
     /// out, each named once by its file's name, in the order the text has them.
     func testPicturesLeftOutAreEachNamedOnce() throws {
         let source = try makeSource(
@@ -223,6 +224,74 @@ final class BookExportPictureTests: XCTestCase {
         XCTAssertEqual(names(in: pictures.missing), ["gone.png", "torn.png", "plan.tif"])
         let log = try XCTUnwrap(pictures.missing).logDescription
         XCTAssertTrue(log.hasPrefix("3 picture(s) left out: gone.png (the book's file holds no such picture file"), log)
+    }
+
+    /// Good signatures alone cannot make a damaged picture readable.
+    /// Inflate no bytes of an entry that exceeds the limit on disk.
+    func testDamagedAndOversizedPicturesAreCountedWithoutLosingTheNext() throws {
+        let source = try makeSource(documents: [("text.xhtml", "")], files: [
+            ("broken.png", Data(ExportPictureFixtures.png.prefix(16))),
+            ("cut.jpg", Data(ExportPictureFixtures.jpeg.prefix(12))),
+            ("large.jpg", ExportPictureFixtures.jpeg), ("next.jpg", ExportPictureFixtures.png),
+            ("drawing.emf", Data([1, 0, 0, 0])), ("drawing.wmf", Data([0xD7, 0xCD, 0xC6, 0x9A]))
+        ])
+        try setRecordedSize(of: "large.jpg", in: source.file, to: UInt32(clamping: EPUBPictures.maximumPictureBytes + 1))
+        let pictures = try finder(of: source)
+        let omitted = ["broken.png", "cut.jpg", "large.jpg", "drawing.emf", "drawing.wmf"]
+        for path in omitted {
+            XCTAssertNil(pictures.picture(at: place(path)), path)
+        }
+        XCTAssertEqual(names(in: pictures.missing), omitted)
+        XCTAssertEqual(pictures.picture(at: place("next.jpg"))?.address, "images/picture-1.png")
+    }
+
+    /// Use a misleading extension on every member. The TIFF and bitmap
+    /// must become real PNGs, the JPEG must keep all its original bytes,
+    /// and the manifest and alternative text must agree with the pages.
+    func testNonCorePicturesBecomeReadablePNGs() throws {
+        let image = try XCTUnwrap(DrawnPictures.canvas(width: 32, height: 24))
+        let tiff = try XCTUnwrap(DrawnPictures.encoded(image, as: .tiff))
+        // A 54-byte BMP header and 24 rows of 32 BGR triples. A phone
+        // need only read a bitmap to run the test, not have a BMP encoder.
+        let bmp = Data([
+            0x42, 0x4D, 0x36, 9, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0,
+            40, 0, 0, 0, 32, 0, 0, 0, 24, 0, 0, 0, 1, 0, 24, 0,
+        ]) + Data(count: 24 + 32 * 24 * 3)
+        let book = try makeBook(documents: [("chapter.xhtml", """
+            <p><img src="photo.jpg" alt="Floor plan"/></p><p><img src="drawing.gif" alt="Stairs"/></p>
+            <p><img src="label.png" alt="Lift"/></p><p><img src="photo.jpg" alt="Floor plan again"/></p>
+            """)], files: [("photo.jpg", tiff), ("drawing.gif", bmp), ("label.png", ExportPictureFixtures.jpeg)])
+        let outcome = try export(book, by: EPUBExportWriter())
+        XCTAssertEqual(outcome.failures, [])
+        XCTAssertEqual(outcome.pictureLosses, [])
+        let made = try XCTUnwrap(outcome.exported.first)
+        let manifest = String(decoding: try XCTUnwrap(member("OEBPS/content.opf", of: made)), as: UTF8.self)
+        for number in 1...2 {
+            let path = "images/picture-\(number).png"
+            let png = try XCTUnwrap(member("OEBPS/" + path, of: made))
+            XCTAssertEqual(ExportPictureKind(of: png), .png)
+            let page = try PageImageSource(data: png).decodedPage(at: 0)
+            XCTAssertEqual(page.image.width, 32)
+            XCTAssertEqual(page.image.height, 24)
+            XCTAssertTrue(manifest.contains("href=\"\(path)\" media-type=\"image/png\""), manifest)
+        }
+        XCTAssertEqual(try member("OEBPS/images/picture-3.jpg", of: made), ExportPictureFixtures.jpeg)
+        XCTAssertTrue(manifest.contains("href=\"images/picture-3.jpg\" media-type=\"image/jpeg\""), manifest)
+        let text = try XCTUnwrap(EPUBParser.prepareBook(url: made).chapters.first).markdown
+        XCTAssertEqual(PictureMarkdown.images(in: text).map(\.alternativeText), ["Floor plan", "Stairs", "Lift", "Floor plan again"])
+    }
+
+    /// Use the book reader's sample to exercise a real HEIC without
+    /// depending on the device having an HEIC encoder.
+    func testHEICBecomesPNG() throws {
+        let heic = try Data(contentsOf: copyOfFormatSample("heic/page-one.heic"))
+        let source = try makeSource(documents: [("chapter.xhtml", "")], files: [("label.heic", heic)])
+        let pictures = try finder(of: source)
+        let picture = try XCTUnwrap(pictures.picture(at: place("label.heic")))
+        XCTAssertEqual(picture.kind, .png)
+        let bytes = try XCTUnwrap(picture.bytes())
+        XCTAssertEqual(ExportPictureKind(of: bytes), .png)
+        XCTAssertGreaterThan(try PageImageSource(data: bytes).decodedPage(at: 0).image.width, 0)
     }
 
     /// A remote address and an escaped address are counted, even when

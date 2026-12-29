@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
 @testable import TextMouthExport
@@ -10,7 +11,9 @@ enum ExportPictureFixtures {
     static let png = data("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
     static let gif = data("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
     static let webP = data("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA")
-    static let jpeg = data("/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=")
+    // The old header ended before any scan data. The export now checks
+    // that a decoder can actually read each picture before copying it.
+    static let jpeg = DrawnPictures.encoded(DrawnPictures.canvas(width: 1, height: 1), as: .jpeg) ?? Data()
 
     /// The bytes `text` writes in base64; none for text that is not base64, which no picture test passes with.
     private static func data(_ text: String) -> Data {

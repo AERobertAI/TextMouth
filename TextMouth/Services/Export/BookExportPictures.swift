@@ -227,23 +227,34 @@ final class BookExportPictures {
                 reader.withLockUnchecked { $0.boundedBytes(at: key) }
             }
         }
-        guard let bytes = read(), let kind = ExportPictureKind(of: bytes) else {
-            leaveOut(name, because: "it is missing, damaged, too large or unsupported") // l10n: no (debug log)
+        guard let bytes = read() else {
+            leaveOut(name, because: "it is missing, damaged or too large") // l10n: no (debug log)
             return nil
         }
         let rendered = book.reader.withLockUnchecked { $0.renderingDigest(at: key.path) }
         let digest = rendered ?? BookPicture.digest(of: bytes)
         if let known = picturesByDigest[digest] { return known }
 
+        // Page renderings already passed the size and decode checks.
+        // Every other picture has to be readable even if its header
+        // resembles a JPEG. Only the four core raster types can pass through.
+        let original = ExportPictureKind(of: bytes)
+        guard rendered != nil || PageImageSource.exportBytes(bytes, asPNG: original == nil) != nil else {
+            leaveOut(name, because: "it is missing, damaged, too large or unsupported") // l10n: no (debug log)
+            return nil
+        }
+
         let number = picturesByDigest.count + 1
         let loss = Self.loss(of: name, because: "it could not be read a second time") // l10n: no (debug log)
         let picture = ExportPicture(
-            number: number, kind: kind, isStill: kind.isStill(in: bytes),
+            number: number, kind: original ?? .png, isStill: original?.isStill(in: bytes) ?? true,
             isUndescribed: book.undescribed.contains(digest),
             read: { [leftOut, cancellation] in
                 autoreleasepool {
-                    if let data = read(), ExportPictureKind(of: data) == kind,
-                       rendered != nil || BookPicture.digest(of: data) == digest { return data }
+                    if let data = read(), rendered != nil || BookPicture.digest(of: data) == digest {
+                        if let original, ExportPictureKind(of: data) == original { return data }
+                        if original == nil, let png = PageImageSource.exportBytes(data, asPNG: true) { return png }
+                    }
                     if !cancellation.isCancelled {
                         leftOut.withLock { losses in
                             if losses.numbers.insert(number).inserted { losses.pictures.append(loss) }

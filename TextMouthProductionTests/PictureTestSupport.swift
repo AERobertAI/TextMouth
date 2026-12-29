@@ -138,9 +138,14 @@ enum DrawnPictures {
 
     /// `image` as the bytes of a PNG file; nil when it cannot be written.
     static func png(_ image: CGImage?) -> Data? {
+        encoded(image, as: .png)
+    }
+
+    /// A single test image in any format the device can write.
+    static func encoded(_ image: CGImage?, as type: UTType) -> Data? {
         guard let image else { return nil }
         let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else {
+        guard let destination = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil) else {
             return nil
         }
         CGImageDestinationAddImage(destination, image, nil)

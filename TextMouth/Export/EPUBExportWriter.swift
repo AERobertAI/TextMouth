@@ -16,7 +16,7 @@ import TextMouthBase
 /// - `mimetype`, first and stored, as EPUB requires;
 /// - `META-INF/container.xml`, which names the package document;
 /// - `OEBPS/images/picture-N.jpg` (or `.png`, `.gif`, `.webp`), a file for each
-///   picture the walk's finder had (DR22), as the book's own file holds it,
+///   picture the walk's finder had (DR22), converted if necessary (FR126),
 ///   before the chapters, which show only the pictures that are here;
 /// - `OEBPS/chapter-N.xhtml`, a file for each chapter, a long chapter
 ///   continued in another file when it passes `maximumFileBytes`, ending a
