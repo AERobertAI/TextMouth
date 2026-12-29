@@ -552,8 +552,11 @@ final class PhoneShortcutKeysTests: XCTestCase {
         var library = screen(.library, PhoneShortcuts.library)
         library.openSettings = {}
         library.cancelProgress = { nil }
+        XCTAssertFalse(library.fixedKeys.contains { $0.name == "Paste Web Address" }, "No Add to Library in Edit Mode")
+        library.pasteAddress = {}
         XCTAssertEqual(library.fixedKeys.map { "\($0.name): \($0.key.accessibleDisplayString)" }, [
-            "Settings: Command + Comma", "Cancel Import: Command + Period", "Cancel Audio Conversion: Command + Period",
+            "Settings: Command + Comma", "Paste Web Address: Command + V",
+            "Cancel Import: Command + Period", "Cancel Audio Conversion: Command + Period",
             "Search Library: Stop: Command + Period", "Edit Details: Save: Command + Return",
         ])
         XCTAssertTrue(library.fixedKeys.allSatisfy { $0.key.keyboardShortcut != nil })

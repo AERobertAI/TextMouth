@@ -88,6 +88,8 @@ struct PhoneShortcuts {
     var fixedKeys: [(name: String, key: KeyBinding)] {
         var keys: [(name: String, key: KeyBinding)] = []
         if openSettings != nil { keys.append((PhoneRowWording.settingsTitle, Self.settings)) }
+        // UIKit owns this chord. Name it only where it opens Add from URL.
+        if pasteAddress != nil { keys.append((AddFromURLWording.pasteAddress, KeyBinding(key: "v", command: true))) }
         if cancelProgress != nil {
             keys += [ImportProgressWording.cancelButtonLabel, OggConversionWording.cancelButtonLabel].map { ($0, Self.stopProgress) }
         }
