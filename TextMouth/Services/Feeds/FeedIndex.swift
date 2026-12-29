@@ -112,7 +112,7 @@ enum FeedIndexFiles {
         // sorts every row of a feed's index at each library save, a list of
         // whole books large enough that the shared helper's unspecialized
         // comparison would cost more than its share of the app's size.
-        ordered.books.sortStably(by: isInIndexOrder)
+        ordered.books.sort(by: isInIndexOrder)
         return try StoredJSON.encoder(.sortedKeys, isoDates: true).encode(ordered)
     }
 

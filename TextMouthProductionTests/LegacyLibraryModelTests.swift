@@ -44,6 +44,22 @@ final class LegacyLibraryModelTests: XCTestCase {
         XCTAssertEqual(sections["part"], [2, 4, 5])
     }
 
+    /// Every save compares the encoded feed with the previous file. Tied
+    /// dates must give the very same bytes even in a different input order.
+    func testFeedIndexSavesEqualDatesInIDOrder() throws {
+        let feedID = UUID()
+        let rows = ["a", "b", "c"].map { name in
+            Book(
+                title: name, format: .txt, filePath: "/feeds/\(name).txt", md5Hash: name,
+                dateAdded: Date(timeIntervalSince1970: 100), feedLink: FeedBookLink(feedID: feedID, itemID: name)
+            )
+        }
+        let forward = try FeedIndexFiles.encoded(FeedIndex(feedID: feedID, books: rows))
+        let reversed = try FeedIndexFiles.encoded(FeedIndex(feedID: feedID, books: rows.reversed()))
+        XCTAssertEqual(forward, reversed)
+        XCTAssertEqual(try FeedIndexFiles.decoded(forward).books.map(\.id.uuidString), rows.map(\.id.uuidString).sorted())
+    }
+
     /// A feed whose only row was written by a newer version must keep its
     /// index. An empty list of unreadable rows does not create a new one.
     func testTheShelfIndexesExactlyTheUnreadableRowsItKeeps() {
