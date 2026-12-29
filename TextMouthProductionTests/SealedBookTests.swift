@@ -40,7 +40,7 @@ final class SealedBookTests: XCTestCase {
 
     /// A later app added fields to this protected edition. Keep the
     /// fields on their own objects through another password change.
-    func testLaterFieldsSurviveChangingAndRemoving() throws {
+    func testLaterFieldsSurviveSavingChangingAndRemoving() throws {
         var book = try makeBook()
         book.unknownKeys = UnknownKeys(["earlier": .string("First")])
         var original = book.makeBookInfo()
@@ -56,6 +56,16 @@ final class SealedBookTests: XCTestCase {
         info.metadata.unknownKeys = UnknownKeys(["laterMetadata": value])
         info.state.unknownKeys = UnknownKeys(["laterState": value])
         try info.save(to: later.tmbDirectory)
+
+        // Only a replacement from sync retires the earlier row. A
+        // launch and a checkpoint are still working with this edition.
+        XCTAssertTrue(later.withoutPrivateDetails().unknownKeys.isEmpty)
+        later = later.withoutPrivateDetails(keepingUnknownKeys: true)
+        XCTAssertEqual(later.unknownKeys.members["later"], value)
+        LibraryPersistenceService.saveBookInfo(for: later)
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: later.id)
+        let checkpoint = try StoredBookRecord.read(from: later.tmbDirectory).info
+        XCTAssertEqual(checkpoint.state.unknownKeys.members["laterState"], value)
 
         let change = BookProtection.Edit.change(try XCTUnwrap(wrapped.file), Secret("washers 12"))
         let changed = try BookProtection.apply(change, to: later)

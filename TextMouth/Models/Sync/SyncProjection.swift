@@ -603,7 +603,7 @@ extension SyncProjection {
             // while an incoming book is waiting for its first unlock.
             let protected = source.isProtectedForDisplay
             if protected { protectedBooks.insert(source.id) }
-            let book = protected ? source.withoutPrivateDetails : source
+            let book = protected ? source.withoutPrivateDetails() : source
             bookIDs.insert(book.id)
             values[.book(book.id, .presence)] = .bool(true)
             if let content = contents[book.id] {

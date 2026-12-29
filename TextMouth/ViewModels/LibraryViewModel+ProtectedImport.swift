@@ -666,7 +666,7 @@ extension LibraryViewModel {
             BookProtection.discardPlainCopies(of: protected)
             let staleRows = books.filter { book in
                 protected.contains(book.id) && ProtectionDetector.keptScheme(ofFileAt: book.bookFileURL) == .sealed
-                    && book.withoutPrivateDetails != book
+                    && book.withoutPrivateDetails(keepingUnknownKeys: changedBooks == nil) != book
             }
             let changed = Set(zip(books, shown).filter { book, wasProtected in book.isProtectedForDisplay != wasProtected }.map(\.0.id))
             guard !protected.isEmpty || !changed.isEmpty else { return }
@@ -678,7 +678,9 @@ extension LibraryViewModel {
                     guard let row = self?.bookByID(earlier.id), row.md5Hash == earlier.md5Hash,
                           row.filePath == earlier.filePath, ProtectionDetector.keptScheme(ofFileAt: row.bookFileURL) == .sealed
                     else { continue }
-                    self?.updateBook(id: row.id) { $0 = $0.withoutPrivateDetails }
+                    self?.updateBook(id: row.id) {
+                        $0 = $0.withoutPrivateDetails(keepingUnknownKeys: changedBooks == nil)
+                    }
                 }
                 guard !changed.isEmpty else { return }
                 self?.objectWillChange.send()

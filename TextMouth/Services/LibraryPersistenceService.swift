@@ -1397,14 +1397,15 @@ enum LibraryPersistenceService {
         // Filling blanks from it would resurrect the old publisher, web
         // response and headings. Their original is inside the wrapper.
         let wrapped = book.format == .comic && ProtectionDetector.keptScheme(ofFileAt: book.bookFileURL) == .sealed
+        // Only this edition can contribute places and fields added by
+        // a newer app. The usual identity checks apply to both.
+        let sameWrapper = wrapped && !book.md5Hash.isEmpty && replaced?.info.metadata.md5Hash == book.md5Hash
         var row = book
         if wrapped {
-            if !merged, let prior = replaced?.info, prior.metadata.md5Hash == book.md5Hash {
-                row.takeStandingReadingState(of: prior)
-            }
-            row = row.withoutPrivateDetails
+            if !merged, sameWrapper, let prior = replaced?.info { row.takeStandingReadingState(of: prior) }
+            row = row.withoutPrivateDetails()
         }
-        let record = row.bookInfo(
+        var record = row.bookInfo(
             replacing: wrapped ? nil : replaced,
             contentIndex: wrapped ? nil : contentIndex,
             revisionFloor: max(bookInfoRevisions[book.id] ?? 0, replaced?.info.state.revision ?? 0),
@@ -1412,6 +1413,7 @@ enum LibraryPersistenceService {
             decidingBrailleFileCode: decidingBrailleFileCode || decides,
             takingStandingReadingState: !merged
         )
+        if sameWrapper, let prior = replaced?.info { record.keepUnknownKeys(of: prior) }
         try record.saveRecord(to: book.tmbDirectory)
         bookInfoRevisions[book.id] = record.state.revision
         booksWithRecordsInCloud.remove(book.id)

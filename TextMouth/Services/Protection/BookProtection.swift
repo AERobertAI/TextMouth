@@ -114,7 +114,7 @@ enum BookProtection {
                     fresh = try plan.seal(unpacked.directory, to: destination, password: password)
                 }
                 file = fresh
-                next = book.withoutPrivateDetails
+                next = book.withoutPrivateDetails()
                 next.bookmarks = try book.bookmarks.map { try $0.opened(using: held.readingKey).sealed(using: fresh.readingKey) }
                 try carryCompanions(readings.filter { $0.path == SealedText.optOut }, of: book, to: folder)
                 try SealedText.changeKey(of: book, from: held.readingKey, to: fresh.readingKey, in: folder)
@@ -452,7 +452,7 @@ extension Book {
     /// comic archive type and stop at Locked. The real format is inside
     /// the envelope. The package record names the file through a stop.
     fileprivate func protectedRow(using file: SealedFile) throws -> Book {
-        var row = withoutPrivateDetails
+        var row = withoutPrivateDetails()
         row.format = .comic
         // Only an already protected row can contain ciphertext. A plain
         // book can contain any label, including the on-disk marker.
@@ -462,9 +462,11 @@ extension Book {
 
     /// The same fields stay out of outgoing sync when a device still
     /// has an older row at the time the protected file arrives.
-    var withoutPrivateDetails: Book {
+    /// On an ordinary launch the wrapped row can also have fields a
+    /// later app added. Only a change of edition retires those fields.
+    func withoutPrivateDetails(keepingUnknownKeys: Bool = false) -> Book {
         var row = self
-        row.unknownKeys = UnknownKeys()
+        if !keepingUnknownKeys || format != .comic { row.unknownKeys = UnknownKeys() }
         row.readingPosition?.omitWords()
         row.setSkippedHeadings(nil)
         row.waitingSkippedHeadings = nil
