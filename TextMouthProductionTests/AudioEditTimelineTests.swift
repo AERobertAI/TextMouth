@@ -284,11 +284,6 @@ final class AudioEditTimelineTests: XCTestCase {
             book: "edited", track: .init(before: "a", after: "a"),
             previous: previous, current: current, from: nil, to: clock
         )
-        // The same bytes (two equal cuts in different silences) cannot
-        // stand for two different clocks on the receiving device.
-        XCTAssertThrowsError(try sections.checkSource("edited"))
-        XCTAssertThrowsError(try sections.checkSource(""))
-        XCTAssertNoThrow(try sections.checkSource("initial"))
         let change = AudioEditPlaces.Change(
             from: .init(book: "initial"), to: .init(book: "edited"), route: .init(), sections: sections
         )
@@ -305,9 +300,10 @@ final class AudioEditTimelineTests: XCTestCase {
         }
     }
 
-    /// Trimming equal lengths from opposite ends of a silent track
-    /// can give the very same audio bytes, with different bookmark times.
-    func testAnEarlierRenderCannotNameADifferentCutAfterUndo() throws {
+    /// Trimming equal lengths from opposite ends of a silent track can give
+    /// the very same bytes. After an undo, the other trim can still be
+    /// saved, and a note follows the one that was made last.
+    func testAnotherCutToTheSameSoundLeavesANoteInTheBook() throws {
         /// The same one-section book, before or after either trim.
         func index(_ ticks: Int) -> BookContentIndex {
             let chapter = Chapter(title: "Rest", text: String(repeating: " ", count: ticks))
@@ -334,9 +330,12 @@ final class AudioEditTimelineTests: XCTestCase {
         )
         let save = AudioEditPlaces.Change(from: .init(book: "full"), to: .init(book: "short"), route: .init(), sections: first)
         let restore = AudioEditPlaces.Change(from: save.to, to: save.from, route: .init(), sections: undo)
-        XCTAssertNoThrow(try undo.checkReturn(through: [save]))
-        XCTAssertNoThrow(try first.checkReturn(through: [save, restore]))
-        XCTAssertThrowsError(try other.checkReturn(through: [save, restore]))
+        let again = AudioEditPlaces.Change(from: save.from, to: save.to, route: .init(), sections: other)
+        let note = AudioEditPlaces.Mark(file: save.from, at: .init(chapter: 0, offset: 8))
+        for (changes, offset) in [([save], 3), ([save, restore, again], 8)] {
+            let edition = AudioEditPlaces.Edition(book: "short", index: short, changes: changes)
+            XCTAssertEqual(edition.moved(note)?.at.offset, offset)
+        }
     }
 
     /// A note can predate several saves. Returning from a cut to the

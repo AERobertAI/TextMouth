@@ -611,7 +611,6 @@ extension AudioEditHistoryStore {
         guard let change = change(of: save, bookFile: bookFile, bookHash: bookHash) else { return }
         var changes = try routes(in: package)
         guard changes.last != change else { return }
-        try change.sections?.checkReturn(through: changes)
         changes.append(change)
         try SavedFile.write(JSONEncoder().encode(changes), to: AudioEditPackage.routesURL(in: package))
     }

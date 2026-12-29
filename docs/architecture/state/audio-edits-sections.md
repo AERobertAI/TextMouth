@@ -42,7 +42,6 @@ A move that puts a sentence where no section plays it stops the save.
 That recovers a place inside an undone cut while another file still has edits.
 A passage mark distinguishes words sharing a time, including sentences left by a cut.
 The last chapter's end offset identifies a finished book even on a device receiving the edit later.
-Save refuses to reuse an earlier checksum for a different set of splices.
 
 ## Saving and recovering
 <!-- id: audio-section-publish; keys: interrupted save, cancel, package exchange, conflicting recording, unfinished save; src: TextMouth/Services/AudioEditing/AudioSectionSave.swift, TextMouth/Services/AudioEditing/AudioEditBookRender.swift, TextMouth/Services/ImportStaging.swift, TextMouth/ViewModels/LibraryViewModel+AudioEditing.swift, TextMouth/Phone/PhoneAudioEditorHub.swift, TextMouthProductionTests/AudioSectionSaveTests.swift -->
