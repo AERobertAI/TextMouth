@@ -101,7 +101,7 @@ final class TextDraftStore: Sendable {
                           draft.version == 1, file(draft.id).lastPathComponent == url.lastPathComponent else { return nil }
                     return draft
                 }
-                continuation.resume(returning: drafts.sorted {
+                continuation.resume(returning: drafts.sortedStably {
                     $0.modified == $1.modified ? $0.id.uuidString < $1.id.uuidString : $0.modified > $1.modified
                 })
             }

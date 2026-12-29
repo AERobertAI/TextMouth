@@ -451,7 +451,7 @@ struct RecentlyDeleted: Sendable {
     /// Never silently skip unreadable records or interrupted erases.
     func entries() throws -> [Entry] {
         try ids().compactMap { entry($0, sized: true) }
-            .sorted { ($0.record?.removed ?? .distantFuture) > ($1.record?.removed ?? .distantFuture) }
+            .sortedStably { ($0.record?.removed ?? .distantFuture) > ($1.record?.removed ?? .distantFuture) }
     }
 
     /// One copy of each of `books` that has a whole one, for a merge that

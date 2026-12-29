@@ -1352,7 +1352,7 @@ extension Array where Element == BookFolder {
         // Replace "/" with "\0" for comparison so path separators sort before
         // any printable character (space is 0x20, "/" is 0x2F — both after "\0").
         // This ensures "Misc SciFi\0Sub" < "Misc SciFi anthologies".
-        sorted {
+        sortedStably {
             let a = $0.fullPath.lowercased().replacingOccurrences(of: "/", with: "\0")
             let b = $1.fullPath.lowercased().replacingOccurrences(of: "/", with: "\0")
             return a < b

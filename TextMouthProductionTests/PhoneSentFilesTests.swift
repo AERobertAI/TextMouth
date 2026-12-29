@@ -294,15 +294,16 @@ final class PhoneSentFilesTests: XCTestCase {
     /// The list for Settings has every file and folder of the Inbox, by name, with the bytes it takes: a hidden file too,
     /// which would otherwise stay for good with nobody told.
     func testTheListNamesWhatIsThereWithItsSize() throws {
-        let files = try receive("Emma.epub", "Dune.epub", ".Hidden.epub")
-        try Data(count: 12).write(to: files[1])
+        let files = try receive("Emma 10.epub", "Dune.epub", ".Hidden.epub", "Emma 2.epub")
+        let dune = try XCTUnwrap(files.first { $0.lastPathComponent == "Dune.epub" })
+        try Data(count: 12).write(to: dune)
         let folder = inbox.appendingPathComponent("Radio Drama", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data(count: 30).write(to: folder.appendingPathComponent("01.mp3"))
 
         let list = PhoneSentFiles.list(in: inbox)
-        XCTAssertEqual(list.map(\.id), [".Hidden.epub", "Dune.epub", "Emma.epub", "Radio Drama"])
-        XCTAssertEqual(list.map(\.bytes), [0, 12, 0, 30])
+        XCTAssertEqual(list.map(\.id), [".Hidden.epub", "Dune.epub", "Emma 2.epub", "Emma 10.epub", "Radio Drama"])
+        XCTAssertEqual(list.map(\.bytes), [0, 12, 0, 0, 30])
         XCTAssertEqual(PhoneSentFiles.list(in: inbox.appendingPathComponent("None")), [])
     }
 

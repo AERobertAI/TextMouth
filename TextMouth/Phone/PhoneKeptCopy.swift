@@ -58,7 +58,7 @@ struct PhoneKeptCopy: Identifiable, Sendable {
 
     /// The row of `files`; nil for none.
     private init?(_ files: [File], audioPackage: FileIdentity? = nil, bookTitle: String? = nil) {
-        let files = files.sorted { ($0.note?.path ?? "").localizedStandardCompare($1.note?.path ?? "") == .orderedAscending }
+        let files = files.sortedStably { ($0.note?.path ?? "").localizedStandardCompare($1.note?.path ?? "") == .orderedAscending }
         guard let first = files.first else { return nil }
         self.files = files
         self.audioPackage = audioPackage
@@ -143,7 +143,7 @@ struct PhoneKeptCopy: Identifiable, Sendable {
 
     /// `rows` in the order the list shows them, the newest first, each with a name of its own.
     private static func arranged(_ rows: [Self]) -> [Self] {
-        var rows = rows.sorted {
+        var rows = rows.sortedStably {
             if $0.date != $1.date { return $0.date > $1.date }
             // Same-second retries have numeric suffixes, newest last on disk.
             return $0.id.lastPathComponent.compare($1.id.lastPathComponent, options: .numeric) == .orderedDescending

@@ -109,7 +109,7 @@ struct PhoneSentFiles {
             let isFolder = values?.isDirectory == true
             return Kept(url: url, bytes: isFolder ? PublicationFolder.byteCount(of: url) : Int64(values?.fileSize ?? 0))
         }
-        .sorted { $0.id.localizedStandardCompare($1.id) == .orderedAscending }
+        .sortedStably { $0.id.localizedStandardCompare($1.id) == .orderedAscending }
     }
 
     /// What `inbox` holds, hidden files too, which nothing else would ever show.
