@@ -106,7 +106,7 @@ final class AudioSectionSave {
     ) throws {
         switch TranscriptStore.read(from: stage.directory) {
         case .missing:
-            guard oldText == nil, edit.previous?.sentences.isEmpty != false else { throw AudioEditError.sectionTiming }
+            guard oldText == nil, edit.previous?.textStart == nil else { throw AudioEditError.sectionTiming }
         case .found(let transcript):
             let live = stage.published(book)
             let old = live.bookFileURL.appendingPathComponent(track.before)

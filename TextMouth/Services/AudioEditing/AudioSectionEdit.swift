@@ -6,7 +6,7 @@ import TextMouthParsers
 /// timings are kept. Titles, other tracks and corrected text always
 /// come from the book as it is today.
 struct AudioSectionHistory: Codable, Hashable, Sendable {
-    let clock: AudioSectionClock
+    var clock: AudioSectionClock
     /// The precise recording to which the original timings belong.
     var originalChecksum: String?
     var clips: [AudioClip] = []
@@ -20,6 +20,9 @@ struct AudioSectionHistory: Codable, Hashable, Sendable {
     }
     var sentences: [Sentence] = []
     var passages: [Int] = []
+    /// Edits already present when a transcript was attached. An imported
+    /// narration starts with the original. No transcript has no baseline.
+    var textStart: Int?
 }
 
 extension AudioEditList {
@@ -170,8 +173,19 @@ extension AudioSectionEdit {
               let sections = audio.restoredAudioSegments() else { throw AudioEditError.sectionTiming }
         var transcript = input
         var track = input.files[f]
+        // A transcription made after an earlier save describes the
+        // edited recording. Do not apply its first cuts a second time,
+        // or guess where those words were on a different cut.
+        let start = previous?.textStart ?? previous?.clock.steps.count ?? 0
+        var prior = previous?.textStart == nil ? nil : previous
+        var clock = next.clock
+        guard start >= 0, start <= (previous?.clock.steps.count ?? 0),
+              clock.steps.starts(with: (previous?.clock.steps ?? []).prefix(start)) else { throw AudioEditError.sectionTiming }
+        clock.steps.removeFirst(start)
+        prior?.clock.steps.removeFirst(start)
+        next.textStart = start
         var chapters: [Int: Int] = [:]
-        if previous == nil {
+        if prior == nil {
             let placed = TranscriptTextBuilder.placedSentences(of: input, over: audio, bookFileName: file)
             for (chapter, sentences) in placed.enumerated() {
                 for item in sentences {
@@ -182,17 +196,17 @@ extension AudioSectionEdit {
         var pairs: [(TranscriptSentence, AudioSectionHistory.Sentence)] = []
         for (i, sentence) in track.sentences.enumerated() {
             let source: AudioSectionHistory.Sentence
-            if let previous {
-                guard previous.sentences.indices.contains(i) else { throw AudioEditError.sectionTiming }
-                source = previous.sentences[i]
-                guard try Self.project(sentence, from: source, by: previous.clock) == sentence
+            if let prior {
+                guard prior.sentences.indices.contains(i) else { throw AudioEditError.sectionTiming }
+                source = prior.sentences[i]
+                guard try Self.project(sentence, from: source, by: prior.clock) == sentence
                 else { throw AudioEditError.sectionTiming }
             } else {
                 let times = [sentence.startMilliseconds, sentence.endMilliseconds]
                     + sentence.words.flatMap { [$0.startMilliseconds, $0.endMilliseconds] }
                 source = .init(ordinal: i, chapter: chapters[i], times: times)
             }
-            pairs.append((try Self.project(sentence, from: source, by: next.clock), source))
+            pairs.append((try Self.project(sentence, from: source, by: clock), source))
         }
         pairs.sort { ($0.0.startMilliseconds, $0.1.ordinal) < ($1.0.startMilliseconds, $1.1.ordinal) }
         next.sentences = pairs.map { $0.1 }
@@ -209,18 +223,18 @@ extension AudioSectionEdit {
                   sections[passage.chapter].clips.indices.contains(passage.clip) else { throw AudioEditError.sectionTiming }
             guard sections[passage.chapter].clips[passage.clip].file == file else { continue }
             var source = passage.atMilliseconds
-            if let previous {
+            if let prior {
                 let index = next.passages.count
-                guard previous.passages.indices.contains(index) else { throw AudioEditError.sectionTiming }
-                source = previous.passages[index]
-                guard Transcript.milliseconds(previous.clock.time(Transcript.seconds(source))) == passage.atMilliseconds
+                guard prior.passages.indices.contains(index) else { throw AudioEditError.sectionTiming }
+                source = prior.passages[index]
+                guard Transcript.milliseconds(prior.clock.time(Transcript.seconds(source))) == passage.atMilliseconds
                 else { throw AudioEditError.sectionTiming }
             }
             next.passages.append(source)
-            transcript.passages?[i].atMilliseconds = Transcript.milliseconds(next.clock.time(Transcript.seconds(source)))
+            transcript.passages?[i].atMilliseconds = Transcript.milliseconds(clock.time(Transcript.seconds(source)))
         }
         guard transcript.validationFailure() == nil,
-              previous == nil || (previous?.sentences.count == pairs.count && previous?.passages.count == next.passages.count)
+              prior == nil || (prior?.sentences.count == pairs.count && prior?.passages.count == next.passages.count)
         else { throw AudioEditError.sectionTiming }
         return transcript
     }

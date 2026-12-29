@@ -255,6 +255,31 @@ final class AudioEditTimelineTests: XCTestCase {
         XCTAssertNil(result.validationFailure())
     }
 
+    /// Newly attached words start on the recording already in the
+    /// package. A second edit must not repeat a cut made before them.
+    func testLaterTranscriptStartsOnTheRecordingItWasMadeFrom() throws {
+        let segment = AudioSegment(title: "Log", file: "a", startTime: 0, endTime: 2)
+        let audio = BookContentIndex.build(fromChapters: [Chapter(title: "Log", text: " ")],
+                                           format: .audio, audioSegments: [segment])
+        let input = TranscriptFixtures.transcript([("a", 2000, [
+            TranscriptFixtures.sentence("Counter", from: 1000, to: 1500)
+        ])])
+        var timeline = makeTimeline(seconds: 3)
+        timeline.sectionClock = .init(duration: 3)
+        try timeline.applyRearranging(.trimStart(to: 1))
+        let first = AudioSectionHistory(clock: try XCTUnwrap(timeline.sectionClock))
+        try timeline.applyRearranging(.trimStart(to: 0.25))
+        var change = AudioSectionEdit(previous: first, clock: try XCTUnwrap(timeline.sectionClock))
+        let moved = try change.transcript(input, over: audio, file: "a", renamed: "a", duration: 1.75, fingerprint: .ofNoFile)
+        XCTAssertEqual(moved.files.first?.sentences.first?.startMilliseconds, 750)
+        var undo = AudioSectionEdit(previous: change.next, clock: first.clock)
+        let back = try undo.transcript(moved, over: audio, file: "a", renamed: "a", duration: 2, fingerprint: .ofNoFile)
+        XCTAssertEqual(back.files.first?.sentences, input.files.first?.sentences)
+        // Before the transcription there is no proof of the same words.
+        var unknown = AudioSectionEdit(previous: change.next, clock: .init(duration: 3))
+        XCTAssertThrowsError(try unknown.transcript(moved, over: audio, file: "a", renamed: "a", duration: 3, fingerprint: .ofNoFile))
+    }
+
     /// One file recurs in a section spanning two files. Its two names,
     /// printed page and starts follow a cut. Undo restores the original
     /// clock while preserving an intervening title edit.
