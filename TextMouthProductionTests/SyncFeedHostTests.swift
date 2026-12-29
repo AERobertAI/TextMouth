@@ -350,6 +350,36 @@ final class SyncFeedHostTests: XCTestCase {
         XCTAssertNil(model.syncFeedRecords[show.id]?.item(item.id)?.playedDate)
     }
 
+    /// Each device keeps its own episodes. One that was heard on another device is played here too, but the download the
+    /// listener asked for here stays, however long ago that was, until it has played here. One of the newest-N rule's own
+    /// goes by its days, wherever the episode played.
+    func testAPlayedMarkFromAnotherDeviceLeavesTheListenersDownload() async throws {
+        let world = try FeedTestWorld(self, label: "SyncEpisodePlayedElsewhere")
+        let (show, books) = try await feedWithDownloads(episodes: 2, downloading: 2, in: world)
+        let own = try XCTUnwrap(books.first), rules = try XCTUnwrap(books.last)
+        let ownID = try XCTUnwrap(own.feedLink?.itemID), rulesID = try XCTUnwrap(rules.feedLink?.itemID)
+        world.center.store.updateItem(rulesID, of: show.id) { $0.downloadOrigin = .window }
+        FeedSettings.deleteDownloadsDaysAfterPlayedPreference.write(0, to: world.preferences)
+        let monthAgo = SyncValueCoding.json(date: world.clock.value.addingTimeInterval(-30 * 86_400))
+        let marks = [ownID, rulesID].map {
+            SyncTestFixtures.entry(.feedItem(SyncEpisode(feedID: show.id, itemID: $0), .played), monthAgo, wall: 4)
+        }
+        let model = world.library
+        let change = SyncMerge.apply(SyncTestFixtures.registers(marks), to: model.library, feeds: model.syncFeeds,
+                                     voices: nil, feedRecords: model.syncFeedRecords)
+        let applied = await model.applySync(change)
+        XCTAssertTrue(applied.isSuperset(of: marks.map(\.key)))
+
+        var report = await world.center.sweepPlayedDownloads()
+        XCTAssertEqual(report.deletedBookIDs, [rules.id])
+        XCTAssertFalse(world.center.downloadIsDue(ofBook: own.id))
+        XCTAssertNotNil(world.center.store.record(of: show.id)?.item(ownID)?.playedDate)
+
+        world.stats.markBookFinished(bookID: own.id, title: own.title)
+        report = await world.center.sweepPlayedDownloads()
+        XCTAssertEqual(report.deletedBookIDs, [own.id])
+    }
+
     /// A feed download in an open reader receives the same event as a book,
     /// naming the writer of the episode's key, never the local book ID.
     func testAnOpenEpisodeHearsTheWriterOfItsPlace() async throws {
