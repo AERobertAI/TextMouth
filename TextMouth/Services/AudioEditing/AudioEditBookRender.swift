@@ -225,15 +225,25 @@ enum AudioEditBookRender {
             : unnamedRender(of: list, as: format, in: package) ?? freeURL(named: newName, in: folder)
         let staged = stagedFile(beside: bookFileURL, extension: format.fileExtension)
         defer { try? FileManager.default.removeItem(at: staged) }
-        let outcome = try await AudioEditRenderer.render(
-            timeline,
-            sources: sources,
-            to: staged,
-            format: format,
-            metadata: request.metadata,
-            ffmpeg: request.ffmpeg,
-            progress: progress
-        )
+        let outcome: AudioEditRenderer.Outcome
+        if request.stagingSections, renderedIDs.isEmpty, list.original != nil,
+           baseURL.pathExtension.lowercased() == destination.pathExtension.lowercased() {
+            // Reverting a DAISY track to the same format needs no
+            // encoding. Keep even the original MP3 padding and tags.
+            try FileManager.default.copyItem(at: baseURL, to: staged)
+            outcome = .init(frames: base.frames, copiedSamples: true)
+            progress?(1)
+        } else {
+            outcome = try await AudioEditRenderer.render(
+                timeline,
+                sources: sources,
+                to: staged,
+                format: format,
+                metadata: request.metadata,
+                ffmpeg: request.ffmpeg,
+                progress: progress
+            )
+        }
 
         // 3. The rendered file, read back.
         let written = try await AudioEditBase.load(staged, name: request.audioFile)

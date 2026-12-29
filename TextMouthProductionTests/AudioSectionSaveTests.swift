@@ -186,6 +186,7 @@ final class AudioSectionSaveTests: XCTestCase {
     func testSectionSaveAndReopenedUndoKeepTheRecordingAndItsHeadingsTogether() async throws {
         let (model, book, package) = try sectionBook()
         let track = book.bookFileURL.appendingPathComponent("a.wav")
+        let bytes = try Data(contentsOf: track)
         let samples = try await measured(track)
         let note = Bookmark(number: 8, chapterIndex: 1, characterOffset: 4, label: "Recheck")
         let row = try XCTUnwrap(model.library.books.firstIndex { $0.id == book.id })
@@ -227,6 +228,7 @@ final class AudioSectionSaveTests: XCTestCase {
             XCTAssertEqual(restored.book.md5Hash, book.md5Hash)
             let back = try await measured(track)
             XCTAssertTrue(back.elementsEqual(samples))
+            XCTAssertEqual(try Data(contentsOf: track), bytes)
         }
         let manifest = try XCTUnwrap(AudioManifest.read(inAudioFolder: book.bookFileURL)?.manifest)
         XCTAssertEqual(manifest.segments?.map(\.startTime), [0, 1, 2])
