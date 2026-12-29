@@ -282,9 +282,11 @@ final class ProtectedBookReaderTests: XCTestCase {
         try prepare(hasPackage: true, initiallyLocked: false)
         let library = makeLibrary()
         let first = makeReader(in: library)
-        wait(for: first, "first reader") { $0.content != nil }
+        let firstLoaded = await eventually(timeout: 30) { first.content != nil }
+        guard firstLoaded else { return XCTFail("The first reader did not open") }
         let second = makeReader(in: library)
-        wait(for: second, "second reader") { $0.content != nil }
+        let secondLoaded = await eventually(timeout: 30) { second.content != nil }
+        guard secondLoaded else { return XCTFail("The second reader did not open") }
         LibraryPersistenceService.flushPendingSave()
         let result = await library.setPassword(
             of: book.id, changing: false, current: nil, password: Secret("pressure dial"), remember: false
