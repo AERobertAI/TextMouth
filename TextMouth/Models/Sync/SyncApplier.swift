@@ -46,8 +46,12 @@ extension SyncMerge {
 
     /// Restore the view needed before a first exchange, even when offline.
     /// An existing row always takes precedence over this view of a download to come.
-    static func waitingEpisodes(in winners: SyncRegisters) -> [SyncEpisode: SyncEpisodeState] {
-        let entries = SyncFeedAliases(winners).sharing(winners).entries.filter { $0.key.episode != nil }
+    static func waitingEpisodes(in winners: SyncRegisters, for local: Set<UUID>? = nil) -> [SyncEpisode: SyncEpisodeState] {
+        let shared = SyncFeedAliases(winners).sharing(winners, with: local ?? [])
+        let entries = shared.entries.filter { key, _ in
+            guard let id = key.episode?.feedID, local?.contains(id) != false else { return false }
+            return shared.entries[.feed(id, .presence)]?.value != .null
+        }
         guard !entries.isEmpty else { return [:] }
         var applier = SyncApplier(entries: entries, source: Library(), feeds: nil, voices: nil, held: [:])
         applier.applyEpisodes(in: [:], restoring: true)

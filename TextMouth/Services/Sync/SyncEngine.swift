@@ -874,7 +874,10 @@ actor SyncEngine {
     }
 
     /// Last known marks for the first feed listing after a restart.
-    func waitingEpisodes() -> [SyncEpisode: SyncEpisodeState] { SyncMerge.waitingEpisodes(in: registers) }
+    func waitingEpisodes() -> [SyncEpisode: SyncEpisodeState] {
+        let local = Set(baseline.values.keys.compactMap(\.feedID))
+        return SyncMerge.waitingEpisodes(in: registers, for: local.isEmpty ? nil : local)
+    }
 
     /// Takes the values applied to the library into the baseline, key by key, so a change made
     /// meanwhile is still found; and records the entries applying made (same-named folders folded).

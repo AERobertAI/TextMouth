@@ -702,9 +702,14 @@ final class SyncFeedTests: XCTestCase {
         let shared = SyncKey.feedItem(SyncEpisode(feedID: first.id, itemID: "same"), .deleted)
         before.merge(sent)
         XCTAssertEqual(SyncFeedAliases(before).sharing(before).entries[shared]?.value, mark.value)
+        let firstEpisode = SyncEpisode(feedID: first.id, itemID: "same")
+        let offline = SyncMerge.waitingEpisodes(in: before, for: [first.id])
+        XCTAssertEqual(Set(offline.keys), [firstEpisode])
+        XCTAssertEqual(offline[firstEpisode]?.mark, .deleted(first.subscribedDate))
         let gone = [first, second].map { Fixtures.entry(.feed($0.id, .presence), .null, wall: 20) }
         var later = Fixtures.registers(entries(of: first, wall: 1) + entries(of: second, wall: 2) + [mark] + gone)
         later.merge(entries(of: fresh, wall: 21))
+        XCTAssertTrue(SyncMerge.waitingEpisodes(in: later).isEmpty)
         let merged = SyncMerge.apply(later, to: Fixtures.library(folders: [folder]), feeds: [fresh], voices: nil)
         XCTAssertTrue(merged.feeds.waiting.isEmpty)
         XCTAssertTrue(merged.feeds.edits.isEmpty)
@@ -1001,7 +1006,7 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
     /// that meeting, a later iPhone edit goes under the older ID, and a
     /// bookmark comes back. Neither package nor feed link is renamed.
     func testSeparateSubscriptionsShareEarlierAndLaterPlacesAndSettings() async throws {
-        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("feed-places-apart"))
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("feed-places-apart"))
         let folder = BookFolder(name: "Show")
         let first = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.com/show")), folderID: folder.id,
                          subscribedDate: Date(timeIntervalSince1970: 1))
@@ -1029,6 +1034,10 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         try await world.phone.engine.didApply(joined, keys: joined.appliedKeys)
         let quiet = try await world.phone.engine.record(library: joined.library, feeds: [second])
         XCTAssertEqual(quiet.recorded, 0)
+        try world.restart(\.phone)
+        let restored = await world.phone.engine.waitingEpisodes()
+        XCTAssertEqual(restored.count, 1)
+        XCTAssertEqual(restored[SyncEpisode(feedID: second.id, itemID: "guid:one")]?.position?.characterOffset, 80)
 
         var edited = second
         edited.deleteDownloadsDaysAfterPlayedOverride = 7

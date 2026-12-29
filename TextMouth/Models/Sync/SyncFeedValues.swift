@@ -39,8 +39,11 @@ struct SyncFeedAliases {
     /// Earlier copies may have received edits under either ID. Use the ordinary
     /// registers to choose each field, including bookmark removals. Offer each
     /// winner under the local ID so the recorder and the host see the same key.
-    func sharing(_ registers: SyncRegisters, with local: Set<UUID>? = nil) -> SyncRegisters {
+    func sharing(_ registers: SyncRegisters, with local: Set<UUID> = []) -> SyncRegisters {
         guard !owner.isEmpty else { return registers }
+        // Keep the oldest ID for a possible new subscription, and only the
+        // other IDs this device holds. Never multiply a catalogue by every copy.
+        let targets = copies.mapValues { $0.filter { owner[$0] == $0 || local.contains($0) } }
         var common = SyncRegisters()
         common.merge(registers.entries.values.compactMap { entry in
             guard let id = entry.key.subscription, let first = owner[id] else { return nil }
@@ -48,11 +51,8 @@ struct SyncFeedAliases {
         })
         var result = registers
         result.merge(common.entries.values.flatMap { entry -> [SyncEntry] in
-            guard let id = entry.key.subscription, let ids = copies[id] else { return [] }
-            return ids.compactMap { other in
-                guard other == id || local?.contains(other) != false else { return nil }
-                return mapped(entry, to: other)
-            }
+            guard let id = entry.key.subscription, let ids = targets[id] else { return [] }
+            return ids.compactMap { mapped(entry, to: $0) }
         })
         return result
     }
