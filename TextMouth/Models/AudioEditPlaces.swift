@@ -283,9 +283,17 @@ enum AudioEditPlaces {
             var file = mark.file
             guard let savedTime = mark.at.time(from: mark.start ?? 0) else { return nil }
             let original = mark.origin ?? SectionOrigin(book: file.book, at: mark.at, passage: passage)
-            if index.audioLayout == .segmented, let kept = mark.origin, kept.book == book {
-                passage = kept.passage
-                return self.mark(at: kept.at, from: mark.text)
+            if index.audioLayout == .segmented, !holds(file), let kept = mark.origin {
+                // A partial undo cannot recover a note inside the cut
+                // from its join alone. Replay from its precise origin,
+                // if that route is still here. This mark has no further
+                // origin, so at most one extra lookup is possible.
+                var words = kept.passage
+                let first = Mark(file: .init(book: kept.book), at: kept.at, text: mark.text)
+                if let exact = moved(first, passage: &words) {
+                    passage = words
+                    return exact
+                }
             }
             var route = AudioEditorTimeMap.Route()
             var seen = Set<File>()
