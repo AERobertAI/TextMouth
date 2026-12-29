@@ -133,7 +133,8 @@ final class FolderBooksImportTests: XCTestCase {
                 } catch { XCTFail(error.localizedDescription) }
             }
         )
-        XCTAssertEqual(result.books.map(\.format), [.epub])
+        // By name, Berths.txt is the first.
+        XCTAssertEqual(result.books.map(\.format), [.txt])
         XCTAssertEqual(result.failures.map(\.fileName), [shelf.lastPathComponent])
         XCTAssertFalse(found.source.isCurrent)
     }
