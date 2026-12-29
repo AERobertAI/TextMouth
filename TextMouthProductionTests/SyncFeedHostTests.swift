@@ -39,6 +39,48 @@ final class SyncFeedHostTests: XCTestCase {
         XCTAssertEqual(saved.bookmarks.map(\.id), [mark.id])
     }
 
+    /// Shrinking newest-N removes the file alone. A later remote checkpoint
+    /// updates the kept package, and downloading it again keeps the bookmark.
+    func testNewestRuleKeepsSyncedPlacesWithoutReportingARemoval() async throws {
+        let world = try FeedTestWorld(self, label: "SyncEpisodeWindow")
+        FeedSettings.newestCountPreference.write(2, to: world.preferences)
+        let (feed, _) = try await feedWithDownloads(episodes: 2, downloading: 0, in: world)
+        _ = await world.center.applyItemPolicy(to: [feed.id])
+        _ = try await downloadedBook(world, feed: feed, item: "guid:ep-1")
+        let id = "guid:ep-2"
+        let older = try await downloadedBook(world, feed: feed, item: id)
+        let model = world.library
+        let mark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 1)
+        model.updateBook(id: older.id) { row in
+            row.lastOpened = world.clock.value
+            row.readingPosition = ReadingPosition(characterOffset: 2)
+            row.bookmarks = [mark]
+        }
+        /// The same projection the recorder gets on each side of the rule.
+        func snapshot() -> SyncProjection {
+            SyncProjection.of(model.library, contents: [:], feeds: model.syncFeeds, feedRecords: model.syncFeedRecords)
+        }
+        let before = snapshot()
+        let episode = SyncEpisode(feedID: feed.id, itemID: id)
+        XCTAssertEqual(before.values.keys.filter { $0.episode == episode }.count, 2)
+        FeedSettings.newestCountPreference.write(1, to: world.preferences)
+        let pass = await world.center.applyItemPolicy(to: [feed.id])
+        XCTAssertEqual(pass.keptPackageBookIDs, [older.id])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: older.filePath))
+        XCTAssertTrue(SyncMerge.changes(from: before, to: snapshot(), atLaunch: false).isEmpty)
+
+        let next = SyncTestFixtures.entry(.feedItem(episode, .position), SyncValueCoding.json(ReadingPosition(characterOffset: 4)), wall: 5)
+        let change = SyncMerge.apply(SyncTestFixtures.registers([next]), to: model.library, feeds: model.syncFeeds, voices: nil)
+        let applied = await model.applySync(change)
+        XCTAssertTrue(applied.contains(next.key))
+        XCTAssertEqual(model.library.feedShelf.rows.first { $0.id == older.id }?.readingPosition?.characterOffset, 4)
+        world.center.download(id, of: feed.id)
+        let again = try await downloadedBook(world, feed: feed, item: id)
+        XCTAssertEqual(again.id, older.id)
+        XCTAssertEqual(again.readingPosition?.characterOffset, 4)
+        XCTAssertEqual(again.bookmarks.map(\.id), [mark.id])
+    }
+
     /// A listing that arrives after its dates cannot announce or download
     /// an already deleted item. Later refreshes leave a local unplay alone.
     func testFirstRefreshHonoursWaitingDatesOnlyForNewlyListedItems() async throws {
