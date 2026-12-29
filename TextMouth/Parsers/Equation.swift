@@ -301,6 +301,114 @@ package struct Equation: Equatable, Sendable {
     }
 }
 
+// MARK: - Numbered equations in content.md
+
+extension Equation {
+    private static let linePrefix = "<!-- math " // l10n: no (Markdown marker syntax)
+    /// Each three bytes of XML occupy four Base64 characters, padding included.
+    static let maximumPayloadBytes = (EquationReader.maximumBytes + 2) / 3 * 4
+
+    /// Give each distinct MathML payload one line at the end of the book.
+    /// Only fresh readings come here. An edit owns its spelling and numbers.
+    package static func storedText(from markdown: String) -> String {
+        var marks: [String: String] = [:]
+        var lines = ""
+        var book = replacingComments(in: markdown) { _, payload in
+            if let mark = marks[payload] { return mark }
+            guard isMathPayload(payload) else { return nil }
+            let number = marks.count + 1
+            let mark = markerPrefix + String(number) + MarkdownPageMarker.suffix
+            marks[payload] = mark
+            lines += "\n\(linePrefix)\(number): \(payload)\(MarkdownPageMarker.suffix)"
+            return mark
+        }
+        // Insert before any final line endings so the separator is always
+        // one blank line and removing it recovers even a missing final LF.
+        guard !lines.isEmpty, let last = book.lastIndex(where: { $0 != "\n" && $0 != "\r\n" && $0 != "\r" }) else { return markdown }
+        book.insert(contentsOf: "\n" + lines, at: book.index(after: last))
+        return book
+    }
+
+    /// Resolve the whole book before splitting it into chapters. A copied
+    /// mark can precede or follow its line, even in a different chapter.
+    package static func workingText(from stored: String) -> String {
+        var definitions: [Int: String] = [:]
+        let book = replacingComments(in: stored, lines: true) { number, payload in
+            guard let number, isMathPayload(payload) else { return nil }
+            if definitions[number] == nil { definitions[number] = payload }
+            return ""
+        }
+        guard !definitions.isEmpty else { return stored }
+        // An edit can repeat a short number arbitrarily often. Bound the
+        // expansion, leaving excess marks silent and their words intact.
+        var room = DocumentByteLimit.current
+        return replacingComments(in: book) { _, number in
+            guard number.utf8.allSatisfy(Ascii.isDigit), let key = Int(number),
+                  let payload = definitions[key], payload.utf8.count <= room else { return nil }
+            room -= Int64(payload.utf8.count)
+            return markerPrefix + payload + MarkdownPageMarker.suffix
+        }
+    }
+
+    /// Leave an author's similar comment alone. The bounded XML reader
+    /// still rebuilds each equation and checks the reading at its mark.
+    private static func isMathPayload(_ payload: String) -> Bool {
+        payload.utf8.count <= maximumPayloadBytes
+            && Data(base64Encoded: payload)?.starts(with: "<math".utf8) == true
+    }
+
+    /// Scan only '<' bytes until the exact prefix occurs. The field ends
+    /// at the first space, so a damaged comment cannot swallow another.
+    /// Copy untouched bytes only when the caller accepts a replacement.
+    private static func replacingComments(
+        in text: String, lines: Bool = false, replace: (Int?, String) -> String?
+    ) -> String {
+        var source = text
+        return source.withUTF8 { bytes in
+            let prefix = lines ? linePrefix : markerPrefix
+            let suffix = MarkdownPageMarker.suffix
+            let lf = UInt8(ascii: "\n"), cr = UInt8(ascii: "\r")
+            var result = ""
+            var copied = 0, next = 0
+            while let start = ByteSearch.firstIndex(of: Ascii.lessThan, in: bytes, from: next) {
+                next = start + 1
+                guard bytes[start...].starts(with: prefix.utf8) else { continue }
+                var value = start + prefix.utf8.count
+                var number: Int?
+                if lines {
+                    guard start == 0 || bytes[start - 1] == lf else { continue }
+                    let digits = bytes[value...].prefix(while: Ascii.isDigit)
+                    guard let key = Int(String(decoding: digits, as: UTF8.self)), key > 0,
+                          bytes[digits.endIndex...].starts(with: ": ".utf8) else { continue }
+                    number = key
+                    value = digits.endIndex + 2
+                }
+                guard let space = ByteSearch.firstIndex(of: UInt8(ascii: " "), in: bytes, from: value),
+                      bytes[space...].starts(with: suffix.utf8),
+                      let replacement = replace(number, String(decoding: bytes[value..<space], as: UTF8.self)) else { continue }
+                next = space + suffix.utf8.count
+                var keep = start
+                if lines, keep > copied {
+                    // Take the line break before each definition. Leave a
+                    // paragraph break for words typed after the last one.
+                    keep -= 1
+                    if keep > copied, bytes[keep - 1] == cr { keep -= 1 }
+                }
+                result += String(decoding: bytes[copied..<keep], as: UTF8.self)
+                result += replacement
+                copied = next
+            }
+            guard copied > 0 else { return text }
+            if lines, bytes[copied...].allSatisfy({ $0 == lf || $0 == cr }),
+               result.last == "\n" || result.last == "\r\n" {
+                result.removeLast()
+            }
+            result += String(decoding: bytes[copied...], as: UTF8.self)
+            return result
+        }
+    }
+}
+
 /// The only words added to an equation, in the interface language at import.
 enum EquationWording {
     /// A whole phrase so a language may put the words after either limit.
