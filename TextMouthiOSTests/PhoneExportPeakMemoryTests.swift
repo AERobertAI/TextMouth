@@ -94,6 +94,7 @@ final class PhoneExportPeakMemoryTests: XCTestCase {
             Measured(name: "html", kind: .markdown, conversion: Self.text(HTMLExportWriter()), fixture: .prose, textBytes: largeText, writerID: HTMLExportWriter().id),
             Measured(name: "rtf", kind: .markdown, conversion: Self.text(RTFExportWriter()), fixture: .prose, textBytes: largeText, writerID: RTFExportWriter().id),
             Measured(name: "docx", kind: .markdown, conversion: Self.text(DOCXExportWriter()), fixture: .prose, textBytes: largeText, writerID: DOCXExportWriter().id),
+            Measured(name: "doc", kind: .markdown, conversion: Self.text(WordDocExportWriter()), fixture: .prose, textBytes: largeText, writerID: WordDocExportWriter().id),
             Measured(name: "odt", kind: .markdown, conversion: Self.text(ODTExportWriter()), fixture: .prose, textBytes: largeText, writerID: ODTExportWriter().id),
             Measured(name: "epub", kind: .markdown, conversion: Self.text(EPUBExportWriter()), fixture: .prose, textBytes: largeText, writerID: EPUBExportWriter().id),
             // A PDF of this text has well over a thousand pages, each laid out and drawn, and verse three times as many: less text keeps the run short.
