@@ -784,7 +784,9 @@ final class RecordingWindowTests: XCTestCase {
 /// own, never the app's. Its handlers hold it weakly, so a coordinator
 /// outliving it reaches nothing.
 @MainActor
-private final class FakeReader {
+final class FakeReader {
+    /// What the coordinator knows it by.
+    let ownerID = UUID()
     /// Whether it is playing.
     var isPlaying: Bool
     /// How many times it was paused.
@@ -794,7 +796,7 @@ private final class FakeReader {
     init(playing: Bool, in readers: NowPlayingService) {
         isPlaying = playing
         readers.setup(
-            ownerID: UUID(),
+            ownerID: ownerID,
             onPlay: { [weak self] in self?.isPlaying = true },
             onPause: { [weak self] in
                 self?.isPlaying = false

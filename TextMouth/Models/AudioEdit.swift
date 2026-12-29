@@ -100,6 +100,22 @@ enum AudioEdit: Hashable, Sendable {
     }
 }
 
+extension AudioEdit {
+    /// The edit with its take, if it uses one, in the file that `path` gives for the one it names.
+    func movingTake(to path: (String) -> String) -> AudioEdit {
+        switch self {
+        case .replace(let range, var take):
+            take.file = path(take.file)
+            return .replace(range, with: take)
+        case .insert(let time, var take):
+            take.file = path(take.file)
+            return .insert(at: time, with: take)
+        default:
+            return self
+        }
+    }
+}
+
 // MARK: - edits.json
 
 /// An edit is written as one object naming its kind, with the fields that

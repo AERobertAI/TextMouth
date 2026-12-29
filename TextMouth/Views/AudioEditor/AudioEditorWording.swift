@@ -106,7 +106,14 @@ enum AudioEditorWording {
     /// first, which a full disk may not have allowed yet (FU110).
     static var historyUnusableExplanation: String {
         // Translators: Explains the question about an unreadable audio edit history: what Start Over does. Markers are places the listener marked in the audio; recordings are what they recorded over or into the book's audio.
-        InterfaceText.line("audioEditor.historyUnusableExplanation", "Start over to edit the audio as it is now. The edits and markers of every track of this book are removed. Your recordings stay in the book's package, and a copy of the old history is kept there first.")
+        let explanation = InterfaceText.line("audioEditor.historyUnusableExplanation", "Start over to edit the audio as it is now. The edits and markers of every track of this book are removed. Your recordings stay in the book's package, and a copy of the old history is kept there first.")
+        return SentenceWording.joined([explanation, keptIsListed])
+    }
+
+    /// Where the listener finds what starting over keeps (FR127).
+    private static var keptIsListed: String {
+        // Translators: Last sentence of the two questions asked before the audio editor starts over: where the old edits and the sounds recorded for them can be found then. Book Settings and Kept Copies are screen names.
+        InterfaceText.line("audioEditor.keptIsListed", "What is kept is listed in Book Settings under Kept Copies.")
     }
 
     /// The question asked when saved edits no longer fit the book's audio.
@@ -119,7 +126,8 @@ enum AudioEditorWording {
     /// what stays, the user's recordings among it.
     static var editsDoNotFitExplanation: String {
         // Translators: Explains the question about audio edits that no longer fit: a likely cause, then what Start Over does. Markers are places the listener marked in the audio; the recorded sound is what they recorded over or into the book's audio.
-        InterfaceText.line("audioEditor.editsDoNotFitExplanation", "The audio file may have been changed by another program. Start over to edit the audio as it is now, without the old edits and markers. A copy of them, with any sound you recorded for them, stays in the book's package.")
+        let explanation = InterfaceText.line("audioEditor.editsDoNotFitExplanation", "The audio file may have been changed by another program. Start over to edit the audio as it is now, without the old edits and markers. A copy of them, with any sound you recorded for them, stays in the book's package.")
+        return SentenceWording.joined([explanation, keptIsListed])
     }
 
     /// The button that starts over with an empty history.
