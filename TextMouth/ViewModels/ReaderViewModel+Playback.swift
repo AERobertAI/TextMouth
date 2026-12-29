@@ -2396,6 +2396,19 @@ extension ReaderViewModel {
 
     /// Wire up audio playback service callbacks for position tracking and chapter advancement.
     func setupAudioCallbacks() {
+        // Pass a mark in one continuous file without pausing or seeking.
+        audioPlaybackService.onChapterMark = { [weak self] in
+            guard let self, !self.hasClosed, self.audioLayout == .chaptersInOneFile else { return false }
+            let next = self.currentChapterIndex + 1
+            guard self.content?.chapters.indices.contains(next) == true, self.pauseAfterChapter(next - 1) == 0,
+                  !self.sleepTimerStopsPlaybackAtChapterEnd(beforeChapter: next),
+                  !self.prefersNarrationText, !self.takesPassageTurns, !self.takesPassageTurns(inChapter: next) else { return false }
+            self.savePosition()
+            self.cursorPlace = TextPlace(chapter: next, offset: 0)
+            self.listenForAudioEnd(of: self.beginChapterPlay())
+            self.setRecordingBoundary()
+            return true
+        }
         audioPlaybackService.onPositionUpdate = { [weak self] time in
             // AVPlayer time observer fires on main queue (setupTimeObserver uses queue: .main),
             // so this is already on the main thread
@@ -2580,26 +2593,7 @@ extension ReaderViewModel {
         guard audioPlaybackService.load(url: audioURL) else { return false }
         audioPlaybackService.setSpeed(audioSpeed)
 
-        // Set up a clip-end boundary so the chapter-finished callback
-        // fires when playback crosses the chapter boundary, matching
-        // the multi-file behaviour where the file simply ends.
-        // Without this, an m4b with chapter markers would play
-        // straight through every chapter as one continuous stream
-        // and never auto-advance currentChapterIndex via the
-        // playback-finished path. (The position observer also
-        // advances it, so this is a defense-in-depth — the clip-end
-        // callback is the canonical "chapter done" signal.) The m4b's
-        // last chapter, and every chapter of every other layout, has no
-        // clip end: the file's natural end is the chapter's end, or the
-        // whole book's (`AudioLayout.clipEnd(ofChapter:chapterUTF16Lengths:)`).
-        // Nil also clears any clip end inherited from a previous load()
-        // call so it doesn't stale-trigger. A segmented book reaches here
-        // only for a chapter without a segment, which plays its file whole.
-        audioPlaybackService.setClipEndTime(
-            recordingGivesWayAt.map { chapterStartTime(currentChapterIndex) + $0 }
-                ?? audioLayout.clipEnd(ofChapter: currentChapterIndex, chapterUTF16Lengths: chapterUTF16Lengths),
-            beforePassage: recordingGivesWayAt != nil
-        )
+        setRecordingBoundary()
 
         // Play refuses an item it finds has already failed, and reports it
         // through the same failure handler.
@@ -2609,6 +2603,17 @@ extension ReaderViewModel {
     }
 
     // MARK: - The Next Chapter's File (PERF09)
+
+    /// Stop the item itself before a passage or a pause so a late clock
+    /// tick cannot let the next words through. Other marks only need a tick.
+    func setRecordingBoundary() {
+        audioPlaybackService.setClipEndTime(
+            recordingGivesWayAt.map { chapterStartTime(currentChapterIndex) + $0 }
+                ?? audioLayout.clipEnd(ofChapter: currentChapterIndex, chapterUTF16Lengths: chapterUTF16Lengths),
+            beforePassage: recordingGivesWayAt != nil || pauseAfterChapter(currentChapterIndex) > 0
+                || sleepTimerStopsPlaybackAtChapterEnd(beforeChapter: currentChapterIndex + 1)
+        )
+    }
 
     /// Names the file the audio service rolls straight on into once the
     /// cursor's chapter's file plays to its end, or names none, as
@@ -2628,7 +2633,8 @@ extension ReaderViewModel {
         guard isAudioBook, audioPlaybackService.isPlaying,
               case .file(let chapterFile) = chapterAudioSource(forChapterAt: currentChapterIndex),
               audioPlaybackService.loadedURL == chapterFile.standardizedFileURL else { return }
-        audioPlaybackService.setFileAfterCurrent(fileAfterCurrentChapter)
+        if audioLayout == .chaptersInOneFile { setRecordingBoundary() }
+        else { audioPlaybackService.setFileAfterCurrent(fileAfterCurrentChapter) }
     }
 
     /// The file to play straight on into once the cursor's chapter's file

@@ -612,6 +612,8 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// Called on the main queue once each time playback runs to the end of
     /// what it was asked to play, never while it is paused.
     var onPlaybackFinished: (() -> Void)?
+    /// True when this mark only changes the chapter label on the current item.
+    var onChapterMark: (() -> Bool)?
     var onPositionUpdate: ((TimeInterval) -> Void)?
     /// Called on the main queue once for each failure, after `failure` is
     /// set and playback has halted. A file that fails never also reports
@@ -2150,7 +2152,8 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
             // into.
             break
         case .finishClip:
-            reachedEnd()
+            // The continuous file keeps its player, its clock and its pitch tap.
+            if chained != nil || passageEnd != nil || onChapterMark?() != true { reachedEnd() }
         case .publish(let position):
             recordPosition(atFileTime: position)
             onPositionUpdate?(currentTime)

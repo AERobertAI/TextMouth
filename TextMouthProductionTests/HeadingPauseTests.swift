@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
@@ -152,5 +153,44 @@ final class HeadingPauseTests: XCTestCase {
         state.localHeadingPause = SettingsPolicy.inheritHeadingPause
         reader.takeSyncedReadingState(SyncedReadingState(bookID: reader.book.id, state: state, device: "Phone"))
         XCTAssertEqual(reader.pauseAfterChapter(0), 5)
+    }
+
+    /// No play command is sent. A clock tick at a chapter mark can advance
+    /// the book in place, keeping exactly the same player and item. A pause
+    /// sets the item's precise end at the next mark, independent of rate.
+    func testContinuousFileKeepsItsItemAtNoneAndStopsExactlyForAPause() throws {
+        let reader = try reader()
+        let directory = try AudioTestFixtures.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("guide.wav")
+        try AudioTestFixtures.writeSilence(to: file, duration: 30)
+        let service = reader.audioPlaybackService
+        XCTAssertTrue(service.load(url: file))
+        defer { service.stop() }
+        let item = try XCTUnwrap(service._playerItemForTesting)
+        let player = try XCTUnwrap(service._playerForTesting)
+        let cross = try XCTUnwrap(service.onChapterMark)
+        reader.book.localHeadingPause = 0
+        reader.setRecordingBoundary()
+        XCTAssertFalse(item.forwardPlaybackEndTime.isValid)
+        XCTAssertTrue(cross())
+        XCTAssertEqual(reader.currentChapterIndex, 1)
+        XCTAssertTrue(service._playerItemForTesting === item)
+        XCTAssertTrue(service._playerForTesting === player)
+        XCTAssertNil(reader.chapterStartAfterPause)
+
+        reader.book.localHeadingPause = 1.25
+        reader.setAudioSpeed(2)
+        reader.setRecordingBoundary()
+        XCTAssertFalse(cross())
+        XCTAssertEqual(item.forwardPlaybackEndTime.seconds, 20, accuracy: 0.001)
+        XCTAssertEqual(reader.pauseAfterChapter(1), 1.25)
+        reader.book.localHeadingPause = 0
+        reader.setRecordingBoundary()
+        XCTAssertFalse(item.forwardPlaybackEndTime.isValid)
+        XCTAssertTrue(cross())
+        XCTAssertEqual(reader.currentChapterIndex, 2)
+        XCTAssertTrue(service._playerItemForTesting === item)
+        XCTAssertFalse(cross(), "No mark after the final chapter")
     }
 }
