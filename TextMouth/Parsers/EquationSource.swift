@@ -35,6 +35,9 @@ package enum EquationSource {
                 if DocumentSourceCheck.beginsAsMarkup(file) {
                     return try check(DocumentByteLimit.contents(of: file), as: .xml)
                 }
+                if format == .slides, let result = try powerPointContainsMath(ODTDocumentReader.Package(at: file, mediaType: nil)) {
+                    return result
+                }
             case .epub:
                 // The manifest identifies text even with an unfamiliar
                 // extension. Inspect each chapter once, skipping resources
@@ -54,16 +57,32 @@ package enum EquationSource {
             let package = try DAISYParser.makeFileProvider(from: file)
             return package.listFiles().contains { path in
                 let name = path.lowercased()
-                let office = format == .slides && name.hasPrefix("ppt/")
-                if office {
-                    guard name.hasSuffix(".xml") else { return false }
-                } else {
-                    guard name == "content.xml" || name.hasSuffix("/content.xml") else { return false }
-                }
+                guard name == "content.xml" || name.hasSuffix("/content.xml") else { return false }
                 guard let data = try? package.readFile(at: path) else { return false }
-                return check(data, as: office ? .office : .xml)
+                return check(data, as: .xml)
             }
         } catch { return false }
+    }
+
+    /// Only the presentation determines which parts hold slides. A deck
+    /// without a presentation part may be an OpenDocument package.
+    private static func powerPointContainsMath(_ package: ODTDocumentReader.Package) throws -> Bool? {
+        let budget = SlideReadingBudget()
+        guard let (show, links) = try PPTXDeckReader.presentation(in: package, budget: budget) else { return nil }
+        var seen = Set<String>()
+        /// A slide and its linked parts share the deck reader's size bound.
+        func hasMath(_ path: String) throws -> Bool {
+            guard seen.insert(path).inserted, let data = try? package.part(path) else { return false }
+            try budget.spend(part: data)
+            return check(data, as: .office)
+        }
+        for id in show.slideRelationshipIDs {
+            guard let path = links.part(for: id), !seen.contains(path) else { continue }
+            if try hasMath(path) { return true }
+            let slide = try PPTXDeckReader.relationships(ofPartAt: path, in: package, budget: budget)
+            if try slide.parts(ofKinds: ["notesSlide", "diagramData", "chart"]).contains(where: hasMath) { return true }
+        }
+        return false
     }
 
     /// A loose DAISY package can share a folder with another book. Use

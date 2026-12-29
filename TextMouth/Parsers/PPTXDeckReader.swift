@@ -57,6 +57,21 @@ package enum PPTXDeckReader {
 
     // MARK: The Deck
 
+    /// The slide list and the relationships it uses. The one-time
+    /// equation check needs the same list without building a deck.
+    static func presentation(
+        in package: ODTDocumentReader.Package, budget: SlideReadingBudget
+    ) throws -> (PPTXPresentationReader, OfficeRelationships)? {
+        let mainPath = try presentationPath(in: package, budget: budget)
+        guard let data = try package.part(mainPath) else { return nil }
+        try budget.spend(part: data)
+        let presentation = PPTXPresentationReader(data: data, file: mainPath)
+        try presentation.read()
+        // A Word document or a workbook under a deck's name is no deck.
+        guard presentation.isPresentation else { throw SlideDeckError.unreadable }
+        return (presentation, try relationships(ofPartAt: mainPath, in: package, budget: budget))
+    }
+
     /// The deck `package` holds, or nil when it is no Office Open XML
     /// package with a main part: it holds neither the part its root
     /// relationships name as its office document nor `ppt/presentation.xml`
@@ -67,14 +82,7 @@ package enum PPTXDeckReader {
     ///   `SlideDeckError.tooManySlides`, `DocumentTooLargeError` past the
     ///   budget, and `ImportCancelled` when the import is cancelled.
     package static func deck(in package: ODTDocumentReader.Package, budget: SlideReadingBudget) throws -> SlideDeck? {
-        let mainPath = try presentationPath(in: package, budget: budget)
-        guard let presentationData = try package.part(mainPath) else { return nil }
-        try budget.spend(part: presentationData)
-        let presentation = PPTXPresentationReader(data: presentationData, file: mainPath)
-        try presentation.read()
-        // A Word document or a workbook under a deck's name is no deck.
-        guard presentation.isPresentation else { throw SlideDeckError.unreadable }
-        let relationships = try self.relationships(ofPartAt: mainPath, in: package, budget: budget)
+        guard let (presentation, relationships) = try self.presentation(in: package, budget: budget) else { return nil }
 
         var deck = SlideDeck()
         var styles = StyleParts(package: package, budget: budget)
@@ -275,7 +283,7 @@ package enum PPTXDeckReader {
     /// - Throws: `SlideDeckError.unreadable` when the part is damaged: a
     ///   deck read without them would lose its slides or their notes
     ///   silently.
-    private static func relationships(
+    static func relationships(
         ofPartAt path: String, in package: ODTDocumentReader.Package, budget: SlideReadingBudget
     ) throws -> OfficeRelationships {
         try OfficeRelationships(

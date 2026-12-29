@@ -59,6 +59,25 @@ final class EquationTests: XCTestCase {
         XCTAssertTrue(EquationSource.contains(in: margin, format: .docx))
     }
 
+    /// A PowerPoint slide can be anywhere in the package. The presentation
+    /// names it by relationship ID. Notes have their own relationship.
+    func testEquationSearchUsesThePowerPointSlideListAndNotes() throws {
+        let math = "<m:oMath xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"><m:r><m:t>y</m:t></m:r></m:oMath>"
+        let formula = pptxSlideXML(pptxShape("<a:p>\(math)</a:p>"))
+        let plain = pptxSlideXML(pptxShape("<a:p><a:r><a:t>First</a:t></a:r></a:p>"))
+        let rels = pptxRelationshipsXML([(id: "rId1", kind: "slide", target: "../Talk/first.part")])
+        for hasMath in [false, true] {
+            let package = try makePPTXPackage(slides: [hasMath ? plain : formula], overrides: [
+                "ppt/_rels/presentation.xml.rels": rels, "Talk/first.part": hasMath ? formula : plain
+            ])
+            XCTAssertEqual(EquationSource.contains(in: package, format: .slides), hasMath)
+            let deck = try SlideDeckReader.deck(at: package)
+            XCTAssertEqual(SlideBookWriter.html(of: deck, includesPages: true).contains("<math "), hasMath)
+        }
+        let notes = try makePPTXPackage(slides: [plain], notes: [1: pptxNotesXML("<a:p>\(math)</a:p>")])
+        XCTAssertTrue(EquationSource.contains(in: notes, format: .slides))
+    }
+
     /// In a DTBook a title can contain markup. In a web page its
     /// contents are raw text. A different book alongside the package
     /// must never cause its neighbor to be read again.
