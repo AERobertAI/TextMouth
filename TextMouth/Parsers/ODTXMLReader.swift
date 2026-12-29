@@ -7,19 +7,6 @@ import Foundation
 /// `OfficeXMLReader` that reads names by OpenDocument's namespaces and ends a
 /// damaged part with the sentence for an unreadable OpenDocument document.
 package class ODTXMLReader: OfficeXMLReader {
-    /// Both Impress and Writer can embed a formula or name its directory.
-    /// Other readers need neither the table nor an equation parser.
-    var formulas: [String: Equation] = [:]
-    lazy var equation = EquationReader()
-
-    /// Never follow URLs or paths on disk. Resolve escaped package names
-    /// relative to content.xml, rejecting anything above the package root.
-    func linkedEquation(_ href: String?) -> Equation? {
-        guard let href, !href.hasPrefix("/"), !href.contains(":"),
-              let path = OfficePartPaths.resolve(href, relativeTo: ODTDocumentReader.Package.contentPath) else { return nil }
-        return formulas[path + "/content.xml"]
-    }
-
     /// The prefix each OpenDocument namespace is read as. The reader of an
     /// OpenDocument presentation (FMT36) is one of these readers, so the
     /// table holds the presentation namespace too, which a text document
@@ -38,6 +25,19 @@ package class ODTXMLReader: OfficeXMLReader {
         "http://purl.org/dc/elements/1.1/": "dc",
         "http://www.w3.org/1999/xlink": "xlink",
     ]
+
+    /// Both Impress and Writer can embed a formula or name its directory.
+    /// Other readers need neither the table nor an equation parser.
+    var formulas: [String: Equation] = [:]
+    lazy var equation = EquationReader()
+
+    /// Never follow URLs or paths on disk. Resolve escaped package names
+    /// relative to content.xml, rejecting anything above the package root.
+    func linkedEquation(_ href: String?) -> Equation? {
+        guard let href, !href.hasPrefix("/"), !href.contains(":"),
+              let path = OfficePartPaths.resolve(href, relativeTo: ODTDocumentReader.Package.contentPath) else { return nil }
+        return formulas[path + "/content.xml"]
+    }
 
     /// Prepares to read `data`, the part at `file` in the package, ending the
     /// read of a part that cannot be read with `unreadable`: by default the

@@ -15,7 +15,8 @@ final class ODPDeckReaderTests: XCTestCase {
     func testFormulaFramesKeepTheirReadingOrderAndLoseOnlyTheirPreview() throws {
         let formula = "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><msub><mi>p</mi><mn>1</mn></msub></math>"
         let object = """
-            <draw:frame><draw:object xlink:href="./Object 1"/><draw:image xlink:href="replacement.png"/>
+            <draw:frame><draw:object xlink:href="./Object 1"><text:p>Preview</text:p></draw:object>
+            <draw:image xlink:href="replacement.png"/>
             <svg:desc>Preview</svg:desc></draw:frame>
             """
         let inline = "<draw:frame text:anchor-type=\"as-char\"><draw:object>\(formula)</draw:object></draw:frame>"

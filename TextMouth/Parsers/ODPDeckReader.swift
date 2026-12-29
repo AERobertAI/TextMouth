@@ -278,6 +278,12 @@ package final class ODPContentReader: ODTXMLReader {
             _ = equation.start(ParserUtilities.stripNamespacePrefix(name), attributes)
             return
         }
+        // A linked formula owns the object. Neither a second embedded
+        // copy nor the picture reader should take its place.
+        if name == "draw:object", let last = shapes.indices.last, let formula = linkedEquation(attributes["xlink:href"]) {
+            shapes[last].formula = formula
+            return skipSubtree()
+        }
         if name == "text:page-number", inMargin {
             // A footer says the slide's number as the page it is read on.
             addText(MarginText.pageNumber(""))
@@ -296,9 +302,6 @@ package final class ODPContentReader: ODTXMLReader {
         case "draw:image" where !shapes.isEmpty, "draw:object" where !shapes.isEmpty, "draw:object-ole" where !shapes.isEmpty:
             // An object comes before the picture that stands in for it.
             shapes[shapes.count - 1].picture = shapes[shapes.count - 1].picture ?? attributes["xlink:href"] ?? ""
-            if name == "draw:object", let formula = linkedEquation(attributes["xlink:href"]) {
-                shapes[shapes.count - 1].formula = formula
-            }
         case "draw:plugin" where !shapes.isEmpty:
             shapes[shapes.count - 1].isRecording = true
         case "table:table":
