@@ -247,6 +247,7 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   `XMLInputGuardTests.testACancelledImportEndsTheGuardsScanAtOnceAndNoParserSeesThePart` measures the scan against the same scan uncancelled on the same machine, so it holds on both machines with no scale.
 - **Timing tests that cannot compare the app with itself** (`KF8HostileFileTests`, `MOBIHostileFileTests`): their limits are multiplied by `TestMachine.timeScale`, which is 1 unless the runner's script sets `TEXTMOUTH_TEST_TIME_SCALE` (2.5, through `TEST_RUNNER_TEXTMOUTH_TEST_TIME_SCALE`).
   The development Mac sets nothing, so its limits are as written, and a value below 1 is read as 1.
+  The iPhone's tests run on GitHub alone and take 2.5 by themselves.
   A request may carry `time_scale` to try another, from 1 to 10; anything else (a word, a truth value, 0.5, 1000) makes the run fail with its results written and no test run ("FAILED: the request's time_scale ...").
   A new timing test that has no uncancelled run of its own to compare with uses `TestMachine.allowed(seconds)`.
 - **The audio-decoding hang** in `AVAssetReaderOutput.copyNextSampleBuffer()` has not recurred on the runner, where audio-reading tests run.
