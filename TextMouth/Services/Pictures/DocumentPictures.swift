@@ -63,3 +63,46 @@ struct DAISYPictures: BookPictureSource {
         return try? provider.readFile(at: member)
     }
 }
+
+    /// Addresses in a DAISY text saved before the command may still be
+    /// relative to a DTBook or HTML document. A folder contributes once.
+    fileprivate func editResolver() -> (String) -> String? {
+        let files = Set(provider.listFiles())
+        var folders = Set<String>()
+        let documents = files.filter { file in
+            let path = file as NSString
+            return ["htm", "html", "xhtml", "xml", "dtbook"].contains(path.pathExtension.lowercased())
+                && folders.insert(path.deletingLastPathComponent).inserted
+        }
+        return { name in
+            guard Self.path(ofPictureAt: name, inDocument: "") != nil else { return nil }
+            if name.hasPrefix("/") { return name }
+            guard documents.count <= BookExportPictures.maximumFolderCount else { return nil }
+            let found = Set(documents.compactMap { try? DAISYPackageInventory.packagePath(of: name, in: $0) }.filter(files.contains))
+            guard found.count == 1, let member = found.first else { return nil }
+            return "/" + (member.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "")
+        }
+    }
+}
+
+extension BookPictureSource {
+    /// A saved edit may have rearranged or removed the original chapters.
+    /// Leave a relative name unresolved when several documents could mean
+    /// different pictures. Never reconstruct a deleted reference.
+    func pictures(inEditedText markdown: String) throws -> BookPictureList {
+        let resolve: (String) -> String?
+        if let epub = self as? EPUBPictures {
+            let documents = try epub.firstDocumentOfEachFolder()
+            resolve = { name in
+                guard documents.count <= BookExportPictures.maximumFolderCount else { return nil }
+                let files = Set(documents.compactMap { epub.file(ofPictureAt: name, inDocument: $0) })
+                return files.count == 1 ? files.first : nil
+            }
+        } else if let daisy = self as? DAISYPictures {
+            resolve = daisy.editResolver()
+        } else {
+            resolve = { Self.path(ofPictureAt: $0, inDocument: "") }
+        }
+        return pictures(in: [(markdown, "")], resolvingEdit: resolve)
+    }
+}

@@ -110,11 +110,10 @@ final class PictureDescriptionJobs: ObservableObject {
 private enum PictureDescriptionReadiness: Sendable {
     /// Where the pictures that have no alternative text stand, without
     /// their bytes, and the descriptions the book already has.
-    case ready(list: BookPictureList, existing: PictureDescriptionRecord?)
+    case ready(list: BookPictureList, existing: PictureDescriptionRecord?, edit: String? = nil)
     /// A reader that preceded picture references wrote this text.
     case refresh
-    /// The book's text holds an edit of the user's, which writing the
-    /// descriptions into the text would replace.
+    /// The editor is still open on this book.
     case textEdited
     /// The book could not be read, for the reason given.
     case failed(String)
@@ -188,17 +187,26 @@ extension LibraryViewModel {
         guard !Task.isCancelled else { return PictureWording.stopped }
         let list: BookPictureList
         let existing: PictureDescriptionRecord?
+        let edit: String?
         switch readiness {
         case .textEdited: return PictureWording.textEdited
         case .failed(let reason): return PictureWording.failed(reason)
         case .refresh: return PictureWording.nothingToDescribe
-        case .ready(let found, let record): (list, existing) = (found, record)
+        case .ready(let found, let record, let digest): (list, existing, edit) = (found, record, digest)
+        }
+        // A listener can remove every picture from an edit. Its record
+        // still belongs to the book and may be wanted after a later Redo.
+        guard !list.places.isEmpty else {
+            return PictureWording.finished(described: 0, left: 0, unreadable: list.missing)
         }
 
         let outcome: PictureDescriber.Outcome
         let pace = PictureProgressPace()
         do {
-            outcome = try await Self.describing(list.places, of: book, beside: existing, with: describer) { done, total in
+            let partial = edit != nil || list.missing > 0 || existing?.pictures.contains { $0.source == .edited } == true
+            outcome = try await Self.describing(
+                list.places, of: book, beside: existing, preservingOthers: partial, with: describer
+            ) { done, total in
                 guard let announce, pace.isDue() else { return }
                 Task { @MainActor in
                     guard jobs.cancellable[book.id]?.isCancelled == false else { return }
@@ -249,16 +257,17 @@ extension LibraryViewModel {
             )
         }
 
-        // Describing takes time, in which the user may have edited the
-        // book's text: writing the text anew would replace that edit, so it
-        // is asked about again. The descriptions are saved, and reach the
-        // text when it is next read again.
-        if await Self.textHoldsAnEdit(of: book) { return PictureWording.textEdited }
+        // An editor can have opened or saved newer words during recognition.
+        // Keep the record and leave those words alone until another request.
+        if BookTextEditSessions.shared.isEditing(book.id) { return PictureWording.textEdited }
+        let current = await OffMainWork.run { BookTextEditSessions.recordedEditDigest(of: book, access: .live) }
+        guard current == edit else { return PictureWording.failed(PictureWording.tryAgain) }
+        let source = edit.map { MarkdownCacheService.TextSource.pictureEdit(digest: $0, references: list.editedReferences) }
 
         // The text is written from the record even when this run described
         // nothing new: an earlier run may have saved its descriptions and
         // been unable to write the text, which then still lacks them.
-        guard await rewritePictureText(of: book) else { return PictureWording.failed(PictureWording.tryAgain) }
+        guard await rewritePictureText(of: book, from: source) else { return PictureWording.failed(PictureWording.tryAgain) }
         // A run that ended early says how many pictures it left, or the
         // user would take a long book for described.
         return PictureWording.finished(
@@ -269,26 +278,13 @@ extension LibraryViewModel {
 
     /// The same guarded rewrite before a run on an old text and after a
     /// successful save. A refusal leaves the current text alone.
-    private func rewritePictureText(of book: Book) async -> Bool {
+    private func rewritePictureText(of book: Book, from source: MarkdownCacheService.TextSource? = nil) async -> Bool {
         await withCheckedContinuation { continuation in
-            let started = rewriteText(afterDescribingPicturesOf: book) { wasLeft in
+            let started = rewriteText(afterDescribingPicturesOf: book, from: source) { wasLeft in
                 continuation.resume(returning: !wasLeft)
             }
             if !started { continuation.resume(returning: false) }
         }
-    }
-
-    /// Whether `book`'s text is being edited in Edit Text, or holds an edit
-    /// TextMouth took, which only the user's own Redo Text Extraction may
-    /// replace (B12). Read off the main actor, since it reads content.md.
-    private nonisolated static func textHoldsAnEdit(of book: Book) async -> Bool {
-        await OffMainWork.run { holdsAnEdit(book) }
-    }
-
-    /// The check of `textHoldsAnEdit(of:)`, for work already off the main actor.
-    private nonisolated static func holdsAnEdit(_ book: Book) -> Bool {
-        let sessions = BookTextEditSessions.shared
-        return sessions.isEditing(book.id) || BookTextEditSessions.holdsTakenEdit(book, access: sessions.access)
     }
 
     /// Describes the pictures at `places` in `book`'s file, off the main
@@ -299,13 +295,13 @@ extension LibraryViewModel {
     /// - Throws: the reader's error if the file cannot be reopened, and
     ///   what the describer throws.
     private nonisolated static func describing(
-        _ places: [BookPicturePlace], of book: Book, beside existing: PictureDescriptionRecord?,
+        _ places: [BookPicturePlace], of book: Book, beside existing: PictureDescriptionRecord?, preservingOthers: Bool,
         with describer: PictureDescriber, progress: @Sendable (_ done: Int, _ total: Int) -> Void
     ) async throws -> PictureDescriber.Outcome {
         guard let open = book.format.pictureReader else { throw CocoaError(.featureUnsupported) }
         let access = MaintenanceFileAccess.live
         let source = try access.read(book.bookFileURL) { try open(book.bookFileURL) }
-        return try await describer.describing(places, beside: existing, loadingEach: { place in
+        return try await describer.describing(places, beside: existing, preservingOtherDescriptions: preservingOthers, loadingEach: { place in
             try? access.read(book.bookFileURL) { source.picture(at: place) }
         }, progress: progress)
     }
@@ -331,9 +327,7 @@ extension LibraryViewModel {
     /// Open and digest off the main thread. A cancellation while gathering
     /// places must never prune descriptions of the remaining pictures.
     private nonisolated static func readPictureList(of book: Book, mayRefresh: Bool) -> PictureDescriptionReadiness {
-        if holdsAnEdit(book) {
-            return .textEdited
-        }
+        if BookTextEditSessions.shared.isEditing(book.id) { return .textEdited }
         // The pictures are in the book's file, which can be away while
         // its reader shows its saved text (FR115).
         if let refusal = MaintenanceFileAccess.live.missingFileRefusal(of: book) {
@@ -342,23 +336,31 @@ extension LibraryViewModel {
         do {
             guard let open = book.format.pictureReader else { return .failed(PictureWording.unsupportedFormat) }
             let access = MaintenanceFileAccess.live
+            let edit = BookTextEditSessions.recordedEditDigest(of: book, access: access)
             let cache = MarkdownCacheService.cacheURL(for: book)
             // A scan cannot recover page boundaries without another
             // recognition run. Only the listener's Redo can request one.
             let pagePictures = HeldTextReading.formats.contains(book.format)
             if mayRefresh, access.isGone(cache) {
-                return pagePictures ? .failed(PictureWording.tryAgain) : .refresh
+                return pagePictures || edit != nil ? .failed(PictureWording.tryAgain) : .refresh
             }
             var markdown = try access.read(cache) {
-                guard let text = try String(data: DocumentByteLimit.contents(of: cache), encoding: .utf8)
-                else { throw CocoaError(.fileReadInapplicableStringEncoding) }
+                let bytes = try DocumentByteLimit.contents(of: cache)
+                guard let text = ContentMarkdown.exactText(of: bytes) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
+                if let edit, access.hasher.digestOfData(bytes) != edit { throw EditedTextKept(bookTitle: book.title) }
                 return text
             }
             // The stored text can lack a DAISY document's base, a
             // silent KFX picture or an untagged rich text picture's
             // position. Look those up in memory only.
             let needsPositions = (book.format == .rtf || book.format == .rtfd) && markdown.contains("](<>)")
-            if try needsPositions || book.format == .doc || book.format == .daisy || book.format == .kfx ||
+            if edit != nil {
+                // The saved references are authoritative. Even a missing
+                // picture cannot be inferred from a new import.
+                if PictureMarkdown.candidates(in: markdown).isEmpty {
+                    return .ready(list: BookPictureList(), existing: nil, edit: edit)
+                }
+            } else if try needsPositions || book.format == .doc || book.format == .daisy || book.format == .kfx ||
                 (book.format == .mobi && access.read(book.bookFileURL) { try KFXPictures.isContainer(at: book.bookFileURL) }) {
                 let latest = try access.read(book.bookFileURL) {
                     try PictureMarkdown.$includeNames.withValue(true) {
@@ -378,12 +380,13 @@ extension LibraryViewModel {
             }
             let list = try access.read(book.bookFileURL) {
                 let source = try open(book.bookFileURL)
+                if edit != nil { return try source.pictures(inEditedText: markdown) }
                 let named = try (source as? any PagePictureSource)?.namingPictures(in: markdown) ?? markdown
                 return try source.pictures(in: book.pictureTexts(in: named))
             }
             switch PictureDescriptionStore.read(from: book.tmbDirectory) {
-            case .found(let record): return .ready(list: list, existing: record)
-            case .missing, .unusable: return .ready(list: list, existing: nil)
+            case .found(let record): return .ready(list: list, existing: record, edit: edit)
+            case .missing, .unusable: return .ready(list: list, existing: nil, edit: edit)
             // Descriptions only in the cloud, or written by a later
             // TextMouth, are never written over.
             case .inCloud: return .failed(PictureWording.tryAgain)

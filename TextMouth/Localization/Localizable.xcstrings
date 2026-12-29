@@ -207842,157 +207842,157 @@
       }
     },
     "describePictures.textEdited" : {
-      "comment" : "Said by the Describe Pictures command for a book whose text the person edited themselves, which describing its pictures would replace.",
+      "comment" : "Describe Pictures cannot save while this book's text is open for editing. A saved edit can be described.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تم تحرير نص هذا الكتاب، لذا لا يمكن وصف صوره الآن."
+            "value" : "أكمل تحرير نص هذا الكتاب، ثم حاول مرة أخرى."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "এই বইয়ের টেক্সট সম্পাদনা করা হয়েছে, তাই এখন এর ছবির বর্ণনা দেওয়া যাচ্ছে না।"
+            "value" : "এই বইয়ের লেখা সম্পাদনা শেষ করে আবার চেষ্টা করুন।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Der Text dieses Buchs wurde bearbeitet, daher können seine Bilder jetzt nicht beschrieben werden."
+            "value" : "Beende die Bearbeitung des Buchtexts und versuche es dann erneut."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This book's text was edited, so its pictures can't be described now."
+            "value" : "Finish editing this book’s text, then try again."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "El texto de este libro se editó, así que ahora no se pueden describir sus imágenes."
+            "value" : "Termina de editar el texto de este libro y vuelve a intentarlo."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "متن این کتاب ویرایش شده است، بنابراین اکنون نمی‌توان تصاویر آن را توصیف کرد."
+            "value" : "ویرایش متن این کتاب را تمام کنید و دوباره تلاش کنید."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Le texte de ce livre a été modifié ; ses images ne peuvent donc pas être décrites pour le moment."
+            "value" : "Terminez de modifier le texte de ce livre, puis réessayez."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "הטקסט של ספר זה נערך, ולכן לא ניתן לתאר כעת את התמונות שבו."
+            "value" : "יש לסיים את עריכת הטקסט של הספר הזה ולנסות שוב."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "इस पुस्तक का टेक्स्ट संपादित किया गया है, इसलिए अभी इसके चित्रों का वर्णन नहीं किया जा सकता।"
+            "value" : "इस पुस्तक के टेक्स्ट का संपादन पूरा करें, फिर दोबारा कोशिश करें।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Teks buku ini telah diedit, jadi gambarnya tidak dapat dideskripsikan sekarang."
+            "value" : "Selesaikan pengeditan teks buku ini, lalu coba lagi."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Il testo di questo libro è stato modificato, quindi ora le sue immagini non possono essere descritte."
+            "value" : "Termina di modificare il testo di questo libro e riprova."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "このブックのテキストは編集されているため、今は画像を説明できません。"
+            "value" : "このブックのテキストの編集を終えてから、もう一度お試しください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "이 책의 텍스트가 편집되어 지금은 이미지를 설명할 수 없습니다."
+            "value" : "이 책의 텍스트 편집을 마친 후 다시 시도하세요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "De tekst van dit boek is bewerkt, dus de afbeeldingen kunnen nu niet worden beschreven."
+            "value" : "Rond het bewerken van de tekst van dit boek af en probeer het opnieuw."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tekst tej książki został edytowany, więc jej obrazów nie można teraz opisać."
+            "value" : "Zakończ edycję tekstu tej książki i spróbuj ponownie."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "O texto deste livro foi editado, então suas imagens não podem ser descritas agora."
+            "value" : "Termine de editar o texto deste livro e tente novamente."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Текст этой книги был изменён, поэтому её изображения сейчас нельзя описать."
+            "value" : "Завершите редактирование текста этой книги и повторите попытку."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bokens text har redigerats, så dess bilder kan inte beskrivas nu."
+            "value" : "Redigera klart texten i den här boken och försök sedan igen."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ข้อความของหนังสือเล่มนี้ถูกแก้ไขแล้ว จึงยังบรรยายรูปภาพไม่ได้ในขณะนี้"
+            "value" : "แก้ไขข้อความในหนังสือเล่มนี้ให้เสร็จ แล้วลองอีกครั้ง"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bu kitabın metni düzenlendi, bu yüzden resimleri şu anda betimlenemiyor."
+            "value" : "Bu kitabın metnini düzenlemeyi bitirip tekrar deneyin."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Текст цієї книги було змінено, тому її зображення зараз не можна описати."
+            "value" : "Завершіть редагування тексту цієї книги й повторіть спробу."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "اس کتاب کے متن میں ترمیم کی گئی ہے، اس لیے ابھی اس کی تصاویر بیان نہیں کی جا سکتیں۔"
+            "value" : "اس کتاب کے متن میں ترمیم مکمل کریں، پھر دوبارہ کوشش کریں۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Văn bản của sách này đã được chỉnh sửa nên hiện không thể mô tả hình ảnh của sách."
+            "value" : "Hãy chỉnh sửa xong văn bản của cuốn sách này rồi thử lại."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "此图书的文本已被编辑，因此现在无法描述其中的图片。"
+            "value" : "请先完成此图书的文本编辑，然后重试。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "此書的文字已經過編輯，因此現在無法描述其中的圖片。"
+            "value" : "請先完成這本書的文字編輯，然後再試一次。"
           }
         }
       }

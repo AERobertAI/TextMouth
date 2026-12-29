@@ -288,11 +288,10 @@ enum PictureWording {
         InterfaceText.line("describePictures.unsupported", "TextMouth can’t describe pictures in this kind of book.")
     }
 
-    /// Said for a book whose text the user changed in Edit Text, which
-    /// writing the descriptions into the text would replace.
+    /// A saved edit is safe to describe once its editor is closed.
     static var textEdited: String {
-        // Translators: Said by the Describe Pictures command for a book whose text the person edited themselves, which describing its pictures would replace.
-        InterfaceText.line("describePictures.textEdited", "This book's text was edited, so its pictures can't be described now.")
+        // Translators: Describe Pictures cannot save while this book's text is open for editing. A saved edit can be described.
+        InterfaceText.line("describePictures.textEdited", "Finish editing this book’s text, then try again.")
     }
 
     /// The reason given when the book's descriptions were written by a

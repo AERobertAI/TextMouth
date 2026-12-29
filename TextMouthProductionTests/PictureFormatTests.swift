@@ -419,6 +419,91 @@ final class PictureFormatTests: XCTestCase {
         return saved
     }
 
+    /// The editor removed a picture and the chapter line, changed another
+    /// picture's note, and kept two copies of one. Only that one is read.
+    /// Check what a later sync would send as well as what this reader sees.
+    @MainActor
+    func testDescribeAnEditedBookKeepsEveryOtherByteAndItsSyncHistory() async throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let image = try chart()
+        let url = try writePictureEPUB(chapters: [
+            """
+            <p>Original words.</p><img src="../images/deleted.png"/>
+            <img src="../images/plan.png"/><img src="../images/chart.png"/>
+            """
+        ], pictures: [
+            "chart.png": image, "deleted.png": try DrawnPictures.plainPNG(width: 90, height: 90),
+            "plan.png": try DrawnPictures.plainPNG(width: 100, height: 100)
+        ])
+        var book = try makePictureBook(holding: url, format: .epub, suffix: "epub")
+        let plan = PictureMarkdown.notingUndescribed("![](<../images/plan.png>)", words: { _ in "No words." })
+            .markdown.replacingOccurrences(of: "No words", with: "My station plan")
+        let chart = "![](<../images/chart.png>)"
+        let note = PictureMarkdown.notingUndescribed(chart, words: { _ in "No words." }).markdown
+        let start = "\u{feff}My  own\tintroduction.\n\n\(plan)\n\n"
+        let end = "\n\nNew ending.  \n\n"
+        let before = start + note + " then " + chart + end
+        let earlier = try setEdit(before, of: &book)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let reader = ScriptedEvidenceReader.finding(PictureFixtures.chart)
+        let describer = PictureFixtures.describer(reader: reader)
+        let message = await library.describePictures(of: book, describer: describer)
+        XCTAssertEqual(message, PictureWording.finished(described: 1, left: 0))
+        XCTAssertEqual(reader.askedCount, 1)
+        let record = try XCTUnwrap(PictureDescriptionStore.read(from: book.tmbDirectory).record)
+        XCTAssertEqual(record.pictures.map(\.digest), [BookPicture.digest(of: image)])
+        let description = try XCTUnwrap(record.pictures.first)
+        let made = PictureMarkdown.weaving(chart) { _ in description }
+        let expected = start + made + " then " + made + end
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        XCTAssertEqual(try Data(contentsOf: cache), Data(expected.utf8))
+        let updated = try XCTUnwrap(library.library.books.first)
+        let edit = try XCTUnwrap(updated.editedText)
+        XCTAssertEqual(edit.cacheDigest, FileFingerprint(of: cache, hasher: .md5)?.digest)
+        XCTAssertEqual(edit.writtenOver?.first, earlier.digest)
+        guard case .published = await OffMainWork.run({ EditedTextTravel.reconcile(updated) }) else {
+            return XCTFail("The described edit did not travel.")
+        }
+        let sent = try XCTUnwrap(EditedTextTravel.read(in: book.tmbDirectory))
+        XCTAssertEqual(sent.text.map { Data($0.utf8) }, Data(expected.utf8))
+        XCTAssertEqual(sent.writtenOver?.first, earlier.digest)
+        _ = await library.describePictures(of: updated, describer: describer)
+        XCTAssertEqual(library.library.books.first?.editedText, edit)
+        XCTAssertEqual(try Data(contentsOf: cache), Data(expected.utf8))
+    }
+
+    /// Closing the editor makes a saved text eligible. Deleting all its
+    /// pictures must never trigger the old-reader refresh.
+    @MainActor
+    func testOpenEditorAndADeletionNeverRestorePictures() async throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let file = try writePictureEPUB(chapters: ["<p>Original</p><img src=\"../images/chart.png\"/>"],
+                                        pictures: ["chart.png": try chart()])
+        var book = try makePictureBook(holding: file, format: .epub, suffix: "epub")
+        let text = "My words alone.\n"
+        _ = try setEdit(text, of: &book)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let reader = ScriptedEvidenceReader.finding(PictureFixtures.chart)
+        let describer = PictureFixtures.describer(reader: reader)
+        let files = try XCTUnwrap(book.textCacheFingerprint)
+        let sessions = BookTextEditSessions.shared
+        let baseline = BookTextBaseline(source: files.source, cache: files.cache)
+        sessions.begin(book.id, BookTextEditSessions.Session(baseline: baseline, report: { _, _ in }))
+        let active = await library.describePictures(of: book, describer: describer)
+        sessions.end(book.id)
+        XCTAssertEqual(active, PictureWording.textEdited)
+        XCTAssertEqual(active, "Finish editing this book’s text, then try again.")
+        let closed = await library.describePictures(of: book, describer: describer)
+        XCTAssertEqual(closed, PictureWording.nothingToDescribe)
+        XCTAssertEqual(reader.askedCount, 0)
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: book)), Data(text.utf8))
+        XCTAssertNil(PictureDescriptionStore.read(from: book.tmbDirectory).record)
+    }
+
     /// Try to add a saved caption to one particular edition of the text.
     @MainActor
     private func rewriteEdit(in model: LibraryViewModel, book: Book, digest: String, picture: String) async -> Bool {

@@ -202,19 +202,24 @@ extension BookPictureSource {
         var result = BookPictureList()
         var seen = Set<String>()
         var digests: [String: String?] = [:]
+        var unresolved = Set<String>()
         for (chapter, text) in texts.enumerated() {
             for (order, name) in PictureMarkdown.candidates(in: text.markdown) {
                 if Task.isCancelled || ImportCancellation.current?.isCancelled == true { return result }
                 let path: String?
                 if let resolvingEdit { path = resolvingEdit(name) }
                 else { path = Self.path(ofPictureAt: name, inDocument: text.path) }
-                guard let path, let digest = digest(atPath: path, known: &digests) else { continue }
+                guard let path else {
+                    if resolvingEdit != nil, Self.path(ofPictureAt: name, inDocument: "") != nil { unresolved.insert(name) }
+                    continue
+                }
+                guard let digest = digest(atPath: path, known: &digests) else { continue }
                 if resolvingEdit != nil { result.editedReferences[order] = digest }
                 guard seen.insert(digest).inserted else { continue }
                 result.places.append(BookPicturePlace(digest: digest, chapter: chapter, order: order, path: path))
             }
         }
-        result.missing = digests.values.count { $0 == nil }
+        result.missing = unresolved.count + digests.values.count { $0 == nil }
         return result
     }
 
