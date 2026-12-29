@@ -362,7 +362,7 @@ final class AudioEditSetAsideTests: XCTestCase {
     func testEditsMadeInOtherAudioStayWhereTheyAre() async throws {
         let started = try await startedOver(), list = await OpenList(of: started.fixture)
         let edits = try XCTUnwrap(list.edits.first), before = try files(in: started.package)
-        let reason = "These edits were made in other audio than the book has now, so they can't be used with it."
+        let reason = "TextMouth can't match these edits to the book's current audio."
 
         let said = await list.answer(edits, isDeleting: false)
         XCTAssertNil(said)
@@ -415,6 +415,9 @@ final class AudioEditSetAsideTests: XCTestCase {
         try fixture.changeEdits { $0.record(.trimEnd(at: 0.5), at: Date()) }
         try fixture.startOver()
         let list = await OpenList(of: fixture), row = try XCTUnwrap(list.edits.first)
+        XCTAssertFalse(list.model.canPutBack(row))
+        XCTAssertEqual(row.audio?.canBeHeard, false)
+        XCTAssertTrue(KeptCopyWording.row(row).hasSuffix(KeptCopyWording.editsDoNotFit))
         let before = try files(in: fixture.package)
         await list.model.playOrStop(row)
         XCTAssertNil(list.model.playing)
@@ -546,20 +549,22 @@ final class AudioEditSetAsideTests: XCTestCase {
         XCTAssertEqual(try files(in: started.package), expected)
 
         let synced = KeptCopiesModel.Question(copy: edits, isDeleting: true, isSynced: true)
-        XCTAssertEqual(synced.message, "Sync is on, so what you remove here is also deleted on your other devices. You can't undo this.")
+        let scope = "This deletes all the edits in this copy, including any for other tracks. The sound files stay."
+        let sync = "TextMouth will send this deletion to your other devices. A device can keep a sound its edits still need."
+        XCTAssertEqual(synced.message, "\(scope) \(sync) You can't undo this.")
         for row in [edits, sound] {
             let before = list.model.copies
             let current = try XCTUnwrap(before.first { $0.id == row.id })
             XCTAssertNil(current.audio?.hold)
             list.model.ask(about: current, isDeleting: true)
             let question = try XCTUnwrap(list.model.question)
-            XCTAssertEqual(question.title, "Delete \(row.label) permanently?")
-            XCTAssertEqual(question.message, "You can't undo this.")
+            XCTAssertEqual(question.title, "Delete \(current.label) permanently?")
+            XCTAssertEqual(question.message, (row.id == edits.id ? scope + " " : "") + "You can't undo this.")
             XCTAssertEqual(question.answer, "Delete")
             list.model.question = nil
             XCTAssertEqual(try files(in: started.package), expected, "Cancel changed something")
             let said = await list.answer(current, isDeleting: true)
-            XCTAssertEqual(said, "Deleted \(row.label).", list.model.problem ?? "")
+            XCTAssertEqual(said, "Deleted \(current.label).", list.model.problem ?? "")
             expected[row.path] = nil
             XCTAssertEqual(try files(in: started.package), expected)
             XCTAssertEqual(list.model.returnRow(for: row.id, before: before), row.id == edits.id ? sound.id : nil)

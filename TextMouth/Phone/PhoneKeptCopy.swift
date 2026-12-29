@@ -446,6 +446,9 @@ enum KeptCopyWording {
 
     /// The whole row, as the list shows it and VoiceOver reads it: the copy's label, and why it can't be deleted, if it can't.
     static func row(_ copy: PhoneKeptCopy) -> String {
+        if case .edits(let edits) = copy.audio, edits.isReadable, copy.audio?.canBeHeard == false {
+            return SentenceWording.joined([SentenceWording.endingSentence(copy.label), editsDoNotFit])
+        }
         guard let hold = copy.audio?.hold else { return copy.label }
         return SentenceWording.joined([SentenceWording.endingSentence(copy.label), reason(hold)])
     }
@@ -506,7 +509,16 @@ extension KeptCopyWording {
     /// may share all its storage, so promise no amount of free space.
     static func deletion(_ copy: PhoneKeptCopy, isSynced: Bool) -> String {
         guard copy.audio != nil else { return noUndo }
-        return SentenceWording.joined(RemovalWording.syncSentences(syncIsOn: isSynced) + [noUndo])
+        var sentences: [String] = []
+        if case .edits = copy.audio {
+            // Translators: Deleting one copy of the audio edit history removes the whole file. It may hold the edits of several tracks.
+            sentences.append(InterfaceText.line("keptCopy.edits.delete", "This deletes all the edits in this copy, including any for other tracks. The sound files stay."))
+        }
+        if isSynced {
+            // Translators: A synced deletion is sent to other devices, where edits saved only on that device may still need the recording.
+            sentences.append(InterfaceText.line("keptCopy.audio.sync", "TextMouth will send this deletion to your other devices. A device can keep a sound its edits still need."))
+        }
+        return SentenceWording.joined(sentences + [noUndo])
     }
 
     static var putEditsBack: String {
@@ -528,8 +540,8 @@ extension KeptCopyWording {
     }
 
     static var editsDoNotFit: String {
-        // Translators: Said when audio edits in Kept Copies can't be played or put back: another program or another device has changed the book's audio file since they were made.
-        InterfaceText.line("keptCopy.edits.doNotFit", "These edits were made in other audio than the book has now, so they can't be used with it.")
+        // Translators: The saved edits are for another audio file or an older copy lacks enough information to identify the audio.
+        InterfaceText.line("keptCopy.edits.doNotFit", "TextMouth can't match these edits to the book's current audio.")
     }
 
     static var soundIsMissing: String {

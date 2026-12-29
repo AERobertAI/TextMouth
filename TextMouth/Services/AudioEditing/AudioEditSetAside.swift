@@ -19,9 +19,12 @@ enum AudioEditSetAside {
             if case .edits(let edits) = self { edits.list } else { nil }
         }
 
-        /// Whether it can be heard: any sound can.
+        /// A sound can play on its own. For edits we need an identifiable
+        /// base before offering either Play or Put Back.
         var canBeHeard: Bool {
-            if case .sound = self { true } else { edits != nil }
+            if case .sound = self { return true }
+            guard let edits else { return false }
+            return edits.original != nil || edits.file.checksum != nil || edits.unfinishedSave != nil
         }
 
         /// Why it can't be deleted now; nil where it can. Nothing needs a copy of edits.

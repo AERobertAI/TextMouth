@@ -390253,6 +390253,162 @@
         }
       }
     },
+    "keptCopy.audio.sync" : {
+      "comment" : "A synced deletion is sent to other devices, where edits saved only on that device may still need the recording.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سيرسل TextMouth طلب الحذف هذا إلى أجهزتك الأخرى. يمكن لأي جهاز الاحتفاظ بصوت لا تزال التعديلات على ذلك الجهاز بحاجة إليه."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth আপনার অন্য ডিভাইসগুলোতেও এটি মোছার অনুরোধ পাঠাবে। কোনো ডিভাইসে করা সম্পাদনার জন্য কোনো শব্দ এখনও প্রয়োজন হলে সেই ডিভাইস শব্দটি রেখে দিতে পারে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth sendet den Löschauftrag an deine anderen Geräte. Ein Gerät kann einen Ton behalten, den es noch für seine Bearbeitungen braucht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth will send this deletion to your other devices. A device can keep a sound its edits still need."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth enviará esta eliminación a tus otros dispositivos. Un dispositivo puede conservar un sonido si sus ediciones aún lo necesitan."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth این درخواست حذف را به دستگاه‌های دیگر شما می‌فرستد. هر دستگاه می‌تواند صدایی را که هنوز برای ویرایش‌هایش لازم است نگه دارد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth transmettra cette suppression à vos autres appareils. Un appareil peut conserver un son si ses modifications en ont encore besoin."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "בקשת המחיקה תישלח מ־TextMouth למכשירים האחרים שלך. מכשיר יכול לשמור צליל שעדיין דרוש לעריכות שבו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth आपके दूसरे डिवाइस पर भी इसे हटाने का अनुरोध भेजेगा। अगर किसी डिवाइस के संपादनों के लिए कोई ध्वनि अब भी ज़रूरी है, तो वह डिवाइस उसे रख सकता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth akan mengirim permintaan penghapusan ini ke perangkat Anda yang lain. Perangkat dapat menyimpan suara yang masih diperlukan untuk suntingan di perangkat itu."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth invierà la richiesta di eliminazione agli altri tuoi dispositivi. Un dispositivo può conservare un suono ancora necessario per le sue modifiche."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth はこの削除をほかのデバイスにも通知します。デバイス上の編集にまだ必要な音は、そのデバイスに残ることがあります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 다른 기기에도 이 삭제 요청을 보냅니다. 해당 기기의 편집에 여전히 필요한 소리는 기기에 남을 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth stuurt dit verwijderverzoek naar je andere apparaten. Een apparaat kan een geluid bewaren dat nog nodig is voor de bewerkingen op dat apparaat."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth wyśle polecenie usunięcia na pozostałe urządzenia. Urządzenie może zachować dźwięk nadal potrzebny do wprowadzonych na nim zmian."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth enviará esta exclusão aos seus outros dispositivos. Um dispositivo pode manter um som se as edições feitas nele ainda precisarem desse som."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth передаст команду удаления на другие ваши устройства. Устройство может сохранить звук, если он ещё нужен для правок на этом устройстве."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth skickar begäran om radering till dina andra enheter. En enhet kan behålla ett ljud som fortfarande behövs för redigeringarna på den enheten."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth จะส่งคำขอลบนี้ไปยังอุปกรณ์อื่นของคุณด้วย อุปกรณ์อาจเก็บเสียงที่ยังจำเป็นสำหรับการแก้ไขบนอุปกรณ์นั้นไว้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth bu silme isteğini diğer aygıtlarınıza gönderecek. Bir aygıt, üzerindeki düzenlemeler için hâlâ gereken bir sesi saklayabilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth передасть команду видалення на інші ваші пристрої. Пристрій може зберегти звук, якщо він ще потрібен для правок на цьому пристрої."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth حذف کرنے کی یہ درخواست آپ کے دوسرے آلات کو بھی بھیجے گا۔ کوئی آلہ ایسی آواز رکھ سکتا ہے جو اس پر کی گئی تبدیلیوں کے لیے اب بھی ضروری ہو۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth sẽ gửi yêu cầu xóa này đến các thiết bị khác của bạn. Một thiết bị có thể giữ lại âm thanh mà các chỉnh sửa trên thiết bị đó vẫn cần."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 会将此次删除操作同步到你的其他设备。如果某台设备上的编辑仍需使用某段声音，该设备可以保留这段声音。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 會將這項刪除操作同步到你的其他裝置。如果某部裝置上的編輯仍需要某段聲音，該裝置可以保留這段聲音。"
+          }
+        }
+      }
+    },
     "keptCopy.descriptions" : {
       "comment" : "Row in Kept Copies: an earlier version of the descriptions of the book's pictures, the ones Describe Pictures wrote or the listener corrected.",
       "extractionState" : "manual",
@@ -390721,158 +390877,314 @@
         }
       }
     },
-    "keptCopy.edits.doNotFit" : {
-      "comment" : "Said when audio edits in Kept Copies can't be played or put back: another program or another device has changed the book's audio file since they were made.",
+    "keptCopy.edits.delete" : {
+      "comment" : "Deleting one copy of the audio edit history removes the whole file. It may hold the edits of several tracks.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "أُجريت هذه التعديلات على صوت غير الصوت الموجود في الكتاب الآن، لذا لا يمكن استخدامها معه."
+            "value" : "سيؤدي هذا إلى حذف جميع التعديلات في هذه النسخة، بما فيها تعديلات المسارات الأخرى. ستبقى ملفات الصوت."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "এই সম্পাদনাগুলো বইয়ের এখনকার অডিওতে নয়, অন্য অডিওতে করা হয়েছিল, তাই এর সঙ্গে ব্যবহার করা যাবে না।"
+            "value" : "অন্য ট্র্যাকের সম্পাদনাসহ এই কপির সব সম্পাদনা মুছে যাবে। শব্দের ফাইলগুলো থেকে যাবে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Diese Bearbeitungen wurden an anderem Audio vorgenommen, als das Buch jetzt hat, und können daher nicht damit verwendet werden."
+            "value" : "Alle Bearbeitungen in dieser Kopie werden gelöscht, auch die für andere Titel. Die Audiodateien bleiben erhalten."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "These edits were made in other audio than the book has now, so they can't be used with it."
+            "value" : "This deletes all the edits in this copy, including any for other tracks. The sound files stay."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Estas ediciones se hicieron en un audio distinto del que tiene el libro ahora, así que no se pueden usar con él."
+            "value" : "Se eliminarán todas las ediciones de esta copia, incluidas las de otras pistas. Se conservarán los archivos de sonido."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "این ویرایش‌ها روی صدایی غیر از صدای فعلی کتاب انجام شده‌اند، بنابراین نمی‌توان آن‌ها را با آن به کار برد."
+            "value" : "همهٔ ویرایش‌های این نسخه، از جمله ویرایش‌های قطعه‌های دیگر، حذف می‌شوند. فایل‌های صوتی باقی می‌مانند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ces modifications ont été faites sur un autre audio que celui que le livre contient maintenant, elles ne peuvent donc pas être utilisées avec lui."
+            "value" : "Toutes les modifications de cette copie seront supprimées, y compris celles des autres pistes. Les fichiers audio seront conservés."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "העריכות האלה נעשו בשמע אחר מזה שיש לספר עכשיו, ולכן לא ניתן להשתמש בהן איתו."
+            "value" : "כל העריכות בעותק הזה יימחקו, כולל עריכות ברצועות אחרות. קובצי השמע יישארו."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ये संपादन उस ऑडियो में नहीं किए गए थे जो अभी पुस्तक में है, इसलिए उसके साथ इनका उपयोग नहीं किया जा सकता।"
+            "value" : "इस कॉपी के सभी संपादन हट जाएँगे, जिनमें दूसरे ट्रैक के संपादन भी शामिल हैं। ध्वनि फ़ाइलें बनी रहेंगी।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Edit ini dibuat pada audio yang berbeda dari audio buku saat ini, jadi tidak dapat digunakan dengannya."
+            "value" : "Semua suntingan dalam salinan ini akan dihapus, termasuk suntingan pada trek lain. File suara tetap disimpan."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Queste modifiche sono state fatte su un audio diverso da quello che il libro ha ora, quindi non possono essere usate con esso."
+            "value" : "Tutte le modifiche in questa copia verranno eliminate, comprese quelle ad altre tracce. I file audio verranno conservati."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "これらの編集は、ブックの現在のオーディオとは別のオーディオに対して行われたため、現在のオーディオには使用できません。"
+            "value" : "ほかのトラックの編集も含め、このコピー内のすべての編集が削除されます。音声ファイルは残ります。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "이 편집 내용은 책의 현재 오디오와 다른 오디오에서 만들어졌으므로 현재 오디오에는 사용할 수 없습니다."
+            "value" : "다른 트랙의 편집 내용을 포함하여 이 사본의 모든 편집 내용이 삭제됩니다. 사운드 파일은 유지됩니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Deze bewerkingen zijn gemaakt in andere audio dan het boek nu heeft, dus kunnen ze er niet mee worden gebruikt."
+            "value" : "Alle bewerkingen in deze kopie worden verwijderd, ook die van andere tracks. De geluidsbestanden blijven bewaard."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Te edycje wykonano w innym dźwięku niż ten, który książka ma teraz, więc nie można ich z nim użyć."
+            "value" : "Wszystkie zmiany w tej kopii zostaną usunięte, także te dotyczące innych ścieżek. Pliki dźwiękowe pozostaną."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Estas edições foram feitas em um áudio diferente do que o livro tem agora, então não podem ser usadas com ele."
+            "value" : "Todas as edições desta cópia serão excluídas, inclusive as de outras faixas. Os arquivos de áudio serão mantidos."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Эти правки сделаны в другом аудио, не в том, которое сейчас в книге, поэтому с ним их нельзя использовать."
+            "value" : "Будут удалены все правки в этой копии, в том числе правки других дорожек. Звуковые файлы останутся."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "De här redigeringarna gjordes i ett annat ljud än det boken har nu, så de kan inte användas med det."
+            "value" : "Alla redigeringar i den här kopian raderas, även de som gäller andra spår. Ljudfilerna finns kvar."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "การแก้ไขเหล่านี้ทำกับเสียงอื่นที่ไม่ใช่เสียงที่หนังสือมีอยู่ตอนนี้ จึงใช้กับเสียงนี้ไม่ได้"
+            "value" : "การแก้ไขทั้งหมดในสำเนานี้จะถูกลบ รวมถึงการแก้ไขแทร็กอื่นด้วย ไฟล์เสียงจะยังอยู่"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bu düzenlemeler, kitabın şu anki sesinden farklı bir seste yapılmış, bu yüzden onunla kullanılamaz."
+            "value" : "Diğer parçalarda yapılanlar da dahil olmak üzere bu kopyadaki tüm düzenlemeler silinir. Ses dosyaları kalır."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ці правки зроблено в іншому аудіо, не в тому, яке книга має зараз, тому з ним їх не можна використати."
+            "value" : "Буде видалено всі правки в цій копії, зокрема й правки інших доріжок. Звукові файли залишаться."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "یہ ترامیم اس آڈیو میں نہیں کی گئی تھیں جو اب کتاب میں ہے، اس لیے اس کے ساتھ استعمال نہیں ہو سکتیں۔"
+            "value" : "اس کاپی میں کی گئی تمام تبدیلیاں حذف ہو جائیں گی، جن میں دوسرے ٹریکس کی تبدیلیاں بھی شامل ہیں۔ آواز کی فائلیں موجود رہیں گی۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Các chỉnh sửa này được thực hiện trên âm thanh khác với âm thanh hiện tại của sách, nên không thể dùng với nó."
+            "value" : "Thao tác này xóa mọi chỉnh sửa trong bản sao này, kể cả các chỉnh sửa ở những bản âm thanh khác. Các tệp âm thanh vẫn được giữ lại."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "这些编辑是针对与图书当前音频不同的音频所做的，因此无法用于当前音频。"
+            "value" : "这会删除此副本中的所有编辑，包括对其他音轨的编辑。声音文件将保留。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "這些編輯是針對與書籍目前音訊不同的音訊所做的，因此無法用於目前的音訊。"
+            "value" : "這會刪除此副本中的所有編輯，包括對其他音軌的編輯。聲音檔案會保留。"
+          }
+        }
+      }
+    },
+    "keptCopy.edits.doNotFit" : {
+      "comment" : "The saved edits are for another audio file or an older copy lacks enough information to identify the audio.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يتعذّر على TextMouth مطابقة هذه التعديلات مع الصوت الحالي للكتاب."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth এই সম্পাদনাগুলোর সঙ্গে বইয়ের বর্তমান অডিও মেলাতে পারছে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kann diese Bearbeitungen nicht der aktuellen Audiofassung des Buchs zuordnen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth can't match these edits to the book's current audio."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth no puede asociar estas ediciones con el audio actual del libro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth نمی‌تواند این ویرایش‌ها را با صدای فعلی کتاب مطابقت دهد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ne peut pas associer ces modifications à l’audio actuel du livre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "אין באפשרות TextMouth להתאים את העריכות האלה לשמע הנוכחי של הספר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth इन संपादनों का मिलान किताब के मौजूदा ऑडियो से नहीं कर पा रहा है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth tidak dapat mencocokkan suntingan ini dengan audio buku saat ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth non riesce ad associare queste modifiche all’audio attuale del libro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth はこれらの編集をこの本の現在の音声と対応付けられません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 이 편집 내용을 책의 현재 오디오와 연결할 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kan deze bewerkingen niet koppelen aan de huidige audio van het boek."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth nie może dopasować tych zmian do bieżącego nagrania książki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth não consegue associar essas edições ao áudio atual do livro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не удаётся сопоставить эти правки с текущей аудиозаписью книги."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kan inte koppla de här redigeringarna till bokens nuvarande ljud."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ไม่สามารถจับคู่การแก้ไขเหล่านี้กับเสียงปัจจุบันของหนังสือได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth bu düzenlemeleri kitabın şu anki ses kaydıyla eşleştiremiyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не вдається зіставити ці правки з поточним аудіозаписом книги."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ان تبدیلیوں کو کتاب کی موجودہ آڈیو سے ملا نہیں سکا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth không thể xác định các chỉnh sửa này có khớp với âm thanh hiện tại của sách hay không."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 无法将这些编辑与本书当前的音频匹配。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 無法將這些編輯與本書目前的音訊配對。"
           }
         }
       }

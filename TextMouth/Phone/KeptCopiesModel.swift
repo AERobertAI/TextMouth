@@ -87,7 +87,8 @@ final class KeptCopiesModel: ObservableObject {
 
     /// Whether `copy` can be the book's text again, or the edits of its track.
     func canPutBack(_ copy: Copy) -> Bool {
-        copy.audio.map { book.format.isAudio && $0.edits != nil } ?? (hasCache && copy.canPutBack(in: book, hasTranscript: hasTranscript))
+        copy.audio.map { book.format.isAudio && $0.edits != nil && $0.canBeHeard }
+            ?? (hasCache && copy.canPutBack(in: book, hasTranscript: hasTranscript))
     }
 
     /// Asks before `copy` is deleted, or put back.
@@ -126,7 +127,8 @@ final class KeptCopiesModel: ObservableObject {
                     }
                 }
                 said = LibraryViewsSettingsWording.deleted(name: copy.label)
-            } else if let edits = copy.audio?.edits {
+            } else if let audio = copy.audio {
+                guard canPutBack(copy), let edits = audio.edits else { throw Refusal(message: Words.editsDoNotFit) }
                 guard !isAwaitingVersion else { throw Refusal(message: Words.unavailable) }
                 said = try await Words.putBack(AudioEditSession.putBack(
                     edits, in: current, makeProcessor: library.audioEditProcessorFactory(),
@@ -200,6 +202,7 @@ final class KeptCopiesModel: ObservableObject {
         guard !isWorking, let audio = copy.audio, let current = library.bookByID(book.id), !library.keptCopyBusy(book) else {
             return problem = Words.unavailable
         }
+        guard audio.canBeHeard else { return problem = Words.editsDoNotFit }
         problem = nil
         let player = makePlayer(), makeProcessor = library.audioEditProcessorFactory()
         let scratch = AudioEditCaches.newClipFolder()
