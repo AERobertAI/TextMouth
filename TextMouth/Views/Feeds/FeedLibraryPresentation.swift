@@ -383,6 +383,9 @@ struct FeedItemRowContent: Equatable, Identifiable {
                 row, isPlayed: isPlayed, besideDownloadPercentage: state.isDownloading,
                 wordsPerMinute: speeds.wpm, defaultAudioSpeed: speeds.audio
             )
+        } else if state.linkedBookID == nil, let waiting = center.store.waitingState(of: item.id, in: feed.id),
+                  waiting.position != nil || !waiting.bookmarks.isEmpty {
+            kept = FeedKeptProgress(waiting, isArticle: item.isArticle, isPlayed: isPlayed)
         } else {
             kept = nil
         }
@@ -413,6 +416,20 @@ struct FeedKeptProgress: Equatable, Sendable {
     let remaining: TimeInterval?
     /// How many bookmarks the package kept.
     let bookmarkCount: Int
+
+    /// A first download has no index from which to estimate a percentage.
+    /// The audio cursor already counts elapsed time. An article has no known length yet.
+    init(_ waiting: SyncEpisodeState, isArticle: Bool, isPlayed: Bool) {
+        let progress = isPlayed ? nil : waiting.position.map { place in
+            let offset = max(0, place.globalCharacterOffset ?? place.characterOffset)
+            return isArticle ? LibraryViewEditorWording.stateName(.inProgress)
+                : PhoneReaderWording.timeIntoRecording(Double(offset) / ReaderViewModel.audioCharsPerSecond)
+        }
+        shownProgress = progress
+        spokenProgress = progress
+        remaining = nil
+        bookmarkCount = waiting.bookmarks.count
+    }
 
     /// What the row says of `row`, the item's kept row on its feed's shelf,
     /// for an item that `isPlayed`, whose row says "Downloading" too when
