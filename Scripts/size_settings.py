@@ -120,6 +120,14 @@ LLVM_OPTIONS = (
     "-enable-linkonceodr-outlining",
 )
 
+# What the linker is asked for in both profiles, each passed as `-Xlinker OPTION`.
+LINKER_OPTIONS = (
+    # Each message that an app sends to Objective-C objects goes through a piece of code for its name, which the linker makes: of 32
+    # bytes, or of 12 with this option, which adds a jump. The light iPhone app of version 0.6.20 had 781 of them: 15,620 bytes
+    # less. ld's manual doesn't name the option; Apple showed it in "Improve app size and runtime performance" at WWDC 2022.
+    "-objc_stubs_small",
+)
+
 # The flags no test bundle can link against, in either profile (see release-goldens.sh).
 LEFT_OUT_FOR_TESTS = ("-internalize-at-link",)
 
@@ -208,6 +216,11 @@ def swift_flags(frontend_flags, left_out_steps=LEFT_OUT_STEPS, llvm_options=LLVM
     return "OTHER_SWIFT_FLAGS=$(inherited) " + " ".join(words) if words else None
 
 
+def linker_flags(options):
+    """The build setting that gives the linker each of `options`, in a list, or an empty list when there is none."""
+    return ["OTHER_LDFLAGS=$(inherited) " + " ".join(f"-Xlinker {option}" for option in options)] if options else []
+
+
 def size_steps(steps):
     """The settings that SIZE_STEPS_OF_MODULE reads: the words that leave `steps` out, and the modules that keep them."""
     if not steps:
@@ -217,9 +230,9 @@ def size_steps(steps):
 
 def settings(without=(), profile=AUTO, environ=None):
     """The settings of `profile` as `NAME=VALUE` strings, in order. `without` names settings (by name), frontend
-    flags (by flag), LLVM's options (by option) and the optimizer's left-out steps (by step) that a build should do without:
-    a step named there is taken again. OTHER_SWIFT_FLAGS goes with the last of them. A light build keeps only LIGHT_SETTINGS,
-    and passes LIGHT_FLAGS in place of FRONTEND_FLAGS."""
+    flags (by flag), LLVM's and the linker's options (by option) and the optimizer's left-out steps (by step) that a build should
+    do without: a step named there is taken again. OTHER_SWIFT_FLAGS and OTHER_LDFLAGS each go with the last that they hold. A
+    light build keeps only LIGHT_SETTINGS, and passes LIGHT_FLAGS in place of FRONTEND_FLAGS."""
     full = resolved(profile, environ) == FULL
 
     def kept(names):
@@ -232,7 +245,7 @@ def settings(without=(), profile=AUTO, environ=None):
     passed = swift_flags(kept(FRONTEND_FLAGS if full else LIGHT_FLAGS), kept(LEFT_OUT_STEPS), kept(LLVM_OPTIONS), for_size)
     if passed and "OTHER_SWIFT_FLAGS" not in without:
         out += [passed, *size_steps(for_size)]
-    return out
+    return out + (linker_flags(kept(LINKER_OPTIONS)) if "OTHER_LDFLAGS" not in without else [])
 
 
 def testable(profile=AUTO):
@@ -254,19 +267,20 @@ USAGE = """usage: size_settings.py [--list] [--without NAME[,NAME...]] [--profil
 --testable prints one xcodebuild argument per line to test the auto profile in Release.
 
 Prints the Release size settings of a profile, as shell-quoted words on one line (the Makefile's form), or one
-NAME=VALUE per line with --list. --without leaves out settings by name (SWIFT_LTO), and frontend flags and LLVM's
-options as they are written (-internalize-at-link), joined by commas; the name of a step that the optimizer leaves
-out (compute-escape-effects) brings that step back, for a measurement only. --profile chooses the profile: full takes
-every setting, light leaves out link-time optimization and has one flag of its own, and auto (the default) is full on
-GitHub Actions and light anywhere else. --which prints the profile the build would take, full or light, in place of the
-settings. The value of --without and of --profile is the next argument, or follows an equals sign."""
+NAME=VALUE per line with --list. --without leaves out settings by name (SWIFT_LTO), and frontend flags and the options
+of LLVM and the linker as they are written (-internalize-at-link), joined by commas; the name of a step that the
+optimizer leaves out (compute-escape-effects) brings that step back, for a measurement only. --profile chooses the
+profile: full takes every setting, light leaves out link-time optimization and has one flag of its own, and auto (the
+default) is full on GitHub Actions and light anywhere else. --which prints the profile the build would take, full or
+light, in place of the settings. The value of --without and of --profile is the next argument, or follows an equals sign."""
 
 
 def known_names():
     """Every name --without takes: each setting's name, each frontend flag of either profile, each step that the
-    optimizer leaves out, each option of LLVM's, and OTHER_SWIFT_FLAGS, which holds the flags, the steps and the options."""
+    optimizer leaves out, each option of LLVM's and the linker's, and the two settings that hold them all."""
     return ({name for name, _ in SETTINGS} | set(FRONTEND_FLAGS) | set(LIGHT_FLAGS) | set(LEFT_OUT_STEPS)
-            | set(LEFT_OUT_FOR_SIZE) | set(LLVM_OPTIONS) | {"OTHER_SWIFT_FLAGS"})
+            | set(LEFT_OUT_FOR_SIZE) | set(LLVM_OPTIONS) | set(LINKER_OPTIONS)
+            | {"OTHER_SWIFT_FLAGS", "OTHER_LDFLAGS"})
 
 
 def option_value(argv, index, option):

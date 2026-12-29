@@ -224,6 +224,14 @@ class SizeSettingsTests(unittest.TestCase):
                 self.assertFalse([word for word in app if "$" in word or "TEXTMOUTH" in word], profile)
             self.assertNotIn(step, " ".join(size_settings.settings(without=("closure-specialization",), profile=profile)), profile)
 
+    def test_every_release_build_asks_the_linker_for_small_message_stubs(self):
+        option = "OTHER_LDFLAGS=$(inherited) -Xlinker -objc_stubs_small"
+        for profile in (FULL, LIGHT):
+            self.assertIn(option, size_settings.settings(profile=profile), profile)
+            self.assertIn(option, size_settings.testable(profile), profile)
+            for name in ("-objc_stubs_small", "OTHER_LDFLAGS"):
+                self.assertNotIn("LDFLAGS", " ".join(size_settings.settings(without=(name,), profile=profile)), (profile, name))
+
     def test_auto_is_full_on_github_actions_and_light_anywhere_else(self):
         self.assertEqual(size_settings.resolved(AUTO, {"GITHUB_ACTIONS": "true"}), FULL)
         for environ in ({}, {"GITHUB_ACTIONS": "false"}, {"GITHUB_ACTIONS": ""}, {"CI": "true"}):
@@ -238,7 +246,8 @@ class SizeSettingsTests(unittest.TestCase):
         found = size_settings.settings(profile=LIGHT)
         self.assertEqual(found[0], "GCC_OPTIMIZATION_LEVEL=z")
         self.assertEqual([item.partition("=")[0] for item in found],
-                         ["GCC_OPTIMIZATION_LEVEL", "OTHER_SWIFT_FLAGS", "TEXTMOUTH_SIZE_STEPS_NO", "TEXTMOUTH_WITH_EVERY_STEP_TextMouth"])
+                         ["GCC_OPTIMIZATION_LEVEL", "OTHER_SWIFT_FLAGS", "TEXTMOUTH_SIZE_STEPS_NO", "TEXTMOUTH_WITH_EVERY_STEP_TextMouth",
+                          "OTHER_LDFLAGS"])
         self.assertNotIn("LTO", " ".join(found))
         self.assertEqual(size_settings.settings(profile=AUTO, environ={}), found)
         self.assertEqual(size_settings.settings(profile=AUTO, environ={"GITHUB_ACTIONS": "true"}),
