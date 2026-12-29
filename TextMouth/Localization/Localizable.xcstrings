@@ -652813,6 +652813,162 @@
         }
       }
     },
+    "protection.notesFailed" : {
+      "comment" : "Error reading or saving protected notes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يتعذّر على TextMouth الوصول إلى ملاحظات هذا الكتاب. لم تتغيّر الملاحظات المحفوظة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth এই বইয়ের নোটগুলো অ্যাক্সেস করতে পারছে না। সংরক্ষিত নোটগুলো অপরিবর্তিত আছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kann nicht auf die Notizen zu diesem Buch zugreifen. Die gespeicherten Notizen sind unverändert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth can’t access this book’s notes. The saved notes are unchanged."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth no puede acceder a las notas de este libro. Las notas guardadas no han cambiado."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth نمی‌تواند به یادداشت‌های این کتاب دسترسی پیدا کند. یادداشت‌های ذخیره‌شده تغییری نکرده‌اند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ne peut pas accéder aux notes de ce livre. Les notes enregistrées n’ont pas été modifiées."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ל־TextMouth אין גישה להערות של הספר הזה. ההערות השמורות לא השתנו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth इस किताब के नोट्स तक नहीं पहुँच पा रहा है। सहेजे गए नोट्स में कोई बदलाव नहीं हुआ है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth tidak dapat mengakses catatan buku ini. Catatan yang tersimpan tidak berubah."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth non può accedere alle note di questo libro. Le note salvate non sono state modificate."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth はこの本のメモにアクセスできません。保存済みのメモは変更されていません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth에서 이 책의 메모에 접근할 수 없습니다. 저장된 메모는 변경되지 않았습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth heeft geen toegang tot de notities bij dit boek. De opgeslagen notities zijn ongewijzigd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth nie ma dostępu do notatek w tej książce. Zapisane notatki nie uległy zmianie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth não consegue acessar as notas deste livro. As notas salvas não foram alteradas."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не может получить доступ к заметкам этой книги. Сохранённые заметки не изменились."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kan inte komma åt anteckningarna i den här boken. De sparade anteckningarna är oförändrade."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth เข้าถึงโน้ตของหนังสือเล่มนี้ไม่ได้ โน้ตที่บันทึกไว้ยังคงเดิม"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth bu kitabın notlarına erişemiyor. Kayıtlı notlar değişmedi."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не має доступу до нотаток цієї книги. Збережені нотатки не змінилися."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth کو اس کتاب کے نوٹس تک رسائی حاصل نہیں ہو رہی۔ محفوظ شدہ نوٹس میں کوئی تبدیلی نہیں ہوئی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth không thể truy cập ghi chú của sách này. Các ghi chú đã lưu vẫn được giữ nguyên."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 无法访问这本书的笔记。已保存的笔记未更改。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 無法存取這本書的筆記。已儲存的筆記未變更。"
+          }
+        }
+      }
+    },
     "protection.ownCopy" : {
       "comment" : "Explanation before protecting a book.",
       "extractionState" : "manual",
@@ -653589,6 +653745,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "已設定密碼。"
+          }
+        }
+      }
+    },
+    "protection.pendingScan" : {
+      "comment" : "Refusal until the scan choice is settled.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "قبل حماية هذا الكتاب، اختر النص الذي تريد الاحتفاظ به للصفحات الممسوحة ضوئيًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই বইটি সুরক্ষিত করার আগে স্ক্যান করা পৃষ্ঠাগুলোর জন্য কোন লেখা রাখবেন তা বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wähle vor dem Schützen dieses Buchs aus, welcher Text für die gescannten Seiten erhalten bleiben soll."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose which text to keep for the scanned pages before protecting this book."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Antes de proteger este libro, elige qué texto conservar para las páginas escaneadas."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پیش از محافظت از این کتاب، انتخاب کنید کدام متن برای صفحه‌های اسکن‌شده نگه داشته شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Avant de protéger ce livre, choisissez le texte à conserver pour les pages numérisées."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לפני הגנה על הספר הזה יש לבחור איזה טקסט לשמור עבור העמודים הסרוקים."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस किताब को सुरक्षित करने से पहले चुनें कि स्कैन किए गए पन्नों के लिए कौन सा टेक्स्ट रखना है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sebelum melindungi buku ini, pilih teks yang ingin disimpan untuk halaman yang dipindai."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Prima di proteggere questo libro, scegli quale testo conservare per le pagine scansionate."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "この本を保護する前に、スキャンしたページのどのテキストを残すか選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 책을 보호하기 전에 스캔한 페이지에서 어떤 텍스트를 보관할지 선택하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kies welke tekst je voor de gescande pagina’s wilt bewaren voordat je dit boek beveiligt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zanim zabezpieczysz tę książkę, wybierz, który tekst zachować dla zeskanowanych stron."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Antes de proteger este livro, escolha qual texto manter para as páginas digitalizadas."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Прежде чем защитить эту книгу, выберите, какой текст сохранить для отсканированных страниц."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Välj vilken text du vill behålla för de skannade sidorna innan du skyddar boken."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ก่อนป้องกันหนังสือเล่มนี้ ให้เลือกข้อความที่ต้องการเก็บไว้สำหรับหน้าที่สแกน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu kitabı korumadan önce taranan sayfalar için hangi metnin saklanacağını seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Перш ніж захистити цю книгу, виберіть, який текст зберегти для відсканованих сторінок."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس کتاب کو محفوظ بنانے سے پہلے منتخب کریں کہ اسکین کیے گئے صفحات کے لیے کون سا متن رکھنا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Trước khi bảo vệ sách này, hãy chọn văn bản cần giữ lại cho các trang đã quét."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "保护这本书之前，请选择要为扫描页面保留的文本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "保護這本書之前，請選擇要為掃描頁面保留的文字。"
           }
         }
       }
