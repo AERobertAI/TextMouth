@@ -1271,7 +1271,8 @@ extension StoreFetch {
         // an older app since the plan. Fail closed even on a read error.
         if AudioEditPackage.isEditSound(path) {
             let now = try? AudioEditSetAside.References(in: package)
-            guard now?.permitsSyncRemoval(of: path, in: package, retiring: beside) == true else {
+            guard now?.permitsSyncRemoval(of: path, in: package, retiring: beside) == true,
+                  now?.stillCurrent(in: package) == true else {
                 try putBack(beside, to: path, of: version, in: package)
             }
         }

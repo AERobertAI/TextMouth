@@ -567,7 +567,8 @@ enum AudioEditPackage {
             // A kept history may have arrived without its sound. Even
             // when a save or a new edit drops redo, keep the only copy.
             if references.keptNeeds(take), (try? keepTakes([take], inPackage: package)) == nil { return false }
-            return FileIdentity(itemAt: package) == owner && (try? hasLocalFile(at: file)) == true
+            return references.stillCurrent(in: package) && FileIdentity(itemAt: package) == owner
+                && (try? hasLocalFile(at: file)) == true
                 && OriginalFileStamp(of: file).map(before.stillHoldsArchive) == true
                 && unlink(file.path) == 0
         }

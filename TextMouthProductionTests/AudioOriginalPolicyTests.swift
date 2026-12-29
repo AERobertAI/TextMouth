@@ -238,6 +238,28 @@ final class AudioOriginalPolicyTests: XCTestCase {
         XCTAssertEqual(released.removed, 1)
     }
 
+    /// A file provider may add a kept history while the sweep checks
+    /// the book. Its original must still be there after that check.
+    func testAnOriginalStaysWhenItsHistoryArrivesDuringTheSweep() throws {
+        let package = try makeEditedPackage(policy: nil, rendered: true)
+        let list = try editList(in: package), original = try XCTUnwrap(list.original)
+        let file = AudioEditPackage.historyURL(in: package)
+        let copy = LibraryIndexQuarantine.copyURL(for: file, at: Self.saved, marker: ".set-aside-")
+        var arrived = false
+        let result = sweep([package], bookFile: list.audioFile, global: .delete, now: Self.saved, isInUse: { _ in
+            if !arrived {
+                arrived = true
+                do { try FileManager.default.copyItem(at: file, to: copy) }
+                catch { XCTFail("The history did not arrive: \(error)") }
+            }
+            return false
+        })
+        XCTAssertTrue(arrived)
+        XCTAssertEqual(result.removed, 0)
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(original.file)), Data("survey audio".utf8))
+        XCTAssertEqual(try editList(in: package).original, original)
+    }
+
     /// A damaged record can name the book itself. It cannot give the
     /// sweep leave to unlink the recording a listener still plays.
     func testAnOriginalThatNamesTheBookDoesNotDeleteItsAudio() throws {

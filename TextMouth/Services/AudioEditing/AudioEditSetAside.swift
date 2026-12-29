@@ -122,7 +122,8 @@ enum AudioEditSetAside {
     /// this copy isn't, and that device keeps its own (FU108).
     static func hold(on sound: String, in package: URL, isAwaitingVersion: Bool) -> Hold? {
         guard let references = try? References(in: package) else { return .kept }
-        return references.hold(on: sound, isArriving: isAwaitingVersion || isArriving(package))
+        if let hold = references.hold(on: sound, isArriving: isAwaitingVersion || isArriving(package)) { return hold }
+        return references.stillCurrent(in: package) ? nil : .kept
     }
 
     /// Collect all references once for the whole listing. A history may
@@ -130,15 +131,43 @@ enum AudioEditSetAside {
     struct References {
         private let current: Set<String>?
         private let kept: Set<String>?
+        private var sources: Sources?
+
+        /// File providers needn't take the lock. Remember which lists
+        /// we read and check for additions, removals and changes without
+        /// decoding all of a large book's histories again for each take.
+        private struct Sources: Equatable {
+            let owner: FileIdentity
+            let files: [URL]
+            let versions: [ContentFileIdentity?]
+
+            /// A new recording may still have only an origin record.
+            init(in package: URL, copies: [URL]) throws {
+                guard let owner = FileIdentity(itemAt: package), !AudioEditPackage.holdsLink(in: package) else {
+                    throw AudioEditError.fileOutsidePackage
+                }
+                self.owner = owner
+                files = [AudioEditPackage.historyURL(in: package), package.appendingPathComponent(BookOrigin.fileName)] + copies
+                versions = files.map { ContentFileIdentity(of: $0) }
+            }
+        }
 
         /// Read after the histories have changed and before cleanup. Even
         /// a copy identical to today's can still be here after the next save.
         init(in package: URL) throws {
             let files = try AudioEditPackage.historyCopies(inPackage: package)
-            // Only the sets of paths need to stay in memory for cleanup.
+            let before = try Sources(in: package, copies: files.map(\.file))
+            // Discard each history once we have collected its paths.
             self.init(today: history(in: package), histories: files.lazy.map {
                 decode(bytes(of: $0.file), file: $0.file, track: $0.track)
             })
+            sources = before
+        }
+
+        /// Ask this after a long read or copy, just before deletion.
+        func stillCurrent(in package: URL) -> Bool {
+            guard let sources, let copies = try? AudioEditPackage.historyCopies(inPackage: package) else { return false }
+            return (try? Sources(in: package, copies: copies.map(\.file))) == sources
         }
 
         /// Nil means that no sound can be ruled out. File names may differ

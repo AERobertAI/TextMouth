@@ -193,7 +193,8 @@ enum AudioOriginalSweep {
             // another file in its place, as when a sync has brought the
             // history alone, may hold none of the edits. A later sweep looks
             // again.
-            guard let found = AudioEditPackage.checksum(of: list.audioFile, in: package.url), list.continues(from: found) else { continue }
+            guard let found = AudioEditPackage.knownChecksum(of: list.audioFile, in: package.url), list.continues(from: found),
+                  references?.stillCurrent(in: package.url) == true, !AudioEditSetAside.isArriving(package.url) else { continue }
             do {
                 try removeOriginal(original, from: package)
                 var swept = list

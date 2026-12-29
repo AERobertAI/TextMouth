@@ -240,11 +240,11 @@ struct PhoneKeptCopy: Identifiable, Sendable {
         // not use update here, since it can settle a save or retire takes.
         try DatalessFiles.withoutDownloading {
             try AudioEditHistoryStore.writing(in: package, bookFile: source.lastPathComponent) {
-                try lease?.requireOnlyUse()
                 try check(in: package)
                 if case .sound = audio, let hold = AudioEditSetAside.hold(on: path, in: package, isAwaitingVersion: isAwaitingVersion) {
                     throw hold
                 }
+                try lease?.requireOnlyUse()
                 try remove(in: package, preserving: source)
             }
         }
