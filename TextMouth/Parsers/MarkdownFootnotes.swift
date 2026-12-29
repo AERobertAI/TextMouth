@@ -288,9 +288,16 @@ package struct MarkdownFootnotes {
         var literalTags: Set<String> = []
         /// cmark has already separated fenced, indented and inline code,
         /// raw markup and destinations from ordinary text.
-        func look(in node: MarkdownNode) {
+        func look(in node: MarkdownNode, level: Int, onMarkerLine: Bool = false) throws {
             switch node.kind {
             case .link, .image: return
+            case .htmlBlock:
+                // Both walks read the rest of a marker's line as Markdown
+                // once, inside this block's depth limit. Other HTML stays raw.
+                guard !onMarkerLine, let (_, rest) = MarkdownMarker.leading(of: node.literal), !rest.isEmpty else { return }
+                try MarkdownTree.read(String(rest), within: limits, insideLevel: level) {
+                    try look(in: $0, level: level, onMarkerLine: true)
+                }
             case .inlineHTML:
                 let tag = node.literal
                 guard !tag.hasSuffix("/>") else { return }
@@ -315,10 +322,10 @@ package struct MarkdownFootnotes {
                 if node.kind == .paragraph || node.kind == .heading || node.kind == .tableCell {
                     literalTags.removeAll(keepingCapacity: true)
                 }
-                for child in node.children { look(in: child) }
+                for child in node.children { try look(in: child, level: level + 1, onMarkerLine: onMarkerLine) }
             }
         }
-        try MarkdownTree.read(marked, within: limits, look)
+        try MarkdownTree.read(marked, within: limits) { try look(in: $0, level: 1) }
         return found
     }
 }

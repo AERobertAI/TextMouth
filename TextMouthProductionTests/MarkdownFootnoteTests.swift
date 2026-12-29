@@ -234,6 +234,21 @@ final class MarkdownFootnoteTests: XCTestCase {
         XCTAssertEqual(lines, ["Real. [^n] [^n] inside [^n] alt [^n]", "[^n]: Code", "[^n]", "Prose"])
     }
 
+    /// The app reads the rest of a page marker's line as Markdown. Only
+    /// its prose carries a note even though cmark first sees an HTML block.
+    @MainActor
+    func testAMarkOnThePageMarkersOwnLine() throws {
+        let source = "<!-- page: 3 -->Read[^n] or `[^n]`.\n\n[^n]: Details."
+        let read = try MarkdownDocParser.parseChapterWithStructure(markdown: source, includeNavigationHeadings: true)
+        XCTAssertEqual(read.chapter.text, "Read or [^n].\n\nDetails.")
+        XCTAssertEqual(read.chapter.pages.map(\.label), ["3"])
+        let page = try XCTUnwrap(FormattedMarkdownWriter.write(read.chapter, structure: read.structure))
+        XCTAssertEqual(page.html.components(separatedBy: "data-tm-note=").count, 2, page.html)
+        let export = try ExportDocumentWalker.document(fromMarkdown: source, book: ExportBookDetails(title: "Passes"))
+        let written = try MarkdownExportWriter.markdown(of: export)
+        XCTAssertTrue(written.contains("1. Details."), written)
+    }
+
     /// An inline HTML anchor and code span enclose ordinary cmark text
     /// nodes. Neither they nor the label of a reference link make marks.
     func testInlineHTMLAndReferenceLinksKeepTheirLiteralMarks() throws {
