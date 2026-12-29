@@ -1,0 +1,228 @@
+import Foundation
+import SwiftSoup
+import TextMouthBase
+
+/// Receives the same events from the Office and DTBook delegates and the
+/// guarded HTML tree. A level costs a frame on the heap, never a Swift call.
+/// On overflow count through the matching close and resume with the next word.
+final class EquationReader {
+    static let maximumBytes = 65_536
+    private static let maximumText = 16_384
+    private static let maximumNodes = 2_048
+    private var stack: [Frame] = []
+    private var depth = 0
+    private var nodes = 0
+    private var bytes = 0
+    private var office = false
+    private var alternative = ""
+    private var exceeded = false
+    var isOpen: Bool { depth > 0 }
+
+    /// Start an equation or a child inside one. Outside it, leave the
+    /// caller's own element handling entirely alone.
+    func start(_ name: String, _ attributes: [String: String]) -> Bool {
+        if !isOpen {
+            guard name == "oMath" || name == "math" else { return false }
+            office = name == "oMath"
+            let alt = attributes["alttext"] ?? ""
+            alternative = alt.utf8.count <= Self.maximumText ? alt.whitespaceCollapsed : ""
+            exceeded = false
+            nodes = 0
+            bytes = 0
+        }
+        depth += 1
+        nodes += 1
+        guard !exceeded, depth <= 48, nodes <= Self.maximumNodes else {
+            exceeded = true
+            return true
+        }
+        // Skip whole subtrees (including nested annotations and deletions).
+        guard depth == stack.count + 1 else { return true }
+        switch name {
+        case "annotation", "annotation-xml", "mphantom", "script", "style", "del", "moveFrom": return true
+        default: break
+        }
+        if office, name.hasSuffix("Pr") {
+            stack.append(Frame(name: name))
+        } else if office, stack.last?.name.hasSuffix("Pr") == true {
+            // OMML properties live one level below their owner's property
+            // element. Take just the scalar values we use, never layout.
+            if stack.count > 1 {
+                let value = attributes["m:val"] ?? attributes["w:val"] ?? attributes["val"] ?? "1"
+                if value.utf8.count <= 16 { stack[stack.count - 2].options[name] = value }
+            }
+        } else {
+            var frame = Frame(name: name)
+            if name == "mfenced" {
+                for key in ["open", "close", "separators"] {
+                    if let value = attributes[key], value.utf8.count <= 128 { frame.options[key] = value }
+                }
+            }
+            stack.append(frame)
+        }
+        return true
+    }
+
+    /// The parser can split a token at any character reference. Charge
+    /// before appending, including the parts we will eventually discard.
+    func characters(_ text: String) {
+        guard !exceeded, depth == stack.count, let last = stack.indices.last else { return }
+        bytes += text.utf8.count
+        guard bytes <= Self.maximumText else { exceeded = true; return }
+        stack[last].text += text
+    }
+
+    /// Only the outer close returns a reading. Missing arguments refuse the
+    /// whole expression, so an author's alternative wins over a wrong answer.
+    func end() -> Equation? {
+        guard isOpen else { return nil }
+        defer { depth -= 1 }
+        if !exceeded, depth == stack.count, let frame = stack.popLast() {
+            if office && frame.name.hasSuffix("Pr") { return nil }
+            if let part = frame.finish(office: office),
+               part.content.utf8.count <= Self.maximumBytes, part.reading.utf8.count <= Self.maximumText {
+                if let parent = stack.indices.last {
+                    stack[parent].parts.append(part)
+                    return nil
+                }
+                if !part.reading.isEmpty, part.mathML.utf8.count <= Self.maximumBytes { return part }
+            }
+            exceeded = true
+        }
+        guard depth == 1 else { return nil }
+        stack.removeAll()
+        return fallback
+    }
+
+    /// Never let a fallback expand unboundedly when escaped as XML.
+    private var fallback: Equation? {
+        guard !alternative.isEmpty else { return nil }
+        let part = Equation.token(alternative, "mtext")
+        return part.mathML.utf8.count <= Self.maximumBytes ? part : nil
+    }
+
+    /// An HTML document has already been parsed on MarkupGuard's stack.
+    /// Use its nodes directly, including prefixed MathML from XHTML. A nil
+    /// entry in the work list closes the last opening element.
+    static func read(_ root: Element) -> Equation? {
+        let reader = EquationReader()
+        var pending: [Node?] = [root]
+        while let visit = pending.popLast() {
+            if let element = visit as? Element {
+                let name = ParserUtilities.stripNamespacePrefix(element.tagName()).lowercased()
+                var attributes: [String: String] = [:]
+                for key in ["alttext", "open", "close", "separators"] where element.hasAttr(key) {
+                    attributes[key] = try? element.attr(key)
+                }
+                guard reader.start(name, attributes) else { return nil }
+                let children = element.getChildNodes()
+                guard !reader.exceeded, children.count + pending.count <= maximumNodes else { return reader.fallback }
+                pending.append(nil)
+                pending.append(contentsOf: children.reversed().map { $0 })
+            } else if let text = visit as? TextNode {
+                reader.characters(text.getWholeText())
+            } else if visit == nil, let done = reader.end() {
+                return done
+            }
+        }
+        return nil
+    }
+
+    /// One node whose children have been reduced in document order.
+    private struct Frame {
+        let name: String
+        var text = ""
+        var parts: [Equation] = []
+        var options: [String: String] = [:]
+
+        /// Office on/off flags with an omitted value mean on.
+        func flag(_ key: String) -> Bool {
+            guard let value = options[key] else { return false }
+            return value != "0" && value != "off" && value != "false"
+        }
+
+        /// Map both vocabularies to the same constructors. The argument
+        /// wrappers of OMML, including an empty degree, each give one row.
+        func finish(office: Bool) -> Equation? {
+            let word = text.whitespaceCollapsed
+            let empty = Equation.row([])
+            switch name {
+            case "t" where office: return .run(word)
+            case "mi", "mn", "mo", "mtext", "ms": return .token(word, name == "ms" ? "mtext" : name)
+            case "mspace": return .token(" ", "mtext")
+            case "r" where flag("vanish") || flag("webHidden"): return empty
+            case "f", "mfrac":
+                guard parts.count == 2, parts.allSatisfy({ !$0.reading.isEmpty }) else { return nil }
+                return parts[0].over(parts[1])
+            case "rad":
+                guard let base = parts.last else { return nil }
+                return base.root(degree: parts.count > 1 && !flag("degHide") ? parts.first : nil)
+            case "msqrt": return parts.isEmpty ? nil : Equation.row(parts).root(degree: nil)
+            case "mroot": return parts.count == 2 ? parts[0].root(degree: parts[1]) : nil
+            case "sSup", "msup", "sSub", "msub", "limLow", "limUpp", "munder", "mover":
+                guard parts.count == 2 else { return nil }
+                let below = name == "sSub" || name == "msub" || name == "limLow" || name == "munder"
+                let limit = name == "mover" || name == "munder" || name.hasPrefix("lim")
+                if limit, let accented = parts[0].accent(parts[1], below: below) { return accented }
+                return parts[0].scripts(lower: below ? parts[1] : nil, upper: below ? nil : parts[1], limits: limit)
+            case "msubsup", "sSubSup", "munderover":
+                guard parts.count == 3 else { return nil }
+                return parts[0].scripts(lower: parts[1], upper: parts[2], limits: name == "munderover")
+            case "nary":
+                guard parts.count == 3 else { return nil }
+                let sign = Equation.token(options["chr"] ?? "∫")
+                return .row([sign.scripts(
+                    lower: flag("subHide") || parts[0].reading.isEmpty ? nil : parts[0],
+                    upper: flag("supHide") || parts[1].reading.isEmpty ? nil : parts[1]
+                ), parts[2]])
+            case "acc", "bar", "groupChr":
+                guard let base = parts.first else { return nil }
+                let mark = Equation.token(options["chr"] ?? (name == "acc" ? "\u{302}" : "¯"))
+                let below = options["pos"] == "bot"
+                return base.accent(mark, below: below)
+                    ?? base.scripts(lower: below ? mark : nil, upper: below ? nil : mark, limits: true)
+            case "mfenced", "d":
+                return .fenced(parts, open: options["open"] ?? options["begChr"] ?? "(",
+                               close: options["close"] ?? options["endChr"] ?? ")",
+                               separators: options["separators"] ?? options["sepChr"] ?? (office ? "|" : ","))
+            case "mtd": return .table("mtd", [.row(parts)])
+            case "mr": return .table("mtr", parts.map { .table("mtd", [$0]) })
+            case "mtr", "mlabeledtr": return .table("mtr", parts)
+            case "eqArr": return .table("mtable", parts.map { .table("mtr", [.table("mtd", [$0])]) })
+            case "m", "mtable": return .table("mtable", parts)
+            case "semantics": return parts.first
+            case "oMath", "math", "r", "num", "den", "e", "sub", "sup", "lim", "deg", "func", "fName",
+                 "box", "borderBox", "mrow", "mstyle", "mpadded", "menclose":
+                if parts.isEmpty && !word.isEmpty { return .token(word, "mtext") }
+                return .row(parts)
+            default: return office ? .row(parts) : nil
+            }
+        }
+    }
+}
+
+/// A single XML equation outside a document. Use the same guarded XML
+/// reader as Office parts, including its ban on DTDs and external entities.
+final class EquationXML: OfficeXMLReader {
+    private let reader = EquationReader()
+    private var result: Equation?
+
+    /// Parse one bounded part. A broken XML document has no trusted result.
+    static func equation(in data: Data) -> Equation? {
+        guard data.count <= EquationReader.maximumBytes else { return nil }
+        let part = EquationXML(data: data, file: "math", format: .odt, usualPrefixes: [:])
+        do { try part.read() } catch { return nil }
+        return part.result
+    }
+
+    /// No surrounding package markup belongs to this part.
+    override func startElement(_ name: String, attributes: [String: String]) {
+        if !reader.start(ParserUtilities.stripNamespacePrefix(name), attributes) { skipSubtree() }
+    }
+
+    /// Only the equation's final close gives an answer.
+    override func endElement(_ name: String) { result = reader.end() }
+
+    /// XML references can split a token into several strings.
+    override func characters(_ text: String) { reader.characters(text) }
+}

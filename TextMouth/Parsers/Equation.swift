@@ -1,0 +1,186 @@
+import Foundation
+import TextMouthBase
+
+/// One presentation tree, folded from the leaves up. Each finished subtree
+/// has both its linear reading and its safe Presentation MathML. Only the
+/// constructors here choose tag names. Neither a book nor an edited marker
+/// can supply markup, styles, URLs or event handlers to the web view.
+package struct Equation: Equatable, Sendable {
+    package let reading: String
+    let content: String
+
+    /// The root of the equation, including the fallback for a text reader.
+    package var mathML: String {
+        "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" alttext=\"\(XMLEscaping.attribute(reading))\">\(content)</math>"
+    }
+
+    /// A token. The tag is a constant of this reader, never the source's name.
+    static func token(_ text: String, _ tag: String = "mo") -> Self {
+        Self(reading: text, content: "<\(tag)>\(XMLEscaping.text(text))</\(tag)>")
+    }
+
+    /// A Word run can be a single identifier, several terms, or half a
+    /// number. Split at signs so that "i=1" and three MathML tokens agree.
+    static func run(_ text: String) -> Self {
+        var parts: [Self] = []
+        var word = ""
+        // Only explicit mathematical signs separate runs. In particular a
+        // decimal point and an apostrophe belong to their number or symbol.
+        func finishWord() {
+            guard !word.isEmpty else { return }
+            let kind = word.first?.isNumber == true ? "mn" : word.contains(" ") ? "mtext" : "mi"
+            parts.append(token(word, kind))
+            word = ""
+        }
+        for letter in text {
+            if operators.contains(letter) || "()[]{};,|".contains(letter) {
+                finishWord()
+                parts.append(token(String(letter)))
+            } else { word.append(letter) }
+        }
+        finishWord()
+        return row(parts)
+    }
+
+    private static let operators = Set("+-−±∓×÷⋅·*=≠≈≡≤≥<>→↔⇒⇔∈∉⊂⊃∪∩∧∨∝")
+    private static let largeOperators: Set<String> = ["∑", "∏", "∐", "∫", "∬", "∭", "∮", "⋃", "⋂", "lim"]
+
+    /// Leave adjacent factors together, put spaces around binary signs and
+    /// keep a unary sign with its operand. Never read XML indentation.
+    static func row(_ parts: [Self]) -> Self {
+        if parts.count == 1, let only = parts.first { return only }
+        var words = ""
+        var afterSign = true
+        for part in parts {
+            let text = part.reading
+            let sign = text.count == 1 && text.first.map(operators.contains) == true
+            let unary = afterSign && (text == "-" || text == "−" || text == "+")
+            if sign && !unary { words += " " }
+            words += text
+            if (sign && !unary) || text == "," || text == ";" || part.hasLimits { words += " " }
+            afterSign = sign || text == "(" || text == "[" || text == "{"
+        }
+        return Self(reading: words.whitespaceCollapsed, content: "<mrow>" + parts.map(\.content).joined() + "</mrow>")
+    }
+
+    /// A base or one side of a fraction needs grouping when it contains
+    /// several terms, including a nested division.
+    private var operand: String {
+        if reading.first == "(", reading.last == ")" { return reading }
+        return reading.contains(where: { $0.isWhitespace || $0 == "/" }) ? "(" + reading + ")" : reading
+    }
+
+    /// Two terms separated by a fraction bar.
+    func over(_ denominator: Self) -> Self {
+        Self(reading: operand + "/" + denominator.operand, content: "<mfrac>\(content)\(denominator.content)</mfrac>")
+    }
+
+    /// An ordinary square root, or a radical with a degree.
+    func root(degree: Self?) -> Self {
+        if let degree, !degree.reading.isEmpty {
+            let index = Self.script(degree.reading, raised: true)
+            return Self(reading: index + "√(" + reading + ")", content: "<mroot>\(content)\(degree.content)</mroot>")
+        }
+        return Self(reading: "√(" + reading + ")", content: "<msqrt>\(content)</msqrt>")
+    }
+
+    /// Unicode's raised and lowered characters. A mixed expression is all
+    /// on one level, so that the first normal character cannot end a script.
+    private static let raised = Dictionary(uniqueKeysWithValues: zip(
+        "0123456789+-=()abcdefghijklmnoprstuvwxyzABDEGHIJKLMNOPRTUVW",
+        "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻᴬᴮᴰᴱᴳᴴᴵᴶᴷᴸᴹᴺᴼᴾᴿᵀᵁⱽᵂ"
+    ))
+    private static let lowered = Dictionary(uniqueKeysWithValues: zip(
+        "0123456789+-=()aehijklmnoprstuvx", "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ"
+    ))
+
+    /// Use one unambiguous notation for the entire index.
+    private static func script(_ text: String, raised: Bool) -> String {
+        let table = raised ? Self.raised : lowered
+        var result = ""
+        for character in text where !character.isWhitespace {
+            guard let small = table[character == "−" ? "-" : character] else {
+                return (raised ? "^(" : "_(") + text + ")"
+            }
+            result.append(small)
+        }
+        return result
+    }
+
+    /// A limit with a following integrand or summand needs a space.
+    private var hasLimits: Bool {
+        content.hasPrefix("<munderover>") || content.hasPrefix("<munder><mo>") || content.hasPrefix("<mover><mo>")
+    }
+
+    /// Both Office and MathML can put a sum's limits either above and below
+    /// the operator or beside it. Preserve the indices even when only one
+    /// exists. Ordinary powers and indices never need interface words.
+    func scripts(lower: Self?, upper: Self?, limits: Bool = false) -> Self {
+        guard lower != nil || upper != nil else { return self }
+        let large = Self.largeOperators.contains(reading)
+        let tag: String
+        if large || limits {
+            tag = lower == nil ? "mover" : upper == nil ? "munder" : "munderover"
+        } else {
+            tag = lower == nil ? "msup" : upper == nil ? "msub" : "msubsup"
+        }
+        var line = operand
+        if large, let lower, let upper {
+            line += " " + EquationWording.limits(lower.reading, upper.reading)
+        } else {
+            if let lower { line += Self.script(lower.reading, raised: false) }
+            if let upper { line += Self.script(upper.reading, raised: true) }
+        }
+        let children = content + (lower?.content ?? "") + (upper?.content ?? "")
+        return Self(reading: line, content: "<\(tag)>\(children)</\(tag)>")
+    }
+
+    /// A hat, vector arrow, bar, tilde, or dot stays on its base, without
+    /// turning an ordinary upper limit into an accent.
+    func accent(_ mark: Self, below: Bool) -> Self? {
+        let sign: String
+        switch mark.reading {
+        case "^", "ˆ", "\u{302}": sign = "\u{302}"
+        case "→", "⃗": sign = "\u{20D7}"
+        case "¯", "‾", "_", "\u{305}", "\u{332}": sign = below ? "\u{332}" : "\u{305}"
+        case "~", "˜", "\u{303}": sign = "\u{303}"
+        case "˙", ".", "\u{307}": sign = "\u{307}"
+        case "¨", "\u{308}": sign = "\u{308}"
+        default: return nil
+        }
+        let tag = below ? "munder" : "mover"
+        let attribute = below ? "accentunder" : "accent"
+        return Self(reading: operand + sign, content: "<\(tag) \(attribute)=\"true\">\(content)\(mark.content)</\(tag)>")
+    }
+
+    /// Expand the old mfenced shorthand into MathML Core's row and signs.
+    /// A missing separator repeats the last one, an empty list means none.
+    static func fenced(_ parts: [Self], open: String, close: String, separators: String) -> Self {
+        var row: [Self] = []
+        if !open.isEmpty { row.append(token(open)) }
+        let signs = separators.filter { !$0.isWhitespace }
+        var next = signs.makeIterator()
+        for (index, part) in parts.enumerated() {
+            if index > 0, let sign = next.next() ?? signs.last { row.append(token(String(sign))) }
+            row.append(part)
+        }
+        if !close.isEmpty { row.append(token(close)) }
+        return Self.row(row)
+    }
+
+    /// Matrix cells, rows and the complete matrix, in row-major order.
+    static func table(_ tag: String, _ parts: [Self]) -> Self {
+        let words = parts.map(\.reading).joined(separator: tag == "mtable" ? "; " : ", ")
+        let line = tag == "mtable" ? "[" + words + "]" : words
+        return Self(reading: line, content: "<\(tag)>" + parts.map(\.content).joined() + "</\(tag)>")
+    }
+}
+
+/// The only words added to an equation, in the interface language at import.
+enum EquationWording {
+    /// A whole phrase so a language may put the words after either limit.
+    static func limits(_ lower: String, _ upper: String) -> String {
+        // Translators: Part of the reading of a sum or integral. %1$@ is the lower limit (such as i = 1), %2$@ the upper limit (such as n).
+        InterfaceText.line("equation.limits", "from \(lower) to \(upper)")
+    }
+}

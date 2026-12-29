@@ -1693,6 +1693,7 @@ targets:
       - TextMouthProductionTests/EPUBExportWriterTests.swift
       - TextMouthProductionTests/EPUBLinkAddressTests.swift
       - TextMouthModuleTests/EPUBMediaOverlayTests.swift
+      - TextMouthModuleTests/EquationTests.swift
       - TextMouthProductionTests/EPUBMetadataKeptBytesTests.swift
       - TextMouthProductionTests/EPUBPackageEditorTests.swift
       - TextMouthProductionTests/EPUBRoundTripSupport.swift
