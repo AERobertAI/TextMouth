@@ -623,6 +623,29 @@ final class SealedBookTests: XCTestCase {
         }
     }
 
+    /// Both readers made an edit. Giving the late one its own kept name
+    /// lets a password change or removal finish and preserves both texts.
+    func testLateDraftAndTheEditInsideTheBookBothSurvive() throws {
+        for changeFirst in [false, true] {
+            let book = try makeBook()
+            let text = MarkdownCacheService.cacheURL(for: book)
+            let first = Data("Edit made on the first device.".utf8)
+            let second = Data("Edit made on another device.".utf8)
+            try SavedFile.write(first, to: text)
+            var wrapped = try BookProtection.apply(.protect(password), to: book)
+            try SavedFile.write(second, to: text)
+            if changeFirst {
+                let change = BookProtection.Edit.change(try XCTUnwrap(wrapped.file), Secret("hinges 18"))
+                wrapped = try BookProtection.apply(change, to: wrapped.book)
+                XCTAssertFalse(FileManager.default.fileExists(atPath: text.path))
+            }
+            _ = try BookProtection.apply(.remove(XCTUnwrap(wrapped.file)), to: wrapped.book)
+            XCTAssertEqual(try Data(contentsOf: text), first)
+            let copies = LibraryIndexQuarantine.existingCopies(of: text, marker: TextMouthPaths.keptTextCopyMarker)
+            XCTAssertEqual(try copies.map { try Data(contentsOf: $0) }, [second])
+        }
+    }
+
     /// A sync can replace the source while the previous device's local
     /// cache and index remain. Only text known to be replaceable may go.
     func testArrivingWrapperRetiresThePreviousReadingButPreservesALocalEdit() throws {

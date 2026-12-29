@@ -208,14 +208,21 @@ enum BookProtection {
         for entry in entries {
             var target = folder.appendingPathComponent(entry.path)
             if let digest = entry.digest {
-                // A local draft left by a sync is not the reading that
-                // was sealed. Keep it under the usual name for an edit.
-                if entry.path == PackageFileNames.contentMarkdownFileName,
-                   !files.fileExists(atPath: target.path) {
-                    target = LibraryIndexQuarantine.copyURL(for: target, at: Date(), marker: TextMouthPaths.keptTextCopyMarker)
-                }
-                if !files.fileExists(atPath: target.path) {
-                    try files.copyItem(at: book.tmbDirectory.appendingPathComponent(entry.path), to: target)
+                let source = book.tmbDirectory.appendingPathComponent(entry.path)
+                // A different draft from a peer needs its own name even
+                // when the encrypted book already holds an edited text.
+                if entry.path == PackageFileNames.contentMarkdownFileName {
+                    if FileStamp(of: target) != nil, try FileDigest.sha256(of: target) == digest { continue }
+                    let kept = LibraryIndexQuarantine.createCopy(of: target, marker: TextMouthPaths.keptTextCopyMarker, now: Date()) { copy in
+                        // A kept copy from the same second can still be
+                        // waiting to be carried under its original name.
+                        if entries.contains(where: { $0.path == copy.lastPathComponent }) { throw CocoaError(.fileWriteFileExists) }
+                        try files.copyItem(at: source, to: copy)
+                    }
+                    guard let kept else { throw ProtectionRemoval.Failure.couldNotWrite }
+                    target = kept
+                } else if !files.fileExists(atPath: target.path) {
+                    try files.copyItem(at: source, to: target)
                 }
                 guard FileStamp(of: target) != nil, try FileDigest.sha256(of: target) == digest else {
                     throw ProtectionRemoval.Failure.wouldChangeDocument
