@@ -1554,6 +1554,8 @@ extension LibraryViewModel {
         guard let generated = try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(
             for: &updatedBook, from: source, replacingEditedText: force, adoptingTableCommas: adoptingTableCommas, batch: batch
         ) else {
+            // A file which gained a password cannot keep the result.
+            if source.isAddingPictures { throw EditedTextKept(bookTitle: book.title) }
             return .summaryOnly(nil)
         }
         // A file that went to the cloud while the cache was written may have

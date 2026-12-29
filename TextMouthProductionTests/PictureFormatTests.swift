@@ -1,7 +1,9 @@
 import ImageIO
+import PDFKit
 import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
@@ -339,6 +341,35 @@ final class PictureFormatTests: XCTestCase {
         context.endPDFPage()
         context.closePDF()
         return url
+    }
+
+    /// Even after the reader has unlocked a PDF for this session, its
+    /// words must never travel in the package or the descriptions record.
+    @MainActor
+    func testPasswordProtectionKeepsEvenAnOpenBookOutOfDescribePictures() async throws {
+        let pdf = try XCTUnwrap(PDFDocument(url: try illustratedPDF()))
+        let file = try makeSandboxDirectory("Protected").appendingPathComponent("Plan.pdf")
+        guard pdf.write(to: file, withOptions: [.userPasswordOption: "example", .ownerPasswordOption: "owner"]) else {
+            return XCTFail("Could not make a password-protected PDF.")
+        }
+        let book = try makePictureBook(holding: file, format: .pdf, suffix: "pdf")
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let reader = ScriptedEvidenceReader.finding(PictureFixtures.chart)
+        let describer = PictureFixtures.describer(reader: reader)
+        XCTAssertTrue(book.isPasswordProtected)
+        XCTAssertFalse(LibraryViewModel.canDescribePictures(of: book))
+        let locked = await library.describePictures(of: book, describer: describer)
+        XCTAssertEqual(locked, ProtectionWording.explanation)
+        try UnlockedSources.unlock(fileAt: book.bookFileURL, format: .pdf, password: Secret("example"))
+        defer { UnlockedSources.release(book.bookFileURL) }
+        XCTAssertFalse(book.isLockedForDisplay)
+        XCTAssertFalse(LibraryViewModel.canDescribePictures(of: book))
+        let open = await library.describePictures(of: book, describer: describer)
+        XCTAssertEqual(open, ProtectionWording.explanation)
+        XCTAssertEqual(reader.askedCount, 0)
+        XCTAssertNil(PictureDescriptionStore.read(from: book.tmbDirectory).record)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: MarkdownCacheService.cacheURL(for: book).path))
     }
 
     /// The source can be reopened on another device. The digest names

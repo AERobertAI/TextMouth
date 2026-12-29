@@ -124,12 +124,10 @@ extension LibraryViewModel {
     /// counts only, never a picture's words.
     nonisolated static let picturesDescribedLogTag = "PICTURES_DESCRIBED"
 
-    /// Whether Describe Pictures… can describe `book`'s pictures. It reads no file
-    /// (`Book.isLockedForDisplay`), since the Book menu asks it as it is
-    /// drawn; a locked book it does not know of yet is refused by the
-    /// reading itself, in its own words.
+    /// The menu checks only in-memory answers. Even when temporarily
+    /// unlocked, a protected book must leave no plain descriptions behind.
     nonisolated static func canDescribePictures(of book: Book) -> Bool {
-        book.supportsPictureDescriptions && !book.isLockedForDisplay
+        book.supportsPictureDescriptions && !book.isProtectedForDisplay && !UnlockedSources.isUnlocked(book.bookFileURL)
     }
 
     /// Describes pictures without author text and improves older machine
@@ -152,7 +150,8 @@ extension LibraryViewModel {
         of book: Book, describer: PictureDescriber? = nil,
         announcingProgress announce: (@MainActor (String) -> Void)? = nil
     ) async -> String {
-        guard Self.canDescribePictures(of: book) else { return PictureWording.unsupportedFormat }
+        guard book.supportsPictureDescriptions else { return PictureWording.unsupportedFormat }
+        guard Self.canDescribePictures(of: book) else { return ProtectionWording.explanation }
         // Refused in the words every command waits in while a book's text
         // is read again, and while a text extraction runs.
         if let busy = readingAgainRefusal() { return PictureWording.failed(busy) }
@@ -233,9 +232,9 @@ extension LibraryViewModel {
                 saved = try await OffMainWork.runThrowing {
                     let boundary = StorageBoundary.shared
                     return try boundary.perform(.textExtraction) { _ in
-                        try PictureDescriptionStore.writeDescribed(
-                            record, since: existing, for: boundary.rebasedToCurrent(book)
-                        )
+                        let current = boundary.rebasedToCurrent(book)
+                        guard !current.isPasswordProtected else { throw LibraryEditFailure(message: ProtectionWording.explanation) }
+                        return try PictureDescriptionStore.writeDescribed(record, since: existing, for: current)
                     }
                 }
             } catch {
@@ -333,6 +332,8 @@ extension LibraryViewModel {
         if let refusal = MaintenanceFileAccess.live.missingFileRefusal(of: book) {
             return .failed(refusal)
         }
+        // A command can arrive before the library's background check.
+        guard !book.isPasswordProtected else { return .failed(ProtectionWording.explanation) }
         do {
             guard let open = book.format.pictureReader else { return .failed(PictureWording.unsupportedFormat) }
             let access = MaintenanceFileAccess.live
