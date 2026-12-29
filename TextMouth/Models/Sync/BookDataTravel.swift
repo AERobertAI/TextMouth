@@ -72,6 +72,7 @@ enum BookDataTravel {
         "lastPlaybackStopped": .stays(ownHistory),
         "localVoiceID": .travels(.register(.voice)),
         "localWPM": .travels(.register(.rate)),
+        "localHeadingPause": .travels(.sharedValue("headingPause")),
         "localPitch": .travels(.register(.pitch)),
         "skippedHeadingIDs": .travels(.register(.skippedHeadings)),
         "skippedHeadings": .travels(.register(.skippedHeadings)),

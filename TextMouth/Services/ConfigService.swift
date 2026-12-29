@@ -264,6 +264,8 @@ final class ConfigService: ObservableObject {
         var nextBookWindow: String = ""
         /// Punctuation pause level (0 = none, 1 = subtle, 2 = moderate, 3 = heavy)
         var punctuationPauseLevel: Double = SettingsPolicy.punctuationPauseLevel.configDefault
+        /// Extra time between headings. An older file leaves the current choice alone.
+        var headingPauseSeconds: Double?
         /// UUID of the last book that was opened/played (for quick-resume)
         var lastOpenedBookID: String = ""
         /// Auto-play when navigating to a heading, bookmark, or search result
@@ -562,6 +564,7 @@ final class ConfigService: ObservableObject {
             endOfBookBehavior = fields.rawChoice(.endOfBookBehavior, rule: SettingsPolicy.endOfBookBehavior)
             nextBookWindow = fields.rawChoice(.nextBookWindow, rule: SettingsPolicy.nextBookWindow)
             punctuationPauseLevel = fields.number(.punctuationPauseLevel, rule: SettingsPolicy.punctuationPauseLevel)
+            headingPauseSeconds = fields.optionalValue(.headingPauseSeconds) { SettingsPolicy.validatedHeadingPause($0) }
             lastOpenedBookID = fields.value(.lastOpenedBookID, default: fallback.lastOpenedBookID)
             autoPlayOnNavigate = fields.value(.autoPlayOnNavigate, default: fallback.autoPlayOnNavigate)
             moveToTrashInsteadOfDeleting = fields.value(
@@ -731,7 +734,7 @@ final class ConfigService: ObservableObject {
                 mirrored += sameNames([
                     "defaultAudioSpeed", "defaultAudioPitch",
                     "skipForwardUnit", "skipBackwardUnit", "shiftSkipForwardUnit", "shiftSkipBackwardUnit",
-                    "rewindOnResumeUnit", "rewindSmartMode", "rewindSmartThreshold", "punctuationPauseLevel",
+                    "rewindOnResumeUnit", "rewindSmartMode", "rewindSmartThreshold", "punctuationPauseLevel", "headingPauseSeconds",
                     "autoPlayOnNavigate", "endOfBookBehavior", "nextBookWindow", "sleepFadeOutDuration", "sleepTimerAutoClose",
                     "playbackNavigationUnitControlMode", "showBookmarkInPlaybackControls",
                     "showSpeedInPlaybackControls", "showExportInReaderToolbar", "includeSpeedWithTimes",

@@ -428,6 +428,23 @@ enum SettingsPolicy {
     static let punctuationPauseLevel = NumericSettingRule(
         key: "punctuationPauseLevel", range: 0...3, defaultValue: 0
     )
+    /// Real seconds before a heading, in quarters, for speech and recordings.
+    static let headingPauseSeconds = NumericSettingRule(key: "headingPauseSeconds", range: 0...5, defaultValue: 0)
+    static let headingPauseStep = 0.25
+    /// One step below None in Book Settings. Sync must carry a reset even to
+    /// a device that still holds the old override. An absent key sends nothing.
+    static let inheritHeadingPause = -headingPauseStep
+
+    /// A book keeps a slider stop, including an explicit return to Settings.
+    static func localHeadingPause(_ value: Double) -> Double? {
+        value == inheritHeadingPause || value == validatedHeadingPause(value) ? value : nil
+    }
+
+    /// Put a value from the file or preferences on the same steps as the slider.
+    static func validatedHeadingPause(_ seconds: Double) -> Double {
+        (headingPauseSeconds.validated(seconds) / headingPauseStep).rounded() * headingPauseStep
+    }
+
     /// Seconds to ignore media commands after a Bluetooth device disconnects
     /// (Miscellaneous settings slider).
     static let bluetoothDisconnectDelay = NumericSettingRule(

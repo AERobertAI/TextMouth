@@ -366,6 +366,8 @@ struct BookState: Codable, KeepsUnknownKeysBesideSynthesizedCoding {
     var localWPM: Double?
     /// Per-book pitch multiplier override (nil = use global setting, range 0.5–2.0)
     var localPitch: Double?
+    /// The book's choice of pause in seconds, including a return to Settings.
+    var localHeadingPause: Double?
     /// Heading IDs that should be skipped during playback (`Heading.id`),
     /// which all older builds keep; `skippedHeadings` follows every change
     /// to them (T06), as `Book`'s do.
@@ -467,6 +469,7 @@ struct BookState: Codable, KeepsUnknownKeysBesideSynthesizedCoding {
         localVoiceID: String? = nil,
         localWPM: Double? = nil,
         localPitch: Double? = nil,
+        localHeadingPause: Double? = nil,
         skippedHeadingIDs: [String]? = nil,
         skippedHeadings: [SkippedHeading]? = nil,
         waitingSkippedHeadings: [SkippedHeading]? = nil,
@@ -494,6 +497,7 @@ struct BookState: Codable, KeepsUnknownKeysBesideSynthesizedCoding {
         self.localVoiceID = localVoiceID
         self.localWPM = localWPM
         self.localPitch = localPitch
+        self.localHeadingPause = localHeadingPause
         self.skippedHeadingIDs = skippedHeadingIDs
         self.skippedHeadings = SkippedHeading.inStep(with: skippedHeadingIDs, keeping: skippedHeadings)
         self.waitingSkippedHeadings = SkippedHeading.stored(waitingSkippedHeadings)
@@ -531,6 +535,7 @@ struct BookState: Codable, KeepsUnknownKeysBesideSynthesizedCoding {
         localVoiceID = try container.decodeIfPresent(String.self, forKey: .localVoiceID)
         localWPM = fields.optionalValue(.localWPM, validate: SettingsPolicy.usableLocalSpeed)
         localPitch = fields.optionalValue(.localPitch, validate: SettingsPolicy.validatedLocalPitch)
+        localHeadingPause = fields.optionalValue(.localHeadingPause, validate: SettingsPolicy.localHeadingPause)
         skippedHeadingIDs = try container.decodeIfPresent([String].self, forKey: .skippedHeadingIDs)
         // As `Book` decodes them: unreadable ones count as none, and they
         // are put in step with the IDs.

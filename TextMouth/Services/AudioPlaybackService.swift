@@ -620,6 +620,10 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// Called on the main queue once each time playback runs to the end of
     /// what it was asked to play, never while it is paused.
     var onPlaybackFinished: (() -> Void)?
+    /// True when this mark only changes the chapter label on the current item.
+    var onChapterMark: (() -> Bool)?
+    /// A listener's pause or sleep timer may end a chapter inside a clip's file.
+    var stopsAfterLastClip: (() -> Bool)?
     var onPositionUpdate: ((TimeInterval) -> Void)?
     /// Called on the main queue once for each failure, after `failure` is
     /// set and playback has halted. A file that fails never also reports
@@ -688,7 +692,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// on to the next clip instead, until the last.
     private var clipEndTime: TimeInterval?
 
-    /// The file time where a voice must speak before the next recorded
+    /// The file time where speech or silence must precede the next recorded
     /// words. Stop the player itself there. Waiting for a boundary callback
     /// on the main thread lets those words play when the thread is busy.
     /// Clear the limit on reuse, leaving ordinary clips as they were.
@@ -1840,12 +1844,22 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// - Returns: False when the clip's file failed its check, which
     ///   `load(url:)` has reported, naming that file, after halting
     ///   playback.
-    private func loadClip(_ index: Int, of chain: AudioClipChain) -> Bool {
+    func loadClip(_ index: Int, of chain: AudioClipChain) -> Bool {
+        guard chain.clips.indices.contains(index) else { return false }
         let clip = chain.clips[index]
         guard load(url: clip.url) else { return false }
         chained = ChainedPlayback(chain: chain, clipIndex: index)
-        setClipEndTime(clip.end, beforePassage: chain.isCut && index == chain.clips.count - 1)
+        refreshClipBoundary()
         return true
+    }
+
+    /// Only the final clip needs to stop for a heading. Recheck it if the
+    /// listener changes the pause or the timer while the chapter plays.
+    func refreshClipBoundary() {
+        guard let chained else { return }
+        let chain = chained.chain, index = chained.clipIndex
+        let stop = index == chain.clips.count - 1 && (chain.isCut || stopsAfterLastClip?() == true)
+        setClipEndTime(chain.clips[index].end, beforePassage: stop)
     }
 
     /// Move a chain's playback to `chapterTime` seconds into the chapter.
@@ -2158,7 +2172,8 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
             // into.
             break
         case .finishClip:
-            reachedEnd()
+            // The continuous file keeps its player, its clock and its pitch tap.
+            if chained != nil || passageEnd != nil || onChapterMark?() != true { reachedEnd() }
         case .publish(let position):
             recordPosition(atFileTime: position)
             onPositionUpdate?(currentTime)

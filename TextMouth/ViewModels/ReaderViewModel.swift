@@ -475,14 +475,11 @@ final class ReaderViewModel: ObservableObject {
     /// folder, as one chain (see `audioClipChain(forChapterAt:)`).
     var audioSegments: [AudioSegment] = []
 
-    /// The silence the reader keeps after each chapter before it starts the
-    /// next, while the book plays on from one chapter into the next
-    /// (`ChapterPauses`): for now, the pauses a multi-file audiobook's
-    /// manifest puts between its tracks; none for every other book, which
-    /// plays straight on as it always has. Set as the book loads, from the
-    /// manifest, never from the saved index (`LoadedContent.chapterPauses`).
-    /// Accessed from the Playback extension.
+    /// The manifest alone. The reader combines it with the current setting at each boundary.
     var chapterPauses = ChapterPauses.none
+
+    /// Only a listener's pause keeps text and VoiceOver on the words just heard.
+    var headingAfterPause: TextPlace?
 
     /// The start of the cursor's chapter, waiting out the pause after the
     /// chapter that played to its end (`chapterPauses`); nil the rest of
@@ -800,8 +797,8 @@ final class ReaderViewModel: ObservableObject {
     /// by `announcePendingJump()`.
     var pendingJumpAnnouncement: String?
 
-    /// Base offset for word-spoken callback tracking
-    var utteranceBaseOffset: Int = 0
+    /// The part of the prepared chapter handed to the voice, or nil for a whole chapter.
+    var utteranceRange: Range<Int>?
     private var cancellables = Set<AnyCancellable>()
     /// Coalesces rapid playback cursor changes into a single UI refresh.
     private var playbackUIRefreshWorkItem: DispatchWorkItem?
@@ -1105,6 +1102,24 @@ final class ReaderViewModel: ObservableObject {
     /// arrives before it), so the refresh waits for the main queue's next
     /// turn, by which time it is.
     private func observeSpokenAudioSettings() {
+        // Update queued tracks immediately. Recut whole speech once the slider settles.
+        settingsViewModel.objectWillChange.merge(with: $book.map(\.localHeadingPause).removeDuplicates().map { _ in () })
+            .receive(on: DispatchQueue.main)
+            .map { [weak self] in self?.headingPause }
+            .prepend(headingPause)
+            .removeDuplicates().dropFirst()
+            .handleEvents(receiveOutput: { [weak self] _ in self?.nameFileAfterCurrentChapter() })
+            .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, !self.hasClosed, !self.isAudioBook, self.utteranceRange == nil, self.headingPause > 0,
+                      self.speechService.isSpeaking, !self.speechService.isPaused, !self.sleepTimerIsFadingOutHere,
+                      let start = self.speechStartFromCursor(), start.speech.chapterIndex == self.currentChapterIndex,
+                      start.speech.text == self.speechService.currentText,
+                      self.pauseHeading(in: start, atOpening: false) != nil else { return }
+                self.startSpeaking(start)
+            }
+            .store(in: &cancellables)
+
         substitutionService.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refreshLookAhead() }
@@ -1212,7 +1227,7 @@ final class ReaderViewModel: ObservableObject {
             .receive(on: DispatchQueue.main)
             // A late Stop from speech cannot silence the next recording's UI.
             .filter { [weak self] _ in self?.usesAudioPlayer == false }
-            .map { [weak self] isSpeaking in isSpeaking || self?.isWaitingForChapterSpeech == true }
+            .map { [weak self] in $0 || self?.isWaitingForChapterSpeech == true || self?.isWaitingOutChapterPause == true }
             .assign(to: &$isCurrentlyPlaying)
         speechService.$isPaused
             .receive(on: DispatchQueue.main)
@@ -1319,7 +1334,8 @@ final class ReaderViewModel: ObservableObject {
         speechService.localVoiceIDs = { [weak self] in self?.localVoiceIDs ?? [] }
         speechService.onLateVoice = { [weak self] in self?.prepareCurrentVoice() }
         speechService.onWordSpoken = { [weak self] range, _ in
-            guard let self = self else { return }
+            // A trailing word report must not move the cursor during a listener's pause.
+            guard let self, self.headingAfterPause == nil else { return }
             if self.isAudioBook {
                 self.followNarrationWord(at: range.location)
                 return
@@ -1327,11 +1343,8 @@ final class ReaderViewModel: ObservableObject {
             // Map from modified-text (speech service) offset back to original-text offset
             // using the full composed offset map that tracks all transformation stages
             // (filtering, punctuation pauses, substitutions).
-            if let map = self.currentOffsetMap, map.hasChanges {
-                self.currentCharacterOffset = map.toOriginal(range.location)
-            } else {
-                self.currentCharacterOffset = range.location
-            }
+            let offset = range.location.clampedPlus(self.utteranceRange?.lowerBound ?? 0)
+            self.currentCharacterOffset = self.currentOffsetMap?.toOriginal(offset) ?? offset
         }
 
         // Each chapter's speech, once it starts, reports its end for its own
@@ -2847,6 +2860,7 @@ final class ReaderViewModel: ObservableObject {
         speechService.releaseSpeech()
         currentTransformation = nil
         currentOffsetMap = nil
+        utteranceRange = nil
         pendingPlaybackUIRefresh = nil
         visibleTextWindowState = nil
         displayVisibleTextWindow = ""

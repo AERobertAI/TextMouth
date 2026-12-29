@@ -127,6 +127,7 @@ struct BookSettingsSheet: View {
         case .voice: voice
         case .preview: preview
         case .slider(let slider): self.slider(slider)
+        case .headingPause: PlaybackSlider(.headingPause(following: model.shown.globalHeadingPause), value: $model.headingPause)
         case .endOfBook: endOfBook
         case .saveToGlobal: saveToGlobal
         case .reset: reset

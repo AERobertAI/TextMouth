@@ -118,6 +118,7 @@ For a passage, select words in Plain Text or Formatted Text before choosing Expo
   With it off, From and To choose a range of headings, or the whole book is exported if there are no headings.
 - Adjust Speed and Pitch.
   The next row gives the estimated playing time and file size, followed by the voice and a line about Apple's licence.
+  The file and the estimate include [pauses between headings](exporting-spoken-audio.md#formats-and-chapters).
   If you choose a Personal Voice or have no voice installed, the refusal names the iPhone's Settings.
 - TextMouth writes each finished chapter into the file while the voice speaks the next one.
   Progress tells you which chapter the voice has reached.
