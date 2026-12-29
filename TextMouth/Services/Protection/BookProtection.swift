@@ -13,6 +13,7 @@ enum BookProtection {
         case protect(Secret)
         case change(SealedFile, Secret)
         case remove(SealedFile)
+        case removeNative
     }
 
     /// The new row and a temporary hold for any readers already open.
@@ -28,6 +29,7 @@ enum BookProtection {
               !FileManager.default.fileExists(atPath: HeldTextReadings.file(of: book.id).path),
               let package = SealedText.package(of: book),
               !DatalessFiles.isDataless(package), !DatalessFiles.isDataless(book.bookFileURL),
+              FileManager.default.isWritableFile(atPath: package.path), !SavedFile.isLocked(book.bookFileURL),
               FileIdentity(itemAt: book.bookFileURL) != nil,
               StoreFetch.pointer(in: package)?.files.contains(where: { !$0.onThisDevice && $0.travels }) != true
         else { throw ProtectionRemoval.Failure.couldNotWrite }
@@ -54,6 +56,11 @@ enum BookProtection {
         try DatalessFiles.withoutDownloading {
             let package = try checkedPackage(of: book)
             let before = try SealedBook.inventory(in: package)
+            // A checkpoint may have reached the record before the index.
+            // Seal or restore the newest set of places once, here.
+            let record = try StoredBookRecord.read(from: package)
+            var book = book
+            book.takeStandingReadingState(of: record.info)
             let stage = try ImportStaging.forProtection(of: package, reading: false)
             defer { stage.discard() }
             let folder = stage.directory
@@ -79,6 +86,17 @@ enum BookProtection {
                 try carryCompanions(before, of: book, to: folder, keepingReading: false)
                 file = nil
                 next = try book.restoredRow(from: folder, format: plan.format, using: held)
+            case .removeNative:
+                // A stop cannot leave a readable PDF or archive with its
+                // bookmark words still requiring the vanished password.
+                if book.bookmarks.contains(where: \.hasSealedWords) {
+                    guard let key = UnlockedSources.readingKey(for: book.bookFileURL) else { throw UnlockFailure.damaged }
+                    next.bookmarks = try book.bookmarks.map { try $0.opened(using: key) }
+                }
+                try ProtectionRemoval.removePassword(fromFileAt: book.bookFileURL, format: book.format, writingTo: destination)
+                try carryCompanions(before, of: book, to: folder, keepingReading: false)
+                next.metadataReaderVersion = nil
+                file = nil
             }
             let pointer = StorePointer.fileName
             if before.contains(where: { $0.path == pointer }) {
@@ -86,11 +104,15 @@ enum BookProtection {
             }
 
             next.md5Hash = try fingerprint(of: destination)
-            if file == nil {
-                try next.saveBookInfoThrowing(inPackageAt: folder)
-            } else {
-                try next.makeBookInfo().saveRecord(to: folder)
-            }
+            // Only restore private fields from the old record when the
+            // password goes. Its former reading position cannot overrule
+            // notes made since the wrapper was created.
+            let prior: StoredBookRecord?
+            if case .removeNative = edit { prior = record }
+            else if file == nil { prior = try StoredBookRecord.toReplace(in: folder) }
+            else { prior = nil }
+            try next.bookInfo(replacing: prior, contentIndex: nil, revisionFloor: record.info.state.revision,
+                              takingStandingReadingState: false).saveRecord(to: folder)
             try SavedFile.flushAllToDisk(at: folder)
 
             // Do not allow a pending record save between the final check

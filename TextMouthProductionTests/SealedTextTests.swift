@@ -31,6 +31,31 @@ final class SealedTextTests: XCTestCase {
         return book
     }
 
+    /// A native book needs the same commit point as a wrapper. Losing
+    /// its password before restoring the note would make the note unreadable.
+    func testNativeRemovalRestoresNotesTogetherWithThePDF() throws {
+        var book = try readyBook()
+        let id = book.id
+        addTeardownBlock { PasswordChangeJournal.finish(id) }
+        let key = try XCTUnwrap(UnlockedSources.readingKey(for: book.bookFileURL))
+        let note = Bookmark(number: 1, chapterIndex: 0, characterOffset: 1, label: "Check the brass gauge.")
+        book.bookmarks = [try note.sealed(using: key)]
+        try book.makeBookInfo().save(to: book.tmbDirectory)
+        _ = SealedText.load(book, regenerate: false) { reading }
+        let cache = book.tmbDirectory.appendingPathComponent(SealedText.name)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: cache.path))
+        let before = try SealedBook.inventory(in: book.tmbDirectory)
+        XCTAssertThrowsError(try BookProtection.apply(.removeNative, to: book, swap: { _, _ in EIO }))
+        XCTAssertEqual(try SealedBook.inventory(in: book.tmbDirectory), before)
+        XCTAssertEqual(try book.bookmarks.first?.opened(using: key).label, note.label)
+        let plain = try BookProtection.apply(.removeNative, to: book).book
+        UnlockedSources.release(book.bookFileURL)
+        XCTAssertFalse(plain.isPasswordProtected)
+        XCTAssertEqual(plain.bookmarks.first?.label, note.label)
+        XCTAssertEqual(try BookInfo.load(from: plain.tmbDirectory).bookmarks.first?.label, note.label)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cache.path))
+    }
+
     /// The repeat makes the effect of compression quite distinct from
     /// the size of GCM's tag and the chapter's metadata.
     private var reading: DocumentContent {

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import PDFKit
 import TextMouthBase
@@ -31,15 +32,19 @@ enum ProtectionRemoval {
     /// (`LibraryViewModel.sweepLeftoversOfStoppedSaves()`,
     /// `removeLeftovers(among:inPackageAt:)`). The space needed is one copy,
     /// for as long as the write lasts.
+    /// - Parameter destination: In a package exchange the caller supplies
+    ///   an empty destination, then installs the document and its notes
+    ///   together. A standalone removal does its own rename.
     /// - Returns: The new file's checksum, read before the rename, so that a
     ///   file whose checksum can't be read never takes the book's place.
     /// - Throws: `Failure`.
     @discardableResult
-    static func removePassword(fromFileAt url: URL, format: BookFormat) throws -> String {
+    static func removePassword(fromFileAt url: URL, format: BookFormat, writingTo destination: URL? = nil) throws -> String {
         guard UnlockedSources.isUnlocked(url), let scheme = ProtectionDetector.scheme(ofFileAt: url, format: format) else {
             throw Failure.notUnlocked
         }
-        let temporary = url.deletingLastPathComponent().appendingPathComponent(temporaryPrefix + UUID().uuidString)
+        let temporary = destination ?? url.deletingLastPathComponent().appendingPathComponent(temporaryPrefix + UUID().uuidString)
+        guard !FileManager.default.fileExists(atPath: temporary.path) else { throw Failure.couldNotWrite }
         let newHash: String
         var prepared: Data?
         do {
@@ -59,7 +64,10 @@ enum ProtectionRemoval {
                 if scheme == .openDocument, !OpenDocumentDecryptor.canRemovePassword(fromFileAt: url) {
                     throw Failure.wouldChangeDocument
                 }
-                try plain.write(to: temporary)
+                try SavedFile.write(plain, to: temporary)
+                guard try FileDigest.sha256(of: temporary) == SHA256.hash(data: plain).lowercaseHex else {
+                    throw Failure.couldNotWrite
+                }
             case .pdf:
                 // The unlocked document is written with empty passwords: it
                 // opens with no prompt, and keeps its outline, labels, and
@@ -77,7 +85,7 @@ enum ProtectionRemoval {
             newHash = try FileImportService.contentChecksum(of: temporary, format: format)
             // A sync can also replace the original during a long write.
             if let prepared, UnlockedSources.plainArchiveData(for: url) != prepared { throw Failure.notUnlocked }
-            try SavedFile.renameReplacing(temporary, url)
+            if destination == nil { try SavedFile.renameReplacing(temporary, url) }
         } catch let failure as Failure {
             discard(temporary)
             throw failure
@@ -86,7 +94,7 @@ enum ProtectionRemoval {
             throw Failure.couldNotWrite
         }
         // What was found about the old file no longer holds.
-        ProtectionDetector.forget(url)
+        if destination == nil { ProtectionDetector.forget(url) }
         return newHash
     }
 

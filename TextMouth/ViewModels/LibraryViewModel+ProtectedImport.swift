@@ -454,16 +454,7 @@ extension LibraryViewModel {
                         if let held = UnlockedSources.sealedFile(for: file) {
                             return try BookProtection.apply(.remove(held), to: book).book
                         }
-                        _ = try BookProtection.checkedPackage(of: book)
-                        var plain = book
-                        if book.bookmarks.contains(where: \.hasSealedWords) {
-                            guard let key = UnlockedSources.readingKey(for: file) else { throw UnlockFailure.damaged }
-                            plain.bookmarks = try book.bookmarks.map { try $0.opened(using: key) }
-                        }
-                        let digest = try ProtectionRemoval.removePassword(fromFileAt: file, format: book.format)
-                        SealedText.remove(from: book, includingChoice: true)
-                        plain.becomeBook(withoutPassword: digest)
-                        return plain
+                        return try BookProtection.apply(.removeNative, to: book).book
                     }
                 }
             }
