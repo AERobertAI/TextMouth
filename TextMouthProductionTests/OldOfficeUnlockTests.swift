@@ -15,6 +15,7 @@ final class OldOfficeUnlockTests: XCTestCase {
         ProtectionDetector.scheme(ofFileAt: try copyOfFormatSample("protected/\(name)"), format: format)
     }
 
+    /// A format the reader cannot open must not offer a password question.
     func testEachKindIsFoundByItsOwnScheme() throws {
         XCTAssertEqual(try scheme("poi-rc4.doc", .doc), .wordBinary)
         XCTAssertEqual(try scheme("poi-cryptoapi.doc", .doc), .wordBinary)
@@ -95,6 +96,15 @@ final class OldOfficeUnlockTests: XCTestCase {
         }
     }
 
+    /// A refusal must leave both the original file and the open reader alone.
+    private func assertRemovalRefused(at url: URL, format: BookFormat, original: Data, _ context: String = "") throws {
+        XCTAssertThrowsError(try ProtectionRemoval.removePassword(fromFileAt: url, format: format), context) {
+            XCTAssertEqual($0 as? ProtectionRemoval.Failure, .wouldChangeDocument, context)
+        }
+        XCTAssertEqual(try Data(contentsOf: url), original, context)
+        XCTAssertTrue(UnlockedSources.isUnlocked(url), context)
+    }
+
     /// Several signatures in this fixture cover the encrypted macro bytes.
     /// All parts can be read, but saving them plain would invalidate the signatures.
     func testSignedOpenDocumentOpensButKeepsItsPassword() throws {
@@ -103,11 +113,24 @@ final class OldOfficeUnlockTests: XCTestCase {
         try UnlockedSources.unlock(fileAt: url, format: .odt, password: Secret("password"))
         defer { UnlockedSources.release(url) }
         XCTAssertTrue(try ODTDocumentReader.html(of: url, includesPages: false).contains("secret"))
-        XCTAssertThrowsError(try ProtectionRemoval.removePassword(fromFileAt: url, format: .odt)) {
-            XCTAssertEqual($0 as? ProtectionRemoval.Failure, .wouldChangeDocument)
-        }
-        XCTAssertEqual(try Data(contentsOf: url), before)
-        XCTAssertTrue(UnlockedSources.isUnlocked(url))
+        try assertRemovalRefused(at: url, format: .odt, original: before)
+    }
+
+    /// A ZIP comment belongs to the listener even though it is outside
+    /// the manifest. The plain ZIP writer would otherwise discard it.
+    func testASheetWithAZipCommentOpensButKeepsItsPassword() throws {
+        let url = try copyOfFormatSample("protected/libreoffice-blowfish.ods")
+        var before = try Data(contentsOf: url)
+        // This sample ends in an empty two-byte ZIP comment length.
+        guard before.suffix(2) == Data([0, 0]) else { return XCTFail("The sample already has a ZIP comment") }
+        before.removeLast(2)
+        before.append(contentsOf: [4, 0])
+        before.append(Data("Note".utf8))
+        try before.write(to: url)
+        try UnlockedSources.unlock(fileAt: url, format: .spreadsheet, password: Secret("test"))
+        defer { UnlockedSources.release(url) }
+        XCTAssertTrue(try SpreadsheetReader.extractMarkdown(from: url).contains("2"))
+        try assertRemovalRefused(at: url, format: .spreadsheet, original: before)
     }
 
     /// An unrecognized stream, a signature, a macro or an OLE object could
@@ -131,10 +154,7 @@ final class OldOfficeUnlockTests: XCTestCase {
             try before.write(to: url)
             try UnlockedSources.unlock(fileAt: url, format: .doc, password: Secret("password"))
             defer { UnlockedSources.release(url) }
-            XCTAssertThrowsError(try ProtectionRemoval.removePassword(fromFileAt: url, format: .doc), extra) {
-                XCTAssertEqual($0 as? ProtectionRemoval.Failure, .wouldChangeDocument)
-            }
-            XCTAssertEqual(try Data(contentsOf: url), before, extra)
+            try assertRemovalRefused(at: url, format: .doc, original: before, extra)
         }
     }
 }

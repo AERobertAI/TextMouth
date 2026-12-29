@@ -68,8 +68,7 @@ package enum OpenDocumentDecryptor {
     /// signature file in a plain package would leave an invalid signature.
     /// Leave any other package metadata we cannot account for alone too.
     package static func canRemovePassword(fromFileAt url: URL) -> Bool {
-        guard let records = ZipCentralDirectory.records(ofFileAt: url) else { return false }
-        return records.allSatisfy { record in
+        ZipCentralDirectory.canRewritePlain(url) { record in
             record.isFolder || !record.name.lowercased().hasPrefix("meta-inf/") || record.name == manifestPath
         }
     }
