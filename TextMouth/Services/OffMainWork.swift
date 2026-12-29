@@ -3,6 +3,8 @@ import os
 
 /// Runs blocking work on a dispatch queue so that waiting on a drive or
 /// network holds neither the main actor nor a Swift cooperative thread.
+/// As in StableSort, keep one implementation of each bridge. Otherwise
+/// each result type gets its own continuations and dispatch closures.
 enum OffMainWork {
     /// The calling thread's priority for work it waits for. A thread
     /// without a priority of its own gets the default.
@@ -22,6 +24,8 @@ enum OffMainWork {
     /// What `work` returns, once it has run on `queue`: a global queue,
     /// unless the caller passes a queue of its own, such as a serial queue
     /// that keeps its work in order.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     static func run<Value: Sendable>(
         on queue: DispatchQueue = .global(qos: .userInitiated),
         _ work: @escaping @Sendable () -> Value
@@ -34,6 +38,8 @@ enum OffMainWork {
     }
 
     /// Like `run(on:_:)`, passing a thrown error back to the caller.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     static func runThrowing<Value: Sendable>(
         on queue: DispatchQueue = .global(qos: .userInitiated),
         _ work: @escaping @Sendable () throws -> Value
