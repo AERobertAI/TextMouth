@@ -215,6 +215,40 @@ final class ProtectedBookReaderTests: XCTestCase {
         XCTAssertTrue(spoken.contains(ProtectionWording.wrongPassword), "\(spoken)")
     }
 
+    /// Route the actual Book command into the reader's sheet. Escape
+    /// before typing must close it without changing the file or its key.
+    func testProtectCommandShowsTheWarningAndEscapeLeavesTheBookAlone() throws {
+        try TestMachine.skipUnlessGitHubRunner("The password sheet opens on screen")
+        try prepare(hasPackage: true, initiallyLocked: false)
+        let reader = makeReader()
+        wait(for: reader, "a plain book") { $0.content != nil }
+        let source = book.bookFileURL
+        let before = try Data(contentsOf: source)
+        let commands = Text("The book")
+            .modifier(ReaderBookCommandsSupport(viewModel: reader, exportModel: .constant(nil), transcription: TranscriptionPresenter()))
+        try withHostedView(commands, until: { _ in true }) { hosting in
+            let window = try XCTUnwrap(hosting.window)
+            reader.hostWindow = window
+            window.orderFrontRegardless()
+            NotificationCenter.default.post(name: .setBookPassword, object: nil, userInfo: ["sourceWindow": window])
+            XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet?.contentView != nil }, "No password sheet")
+            let sheet = try XCTUnwrap(window.attachedSheet?.contentView)
+            XCTAssertTrue(waitUntil(timeout: 10) { !self.accessibilityElements(identified: "protect.new", in: sheet).isEmpty })
+            let controls = clientElements(in: sheet)
+            let ids = controls.map { $0.accessibilityIdentifier() }
+            XCTAssertLessThan(try XCTUnwrap(ids.firstIndex(of: "protect.warning")), try XCTUnwrap(ids.firstIndex(of: "protect.new")))
+            for name in ["protect.repeat", "protect.show", "protect.remember", "protect.cancel", "protect.save"] {
+                XCTAssertTrue(ids.contains(name), name)
+            }
+            XCTAssertFalse(ids.contains("protect.current"))
+            XCTAssertTrue(pressKeyEquivalent(.escape, in: sheet))
+            XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "Escape left the sheet open")
+        }
+        XCTAssertEqual(try Data(contentsOf: source), before)
+        XCTAssertFalse(book.isPasswordProtected)
+        XCTAssertNil(store.password(forBook: book.md5Hash))
+    }
+
     /// A password supplied in the library belongs to that command. An
     /// unanswered prompt must not inherit its key or reveal the notes.
     func testChangingInTheLibraryLeavesAWaitingReaderLocked() async throws {
