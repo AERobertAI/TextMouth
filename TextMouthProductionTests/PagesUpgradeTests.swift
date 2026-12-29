@@ -568,6 +568,30 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertTrue(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live).isEmpty)
     }
 
+    /// Within a divided word, keep a position on the second half and a
+    /// bookmark on the last letter of the first half. The same letter
+    /// begins the sentence, too little context for a word diff alone.
+    func testPrintedPDFUpgradeFollowsBothHalvesOfTheOpeningWord() async throws {
+        let world = try makeIntegrationWorld("Printed division")
+        let url = try PDFFixtures.makePDF(for: self, pages: 2, named: "List.pdf") { context, page in
+            let lines = page == 0 ? ["A cata-", "logue in March."] : ["The printed catalogue lists prices."]
+            for (row, text) in lines.enumerated() {
+                PDFFixtures.drawText(text, size: 12, at: CGPoint(x: 60, y: 710 - row * 16), in: context)
+            }
+        }
+        let fixture = try makeBookBeforePages(
+            file: url, places: FixturePlaces(position: "ogue in March", bookmark: "a- logue", skippedHeading: nil),
+            withPages: true, changingText: { $0.replacingOccurrences(of: "A catalogue", with: "A cata- logue") },
+            stamp: "1.1.0", in: world
+        )
+        await runBatch(in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+        XCTAssertNotEqual(row.readingPosition?.characterOffset, fixture.book.readingPosition?.characterOffset)
+        let expected = FixturePlaces(position: "ogue in March", bookmark: "alogue in March", skippedHeading: nil)
+        assertPlaces(of: row, areAt: expected, in: try MarkdownCacheService.loadFromCache(for: row))
+    }
+
     /// Compare the captured words on both sides of an old line break.
     /// A few shared letters alone cannot justify replacing a saved PDF.
     func testPrintedPDFUpgradeRequiresBothPartsOfADividedWord() {

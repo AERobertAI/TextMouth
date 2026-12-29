@@ -30,7 +30,9 @@ import TextMouthParsers
 ///    start, or at the end only when its offset in the whole book was at
 ///    the end), and its words are read there. On a PDF, a place inside
 ///    a heading follows the same words of that heading when its label
-///    and level identify it uniquely on the same page (T10).
+///    and level identify it uniquely on the same page. A divided word
+///    keeps the marked letter when its whole passage still stands on
+///    that page after the division closes (T10).
 /// 3. **The diff.** The old text's words are lined up with the new text's by
 ///    a patience diff (`PatienceDiff`) over fine words (`FineWords`), once
 ///    for the whole book, and the place is carried across:
@@ -174,7 +176,8 @@ struct PlaceRelocator: Sendable {
         /// word before it, where what replaced its word begins. (For a place
         /// at its chapter's end whose chapter's last word is no solid match,
         /// edited or lined up only by chance: it goes to the end of its
-        /// chapter in the new text.)
+        /// chapter in the new text.) For a PDF division confirmed by
+        /// both quotes, the replacement keeps the marked letter.
         case wordReplaced
         /// Its words went with a longer passage the new text removed or
         /// replaced: it goes where the text after the removal begins, or
@@ -335,6 +338,7 @@ struct PlaceRelocator: Sendable {
         var unsure: Unsure?
         if let start = words.readInOldText ?? placeInOldText(of: words.anchor, savedAt: saved) {
             if let title = matchingPDFTitle(at: start) { return title }
+            if let joined = rejoinedPDFPlace(at: start, anchor: words.anchor) { return joined }
             switch carry(from: start, anchor: words.anchor) {
             case .placed(let result):
                 return standsAnywhere && result.place == saved ? Result(place: saved, finding: .unchanged) : result
@@ -346,6 +350,26 @@ struct PlaceRelocator: Sendable {
         }
         // Rules 4 and 5: the saved words, then a guess.
         return bySavedWords(words.anchor, savedAt: saved, unsure: unsure)
+    }
+
+    /// A word split at a line break can be the first substantive word
+    /// on the page. Before the diff needs to guess, try the whole saved
+    /// passage with printed divisions closed. Both quotes must stand
+    /// exactly, on the same physical page, including the marked letter.
+    private func rejoinedPDFPlace(at start: TextPlace, anchor: TextAnchor) -> Result? {
+        guard let pages = pdfPages, let page = pdfPage(at: start) else { return nil }
+        var joined = anchor
+        for division in ["- ", "‐ ", "\u{AD} "] {
+            joined.before = joined.before.replacingOccurrences(of: division, with: "")
+            joined.after = joined.after.replacingOccurrences(of: division, with: "")
+        }
+        guard joined.before != anchor.before || joined.after != anchor.after,
+              anchor.stands(at: start, in: old.texts) else { return nil }
+        let change = anchor.before.utf16.count - joined.before.utf16.count
+        let place = TextPlace(chapter: start.chapter, offset: start.offset - change)
+        guard joined.stands(at: place, in: new.texts),
+              pages.new.index(ofPageAtChapter: place.chapter, offset: place.offset) == page else { return nil }
+        return Result(place: place, finding: .movedByTheDiff(.wordReplaced))
     }
 
     /// Match physical pages by number and label, including labels
