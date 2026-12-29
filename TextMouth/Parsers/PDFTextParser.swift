@@ -701,26 +701,45 @@ package enum PDFTextParser {
     /// for picture placement.
     private static func joinTitles(in lines: inout [TextLine], layout: inout Layout) {
         var index = 0
-        while index + 1 < lines.count {
+        var strongest = Int.max
+        while index < lines.count {
             let first = index
             index += 1
-            guard lines[first].isHeading, lines[index].isHeading else { continue }
-            let size = lines[first].fontSize
+            guard lines[first].isHeading else { continue }
+            var title = lines[first]
+            let size = title.fontSize
             while index < lines.count && index - first < 3 {
                 let next = lines[index]
-                guard next.isHeading, next.headingLevel == lines[first].headingLevel,
+                guard next.isHeading, next.headingLevel == title.headingLevel,
                       abs(size - next.fontSize) < 0.5, size > 0,
-                      lines[first].text.count + next.text.count < 120,
+                      title.text.count + next.text.count < 120,
                       let start = next.text.first, start.isLetter || start == "&",
                       !next.text.contains(where: \.isNumber),
-                      let end = lines[first].text.last, end.isLetter || end == ",",
+                      let end = title.text.last, end.isLetter || end == ",",
                       let a = layout.box(index - 1), let b = layout.box(index),
                       (0.7...1.45).contains((a.midY - b.midY) / size),
                       aligned(a, b, within: size * 0.5),
                       a.width > min(9 * size, layout.visible.width * 0.33) || start.isLowercase else { break }
-                lines[first].text += " " + next.text
-                lines[first].followingLines += 1
+                title.text += " " + next.text
+                title.followingLines += 1
                 index += 1
+            }
+
+            // A leaflet can set a whole sentence in large type under
+            // a larger heading. Require a full stop and several ordinary
+            // words. Keep the original lines when this is prose, so the
+            // paragraph joiner reads each of them once.
+            if title.headingLevel > strongest, title.text.last == ".",
+               title.text.dropLast().last?.isLowercase == true,
+               title.text.split(separator: " ").count(where: { $0.first?.isLowercase == true }) >= 5 {
+                for row in first..<index {
+                    lines[row].isHeading = false
+                    lines[row].headingLevel = 0
+                }
+                lines[first].startsParagraph = true
+            } else {
+                strongest = min(strongest, title.headingLevel)
+                lines[first] = title
             }
         }
     }

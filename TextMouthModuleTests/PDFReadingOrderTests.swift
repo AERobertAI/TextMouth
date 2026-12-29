@@ -111,6 +111,33 @@ final class PDFReadingOrderTests: XCTestCase {
         ])
     }
 
+    /// Larger type can emphasize an instruction. Keep the page title
+    /// and the short section heading even though they too end in a dot.
+    func testLargeInstructionsBelowAHeadingAreReadAsProse() throws {
+        let url = try PDFFixtures.makePDF(for: self) { context, _ in
+            let rows = [
+                ("How we check a parcel at the desk.", 24, 725),
+                ("Put the receipt in the top drawer.", 18, 674),
+                ("Return the spare set of keys", 18, 630),
+                ("to the clerk before you leave.", 18, 609),
+                ("What happens next.", 18, 550)
+            ]
+            for (text, size, y) in rows {
+                PDFFixtures.drawText(text, size: CGFloat(size), at: CGPoint(x: 68, y: y), in: context)
+            }
+            for y in [500, 484, 468, 452] {
+                PDFFixtures.drawText("The clerk checks the parcel number against the receipt.", size: 12,
+                                     at: CGPoint(x: 68, y: y), in: context)
+            }
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil).markdown
+        let headings = text.split(separator: "\n").filter { $0.hasPrefix("#") }
+        XCTAssertEqual(headings, ["# How we check a parcel at the desk.", "## What happens next."])
+        XCTAssertTrue(text.contains("Put the receipt in the top drawer."))
+        XCTAssertTrue(text.contains("Return the spare set of keys to the clerk before you leave."))
+        XCTAssertEqual(text.components(separatedBy: "to the clerk before you leave.").count, 2)
+    }
+
     /// Setting a page's rotation must not reverse the
     /// printed lines or make plain text into a sequence of headings.
     func testQuarterTurnKeepsTheOrderOfThePrintedInstructions() throws {
