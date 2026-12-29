@@ -1,8 +1,6 @@
-"""TL88 checks the Swift tests' own examples and small working trees without Xcode."""
-import ast
+"""TL88 / TL126 tests for Scripts/test/source_rules.py without Xcode."""
 import contextlib
 import io
-import re
 import sys
 import tempfile
 import textwrap
@@ -17,23 +15,16 @@ import source_rules as rules
 TESTS = ROOT / rules.TESTS
 
 
-def sample(test):
-    """Read the same multiline literal the Swift scanner sees."""
-    return textwrap.dedent(rules.required(test, r'let sample = """\n(.*?)\n *"""'))
-
-
 class SourceTree:
     """A small passing tree for the lint tests."""
 
     def write_sources(self):
-        """Copy the policies, reducing only file counts and the sample import table."""
-        for name in (rules.IOS, "SourceScanTestSupport.swift", *(item[0] for item in rules.MAKERS)):
-            self.write(f"{rules.TESTS}/{name}", (TESTS / name).read_text().replace("51", "1"))
+        """Seed minimal passing stubs for every source rule."""
+        self.write(f"{rules.TESTS}/SourceScanTestSupport.swift",
+                   (TESTS / "SourceScanTestSupport.swift").read_text().replace("51", "1"))
         self.write("TextMouthiOSTests/Example.swift", "")
         self.write("TextMouthiOSUITests/Example.swift", "")
-        self.write("TextMouth/View.swift", "add(books,\n  to: shown.list)")
-        # Exercise the same assertion forms in a tiny tree. The real checkout
-        # supplies each method's spelling and every literal we look for.
+        # Exercise the remaining Swift-backed literal assertions in a tiny tree.
         self.examples = []
         for filename, method, variable in rules.LITERALS:
             test = (TESTS / filename).read_text()
@@ -42,34 +33,30 @@ class SourceTree:
             self.write(f"{rules.TESTS}/{filename}", test)
             self.write(f"TextMouth/{path}", (ROOT / "TextMouth" / path).read_text())
             self.examples.append((method, path, "XCTAssertFalse(" + variable in body))
-        self.write(f"{rules.TESTS}/{rules.INDEX}", '''
-    func testTheRouteAsksAboutIndexFilesFirstAndTheIPhoneSaysSo() throws {
-        let service = try source("Service.swift")
-        XCTAssertTrue(service.contains("ask()"))
-        let model = try source("Queue.swift")
-        let asks = "if chosen {\\n" + String(repeating: " ", count: 4) + "ask()"
-        let queued = try XCTUnwrap(model.range(of: asks))
-        let directly = try XCTUnwrap(model.range(of: "func queue("))
-    }
-        ''')
-        self.write("TextMouth/Service.swift", "ask()")
-        self.write(f"{rules.TESTS}/{rules.ANSWERS}", (TESTS / rules.ANSWERS).read_text())
-        for path in ("Views/Library/ImportDecisionPresenter.swift", "Platform/iOS/Services/PhoneImportCopier.swift"):
-            self.write(f"TextMouth/{path}", "model.answerImportDecisionOffMain(choice)")
-        self.write("TextMouth/Queue.swift", "func queue() {\nif chosen {\n    ask()\n}\n}")
+        for path, arguments in rules.IMPORT_ROUTES:
+            self.write(f"TextMouth/{path}", "\n".join(arguments) + "\n")
+        service_path, service_snippets = rules.QUEUED_INDEX_SERVICE
+        self.write(f"TextMouth/{service_path}", "\n".join(service_snippets) + "\n")
+        model_path, captions, start, question = rules.QUEUED_INDEX_MODEL
+        self.write(f"TextMouth/{model_path}", f"{captions}\n{start}\n{question}\n")
+        for path in rules.IMPORT_ANSWER_PATHS:
+            existing = (self.root / "TextMouth" / path).read_text() if (self.root / "TextMouth" / path).exists() else ""
+            self.write(f"TextMouth/{path}", existing + "model.answerImportDecisionOffMain(choice)\n")
+        self.write("TextMouth/Platform/iOS/App/PhoneRootView.swift", ".phoneRecordingPresentations(model)\n")
+        self.write("TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift",
+                   "row(for: .newRecording)\nRecordingWindowController.shared.requestNewRecording(inFolder: request.folderPath)\n")
+        self.write("TextMouth/Platform/iOS/App/PhoneImportPresentations.swift",
+                   "RecordingWindowController.shared.showRequested()\n")
+        self.write("TextMouth/Platform/iOS/App/MagicTapWindow.swift",
+                   "RecordingWindowController.shared.performMagicTap()\nKeptCopiesModel.stopWhatIsHeard()\nsession?.performMagicTap()\n")
         self.write(f"TextMouth/{rules.scroll_fields.CONTAINER}", "")
         self.write("TextMouth/Parsers/MarkupGuard.swift",
                    "onLargeStack { try requireDepth(of: SwiftSoup.parse(a)) }\n" * 3)
         self.write("TextMouth/Views/Settings/SettingsView.swift", "ForEach(SkipUnit.allCases) {}\n" * 4)
         self.write("TextMouth/Services/Pictures/PictureStub.swift", "struct PictureStub {}\n")
+        existing_lib = (self.root / "TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift").read_text()
         self.write("TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift",
-                   ".environment(\\.systemFocusOnArrival, true)\n" * 2)
-        self.write(f"{rules.TESTS}/{rules.IMPORT}", '''
-            let routes = [
-                ("View.swift", ["add(books, to: shown.list)"])
-            ]
-            for (path, arguments) in routes {
-        ''')
+                   existing_lib + ".environment(\\.systemFocusOnArrival, true)\n" * 2)
 
     def write(self, path, text):
         """Add one source, possibly in a new subfolder."""
@@ -98,13 +85,23 @@ class SourceRulesTests(SourceTree, unittest.TestCase):
         return errors.getvalue().splitlines()
 
     def test_swift_branch_sample(self):
-        """The kept lines and their numbers must match both Swift expectations."""
-        test = (TESTS / rules.IOS).read_text()
-        kept = list(rules.outside_ios(sample(test)))
-        for label, values in zip(("number", "line"), zip(*kept)):
-            expected = rules.required(test, rf'kept.map \{{ \$0\.{label}.*?\}}, (\[.*?\])')
-            self.assertEqual(list(values), ast.literal_eval(expected))
-        self.assertTrue(kept)
+        """The kept lines and their numbers match the original IOSBranchTests boundary sample."""
+        text = textwrap.dedent("""\
+            let a = PhoneSession()
+            #if os(iOS)
+            let b = PhoneSession()
+            #else
+            let c = 1 // PhoneSession
+            #endif
+            #if os(macOS)
+            let d = 2
+            #else
+            let e = PhoneAppModel()
+            #endif
+        """)
+        kept = list(rules.outside_ios(text))
+        self.assertEqual([n for n, _ in kept], [1, 5, 8])
+        self.assertEqual([line for _, line in kept], ["let a = PhoneSession()", "let c = 1", "let d = 2"])
 
     def test_branch_boundaries(self):
         """Honor nested exclusions, #elseif, comments, and both iPhone folders."""
@@ -129,34 +126,54 @@ PhoneName()
         self.assertIn("PhoneName inside #if os(iOS)", finding)
 
     def test_constructor_samples(self):
-        """Use the Swift placeholders, substitutions, and expected line numbers."""
-        for fixture, _ in rules.MAKERS:
-            test = (TESTS / fixture).read_text()
-            helper = rules.required(test, r'"make each [^"]+ with ([^,]+),')
-            old, first, second = re.search(r'replacingOccurrences\(of: "(\w+)", with: "(\w+)" \+ "(\w+)"', test).groups()
-            expected = ast.literal_eval(rules.required(test, r'Makings\(in: sample\), (\[.*?\])'))
-            path = "TextMouthiOSTests/More/Example.swift"
-            self.write(path, sample(test).replace(old, first + second))
+        """FeedCenter and ConfigService hand-constructions are caught in every Swift spelling."""
+        samples = (
+            ("makeFeedEngine(on:)", [1, 2, 3, 4], textwrap.dedent("""\
+                let a = FeedCenter(environment: world.environment)
+                let b = FeedCenter.init(environment: changed)
+                let c = FeedCenter (environment : changed)
+                let d = FeedCenter(
+                    environment: changed
+                )
+                // FeedCenter(environment: in a comment)
+                /// A doc comment naming FeedCenter(environment:).
+                let e = MirrorFeedCenter(environment: changed)
+                let f = FeedCenter.shared
+                let g = make() // FeedCenter(environment: after code)
+            """)),
+            ("makeConfigService(fileURL:)", [1, 2, 3, 4, 7, 8, 9], textwrap.dedent("""\
+                let a = ConfigService(fileURL: file)
+                let b = ConfigService.init(fileURL: file)
+                let c = ConfigService (fileURL : file)
+                let d = ConfigService(
+                    fileURL: file
+                )
+                let settings = Model(configService: .init(fileURL: file))
+                let j: ConfigService = .init(fileURL: file)
+                let k = ConfigService.init (fileURL: file)
+                let l = other.init(fileURL: file)
+                let m = Other(fileURL: file).init(fileURL: file)
+                // ConfigService(fileURL: in a comment)
+                /// A doc comment naming ConfigService(fileURL:).
+                let e = MirrorConfigService(fileURL: file)
+                let f = ConfigService.shared
+                let g = ConfigService(fileOperations: counter.operations)
+                let h = makeConfigService(fileURL: file)
+                let i = make() // ConfigService(fileURL: after code)
+            """)),
+        )
+        path = "TextMouthiOSTests/More/Example.swift"
+        for helper, expected, text in samples:
+            self.write(path, text)
             errors = self.run_lint(1)
             self.assertEqual([int(line.split(":")[1]) for line in errors], expected)
             self.assertTrue(all(line.startswith(path) and helper in line for line in errors))
             self.write(path, f"let value = {helper}")
             self.assertEqual(self.run_lint(), [])
 
-    def test_single_maker(self):
-        """A single maker can be named directly, as in the Mac-only helper test."""
-        path = self.root / rules.TESTS / rules.MAKERS[0][0]
-        path.write_text(path.read_text().replace('!makers.contains(source.name)', 'source.name != "Only.swift"'))
-        self.write("TextMouthiOSTests/Only.swift", "FeedCenter(environment: env)")
-        self.write("TextMouthiOSTests/FeedTestSupport.swift", "FeedCenter(environment: env)")
-        finding, = self.run_lint(1)
-        self.assertIn("FeedTestSupport.swift:1:", finding)
-
     def test_exemptions_use_the_right_path(self):
         """Only config compares the full path. Engines compare the basename."""
-        fixture = next(name for name, field in rules.MAKERS if field == "allowed")
-        helper = next(path for path in rules.array((TESTS / fixture).read_text(), "allowed")
-                      if Path(path).name != fixture)
+        helper = "TextMouthProductionTests/ConfigServiceTestSupport.swift"
         self.write("TextMouthiOSUITests/FeedTestSupport.swift", "FeedCenter(environment: env)")
         self.write(helper, "ConfigService(fileURL: url)")
         self.assertEqual(self.run_lint(), [])
@@ -168,26 +185,29 @@ PhoneName()
     def test_import_ignores_spaces_and_names_the_missing_argument(self):
         """Removing an argument can still compile. Its call site should be reported."""
         self.assertEqual(self.run_lint(), [])
-        self.write("TextMouth/View.swift", "// comment\nadd(books)")
+        self.write("TextMouth/Phone/PhoneNewFromText.swift", "// comment\naddingToReadingList:\n  fields.addsToReadingList")
+        self.assertEqual(self.run_lint(), [])
+        self.write("TextMouth/Phone/PhoneNewFromText.swift", "// comment\ncreateBook()")
         finding, = self.run_lint(1)
-        self.assertIn("TextMouth/View.swift:2:", finding)
-        self.assertIn("to: shown.list", finding)
+        self.assertIn("TextMouth/Phone/PhoneNewFromText.swift:1:", finding)
+        self.assertIn("fields.addsToReadingList", finding)
 
     def test_moved_fixture_fails_closed(self):
-        """A renamed table must never produce an empty pass."""
-        self.write(f"{rules.TESTS}/{rules.IMPORT}", "let other = []")
+        """A renamed literal-check method must never produce an empty pass."""
+        fixture = rules.LITERALS[0][0]
+        self.write(f"{rules.TESTS}/{fixture}", "func other() {}")
         finding, = self.run_lint(1)
-        self.assertIn(rules.IMPORT, finding)
-        self.assertIn("routes", finding)
+        self.assertIn(fixture, finding)
 
     def test_missing_fixture_still_fails_the_working_tree_lint(self):
-        """Only the request command accepts commits from before a rule existed."""
-        (self.root / rules.TESTS / rules.IMPORT).rename(self.root / "Moved.swift")
+        """A missing Swift fixture fails the working tree lint."""
+        fixture = rules.LITERALS[0][0]
+        (self.root / rules.TESTS / fixture).rename(self.root / "Moved.swift")
         finding, = self.run_lint(1)
-        self.assertIn(f"{rules.TESTS}/{rules.IMPORT}:1:", finding)
+        self.assertIn(f"{rules.TESTS}/{fixture}:1:", finding)
 
     def test_literal_checks(self):
-        """Break each historical literal assertion in the relevant file."""
+        """Break each remaining runtime-coupled literal assertion in its relevant file."""
         self.assertEqual(self.run_lint(), [])
         for method, path, negative in self.examples:
             self.write(f"TextMouth/{path}", "// PhoneLaunchRequest" if negative else "")
@@ -196,26 +216,39 @@ PhoneName()
             self.assertTrue(any(path in line and method in line for line in errors), method)
 
     def test_queued_import(self):
-        """The service must ask and the model must do so after the entry point."""
+        """The service must ask, the model must check captions, and asking must come after importSingleFileAsync."""
         self.assertEqual(self.run_lint(), [])
-        self.write("TextMouth/Service.swift", "")
-        self.write("TextMouth/Queue.swift", "if chosen {\n    ask()\n}\nfunc queue() {}")
-        service, model = self.run_lint(1)
-        self.assertIn("Service.swift:1:", service)
-        self.assertIn("Queue.swift:1:", model)
+        service_path, _ = rules.QUEUED_INDEX_SERVICE
+        model_path, captions, start, question = rules.QUEUED_INDEX_MODEL
+        self.write(f"TextMouth/{service_path}", "")
+        self.write(f"TextMouth/{model_path}", f"{question}\n{start}")
+        findings = self.run_lint(1)
+        self.assertTrue(any(f"TextMouth/{service_path}:1:" in f for f in findings))
+        self.assertTrue(any(f"TextMouth/{model_path}:1:" in f and "captions.isEmpty" in f for f in findings))
+        self.assertTrue(any(f"TextMouth/{model_path}:1:" in f and start in f for f in findings))
 
     def test_sheet_answers(self):
         """A nearby automatic answer only excuses its own synchronous call."""
         path = "TextMouth/Platform/iOS/Services/PhoneImportCopier.swift"
+        routes = "\n".join(rules.IMPORT_ROUTES[-1][1]) + "\n"
         answer = "model.answerImportDecisionOffMain(choice)\n"
         automatic = "PhoneImportQuestion.automaticAnswer(for: q)\nmodel.answerImportDecision(choice)\n"
-        self.write(path, answer + automatic)
+        self.write(path, routes + answer + automatic)
         self.assertEqual(self.run_lint(), [])
-        self.write(path, automatic + " " * 300 + "model.answerImportDecision(choice)\nmodel.answerCurrentImportDecision()")
+        self.write(path, routes + automatic + " " * 300 + "model.answerImportDecision(choice)\nmodel.answerCurrentImportDecision()")
         missing, manual, current = self.run_lint(1)
         self.assertIn("restore", missing)
-        self.assertIn(f"{path}:3:", manual)
-        self.assertIn(f"{path}:4:", current)
+        self.assertIn(f"{path}:6:", manual)
+        self.assertIn(f"{path}:7:", current)
+
+    def test_record_screen_wiring(self):
+        """Record screen presentation and Magic Tap ordering must hold."""
+        self.assertEqual(self.run_lint(), [])
+        self.write("TextMouth/Platform/iOS/App/MagicTapWindow.swift",
+                   "session?.performMagicTap()\nRecordingWindowController.shared.performMagicTap()\nKeptCopiesModel.stopWhatIsHeard()\n")
+        findings = self.run_lint(1)
+        self.assertEqual(len(findings), 2)
+        self.assertTrue(all("record-screen-wiring:" in f for f in findings))
 
     def test_a_text_field_in_a_scroll_view_is_found_through_the_names_that_lead_to_it(self):
         """B145: from the scroll view to its own view, to another file's, to that one's extension. A reason excuses it."""

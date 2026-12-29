@@ -1,10 +1,9 @@
-"""Check the working tree against source rules from the hosted tests (TL88).
+"""Check the working tree against source-text rules (TL88, TL126).
 
-Read the data from the Swift tests themselves. If a fixture changes shape,
-stop and point to its test instead of silently checking an empty set. Three
-rules have no such test: scroll_fields.py's, which reads the app's views,
-debug_names, which reads what the app declares for Debug builds alone, and
-lazy_first, which refuses lazy chains that ask their closure twice (B376).
+Most rules own their patterns and tables directly here, with no duplicate Swift
+test. Three literal checks still read their Swift tests (`LITERALS`) because
+those tests also assert on app types at runtime; if one changes shape, stop and
+point to its test instead of silently passing.
 """
 import ast
 import re
@@ -20,23 +19,81 @@ from swiftui_shape import after_group  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 TESTS = "TextMouthProductionTests"
-IOS = "IOSBranchTests.swift"
-IMPORT = "ReadingListImportRuleTests.swift"
-# Test file and exemptions (basename for engines, repository path for services).
+# iPhone type names outside #if os(iOS) in shared code.
+PHONE_NAME = re.compile(r"\bPhone[A-Z]\w*")
+PHONE_FOLDERS = ("Phone/", "Platform/iOS/")
+# Test teardown rules: (pattern, guard, exemptions, by_basename, advice).
+TEST_BUNDLES = (("TextMouthProductionTests", 51), ("TextMouthiOSTests", 1), ("TextMouthiOSUITests", 1))
 MAKERS = (
-    ("FeedUIAddFeedTests.swift", "makers"),
-    ("ConfigTestWorldTeardownTests.swift", "allowed"),
+    (
+        re.compile(r"\bFeedCenter\s*(?:\.init)?\s*\(\s*environment\s*:"),
+        "FeedCenter",
+        frozenset({"FeedTestSupport.swift", "FeedEngineTestSupport.swift"}),
+        True,
+        "make each engine with makeFeedEngine(on:), whose teardown lands its writes before the test's folders go",
+    ),
+    (
+        re.compile(r"(?<![A-Za-z0-9_])ConfigService\s*(?:\.init)?\s*\(\s*fileURL\s*:|(?<![A-Za-z0-9_)\]])\.init\s*\(\s*fileURL\s*:"),
+        "fileURL",
+        frozenset({
+            "TextMouthProductionTests/ConfigServiceTestSupport.swift",
+            "TextMouthProductionTests/ConfigTestWorldTeardownTests.swift",
+        }),
+        False,
+        "make each config service with makeConfigService(fileURL:), whose teardown drops its waiting save",
+    ),
 )
-# Direct source assertions that failed on a train. The variable names
-# distinguish the file from values the same test checks at runtime.
+# Reading-list import routes: each call site must forward the shown view's reading-list choice.
+IMPORT_ROUTES = (
+    ("Views/ContentView.swift", (
+        "addingToReadingList: shownView.addsImportedBooksToReadingList",
+        "let addsToReadingList = shownView.addsImportedBooksToReadingList",
+        "addingToReadingList: addsToReadingList",
+    )),
+    ("Views/Library/LibraryView.swift", (
+        "textHub.request(folderPath: currentFolderPath, addsToReadingList: location.addsImportedBooksToReadingList)",
+        "addsToReadingList: location.addsImportedBooksToReadingList, takesCommand: takesCommand",
+    )),
+    ("Phone/PhoneNewFromText.swift", (
+        "addingToReadingList: fields.addsToReadingList",
+    )),
+    ("Views/Library/AddFromURLSheet.swift", (
+        "folderPath: folderPath, addsToReadingList: addsToReadingList",
+    )),
+    ("Platform/iOS/Views/Library/PhoneLibraryView.swift", (
+        "showAddToLibrary(at: rows.location)",
+    )),
+    ("Platform/iOS/Services/PhoneImportCopier.swift", (
+        "addToLibraryFolder = PhoneAddToLibraryRequest(location: location)",
+        "destination: .library(request)",
+        "importWithoutOpening(copies, into: library, for: request, passwords: passwords)",
+    )),
+)
+# Direct source assertions from tests that also check app types at runtime.
 LITERALS = (
-    ("PhoneRecordingInputsTests.swift", "testTheRecordScreenIsReachedFromTheAddToLibrarySheet", "sheet"),
     ("PhoneLaunchRequestTests.swift", "testTheRequestIsReadOnlyInTheIPhonesDebugBuild", "sheet"),
     ("PhoneLibraryVocabularyTests.swift", "testEditDetailsWordsAreTheMacs", "reader"),
     ("PhoneReaderVocabularyTests.swift", "testThePlaybackBarsWordsAreTheMacs", "macView"),
 )
-INDEX = "PublicationIndexFileImportTests.swift"
-ANSWERS = "BrailleFileCodeReplaceTests.swift"
+# Queued index-file import checks (B60).
+QUEUED_INDEX_SERVICE = (
+    "Services/FileImportService+IndexFiles.swift",
+    (
+        "#if os(iOS)\n        let onPhone = true\n        #else\n        let onPhone = false\n        #endif",
+        "#if os(iOS)\n                throw PhoneImportRefusal.indexFile\n                #else",
+    ),
+)
+QUEUED_INDEX_MODEL = (
+    "ViewModels/LibraryViewModel+Import.swift",
+    "captions.isEmpty ? [(url, true)] : captions.map { ($0, false) }",
+    "func importSingleFileAsync(",
+    "if asksIfIndexFile {\n" + " " * 24 + "imported = try FileImportService.importChosenFile(from: source,",
+)
+# Import sheet answer paths (must answer off the main actor except automatic answers).
+IMPORT_ANSWER_PATHS = (
+    "Views/Library/ImportDecisionPresenter.swift",
+    "Platform/iOS/Services/PhoneImportCopier.swift",
+)
 # The bundles that are compiled with the app, and what comes before a name that Swift declares.
 UNIT_TESTS = (TESTS, "TextMouthTests", "TextMouthiOSTests")
 DECLARED = r"\b(?:var|let|func|case|struct|class|enum|actor|protocol|typealias)\s+"
@@ -111,17 +168,8 @@ def required(source, pattern):
     return match[1]
 
 
-def array(source, name):
-    """These Swift lists of strings, tuples and integers are also Python literals."""
-    literal = required(source, rf"let {name} = (\[.*?\])\s*\n(?=\s*(?:let |var |for |//))")
-    values = ast.literal_eval(re.sub(r"(?m)^\s*//.*$", "", literal))
-    if not isinstance(values, list) or not values:
-        raise ValueError(f"expected a nonempty {name} list")
-    return values
-
-
 def outside_ios(text):
-    """Follow IOSBranchTests, including nested conditions and the Mac's #else."""
+    """Lines compiled outside `#if os(iOS)`, including nested conditions and the Mac's `#else`."""
     frames = []
     for number, raw in enumerate(text.split("\n"), 1):
         line = raw.strip()
@@ -140,18 +188,12 @@ def outside_ios(text):
                 yield number, code
 
 
-def phone_names(app, test):
-    """Check only candidate files, keeping the Swift test's path exclusions."""
-    names = re.compile(required(test, r'pattern: #"(.*?)"#'))
-    # The literal prefix lets most files skip the regular expression entirely.
-    prefix = required(names.pattern, r"^\\b(\w+)")
-    excluded = tuple(re.findall(r'!\$0.path.hasPrefix\("([^"]+)"\)', test))
-    if not excluded:
-        raise ValueError("missing iPhone folders")
+def phone_names(app):
+    """No file outside the iPhone's folders may name a `Phone*` type outside `#if os(iOS)`."""
     for path, text in app.items():
-        if not path.startswith(excluded) and prefix in text:
+        if not path.startswith(PHONE_FOLDERS) and "Phone" in text:
             for number, code in outside_ios(text):
-                match = names.search(code)
+                match = PHONE_NAME.search(code)
                 if match:
                     yield (f"TextMouth/{path}:{number}: IOSBranchTests: move {match[0]} "
                            "inside #if os(iOS) or use a shared type")
@@ -168,22 +210,17 @@ def makings(text, pattern):
             yield number
 
 
-def check_makers(sources, test, exemptions):
-    """Each test bundle must use the helper, except for the Swift test's makers."""
-    pattern = re.compile(required(test, r'let making = try NSRegularExpression\(\s*pattern: #"(.*?)"#'))
-    # `holds` is `contains` by a search of the text's bytes (SourceScanTestSupport.swift).
-    guard = required(test, r'guard text\.(?:contains|holds)\("([^"]+)"\) else \{ return \[\] \}')
-    advice = required(test, r'"(make each [^"]+ with [^"]+)"')
-    # With only one maker the Swift test can compare its name directly.
-    single = re.search(r'where source\.name != "([^"]+)"', test)
-    allowed = {single[1]} if single and exemptions == "makers" else set(array(test, exemptions))
-    for folder, minimum in array(test, "folders"):
-        for path, text in sources(folder, minimum).items():
-            relative = f"{folder}/{path}"
-            key = path.rsplit("/", 1)[-1] if exemptions == "makers" else relative
-            if key not in allowed and guard in text:
-                for number in makings(text, pattern):
-                    yield f"{relative}:{number}: test teardown: {advice}"
+def check_makers(sources, full_tree=True):
+    """Each test bundle must use the teardown helpers for FeedCenter and ConfigService."""
+    bundles = [(folder, minimum if full_tree else 1) for folder, minimum in TEST_BUNDLES]
+    for pattern, guard, allowed, by_basename, advice in MAKERS:
+        for folder, minimum in bundles:
+            for path, text in sources(folder, minimum).items():
+                relative = f"{folder}/{path}"
+                key = path.rsplit("/", 1)[-1] if by_basename else relative
+                if key not in allowed and guard in text:
+                    for number in makings(text, pattern):
+                        yield f"{relative}:{number}: test teardown: {advice}"
 
 
 def missing(path, text, rule, expected):
@@ -198,9 +235,9 @@ def missing(path, text, rule, expected):
     return f"TextMouth/{path}:{number}: {rule}: restore {expected!r}"
 
 
-def imports(app, test):
-    """Compare each route ignoring whitespace, including wrapping in argument lists."""
-    for path, arguments in array(test, "routes"):
+def imports(app):
+    """Compare each reading-list route ignoring whitespace, including wrapping in argument lists."""
+    for path, arguments in IMPORT_ROUTES:
         text = app.get(path, "")
         compact = "".join(text.split())
         for argument in arguments:
@@ -239,41 +276,67 @@ def literal_checks(app, test, method, variable):
             yield f"TextMouth/{path}:{number}: {method}: remove {word!r}, even from comments"
 
 
-def queued_import(app, test):
-    """Reconstruct the index-file question including the indentation Swift builds."""
-    method = "testTheRouteAsksAboutIndexFilesFirstAndTheIPhoneSaysSo"
-    body = test_body(test, method)
-    yield from literal_checks(app, test, method, "service")
-    path = source_path(body, "model")
-    text = app.get(path, "")
-    expression = required(body, r"let asks = ([^\n]+)")
-    before, spaces, after = expression.split(" + ")
-    count = int(required(spaces, r'String\(repeating: " ", count: (\d+)\)'))
-    question = ast.literal_eval(before) + " " * count + ast.literal_eval(after)
-    start = required(body, r'model.range\(of: "([^"]+)"')
-    if start not in text or text.find(question) <= text.index(start):
-        yield missing(path, text, method, question) + f" after {start!r}"
+def queued_import(app):
+    """The chosen-file import asks about index files first and identifies the iPhone in #if os(iOS) alone."""
+    rule = "queued-index-import"
+    service_path, snippets = QUEUED_INDEX_SERVICE
+    service_text = app.get(service_path, "")
+    for snippet in snippets:
+        if snippet not in service_text:
+            yield missing(service_path, service_text, rule, snippet)
+    model_path, captions, start, question = QUEUED_INDEX_MODEL
+    model_text = app.get(model_path, "")
+    if captions not in model_text:
+        yield missing(model_path, model_text, rule, captions)
+    if start not in model_text or model_text.find(question) <= model_text.index(start):
+        yield missing(model_path, model_text, rule, question) + f" after {start!r}"
 
 
-def import_answers(app, test):
-    """Only the automatic answer may be synchronous. Read the Swift lookback too."""
-    method = "testBothSheetsAnswerOffTheMainActor"
-    body = test_body(test, method)
-    paths = ast.literal_eval(required(body, r"for path in (\[.*?\])"))
-    expected = required(body, r'XCTAssertTrue\(source.contains\("([^"]+)"')
-    forbidden = required(body, r'XCTAssertFalse\(source.contains\("([^"]+)"')
-    synchronous = required(body, r'rest.range\(of: "([^"]+)"')
-    automatic = required(body, r'head.contains\("([^"]+)"')
-    reach = int(required(body, r'\.suffix\((\d+)\)'))
-    for path in paths:
+def import_answers(app):
+    """Both import sheets answer off the main actor; only PhoneImportQuestion.automaticAnswer may be synchronous."""
+    rule = "import-answers-off-main"
+    expected = ".answerImportDecisionOffMain("
+    forbidden = ".answerCurrentImportDecision("
+    synchronous = ".answerImportDecision("
+    automatic = "PhoneImportQuestion.automaticAnswer(for:"
+    for path in IMPORT_ANSWER_PATHS:
         text = app.get(path, "")
         if expected not in text:
-            yield missing(path, text, method, expected)
+            yield missing(path, text, rule, expected)
         for hit in re.finditer(f"{re.escape(forbidden)}|{re.escape(synchronous)}", text):
-            if hit[0] == synchronous and automatic in text[max(0, hit.start() - reach):hit.start()]:
+            if hit[0] == synchronous and automatic in text[max(0, hit.start() - 250):hit.start()]:
                 continue
             number = text.count("\n", 0, hit.start()) + 1
-            yield f"TextMouth/{path}:{number}: {method}: use {expected} for a sheet's answer"
+            yield f"TextMouth/{path}:{number}: {rule}: use {expected} for a sheet's answer"
+
+
+def record_screen_wiring(app):
+    """The iPhone's New Recording screen is presented from the root, reached from Add to Library, and takes Magic Tap first."""
+    rule = "record-screen-wiring"
+    checks = (
+        ("Platform/iOS/App/PhoneRootView.swift", (".phoneRecordingPresentations(model)",)),
+        ("Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift", (
+            "row(for: .newRecording)",
+            "RecordingWindowController.shared.requestNewRecording(inFolder: request.folderPath)",
+        )),
+        ("Platform/iOS/App/PhoneImportPresentations.swift", ("RecordingWindowController.shared.showRequested()",)),
+    )
+    for path, snippets in checks:
+        text = app.get(path, "")
+        for snippet in snippets:
+            if snippet not in text:
+                yield missing(path, text, rule, snippet)
+    window_path = "Platform/iOS/App/MagicTapWindow.swift"
+    window = app.get(window_path, "")
+    play_pause = "session?.performMagicTap()"
+    if play_pause not in window:
+        yield missing(window_path, window, rule, play_pause)
+        return
+    play_pos = window.index(play_pause)
+    for before in ("RecordingWindowController.shared.performMagicTap()", "KeptCopiesModel.stopWhatIsHeard()"):
+        pos = window.find(before)
+        if pos == -1 or pos >= play_pos:
+            yield missing(window_path, window, rule, before) + f" before {play_pause!r}"
 
 
 def _line_comment_start(line):
@@ -827,19 +890,16 @@ def check_sources(read_folder):
     folder, fixture = TESTS, "SourceScanTestSupport.swift"
     try:
         tests = sources(TESTS)
-        app = sources("TextMouth", int(required(tests[fixture], r"atLeast minimum: Int = (\d+)")))
-        fixture = IOS
-        yield from phone_names(app, tests[fixture])
-        for fixture, exemptions in MAKERS:
-            yield from check_makers(sources, tests[fixture], exemptions)
-        fixture = IMPORT
-        yield from imports(app, tests[fixture])
+        minimum_app = int(required(tests[fixture], r"atLeast minimum: Int = (\d+)"))
+        app = sources("TextMouth", minimum_app)
+        yield from phone_names(app)
+        yield from check_makers(sources, full_tree=minimum_app >= 51)
+        yield from imports(app)
         for fixture, method, variable in LITERALS:
             yield from literal_checks(app, tests[fixture], method, variable)
-        fixture = INDEX
-        yield from queued_import(app, tests[fixture])
-        fixture = ANSWERS
-        yield from import_answers(app, tests[fixture])
+        yield from queued_import(app)
+        yield from import_answers(app)
+        yield from record_screen_wiring(app)
         yield from unchecked_concurrency(app)
         folder, fixture = TESTS, "SourceScanTestSupport.swift"
         yield from debug_names(app, {f"{name}/{path}": text for name in UNIT_TESTS for path, text in sources(name).items()})
