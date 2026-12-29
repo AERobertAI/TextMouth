@@ -212,7 +212,7 @@ package enum DocumentSourceCheck {
     /// is no ZIP, the manifest is missing, too large, or unreadable.
     package static func isEncryptedOpenDocument(_ url: URL) -> Bool {
         // One unlocked for now is read from its plain package.
-        guard let archive = UnlockedSources.archiveOpenedForReading(at: url),
+        guard !UnlockedSources.isUnlocked(url), let archive = Archive.openedForReading(at: url),
               let entry = archive.file(at: manifestPath),
               let manifest = try? ArchiveEntryReader.read(entry, in: archive, limit: DocumentByteLimit.current).data
         else { return false }
