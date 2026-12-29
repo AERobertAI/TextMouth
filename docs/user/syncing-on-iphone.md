@@ -45,11 +45,14 @@ What sync refuses is the Mac's list, with two sentences of the iPhone's own:
 - Stop Syncing's question says "on this iPhone".
 
 ## Sync Now
-<!-- id: iphone-sync-now; keys: Actions rotor, library summary, VoiceOver action, summary line; src: TextMouth/Platform/iOS/Views/Settings/PhoneSyncSettingsSection.swift, TextMouth/Phone/PhoneSyncSettingsModel.swift -->
+<!-- id: iphone-sync-now; keys: Actions rotor, library summary, VoiceOver action, summary line, Book Actions; src: TextMouth/Platform/iOS/Views/Settings/PhoneSyncSettingsSection.swift, TextMouth/Phone/PhoneSyncSettingsModel.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Services/Sync/SyncCenter.swift -->
 
 Sync Now is the Sync section's button, and a VoiceOver action on the library's summary line ("743 books.
 14 hours left."): move to the summary and choose it from the Actions rotor.
 The action exists only while sync is on.
+While reading, you can also choose Sync Now in Book Actions.
+If TextMouth has [held back a large removal](#a-large-removal-is-held), Book Actions leaves out Sync Now so you can check the Library before you decide.
+The Sync Now keyboard shortcut still confirms held removals, even from the reader.
 VoiceOver hears "Syncing.", then "Synced.
 4 changes from" and the name the other device gives itself, "Synced.
 Nothing new.", or the status line.

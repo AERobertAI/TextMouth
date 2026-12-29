@@ -20,6 +20,74 @@ final class BookExportSheetTests: XCTestCase {
 
     // MARK: - The Dialog's Model
 
+    /// The folder's accessible command uses its tree, never an unrelated
+    /// selection. A stale menu must not open another folder under its name.
+    func testFolderActionCountsDescendantsAndRefusesAReplacement() throws {
+        let folder = BookFolder(name: "Reports")
+        let part = BookFolder(name: "April", parentPath: folder.fullPath)
+        let first = PhoneLibraryFixture.book("Receipts", in: folder.fullPath)
+        let second = PhoneLibraryFixture.book("Invoices", in: part.fullPath)
+        let library = PhoneLibraryFixture.model(books: [], folders: [folder, part])
+        var shown: BookExportModel?
+        /// Open the same action the menu and VoiceOver use.
+        func offered() -> VoiceOverAction? {
+            LibraryExportSupport.folderAction(for: folder, in: library, from: nil) { shown = $0 }
+        }
+        XCTAssertNil(offered())
+        library.library.books = [second]
+        XCTAssertEqual(offered()?.name, "Export…")
+        library.library.books = [first, PhoneLibraryFixture.book("Elsewhere"), second]
+        let action = try XCTUnwrap(offered())
+        XCTAssertEqual(action.name, "Export 2 Books…")
+        action.perform()
+        XCTAssertEqual(shown?.books.map(\.id), [first.id, second.id])
+        XCTAssertEqual(shown?.offersSharing, true)
+
+        shown = nil
+        let heard = AnnouncementCapture()
+        defer { heard.stop() }
+        library.library.folders = [BookFolder(name: folder.name), part]
+        action.perform()
+        XCTAssertNil(shown)
+        XCTAssertEqual(heard.messages, [RemovalText.libraryChanged])
+    }
+
+    /// A sync during the dialog cannot substitute a different folder at
+    /// the same path. The actual export stops before writing a single file.
+    func testFolderExportStopsBeforeWritingIfTheFolderChanged() async throws {
+        let world = try makeIntegrationWorld("Folder Export")
+        let book = try world.importBook(from: writeSource(named: "Minutes.md"))
+        let folder = BookFolder(name: book.folderPath)
+        world.library.library.folders = [folder]
+        var shown: BookExportModel?
+        let action = try XCTUnwrap(LibraryExportSupport.folderAction(for: folder, in: world.library, from: nil) { shown = $0 })
+        action.perform()
+        let model = try XCTUnwrap(shown)
+        let destination = try makeSandboxDirectory("Folder Export Destination")
+        model.chooseDestination(destination)
+        await model.load()
+        XCTAssertTrue(model.canExport)
+        world.library.library.folders = [BookFolder(name: folder.name)]
+        // A destination alone doesn't switch off Share. Exercise both
+        // choices and restore the test host's own preference, even if unset.
+        let defaults = BookExportSharing.live.preferences
+        let key = BookExportPreferences.mode.key
+        let previous = defaults.object(forKey: key)
+        defer { defaults.set(previous, forKey: key) }
+        for mode in [BookExportMode.share, .saveToFolder] {
+            model.setMode(mode)
+            XCTAssertEqual(model.mode, mode)
+            let heard = AnnouncementCapture()
+            defer { heard.stop() }
+            let outcome = await model.export()
+            XCTAssertNil(outcome)
+            XCTAssertNil(model.filesToShare)
+            XCTAssertEqual(model.summary, RemovalText.libraryChanged)
+            XCTAssertEqual(heard.messages, [RemovalText.libraryChanged])
+        }
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: destination.path).isEmpty)
+    }
+
     /// Listing a text book gives a checkbox for each kind it holds, each
     /// labelled with its size, the reading text's as an estimate, with the
     /// first checked and Export available.

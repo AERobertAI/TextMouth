@@ -152,7 +152,7 @@ final class FeedInfoUITests: TextMouthUITestCase {
         XCTAssertEqual(folder.value as? String, StandInFeed.title, "The folder row does not say the feed's folder as its value")
         tap(folder, until: app.navigationBars[Self.folderLabel], in: app, what: Self.folderLabel)
         let choices = try elementsOfSheet(titled: Self.folderLabel, in: app)
-        assertOrder([Self.folderLabel, "Cancel", StandInFeed.title], in: choices)
+        assertOrder([Self.folderLabel, "Cancel", "New Folder...", StandInFeed.title], in: choices)
         XCTAssertTrue(app.buttons[StandInFeed.title].isSelected, "The feed's folder is not marked selected")
         app.buttons["Cancel"].tap()
         XCTAssertTrue(
@@ -160,6 +160,7 @@ final class FeedInfoUITests: TextMouthUITestCase {
             "Cancel left the list of folders open:\n\(app.debugDescription)"
         )
         XCTAssertEqual(folder.value as? String, StandInFeed.title, "Cancel changed the folder")
+        try makeFeedFolder("Interviews", from: Self.folderLabel, title: Self.folderLabel, in: app)
 
         // Done closes Feed Settings, with the feed still subscribed to.
         app.buttons["Done"].tap()
@@ -300,6 +301,24 @@ final class FeedInfoUITests: TextMouthUITestCase {
     }
 
     // MARK: - Settings, Feeds: the Commands on Every Feed
+
+    /// Supply the file the system picker would have returned. The real
+    /// importer reads it, but no feed is requested until the user imports.
+    func testImportSubscriptionsCanMakeItsParentFolder() throws {
+        try requireSound("Typing a folder name")
+        let list = """
+        <opml version="2.0"><body><outline text="Interviews" type="rss" xmlUrl="\(StandInFeed.address)"/></body></opml>
+        """
+        let file = try writeFileToSend(named: "Feeds.opml", data: Data(list.utf8))
+        let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_UI_OPML": file], settingsAt: .feeds)
+        openSettings(in: app)
+        let sheet = "Import Subscriptions"
+        try pressInSettings("Import OPML…", until: app.navigationBars[sheet], in: app)
+        let label = "Folder to hold the imported feeds' folders"
+        try makeFeedFolder("Talks", from: label, title: label, in: app)
+        closeSheet(titled: sheet, with: "Cancel", in: app)
+        XCTAssertTrue(app.navigationBars["Settings"].appears(within: Self.patience))
+    }
 
     /// Settings' Feeds section ends with Refresh All Feeds Now, Import OPML…, and Export OPML…, in that order, after
     /// Download on cellular. With no feed, Refresh All Feeds Now is dimmed, and Export OPML… opens no exporter: an

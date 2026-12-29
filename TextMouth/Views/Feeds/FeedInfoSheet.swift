@@ -372,9 +372,7 @@ struct FeedInfoSheet: View {
         // its Done gives Escape up meanwhile (`isMakingFolder`).
         LibraryFolderPicker(
             options: model.folderOptions(feedFolders: feedFolders),
-            newFolderParents: LibraryFolderOption.options(in: model.library.library) { folder in
-                folder.depth < BookFolder.maxDepth && !feedFolders.holdsFeed(folder)
-            },
+            newFolderParents: AddFeedPlaces.parents(in: model.library.library, feedFolders: feedFolders),
             selection: Binding(get: { model.folderPath }, set: { model.chooseFolder(atPath: $0) }),
             caption: FeedWording.folderInfoCaption,
             accessibilityLabel: FeedWording.folderInfoLabel,

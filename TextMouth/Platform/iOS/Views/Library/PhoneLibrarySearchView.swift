@@ -50,13 +50,10 @@ struct PhoneLibrarySearchView: View {
     /// (`PhoneLibrarySearchElement`, or a row's ID), or nil when it is on
     /// none of the screen's own, as on Back.
     @AccessibilityFocusState private var focus: String?
-    /// Whether the screen has appeared before: a later appearance is a
-    /// return from a book.
-    @State private var hasAppeared = false
     /// Whether the sheet of places to search shows (DR02).
     @State private var isChoosingScope = false
-    /// The result's row left for its book, which focus returns to.
-    @State private var rowLeft: String?
+    /// The result's row left for its book, kept with the navigation path.
+    @Binding var rowLeft: String?
     /// The book whose Show All was pressed, with how many matches the list
     /// showed for it then, until its matches are listed.
     @State private var showAllAsked: (bookID: UUID, shownBefore: Int)?
@@ -283,10 +280,6 @@ struct PhoneLibrarySearchView: View {
     /// from a book sends it to the row left, while the list still holds it.
     private func arrive() {
         model.screenOpened()
-        guard hasAppeared else {
-            hasAppeared = true
-            return
-        }
         guard let left = rowLeft else { return }
         rowLeft = nil
         if let row = PhoneListFocus.row(left, in: PhoneLibrarySearchRows.ids(in: model.sections), fallback: nil) {

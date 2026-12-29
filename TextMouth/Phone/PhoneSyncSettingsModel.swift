@@ -110,6 +110,18 @@ enum PhoneSyncSettingsModel {
         status.isOn
     }
 
+    /// The reader shows no list to check before confirming a large removal.
+    /// Leave that decision to the Library. If the state changes under an
+    /// open menu, give the same reason the Sync section would give.
+    static func readerSyncRefusal(_ status: SyncStatus, recovering: Bool) -> String? {
+        guard status.isOn else { return SyncWording.statusOff }
+        guard !recovering else { return SyncWording.indexUnreadable }
+        guard status.heldRemovals > 0 || status.heldFeedRemovals > 0 else { return nil }
+        return SyncWording.heldRemovals(
+            books: status.heldRemovals, feeds: status.heldFeedRemovals, device: SyncWording.thisDevice(isPhone: true)
+        )
+    }
+
     /// The status line for the iPhone, and the lines after it, as the section reads them: the shared function, in the
     /// iPhone's words.
     static func lines(

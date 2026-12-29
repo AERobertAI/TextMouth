@@ -342,7 +342,7 @@ final class ReaderUITests: TextMouthUITestCase {
     }
 
     /// Book Actions opens a menu of Search in Book, Sleep Timer, Book Settings,
-    /// and Export this book, then Go to Spoken Passage, and last Speak Info and Speak Full Info (FR86), in that
+    /// and Export this book, then Go to Spoken Passage, Search Library and last Speak Info and Speak Full Info (FR86), in that
     /// order. None of the reader's commands is on the reader by itself, and Book Settings in the menu opens its
     /// sheet (FR51, FR112).
     func testBookActionsOpensItsMenu() throws {
@@ -352,12 +352,14 @@ final class ReaderUITests: TextMouthUITestCase {
             XCTAssertFalse(before.contains { $0.label == item }, "\(item) is loose in the reader: \(Self.describe(before))")
         }
         tap(app.buttons["Book Actions"], until: app.buttons["Book Settings"], in: app, what: "Book Actions")
+        XCTAssertFalse(app.buttons["Release Media Controls"].exists, "This book has never played")
+        XCTAssertFalse(app.buttons["Sync Now"].exists, "Sync is off")
         // A text label alone would satisfy the order check. Both commands
         // must be buttons, though pressing either would speak aloud.
         for command in SpeakInfoUITests.commands {
             XCTAssertTrue(app.buttons[command].appears(within: Self.patience), "No \(command) button in Book Actions")
         }
-        assertOrder(Self.bookActionItems + ["Go to Spoken Passage"] + SpeakInfoUITests.commands, in: try elementsInOrder(of: app))
+        assertOrder(Self.bookActionItems + ["Go to Spoken Passage", "Search Library…"] + SpeakInfoUITests.commands, in: try elementsInOrder(of: app))
         keepScreenshot(of: app, named: "Book Actions")
         app.buttons["Book Settings"].tap()
         XCTAssertTrue(

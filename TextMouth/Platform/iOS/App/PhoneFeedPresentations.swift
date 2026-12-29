@@ -45,7 +45,7 @@ struct PhoneFeedPresentations: ViewModifier {
             }, content: { addFeed in
                 PhoneAddFeedSheet(
                     model: addFeed,
-                    library: library.library,
+                    library: library,
                     feedFolders: LibraryFeedFolders.shared,
                     onSubscribed: { feed in
                         presenter.addFeedSubscribed(feed, canConfirm: model.screenConfirmations.stillOpen)

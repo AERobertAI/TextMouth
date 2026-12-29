@@ -244,30 +244,30 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 ## Add from URL…
 <!-- id: add-from-url; keys: web address, URL, web page, reader mode, download, Reload from Web, FR67; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Services/Web/WebFetcher.swift; status: incomplete; issues: FR73 -->
 
-- Choose Add from URL… in the Mac's Library menu or in Add to Library on either device.
-  You can assign a key in Shortcuts on the Mac.
-- The sheet has a Web address field, Add, and Cancel.
-  Type or paste the address of a book, an audio file, or a web page.
-  Any format TextMouth reads from a file, it reads from an address too.
-  An address with no http or https in front is read as https.
-- Once you pause typing, TextMouth warns about two kinds of address.
+- Choose Add from URL… in Add to Library or the Mac's Library menu.
+  On the Mac you can assign a key in Shortcuts.
+- In Web address, type or paste a link to a book, audio file or web page.
+  You can also [paste or drop a link in the Library](library-window.md#pasting-a-web-address-in-the-library).
+  TextMouth reads the same formats as from a file and adds https if you leave off http or https.
+- When you pause, TextMouth warns about two kinds of address.
   For plain http it says "This address isn't private (http): others on the network can see what you fetch."
   For one on your home or office network it says "This address is on your own network.
   The system may ask for permission to reach it."
-- Add says "Checking the address…" while it fetches.
-  The sheet closes when import begins, and the import shows its progress and asks its questions as for any book.
-  On failure it keeps the address and VoiceOver says why.
+- Choose Add to fetch the book or Cancel to leave.
+  You hear "Checking the address…" during the download.
+  Import closes the sheet and shows the usual progress and questions.
+  On failure the address stays and VoiceOver says why.
+  If the folder vanished or was replaced, copy the address, cancel and start again in the folder you want.
 - An unsupported file brings "TextMouth can't read the kind of file at that address."
   Over 2 GB for a file or 25 MB for a page, the message is "The file at example.com is larger than TextMouth reads." or "The page at example.com is larger than TextMouth reads."
   If space runs out, you hear "There isn't enough free storage for this file."
   When the site gives the size, the message includes it, as in "There isn't enough free storage for this file (61 MB)."
 - Reader mode keeps the article and leaves out menus, sidebars and comments, and the page's first title stays the library title even when the headline changes.
   See Web address and Reading in [Book Settings](book-information.md#web-address-and-reading).
-- An address a book was already added from is fetched again, and the import asks what it asks of a duplicate file: Replace Existing, Keep Both, or neither.
-  A web page you replace the book with is read as that book is.
-- On the Mac, a web address dragged onto the Library window, or pasted into it with Edit, Paste, opens the sheet with the address filled in, ready for Add.
-- A site that blocks apps answers with a refusal that says so, and one that gets too many requests says when to try again.
-  A site on the internet that sends TextMouth to an address on your own network is not followed.
+- Adding the same address again fetches it again and offers Replace Existing, Keep Both or neither.
+  A replacement page keeps the book's reading mode.
+- You hear if a site blocks apps, or when to try again if it has had too many requests.
+  TextMouth refuses redirects from the internet to your own network.
 - A ZIP or other archive of several books imports each book for itself.
   Reload from Web fetches the archive and updates only the book you chose, looking for it by name in the same folders and inner archives.
   A book that is the same in the new archive stays as it is, with your edits.

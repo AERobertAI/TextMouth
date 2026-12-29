@@ -197,11 +197,12 @@ Two more say what stays out of the sync because a newer TextMouth wrote it: "The
 Each goes once this version can read everything it names.
 
 ## Sync Now
-<!-- id: sync-now; keys: Command-Option-S, Option-Command-S, Library menu, announcement, VoiceOver; src: TextMouth/App/MenuCommands.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Services/Sync/SyncCenter.swift -->
+<!-- id: sync-now; keys: Command-Option-S, Option-Command-S, Library menu, Book Actions, announcement, VoiceOver; src: TextMouth/App/MenuCommands.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Services/Sync/SyncCenter.swift -->
 
 Sync Now runs a sync at once.
 It is the button in the Sync section, and the Library menu's Sync Now, whose default key is Command-Option-S; Settings' Shortcuts tab can change it.
 The menu item and the button exist only while sync is on, and the button is dimmed while a sync runs.
+See [Sync Now on the iPhone](syncing-on-iphone.md#sync-now) for the Library summary and Book Actions.
 
 VoiceOver hears "Syncing.", and when the sync ends one of:
 - "Synced.

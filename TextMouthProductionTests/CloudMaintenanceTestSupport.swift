@@ -214,11 +214,11 @@ class CloudMaintenanceTestCase: XCTestCase {
         ))
     }
 
-    /// A library model listing `books`, without the app's services.
+    /// A library listing `books` and any folder rows the test needs, without the app's services.
     @MainActor
-    func makeModel(with books: [Book]) -> LibraryViewModel {
+    func makeModel(with books: [Book], folders: [BookFolder] = []) -> LibraryViewModel {
         let model = LibraryViewModel(initializeServices: false)
-        model.library = Library(books: books)
+        model.library = Library(books: books, folders: folders)
         return model
     }
 
