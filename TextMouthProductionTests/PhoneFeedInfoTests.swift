@@ -54,17 +54,26 @@ final class PhoneFeedInfoTests: XCTestCase {
         let library = world.library
         let feeds = LibraryFeedFolders(center: world.center)
         var parent = ""
-        for depth in 1..<BookFolder.maxDepth {
-            let name = "Level \(depth)"
-            try library.createFolderReturningFolder(name: name, parentPath: parent)
-            parent = parent.isEmpty ? name : "\(parent)/\(name)"
+        var allowed = ["", world.folder.path]
+        for depth in 1...BookFolder.maxDepth {
+            // Only the rows are needed to ask for choices.
+            let folder = BookFolder(name: "Étage \(depth)", parentPath: parent)
+            library.library.folders.append(folder)
+            parent = folder.fullPath
+            if depth < BookFolder.maxDepth { allowed.append(parent) }
         }
-        for picker in [PhoneFolderPicker.addFeed(feeds), .importOPML(feeds), .feedDownloads(feeds)] {
+        // Check every legal depth, independent of translated picker labels.
+        let subscriptions = Array(allowed.dropLast())
+        let cases: [(PhoneFolderPicker, [String])] = [
+            (.addFeed(feeds), subscriptions), (.importOPML(feeds), subscriptions), (.feedDownloads(feeds), allowed)
+        ]
+        for (picker, expected) in cases {
             let model = PhoneFolderSheetModel(task: .newFolderInPicker(picker), library: library)
             let paths = model.destinationOptions.map(\.path)
-            XCTAssertEqual(paths.first, "")
             XCTAssertFalse(paths.contains(info.folderPath))
-            XCTAssertEqual(paths.contains(parent), picker.label == FeedWording.folderInfoLabel)
+            XCTAssertEqual(Set(paths), Set(expected))
+            XCTAssertEqual(paths.count, expected.count)
+            XCTAssertEqual(paths.first, "")
         }
     }
 
@@ -73,7 +82,8 @@ final class PhoneFeedInfoTests: XCTestCase {
     func testNewFolderRechecksWhetherAFeedTookItsParent() async throws {
         let (world, info) = try await feedInfo(label: "PhoneFeedFolderChange")
         let library = world.library
-        try library.createFolderReturningFolder(name: "Receipts", parentPath: "")
+        // Keep both real directories inside the tree this test removes.
+        let receipts = try library.createFolderReturningFolder(name: "Receipts", parentPath: world.folder.path)
         let picker = PhoneFolderPicker.addFeed(LibraryFeedFolders(center: world.center))
         var heard: [String] = []
         let model = PhoneFolderSheetModel(
@@ -81,19 +91,20 @@ final class PhoneFeedInfoTests: XCTestCase {
             announce: { heard.append($0) }, announceAfterClosing: { heard.append($0) }
         )
         model.name = "October"
-        model.destination = "Receipts"
-        info.chooseFolder(atPath: "Receipts")
-        XCTAssertEqual(info.folderPath, "Receipts")
+        model.destination = receipts.fullPath
+        info.chooseFolder(atPath: receipts.fullPath)
+        XCTAssertEqual(info.folderPath, receipts.fullPath)
         let refused = await model.confirm()
         XCTAssertNil(refused)
-        XCTAssertFalse(library.library.folders.contains { $0.fullPath == "Receipts/October" })
+        XCTAssertFalse(library.library.folders.contains { $0.fullPath == "\(receipts.fullPath)/October" })
         XCTAssertEqual(model.name, "October")
         XCTAssertEqual(heard, [try XCTUnwrap(model.failureMessage)])
 
-        model.destination = ""
+        model.destination = world.folder.path
         let created = await model.confirm()
-        XCTAssertEqual(created, .createdFolder(path: "October"))
-        XCTAssertEqual(heard.last, "Folder October created. Folder to hold the feed's own folder: October.")
+        let path = "\(world.folder.path)/October"
+        XCTAssertEqual(created, .createdFolder(path: path))
+        XCTAssertEqual(heard.last, "Folder October created. Folder to hold the feed's own folder: \(path).")
     }
 
     /// The folder row says the folder the feed's downloads go to, offers every folder but another feed's, and lists the
