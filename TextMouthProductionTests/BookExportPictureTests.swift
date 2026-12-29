@@ -820,6 +820,49 @@ final class BookExportPictureTests: XCTestCase {
 
     // MARK: - The Report's Words
 
+    /// Hold the preview's first read until the export has finished. No
+    /// warning from that cancelled check may arrive after the summary.
+    func testExportCanFinishWhileThePictureCheckIsWaitingForItsText() async throws {
+        let book = try makeBook(documents: [("one.xhtml", #"<p><img src="lost.png" alt="Ticket desk"/></p>"#)], files: [])
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let file = book.bookFileURL
+        let reads = OSAllocatedUnfairLock(initialState: (text: 0, source: 0, timedOut: false))
+        let release = DispatchSemaphore(value: 0)
+        let access = MaintenanceFileAccess(isDataless: { _ in false }, refusesRead: { url in
+            if url == file { reads.withLock { $0.source += 1 } }
+            guard url == cache else { return false }
+            let first = reads.withLock { counts in
+                counts.text += 1
+                return counts.text == 1
+            }
+            if first, release.wait(timeout: .now() + 20) == .timedOut {
+                reads.withLock { $0.timedOut = true }
+            }
+            return false
+        })
+        let model = BookExportModel(books: [book], destination: try makeSandboxDirectory("WaitingPreview"), access: access)
+        let announcements = AnnouncementCapture()
+        defer { release.signal(); model.screenClosed(); announcements.stop() }
+        await model.load()
+        model.checked = [.markdown]
+        model.setConversionID("epub", for: .markdown)
+        let waiting = await eventually { reads.withLock { $0.text == 1 } }
+        XCTAssertTrue(waiting)
+        XCTAssertTrue(model.canExport)
+        XCTAssertNil(model.notice)
+        XCTAssertTrue(announcements.messages.isEmpty)
+
+        let exported = await model.export()
+        XCTAssertFalse(reads.withLock { $0.timedOut })
+        XCTAssertEqual(exported?.pictureLosses.map(\.count), [1])
+        XCTAssertTrue(model.summary?.contains("lost.png") == true)
+        release.signal()
+        let idle = await eventually { !BookExportModel.booksBeingExported.contains(book.id) }
+        XCTAssertTrue(idle)
+        XCTAssertEqual(reads.withLock { $0.source }, 1, "Only the export should have reached the original.")
+        XCTAssertEqual(announcements.messages, [try XCTUnwrap(model.finishedWords)])
+    }
+
     /// The two apps use this same sheet model. No destination file
     /// exists when the first warning is spoken. The final report is
     /// from the actual write, including anything lost in the meantime.
@@ -838,9 +881,9 @@ final class BookExportPictureTests: XCTestCase {
         model.checked = [.markdown]
         XCTAssertNil(model.notice)
         model.setConversionID("epub", for: .markdown)
-        XCTAssertFalse(model.canExport)
-        XCTAssertEqual(model.notice, BookExportWording.listing)
-        let ready = await eventually(timeout: 10) { model.canExport }
+        XCTAssertTrue(model.canExport)
+        XCTAssertNil(model.notice)
+        let ready = await eventually(timeout: 10) { model.notice != nil }
         XCTAssertTrue(ready)
         let warning = try XCTUnwrap(model.notice)
         XCTAssertTrue(warning.contains("Left 1 picture out of") && warning.contains("absent.png"), warning)
@@ -875,7 +918,7 @@ final class BookExportPictureTests: XCTestCase {
         model.setChecked(false, for: .markdown)
         XCTAssertNil(model.notice)
         model.setChecked(true, for: .markdown)
-        let ready = await eventually(timeout: 10) { model.canExport }
+        let ready = await eventually(timeout: 10) { model.notice != nil }
         XCTAssertTrue(ready)
         let warning = try XCTUnwrap(model.notice)
         XCTAssertTrue(warning.contains(".pdf") && warning.contains("gone.png"), warning)
@@ -905,7 +948,7 @@ final class BookExportPictureTests: XCTestCase {
         await model.load()
         model.checked = [.markdown]
         model.setConversionID("epub", for: .markdown)
-        let ready = await eventually(timeout: 10) { model.canExport }
+        let ready = await eventually(timeout: 10) { !announcements.messages.isEmpty }
         XCTAssertTrue(ready)
         let warning = try XCTUnwrap(announcements.messages.first)
         XCTAssertTrue(model.notice?.contains(warning) == true)

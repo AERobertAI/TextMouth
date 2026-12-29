@@ -199,10 +199,9 @@ final class BookExportModel: ObservableObject, Identifiable {
             if oldValue.contains(.markdown) != checked.contains(.markdown) { checkPictures() }
         }
     }
-    /// Empty unless the chosen export will leave out pictures, nil
-    /// while checking. The result stays readable in either sheet.
-    @Published private var pictureLosses: [BookExportPictureLoss]? = []
-    /// Never load two pictures together on a quick change of format.
+    /// Only a completed check can add a notice to either sheet.
+    @Published private var pictureLosses: [BookExportPictureLoss] = []
+    /// Serialize checks when the choice changes. Export has its own queue.
     private let pictureQueue = DispatchQueue(label: "com.textmouth.export-pictures", qos: .userInitiated)
     private var pictureCancellation: BookExportCancellation?
     /// The folder the items go to.
@@ -300,9 +299,9 @@ final class BookExportModel: ObservableObject, Identifiable {
     /// The list that opened the sheet can withdraw consent while it is open.
     typealias SelectionCheck = @MainActor ([Book]) -> Result<[Book], LibraryEditFailure>
     private let checkSelection: SelectionCheck?
-    /// Returns once none of the books is having its download taken off this device (the library's
-    /// `booksBeingFreed`, FR46); at once without a library.
-    private let waitWhileFreeing: @MainActor ([UUID]) async -> Void
+    /// Only the export waits for a removal already under way (FR46).
+    /// An optional picture check gives way to it immediately.
+    private weak var booksBeingFreed: BooksBeingFreed?
     /// The export under way's Cancel.
     private var cancellation: BookExportCancellation?
     /// The options of each writer chosen so far, by writer `id`, kept for the
@@ -527,9 +526,7 @@ final class BookExportModel: ObservableObject, Identifiable {
                 around: book, fromReadingList: fromReadingList && library.isInReadingList(book.id)
             )
         }
-        waitWhileFreeing = { [weak library] bookIDs in
-            await library?.booksBeingFreed.waitUntilFreed(bookIDs)
-        }
+        booksBeingFreed = library?.booksBeingFreed
     }
 
     // MARK: Listing
@@ -741,7 +738,6 @@ final class BookExportModel: ObservableObject, Identifiable {
         case .listing, .exporting:
             return false
         case .ready, .finished:
-            guard pictureLosses != nil else { return false }
             // Without a speech request the plan would quietly leave out
             // the audio file and report success for the other checked kinds.
             if isChecked(.spokenAudio), case .making = speechOptionsMaking { return false }
@@ -770,7 +766,7 @@ final class BookExportModel: ObservableObject, Identifiable {
     /// (FR72). The Mac's dialog calls it as it goes, and the iPhone's sheet unless its export goes on without it.
     func screenClosed() {
         isScreenClosed = true
-        pictureCancellation?.cancel()
+        cancelPictureCheck()
         stop()
         sharingEnded()
     }
@@ -785,39 +781,38 @@ final class BookExportModel: ObservableObject, Identifiable {
         }
     }
 
-    /// Check the same reading the writer will walk. Keep the sheet
-    /// responsive, and discard a result if the choice or sheet went away.
-    /// Feed cleanup waits for these reads as it does for the export.
-    private func checkPictures() {
+    /// Discard any pending result without waiting for the read to return.
+    private func cancelPictureCheck() {
         pictureCancellation?.cancel()
         pictureCancellation = nil
+    }
+
+    /// Check the same reading the writer will walk. Feed cleanup waits
+    /// for these reads as it does for the export, but Export never does.
+    private func checkPictures() {
+        cancelPictureCheck()
         pictureLosses = []
         guard !isScreenClosed, !isExporting, checked.contains(.markdown),
               case .text(let writer) = selectedConversion(for: .markdown), writer.walkOptions.keepsPictures,
               let text = optionsStates[writer.id]?.conversion() else { return }
+        let reading = offers.map(\.book.id)
+        guard booksBeingFreed?.bookIDs.isDisjoint(with: reading) != false else { return }
+        // The selection and the hold are on the main actor with no wait
+        // between them. The export will explain a withdrawn selection.
+        if let checkSelection, case .failure = checkSelection(books) { return }
         let checking = BookExportCancellation()
         pictureCancellation = checking
-        pictureLosses = nil
-        Task { [weak self] in
-            guard let self, !checking.isCancelled else { return }
-            let reading = offers.map(\.book.id)
-            await waitWhileFreeing(reading)
-            guard !checking.isCancelled else { return }
-            if let checkSelection, case .failure = checkSelection(books) {
-                // Export will explain why the selection has changed.
-                pictureCancellation = nil
-                pictureLosses = []
-                return
-            }
-            Self.noteExportStarted(reading)
+        Self.noteExportStarted(reading)
+        Task { [weak self, pictureQueue, offers, destination, access, memoryGuard] in
             defer { Self.noteExportEnded(reading) }
-            let losses = await OffMainWork.run(on: pictureQueue) { [offers, destination, access, memoryGuard] in
+            guard !checking.isCancelled else { return }
+            let losses = await OffMainWork.run(on: pictureQueue) {
                 BookExportService.pictureLosses(
                     in: offers, convertingWith: text, destination: destination, access: access,
                     memoryGuard: memoryGuard, cancellation: checking
                 )
             }
-            guard !checking.isCancelled else { return }
+            guard let self, !checking.isCancelled else { return }
             pictureCancellation = nil
             pictureLosses = losses
             if !losses.isEmpty {
@@ -835,7 +830,7 @@ final class BookExportModel: ObservableObject, Identifiable {
             let words = BookExportWording.tracksMissing(tracks)
             return offers.count > 1 ? SentenceWording.labelled(book.title, words) : words
         }
-        let pictures = pictureLosses.map(BookExportWording.picturesLeftOut) ?? [BookExportWording.listing]
+        let pictures = BookExportWording.picturesLeftOut(pictureLosses)
         let sentences = [cloudNotice].compactMap { $0 } + missing + pictures
         return sentences.isEmpty ? nil : SentenceWording.joined(sentences)
     }
@@ -1219,6 +1214,7 @@ final class BookExportModel: ObservableObject, Identifiable {
         presentingFrom dialog: PlatformWindow? = nil
     ) async -> BookExportOutcome? {
         guard canExport else { return nil }
+        cancelPictureCheck()
         let earlier = (phase: phase, summary: summaryWording, finished: finishedWording)
         let cancellation = BookExportCancellation()
         self.cancellation = cancellation
@@ -1235,7 +1231,7 @@ final class BookExportModel: ObservableObject, Identifiable {
         // A removal of a book's download whose last look has said yes ends first (FR46), so the export never reads
         // a book's files as they go; Stop is offered meanwhile too. Nothing waits from here until the books are
         // noted as being exported, so no removal begins between.
-        await waitWhileFreeing(self.books.map(\.id))
+        await booksBeingFreed?.waitUntilFreed(self.books.map(\.id))
         guard !cancellation.isCancelled else {
             self.cancellation = nil
             (phase, summaryWording, finishedWording) = earlier
