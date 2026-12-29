@@ -509,11 +509,10 @@ enum MarkdownCacheService {
             guard !old.utf8.elementsEqual(woven.utf8) else { throw NoPictureChanges() }
             try DocumentByteLimit.check(byteCount: Int64(woven.utf8.count))
             extracted = ExtractedCache(markdown: woven, tableReading: book.tableReading)
-        } else if case .pictureFile = source, HeldTextReading.formats.contains(book.format) {
+        } else if case .pictureFile = source, let pages = try book.picturePages() {
             // The reader already recognized these pages. Weave at the
             // saved page markers and retain every other character.
-            guard let previous = earlierRecognizedText(of: book, readFrom: sourceFingerprint),
-                  let open = book.format.pictureReader, let pages = try open(fileURL) as? any PagePictureSource,
+            guard let previous = earlierRecognizedText(of: book, readFrom: sourceFingerprint, forPictures: true),
                   let record = try pictureDescriptions(of: book) else { throw HeldTextReading.Outdated() }
             let named = try pages.namingPictures(in: PictureMarkdown.unweaving(previous.markdown))
             let woven = try pages.weaving(record, into: [(named, "")]).markdown.first ?? named
@@ -799,9 +798,12 @@ enum MarkdownCacheService {
     /// is no reading of the file as it is now, `source`: one the user edited,
     /// whose Redo Text Extraction asks for the file's own text, or one made
     /// from another file. One only in the cloud is left there.
-    private static func earlierRecognizedText(of book: Book, readFrom source: FileFingerprint?) -> PresentText? {
+    private static func earlierRecognizedText(
+        of book: Book, readFrom source: FileFingerprint?, forPictures: Bool = false
+    ) -> PresentText? {
         let access = BookTextEditSessions.shared.access
-        guard HeldTextReading.formats.contains(book.format), !BookTextEditSessions.holdsTakenEdit(book, access: access) else { return nil }
+        guard forPictures || HeldTextReading.formats.contains(book.format),
+              !BookTextEditSessions.holdsTakenEdit(book, access: access) else { return nil }
         if let recorded = BookTextEditSessions.recordedTextCacheFingerprint(of: book, access: access),
            recorded.source.digest != source?.digest { return nil }
         return presentText(of: book)

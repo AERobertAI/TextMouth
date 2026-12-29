@@ -341,9 +341,9 @@ extension LibraryViewModel {
             let cache = MarkdownCacheService.cacheURL(for: book)
             // A scan cannot recover page boundaries without another
             // recognition run. Only the listener's Redo can request one.
-            let pagePictures = HeldTextReading.formats.contains(book.format)
+            let pages = try edit == nil ? access.read(book.bookFileURL) { try book.picturePages() } : nil
             if mayRefresh, access.isGone(cache) {
-                return pagePictures || edit != nil ? .failed(PictureWording.tryAgain) : .refresh
+                return pages != nil || edit != nil ? .failed(PictureWording.tryAgain) : .refresh
             }
             var markdown = try access.read(cache) {
                 let bytes = try DocumentByteLimit.contents(of: cache)
@@ -358,7 +358,7 @@ extension LibraryViewModel {
                 if PictureMarkdown.candidates(in: markdown).isEmpty {
                     return .ready(list: BookPictureList(), existing: nil, edit: edit)
                 }
-            } else if mayRefresh, !pagePictures {
+            } else if mayRefresh, pages == nil {
                 // Word and DAISY can lose a part's base, KFX a silent
                 // picture and untagged rich text the position of one.
                 // Keep these extra names in memory until the rewrite.
@@ -381,10 +381,13 @@ extension LibraryViewModel {
                 }
             }
             let list = try access.read(book.bookFileURL) {
+                if let pages {
+                    let named = try pages.namingPictures(in: markdown)
+                    return try pages.pictures(in: [(named, "")])
+                }
                 let source = try open(book.bookFileURL)
                 if edit != nil { return try source.pictures(inEditedText: markdown) }
-                let named = try (source as? any PagePictureSource)?.namingPictures(in: markdown) ?? markdown
-                return try source.pictures(in: book.pictureTexts(in: named))
+                return try source.pictures(in: book.pictureTexts(in: markdown))
             }
             switch PictureDescriptionStore.read(from: book.tmbDirectory) {
             case .found(let record): return .ready(list: list, existing: record, edit: edit)

@@ -33,8 +33,8 @@ extension BookFormat {
         case .html: return { _ in InlinePictures() }
         case .webarchive: return { WebArchivePictures(at: $0) }
         case .slides: return { try SlideDeckReader.pictures(at: $0) }
-        case .docx, .iworkPages, .iworkKeynote, .iworkNumbers:
-            return { try OfficePictures(at: $0, format: self) }
+        case .docx: return { try OfficePictures(at: $0, format: self) }
+        case .iworkPages, .iworkKeynote, .iworkNumbers: return OfficePictures.iWork(at:)
         default: return nil
         }
     }
@@ -45,6 +45,13 @@ extension Book {
     /// The command and every later reading of that record agree on both.
     nonisolated var supportsPictureDescriptions: Bool {
         format.pictureReader != nil && !tmbDirectoryName.isEmpty
+    }
+
+    /// A document whose text came from page recognition must reuse it.
+    /// For iWork, only the package can tell an object file from a preview.
+    func picturePages() throws -> (any PagePictureSource)? {
+        guard HeldTextReading.formats.contains(format) || format.isIWork else { return nil }
+        return try format.pictureReader?(bookFileURL) as? any PagePictureSource
     }
 
     /// A stored EPUB needs the same bases its chapter reader used. Other

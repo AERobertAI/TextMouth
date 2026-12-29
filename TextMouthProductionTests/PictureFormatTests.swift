@@ -298,8 +298,13 @@ final class PictureFormatTests: XCTestCase {
         let twoPages = first + "\n\n<!-- page: 2 -->"
         let comic = try makeTemporaryZip(prefix: "Pages", entries: ["1.png": Data([1]), "2.png": try chart()])
         defer { try? FileManager.default.removeItem(at: comic) }
+        let pdf = try illustratedPDF()
+        let legacy = try makeTemporaryZip(prefix: "CarriedPDF", entries: [
+            "index.xml": Data("<sl:document/>".utf8), "QuickLook/Preview.pdf": try Data(contentsOf: pdf)
+        ])
+        defer { try? FileManager.default.removeItem(at: legacy) }
         for (url, format, suffix, text) in [
-            (try illustratedPDF(), BookFormat.pdf, "pdf", first), (comic, .comic, "cbz", twoPages),
+            (pdf, BookFormat.pdf, "pdf", first), (legacy, .iworkPages, "pages", first), (comic, .comic, "cbz", twoPages),
             (try twoSheets(), .picture, "tiff", twoPages)
         ] {
             var book = try makePictureBook(holding: url, format: format, suffix: suffix)
@@ -313,7 +318,7 @@ final class PictureFormatTests: XCTestCase {
             let cache = MarkdownCacheService.cacheURL(for: book)
             let after = try String(contentsOf: cache, encoding: .utf8)
             let pages = PageImageText.pageTexts(in: after)
-            XCTAssertEqual(pages.count, format == .pdf ? 1 : 2)
+            XCTAssertEqual(pages.count, text == first ? 1 : 2)
             XCTAssertTrue(pages.first?.contains("A  previously recognized  sentence.") == true, after)
             XCTAssertTrue(pages.last?.contains("Quarterly sales") == true, after)
             XCTAssertEqual(PictureMarkdown.images(in: after).count, 1)
@@ -871,7 +876,7 @@ final class PictureFormatTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: file) }
         let word = try OfficePictures(at: file, format: .docx)
         for name in ["link", "up", "text"] { XCTAssertNil(word.bytes(atPath: name)) }
-        let pages = try OfficePictures(at: file, format: .iworkPages)
+        let pages = try OfficePictures.iWork(at: file)
         for name in ["data56", "data57"] { XCTAssertNil(pages.bytes(atPath: name)) }
         let text = try OfficePictures(at: file, format: .odt)
         XCTAssertNil(text.bytes(atPath: "%2E%2E/Data/chart.png"))

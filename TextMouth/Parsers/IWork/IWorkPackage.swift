@@ -68,17 +68,44 @@ package enum IWorkPackage {
         throw IWorkDamage.malformed
     }
 
-    /// The picture index, without unpacking the rest of the document.
-    /// In a zipped package, Data sits beside Index.zip in the outer archive.
-    static func pictureMetadata(in package: ODTDocumentReader.Package) throws -> (folder: String, data: Data)? {
+    /// Modern documents refer to Data files. An older one's entire
+    /// reading came from its preview, which must stay in memory here.
+    enum PictureParts {
+        case metadata(folder: String, data: Data)
+        case preview(Data)
+    }
+
+    /// Read just the picture index or the carried PDF, following the
+    /// document reader's order even in a package with an inner archive.
+    static func pictureParts(in package: ODTDocumentReader.Package) throws -> PictureParts? {
         let path = "Index/Metadata.iwa" // l10n: no (an iWork part)
-        if let data = try package.part(path) { return ("", data) }
+        if package.firstFile(where: isObjectFile) != nil {
+            return try package.part(path).map { .metadata(folder: "", data: $0) }
+        }
+        if package.firstFile(where: isLegacyDocument) != nil {
+            guard let preview = package.firstFile(where: isPreview) else { throw IWorkDamage.malformed }
+            return try package.part(preview, limit: EPUBPictures.maximumPictureBytes).map(PictureParts.preview)
+        }
         guard let index = package.firstFile(where: isIndexArchive),
               let data = try package.part(index) else { return nil }
         let nested = try Archive(data: data, accessMode: .read)
         let files = try entries(of: nested, fileLimit: maximumEntries)
-        guard let metadata = files.first(where: { $0.path == path }) else { return nil }
-        return (String(index.dropLast("Index.zip".count)), try read(metadata, in: nested))
+        if let metadata = files.first(where: { $0.path == path }) {
+            return .metadata(folder: String(index.dropLast("Index.zip".count)), data: try read(metadata, in: nested))
+        }
+        guard !files.contains(where: { isObjectFile($0.path) }), files.contains(where: { isLegacyDocument($0.path) }),
+              let preview = files.first(where: { isPreview($0.path) }) else { return nil }
+        return .preview(try read(preview, in: nested))
+    }
+
+    /// The four names of iWork '09's document, plain or compressed.
+    private static func isLegacyDocument(_ path: String) -> Bool {
+        ["index.xml", "index.apxl", "index.xml.gz", "index.apxl.gz"].contains(path.lowercased()) // l10n: no (iWork file names)
+    }
+
+    /// The carried PDF of an iWork '09 document.
+    private static func isPreview(_ path: String) -> Bool {
+        path.lowercased() == "quicklook/preview.pdf" // l10n: no (an iWork file name)
     }
 
     /// What `archive` holds itself, or nil when it holds neither objects
@@ -98,9 +125,8 @@ package enum IWorkPackage {
             return .objects(store)
         }
         // iWork '09: the document is one XML file, sometimes gzipped.
-        let legacyNames: Set<String> = ["index.xml", "index.apxl", "index.xml.gz", "index.apxl.gz"] // l10n: no (names inside the file format)
-        guard all.contains(where: { legacyNames.contains($0.path.lowercased()) }) else { return nil }
-        let preview = all.first { $0.path.lowercased() == "quicklook/preview.pdf" } // l10n: no (a name inside the file format)
+        guard all.contains(where: { isLegacyDocument($0.path) }) else { return nil }
+        let preview = all.first { isPreview($0.path) }
         return .legacy(previewPDF: try preview.map { try read($0, in: archive) })
     }
 

@@ -1060,9 +1060,11 @@ package struct RenderedPictures: PagePictureSource {
     package let pageCount: Int
 
     /// Open without recognition and hash the original in bounded chunks.
-    package init(at url: URL, format: BookFormat) throws {
+    /// A carried iWork preview never needs a temporary file.
+    package init(at url: URL, format: BookFormat, preview: Data? = nil) throws {
         if format == .pdf {
-            guard let pdf = UnlockedSources.openPDF(at: url) else { throw PDFParserError.cannotOpenPDF }
+            let document = if let preview { PDFDocument(data: preview) } else { UnlockedSources.openPDF(at: url) }
+            guard let pdf = document else { throw PDFParserError.cannotOpenPDF }
             guard !pdf.isLocked else { throw PDFParserError.passwordProtected }
             pages = .pdf(pdf)
             pageCount = pdf.pageCount
