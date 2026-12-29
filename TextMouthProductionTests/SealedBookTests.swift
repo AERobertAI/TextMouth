@@ -108,6 +108,14 @@ final class SealedBookTests: XCTestCase {
         let wrapped = try BookProtection.apply(.protect(password), to: book)
         let encoded = try JSONEncoder().encode(wrapped.book)
         let record = try Data(contentsOf: TextMouthPaths.bookInfoPath(in: book.tmbDirectory))
+        // A valid note can have just an audio location and no label.
+        try UnlockedSources.unlock(fileAt: wrapped.book.bookFileURL, format: .comic, password: password)
+        do {
+            defer { UnlockedSources.release(wrapped.book.bookFileURL) }
+            let reading = wrapped.book.openingBookmarks()
+            XCTAssertFalse(reading.damaged)
+            XCTAssertEqual(reading.marks.first?.passage, passage)
+        }
         // Even an outdated row on another device is unsafe to publish.
         let projection = SyncProjection.of(Library(books: [book]), contents: [:])
         let projected = try JSONEncoder().encode(Array(projection.values.values))
@@ -579,6 +587,14 @@ final class SealedBookTests: XCTestCase {
         let other = Bookmark(number: 2, chapterIndex: 0, characterOffset: 13, label: first.label)
         wrong.bookmarks.append(other)
         XCTAssertThrowsError(try other.opened(using: held.readingKey))
+        UnlockedSources.holdReplacement(held, at: wrong.bookFileURL)
+        do {
+            defer { UnlockedSources.release(wrong.bookFileURL) }
+            let reading = wrong.openingBookmarks()
+            XCTAssertTrue(reading.damaged)
+            XCTAssertEqual(reading.marks.first?.label, "Use a spacer")
+            XCTAssertEqual(reading.marks.last?.label, "")
+        }
         XCTAssertThrowsError(try BookProtection.apply(.remove(held), to: wrong))
         XCTAssertEqual(try ContentChecksum.contentChecksum(of: book.bookFileURL, format: .comic), result.book.md5Hash)
         XCTAssertEqual(try first.opened(using: held.readingKey).label, "Use a spacer")

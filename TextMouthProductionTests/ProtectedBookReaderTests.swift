@@ -215,6 +215,34 @@ final class ProtectedBookReaderTests: XCTestCase {
         XCTAssertTrue(spoken.contains(ProtectionWording.wrongPassword), "\(spoken)")
     }
 
+    /// A password supplied in the library belongs to that command. An
+    /// unanswered prompt must not inherit its key or reveal the notes.
+    func testChangingInTheLibraryLeavesAWaitingReaderLocked() async throws {
+        try prepare(hasPackage: true, initiallyLocked: false)
+        book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 0, label: "Gauge setting")]
+        try book.makeBookInfo().save(to: book.tmbDirectory)
+        let library = makeLibrary()
+        let first = Secret("pressure dial")
+        let result = await library.setPassword(of: book.id, changing: false, current: nil, password: first, remember: false)
+        guard result.succeeded else { return XCTFail(result.message ?? "Protection failed") }
+        book = try XCTUnwrap(library.bookByID(book.id))
+        let reader = makeReader(in: library)
+        let waiting = await eventually(timeout: 30) { reader.unlockPrompt != nil }
+        guard waiting else { return XCTFail("The reader never asked for the password") }
+        let second = Secret("regulator")
+        let changed = await library.setPassword(of: book.id, changing: true, current: first, password: second, remember: false)
+        XCTAssertTrue(changed.succeeded, changed.message ?? "")
+        XCTAssertNotNil(reader.unlockPrompt)
+        XCTAssertNil(reader.content)
+        XCTAssertEqual(reader.bookmarks.first?.label, "")
+        XCTAssertFalse(reader.canRemovePassword)
+        XCTAssertTrue(reader.book.isLocked)
+        reader.submitUnlock(UnlockChoice(password: second, remember: false, removePassword: false))
+        let ready = await eventually(timeout: 30) { reader.content != nil }
+        XCTAssertTrue(ready)
+        XCTAssertEqual(reader.bookmarks.first?.label, "Gauge setting")
+    }
+
     /// While the panel shows, Return is Unlock's and Escape is Cancel's wherever the keyboard is, whatever shortcut has
     /// them elsewhere (B143).
     func testThePasswordPanelKeepsReturnAndEscapeForItsButtons() throws {

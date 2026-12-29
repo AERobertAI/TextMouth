@@ -15,10 +15,9 @@ extension ReaderViewModel {
             libraryViewModel.protectEarlierNotes(of: book.id)
             let record = libraryViewModel.bookByID(book.id) ?? book
             book.bookmarks = record.bookmarks
-            bookmarks = record.readerBookmarks
-            if zip(book.bookmarks, bookmarks).contains(where: { $0.hasSealedWords && $1.label.isEmpty && $1.anchor == nil }) {
-                announceToVoiceOver(ProtectionWording.notesFailed)
-            }
+            let reading = record.openingBookmarks()
+            bookmarks = reading.marks
+            if reading.damaged { announceToVoiceOver(ProtectionWording.notesFailed) }
         }
         return !holdsUnlockedBook && book.isLocked
     }

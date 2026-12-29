@@ -447,11 +447,23 @@ extension Book {
     /// A view of the notes for an open reader. Keep the record in the
     /// library, every copy used for saving, and the sync projection sealed.
     /// An unreadable note stays in the record even if the key is missing.
-    var readerBookmarks: [Bookmark] {
+    var readerBookmarks: [Bookmark] { openingBookmarks().marks }
+
+    /// Report an authentication or decoding failure separately. A mark
+    /// can legitimately have an empty label and no text anchor.
+    func openingBookmarks() -> (marks: [Bookmark], damaged: Bool) {
         guard bookmarks.contains(where: \.hasSealedWords) || (!bookmarks.isEmpty && isProtectedForDisplay) else {
-            return bookmarks
+            return (bookmarks, false)
         }
-        guard let key = UnlockedSources.readingKey(for: bookFileURL) else { return bookmarks.map(\.withoutWords) }
-        return bookmarks.map { (try? $0.opened(using: key)) ?? $0.withoutWords }
+        guard let key = UnlockedSources.readingKey(for: bookFileURL) else { return (bookmarks.map(\.withoutWords), false) }
+        var damaged = false
+        let marks = bookmarks.map { mark in
+            do { return try mark.opened(using: key) }
+            catch {
+                damaged = true
+                return mark.withoutWords
+            }
+        }
+        return (marks, damaged)
     }
 }

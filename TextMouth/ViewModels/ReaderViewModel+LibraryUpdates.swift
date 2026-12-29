@@ -80,13 +80,17 @@ extension ReaderViewModel {
         if previous.md5Hash != book.md5Hash, !hasClosed,
            ProtectionDetector.keptScheme(ofFileAt: book.bookFileURL) == .sealed {
             book.format = update.book.format
-            if !holdsUnlockedBook { holdsUnlockedBook = UnlockedSources.hold(book.bookFileURL) }
+            // The library also lends a key while changing a closed
+            // book's password. A window still asking must stay locked.
+            if !holdsUnlockedBook, unlockPrompt == nil, content != nil {
+                holdsUnlockedBook = UnlockedSources.hold(book.bookFileURL)
+            }
             // A reader that was open before protection must not put the
             // earlier anchor back on its very next checkpoint.
             openedPlaceAnchor = nil
             book.readingPosition?.omitWords()
             book.bookmarks = update.book.bookmarks
-            bookmarks = update.book.readerBookmarks
+            bookmarks = holdsUnlockedBook ? update.book.readerBookmarks : book.bookmarks.map(\.withoutWords)
         }
         // Settling an edit at launch can change the advice without sending
         // another text. Only the text itself can clear the warning above.
