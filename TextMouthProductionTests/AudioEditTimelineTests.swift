@@ -795,6 +795,25 @@ final class AudioEditTimelineTests: XCTestCase {
         XCTAssertEqual(times(third.words), [[3600, 4900]])
         XCTAssertEqual(third.history.textStart, 2)
         XCTAssertEqual(times(try save(third.words, untouched, after: third.history).words), [[5100, 6400]])
+
+        // All three cut together stand at one join. Whichever is deleted,
+        // the other two get their own times back (B380).
+        var joined = untouched
+        try joined.applyRearranging(.cut(.init(start: 0.5, end: 7)))
+        let cut = try save(input, joined, after: nil)
+        XCTAssertEqual(times(cut.words), [[500, 500], [500, 500], [500, 500]])
+        let whole = times(input)
+        for deleted in whole.indices {
+            var fewer = cut.words, left = whole
+            fewer.files[0].sentences.remove(at: deleted)
+            left.remove(at: deleted)
+            XCTAssertEqual(times(try save(fewer, untouched, after: cut.history).words), left)
+        }
+        // One given the words of the next still comes before it.
+        var alike = cut.words
+        alike.files[0].sentences[1].text = "Tar and pitch"
+        alike.files[0].sentences[1].words = []
+        XCTAssertEqual(times(try save(alike, untouched, after: cut.history).words), whole)
     }
 
     /// A word cut out of a phrase stays between its neighbors when the

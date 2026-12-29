@@ -19,6 +19,16 @@ struct AudioSectionHistory: Codable, Hashable, Sendable {
         var times: [Int]
         /// What its own section plays of it, where that isn't the whole.
         var heard: [Int]? = nil
+        /// Which words stand at a join, where several can share a time (`mark(of:)`).
+        var words: String? = nil
+
+        /// The start of the digest of the words of `sentence`, when a cut
+        /// has left it no sound; nil for any other, which its times tell
+        /// from its neighbors.
+        static func mark(of sentence: TranscriptSentence) -> String? {
+            guard sentence.startMilliseconds == sentence.endMilliseconds else { return nil }
+            return String(FingerprintHasher.md5.digestOfData(Data(sentence.text.utf8)).prefix(8))
+        }
     }
     var sentences: [Sentence] = []
     var passages: [Int] = []
@@ -186,19 +196,33 @@ extension AudioSectionHistory {
         guard let textStart, (0...clock.steps.count).contains(textStart) else { return nil }
         var since = clock
         since.steps.removeFirst(textStart)
+        guard let known = saved(sentences, by: since, telling: true) ?? saved(sentences, by: since, telling: false) else { return nil }
         var found = self
-        (found.sentences, found.passages) = ([], [])
-        var saved = self.sentences[...], places = self.passages[...]
-        for sentence in sentences {
-            guard let i = saved.firstIndex(where: { (try? AudioSectionEdit.project(sentence, from: $0, by: since)) == sentence })
-            else { return nil }
-            found.sentences.append(saved[i])
-            saved = saved[(i + 1)...]
-        }
+        (found.sentences, found.passages) = (known, [])
+        var places = self.passages[...]
         for passage in passages {
             guard let i = places.firstIndex(where: { since.passage($0) == passage }) else { return nil }
             found.passages.append(places[i])
             places = places[(i + 1)...]
+        }
+        return found
+    }
+
+    /// The saved sentences that `sentences` are, each the first after the
+    /// one before it to which the edits of `clock` give the times of today.
+    /// Those at one join all have the same times: `telling` them apart takes
+    /// the one with the same words, so that when the listener has deleted
+    /// one, the rest keep their own times (B380). Nil when one isn't found,
+    /// as when a sentence was given the words of a later one.
+    private func saved(_ sentences: [TranscriptSentence], by clock: AudioSectionClock, telling: Bool) -> [Sentence]? {
+        var left = self.sentences[...], found: [Sentence] = []
+        for sentence in sentences {
+            let fits = { (source: Sentence) in (try? AudioSectionEdit.project(sentence, from: source, by: clock)) == sentence }
+            let words = telling ? Sentence.mark(of: sentence) : nil
+            guard let i = words.flatMap({ words in left.firstIndex { $0.words == words && fits($0) } }) ?? left.firstIndex(where: fits)
+            else { return nil }
+            found.append(left[i])
+            left = left[(i + 1)...]
         }
         return found
     }
@@ -252,7 +276,11 @@ extension AudioSectionEdit {
                 reading[place.chapter][place.entry].address = .recorded(file: f, sentence: number)
             }
         }
-        next.sentences = projected.map { $0.source }
+        next.sentences = projected.map { item in
+            var source = item.source
+            source.words = AudioSectionHistory.Sentence.mark(of: item.sentence)
+            return source
+        }
         track.sentences = projected.map { $0.sentence }
         track.path = renamed
         track.fingerprint = fingerprint
