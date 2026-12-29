@@ -160,6 +160,35 @@ final class TMouthTests: XCTestCase {
         }
     }
 
+    /// Installations of the two parser services are enough for Terminal.
+    /// Read the same contracted words as the grade-two import fixture.
+    func testBrailleUsesTheImportTableWithoutAddingABook() throws {
+        let source = try copyOfFormatSample("brf/grade2-short.brf")
+        let result = BraillePreferences.$guessesTableForImports.withValue(false) {
+            BraillePreferences.$tableForImports.withValue("en-ueb-g2.ctb") {
+                call(["read", source.path])
+            }
+        }
+        XCTAssertEqual(result.status, 0, result.error)
+        XCTAssertTrue(result.text.contains("The boy and girl can go with you."), result.text)
+    }
+
+    /// Only the metadata and chapter readers see the short sample.
+    /// Audio alone has no text to print or send to a text writer.
+    func testStandaloneAudiobookReportsItsMarkersAndDurationWithoutPlaying() throws {
+        let file = try copyOfFormatSample("m4b-chapters/three-tones.m4b")
+        let details = call(["info", file.path, "--json"])
+        XCTAssertEqual(details.status, 0, details.error)
+        let value = try XCTUnwrap(try JSONSerialization.jsonObject(with: details.bytes) as? [String: Any])
+        XCTAssertEqual(value["format"] as? String, BookFormat.audio.rawValue)
+        XCTAssertFalse(try XCTUnwrap(value["duration"] as? String).isEmpty)
+        let headings = try XCTUnwrap(value["headings"] as? [[String: Any]])
+        XCTAssertEqual(headings.compactMap { $0["text"] as? String }, ["Tone 440 Hz", "Tone 660 Hz - second", "Tone 880 Hz (café)"])
+        let second = call(["read", file.path, "--headings", "--chapter", "2"])
+        XCTAssertEqual(second.text, "2. # Tone 660 Hz - second\n", second.error)
+        refused(call(["read", file.path]))
+    }
+
     /// A name used by the import service cannot turn a stranger's folder
     /// into scratch space. Nothing waits for a delayed expiry after exit.
     func testStandaloneFilesKeepScratchOutOfTheSourceAndSkipDelayedCleanup() throws {
