@@ -256,7 +256,10 @@ enum MarkdownCacheService {
                   let old = record.state.textCacheFingerprint, let size = FileStamp(of: url)?.byteCount, size <= limit,
                   let file = try access.read(url, { try PackageFileBeforeInstall(checkingTextAt: url).keptFile }),
                   access.hasher.digestOfData(file.bytes) == old.cache.digest,
-                  let text = ContentMarkdown.exactText(of: file.bytes) else { return nil }
+                  let text = ContentMarkdown.exactText(of: file.bytes),
+                  // In a Markdown book the spelling of a note, even one
+                  // still being written, belongs to its author (FMT66).
+                  book.format != .markdown || !text.contains("[^") else { return nil }
             let shorter = MarkdownLiteral.forEditing(text, tables: record.metadata.tableReading) { difference in
                 DiagnosticLog.event(.storage, "TEXT_EDIT_KEPT: \(book.title): different \(difference)")
             }

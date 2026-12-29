@@ -31,6 +31,28 @@ final class BookTextEditTests: XCTestCase {
 
     // MARK: - Opening the Editor
 
+    /// Edit Text opens the original spelling of the footnotes, including
+    /// escapes that could be shortened. A save changes only content.md.
+    func testMarkdownFootnotesStayAsWrittenThroughEditText() async throws {
+        let world = try makeIntegrationWorld("Edit Text Footnotes")
+        let source = "Paid in full\\.[^slip]\n\n[^slip]: Receipt no\\. 23\n    on the reverse.\n"
+        let book = try world.importBook(from: writeSource(named: "Receipts.md", source))
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let editor = makeEditor()
+        defer { editor.endAll() }
+        await editor.editor.edit(book, choosingApp: false, in: world.library, from: nil)
+        XCTAssertEqual(editor.recorder.opened.map(\.file), [cache])
+        XCTAssertEqual(try Data(contentsOf: cache), Data(source.utf8))
+
+        let edited = source.replacingOccurrences(of: "23", with: "24")
+        try await saveEdit(edited, of: book, through: editor, in: world)
+        XCTAssertEqual(try Data(contentsOf: cache), Data(edited.utf8))
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: book.filePath)), Data(source.utf8))
+        let row = try XCTUnwrap(world.library.bookByID(book.id))
+        let read = try BookContentAnalysisService.load(book: row)
+        XCTAssertTrue(read.content.chapters.first?.text.contains("Receipt no. 24") == true)
+    }
+
     /// The first Edit Text explains what will happen, then opens the
     /// book's content.md in the default app; later ones open it at once.
     /// Edit Text With… opens it in the app chosen.
