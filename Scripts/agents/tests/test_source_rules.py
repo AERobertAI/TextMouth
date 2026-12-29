@@ -7,6 +7,7 @@ import sys
 import tempfile
 import textwrap
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -31,8 +32,6 @@ class SourceTree:
         self.write("TextMouthiOSTests/Example.swift", "")
         self.write("TextMouthiOSUITests/Example.swift", "")
         self.write("TextMouth/View.swift", "add(books,\n  to: shown.list)")
-        self.concurrency = (ROOT / rules.CONCURRENCY).read_text()
-        self.write(rules.CONCURRENCY, re.sub(r'(\.\w+: )\d+,', r'\g<1>0,', self.concurrency))
         # Exercise the same assertion forms in a tiny tree. The real checkout
         # supplies each method's spelling and every literal we look for.
         self.examples = []
@@ -79,6 +78,9 @@ class SourceRulesTests(SourceTree, unittest.TestCase):
         folder = tempfile.TemporaryDirectory(prefix="astra-tl88-")
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
+        patcher = mock.patch.dict(rules.PINNED_CONCURRENCY, {"@unchecked Sendable": 0, "nonisolated(unsafe)": 0})
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.write_sources()
 
     def run_lint(self, expected=0):
@@ -327,18 +329,67 @@ log("fetch.atStep")"""
         self.write(path, f"struct Probe {{}}\nvar atStep = 0\n{uses}")
         self.run_lint()
 
-    def test_concurrency_counts(self):
-        """Check the declaration lines and kinds against Swift's sample, then break both pins."""
-        text = sample(self.concurrency)
-        names = dict(re.findall(r'case (\w+) = "([^"]+)"', self.concurrency))
-        found = [f"{path}:{line}: {names[key]}" for path, line, key in
-                 rules.declarations({"Sample.swift": text}, self.concurrency)]
-        expected = ast.literal_eval(rules.required(self.concurrency, r'found.map\(\\\.description\), (\[.*?\])'))
-        self.assertEqual(found, expected)
+    def test_concurrency_counts_and_confinement(self):
+        """Declarations are found outside strings/comments, confinement is checked on the 3 lines above, and pins hold."""
+        text = textwrap.dedent('''\
+            /// Every variable is read and changed only under `lock`.
+            final class Locked: @unchecked Sendable {}
+
+            /// Holds one value, which never changes.
+            final class Unexplained: @unchecked Sendable {}
+
+            // Confined to saveQueue.
+            nonisolated(unsafe) private static var pending = 0
+            nonisolated(unsafe) private static var generation = 0
+
+            /// Read on the main thread only.
+            ///
+            ///
+            ///
+            struct TooFarAbove: @unchecked Sendable {}
+
+            /// Copied in blocks, by a factor of two.
+            final class FalseFriends: @unchecked Sendable {}
+
+            /// Its handler runs on the MainActor.
+            @MainActor
+            final class Observer: NSObject, @unchecked Sendable {}
+
+            private static let lock = NSLock() // The lock that guards closed.
+            nonisolated(unsafe) private static var closed: Set<String> = []
+
+            /// A comment may mention @unchecked Sendable or nonisolated(unsafe).
+            let quoted = "nonisolated(unsafe) and @unchecked Sendable, in a string // with slashes"
+
+            nonisolated(unsafe) private var sameLine = 0 // Guarded by lock, but on its own line.
+        ''')
+        found = list(rules.declarations({"Sample.swift": text}))
+        self.assertEqual([f"{p}:{n}: {k}" for p, n, k, _ in found], [
+            "Sample.swift:2: @unchecked Sendable",
+            "Sample.swift:5: @unchecked Sendable",
+            "Sample.swift:8: nonisolated(unsafe)",
+            "Sample.swift:9: nonisolated(unsafe)",
+            "Sample.swift:15: @unchecked Sendable",
+            "Sample.swift:18: @unchecked Sendable",
+            "Sample.swift:22: @unchecked Sendable",
+            "Sample.swift:25: nonisolated(unsafe)",
+            "Sample.swift:30: nonisolated(unsafe)",
+        ])
+        self.assertEqual([n for _, n, _, explained in found if not explained], [5, 15, 18, 30])
+        for comment in (
+            "only under `lock`", "under stateLock", "an NSLock", "an OSAllocatedUnfairLock", "the lock-guarded count",
+            "so the flag is locked", "Confined to bookInfoSaveQueue.", "on the main queue", "on the main actor",
+            "@MainActor", "on the thread listing", "documented thread-safe", "a Mutex",
+        ):
+            self.assertTrue(rules.names_confinement(comment), comment)
+        for comment in ("in blocks", "by a factor of two", "while unlocked", "every property is a constant", ""):
+            self.assertFalse(rules.names_confinement(comment), comment)
         self.write("TextMouth/Sample.swift", text)
         errors = self.run_lint(1)
-        self.assertEqual(len(errors), len(names))
-        self.assertTrue(all("update pinnedCounts" in line for line in errors))
+        unexplained = [line for line in errors if "name the lock" in line]
+        pins = [line for line in errors if "update PINNED_CONCURRENCY" in line]
+        self.assertEqual([int(line.split(":")[1]) for line in unexplained], [5, 15, 18, 30])
+        self.assertEqual(len(pins), 2)
         self.write("TextMouth/Sample.swift", '// @unchecked Sendable\nlet label = "nonisolated(unsafe)"')
         self.assertEqual(self.run_lint(), [])
 

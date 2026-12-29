@@ -22,7 +22,6 @@ ROOT = Path(__file__).resolve().parents[2]
 TESTS = "TextMouthProductionTests"
 IOS = "IOSBranchTests.swift"
 IMPORT = "ReadingListImportRuleTests.swift"
-CONCURRENCY = "TextMouthModuleTests/UncheckedConcurrencyPolicyTests.swift"
 # Test file and exemptions (basename for engines, repository path for services).
 MAKERS = (
     ("FeedUIAddFeedTests.swift", "makers"),
@@ -52,6 +51,19 @@ FIXED_FONTS = (
     re.compile(r"\.system\(\s*size\s*:"),
     re.compile(r"\.custom\(\s*[^,()]*(\([^()]*\))?[^,()]*,\s*fixedSize\s*:"),
 )
+# Unchecked concurrency escapes (TODO Q02): each must name its confinement in a comment on the three lines above,
+# and its count is pinned here so additions and removals are reviewed with the code.
+PINNED_CONCURRENCY = {
+    "@unchecked Sendable": 30,
+    "nonisolated(unsafe)": 18,
+}
+CONCURRENCY_PATTERNS = {
+    "@unchecked Sendable": re.compile(r"@unchecked\s+Sendable\b"),
+    "nonisolated(unsafe)": re.compile(r"\bnonisolated\(unsafe\)"),
+}
+STRING_LITERAL = re.compile(r'"(?:[^"\\]|\\.)*"')
+CONFINEMENT_WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
+CONFINEMENT_PREFIXES = ("lock", "queue", "actor", "thread", "mutex")
 
 
 def required(source, pattern):
@@ -227,39 +239,60 @@ def import_answers(app, test):
             yield f"TextMouth/{path}:{number}: {method}: use {expected} for a sheet's answer"
 
 
-def declarations(app, test):
-    """Count each kind once per code line, as UncheckedConcurrencyScanner does."""
-    strings = re.compile(required(test, r'stringLiteralPattern = #"(.*?)"#'))
-    patterns = {key: re.compile(pattern) for key, pattern in
-                re.findall(r'case \.(\w+): return #"(.*?)"#', test)}
-    guards = tuple(re.findall(r'line.contains\("([^"]+)"\)', test))
-    if not guards or not patterns:
-        raise ValueError("missing declaration patterns")
+def _line_comment_start(line):
+    """Index of the first `//` outside a double-quoted string on `line`, or None."""
+    in_string = False
+    escaped = False
+    for index, char in enumerate(line):
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+        elif char == '"':
+            in_string = True
+        elif char == "/" and line[index:index + 2] == "//":
+            return index
+    return None
+
+
+def names_confinement(comment):
+    """Whether `comment` has a camel-case-split word starting with lock, queue, actor, thread, or mutex."""
+    return any(match[0].lower().startswith(CONFINEMENT_PREFIXES) for match in CONFINEMENT_WORD.finditer(comment))
+
+
+def declarations(app):
+    """Find each `@unchecked Sendable` and `nonisolated(unsafe)` declaration and whether its comment names confinement."""
     for path, text in app.items():
-        if not any(word in text for word in guards):
+        if "@unchecked" not in text and "nonisolated(" not in text:
             continue
-        for number, line in enumerate(text.split("\n"), 1):
-            if any(word in line for word in guards):
-                # Remove quoted // before looking for the trailing comment.
-                code = strings.sub('""', line).partition("//")[0]
-                for kind, pattern in patterns.items():
-                    if pattern.search(code):
-                        yield path, number, kind
+        lines = text.split("\n")
+        for index, line in enumerate(lines):
+            if "@unchecked" not in line and "nonisolated(" not in line:
+                continue
+            cut = _line_comment_start(line)
+            code = STRING_LITERAL.sub('""', line if cut is None else line[:cut])
+            for kind, pattern in CONCURRENCY_PATTERNS.items():
+                if pattern.search(code):
+                    above = [prev[start:] for prev in lines[max(0, index - 3):index]
+                             if (start := _line_comment_start(prev)) is not None]
+                    yield path, index + 1, kind, names_confinement("\n".join(above))
 
 
-def pinned_counts(app, test):
-    """A count belongs to the test, including when the app removes a declaration."""
-    counts = dict(re.findall(r'^\s*\.(\w+): (\d+),?', test, re.MULTILINE))
-    kinds = dict(re.findall(r'case (\w+) = "([^"]+)"', test))
-    if not counts or counts.keys() != kinds.keys():
-        raise ValueError("check pinnedCounts against the declaration kinds")
-    found = list(declarations(app, test))
-    for kind, pin in counts.items():
-        total = sum(key == kind for _, _, key in found)
-        if total != int(pin):
-            line = test[:test.index(f".{kind}: {pin}")].count("\n") + 1
-            yield (f"{CONCURRENCY}:{line}: found {total} {kinds[kind]} declarations, expected {pin}. "
-                   "Review what confines each change and update pinnedCounts with the code")
+def unchecked_concurrency(app):
+    """Every unchecked concurrency escape must explain what confines it, and each kind's count is pinned."""
+    found = list(declarations(app))
+    for path, number, kind, explained in found:
+        if not explained:
+            yield (f"TextMouth/{path}:{number}: unchecked-concurrency: name the lock, queue, actor, thread, or mutex "
+                   f"confining {kind} in a comment on the three lines above")
+    for kind, pin in PINNED_CONCURRENCY.items():
+        total = sum(key == kind for _, _, key, _ in found)
+        if total != pin:
+            yield (f"Scripts/test/source_rules.py:1: unchecked-concurrency: found {total} {kind} declarations, "
+                   f"expected {pin}; review what confines each change and update PINNED_CONCURRENCY")
 
 
 def debug_lines(text):
@@ -545,8 +578,7 @@ def check_sources(read_folder):
         yield from queued_import(app, tests[fixture])
         fixture = ANSWERS
         yield from import_answers(app, tests[fixture])
-        folder, fixture = CONCURRENCY.split("/")
-        yield from pinned_counts(app, sources(folder)[fixture])
+        yield from unchecked_concurrency(app)
         folder, fixture = TESTS, "SourceScanTestSupport.swift"
         yield from debug_names(app, {f"{name}/{path}": text for name in UNIT_TESTS for path, text in sources(name).items()})
         yield from lazy_first(app)
