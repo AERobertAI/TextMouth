@@ -271,7 +271,7 @@ struct PhoneReaderView: View {
     private var title: String {
         guard let snapshot = session.snapshot else { return "" }
         guard snapshot.isReadFromReadingList else { return snapshot.title }
-        return "\(ReadingListReaderWording.windowTitlePrefix): \(snapshot.title)"
+        return SentenceWording.labelled(ReadingListReaderWording.windowTitlePrefix, snapshot.title)
     }
 
     /// Why the book couldn't load, once loading has ended.

@@ -36,22 +36,52 @@ package enum SentenceWording {
         }
     }
 
+    // MARK: - Direction Isolation
+
+    /// Wraps `text` in First Strong Isolate (U+2068) and Pop Directional
+    /// Isolate (U+2069) when non-empty and not already isolated, so
+    /// mixed-script pieces (a Latin title, a number, and an Arabic word on one
+    /// line, or a search snippet whose ellipses must stay at its logical ends)
+    /// keep their own reading direction without disturbing surrounding text.
+    package static func isolated(_ text: String) -> String {
+        guard !text.isEmpty else { return text }
+        if text.unicodeScalars.first == "\u{2068}", text.unicodeScalars.last == "\u{2069}" {
+            return text
+        }
+        return "\u{2068}\(text)\u{2069}"
+    }
+
+    /// Isolates `text` with FSI/PDI (U+2068...U+2069) in right-to-left
+    /// interfaces, leaving left-to-right interfaces unchanged.
+    package static func isolatedInRTL(_ text: String) -> String {
+        InterfaceLanguage.current.isRightToLeft ? isolated(text) : text
+    }
+
     // MARK: - Labels and Parts
 
     /// A label and its value on one line, "Elapsed: 1:04". English puts a
     /// colon and a space between them; another language may change it (French
-    /// puts a space before the colon).
+    /// puts a space before the colon). In right-to-left interfaces, each side
+    /// is isolated so a leading Latin title or number does not scramble across
+    /// the colon.
     package static func labelled(_ label: String, _ value: String) -> String {
+        let lhs = isolatedInRTL(label)
+        let rhs = isolatedInRTL(value)
         // Translators: Label and value, shortcut group and action, or authorless reader title. %1$@: label/group/prefix. %2$@: value/action/title.
-        InterfaceText.line("common.valueColonValue", "\(label): \(value)")
+        return InterfaceText.line("common.valueColonValue", "\(lhs): \(rhs)")
     }
 
     /// `parts` of a spoken or shown label, in order, joined with commas:
-    /// "Mr., Pattern: Mr, Case sensitive". One part is returned as it is.
+    /// "Mr., Pattern: Mr, Case sensitive". One part is returned as it is. In
+    /// right-to-left interfaces, each part is isolated with FSI/PDI so mixed
+    /// Latin titles, numbers, and RTL words stay in order across commas.
     package static func commaJoined(_ parts: [String]) -> String {
-        parts.dropFirst().reduce(parts.first ?? "") { text, next in
+        guard let first = parts.first else { return "" }
+        guard parts.count > 1 else { return first }
+        return parts.dropFirst().reduce(isolatedInRTL(first)) { text, next in
+            let item = isolatedInRTL(next)
             // Translators: Comma-joins two parts: heading + detail, label parts, view name + counts, or view type + visibility ("always"). %1$@: first part. %2$@: second part.
-            InterfaceText.line("sentence.commaJoined", "\(text), \(next)")
+            return InterfaceText.line("sentence.commaJoined", "\(text), \(item)")
         }
     }
 
@@ -59,9 +89,12 @@ package enum SentenceWording {
     /// matches in 31 books; showing up to 20 in each book". One part is
     /// returned as it is.
     package static func semicolonJoined(_ parts: [String]) -> String {
-        parts.dropFirst().reduce(parts.first ?? "") { text, next in
+        guard let first = parts.first else { return "" }
+        guard parts.count > 1 else { return first }
+        return parts.dropFirst().reduce(isolatedInRTL(first)) { text, next in
+            let item = isolatedInRTL(next)
             // Translators: Joins text-recognition error groups, status-line parts (distinct from time commas), or filter clauses. %1$@: first. %2$@: next.
-            InterfaceText.line("common.valueSemicolonValue", "\(text); \(next)")
+            return InterfaceText.line("common.valueSemicolonValue", "\(text); \(item)")
         }
     }
 

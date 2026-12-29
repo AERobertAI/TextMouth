@@ -4,6 +4,7 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
 @testable import TextMouthParsers
+@testable import TextMouthSearch
 
 /// Right-to-left layout, controls, directions, and bidi isolation tests (Q18).
 @MainActor
@@ -268,5 +269,61 @@ final class RightToLeftLayoutTests: XCTestCase {
         ])
         XCTAssertEqual(JumpInputValidator.page("12", in: arabicPages, currentIndex: 0), .page(1))
         XCTAssertEqual(JumpInputValidator.page("١٢", in: arabicPages, currentIndex: 0), .page(1))
+    }
+
+    // MARK: - Bidi Isolates (U+2068 / U+2069) for Assembled Strings and Snippets
+
+    /// Joining mixed numbers, Latin titles, and Arabic words in RTL wraps each
+    /// piece in FSI/PDI (U+2068...U+2069), while English output stays unchanged.
+    func testAssembledStringsIsolatePiecesInRTL() {
+        // English stays byte-for-byte unchanged.
+        XCTAssertEqual(SentenceWording.commaJoined(["Moby-Dick", "1984", "42%"]), "Moby-Dick, 1984, 42%")
+        XCTAssertEqual(SentenceWording.labelled("1984", "Chapter 1"), "1984: Chapter 1")
+        XCTAssertEqual(SentenceWording.semicolonJoined(["12", "Moby-Dick"]), "12; Moby-Dick")
+        XCTAssertEqual(CountWording.quotedNames(["a.mp3", "b.mp3"]), "“a.mp3” and “b.mp3”")
+        XCTAssertEqual(RecordingWording.folderName("Fiction/Sci-Fi"), "Library / Fiction / Sci-Fi")
+
+        // Arabic isolates every piece including leading Latin titles and numbers.
+        InterfaceLanguage.withScope(language: "ar", region: "US") {
+            let joined = SentenceWording.commaJoined(["Moby-Dick", "1984", "صفحة ١٢"])
+            XCTAssertTrue(joined.contains("\u{2068}Moby-Dick\u{2069}"), joined)
+            XCTAssertTrue(joined.contains("\u{2068}1984\u{2069}"), joined)
+            XCTAssertTrue(joined.contains("\u{2068}صفحة ١٢\u{2069}"), joined)
+
+            let labelled = SentenceWording.labelled("1984", "الفصل ١")
+            XCTAssertTrue(labelled.contains("\u{2068}1984\u{2069}"), labelled)
+            XCTAssertTrue(labelled.contains("\u{2068}الفصل ١\u{2069}"), labelled)
+
+            let semi = SentenceWording.semicolonJoined(["12", "Moby-Dick"])
+            XCTAssertTrue(semi.contains("\u{2068}12\u{2069}"), semi)
+            XCTAssertTrue(semi.contains("\u{2068}Moby-Dick\u{2069}"), semi)
+
+            let quoted = CountWording.quotedNames(["a.mp3", "b.mp3"])
+            XCTAssertTrue(quoted.contains("\u{2068}“a.mp3”\u{2069}"), quoted)
+            XCTAssertTrue(quoted.contains("\u{2068}“b.mp3”\u{2069}"), quoted)
+
+            let folder = RecordingWording.folderName("Fiction/Sci-Fi")
+            XCTAssertTrue(folder.contains("\u{2068}Fiction\u{2069} / \u{2068}Sci-Fi\u{2069}"), folder)
+        }
+    }
+
+    /// Displayed search snippets isolate their text and ellipses with FSI/PDI
+    /// whenever snippet direction differs from interface direction, and leave
+    /// same-direction snippets unchanged.
+    func testDisplayedSearchSnippetIsolatesOppositeDirection() {
+        let english = "...hello world..."
+        let arabic = "...مرحبا بالعالم..."
+        let hebrew = "...שלום עולם..."
+
+        // In English (LTR) interface: English stays plain, Arabic/Hebrew get FSI/PDI.
+        XCTAssertEqual(BookTextSearch.displayedSnippet(english), english)
+        XCTAssertEqual(BookTextSearch.displayedSnippet(arabic), "\u{2068}\(arabic)\u{2069}")
+        XCTAssertEqual(BookTextSearch.displayedSnippet(hebrew), "\u{2068}\(hebrew)\u{2069}")
+
+        // In Arabic (RTL) interface: Arabic stays plain, English gets FSI/PDI.
+        InterfaceLanguage.withScope(language: "ar", region: "US") {
+            XCTAssertEqual(BookTextSearch.displayedSnippet(arabic), arabic)
+            XCTAssertEqual(BookTextSearch.displayedSnippet(english), "\u{2068}\(english)\u{2069}")
+        }
     }
 }

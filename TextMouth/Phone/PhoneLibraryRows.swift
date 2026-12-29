@@ -919,9 +919,11 @@ final class PhoneLibraryRows: ObservableObject {
                 : macRow.rowAccessibilityLabel,
             title: shownTitle ?? book.title,
             // What the label says of the cloud and, for a book from a web address, of its loading (FR69), shown too.
-            detail: [book.author, book.rowNarrator(shown: contents.showsNarrator).map(BookDetailsWording.narratedBy), progress,
-                     macRow.cloudNoteState?.visibleNote, lockedNote, transcriptionNote?.text, WebSourceWording.rowNote(for: book)]
-                .compactMap { $0 }.joined(separator: ", "),
+            detail: SentenceWording.commaJoined(
+                [book.author, book.rowNarrator(shown: contents.showsNarrator).map(BookDetailsWording.narratedBy), progress,
+                 macRow.cloudNoteState?.visibleNote, lockedNote, transcriptionNote?.text, WebSourceWording.rowNote(for: book)]
+                    .compactMap { $0 }
+            ),
             formatSymbol: macRow.formatSymbol,
             commands: PhoneLibraryOffer.bookCommands(
                 for: book,

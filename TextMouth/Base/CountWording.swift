@@ -180,9 +180,10 @@ package enum CountWording {
     package static let namesGivenAtMost = 5
 
     /// `names`, of files, in curly quotes, listed as `firstNames(_:)` lists
-    /// them: "“a.avi” and “b.wmv”".
+    /// them: "“a.avi” and “b.wmv”". Each quoted name is isolated in RTL
+    /// interfaces so Latin filenames and quotes do not reorder.
     package static func quotedNames(_ names: [String]) -> String {
-        firstNames(names.map { "“\($0)”" })
+        firstNames(names.map { SentenceWording.isolatedInRTL("“\($0)”") })
     }
 
     /// `names` listed as a sentence lists them. A long list stays short to

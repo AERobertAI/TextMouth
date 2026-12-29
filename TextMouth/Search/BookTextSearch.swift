@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 // MARK: - What a Search Looks For
 
@@ -219,5 +221,16 @@ package enum BookTextSearch {
         let prefix = beforeStart > text.startIndex ? "..." : ""
         let suffix = afterEnd < text.endIndex ? "..." : ""
         return prefix + String(text[beforeStart..<afterEnd]) + suffix
+    }
+
+    /// Wraps `snippet` in First Strong Isolate (U+2068...U+2069) when its
+    /// opening script's direction differs from the interface direction so
+    /// leading or trailing ellipses ("...") stay at the logical start and end
+    /// of an Arabic/Hebrew snippet in an English UI or an English snippet in
+    /// an Arabic UI, leaving same-direction snippets unchanged.
+    package static func displayedSnippet(_ snippet: String) -> String {
+        let snippetIsRTL = snippet.unicodeScalars.first(where: \.properties.isAlphabetic)?.isWrittenFromTheRight ?? false
+        guard snippetIsRTL != InterfaceLanguage.current.isRightToLeft else { return snippet }
+        return SentenceWording.isolated(snippet)
     }
 }

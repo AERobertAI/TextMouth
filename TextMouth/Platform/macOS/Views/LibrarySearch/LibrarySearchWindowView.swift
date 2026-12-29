@@ -251,7 +251,7 @@ struct LibrarySearchMatchRowView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(row.match.contextSnippet)
+            Text(BookTextSearch.displayedSnippet(row.match.contextSnippet))
                 .lineLimit(2)
             if let location = row.placeLine {
                 Text(location).secondaryCaption()

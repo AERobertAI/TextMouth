@@ -890,7 +890,7 @@ struct BookRow: View {
             parts.append(Self.remainingText(remaining).spoken)
         }
         parts.append(book.format.displayName)
-        return parts.joined(separator: ", ")
+        return SentenceWording.commaJoined(parts)
     }
 
     // The row's words, apart from the view, so a feed item's row (FR11,

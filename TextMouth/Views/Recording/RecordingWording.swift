@@ -99,7 +99,9 @@ enum RecordingWording {
             // Translators: Library menu, main/Settings tab title, shortcut group, top-level name (spoken and Record save-in).
             return InterfaceText.line("common.library", "Library")
         }
-        let folders = path.split(separator: "/").joined(separator: " / ") // l10n: no (a folder path's separator, as the library shows it)
+        let folders = path.split(separator: "/")
+            .map { SentenceWording.isolatedInRTL(String($0)) }
+            .joined(separator: " / ") // l10n: no (a folder path's separator, as the library shows it)
         // Translators: Folder entry in Record window Save in pop-up. %@: slash-separated path ("Fiction / Sci-Fi").
         return InterfaceText.line("recording.folderName", "Library / \(folders)")
     }
