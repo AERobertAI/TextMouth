@@ -26,6 +26,10 @@ struct AudioEditorProgressSheet: View {
                 .accessibilityLabel(AudioEditorWording.progressLabel)
                 .accessibilityValue(AudioEditorWording.percentDone(Int((fraction * 100).rounded(.down))))
                 .modifier(InitialVoiceOverFocusModifier(isTarget: true))
+            if model.sectionSave != nil {
+                Button(CommonWording.cancel) { model.cancelSectionSave() }
+                    .keyboardShortcut(.cancelAction)
+            }
         }
         .padding()
         .audioEditorSheetFrame(minWidth: 440)

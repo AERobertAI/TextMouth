@@ -562,7 +562,7 @@ final class FeedItemRecordTests: XCTestCase {
 
         world.center.download("guid:ep-1", of: feed.id)
         let restored = try await downloadedBook(world, feed: feed, item: "guid:ep-1")
-        let stale = "\(TranscriptTextLoader.staleTag): \(restored.title)"
+        let stale = "\(TranscriptTextLoader.staleTag): \(restored.diagnosticTitle)"
         let staleBefore = debugLogLines(containing: stale).count
         let index = try XCTUnwrap(BookInfo.load(from: restored.tmbDirectory).contentIndex)
 

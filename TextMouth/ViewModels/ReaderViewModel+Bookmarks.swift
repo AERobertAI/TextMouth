@@ -37,7 +37,11 @@ extension ReaderViewModel {
     /// here, before the ordinary comparison by time, so a short paragraph
     /// never borrows the next one's bookmark (or removes its note).
     private var bookmarksToldByTime: [Bookmark] {
-        guard let transcript = content?.transcript, transcript.index.transcript.source?.passages != nil else { return bookmarks }
+        // A cut can leave several recorded sentences at one time even
+        // in a book with no passages omitted by the narrator.
+        guard let transcript = content?.transcript,
+              passageCursor != nil || transcript.index.transcript.source?.passages != nil || bookmarks.contains(where: { $0.passage != nil })
+        else { return bookmarks }
 
         /// A chapter's opening passage can also be reached by time alone.
         func passage(at place: TextPlace) -> TranscriptPassagePlace? {

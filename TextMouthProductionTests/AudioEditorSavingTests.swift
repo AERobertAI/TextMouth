@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
@@ -15,6 +16,27 @@ import XCTest
 final class AudioEditorSavingTests: XCTestCase {
 
     // MARK: - Saving
+
+    /// Press Cancel as the progress sheet opens. The editor describes
+    /// what stayed, and still offers Save and Undo.
+    func testCancelInTheSectionSaveSheetKeepsTheEdits() async throws {
+        let section = AudioSegment(title: "Entry", file: "a.wav", startTime: 0, endTime: 0.25)
+        let fixture = try AudioEditorTestBook.tracks(manifest: AudioManifest(segments: [section]), for: self)
+        let harness = try await EditorHarness.open(fixture, for: self, track: .init(path: "audio/a.wav", title: "a"))
+        let model = harness.model
+        try await model.session.perform(.cut(.init(start: 0.05, end: 0.1)))
+        let cancel = model.$progress.sink { [weak model] step in
+            if step != nil { model?.cancelSectionSave() }
+        }
+        let saved = await model.save()
+        cancel.cancel()
+        XCTAssertFalse(saved)
+        XCTAssertTrue(model.session.hasUnsavedEdits)
+        XCTAssertTrue(model.session.canUndo)
+        XCTAssertNil(model.sectionSave)
+        XCTAssertNil(model.sheet)
+        XCTAssertEqual(harness.announcements.sentences.last, AudioEditorWording.saveCancelled)
+    }
 
     /// Save writes the edits into the book's file, saying the length and
     /// the format the book keeps first and the new length after; the

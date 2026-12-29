@@ -71,6 +71,7 @@ Quitting TextMouth cancels it without asking.
 
 Once the transcript is saved, an open reader of the book shows its text at once.
 When the book's audio changes later, as when you save an edit of it or another recording takes a file's place, the transcript no longer fits, and the reader shows none of its text until you transcribe the book again.
+In a [book of sections](editing-audio.md#tracks-and-the-manifest), such as a DAISY audiobook, the text follows the edits you save.
 For a transcript made or attached from 0.6.16 on, you can correct an MP3's title or artist and still read along if the file stays the same size and TextMouth can tell that its sound and timing stayed the same.
 For an older transcript, TextMouth can check only the whole file, tags and all.
 The book's row says Transcribed after its title, or Transcribing while it is being transcribed, after any cloud note, on screen and to VoiceOver alike.

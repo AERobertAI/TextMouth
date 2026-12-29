@@ -16,7 +16,36 @@ import XCTest
 @MainActor
 final class AudioClipChainReaderTests: XCTestCase {
 
+    /// Never request a cloud download just to skip a cut-away recording.
+    func testFilesToDownloadExcludeEmptyClips() throws {
+        let folder = URL(fileURLWithPath: "/book/audio", isDirectory: true)
+        let empty = AudioClip(file: "a.wav", startTime: 0, endTime: 0, empty: true)
+        let tail = AudioClip(file: "b.wav", startTime: 1, endTime: 3)
+        let first = try XCTUnwrap(AudioSegment(title: "Part", clips: [empty]))
+        let last = try XCTUnwrap(AudioSegment(title: "Chapter", clips: [empty, tail, tail]))
+        let emptySource = ReaderViewModel.ChapterAudioSource.clips(AudioClipChain(segment: first, folder: folder))
+        let mixedSource = ReaderViewModel.ChapterAudioSource.clips(AudioClipChain(segment: last, folder: folder))
+        XCTAssertTrue(emptySource.files.isEmpty)
+        XCTAssertEqual(mixedSource.files.map(\.lastPathComponent), ["b.wav"])
+    }
+
     // MARK: - Length
+
+    /// A cut leaves somewhere to land and put a note. The placeholder
+    /// must add no time, even when all the book's sections are empty.
+    func testSilentHeadingHasNoTimeAndLeavesAllOfTheFollowingDuration() throws {
+        let empty = AudioClip(file: "a.wav", startTime: 0, endTime: 0, empty: true)
+        let first = try XCTUnwrap(AudioSegment(title: "Empty", clips: [empty]))
+        let second = AudioSegment(title: "Still here", file: "a.wav", startTime: 0, endTime: 1)
+        for sections in [[first], [first, second]] {
+            try withSegmentedAudioBook(title: "Log", files: ["a.wav": 1], sections: sections, at: ReadingPosition()) { book in
+                let reader = book.openReader()
+                let headings = try XCTUnwrap(reader.content?.allHeadings)
+                XCTAssertEqual(headings.map(reader.timeEstimateForHeading), sections.count == 1 ? [0] : [0, 1])
+                XCTAssertEqual(reader.totalEstimatedTime, sections.count == 1 ? 0 : 1)
+            }
+        }
+    }
 
     /// The heading spanning three files lasts as long as its three clips
     /// together, in its text, its index, and the book's total, and the

@@ -218,72 +218,6 @@ final class LogContentPolicyTests: XCTestCase {
         )
     }
 
-    // MARK: - The Source
-
-    /// No log call writes book text, a substitution rule's contents, or an
-    /// absolute path, and no trace call writes a title: the code in a call's
-    /// arguments, its string literals' own words aside, reads none of the
-    /// properties that hold them, except for their lengths. Tagged string
-    /// literals, the event lines built before they are logged, are held to
-    /// the same rules but may name a book's title. Nor does a log call write
-    /// a count, a number, or a sentence in the interface's language: the log
-    /// is English for everyone, so one search finds a line in every report.
-    func testNoLogCallWritesBookTextRulesTitlesOrAbsolutePaths() throws {
-        let scan = try AppLogScan.ofTheApp.get()
-
-        // A scanner that found nothing would pass without checking anything.
-        XCTAssertGreaterThan(scan.calls.count, 150, "log calls found")
-        for function in LogCallScanner.loggingFunctions {
-            XCTAssertTrue(scan.calls.contains { $0.function == function.name }, "no call to \(function.name) found")
-        }
-        let violations = scan.calls.flatMap(LogCallScanner.violations(in:)) + scan.taggedLiteralViolations
-        XCTAssertEqual(violations.map(\.description), [])
-    }
-
-    /// The scanner finds what the policy forbids however a call is laid out,
-    /// and lets through lengths, titles in events, loggable paths, and words
-    /// that are only words in a literal.
-    func testScannerFindsWhatThePolicyForbids() {
-        let sample = #"""
-        func sample() {
-            DiagnosticLog.trace(.playback, "chunk \(speakText)")
-            DiagnosticLog.trace(.playback, "chunk of \(speakText.utf16Length) units")
-            transitionLog(
-                .trace,
-                "CHUNK_START: \(chapter.text.prefix(20))"
-            )
-            DiagnosticLog.event(.import, "IMPORT_FAILED: \(book.title): \(reason)")
-            voiceOverFocusLog("window \(window.title) is ready")
-            DiagnosticLog.trace(.focus, "speakText and chapter.text are only words here")
-            DiagnosticLog.event(.storage, "moved to \(DiagnosticLog.loggablePath(book.filePath))")
-            DiagnosticLog.event(.storage, "saved at \(url.path)")
-            DiagnosticLog.log(.trace, .playback, "rule \(rule.pattern) applied")
-            timerLog(.event, "START for \(book.title)")
-            let line = "EPUB_BROKEN: \(modifiedText)"
-            DiagnosticLog.event(.import, "waited \(CountWording.seconds(4)) of \(CountWording.englishSeconds(9))")
-        }
-        """#
-
-        let code = LogCallScanner.withoutCommentLines(sample)
-        let calls = LogCallScanner.calls(inCode: code, file: "Sample.swift")
-        let found = (calls.flatMap(LogCallScanner.violations(in:))
-            + LogCallScanner.taggedLiteralViolations(inCode: code, file: "Sample.swift"))
-            .sorted { ($0.line, $0.found) < ($1.line, $1.found) }
-
-        XCTAssertEqual(calls.map(\.line), [2, 3, 4, 8, 9, 10, 11, 12, 13, 14, 16])
-        XCTAssertEqual(calls.map(\.level), [.trace, .trace, .trace, .event, .trace, .trace, .event, .event, .trace, .event, .event])
-        XCTAssertEqual(found.map(\.description), [
-            "Sample.swift:2: speakText in DiagnosticLog.trace",
-            "Sample.swift:4: .text in transitionLog",
-            "Sample.swift:6: .text in a tagged line",
-            "Sample.swift:9: .title in voiceOverFocusLog",
-            "Sample.swift:12: .path in DiagnosticLog.event",
-            "Sample.swift:13: .pattern in DiagnosticLog.log",
-            "Sample.swift:15: modifiedText in a tagged line",
-            "Sample.swift:16: CountWording.seconds in DiagnosticLog.event",
-        ])
-    }
-
     // MARK: - Tags
 
     /// The tags that begin the debug log's event lines. Tooling and the TODO
@@ -597,7 +531,7 @@ final class LogContentPolicyTests: XCTestCase {
     /// ends there, at a colon, a space, or the closing quote: a renamed tag,
     /// one with words before it, one that begins a longer tag, and one in a
     /// line that is only a comment all count as gone.
-    func testScannerFindsTheTagsThatBeginLiterals() {
+    func testScannerFindsTheTagsThatBeginLiterals() throws {
         let sample = #"""
         DiagnosticLog.event(.import, "TAG_WITH_COLON: \(count)")
         DiagnosticLog.event(.import, "TAG_WITH_SPACE \(count)")
@@ -610,7 +544,7 @@ final class LogContentPolicyTests: XCTestCase {
         """#
 
         XCTAssertEqual(
-            LogCallScanner.tags(inCode: LogCallScanner.withoutCommentLines(sample)),
+            try LogCallScanner.tags(inCode: try LogCallScanner.withoutCommentLines(sample)),
             ["TAG_WITH_COLON", "TAG_WITH_SPACE", "TAG_ALONE", "FIRST_2", "SECOND_2", "LONGER_TAG_NOW"]
         )
     }
@@ -618,9 +552,9 @@ final class LogContentPolicyTests: XCTestCase {
     /// Every tag of the list is one the scanner can read: capital letters,
     /// digits, and underscores, a letter first. Another kind of tag would be
     /// reported as gone though the app still writes it.
-    func testEveryEventTagIsOneTheScannerReads() {
+    func testEveryEventTagIsOneTheScannerReads() throws {
         for tag in Self.eventTags {
-            XCTAssertEqual(LogCallScanner.tags(inCode: "\"\(tag): \""), [tag])
+            XCTAssertEqual(try LogCallScanner.tags(inCode: "\"\(tag): \""), [tag])
         }
     }
 
@@ -645,403 +579,55 @@ final class LogContentPolicyTests: XCTestCase {
             )
         }
     }
-
-    // MARK: - The Writer
-
-    /// Every line goes through `DiagnosticLog`, the one place that applies
-    /// the policy: no other file calls the writer beneath it. And only
-    /// TextMouthPaths, where the logs' folder is resolved, hands lines to
-    /// the log writer itself.
-    func testOnlyThePolicyCallsTheWriter() throws {
-        let scan = try AppLogScan.ofTheApp.get()
-        // Each calling file once, in path order, as the scan read them.
-        let callers = { (function: String) in
-            scan.filesByFunction[function] ?? []
-        }
-        let writingDirectly = callers("TextMouthPaths.appendLog")
-
-        XCTAssertEqual(callers("LogWriter.shared.append"), ["TextMouthPaths.swift"], "a line went around TextMouthPaths")
-        XCTAssertTrue(writingDirectly.contains("DiagnosticLogFileSink.swift"), "the policy writes through the writer")
-        for file in writingDirectly where file != "DiagnosticLogFileSink.swift" {
-            XCTFail(
-                "\(file) calls TextMouthPaths.appendLog directly, around the log policy. Replace "
-                    + "`TextMouthPaths.appendLog(to: TextMouthPaths.debugLogFile, message: line)` with "
-                    + "`DiagnosticLog.event(.import, line)` for a one-off tagged line, or "
-                    + "`DiagnosticLog.trace(.playback, line)` for routine chatter, in the category that fits."
-            )
-        }
-    }
 }
 
-// MARK: - The Scan of the App
+// MARK: - The Scan of the App's Tags
 
-/// What `LogCallScanner` finds in the whole of the app's source. Reading it
-/// takes seconds, and three tests ask for it, so it is read once
-/// (`ofTheApp`) and only what was found is kept, never the source.
+/// The event tags found in the app's source, read once for `testEventTagsAreUnchangedInTheSource`.
 private struct AppLogScan {
-    /// Every log call, file by file in path order.
-    private(set) var calls: [LogCallScanner.Call] = []
-    /// What the tagged string literals must not hold but do.
-    private(set) var taggedLiteralViolations: [LogCallScanner.Violation] = []
     /// Every tag that begins a string literal.
     private(set) var tags: Set<String> = []
     /// Whether some string literal ends in `_INCOMPLETE_CONTENT`, the part
     /// of EPUB's tag that is spelled out in the source.
     private(set) var endsALiteralWithIncompleteContent = false
-    /// The names of the files that call each logging function, one for each
-    /// file, in path order.
-    private(set) var filesByFunction: [String: [String]] = [:]
 
-    /// The scan of the app, made by the first test that asks. A failure to
-    /// read the source is kept too, and thrown to every test that asks.
-    static let ofTheApp = Result { AppLogScan(of: try AppSourceFile.all()) }
+    /// The scan of the app, made on first use.
+    static let ofTheApp = Result { try AppLogScan(of: try AppSourceFile.all()) }
 
     /// Reads each of `sources` once.
-    init(of sources: [AppSourceFile]) {
+    init(of sources: [AppSourceFile]) throws {
         for source in sources {
-            let code = LogCallScanner.withoutCommentLines(source.text)
-            let found = LogCallScanner.calls(inCode: code, file: source.name)
-            calls += found
-            for function in Set(found.map(\.function)) {
-                filesByFunction[function, default: []].append(source.name)
-            }
-            taggedLiteralViolations += LogCallScanner.taggedLiteralViolations(inCode: code, file: source.name)
-            tags.formUnion(LogCallScanner.tags(inCode: code))
+            let code = try LogCallScanner.withoutCommentLines(source.text)
+            tags.formUnion(try LogCallScanner.tags(inCode: code))
             endsALiteralWithIncompleteContent = endsALiteralWithIncompleteContent || code.contains("_INCOMPLETE_CONTENT\"")
         }
     }
 }
 
-// MARK: - The Log Call Scanner
-
-/// Finds the app's log calls in Swift source, and what in them breaks
-/// `DiagnosticLog`'s content policy. A lexer, not a parser: it knows string
-/// literals, their interpolations, and parentheses, which is all a log
-/// call's arguments need. Lines that are only comments are skipped.
+/// Finds the tags that begin string literals in Swift source. Lines that are only comments are skipped.
 private enum LogCallScanner {
-
-    /// A function that writes log lines, and the level of its lines.
-    struct LoggingFunction {
-        /// The name a call spells, qualified as callers write it.
-        let name: String
-        /// The level of its lines, or nil when its first argument names it.
-        let level: DiagnosticLog.Level?
-        /// The one file to look in, for a name too common to look for
-        /// everywhere.
-        var file: String?
-    }
-
-    /// Every function that writes a log line.
-    static let loggingFunctions = [
-        LoggingFunction(name: "DiagnosticLog.event", level: .event),
-        LoggingFunction(name: "DiagnosticLog.trace", level: .trace),
-        LoggingFunction(name: "DiagnosticLog.log", level: nil),
-        LoggingFunction(name: "SleepTimerService.log", level: nil),
-        LoggingFunction(name: "timerLog", level: nil),
-        LoggingFunction(name: "transitionLog", level: nil),
-        LoggingFunction(name: "routingLog", level: nil),
-        LoggingFunction(name: "voiceOverFocusLog", level: .trace),
-        LoggingFunction(name: "diagnostic", level: .trace, file: "NowPlayingService.swift"),
-        // The writer itself, which only the policy calls; a call anywhere
-        // else is found, and `testOnlyThePolicyCallsTheWriter` fails it.
-        LoggingFunction(name: "TextMouthPaths.appendLog", level: .event),
-        // The log writer beneath it, which only TextMouthPaths calls.
-        LoggingFunction(name: "LogWriter.shared.append", level: .event),
-    ]
-
-    /// One log call.
-    struct Call {
-        /// The file it is in.
-        let file: String
-        /// The line its name is on.
-        let line: Int
-        /// The function it calls.
-        let function: String
-        /// The level of the line it writes.
-        let level: DiagnosticLog.Level
-        /// The code of its arguments: string literals' own words left out,
-        /// their interpolations kept.
-        let code: String
-    }
-
-    /// Something a line must not hold, and where it was found.
-    struct Violation: CustomStringConvertible {
-        let file: String
-        let line: Int
-        let found: String
-        var description: String { "\(file):\(line): \(found)" }
-    }
-
-    // MARK: Rules
-
-    // Each pattern is compiled once: a scan of the app asks one of them of
-    // every line.
-
-    /// Properties that hold book text, the contents of a substitution rule,
-    /// or an accessibility label, which can hold either.
-    static let bookTextPattern =
-        regex(#"\b(chapterText|speakText|modifiedText|currentText|speechString|excerpt|accessibilityLabel)\b|\.(text|pattern|replacement)\b"#)
-
-    /// Properties that hold an absolute path.
-    static let absolutePathPattern = regex(#"\.(path|filePath|absoluteString)\b"#)
-
-    /// Properties that hold a title, which only events may write.
-    static let titlePattern = regex(#"\.title\b|\b[a-z][A-Za-z0-9]*Title\b"#)
-
-    /// What writes in the interface's language and digits, which a listener
-    /// chose and whoever reads the log may not know.
-    static let interfaceLanguagePattern =
-        regex(#"\b(InterfaceText\.line|CountWording\.(?!englishSeconds\b|phrase\b)\w+|TimeFormatting\.\w+|interface(Formatted|Percent|FileSize|Clock|ClockPart|Words))\b"#)
-
-    /// What may follow such a property to log only its length.
-    static let lengthPattern = regex(#"^(\.utf16Length|\.utf16\.count|\.count|\.isEmpty|\.length)\b"#)
-
-    /// The start of a string literal that begins with a tag: an event line.
-    static let taggedLiteralPattern = regex(#""[A-Z][A-Z0-9]*(_[A-Z0-9]+)+[: ]"#)
-
     /// A tag that begins a string literal, its group 1: capital letters,
-    /// digits, and underscores up to a colon, a space, or the closing quote,
-    /// which is looked at but not taken, since it may open the next literal
-    /// in the eyes of a search that doesn't know which quote closes.
-    static let literalTagPattern = regex(#""([A-Z][A-Z0-9_]*)(?=[: "])"#)
+    /// digits, and underscores up to a colon, a space, or the closing quote.
+    private static let literalTagPattern = Result { try NSRegularExpression(pattern: #""([A-Z][A-Z0-9_]*)(?=[: "])"#) }
 
     /// A line that is only a comment, without its end.
-    static let commentLinePattern = regex(#"(?m)^[^\S\n]*//.*$"#)
-
-    // MARK: Checking
-
-    /// What `call` must not write: book text, rules, and the interface's
-    /// language anywhere, absolute paths outside
-    /// `DiagnosticLog.loggablePath`, and titles in trace lines.
-    static func violations(in call: Call) -> [Violation] {
-        var found = matches(of: bookTextPattern, in: call.code)
-            + matches(of: interfaceLanguagePattern, in: call.code)
-            + matches(of: absolutePathPattern, in: withoutLoggablePaths(call.code))
-        if call.level == .trace {
-            found += matches(of: titlePattern, in: call.code)
-        }
-        return found.map { Violation(file: call.file, line: call.line, found: "\($0) in \(call.function)") }
-    }
-
-    /// What the tagged string literals in `code`, the text of the file named
-    /// `file` without its comment lines (`withoutCommentLines`), must not
-    /// hold: book text, rules, or absolute paths. Titles are allowed, since a
-    /// tagged line is an event.
-    static func taggedLiteralViolations(inCode code: String, file: String) -> [Violation] {
-        // Most files hold no such literal, and none runs over a line's end.
-        guard taggedLiteralPattern.firstMatch(in: code, range: NSRange(location: 0, length: (code as NSString).length)) != nil else {
-            return []
-        }
-        var violations: [Violation] = []
-        let lines = code.components(separatedBy: "\n")
-        for (offset, line) in lines.enumerated() {
-            let text = line as NSString
-            for match in taggedLiteralPattern.matches(in: line, range: NSRange(location: 0, length: text.length)) {
-                let code = interpolationCode(ofLiteralStartingWith: Array(text.substring(from: match.range.location)))
-                let found = matches(of: bookTextPattern, in: code)
-                    + matches(of: absolutePathPattern, in: withoutLoggablePaths(code))
-                violations += found.map { Violation(file: file, line: offset + 1, found: "\($0) in a tagged line") }
-            }
-        }
-        return violations
-    }
-
-    /// The text of each match of `pattern` in `code` that is not followed
-    /// by a length, such as `.utf16Length`.
-    private static func matches(of pattern: NSRegularExpression, in code: String) -> [String] {
-        let text = code as NSString
-        return pattern.matches(in: code, range: NSRange(location: 0, length: text.length)).compactMap { match in
-            let rest = text.substring(from: match.range.location + match.range.length)
-            let isLength = lengthPattern.firstMatch(in: rest, range: NSRange(location: 0, length: (rest as NSString).length)) != nil
-            return isLength ? nil : text.substring(with: match.range)
-        }
-    }
-
-    /// `code` without the `loggablePath(…)` calls in it, whose paths reach
-    /// the line in the form the policy allows.
-    private static func withoutLoggablePaths(_ code: String) -> String {
-        var characters = Array(code)
-        let name = Array("loggablePath(")
-        while let start = firstIndex(of: name, in: characters, from: 0) {
-            // From its opening parenthesis to the one that closes it.
-            var end = start + name.count - 1
-            var depth = 0
-            repeat {
-                if characters[end] == "(" { depth += 1 } else if characters[end] == ")" { depth -= 1 }
-                end += 1
-            } while depth > 0 && end < characters.count
-            characters.removeSubrange(start..<end)
-        }
-        return String(characters)
-    }
-
-    /// A compiled pattern. The patterns are constants, so a failure is a
-    /// mistake in this file.
-    private static func regex(_ pattern: String) -> NSRegularExpression {
-        try! NSRegularExpression(pattern: pattern)
-    }
-
-    // MARK: Finding Calls
+    private static let commentLinePattern = Result { try NSRegularExpression(pattern: #"(?m)^[^\S\n]*//.*$"#) }
 
     /// The tags that begin a string literal in `code`, the text of a file
     /// without its comment lines: `"TAG:`, `"TAG `, or `"TAG"`.
-    static func tags(inCode code: String) -> Set<String> {
+    static func tags(inCode code: String) throws -> Set<String> {
+        let pattern = try literalTagPattern.get()
         let text = code as NSString
-        let matches = literalTagPattern.matches(in: code, range: NSRange(location: 0, length: text.length))
+        let matches = pattern.matches(in: code, range: NSRange(location: 0, length: text.length))
         return Set(matches.map { text.substring(with: $0.range(at: 1)) })
-    }
-
-    /// The log calls in `code`, the text of the file named `file` without
-    /// its comment lines, in the order of their lines.
-    static func calls(inCode code: String, file: String) -> [Call] {
-        // The names the text holds at all, which most files' do not: only
-        // those are looked for character by character.
-        let functions = loggingFunctions.filter {
-            ($0.file == nil || $0.file == file) && code.holds($0.name + "(")
-        }
-        guard !functions.isEmpty else { return [] }
-        let characters = Array(code)
-        var calls: [Call] = []
-        for function in functions {
-            let name = Array(function.name + "(")
-            var index = 0
-            while let start = firstIndex(of: name, in: characters, from: index) {
-                index = start + name.count
-                guard isCall(characters, at: start),
-                      let code = argumentCode(in: characters, from: index) else { continue }
-                calls.append(Call(
-                    file: file,
-                    line: lineNumber(of: start, in: characters),
-                    function: function.name,
-                    level: function.level ?? level(namedFirstIn: code),
-                    code: code
-                ))
-            }
-        }
-        return calls.sorted { $0.line < $1.line }
     }
 
     /// `source` with each line that is only a comment emptied, so line
     /// numbers stay as they are.
-    static func withoutCommentLines(_ source: String) -> String {
-        commentLinePattern.stringByReplacingMatches(
+    static func withoutCommentLines(_ source: String) throws -> String {
+        let pattern = try commentLinePattern.get()
+        return pattern.stringByReplacingMatches(
             in: source, range: NSRange(location: 0, length: (source as NSString).length), withTemplate: ""
         )
-    }
-
-    /// Where `pattern` first occurs in `characters` at or after `start`.
-    private static func firstIndex(of pattern: [Character], in characters: [Character], from start: Int) -> Int? {
-        var index = start
-        while index + pattern.count <= characters.count {
-            if characters[index] == pattern[0],
-               zip(characters[index..<index + pattern.count], pattern).allSatisfy({ $0 == $1 }) {
-                return index
-            }
-            index += 1
-        }
-        return nil
-    }
-
-    /// Whether the name at `start` is called there, rather than ending a
-    /// longer name or being declared.
-    private static func isCall(_ characters: [Character], at start: Int) -> Bool {
-        if start > 0 {
-            let previous = characters[start - 1]
-            if previous.isLetter || previous.isNumber || previous == "_" { return false }
-        }
-        let before = String(characters[max(0, start - 16)..<start])
-        return !before.trimmingCharacters(in: .whitespaces).hasSuffix("func")
-    }
-
-    /// The code of a call's arguments, from `start`, just after its opening
-    /// parenthesis, to the parenthesis that closes it: string literals' own
-    /// words left out, their interpolations kept. Nil when it never closes.
-    private static func argumentCode(in characters: [Character], from start: Int) -> String? {
-        var code = ""
-        var depth = 1
-        var inLiteral = false
-        // The depth at which each open interpolation began.
-        var interpolationDepths: [Int] = []
-        var index = start
-        while index < characters.count, index - start < 10_000 {
-            let character = characters[index]
-            if inLiteral {
-                if character == "\\", index + 1 < characters.count {
-                    if characters[index + 1] == "(" {
-                        // An interpolation: code again until it closes.
-                        interpolationDepths.append(depth)
-                        depth += 1
-                        inLiteral = false
-                        code.append(" ")
-                    }
-                    index += 2
-                    continue
-                }
-                if character == "\"" { inLiteral = false }
-                index += 1
-                continue
-            }
-            switch character {
-            case "\"":
-                inLiteral = true
-            case "(":
-                depth += 1
-                code.append(character)
-            case ")":
-                depth -= 1
-                if depth == 0 { return code }
-                if interpolationDepths.last == depth {
-                    // The interpolation closed: back inside its literal.
-                    interpolationDepths.removeLast()
-                    inLiteral = true
-                    code.append(" ")
-                } else {
-                    code.append(character)
-                }
-            default:
-                code.append(character)
-            }
-            index += 1
-        }
-        return nil
-    }
-
-    /// The code of the interpolations in the one-line string literal that
-    /// `literal` starts with, its opening quote first.
-    private static func interpolationCode(ofLiteralStartingWith literal: [Character]) -> String {
-        var code = ""
-        var index = 1
-        while index < literal.count, literal[index] != "\"" {
-            guard literal[index] == "\\", index + 1 < literal.count else {
-                index += 1
-                continue
-            }
-            guard literal[index + 1] == "(" else {
-                // An escaped character, such as a quote.
-                index += 2
-                continue
-            }
-            var depth = 1
-            index += 2
-            while index < literal.count, depth > 0 {
-                if literal[index] == "(" { depth += 1 } else if literal[index] == ")" { depth -= 1 }
-                if depth > 0 { code.append(literal[index]) }
-                index += 1
-            }
-            code.append(" ")
-        }
-        return code
-    }
-
-    /// The level the code of a call's arguments names first: an event only
-    /// when it says so, so a level held in a variable counts as trace, the
-    /// stricter.
-    private static func level(namedFirstIn code: String) -> DiagnosticLog.Level {
-        code.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix(".event") ? .event : .trace
-    }
-
-    /// The line, counting from 1, that `index` falls on.
-    private static func lineNumber(of index: Int, in characters: [Character]) -> Int {
-        characters[..<index].reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
     }
 }

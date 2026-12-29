@@ -4,7 +4,7 @@ import Foundation
 /// sections are made of. A DAISY book's synchronization files list one per
 /// phrase; the DAISY converter joins the phrases that follow one another in
 /// a file, so a clip is usually all that a section plays of that file.
-package struct AudioClip: Codable, Hashable, Sendable {
+package struct AudioClip: Hashable, Sendable {
     /// The audio file's path, relative to the book's audio folder.
     package var file: String
     /// Where the clip starts in its file, in seconds.
@@ -12,6 +12,19 @@ package struct AudioClip: Codable, Hashable, Sendable {
     /// Where the clip ends in its file, in seconds; 0 plays to the end of
     /// the file.
     package var endTime: Double
+    /// The editor cut the entire clip. Equal times alone cannot say
+    /// this since zero at the start of a file means play the whole file.
+    package var empty: Bool? = nil
+
+    /// This clip, cut away, in a file that lasts `duration`. A cut up to
+    /// the end leaves its join there, and times summed over several edits
+    /// can miss the length by a last bit.
+    package func joined(within duration: Double) -> AudioClip {
+        var clip = self
+        clip.startTime = min(startTime, duration)
+        clip.endTime = clip.startTime
+        return clip
+    }
 }
 
 /// A section of a segmented audiobook, such as a DAISY book's heading: its
@@ -94,7 +107,7 @@ package struct AudioSegment: Hashable, Sendable {
     }
 
     /// A section that plays `clips` in order, or nil when there are none:
-    /// a section always plays something. `level` (brought within
+    /// even an emptied section keeps its clips. `level` (brought within
     /// `headingLevels`) and `nameClip` are the heading's level and the
     /// clip that speaks its name, and `headingsBefore` the headings that
     /// begin with it, where the book gives them.
@@ -124,8 +137,7 @@ package struct AudioSegment: Hashable, Sendable {
     package var endTime: Double { clips[0].endTime }
 
     /// This section with each clip replaced by what `transform` makes of
-    /// it, in the same order. Every clip is kept, so the section still
-    /// plays something.
+    /// it, in the same order. Even an empty clip keeps its position.
     package func mappingClips(_ transform: (AudioClip) throws -> AudioClip) rethrows -> AudioSegment {
         var mapped = self
         mapped.clips = try clips.map(transform)
@@ -146,9 +158,17 @@ package struct AudioSegment: Hashable, Sendable {
         for page in pages {
             guard clips.indices.contains(page.clipIndex), PageBreak.isAudioPageLabel(page.label) else { continue }
             let clip = clips[page.clipIndex]
-            guard page.startTime >= clip.startTime, clip.endTime == 0 || page.startTime < clip.endTime else { continue }
-            let time = starts[page.clipIndex] + (page.startTime - clip.startTime)
-            guard time >= 0, time < duration, time < AudioBookParser.time(forCharacterOffset: BookContentIndex.maximumCharacterCount)
+            // An empty clip has only its join, and its pages stand there.
+            let collapsed = clip.empty == true
+            guard collapsed || page.startTime >= clip.startTime && (clip.endTime == 0 || page.startTime < clip.endTime)
+            else { continue }
+            let time = starts[page.clipIndex] + (collapsed ? 0 : page.startTime - clip.startTime)
+            // A page just inside a closed clip passed the file-time
+            // check above. Adding earlier clips can round it up to the
+            // chapter's end. Keep it at the last reachable position.
+            let roundedToEnd = clip.endTime > 0 && time == duration
+            guard time >= 0, collapsed || roundedToEnd || time < duration,
+                  time < AudioBookParser.time(forCharacterOffset: BookContentIndex.maximumCharacterCount)
             else { continue }
             // Compensate for floating-point subtraction at an exact tenth.
             // A final partial tenth belongs to the last reachable position.
@@ -188,6 +208,43 @@ package struct AudioSectionHeading: Hashable, Sendable {
 
 // MARK: - Coding
 
+extension AudioClip: Codable {
+    /// The keys of a clip in manifest.json.
+    private enum CodingKeys: String, CodingKey {
+        case file, startTime, endTime, empty
+    }
+
+    /// The times as manifest.json holds them. A cut clip has its place under
+    /// `empty`. Versions before 0.6.20 don't know that key: they refuse a
+    /// book with a clip that ends where it starts, and play the whole file
+    /// from zero to zero. So its times are the millisecond before the cut.
+    package var stored: (startTime: Double, endTime: Double, empty: Double?) {
+        guard empty == true else { return (startTime, endTime, nil) }
+        let start = max(0, startTime - 0.001)
+        return (start, start + 0.001, startTime)
+    }
+
+    /// Read a clip. Anything but a number under `empty` counts as absent.
+    package init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        file = try container.decode(String.self, forKey: .file)
+        startTime = try container.decode(Double.self, forKey: .startTime)
+        endTime = try container.decode(Double.self, forKey: .endTime)
+        if let join = try? container.decodeIfPresent(Double.self, forKey: .empty) {
+            (startTime, endTime, empty) = (join, join, true)
+        }
+    }
+
+    /// Write a clip that plays exactly as every version has.
+    package func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(file, forKey: .file)
+        try container.encode(stored.startTime, forKey: .startTime)
+        try container.encode(stored.endTime, forKey: .endTime)
+        try container.encodeIfPresent(stored.empty, forKey: .empty)
+    }
+}
+
 extension AudioSegment: Codable {
     /// The keys of a section in manifest.json.
     private enum CodingKeys: String, CodingKey {
@@ -226,8 +283,8 @@ extension AudioSegment: Codable {
 
     /// Write a section for manifest.json: its first clip as `file`,
     /// `startTime`, and `endTime`, where every manifest has kept a
-    /// section's clip, and, only for a section of several clips, every clip
-    /// under `clips`. A one-clip section is therefore written exactly as it
+    /// section's clip, and, for several clips or a cut-away clip, every clip
+    /// under `clips`. A playable one-clip section is written exactly as it
     /// always was, and a reader that knows one clip per section still finds
     /// the first clip of every section. Likewise `level` is written only
     /// for a section deeper than level 1, and `nameClip`, `headingsBefore`,
@@ -237,9 +294,9 @@ extension AudioSegment: Codable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(title, forKey: .title)
         try container.encode(file, forKey: .file)
-        try container.encode(startTime, forKey: .startTime)
-        try container.encode(endTime, forKey: .endTime)
-        if clips.count > 1 {
+        try container.encode(clips[0].stored.startTime, forKey: .startTime)
+        try container.encode(clips[0].stored.endTime, forKey: .endTime)
+        if clips.count > 1 || clips.first?.empty == true {
             try container.encode(clips, forKey: .clips)
         }
         try container.encodeHeadingLevel(level, forKey: .level)
