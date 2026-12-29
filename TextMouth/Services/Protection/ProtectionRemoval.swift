@@ -42,16 +42,18 @@ enum ProtectionRemoval {
         }
         let temporary = url.deletingLastPathComponent().appendingPathComponent(temporaryPrefix + UUID().uuidString)
         let newHash: String
+        var prepared: Data?
         do {
             switch scheme {
             case .zip, .officeOpenXML, .ownArchive, .openDocument, .wordBinary:
+                guard let plain = UnlockedSources.plainArchiveData(for: url) else { throw Failure.notUnlocked }
+                if scheme == .wordBinary || scheme == .openDocument { prepared = plain }
                 // Word can encrypt the title and author apart from the text
                 // (`LegacyWordEncryption.locksProperties`); they would be lost.
                 if scheme == .wordBinary,
                    LegacyWordEncryption.locksProperties(try Data(contentsOf: url, options: .mappedIfSafe)) {
                     throw Failure.wouldLoseProperties
                 }
-                guard let plain = UnlockedSources.plainArchiveData(for: url) else { throw Failure.notUnlocked }
                 try plain.write(to: temporary)
             case .pdf:
                 // The unlocked document is written with empty passwords: it
@@ -68,6 +70,8 @@ enum ProtectionRemoval {
             // just after it must not leave a name over bytes never written.
             try SavedFile.flushToDisk(temporary)
             newHash = try FileImportService.contentChecksum(of: temporary, format: format)
+            // A sync can also replace the original during a long write.
+            if let prepared, UnlockedSources.plainArchiveData(for: url) != prepared { throw Failure.notUnlocked }
             try SavedFile.renameReplacing(temporary, url)
         } catch let failure as Failure {
             discard(temporary)

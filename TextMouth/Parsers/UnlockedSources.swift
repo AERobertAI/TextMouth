@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import os
 import PDFKit
@@ -285,8 +286,10 @@ package enum UnlockedSources {
     /// What is held for one book.
     private enum Held {
         /// The plain ZIP archive made from a protected one, or, for a Word
-        /// 97-2003 document, its plain compound file.
-        case archive(Data)
+        /// 97-2003 document, its plain compound file. A Word or OpenDocument
+        /// file also keeps the digest of the original for Remove Password.
+        /// Neither goes in a book record.
+        case archive(Data, digest: String? = nil)
         /// The password of a PDF, for `unlock(withPassword:)`.
         case pdfPassword(Secret)
     }
@@ -332,13 +335,17 @@ package enum UnlockedSources {
         case .officeOpenXML, .wordBinary, .openDocument:
             do {
                 if scheme == .openDocument {
-                    held = .archive(try OpenDocumentDecryptor.decrypt(archiveAt: url, password: password))
+                    _ = try DocumentByteLimit.size(ofFileAt: url)
+                    let digest = try FileDigest.sha256(of: url)
+                    held = .archive(try OpenDocumentDecryptor.decrypt(archiveAt: url, password: password), digest: digest)
                 } else {
                     let file = try DocumentByteLimit.contents(of: url)
-                    let plain = try scheme == .wordBinary
-                        ? LegacyWordEncryption.decrypt(file, password: password)
-                        : OfficeCryptoDecryptor.decrypt(file, password: password)
-                    held = .archive(plain)
+                    if scheme == .wordBinary {
+                        let digest = SHA256.hash(data: file).lowercaseHex
+                        held = .archive(try LegacyWordEncryption.decrypt(file, password: password), digest: digest)
+                    } else {
+                        held = .archive(try OfficeCryptoDecryptor.decrypt(file, password: password))
+                    }
                 }
             } catch let failure as OfficeCryptoDecryptor.Failure {
                 switch failure {
@@ -440,7 +447,7 @@ package enum UnlockedSources {
     /// The plain archive held for the file at `url`, or nil.
     private static func archiveData(for url: URL) -> Data? {
         entries.withLock { all in
-            if case .archive(let data)? = all[key(url)]?.held { return data }
+            if case .archive(let data, _)? = all[key(url)]?.held { return data }
             return nil
         }
     }
@@ -450,9 +457,13 @@ package enum UnlockedSources {
     /// when the file is no longer the one it was made from, as another Mac
     /// that shares the library can replace it: that file's words would go.
     package static func plainArchiveData(for url: URL) -> Data? {
-        guard let made = entries.withLock({ $0[key(url)]?.stamp }), let now = FileStamp(of: url),
+        // Capture the bytes and their stamp together. A new unlock of
+        // the same path must not supply bytes after the original's check.
+        guard let entry = entries.withLock({ $0[key(url)] }), case .archive(let data, let digest) = entry.held,
+              let made = entry.stamp, let now = FileStamp(of: url),
               now.byteCount == made.byteCount, now.hasSameModificationTime(as: made) else { return nil }
-        return archiveData(for: url)
+        if let digest, (try? FileDigest.sha256(of: url)) != digest { return nil }
+        return data
     }
 
     /// The ZIP archive at `url`, opened for reading: from memory when the

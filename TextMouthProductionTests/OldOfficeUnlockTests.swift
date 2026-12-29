@@ -50,6 +50,24 @@ final class OldOfficeUnlockTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: url), before)
     }
 
+    /// A sync can preserve the modification time even when the contents
+    /// change. A held story must never replace this other version.
+    func testAReplacementWithTheSameDateAndSizeIsLeftAlone() throws {
+        let url = try copyOfFormatSample("protected/poi-rc4.doc")
+        let time = Date(timeIntervalSince1970: 1_700_000_000)
+        try FileManager.default.setAttributes([.modificationDate: time], ofItemAtPath: url.path)
+        let original = try Data(contentsOf: url)
+        try UnlockedSources.unlock(fileAt: url, format: .doc, password: Secret("tika"))
+        defer { UnlockedSources.release(url) }
+        // Change only the compound file's transaction signature.
+        let received = original.patched(at: 40, to: 71)
+        XCTAssertNotEqual(received, original)
+        try received.write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.modificationDate: time], ofItemAtPath: url.path)
+        XCTAssertThrowsError(try ProtectionRemoval.removePassword(fromFileAt: url, format: .doc))
+        XCTAssertEqual(try Data(contentsOf: url), received)
+    }
+
     /// Remove Password writes the whole plain file in place of the locked one.
     func testRemovingThePasswordLeavesAFileThatOpens() throws {
         for (name, format, password, words) in [
