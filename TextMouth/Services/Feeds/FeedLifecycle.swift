@@ -301,10 +301,15 @@ extension FeedCenter {
         // takes an editor's file. The next sync can offer the same date again.
         if date == nil { downloads.cancel(itemID, of: feedID) }
         guard let item = store.record(of: feedID)?.item(itemID) else { return }
-        if date != nil, item.state.isTransient || downloads.isDownloading(itemID, of: feedID) { throw CancellationError() }
+        if date != nil, item.state.isDownloading || downloads.isDownloading(itemID, of: feedID) { throw CancellationError() }
         if let library, let row = downloadedRow(of: item, in: feedID) ?? library.feedItemRows(of: feedID).kept[itemID] {
             if date != nil, row.feedLink != FeedBookLink(feedID: feedID, itemID: itemID) { throw CancellationError() }
             try removeDownload(row, in: library, keepingPackage: false, by: "Delete Episode", fromSync: date != nil) // l10n: no (debug log text, which stays English)
+        }
+        // A request put off by the network or disk has no transfer to finish.
+        // Drop it only after any kept package was safe to remove.
+        if date != nil, item.state.waitingReason != nil || downloads.isPutOff(itemID, of: feedID) {
+            downloads.cancel(itemID, of: feedID)
         }
         if item.state.bookID != nil {
             noteDownloadRemoved(itemID, of: feedID)

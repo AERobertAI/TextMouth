@@ -108,6 +108,28 @@ final class SyncFeedHostTests: XCTestCase {
         XCTAssertEqual(world.removedItems.value.filter { $0.name == book.tmbDirectoryName }.count, 1)
     }
 
+    /// A download under way is busy. One deferred until there is room or
+    /// Wi-Fi can be retired without waiting for it to start.
+    func testDeleteWaitsForAnActiveDownloadButRetiresAPostponedOne() async throws {
+        let world = try FeedTestWorld(self, label: "SyncEpisodePutOff")
+        await world.start()
+        let show = try feed(in: world)
+        let item = FeedItem(id: "queued", title: "Test", firstSeen: show.subscribedDate, state: .downloading)
+        world.center.store.add(FeedRecord(feed: show, items: [item]))
+        let deletion = SyncEpisodeEdit(itemID: item.id, wasPlayed: nil, mark: .deleted(show.subscribedDate))
+        let work = SyncFeedApplication(edits: [show.id: [deletion]])
+        let refused = await world.center.applySync(work)
+        XCTAssertEqual(refused, [show.id])
+        XCTAssertNil(world.center.store.record(of: show.id)?.item(item.id)?.deletedDate)
+        world.center.store.updateItem(item.id, of: show.id) { $0.state = .waiting("Wi-Fi") }
+        let done = await world.center.applySync(work)
+        XCTAssertTrue(done.isEmpty)
+        let removed = try XCTUnwrap(world.center.store.record(of: show.id)?.item(item.id))
+        XCTAssertEqual(removed.state, .notDownloaded)
+        XCTAssertEqual(removed.deletedDate, show.subscribedDate)
+        XCTAssertFalse(world.center.downloads.isDownloading(item.id, of: show.id))
+    }
+
     /// Incoming dates belong to the remote event, and a more recent local
     /// mark made while the merge ran is left for the next record.
     func testPlayedAndUnplayedLandWithoutReplacingAConcurrentEdit() async throws {
