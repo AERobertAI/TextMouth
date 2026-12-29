@@ -1165,29 +1165,32 @@ extension PlaceRelocator {
         /// folio that the listener marked. Decline the whole change when
         /// any such place would lose its word. The start stays the start.
         func keepsPrintedWords(of saved: Places) -> Bool {
-            /// The quote begins at the place, possibly inside a word.
-            /// A divided word may now contain the two pieces together.
+            let isWord: (Character) -> Bool = { $0.isLetter || $0.isNumber }
+
+            /// The place can be inside a word. Take its whole spelling
+            /// from both quotes, or the next word if it is between words.
+            func word(at mark: TextAnchor) -> (text: String, before: Substring, after: Substring)? {
+                let right = mark.after.drop(while: { !isWord($0) }).prefix(while: isWord)
+                guard !right.isEmpty else { return nil }
+                let left = mark.before + mark.after[..<right.startIndex]
+                let start = left.lastIndex(where: { !isWord($0) }).map { left.index(after: $0) } ?? left.startIndex
+                return ((left[start...] + right).lowercased(), left[..<start], mark.after[right.endIndex...])
+            }
+
+            /// A repaired break can put two printed fragments together.
+            /// Require both complete fragments. A lost "art" after "last"
+            /// must not settle on "start" because the letters happen to fit.
             func kept(_ old: TextAnchor?, _ new: TextAnchor?) -> Bool {
                 guard let old, let new else { return false }
                 if old.marksEndOfBook { return new.marksEndOfBook }
-                let separator: (Character) -> Bool = { !$0.isLetter && !$0.isNumber }
-                guard let first = old.after.split(whereSeparator: separator).first?.lowercased(),
-                      let now = new.after.split(whereSeparator: separator).first?.lowercased()
-                else { return old.after == new.after }
-                if first == now { return true }
-                guard first.allSatisfy(\.isLetter), now.contains(first) else { return false }
-
-                // A mark inside "cata- logue" can move to the start of
-                // "catalogue". Require the whole spelling on either side
-                // of the old offset. A lost "art" cannot settle on "start".
-                let printed: (Character) -> Bool = { $0 != " " && $0 != "-" && $0 != "‐" && $0 != "\u{00AD}" }
-                let before = old.before.lowercased().filter(printed)
-                let after = old.after.lowercased().filter(printed)
-                return now.indices.contains { split in
-                    let rest = now[split...]
-                    return rest.starts(with: first) && after.starts(with: rest)
-                        && before.hasSuffix(String(now[..<split]))
-                }
+                guard let was = word(at: old), let now = word(at: new) else { return old.after == new.after }
+                if was.text == now.text { return true }
+                guard now.text.allSatisfy(\.isLetter) else { return false }
+                let division: (Character) -> Bool = { $0 == " " || $0 == "-" || $0 == "‐" || $0 == "\u{00AD}" }
+                let first = was.before.reversed().drop(while: division).prefix(while: isWord)
+                let last = was.after.drop(while: division).prefix(while: isWord)
+                return String(first.reversed()).lowercased() + was.text == now.text
+                    || was.text + last.lowercased() == now.text
             }
             if let old = saved.position, old.chapterIndex != 0 || old.characterOffset != 0,
                !kept(old.anchor, position?.anchor) { return false }

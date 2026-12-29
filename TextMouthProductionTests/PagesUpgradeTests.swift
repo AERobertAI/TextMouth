@@ -584,6 +584,12 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertTrue(moved.keepsPrintedWords(of: marked("a cata‐ ", "logue in March.")))
         XCTAssertFalse(moved.keepsPrintedWords(of: marked("a ", "cata- comb in March.")))
         XCTAssertFalse(marked("", "Start here.").keepsPrintedWords(of: marked("", "Art\n\nStart here.")))
+        // A suffix is not its own word. The final letter of the first
+        // half cannot move to the article at the start of the sentence.
+        let inside = marked("a cat", "a‐ logue in March.")
+        XCTAssertFalse(marked("", "a catalogue in March.").keepsPrintedWords(of: inside))
+        XCTAssertTrue(marked("a cat", "alogue in March.").keepsPrintedWords(of: inside))
+        XCTAssertFalse(marked("", "Start here.").keepsPrintedWords(of: marked("Last ", "art here.")))
     }
 
     /// The former outline put all three headings at the top of the page
