@@ -240,6 +240,77 @@ final class ReaderHeadingPauseTests: XCTestCase {
         XCTAssertFalse(cross(), "No mark after the final chapter")
     }
 
+    /// Three sections of a track after a cut removed the middle one.
+    /// The recording need never be loaded to test what follows its end.
+    private func readerWithCutSection() throws -> ReaderViewModel {
+        let reader = try reader()
+        let empty = AudioClip(file: "a.wav", startTime: 1, endTime: 1, empty: true)
+        let sections = [
+            AudioSegment(title: "Opening", file: "a.wav", startTime: 0, endTime: 1),
+            try XCTUnwrap(AudioSegment(title: "Fares", clips: [empty])),
+            AudioSegment(title: "Timetable", file: "a.wav", startTime: 1, endTime: 2)
+        ]
+        let chapters = sections.enumerated().map { i, section in
+            Chapter(title: section.title, text: String(repeating: " ", count: i == 1 ? 1 : 10),
+                    headings: AudioBookParser.headings(of: section, chapterIndex: i))
+        }
+        let index = BookContentIndex.build(fromChapters: chapters, format: .audio, audioSegments: sections)
+        reader.content = DocumentContent(title: reader.book.title, author: "", chapters: chapters, contentIndex: index)
+        reader.audioSegments = sections
+        return reader
+    }
+
+    /// The only wait is the one before the next audible section. Hold
+    /// its start as for a package move so the test never plays a file.
+    func testOneWaitAcrossACutSection() throws {
+        let reader = try readerWithCutSection()
+        let updates = reader.libraryViewModel.bookUpdates
+        updates.packagesWillMove([reader.book.id])
+        defer {
+            reader.stop()
+            updates.packagesDidMove([reader.book.id])
+        }
+        reader.audioPlaybackService.onPlaybackFinished?()
+        XCTAssertEqual(reader.headingAfterPause, TextPlace(chapter: 2, offset: 0))
+        try XCTUnwrap(reader.chapterStartAfterPause).perform()
+        XCTAssertEqual(reader.currentChapterIndex, 2)
+        XCTAssertNotNil(reader.audioPausedForMove)
+        XCTAssertFalse(reader.isWaitingOutChapterPause)
+    }
+
+    /// The voice still has a turn between the two recorded sections,
+    /// with a wait on each side, when the narrator omitted a passage.
+    func testCutSectionStillSpeaksItsUnrecordedPassageBetweenWaits() throws {
+        let reader = try readerWithCutSection()
+        let index = try XCTUnwrap(reader.content?.contentIndex)
+        var words = TranscriptFixtures.transcript([("a.wav", 2_000, [])])
+        words.source = .daisyNarration
+        words.passages = [TranscriptFixtures.passage("Children travel free.", chapter: 1, at: 1_000)]
+        let chapters = TranscriptTextBuilder.chapters(of: words, over: index, bookFileName: "")
+        let text = try XCTUnwrap(TranscriptTextBuilder.text(of: chapters, bookTitle: reader.book.title, bookAuthor: ""))
+        let layer = TranscriptTextBuilder.index(of: text, from: words, fingerprint: .init(source: .ofNoFile, cache: .ofNoFile))
+        reader.content?.transcript = TranscriptText(chapters: text.chapters, index: layer)
+        reader.audioPlaybackService.onPlaybackFinished?()
+        XCTAssertEqual(reader.headingAfterPause, TextPlace(chapter: 1, offset: 0))
+        try XCTUnwrap(reader.chapterStartAfterPause).perform()
+        XCTAssertEqual(reader.speechService.currentText, "Children travel free.")
+        finishSpeech(reader)
+        XCTAssertEqual(reader.headingAfterPause, TextPlace(chapter: 2, offset: 0))
+        XCTAssertNil(reader.audioPlaybackService.loadedURL)
+    }
+
+    /// A timer for the end of A stops at the next playable heading
+    /// before the wait, just as it does across muted text chapters.
+    func testEndOfHeadingStopsBeforeTheSectionAfterACut() throws {
+        let reader = try readerWithCutSection()
+        reader.startSleepTimer(duration: .endOfHeading)
+        reader.audioPlaybackService.onPlaybackFinished?()
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 2, offset: 0))
+        XCTAssertFalse(reader.isPlaybackUnderWay)
+        XCTAssertFalse(reader.isWaitingOutChapterPause)
+        XCTAssertEqual(reader.lastAnnouncement, ReaderViewModel.sleepTimerStoppedAtHeadingEndAnnouncement)
+    }
+
     /// A DAISY chapter can end inside a file. Stop the item there, even if
     /// the next clock tick comes late. Loading clips alone plays no audio.
     func testTheLastClipStopsBeforeTheNextHeadingsWords() throws {

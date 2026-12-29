@@ -1015,6 +1015,14 @@ extension ReaderViewModel {
         startSpeaking(start, playing: takeLookAheadEngine(for: speech))
     }
 
+    /// Skip a run of cut-away sections before deciding on a pause or
+    /// timer. Their headings remain available for explicit navigation.
+    private func nextAudioChapter(from start: Int) -> Int {
+        var chapter = start
+        while isSilentSection(chapter) { chapter += 1 }
+        return chapter
+    }
+
     /// The audio of `play` played to its end. Save the position, and play
     /// the next chapter, or end the book after the last; this reader's sleep
     /// timer set for the end of the heading stops playback here instead,
@@ -1029,7 +1037,7 @@ extension ReaderViewModel {
         if readPassagesAfterRecording() { return }
         savePosition()
         guard let content else { return }
-        let nextIndex = play.chapterIndex + 1
+        let nextIndex = nextAudioChapter(from: play.chapterIndex + 1)
         guard nextIndex < content.chapters.count else {
             handleEndOfBook()
             return
@@ -1039,11 +1047,13 @@ extension ReaderViewModel {
             return
         }
         let next = TextPlace(chapter: nextIndex, offset: 0)
-        if headingPause == 0 { cursorPlace = next }
+        // Starting directly on an empty heading produces no sound to
+        // pause after. Advance even with a nonzero heading preference.
+        let pause = isSilentSection(play.chapterIndex) ? 0 : pauseAfterChapter(play.chapterIndex)
+        if pause == 0 || headingPause == 0 { cursorPlace = next }
         // No file was named to follow a chapter a pause follows
         // (`fileAfterCurrentChapter`), so the player has stopped at the
         // chapter's end, and the pause is silence.
-        let pause = pauseAfterChapter(play.chapterIndex)
         guard pause > 0 else {
             playAudioChapter()
             return
@@ -1425,7 +1435,7 @@ extension ReaderViewModel {
     private var sleepTimerFadeVolumeBeforeStop: Float? {
         let fadeSeconds = sleepTimerService.fadeOutDuration
         guard fadeSeconds > 0, recordingGivesWayAt == nil,
-              sleepTimerStopsPlaybackAtChapterEnd(beforeChapter: currentChapterIndex + 1),
+              sleepTimerStopsPlaybackAtChapterEnd(beforeChapter: nextAudioChapter(from: currentChapterIndex + 1)),
               let mediaSecondsLeft = audioPlaybackService.timeLeftToPlay,
               audioPlaybackService.playbackSpeed > 0 else { return nil }
         let volume = Self.sleepTimerFadeVolume(
@@ -2691,7 +2701,8 @@ extension ReaderViewModel {
 
     /// Both continuous files and chains of clips can share a file across a heading.
     private var stopsAtChapterEnd: Bool {
-        pauseAfterChapter(currentChapterIndex) > 0 || sleepTimerStopsPlaybackAtChapterEnd(beforeChapter: currentChapterIndex + 1)
+        pauseAfterChapter(currentChapterIndex) > 0 ||
+            sleepTimerStopsPlaybackAtChapterEnd(beforeChapter: nextAudioChapter(from: currentChapterIndex + 1))
     }
 
     /// Stop the item before speech or silence so a late tick cannot play the next words.
