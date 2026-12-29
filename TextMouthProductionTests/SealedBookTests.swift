@@ -1,3 +1,5 @@
+import CoreGraphics
+import Darwin
 import XCTest
 @testable import TextMouth
 @testable import TextMouthArchives
@@ -307,11 +309,11 @@ final class SealedBookTests: XCTestCase {
     }
 
     /// A scan recognized by this reader with both file digests in place.
-    private func scannedBook() throws -> Book {
-        var earlier = try makeBook()
+    private func scannedBook(_ existing: Book? = nil, text: Data? = nil) throws -> Book {
+        var earlier = try existing ?? makeBook()
         let file = earlier.bookFileURL
         let markdown = MarkdownCacheService.cacheURL(for: earlier)
-        try SavedFile.write(words, to: markdown)
+        try SavedFile.write(text ?? words, to: markdown)
         let original = FileFingerprint(stamp: try XCTUnwrap(FileStamp(of: file)), digest: earlier.md5Hash)
         let cache = FileFingerprint(stamp: try XCTUnwrap(FileStamp(of: markdown)), digest: try ContentChecksum.md5Hash(of: markdown))
         earlier.textCacheFingerprint = TextCacheFingerprint(source: original, cache: cache)
@@ -319,6 +321,96 @@ final class SealedBookTests: XCTestCase {
         earlier.pageReaderVersion = PageReaderVersions.current(for: earlier.format)
         try earlier.makeBookInfo().save(to: earlier.tmbDirectory)
         return earlier
+    }
+
+    /// One blank page and an unreferenced stream. A hole supplies the
+    /// stream's bytes, so making a 300 MB PDF needs no large allocation.
+    private func largePDF() throws -> Book {
+        var book = try makeBook(.pdf, name: "Writing desk.pdf")
+        let target = 300_000_000
+        let length = target - 1_000
+        var header = "%PDF-1.4\n"
+        var xref = "xref\n0 5\n0000000000 65535 f \n"
+        let objects = [
+            "<< /Type /Catalog /Pages 2 0 R >>\nendobj",
+            "<< /Type /Pages /Count 1 /Kids [3 0 R] >>\nendobj",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj",
+            "<< /Length \(length) >>\nstream"
+        ]
+        for (index, body) in objects.enumerated() {
+            xref += String(format: "%010ld 00000 n \n", header.utf8.count)
+            header += "\(index + 1) 0 obj\n\(body)\n"
+        }
+        let end = "\nendstream\nendobj\n"
+        let offset = header.utf8.count + length
+        let tail = end + xref + "trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n\(offset + end.utf8.count)\n%%EOF\n"
+        let file = book.bookFileURL
+        try SavedFile.write(Data(header.utf8), to: file)
+        let output = try FileHandle(forWritingTo: file)
+        do {
+            defer { try? output.close() }
+            try output.seek(toOffset: UInt64(offset))
+            try output.write(contentsOf: Data(tail.utf8))
+            try output.write(contentsOf: Data(repeating: 32, count: max(0, target - offset - tail.utf8.count)))
+        }
+        XCTAssertEqual(FileStamp(of: file)?.byteCount, Int64(target))
+        XCTAssertEqual(CGPDFDocument(file as CFURL)?.numberOfPages, 1)
+        book.md5Hash = try ContentChecksum.md5Hash(of: file)
+        return book
+    }
+
+    /// The PDF has no text of its own. All 5,000 chapters must come
+    /// from the sealed reading, even on a runner with little free memory.
+    /// Record times and the host's cumulative peak separately from the
+    /// assertions so another job on the runner cannot cause a failure.
+    func testSealedReadingOfFiveThousandChaptersInALargePDF() async throws {
+        try TestMachine.skipUnlessGitHubRunner("The PDF and its replacement each need 300 MB")
+        let markdown = (1...5_000).map { number in
+            MarkdownCacheService.chapterMarker(title: "Drawer \(number)") + "\n\nFastener \(number)."
+        }.joined(separator: "\n\n")
+        let book = try scannedBook(largePDF(), text: Data(markdown.utf8))
+        let original = try FileDigest.sha256(of: book.bookFileURL)
+        var times: [String] = []
+
+        /// Include both disk verification and password derivation.
+        func measured<T>(_ name: String, _ work: () throws -> T) rethrows -> T {
+            let start = ContinuousClock.now
+            let value = try work()
+            let elapsed = start.duration(to: .now)
+            var usage = rusage()
+            let peak = getrusage(RUSAGE_SELF, &usage) == 0 ? usage.ru_maxrss : -1
+            times.append("\(name) \(elapsed), host peak \(peak) bytes")
+            return value
+        }
+
+        let wrapped = try measured("Protect") { try BookProtection.apply(.protect(password), to: book) }
+        let file = wrapped.book.bookFileURL
+        let copy = book.tmbDirectory.appendingPathComponent(SealedText.name)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copy.path))
+        let reading = try measured("Open") {
+            try UnlockedSources.unlock(fileAt: file, format: wrapped.book.format, password: password)
+            defer { UnlockedSources.release(file) }
+            return try BookContentAnalysisService.load(book: wrapped.book).content
+        }
+        XCTAssertEqual(reading.chapters.count, 5_000)
+        XCTAssertTrue(reading.chapters.last?.text.contains("Fastener 5000.") == true)
+        let first = try XCTUnwrap(wrapped.file)
+        let changed = try measured("Change") {
+            try BookProtection.apply(.change(first, Secret("paper clips")), to: wrapped.book)
+        }
+        let second = try XCTUnwrap(changed.file)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copy.path))
+        let restored = try measured("Remove") { try BookProtection.apply(.remove(second), to: changed.book) }
+        XCTAssertEqual(try FileDigest.sha256(of: restored.book.bookFileURL), original)
+        let report = times.joined(separator: "\n")
+        await MainActor.run {
+            XCTContext.runActivity(named: "300 MB PDF with 5,000 recognized chapters") { activity in
+                let attachment = XCTAttachment(string: report)
+                attachment.name = "Password operations and peak resident memory"
+                attachment.lifetime = .keepAlways
+                activity.add(attachment)
+            }
+        }
     }
 
     /// Same file name, reader version, length and date, but a different
