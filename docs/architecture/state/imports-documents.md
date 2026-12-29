@@ -96,7 +96,14 @@ The file is never handed to the speech engine as SSML, since AVSpeechUtterance(s
 `EquationReader` reduces each element on its closing tag to an `Equation` with a reading, a form for grouping operands and MathML built from the supported parts.
 The source markup never goes straight to a page.
 Word can give a whole term in one run, so an exponent on `2x` needs parentheses, just as it does on a MathML row holding 2 and x separately.
+Two or three slanted letters in a run are a product, longer ones and upright ones a name.
 An invisible function application parts the name from the argument, and a fraction with no bar is a stack.
+LaTeX sets the power of a group on its closing bracket, so a sign or bracket keeps its `core` under its indices.
+The forms `product` and `differential` need no brackets over a fraction bar, and the second none in a derivative's denominator.
+A group at a brace is `braced` until its label comes, which is neither a power nor an index.
+Only digits, primes and the degree sign become raised or lowered characters, as most voices leave out the others (FR83).
+A table takes the fences beside it in its row.
+If a cell after the first begins with a relation, the table holds aligned equations and the cells of each line run on.
 Only the words between an operator and its two limits need translating, at import.
 
 The stack stops at 48 levels and the work at 2,048 nodes, including the tokens cut from Word runs.

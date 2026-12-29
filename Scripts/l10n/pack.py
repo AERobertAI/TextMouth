@@ -5,11 +5,11 @@ The String Catalog (TextMouth/Localization/Localizable.xcstrings) stays the tran
 into the one file the apps read: the IDs, the English, the translators' notes, and one compressed blob for each language.
 Standard library only, and it runs under Xcode's /usr/bin/python3 (3.9): nothing here needs a later Python.
 
-    pack.py build   --catalog PATH --out PATH [--max-id-length N] [--stamp PATH] [--force] [--no-stamp]
-    pack.py verify  PACK --catalog PATH [--max-id-length N]
+    pack.py build   --catalog PATH --out PATH [--platform NAME] [--max-id-length N] [--stamp PATH] [--force] [--no-stamp]
+    pack.py verify  PACK --catalog PATH [--platform NAME] [--max-id-length N]
     pack.py compare A B
     pack.py size    PACK [--compare-window]
-    pack.py corrupt-fixture --catalog PATH --out PATH    (a test-only pack: see below)
+    pack.py corrupt-fixture --catalog PATH --out PATH [--platform NAME]    (a test-only pack: see below)
 
 The format, version 2 (little-endian). research/STRINGS-SYSTEM-DESIGN-2026-11-21.md, "The pack", is the specification.
 The framing (the header, the directory, the compression) is the container's, in Scripts/packs/packfile.py, which
@@ -310,7 +310,7 @@ def english_entry(cat, key, problems):
     return found
 
 
-def build_plan(catalog_path, max_id_length=MAX_ID_LENGTH):
+def build_plan(catalog_path, max_id_length=MAX_ID_LENGTH, *, platform="macosx"):
     """The Plan for the catalog file `catalog_path` (keyed by ID). Raises PackError listing every
     refusal at once, each naming its key and language, so that nothing is written until all can be fixed."""
     catalog_bytes = Path(catalog_path).read_bytes()
@@ -320,6 +320,10 @@ def build_plan(catalog_path, max_id_length=MAX_ID_LENGTH):
         raise PackError(f"{catalog_path}: {error}")
     problems = []
     rows = ids_of_keys(cat, problems, max_id_length)
+    # Terminal is Mac-only. Drop the whole row before compression, including
+    # its note and translations. The digest still identifies the input file.
+    if platform in ("iphoneos", "iphonesimulator"):
+        rows = [row for row in rows if not row[0].startswith("tmouth.")]
     languages = [ENGLISH_BLOB] + [language for language in cat.languages() if language != ENGLISH_BLOB]
     for language in languages:
         if not language.isascii() or len(language) > NAME_BYTES:
@@ -390,6 +394,8 @@ def build_corrupt_utf8_pack_for_tests(plan):
     """A pack for the Swift tests, CORRUPT ON PURPOSE: it is the plan's pack except that the first entry of the English
     blob is the two bytes C3 28, which are not UTF-8. The blob is otherwise well formed (right entry count and raw size),
     so a reader reaches the UTF-8 check. Never ship it; it exists so a test can prove the reader falls back to English."""
+    if not plan.ids:
+        raise PackError("the selected platform has no English entry to damage")
     blobs = []
     for name, raw, count in raw_blobs(plan):
         if name == ENGLISH_BLOB:
@@ -464,12 +470,13 @@ def file_hash(path):
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
 
 
-def stamp_of(catalog_path, max_id_length, display_name=""):
+def stamp_of(catalog_path, max_id_length, display_name="", *, platform="macosx"):
     """What decides the output: the hashes of the format's version, the catalog, this builder and the container's writer
-    (packfile.py), the ID length limit, and the name a test build gives the app (`display_name`, "" for none), so a build of
+    (packfile.py), the ID length limit, platform and test app name (`display_name`, "" for none), so a build of
     another configuration writes its files again."""
     return {"formatVersion": FORMAT_VERSION, "builder": file_hash(__file__), "container": file_hash(packfile.__file__),
-            "catalog": file_hash(catalog_path), "maxIdLength": max_id_length, "displayName": display_name}
+            "catalog": file_hash(catalog_path), "maxIdLength": max_id_length, "displayName": display_name,
+            "platform": platform}
 
 
 def stamp_path(out):
@@ -592,10 +599,10 @@ def differences(want, got, label="", limit=LISTED_DIFFERENCES):
     return found
 
 
-def verify(pack_path, catalog_path, max_id_length=MAX_ID_LENGTH):
+def verify(pack_path, catalog_path, max_id_length=MAX_ID_LENGTH, *, platform="macosx"):
     """The sentences about where the pack at `pack_path` differs from what `build_plan` decides for the catalog: the hash in
     the header, the IDs, and every entry of every blob. Empty when the pack is exactly the catalog's."""
-    plan = build_plan(catalog_path, max_id_length)
+    plan = build_plan(catalog_path, max_id_length, platform=platform)
     pack = read_pack(Path(pack_path).read_bytes())
     expected = Pack(plan.digest.hex(), plan.ids,
                     {name: Blob(name, 0, 0, [encode_entry(entry) for entry in entries]) for name, entries in plan.blobs})
@@ -701,13 +708,13 @@ def command_build(args):
     if args.remove_apple_tables:
         for leftover in remove_apple_tables(Path(args.out).parent):
             print(f"removed {leftover}: the apps read no table of Apple's")
-    stamp = stamp_of(args.catalog, args.max_id_length, args.display_name)
+    stamp = stamp_of(args.catalog, args.max_id_length, args.display_name, platform=args.platform)
     # The stamp lives beside the pack unless --stamp says elsewhere (the app's build keeps it out of the app).
     stamp_file = Path(args.stamp) if args.stamp else stamp_path(args.out)
     if not args.force and not args.no_stamp and is_up_to_date(args.out, stamp, stamp_file):
         print(f"{args.out} is up to date (the catalog, the builder, and the display name are unchanged)")
         return 0
-    plan = build_plan(args.catalog, args.max_id_length)
+    plan = build_plan(args.catalog, args.max_id_length, platform=args.platform)
     data = build_bytes(plan)
     write_atomically(args.out, data)
     # Each language's InfoPlist.strings goes beside the pack, replaced and never rewritten in place, as the pack is.
@@ -727,7 +734,7 @@ def command_build(args):
 
 def command_corrupt_fixture(args):
     """`corrupt-fixture`: writes the test-only pack whose English blob is not UTF-8."""
-    plan = build_plan(args.catalog, args.max_id_length)
+    plan = build_plan(args.catalog, args.max_id_length, platform=args.platform)
     write_atomically(args.out, build_corrupt_utf8_pack_for_tests(plan))
     print(f"wrote {args.out}: A CORRUPT PACK, for tests only")
     return 0
@@ -749,7 +756,10 @@ def parser():
     commands = root.add_subparsers(dest="command", required=True)
 
     def inputs(command):
+        """Select the same catalog rows for a build and its verification."""
         command.add_argument("--catalog", required=True, help="the String Catalog")
+        command.add_argument("--platform", choices=("macosx", "iphoneos", "iphonesimulator"), default="macosx",
+                             help="Xcode platform name (the iPhone omits Mac Terminal commands)")
         command.add_argument("--max-id-length", type=int, default=MAX_ID_LENGTH,
                              help="the longest ID allowed (default %(default)s; a measurement may raise it)")
 
@@ -790,7 +800,7 @@ def main(argv=None):
         if args.command == "corrupt-fixture":
             return command_corrupt_fixture(args)
         if args.command == "verify":
-            return command_report(verify(args.pack, args.catalog, args.max_id_length),
+            return command_report(verify(args.pack, args.catalog, args.max_id_length, platform=args.platform),
                                   f"{args.pack} matches the catalog")
         if args.command == "compare":
             return command_report(compare(args.a, args.b), "the packs hold the same entries")

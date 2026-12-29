@@ -130,11 +130,12 @@ final class WordDocExportWriterTests: XCTestCase {
 
     // MARK: - Reading Back
 
-    /// The app imports the same headings, paragraphs, list items with their numbers, and table rows from the file as the
-    /// book has.
+    /// The app imports the same headings, paragraphs, list items and table rows from the file as the book has. A row of a
+    /// rich document's table reads as one line of its cells.
     func testEverythingReadsBack() throws {
         let document = try Support.document(Support.everything)
-        XCTAssertEqual(try outlineReadBack(from: document), Support.outline(of: document))
+        let rows = Support.outline(of: document).map { $0.replacingOccurrences(of: " | ", with: ", ") }
+        XCTAssertEqual(try outlineReadBack(from: document), rows)
     }
 
     /// The styles of words read back too. Of a link the file holds the words alone.
@@ -145,11 +146,13 @@ final class WordDocExportWriterTests: XCTestCase {
         XCTAssertFalse(markdown.contains("example.com"), markdown)
     }
 
-    /// Numbers are Word's own numbering, and read back as they were.
+    /// Numbers are Word's own numbering, and read back as they were. The app's import leaves them unspoken, so they are
+    /// asked for here.
     func testNumbersOfListsReadBack() throws {
         for markdown in Support.numberedLists {
-            let document = try Support.document(markdown)
-            XCTAssertEqual(try outlineReadBack(from: document), Support.outline(of: document), markdown)
+            let document = try Support.document(markdown, title: "")
+            let read = try html(of: document, speaksListNumbers: true)
+            for line in Support.outline(of: document) { XCTAssertTrue(read.contains(line), "\(line) in \(read)") }
         }
     }
 
@@ -358,7 +361,11 @@ final class WordDocExportWriterTests: XCTestCase {
 
     /// The text of the file written of `document`, as the app imports it.
     private func readBack(from document: ExportDocument) throws -> String {
-        try Support.withFile(of: document, by: writer) { try DocumentHTMLReader.extract(from: $0, bookFormat: .doc).markdown }
+        try Support.withFile(of: document, by: writer) { url in
+            try TableExtraction.$current.withValue(TableExtraction()) {
+                try DocumentHTMLReader.extract(from: url, bookFormat: .doc).markdown
+            }
+        }
     }
 
     /// What a listener gets of the file written of `document`.

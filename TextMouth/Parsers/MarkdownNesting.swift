@@ -192,7 +192,7 @@ package enum MarkdownNesting {
     /// The number of bytes of the list marker at `index`, or nil when none
     /// begins there: `-`, `+`, or `*`, or up to nine digits and `.` or `)`,
     /// and then a space, a tab, a line ending, or the end of the text.
-    private static func markerWidth(in bytes: UnsafeBufferPointer<UInt8>, at index: Int) -> Int? {
+    static func markerWidth(in bytes: UnsafeBufferPointer<UInt8>, at index: Int) -> Int? {
         var end = index
         let first = bytes[index]
         if first == Byte.hyphen || first == Byte.plus || first == Byte.asterisk {

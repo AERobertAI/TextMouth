@@ -1,7 +1,5 @@
 import Foundation
-import ImageIO
 import PDFKit
-import UniformTypeIdentifiers
 #if os(macOS)
 import AppKit
 #else
@@ -1679,9 +1677,6 @@ package struct RenderedPictures: PagePictureSource {
             ) else { return nil }
             image = page.image
         }
-        let data = NSMutableData()
-        guard let writer = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(writer, image, nil)
-        return CGImageDestinationFinalize(writer) ? data as Data : nil
+        return PageImageDecoding.png(image)
     }
 }

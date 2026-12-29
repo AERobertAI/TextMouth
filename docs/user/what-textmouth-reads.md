@@ -66,9 +66,14 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 <!-- id: reads-equations; keys: fractions, powers, indices, square root, MathML, Office Math, OMML, LibreOffice Math; src: TextMouth/Parsers/Equation.swift, TextMouth/Parsers/EquationReader.swift, TextMouth/Parsers/EquationSource.swift, TextMouth/Models/PageReaderVersions.swift -->
 
 In speech and braille an equation takes one line of text.
-For example, a half is `1/2`, and the square root of x plus one is `√(x + 1)`.
+For example, a half is `1/2`, the square root of x plus one is `√(x + 1)` and the cube root of x is `√[3](x)`.
 The parentheses in `(a + b)/(c + d)` tell you which terms go together.
-Where there is no raised or lowered character, a power looks like "x^(α)" and an index like "A_(Q)".
+A product above the line and a derivative need none, as in `2πr/T` and `dy/dx`.
+Digits in a power or an index are small, as in "x²" and "H₂O".
+Anything else follows `^` or `_`, as in `x^n`, `x^(n + 1)` and `x_i`, because most voices leave out small letters and minus signs.
+In a matrix a comma ends a cell and a semicolon a row, as in `(1, 0; 0, 1)`.
+The lines of a calculation also have a semicolon between them.
+Where a brace has a label, the label follows its terms after a colon, as in `(1 + 1 + 1: three times)`.
 The words in a sum such as `∑ from i = 1 to n` take the language of the interface when TextMouth reads the file.
 
 If TextMouth can't make out a MathML equation, it uses the author's alternative text when there is one.

@@ -89,7 +89,8 @@ Nothing is announced as it goes; VoiceOver and a braille display read the progre
 After the last chapter it says "Writing the file…", and the bar stands still meanwhile, which for braille includes its translation.
 At the end VoiceOver says how it went, as in "Exported 3 items to Documents.", and the dialog closes, unless the export was stopped or left something out: then it stays open, saying what couldn't be exported and why, and Cancel becomes Close.
 Something you checked that has gone since the dialog opened is counted among what couldn't be exported, with the reason "This item is no longer available to export.", and the rest is exported.
-[Pictures left out of an EPUB](#pictures-in-an-epub) count too, as in "Left 2 pictures out of Moby-Dick - Text.epub: map.tif and chart.bmp."
+[Pictures left out of an EPUB or a tagged PDF](#pictures-in-an-epub) count too.
+For example, "Left 2 pictures out of Moby-Dick - Text.epub: map.svg and chart.png."
 
 ## Books in the cloud
 <!-- id: export-books-in-cloud; keys: not downloaded, Download Now, iCloud, Dropbox; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Services/BookExportService.swift -->
@@ -118,8 +119,8 @@ The choices are Markdown, HTML, RTF, "Word (.docx)", "Word 97-2003 (.doc)", "Ope
 - Word (.docx): "Word document, with each heading at its outline level, for Word, Pages, and other word processors."
 - Word 97-2003 (.doc): "Word 97-2003 document, with each heading at its outline level, for Word, Pages, and other word processors."
 - OpenDocument Text (.odt): "OpenDocument text, with each heading at its outline level, for LibreOffice and other word processors."
-- EPUB: "An e-book with the book's headings, contents, and any page numbers, for Apple Books and other reading apps.
-  A book imported from an EPUB keeps its pictures."
+- For EPUB, VoiceOver says "Creates an e-book for Apple Books and other reading apps.
+  Keeps headings, the table of contents, page numbers, pictures, and their descriptions when available."
 - PDF: "A tagged PDF for printing and sharing.
   Screen readers find its headings, lists, tables, links, and picture descriptions, and its headings are its outline."
 - BRF: "Braille Ready Format: pages of braille, for braille displays and embossers."
@@ -351,21 +352,30 @@ The package holds, in the order the ZIP does, `mimetype` (stored, first), the co
 A chapter that passes about 256,000 bytes goes on in another file, which begins where a heading does once the first is past that size, or after four times as much where there is none.
 
 ### Pictures in an EPUB
-<!-- id: epub-pictures; keys: alternative text, JPEG, PNG, GIF, SVG left out, not downloaded, azw3, FU135; src: TextMouth/Services/Export/BookExportPictures.swift, TextMouth/Export/ExportPicture.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Parsers/KindlePictures.swift, TextMouth/Models/BookExportWording+App.swift -->
+<!-- id: epub-pictures; keys: alternative text, JPEG, PNG, GIF, SVG left out, not downloaded, azw3, FR126; src: TextMouth/Services/Export/BookExportPictures.swift, TextMouth/Export/ExportPicture.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Parsers/KindlePictures.swift, TextMouth/Parsers/PageImageDecoder.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Models/BookExportWording+App.swift -->
 
-An EPUB made from a book you imported as an EPUB, or as a newer Kindle book (an .azw3, or a .mobi that holds the newer format too), keeps the book's pictures where they stand, in tables too.
-They are read from the file you imported, which the book's package keeps.
+EPUB and tagged PDF keep [pictures the book can supply](describing-pictures.md#which-pictures-can-be-described) where the reading text names them, even in tables.
 
-- A picture's alternative text is the words TextMouth has for it: the author's, yours, or those Describe Pictures wrote, which still begin "Image, described by the computer:".
-  TextMouth's note ("Image, no description.") is not exported as alternative text; a picture without words has an empty alternative text, which tells a screen reader to pass over it.
-- JPEG, PNG, GIF, and WebP pictures are kept, up to 64 MB each.
-- A picture of another kind, such as SVG, TIFF, or BMP, and one that is damaged or missing, is left out.
-  Its words stay as text, and the end of the export names it: three names at most, then how many more.
-- Nothing is downloaded.
-  When the book's own file isn't on this device, the EPUB has no pictures, and the end says "Left the pictures out of Moby-Dick - Text.epub: the book's own file isn't downloaded."
-- Pictures can't be exported yet from other kinds of books, such as Word documents, web pages, KFX books, and older Kindle books.
-  Their words stay as text, and the end says "Left the pictures out of Moby-Dick - Text.epub: TextMouth can't export pictures from this kind of book yet."
-- These are left out and not named: a picture on the web in a book that keeps its others, a drawing inside a page's own markup, a cover wrapped in SVG, and the pictures of a PDF, since its text doesn't name them.
+- A map shown twice is stored once in the EPUB, with each description in its place.
+  It keeps [the author's words, your correction or the computer's description with its introduction](describing-pictures.md#where-a-description-shows).
+- In a PDF, comic or book of page images, a page number alone adds no picture.
+  Export never scans pages.
+- A matching original can supply missing names without changing your saved reading.
+  Pictures you removed in Edit Text stay out.
+- JPEG, PNG, GIF and WebP can go into the EPUB unchanged.
+  TIFF, BMP, HEIC, EMF and WMF pictures become PNG when the device can convert them.
+  SVG pictures are left out.
+  The limit is 64 MB per picture.
+
+Choose EPUB or PDF to start the check.
+You can export or share at once.
+If the check finishes within ten seconds and before you start, VoiceOver announces any expected omissions.
+You can read the notice in braille.
+The final report names up to three missing pictures per file and counts the rest.
+If more than three files lack pictures, it lists the files instead.
+A missing, damaged, unsupported or oversized picture leaves its words in the text.
+If the original is only in the cloud, the report says so.
+Nothing is downloaded.
 
 ### The navigation document
 <!-- id: epub-navigation-document; keys: nav.xhtml, page list, toc landmark, Pages; src: TextMouth/Export/EPUBPackageBuilder.swift -->

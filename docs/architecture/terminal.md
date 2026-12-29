@@ -1,0 +1,89 @@
+# Terminal commands in the Mac executable
+<!-- id: terminal-entry; keys: FR76, tmouth, CLI, argv, Bundle.main, execv, Dock; src: TextMouth/Platform/macOS/App/TextMouthApp.swift, TextMouth/App/LaunchSeams.swift, TextMouth/Platform/macOS/Terminal/TMouthMenu.swift -->
+
+The [Terminal commands](../user/terminal.md) use the app's signed executable so the readers and writers ship once.
+The Mac's `@main` is `TextMouthEntry`.
+It takes the last component of `argv[0]` with `strrchr` and compares its bytes to `tmouth` with `strcmp`.
+Any other name calls `TextMouthApp.main()` immediately.
+The names of documents passed to the app play no part in this choice.
+
+When a link outside the bundle starts the executable, `Bundle.main` can point to the link's folder.
+The command compares `_NSGetExecutablePath` with `realpath` and calls `execv` on the resolved path when they differ.
+Preserving `argv[0]` keeps the second launch on the command path.
+The executable now has the bundle's resources, including its interface text, and the app's preferences domain.
+
+`LaunchSeams.installReaders()` supplies only braille translation and audio metadata.
+The command exits with the dispatcher's status before SwiftUI constructs the app or creates a window or Dock icon.
+There is no app delegate, library model, session lease, sync, preference observer or file log sink.
+Help shows a shell command that links the current executable, leaving its execution to the listener.
+`TMouthMenu` observes the language change and quotes every literal apostrophe in the path, even one with a combining mark.
+
+## One request
+<!-- id: terminal-request; keys: options, errors, streams, JSON, localization, Strings.pack, iPhone; src: TextMouth/Platform/macOS/Terminal/TMouth.swift, Scripts/l10n/pack.py, project.yml, TextMouthProductionTests/InterfaceTextShippedPackTests.swift -->
+
+`TMouth.Request` separates options from words, then checks the count and allowed options of the chosen command.
+The streams and the password prompt are arguments of `TMouth` so a test can capture the real dispatcher's output in process.
+Plain text fields flatten embedded control characters before reaching the terminal.
+A reading retains its line breaks.
+The diagnostic leaves out raw parser errors, paths and arguments, which can include a secret.
+
+Only the Mac builds the files in `Platform/macOS/Terminal`.
+The string pack builder and verifier take Xcode's platform name, also part of the build stamp.
+They omit the `tmouth.` IDs from device and simulator packs.
+
+## Files and saved books
+<!-- id: terminal-data; keys: read, info, list, search, bookmarks, data directory, password, staging; src: TextMouth/Platform/macOS/Terminal/TMouthReading.swift, TextMouth/Platform/macOS/Terminal/TMouthLibrary.swift, TextMouth/Platform/macOS/Terminal/TMouthWriting.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Base/TextMouthRuntime.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Parsers/WorkingFolder.swift, TextMouth/Archives/ArchiveStandIn.swift -->
+
+`MarkdownCacheService.standaloneText` calls the same extraction as import below the code that saves a cache.
+`finishedText` applies the same table marks and picture notes in both paths.
+An unpacked publication goes through `FileImportService.packPublication` in a temporary folder, with the importer's size and checksum checks.
+For an exported mailbox, `FileImportService.mailboxLink` gives Mail's extensionless message file the folder's name in private scratch space.
+The RTFD, BARD and DAISY readers accept their folders directly.
+`TextMouthRuntime.isTerminalCommand` applies for the duration of each command.
+It keeps protection checks out of the saved answers, braille scratch files out of the source folder and temporary archives out of the minute-long reuse cache.
+Passwords come from `readpassphrase` with echo off and a terminal required.
+The reader releases the unlocked source on every exit.
+
+`TMouth.Shelf` reads one saved `library.json` with `LibraryPersistenceService.decodeIndex`.
+It uses the chosen data folder or asks `TextMouthPaths.root(for:)` to follow the configured folder's bookmark without recording a move.
+Package paths come from that root and the library row, ignoring old absolute source paths.
+`DatalessFiles.withoutDownloading` leaves unavailable cloud files alone.
+A `bookInfo.json` can already hold a bookmark that the next index save will include.
+If its book ID differs from the row's, `info` and a search that found a passage refuse to attribute the package to that row.
+Text headings and pages come from `content.md` when available.
+For audio, that file is a searchable transcript.
+The recording's headings, printed pages and any missing duration come from a current content index validated without opening a track.
+Only `info` counts pictures.
+In a Markdown book it counts the image elements, including those without alternative text, and ignores examples in code.
+In converted text the app's own markers tell how many pictures a single note represents.
+
+Search uses `BookSearchEngine` on each book's saved reading text.
+The app's library-wide search can prepare and remove search caches.
+The command keeps one excerpt per matching book and writes no index.
+
+## Outputs and archive limits
+<!-- id: terminal-writing; keys: convert, extract, overwrite, force, links, OPML, RSS; src: TextMouth/Platform/macOS/Terminal/TMouthWriting.swift, TextMouth/Platform/macOS/Terminal/TMouthArchive.swift, TextMouth/Platform/macOS/Terminal/TMouthFeed.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Feeds/FeedOPML.swift -->
+
+Conversions use the text writers' default options and `ExportDocumentWalker`, or the plain text exporter.
+`TMouth.publish` records the parent and previous item before conversion reads the book or asks for a password.
+It finishes the file or folder in the exporter's scratch space and checks both identities again before delivery.
+New names use `BookExportService.moveExclusively` even with `--force`.
+Only a replaceable regular file distinct from the input can take the replacement path.
+The configured, default and selected library folders and the insides of book packages are excluded.
+
+Archive listing streams the bytes to a counting sink before printing the names.
+Extraction uses `ArchiveExtractor` on the same open archive that supplied the names.
+Both use `ArchiveBudget` and refuse links and escaping paths.
+An encrypted ZIP needs a temporary plain copy outside the library.
+A local feed uses its parser's size and item limits without a base URL or network client.
+A repaired or partial list would be indistinguishable from a complete response, so the command requires a complete feed or OPML file.
+
+## Checking a build
+<!-- id: terminal-tests; keys: TMouthTests, launch time, microseconds, TestData, attachments; src: TextMouthProductionTests/TMouthTests.swift, Scripts/l10n/tests/test_pack.py -->
+
+`TMouthTests` keeps two attachments in the hosted test results.
+`tmouth TestData output` holds the command output for the sample EPUB, its library copy and a local feed.
+`tmouth launch time` gives the time per ordinary launch decision.
+The timing excludes the app's own initialization and the link resolution that only a command performs.
+The read-only test checks every file in a private library copy after all commands run.
+Separate tests use a writable copy so a permission failure cannot hide a missing destination check.

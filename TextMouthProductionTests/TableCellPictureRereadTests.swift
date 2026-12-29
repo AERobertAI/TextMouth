@@ -722,10 +722,23 @@ final class TableCellPictureRereadTests: XCTestCase {
                 XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: saved, access: .live), formula ? .readAgain : .writtenWithPages)
             }
             let row = try await launched(saved)
-            let text = try String(contentsOf: MarkdownCacheService.cacheURL(for: row), encoding: .utf8)
+            let bytes = try Data(contentsOf: MarkdownCacheService.cacheURL(for: row))
+            let text = try XCTUnwrap(ContentMarkdown.exactText(of: bytes))
+            let index = try XCTUnwrap(BookInfo.load(from: row.tmbDirectory).contentIndex)
+            let files = try XCTUnwrap(index.textCacheFingerprint)
+            XCTAssertEqual(files.cache.digest, FingerprintHasher.md5.digestOfData(bytes))
+            XCTAssertEqual(files.source.digest, FingerprintHasher.md5.digestOfData(Data(source.utf8)))
+            XCTAssertEqual(row.textCacheFingerprint, files)
+            let content = try MarkdownCacheService.loadFromCache(for: row)
+            XCTAssertEqual(index.totalWordCount, content.contentIndex.totalWordCount)
+            XCTAssertEqual(index.totalCharacterCount, content.contentIndex.totalCharacterCount)
+            if !edited {
+                // The comparison that distinguishes an edit from a fresh write.
+                XCTAssertEqual(try MarkdownCacheService.extractedText(for: row, includesPages: true)?.bytes, bytes)
+            }
             if formula && !edited {
-                XCTAssertTrue(text.contains("<!-- math: "))
-                let content = try MarkdownCacheService.loadFromCache(for: row)
+                XCTAssertTrue(text.contains("b<!-- math: 1 -->"))
+                XCTAssertTrue(text.contains("\n\n<!-- math 1: PG1hdGg"))
                 XCTAssertTrue(content.chapters.contains { $0.text.contains("Ratio a/b.") })
                 XCTAssertNotEqual(row.readingPosition?.characterOffset, saved.readingPosition?.characterOffset)
             } else {
