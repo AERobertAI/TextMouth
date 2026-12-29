@@ -67,6 +67,38 @@ final class AudioEditTimelineTests: XCTestCase {
         XCTAssertThrowsError(try clock.clip(AudioClip(file: "a", startTime: 1, endTime: 33)))
     }
 
+    /// Use frame identities as an independent check on the time
+    /// arithmetic. For every cut, paste and possible section of this
+    /// short file, the inserted frame belongs with the following sound
+    /// (or the preceding sound on an append).
+    func testEveryCutAndPasteOfSixFramesKeepsExactlyTheExpectedSamples() throws {
+        let file = AudioEditTimeline(sampleRate: 100, baseFrames: 6)
+        let ranges = (0..<6).flatMap { first in ((first + 1)...6).map { first..<$0 } }
+        for cut in ranges where cut.count < 6 {
+            let kept = (0..<6).filter { !cut.contains($0) }
+            for paste in 0...kept.count {
+                var timeline = file
+                timeline.sectionClock = .init(duration: file.duration)
+                try timeline.applyRearranging(.cut(.init(start: Double(cut.lowerBound) / 100, end: Double(cut.upperBound) / 100)))
+                try timeline.applyRearranging(.insertSilence(at: Double(paste) / 100, duration: 0.01))
+                let clock = try XCTUnwrap(timeline.sectionClock)
+                let beside = try XCTUnwrap(kept.dropFirst(paste).first ?? kept.last)
+                let owners = Array(kept.prefix(paste)) + [beside] + Array(kept.dropFirst(paste))
+                for original in ranges {
+                    let clip = try clock.clip(.init(file: "a", startTime: Double(original.lowerBound) / 100,
+                                                    endTime: Double(original.upperBound) / 100))
+                    let start = timeline.frame(at: clip.startTime), end = timeline.frame(at: clip.endTime)
+                    let expected = owners.enumerated().compactMap { original.contains($0.element) ? $0.offset : nil }
+                    let actual = owners.indices.filter { Int64($0) >= start && Int64($0) < end }
+                    guard actual == expected, (clip.empty == true) == expected.isEmpty,
+                          start >= 0, start <= end, end <= timeline.length else {
+                        return XCTFail("Cut \(cut), paste \(paste), section \(original): wanted \(expected), got \(clip).")
+                    }
+                }
+            }
+        }
+    }
+
     /// A title learned from the narrator follows the speaker's words.
     /// The section itself also plays the new material at the same edge.
     func testPastingAtTheNameMovesTheSpeechWithoutLosingTheSectionStart() throws {
