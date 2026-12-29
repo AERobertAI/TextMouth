@@ -259,6 +259,24 @@ final class AudioSectionSaveTests: XCTestCase {
         XCTAssertEqual(sections.map(\.endTime), [1, 3, 4])
     }
 
+    /// A chain without a reproducible clock is refused before changing
+    /// the edit list. An unchanged duration alone would admit reversal.
+    func testUntraceableFiltersLeaveTheSectionEditListAlone() async throws {
+        let (model, book, _) = try sectionBook()
+        try await withSession(of: book, audioFile: "audio/a.wav", in: model) { session in
+            let original = session.list
+            let marks = session.sectionMarks
+            for chain in ["areverse", "atempo=2", "aecho=0.8:0.9:1000:0.3", "silenceremove,silenceremove"] {
+                do {
+                    try await session.perform(.filter(chain: chain, range: nil))
+                    XCTFail("Accepted \(chain) without usable section times.")
+                } catch { XCTAssertEqual(error as? AudioEditError, .sectionTiming, chain) }
+                XCTAssertEqual(session.list, original)
+                XCTAssertEqual(session.sectionMarks, marks)
+            }
+        }
+    }
+
     /// The detector's windows decide exactly how much of the middle
     /// pause remains. The third tone must still start at its own heading.
     func testRemovingSilenceUsesTheSameFramesInPreviewAndSave() async throws {

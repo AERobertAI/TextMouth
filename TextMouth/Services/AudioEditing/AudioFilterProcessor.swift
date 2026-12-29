@@ -17,6 +17,12 @@ struct AudioFilterProcessor: AudioEditProcessing {
     /// What runs the chain.
     let engine: AudioFilterEngine
 
+    /// Section histories can be replayed on a different device. Use
+    /// the same detector and upstream filters there and in preview.
+    private var effectiveEngine: AudioFilterEngine {
+        sources.base.sectionMarks == nil ? engine : .builtIn
+    }
+
     /// Apply a chain, preserving the input positions of omitted pauses
     /// for a book whose sections depend on them.
     func process(_ stretch: AudioEditTimeline, chain: String) async throws -> AudioEditTimeline.Segment {
@@ -25,9 +31,15 @@ struct AudioFilterProcessor: AudioEditProcessing {
         let filters: [AudioBuiltInFilter]?
         let timed = sources.base.sectionMarks != nil
         var measuresGaps = false
-        switch timed ? .builtIn : engine {
+        switch effectiveEngine {
         case .builtIn:
-            filters = try AudioFilterChain.parse(chain).builtInFilters()
+            do {
+                filters = try AudioFilterChain.parse(chain).builtInFilters()
+            } catch AudioFilterError.needsFFmpeg where timed {
+                throw AudioEditError.sectionTiming
+            } catch AudioFilterError.unknownFilter where timed {
+                throw AudioEditError.sectionTiming
+            }
             if timed {
                 // Only one silence pass per edit. Another pass would
                 // name gaps on an already shortened input.
@@ -72,7 +84,7 @@ struct AudioFilterProcessor: AudioEditProcessing {
             try AudioFilterRunner.run(filters, input: input, output: partial, scratch: sources.scratch) {
                 if timed { silences = $0 }
             }
-        } else if let ffmpeg = engine.ffmpeg {
+        } else if let ffmpeg = effectiveEngine.ffmpeg {
             try await ffmpeg.filter(
                 input,
                 duration: stretch.duration,
@@ -113,7 +125,7 @@ struct AudioFilterProcessor: AudioEditProcessing {
             FileStamp(of: url).map { "\($0.byteCount)/\($0.modificationTimeNanoseconds)" } ?? "unstamped"
         }
         let engineName: String
-        switch engine {
+        switch effectiveEngine {
         case .builtIn: engineName = "textmouth-1"
         case .ffmpeg(let ffmpeg): engineName = "ffmpeg \(ffmpeg.executable.path) \(stamp(ffmpeg.executable))"
         }
