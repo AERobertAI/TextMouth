@@ -89,16 +89,12 @@ package struct RARChecksumCheck {
     }
 }
 
-// MARK: - BLAKE2s
+// MARK: - BLAKE2 Shared Schedule
 
-/// One BLAKE2s hash (RFC 7693) with the tree parameters BLAKE2sp sets.
-private struct Blake2s {
-    /// The initialization vector: SHA-256's.
-    private static let iv: [UInt32] = [
-        0x6A09_E667, 0xBB67_AE85, 0x3C6E_F372, 0xA54F_F53A, 0x510E_527F, 0x9B05_688C, 0x1F83_D9AB, 0x5BE0_CD19
-    ]
-    /// Which message word each step of each round takes (RFC 7693, 2.7).
-    private static let sigmaRows: [[Int]] = [
+/// Constants shared by BLAKE2s (RAR5) and BLAKE2b (Argon2id).
+package enum Blake2 {
+    /// Which message word each step of each round takes (RFC 7693, §2.7).
+    package static let sigmaRows: [[Int]] = [
         [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
         [14, 10, 4, 8, 9, 15, 13, 6, 1, 12, 0, 2, 11, 7, 5, 3],
         [11, 8, 12, 0, 5, 2, 15, 13, 10, 14, 3, 6, 7, 1, 9, 4],
@@ -110,8 +106,18 @@ private struct Blake2s {
         [6, 15, 14, 9, 11, 3, 0, 8, 12, 2, 13, 7, 1, 4, 10, 5],
         [10, 2, 8, 4, 7, 6, 1, 5, 15, 11, 9, 14, 3, 12, 13, 0]
     ]
-    /// The same, ten rounds of sixteen as one flat table.
-    private static let sigma: [Int] = Array(sigmaRows.joined())
+}
+
+// MARK: - BLAKE2s
+
+/// One BLAKE2s hash (RFC 7693) with the tree parameters BLAKE2sp sets.
+private struct Blake2s {
+    /// The initialization vector: SHA-256's.
+    private static let iv: [UInt32] = [
+        0x6A09_E667, 0xBB67_AE85, 0x3C6E_F372, 0xA54F_F53A, 0x510E_527F, 0x9B05_688C, 0x1F83_D9AB, 0x5BE0_CD19
+    ]
+    /// Ten rounds of sixteen as one flat table.
+    private static let sigma: [Int] = Array(Blake2.sigmaRows.joined())
     /// The block size in bytes.
     static let blockSize = 64
     /// The digest size in bytes.
