@@ -168,7 +168,13 @@ extension TMouth {
             result += text[cursor..<start]
             if !result.isEmpty, !result.hasSuffix("\n") { result += "\n" }
             result += marker(heading)
-            if !text[start...].hasPrefix(heading.text) { result += field(heading.text) + "\n" }
+            // Compare whole lines. A short title can start a longer word
+            // in the paragraph that follows it. Count whole graphemes so
+            // composed and decomposed spellings occupy the same place.
+            let rest = text[start...]
+            if !rest.hasPrefix(heading.text) || rest.dropFirst(heading.text.count).first?.isNewline == false {
+                result += field(heading.text) + "\n"
+            }
             offset = heading.characterOffset
             cursor = start
         }

@@ -157,6 +157,17 @@ final class TMouthTests: XCTestCase {
         XCTAssertTrue(call(["info", url.path]).text.contains("Pictures: 2\n"))
     }
 
+    /// A chapter marker can supply a title at offset zero even when the
+    /// opening paragraph merely starts with the same letters.
+    func testNavigationTitleMustMatchAWholeLineToStandForIt() {
+        let heading = Heading(level: 1, text: "Books")
+        let opening = Chapter(text: "Booksellers leave at six.", headings: [heading])
+        XCTAssertEqual(TMouth.marked(opening), "# Books\nBooksellers leave at six.")
+        XCTAssertEqual(TMouth.marked(Chapter(text: "Books", headings: [heading])), "# Books")
+        let accent = Chapter(text: "Cafe\u{301}\nMore", headings: [Heading(level: 2, text: "Café")])
+        XCTAssertEqual(TMouth.marked(accent), "## Café\nMore")
+    }
+
     /// Offsets are UTF-16. Keep the original graphemes, and do not let
     /// escape sequences in a file change how Terminal presents the rest.
     func testMarkedReadingAndBrailleFriendlyLines() throws {
