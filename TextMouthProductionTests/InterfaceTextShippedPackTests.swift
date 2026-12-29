@@ -148,6 +148,16 @@ final class InterfaceTextShippedPackTests: XCTestCase {
         let ids: [String]
         let catalog: LanguagePackCatalog
         let languages: [String]
+
+        /// The complete expected catalog for this host. The iPhone carries
+        /// neither the Mac Terminal commands nor their help.
+        var expectedIDs: [String] {
+            #if os(iOS)
+            catalog.texts.keys.filter { !$0.hasPrefix("tmouth.") }.sorted()
+            #else
+            catalog.texts.keys.sorted()
+            #endif
+        }
     }
 
     /// `Shipped`, read once for all the tests, none of which can change it; nil once the class is done with it.
@@ -196,13 +206,7 @@ final class InterfaceTextShippedPackTests: XCTestCase {
     /// plural rules name.
     func testThePackHoldsEveryLineAndEveryLanguage() throws {
         let host = try shipped()
-        #if os(iOS)
-        // The iPhone carries neither the Mac Terminal commands nor their help.
-        let expected = host.catalog.texts.keys.filter { !$0.hasPrefix("tmouth.") }
-        XCTAssertEqual(host.ids, expected.sorted(), "the pack's IDs are the iPhone catalog's")
-        #else
-        XCTAssertEqual(host.ids, host.catalog.texts.keys.sorted(), "the pack's IDs are the catalog's")
-        #endif
+        XCTAssertEqual(host.ids, host.expectedIDs, "the pack's IDs are the catalog's for this platform")
         XCTAssertEqual(host.languages, PluralRules.categories.keys.sorted(), "the catalog's languages are the plural rules'")
         XCTAssertEqual(host.languages.count, 25)
         for language in host.languages { XCTAssertTrue(host.pack.hasLanguage(language), "the pack has no \(language) blob") }
