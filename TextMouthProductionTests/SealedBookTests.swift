@@ -1156,6 +1156,11 @@ final class SealedBookTests: XCTestCase {
         audio.format = .audio
         let audioReason = await library.protectionRefusal(for: audio, changing: false)
         XCTAssertEqual(audioReason, ProtectionWording.audioRefusal)
+        var article = book
+        article.feedLink = FeedBookLink(feedID: UUID(), itemID: "article-1")
+        let feedReason = await library.protectionRefusal(for: article, changing: false)
+        XCTAssertEqual(feedReason, ProtectionWording.feedRefusal)
+        XCTAssertThrowsError(try BookProtection.apply(.protect(password), to: article))
         let cloud = MaintenanceFileAccess(isDataless: { $0 == book.bookFileURL })
         let cloudReason = await library.protectionRefusal(for: book, changing: false, access: cloud)
         XCTAssertEqual(cloudReason, ProtectionWording.cloudRefusal)

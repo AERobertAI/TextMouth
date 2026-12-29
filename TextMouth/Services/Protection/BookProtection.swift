@@ -86,7 +86,9 @@ enum BookProtection {
             var additions: SealedBook.Additions?
             switch edit {
             case .protect(let password):
-                guard !book.isPasswordProtected else { throw ProtectionRemoval.Failure.wouldChangeDocument }
+                // A feed's sweep deletes a played item's file, and the
+                // wrapper would go with the edit and the notes' key inside.
+                guard !book.isPasswordProtected, !book.isFeedItem else { throw ProtectionRemoval.Failure.wouldChangeDocument }
                 // A just-saved edit may have reached the package alone.
                 // Its fingerprint then looks exactly like a generated cache.
                 if book.editedText == nil { book.editedText = record.info.state.editedText }

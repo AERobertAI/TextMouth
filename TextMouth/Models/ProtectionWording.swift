@@ -64,6 +64,13 @@ enum ProtectionWording {
         InterfaceText.line("protection.audioRefusal", "Audiobooks can’t be protected with a password yet.")
     }
 
+    /// A feed deletes and fetches its items' files by its own rules, and
+    /// would take a protected one, with the edit inside it, the same way.
+    static var feedRefusal: String {
+        // Translators: Refusal before protecting a feed's item.
+        InterfaceText.line("protection.feedRefusal", "A feed’s items can’t be protected with a password.")
+    }
+
     static var editingRefusal: String {
         // Translators: Refusal while Edit Text is open.
         InterfaceText.line("protection.editingRefusal", "Finish editing this book before changing its password.")

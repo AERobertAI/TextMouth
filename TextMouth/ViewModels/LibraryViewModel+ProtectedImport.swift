@@ -502,6 +502,7 @@ extension LibraryViewModel {
     /// final exchange repeats the ownership and editing checks.
     func protectionRefusal(for book: Book, changing: Bool, access: MaintenanceFileAccess = .live) async -> String? {
         if book.format.isAudio { return ProtectionWording.audioRefusal }
+        if book.isFeedItem && !changing { return ProtectionWording.feedRefusal }
         if textEditSessions.isEditing(book.id) { return ProtectionWording.editingRefusal }
         if reloadingWebBooks.contains(book.id) { return WebSourceWording.working }
         if library.booksInPackage(of: book.id).count > 1 { return ProtectionWording.unavailable }
