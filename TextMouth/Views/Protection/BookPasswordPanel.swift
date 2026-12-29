@@ -3,7 +3,6 @@ import TextMouthArchives
 import TextMouthBase
 import TextMouthParsers
 
-#if os(macOS)
 /// The Book menu acts on a single selection. A row's menu can instead
 /// name its own book. Both present the same sheet in the window that asked.
 struct LibraryPasswordSupport: ViewModifier {
@@ -25,7 +24,6 @@ struct LibraryPasswordSupport: ViewModifier {
             }
     }
 }
-#endif
 
 /// One selection and one action, even if the selection changes under the
 /// sheet. The library checks the actual file off the main thread before
