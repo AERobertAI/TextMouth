@@ -19,7 +19,7 @@ An earlier recording still carrying the played date cannot release it.
 `SyncLaunchHold` protects missing marks in a rebuilt index until the host accepts them, even if the first save fails.
 It also protects the bookmarks of an episode whose row is gone, as after Move to Library, or made anew, and the record asks for a merge (`changesWaitingEpisodes`).
 A deletion older than this start of TextMouth that the first record with the feeds finds goes into the baseline alone: it was made for this device.
-A mark that the host refuses, such as the deletion of an open episode, waits alone (`SyncFeedRefusals`).
+What the host refuses waits alone (`SyncFeedRefusals`): the deletion of an open episode, or a feed's setting that a person changed during the merge.
 
 Of [two subscriptions to one feed](library-sync.md#merging-feeds-the-reading-list-and-folders), a copy on which nothing was chosen takes the choice made for the other.
 The feed stays subscribed while one copy is (`SyncFeedAliases.isOfOneCopy`).

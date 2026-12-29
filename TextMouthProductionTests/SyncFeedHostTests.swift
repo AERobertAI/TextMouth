@@ -310,7 +310,7 @@ final class SyncFeedHostTests: XCTestCase {
         let deletion = SyncEpisodeEdit(itemID: item.id, wasPlayed: nil, mark: .deleted(show.subscribedDate))
         let work = SyncFeedApplication(edits: [show.id: [deletion]])
         let refused = await world.center.applySync(work)
-        XCTAssertEqual(refused, SyncFeedRefusals(marks: [.feedItem(SyncEpisode(feedID: show.id, itemID: item.id), .deleted)]))
+        XCTAssertEqual(refused, SyncFeedRefusals(keys: [.feedItem(SyncEpisode(feedID: show.id, itemID: item.id), .deleted)]))
         XCTAssertNil(world.center.store.record(of: show.id)?.item(item.id)?.deletedDate)
         world.center.store.updateItem(item.id, of: show.id) { $0.state = .waiting("Wi-Fi") }
         let done = await world.center.applySync(work)
@@ -542,7 +542,9 @@ final class SyncFeedHostTests: XCTestCase {
     }
 
     /// A setting a person changed here after the merge was made keeps their value, as a book's
-    /// field does; the merge's other fields land, and the feed's keys are offered again.
+    /// field does, and is offered again, and it alone. The merge's other fields land, and the
+    /// sync must know so: the days that came from another device would otherwise go out from
+    /// here once that device has chosen others, and undo them.
     func testAPersonsChangeSinceTheMergeStands() async throws {
         let world = try FeedTestWorld(self, label: "SyncFeedHostStale")
         await world.start()
@@ -554,7 +556,7 @@ final class SyncFeedHostTests: XCTestCase {
         theirs.listeningOptions = ListeningOptions(skipsFinished: false)
         theirs.deleteDownloadsDaysAfterPlayedOverride = 5
         let failed = await world.center.applySync(SyncFeedApplication(feedsToChange: [theirs], startFeeds: [show.id: show]))
-        XCTAssertEqual(failed.feeds, [show.id])
+        XCTAssertEqual(failed, SyncFeedRefusals(keys: [.feed(show.id, .listening)]))
         let now = try XCTUnwrap(world.center.store.record(of: show.id)?.feed)
         XCTAssertEqual(now.listeningOptions, persons)
         XCTAssertEqual(now.deleteDownloadsDaysAfterPlayedOverride, 5)

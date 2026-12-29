@@ -639,13 +639,15 @@ struct SyncFeedApplication: Equatable, Sendable {
 struct SyncFeedRefusals: Equatable, Sendable {
     /// Feeds that wait whole: one whose own change did not land, or whose record isn't on disk yet.
     var feeds: Set<UUID> = []
-    /// The mark of a single episode, such as the deletion of one still open. What else came for its feed did land, and
-    /// the baseline must know it: a bookmark deleted or a mark taken back meanwhile would be put back otherwise.
-    var marks: Set<SyncKey> = []
+    /// Single keys: the mark of one episode, such as the deletion of one still open, or the setting of a feed that a
+    /// person changed during the merge. What else came for the feed did land, and the baseline must know it: a bookmark
+    /// deleted or a mark taken back meanwhile would be put back otherwise, and another device's setting sent as one made
+    /// here, over a later one.
+    var keys: Set<SyncKey> = []
 
     /// Whether `key` waits.
     func holds(_ key: SyncKey) -> Bool {
-        marks.contains(key) || key.subscription.map(feeds.contains) == true
+        keys.contains(key) || key.subscription.map(feeds.contains) == true
     }
 }
 
