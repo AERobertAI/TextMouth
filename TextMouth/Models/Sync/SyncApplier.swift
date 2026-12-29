@@ -34,8 +34,10 @@ extension SyncMerge {
         held: [UUID: SyncContent] = [:], awaitingConfirmation: Set<UUID> = [], feedRecords: [UUID: FeedRecord] = [:],
         audioEdition: @escaping (Book) -> AudioEditPlaces.Edition? = { _ in nil }
     ) -> SyncApplication {
-        let shared = SyncFeedAliases(winners).sharing(winners, with: Set((feeds ?? []).map(\.id)))
-        var applier = SyncApplier(entries: shared.entries, source: library, feeds: feeds, voices: voices, held: held)
+        let aliases = SyncFeedAliases(winners)
+        let shared = aliases.sharing(winners, with: Set((feeds ?? []).map(\.id)))
+        var applier = SyncApplier(entries: shared.entries, source: library, feeds: feeds, voices: voices, held: held,
+                                  feedFolders: aliases.folders)
         applier.awaitingConfirmation = awaitingConfirmation
         applier.audioEdition = audioEdition
         applier.rules.start = rules
@@ -101,14 +103,17 @@ private struct SyncApplier {
     /// All devices' receipts grouped once for the subscriptions here.
     private var seen: [String: Set<String>] = [:]
 
-    init(entries: [SyncKey: SyncEntry], source: Library, feeds: [Feed]?, voices: Set<String>?, held: [UUID: SyncContent]) {
+    init(
+        entries: [SyncKey: SyncEntry], source: Library, feeds: [Feed]?, voices: Set<String>?, held: [UUID: SyncContent],
+        feedFolders: [UUID: (Date, String)] = [:]
+    ) {
         self.entries = entries
         self.source = source
         sourceFeeds = feeds
         self.voices = voices
         self.held = held
         library = source
-        plan = SyncFolderPlan(library: source, entries: entries)
+        plan = SyncFolderPlan(library: source, entries: entries, feedFolders: feedFolders)
         var grouped: [UUID: [SyncKey: SyncEntry]] = [:]
         var groupedFeeds: [UUID: [SyncFeedField: SyncEntry]] = [:]
         for (key, entry) in entries {

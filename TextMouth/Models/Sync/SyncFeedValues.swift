@@ -8,6 +8,8 @@ import TextMouthFeeds
 struct SyncFeedAliases {
     private var owner: [UUID: UUID] = [:]
     private var copies: [UUID: [UUID]] = [:]
+    /// The same priority for every folder that lists a copy of the same feed.
+    private(set) var folders: [UUID: (date: Date, feed: String)] = [:]
 
     /// The earliest subscription, then the lowest ID, is the shared writer.
     /// A deleted subscription never lends its settings or places to a new one.
@@ -20,8 +22,15 @@ struct SyncFeedAliases {
                   let value = entries[.feed(id, .subscribed)]?.value, let date = SyncValueCoding.date(from: value) else { continue }
             addresses[FeedAddress.comparisonKey(url), default: []].append((date, id))
         }
-        for group in addresses.values where group.count > 1 {
-            guard let first = group.min(by: { ($0.0, $0.1.uuidString) < ($1.0, $1.1.uuidString) })?.1 else { continue }
+        for group in addresses.values {
+            guard let (date, first) = group.min(by: { ($0.0, $0.1.uuidString) < ($1.0, $1.1.uuidString) }) else { continue }
+            for (_, id) in group {
+                guard let value = entries[.feed(id, .folder)]?.value, let folder = SyncValueCoding.uuid(from: value) else { continue }
+                let rank = (date, first.uuidString)
+                if let earlier = folders[folder], earlier <= rank { continue }
+                folders[folder] = rank
+            }
+            guard group.count > 1 else { continue }
             copies[first] = group.map { $0.1 }
             for (_, id) in group { owner[id] = first }
         }

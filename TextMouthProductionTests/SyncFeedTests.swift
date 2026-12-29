@@ -705,6 +705,54 @@ final class SyncFeedTests: XCTestCase {
 
     // MARK: Folders
 
+    /// Two feeds of one title keep distinct folders on every device. A
+    /// previous fold still names the original folder, so it can be repaired.
+    func testDifferentFeedsOfOneTitleKeepBothFoldersAndSkipTakenNames() throws {
+        let first = BookFolder(id: Fixtures.id(81), name: "News")
+        let second = BookFolder(id: Fixtures.id(82), name: "News")
+        let occupied = BookFolder(id: Fixtures.id(83), name: "NEWS 2")
+        let a = feed(address: "https://one.example/news", folderID: first.id, subscribed: 10)
+        let b = feed(address: "https://two.example/news", folderID: second.id, subscribed: 20)
+        let shows = entries(of: a, wall: 2) + entries(of: b, wall: 1)
+        let folders = [first, second].flatMap { folder in
+            [
+                Fixtures.entry(.folder(folder.id, .presence), .bool(true), wall: 1),
+                Fixtures.entry(.folder(folder.id, .name), .string(folder.name), wall: 1),
+                Fixtures.entry(.folder(folder.id, .parent), .null, wall: 1)
+            ]
+        }
+        let previous = Fixtures.entry(.folder(second.id, .presence), SyncValueCoding.id(first.id), wall: 4)
+        for olderFold in [false, true] {
+            let all = shows + folders + (olderFold ? [previous] : [])
+            let result = apply(all, to: Fixtures.library(folders: [occupied]), feeds: [])
+            XCTAssertEqual(Set(result.feeds.feedsToAdd.map(\.folderID)), [first.id, second.id])
+            XCTAssertEqual(result.library.folders.first { $0.id == first.id }?.name, "News")
+            XCTAssertEqual(result.library.folders.first { $0.id == second.id }?.name, "News 3")
+            XCTAssertEqual(result.entriesToRecord[.folder(second.id, .name)], .string("News 3"))
+            if olderFold { XCTAssertEqual(result.entriesToRecord[.folder(second.id, .presence)], .bool(true)) }
+            let writes = result.entriesToRecord.map { Fixtures.entry($0.key, $0.value, wall: 5) }
+            let again = apply(all + writes, to: result.library, feeds: result.feeds.feedsToAdd)
+            XCTAssertTrue(again.entriesToRecord.isEmpty)
+            XCTAssertTrue(again.feeds.isEmpty)
+        }
+        let normal = apply(shows + folders, to: Library(), feeds: [])
+        XCTAssertEqual(normal.library.folders.first { $0.id == second.id }?.name, "News 2")
+    }
+
+    /// Two copies of one address may still use the ordinary folder fold,
+    /// even when one local device has the younger folder.
+    func testTwoCopiesOfOneFeedStillFoldTheirFolders() {
+        let first = BookFolder(name: "News"), second = BookFolder(name: "News")
+        let a = feed(folderID: first.id, subscribed: 10), b = feed(folderID: second.id, subscribed: 20)
+        let library = Fixtures.library(folders: [second])
+        let remote = [Fixtures.entry(.folder(first.id, .presence), .bool(true), wall: 1),
+                      Fixtures.entry(.folder(first.id, .name), .string(first.name), wall: 1)]
+        let result = apply(entries(of: a, wall: 1) + entries(of: b, wall: 2) + remote, to: library, feeds: [b])
+        XCTAssertEqual(result.library.folders.count, 1)
+        XCTAssertTrue(result.feeds.feedsToAdd.isEmpty)
+        XCTAssertEqual(result.library.folders.first?.name, "News")
+    }
+
     /// A feed whose folder was folded into another device's same-named folder follows it.
     func testFeedFollowsAFoldedFolder() throws {
         // This device's folder is the younger, so it folds into the other's.
