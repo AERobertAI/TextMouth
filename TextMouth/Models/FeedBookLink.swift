@@ -60,6 +60,10 @@ extension Feed {
 extension Book {
     /// An older download being migrated need not have its link yet.
     var feedLogTag: String { feedLink?.logTag ?? id.logTag }
+
+    /// Reader and storage events may name an ordinary book, but a feed
+    /// download uses the same opaque identifier as the episode list.
+    var diagnosticTitle: String { feedLink?.logTag ?? title }
 }
 
 // MARK: - Coding

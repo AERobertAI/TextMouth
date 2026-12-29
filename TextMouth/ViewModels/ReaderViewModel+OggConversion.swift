@@ -98,7 +98,7 @@ extension ReaderViewModel {
         dismissErrorAlert()
         DiagnosticLog.event(
             .storage,
-            "READER_WAITS_FOR_CONVERSION: \(book.title): chapter \(currentChapterIndex + 1)"
+            "READER_WAITS_FOR_CONVERSION: \(book.diagnosticTitle): chapter \(currentChapterIndex + 1)"
         )
         let conversion = libraryViewModel.oggConversion
         let percent = conversion.percent(of: book.id)

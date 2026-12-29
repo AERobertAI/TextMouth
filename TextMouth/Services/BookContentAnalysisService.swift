@@ -662,7 +662,7 @@ enum BookContentAnalysisService {
     /// the entry on one line, a line break in the title or the detail
     /// becoming a space.
     private static func logLine(_ tag: String, about book: Book, _ detail: String) {
-        DiagnosticLog.event(.storage, "\(tag): \(book.feedLink?.logTag ?? book.title): \(detail)")
+        DiagnosticLog.event(.storage, "\(tag): \(book.diagnosticTitle): \(detail)")
     }
 
     /// Analyzes `book`'s audio afresh from its file, or its folder of tracks,

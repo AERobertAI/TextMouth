@@ -84,7 +84,7 @@ extension PhoneLifeCycle {
                 readingListRequests: readingListRequests
             ) != nil else { return .nothing }
             model.showReader()
-            DiagnosticLog.event(.app, "PHONE_REOPEN_READER: \(reopening.book.title)")
+            DiagnosticLog.event(.app, "PHONE_REOPEN_READER: \(reopening.book.diagnosticTitle)")
             // The reader's screen says the title itself at the end of its
             // arrival (`PhoneReaderView.arrive`), so it isn't said here too.
             return LaunchReopened(showsReader: true, lowPriorityWords: nil)
