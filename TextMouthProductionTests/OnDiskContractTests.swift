@@ -850,8 +850,9 @@ final class OnDiskContractTests: XCTestCase {
                 // from picture descriptions (FU118), join Chinese and Japanese lines (FU96) and check the first
                 // HTML article finder's work (FU36). PageReaderVersions.changeToldByText limits each rereading.
                 // FR83 checks Office and web book sources once for OMML or MathML.
+                // B378 raises .doc to 1.4.2 for books whose stored text holds a numbered list.
                 let raised = [
-                    "epub": "1.0.7", "html": "1.0.9", "rtf": "1.4.1", "rtfd": "1.5.1", "doc": "1.4.1",
+                    "epub": "1.0.7", "html": "1.0.9", "rtf": "1.4.1", "rtfd": "1.5.1", "doc": "1.4.2",
                     "docx": "1.6.2", "odt": "1.3.2", "wordml": "1.4.1", "slides": "1.1.2",
                     // Plain text went to 1.0.1 with the text decoder's steps for unmarked Unicode, and to
                     // 1.1.0 (December 22, 2026) when a line in a script without capitals stopped being a
