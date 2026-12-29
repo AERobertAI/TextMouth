@@ -668,6 +668,14 @@ final class TMouthTests: XCTestCase {
         }
     }
 
+    /// A damaged book gives no reason to ask the listener to retype a password.
+    func testDamagedBookReportsDamage() {
+        var message = ""
+        let command = TMouth(diagnostic: { message += $0 })
+        XCTAssertNotEqual(command.report(UnlockFailure.damaged), 0)
+        XCTAssertEqual(message, ProtectionWording.damaged + "\n")
+    }
+
     /// Require one terminal password even if the names happen to be clear.
     func testProtectedArchiveVerifiesThePasswordBeforePrintingNames() throws {
         for (sample, password, name) in [
@@ -678,7 +686,10 @@ final class TMouthTests: XCTestCase {
             let file = try copyOfFormatSample(sample)
             let args = ["archive", "list", file.path]
             refused(call(args))
-            refused(call(args) { Secret("incorrect") })
+            let wrong = call(args) { Secret("wrong") }
+            refused(wrong)
+            // This 7z reader cannot tell damage from a wrong password.
+            if sample.hasSuffix(".7z") { XCTAssertEqual(wrong.error, RARWording.wrongPasswordOrDamaged + "\n") }
             let listed = call(args) { Secret(password) }
             XCTAssertEqual(listed.text, name + "\n", listed.error)
             let extracted = call(["archive", "extract", file.path]) { Secret(password) }

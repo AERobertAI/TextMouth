@@ -29,6 +29,9 @@ extension TMouth {
                     }
                 }
             }
+        } catch let error as any OwnArchiveError where error.refusal == .wrongPasswordOrDamaged {
+            // Some 7z and RAR records leave both explanations possible.
+            throw UnlockFailure.wrongPasswordOrDamaged
         } catch where CollectionArchive.wrongPasswordWording(for: error) != nil {
             throw UnlockFailure.wrongPassword
         }

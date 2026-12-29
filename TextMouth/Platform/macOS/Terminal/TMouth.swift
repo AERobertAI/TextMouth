@@ -76,6 +76,8 @@ struct TMouth {
         case ArchiveBudgetError.tooManyEntries, ArchiveBudgetError.expandsPastLimit:
             failure = Failure(message: error.localizedDescription)
         case UnlockFailure.wrongPassword: failure = Failure(message: TMouthWording.wrong)
+        case UnlockFailure.wrongPasswordOrDamaged: failure = Failure(message: RARWording.wrongPasswordOrDamaged)
+        case UnlockFailure.damaged: failure = Failure(message: ProtectionWording.damaged)
         case UnlockFailure.unsupported: failure = Failure(message: ProtectionWording.unsupported)
         case FileImportError.noTextToRead: failure = Failure(message: error.localizedDescription)
         default: failure = .failed
