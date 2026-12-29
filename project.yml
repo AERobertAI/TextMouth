@@ -1726,6 +1726,7 @@ targets:
       - TextMouthProductionTests/FlatODTImportTests.swift
       - TextMouthModuleTests/FlatODTReaderTests.swift
       - TextMouthModuleTests/OfficeMarginTests.swift
+      - TextMouthModuleTests/OldOfficePasswordTests.swift
       - TextMouthProductionTests/FolderDuplicateRepairTests.swift
       - TextMouthProductionTests/FolderPathEquivalenceTests.swift
       - TextMouthProductionTests/FolderSafetyTests.swift
