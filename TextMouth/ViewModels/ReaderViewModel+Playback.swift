@@ -2367,6 +2367,8 @@ extension ReaderViewModel {
         var files: [URL] {
             switch self {
             case .clips(let chain):
+                // Skip a cloud download for a wholly cut occurrence.
+                guard let chain = chain.playable else { return [] }
                 var seen = Set<URL>()
                 return chain.clips.map(\.url).filter { seen.insert($0).inserted }
             case .file(let url):
