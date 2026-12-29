@@ -54,6 +54,9 @@ private extension EquationReader.Frame {
         case "mi", "mo":
             if text.utf8.count == 1, text.first?.isLetter == true { return text }
             if text == "ⅆ" { return "d" }
+            if let count = Self.primes[text] {
+                return Array(repeating: W.sign("′").words(language), count: count).joined(separator: " ")
+            }
             if text == "√" { return W.squareRoot("").words(language).whitespaceCollapsed }
             if text == "\u{2063}" { return "," }
             return W.sign(text).words(language)
@@ -112,6 +115,9 @@ private extension EquationReader.Frame {
         return phrase.words(language)
     }
 
+    /// A double or triple prime can arrive as one sign or a run of primes.
+    static let primes = ["″": 2, "′′": 2, "''": 2, "‴": 3, "′′′": 3, "'''": 3]
+
     /// Close a long index before reading a power, or the next factor.
     func indexed(_ base: String, lower: (Self, String)?, upper: (Self, String)?, _ language: String) -> String {
         var a = base
@@ -121,7 +127,8 @@ private extension EquationReader.Frame {
         }
         guard let (part, c) = upper, !c.isEmpty else { return a }
         if part.text == "∘" { return a + " " + W.sign("°").words(language) }
-        if ["′", "'", "°", "+", "−", "-"].contains(part.children.last?.text ?? part.text) {
+        let suffix = part.children.last?.text ?? part.text
+        if Self.primes[suffix] != nil || ["′", "'", "°", "+", "−", "-"].contains(suffix) {
             return a + " " + c
         }
         let power: W = c == "2" ? .squared(a) : c == "3" ? .cubed(a) : .power(a, c)
