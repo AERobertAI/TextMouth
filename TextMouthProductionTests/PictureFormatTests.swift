@@ -884,6 +884,14 @@ final class PictureFormatTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: cache), Data(expected.utf8))
         let updated = try XCTUnwrap(library.library.books.first)
         let edit = try XCTUnwrap(updated.editedText)
+        // Export reads the saved edit, including its correction, without
+        // reviving a deleted picture or disturbing what will travel.
+        let exported = try readExport(updated, missing: 0, silent: 0).images
+        XCTAssertEqual(exported.count, 3)
+        XCTAssertEqual(Set(exported.map(\.file)).count, 2)
+        XCTAssertTrue(exported.first?.words.contains("My station plan") == true)
+        XCTAssertEqual(exported.dropFirst().map(\.bytes), [image, image])
+        XCTAssertTrue(exported.dropFirst().allSatisfy { $0.words.contains("Quarterly sales") })
         XCTAssertEqual(edit.cacheDigest, FileFingerprint(of: cache, hasher: .md5)?.digest)
         XCTAssertEqual(edit.writtenOver?.first, earlier.digest)
         guard case .published = await OffMainWork.run({ EditedTextTravel.reconcile(updated) }) else {

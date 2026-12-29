@@ -612,6 +612,46 @@ final class BookExportPictureTests: XCTestCase {
         XCTAssertFalse(page.contains("<!--"), "the text's own marks are left out: \(page)")
     }
 
+    /// The author named the first copy of a map. The listener corrected
+    /// the second one. Both names must stay where they were, including
+    /// in the structure a screen reader uses to navigate the PDF.
+    func testARepeatedMapKeepsTheAuthorsWordsAndTheListenersCorrection() throws {
+        let map = try DrawnPictures.plainPNG(width: 240, height: 120)
+        let source = "data:image/png;base64," + map.base64EncodedString()
+        let html = """
+            <html><body><p>Timetable</p><p><img src="\(source)" alt="Station entrances"/></p>
+            <p>Step-free access</p><p><img src="\(source)"/></p>
+            <p><img src="missing.png" alt="Ticket office"/></p></body></html>
+            """
+        let book = try makeBook(.html, holding: Data(html.utf8), named: "Stations.html")
+        let description = PictureDescription(
+            digest: BookPicture.digest(of: map), chapter: 0, order: 1, source: .edited,
+            mark: "", text: "Lift beside platform three", language: "en", tier: .facts, engine: "Vision",
+            system: "macOS", createdAt: Date(timeIntervalSince1970: 0), editedAt: Date(timeIntervalSince1970: 1)
+        )
+        try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: [description]), into: book.tmbDirectory)
+        XCTAssertTrue(MarkdownCacheService.generateCache(for: book))
+        let captions = ["Station entrances", description.text]
+
+        let epub = try exportPictureBook(book, by: EPUBExportWriter())
+        XCTAssertEqual(epub.pictureLosses.map(\.count), [1])
+        let made = try XCTUnwrap(epub.exported.first)
+        let text = try XCTUnwrap(EPUBParser.prepareBook(url: made).chapters.first).markdown
+        let images = PictureMarkdown.images(in: text)
+        XCTAssertEqual(images.map(\.alternativeText), captions)
+        XCTAssertEqual(Set(images.map(\.destination)).count, 1)
+        XCTAssertTrue(text.contains("Ticket office"), text)
+        XCTAssertEqual(try member("OEBPS/images/picture-1.png", of: made), map)
+        XCTAssertNil(try member("OEBPS/images/picture-2.png", of: made))
+
+        let printed = try exportPictureBook(book, by: PDFExportWriter())
+        XCTAssertEqual(printed.pictureLosses.map(\.count), [1])
+        let pdf = try PDFStructureReader(contentsOf: XCTUnwrap(printed.exported.first))
+        XCTAssertEqual(pdf.problems, [])
+        XCTAssertEqual(pdf.document.all.filter { $0.role == "Figure" }.compactMap(\.alternativeText), captions)
+        XCTAssertTrue(pdf.document.text.contains("Ticket office"), pdf.document.text)
+    }
+
     /// A picture that can't be kept leaves its alternative text as text, and the export's report names it. The dialog
     /// then stays, so the words can be read again.
     func testAPictureLeftOutLeavesItsWordsAndIsInTheReport() throws {
@@ -692,8 +732,8 @@ final class BookExportPictureTests: XCTestCase {
         )
     }
 
-    /// Only the EPUB writer looks for pictures: another format holds the words, and says nothing of pictures. A book
-    /// without pictures never has its own file opened, even for an EPUB.
+    /// HTML, Markdown and Word keep the words alone. A book without
+    /// pictures never has its EPUB file opened, even for an EPUB.
     func testTheBooksFileIsOpenedOnlyForAPictureToKeep() throws {
         let pictured = try makeBook(
             documents: [("one.xhtml", "<p><img src=\"tide.png\" alt=\"The low tide\"/></p>")],
@@ -709,6 +749,15 @@ final class BookExportPictureTests: XCTestCase {
         let html = try String(contentsOf: XCTUnwrap(page.exported.first), encoding: .utf8)
         XCTAssertTrue(html.contains("The low tide"))
         XCTAssertFalse(html.contains("<img"))
+        let markdown = try exportPictureBook(pictured, by: MarkdownExportWriter(), access: access)
+        XCTAssertEqual(markdown.pictureLosses, [])
+        let words = try String(contentsOf: XCTUnwrap(markdown.exported.first), encoding: .utf8)
+        XCTAssertTrue(words.contains("The low tide"))
+        XCTAssertFalse(words.contains("tide.png"))
+        let word = try exportPictureBook(pictured, by: DOCXExportWriter(), access: access)
+        XCTAssertEqual(word.pictureLosses, [])
+        let document = try XCTUnwrap(member("word/document.xml", of: XCTUnwrap(word.exported.first)))
+        XCTAssertTrue(String(decoding: document, as: UTF8.self).contains("The low tide"))
         XCTAssertEqual(try exportPictureBook(plain, by: EPUBExportWriter(), access: access).pictureLosses, [])
         XCTAssertEqual(try exportPictureBook(pictured, by: EPUBExportWriter(), access: access).pictureLosses.map(\.missing), [.allInCloud])
     }
