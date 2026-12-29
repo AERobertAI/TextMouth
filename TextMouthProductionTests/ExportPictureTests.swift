@@ -9,7 +9,9 @@ import XCTest
 /// The smallest picture of each kind an export keeps: one pixel, a whole file of its kind.
 enum ExportPictureFixtures {
     static let png = data("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
-    static let gif = data("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
+    // Keep all nine bits of the clear code, pixel and end-of-information
+    // code. A reader need not tolerate the last code being cut short.
+    static let gif = data("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==")
     static let webP = data("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA")
     // The old header ended before any scan data. The export now checks
     // that a decoder can actually read each picture before copying it.

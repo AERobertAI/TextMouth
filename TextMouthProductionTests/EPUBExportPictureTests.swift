@@ -273,7 +273,7 @@ extension EPUBExportWriterTests {
                 let png = ExportPictureFixtures.png
                 guard !png.isEmpty else { return nil }
                 let buffer = UnsafeMutableRawPointer.allocate(byteCount: png.count, alignment: 1)
-                png.copyBytes(to: buffer.assumingMemoryBound(to: UInt8.self), count: png.count)
+                png.copyBytes(to: buffer.bindMemory(to: UInt8.self, capacity: png.count), count: png.count)
                 counts.withLock {
                     $0.reads += 1
                     $0.live += 1
