@@ -4941,7 +4941,7 @@ enum FileImportService {
             book.totalCharacterCount = nil
             book.audioDuration = nil
         }
-        let packageReferences = Dictionary(grouping: library.books.indices) { LibraryPackageKey(library.books[$0]) }
+        let packageReferences = library.books.indices.grouped { LibraryPackageKey(library.books[$0]) }
 
         let kept = library.keptRowPackages
         lazy var root = libraryDirectory.resolvingSymlinksInPath()
@@ -5521,7 +5521,7 @@ enum FileImportService {
         let libraryDir = libraryDirectory
 
         // The rows currently tracked in the library, by their .tmb directory names
-        let rowsByPackage = Dictionary(grouping: library.books.indices) { library.books[$0].tmbDirectoryName }
+        let rowsByPackage = library.books.indices.grouped { library.books[$0].tmbDirectoryName }
         /// Whether the package of `book`, one of the library's own, is gone from where its row says it is.
         func isAstray(_ book: Book) -> Bool {
             guard !book.tmbDirectoryName.isEmpty, !book.isFeedItem else { return false }

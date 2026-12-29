@@ -371,7 +371,7 @@ actor FormattedBookFiles {
             }) else { return nil }
             // Consecutive fragments belong to one file. A return to a
             // previous file or a name that could mean two files is ambiguous.
-            let names = Dictionary(grouping: documents, by: { $0.lowercased() })
+            let names = documents.grouped { $0.lowercased() }
             var order: [String] = []
             for reference in navigation.references {
                 let path = ParserUtilities.splitFragment(reference).path

@@ -125,7 +125,7 @@ extension BookExportService {
         init(_ paths: [String], sameFile: @escaping (String, String) -> Bool = { _, _ in false }) {
             self.paths = paths
             exact = Dictionary(paths.map { ($0, $0) }) { first, _ in first }
-            candidates = Dictionary(grouping: paths, by: FolderPathEquivalence.caseInsensitive.comparisonKey(for:))
+            candidates = paths.grouped(by: FolderPathEquivalence.caseInsensitive.comparisonKey(for:))
             self.sameFile = sameFile
         }
 

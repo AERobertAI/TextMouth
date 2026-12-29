@@ -109,7 +109,7 @@ enum TranscriptTextBuilder {
         of transcript: Transcript, over audio: BookContentIndex, bookFileName: String,
         matching accepts: (String) -> Bool
     ) -> Bool {
-        let byFile = Dictionary(grouping: stretches(of: audio, bookFileName: bookFileName), by: \.file)
+        let byFile = stretches(of: audio, bookFileName: bookFileName).grouped(by: \.file)
         for file in transcript.files {
             guard let stretches = byFile[file.path] else { continue }
             for sentence in file.sentences where bestStretch(for: sentence, among: stretches) != nil {
@@ -132,7 +132,7 @@ enum TranscriptTextBuilder {
         var placed: [[PlacedSentence]] = Array(repeating: [], count: audio.chapters.count)
         // First, so that sorting keeps each before what begins at its moment.
         if let passages = transcript.passages {
-            let stretchesByChapter = Dictionary(grouping: stretches, by: \.chapter)
+            let stretchesByChapter = stretches.grouped(by: \.chapter)
             for (number, passage) in passages.enumerated() {
                 guard let clips = stretchesByChapter[passage.chapter], clips.indices.contains(passage.clip) else { continue }
                 // Rounded by itself, a clip's end can come out a millisecond
@@ -147,7 +147,7 @@ enum TranscriptTextBuilder {
                 ))
             }
         }
-        let stretchesByFile = Dictionary(grouping: stretches, by: \.file)
+        let stretchesByFile = stretches.grouped(by: \.file)
         for (fileNumber, file) in transcript.files.enumerated() {
             let stretches = stretchesByFile[file.path] ?? []
             for (sentenceNumber, sentence) in file.sentences.enumerated() {

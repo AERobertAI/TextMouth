@@ -14,6 +14,14 @@ extension Sequence {
     func dictionaryKeepingFirst<Key: Hashable, Value>(_ pair: (Element) -> (Key, Value)) -> [Key: Value] {
         Dictionary(map(pair), uniquingKeysWith: { first, _ in first })
     }
+
+    /// Index every occurrence of a key, in source order within each
+    /// group. Share the grouping loop for tracks, file names and rows.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
+    func grouped<Key: Hashable>(by key: (Element) -> Key) -> [Key: [Element]] {
+        Dictionary(grouping: self, by: key)
+    }
 }
 
 extension Dictionary {

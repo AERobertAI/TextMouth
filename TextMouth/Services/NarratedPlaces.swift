@@ -221,7 +221,7 @@ enum NarratedPlaces {
             }
             known.append(key)
         }
-        let skips = Dictionary(grouping: text.skippedHeadings ?? []) { $0.anchor != nil }
+        let skips = (text.skippedHeadings ?? []).grouped { $0.anchor != nil }
         text.setSkippedHeadings(skips[true])
         guard let moved = try? Self.moved(placesOf: text, to: { try narration(of: recording) }, oldText: nil, oldIndex: nil).places else {
             return [:]
@@ -251,7 +251,7 @@ enum NarratedPlaces {
             moved[number].anchor = nil
         }
         let recorded = bookmarks.indices.filter { !spots[$0].isUnrecorded }
-        for (chapter, numbers) in Dictionary(grouping: recorded, by: { moved[$0].chapterIndex }) {
+        for (chapter, numbers) in recorded.grouped(by: { moved[$0].chapterIndex }) {
             // As they are heard; those of one sentence as they stand in the text.
             let inOrder = ordered(numbers, of: bookmarks) { moved[$0].characterOffset }
             let offsets = keptApart(inOrder.map { moved[$0].characterOffset }, chapterLength: recording.chapters[chapter].characterCount)
@@ -419,7 +419,7 @@ enum NarratedPlaces {
     /// heading whose original words still stand. A guess never skips.
     private static func moveSkips(in moved: inout PlaceRelocator.Places, to headings: [Heading], words: BookWords, report: inout PutNear) {
         guard !moved.skippedHeadings.isEmpty || !moved.waitingSkippedHeadings.isEmpty else { return }
-        let byName = Dictionary(grouping: headings) { $0.text.whitespaceCollapsed }
+        let byName = headings.grouped { $0.text.whitespaceCollapsed }
         let saved = moved.skippedHeadings
         let waiting = moved.waitingSkippedHeadings
         moved.skippedHeadings = []
@@ -450,7 +450,7 @@ enum NarratedPlaces {
     private static func distinctWords(for marks: [Bookmark], at places: [TextPlace], in words: BookWords) -> [TextPlace] {
         guard Set(places).count < places.count else { return places }
         var distinct = places
-        for (chapter, indices) in Dictionary(grouping: places.indices, by: { places[$0].chapter }) {
+        for (chapter, indices) in places.indices.grouped(by: { places[$0].chapter }) {
             guard Set(indices.map { places[$0].offset }).count < indices.count else { continue }
             let first = words.chapterFirstWords[chapter]
             let count = words.chapterFirstWords[chapter + 1] - first

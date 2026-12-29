@@ -462,7 +462,7 @@ final class FeedDownloadManager {
         }
         // Each of its items stopped but the one under way, not downloaded
         // now, each still whoever's it was.
-        for (feedID, entries) in Dictionary(grouping: stopping, by: \.feedID) {
+        for (feedID, entries) in stopping.grouped(by: \.feedID) {
             var itemIDs = Set(entries.map(\.itemID))
             if let underWay, underWay.feedID == feedID {
                 itemIDs.remove(underWay.itemID)

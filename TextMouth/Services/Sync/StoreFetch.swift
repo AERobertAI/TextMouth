@@ -167,7 +167,8 @@ extension StorePointer {
         guard let first = here.min(), new.subtracting(here).allSatisfy({ hereByStem[stem(of: $0)] != nil }) else { return [:] }
 
         let audio = Set(BookFormat.audio.fileExtensions), noted = Set((deleted ?? [:]).values)
-        let goneByStem = Dictionary(grouping: gone.filter { audio.contains(($0.path as NSString).pathExtension.lowercased()) }) { stem(of: $0.path) }
+        let goneByStem = gone.filter { audio.contains(($0.path as NSString).pathExtension.lowercased()) }
+            .grouped { stem(of: $0.path) }
         var replaced: [String: String] = [:]
         for (stem, files) in goneByStem where files.count == 1 {
             if let new = hereByStem[stem], !noted.contains(new) { replaced[files[0].path] = new }
@@ -387,7 +388,7 @@ extension StoreManifest {
     /// each would pass for a change to the other, or for its deletion, on every device (B176). Of such files the one that
     /// `pointer` says is here is taken, else the one that opens the book, else the first.
     func split(forVolumeOf package: URL, holding pointer: StorePointer) -> (held: StoreManifest, unheld: [File]) {
-        let sameName = Dictionary(grouping: files) { $0.path.folding(options: .caseInsensitive, locale: nil) }
+        let sameName = files.grouped { $0.path.folding(options: .caseInsensitive, locale: nil) }
         // Hardly any book has such names, and then the volume isn't asked.
         guard sameName.count < files.count,
               (try? package.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]))?.volumeSupportsCaseSensitiveNames != true

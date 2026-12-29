@@ -136,7 +136,7 @@ struct SyncRules: Equatable, Sendable {
     /// its ID there, by which an open editor knows it, and a rule that stands
     /// there twice still does.
     func textRules(keeping current: [SubstitutionRule]) -> [SubstitutionRule] {
-        let held = Dictionary(grouping: current, by: Self.id(of:))
+        let held = current.grouped(by: Self.id(of:))
         return rules.flatMap { rule -> [SubstitutionRule] in
             guard let read = Self.textRule(rule.value) else { return [] }
             return held[rule.id]?.map { kept in

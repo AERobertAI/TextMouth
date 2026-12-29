@@ -133,7 +133,7 @@ struct PhoneKeptCopy: Identifiable, Sendable {
             return File(path: name, url: url, kind: kind, date: date, identity: identity, note: kind == .download ? note : nil)
         }
         // Files of one version went together, and are one row. Without a note, nothing tells that of two files.
-        return Dictionary(grouping: files) { $0.note?.version ?? $0.url.path }.values.compactMap { Self($0) }
+        return files.grouped { $0.note?.version ?? $0.url.path }.values.compactMap { Self($0) }
     }
 
     /// When the file `identity` tells of was last changed.
@@ -150,7 +150,7 @@ struct PhoneKeptCopy: Identifiable, Sendable {
         }
         // Rounded sizes and times can coincide, even for different files.
         // Number the matching rows before offering any destructive action.
-        for group in Dictionary(grouping: rows.indices, by: { rows[$0].label }).values where group.count > 1 {
+        for group in rows.indices.grouped(by: { rows[$0].label }).values where group.count > 1 {
             for (offset, index) in group.enumerated() {
                 rows[index].label = SentenceWording.commaJoined([(offset + 1).interfaceFormatted(), rows[index].label])
             }

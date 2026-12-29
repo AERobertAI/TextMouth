@@ -25,6 +25,16 @@ final class LegacyLibraryModelTests: XCTestCase {
         XCTAssertEqual(positions[other.id], 1)
     }
 
+    /// The unnamed tracks form a group too. A repeated track keeps all
+    /// of its sections in their input order, including repeated sections.
+    func testGroupingPreservesDuplicatesAndAGroupWithoutAName() {
+        let tracks: [String?] = ["skip", nil, "part", nil, "part", "part"]
+        let sections = tracks.enumerated().dropFirst().grouped(by: \.element).mapValues { $0.map(\.offset) }
+        XCTAssertEqual(sections.count, 2)
+        XCTAssertEqual(sections[nil], [1, 3])
+        XCTAssertEqual(sections["part"], [2, 4, 5])
+    }
+
     /// A feed whose only row was written by a newer version must keep its
     /// index. An empty list of unreadable rows does not create a new one.
     func testTheShelfIndexesExactlyTheUnreadableRowsItKeeps() {

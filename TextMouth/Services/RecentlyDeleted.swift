@@ -460,7 +460,7 @@ struct RecentlyDeleted: Sendable {
     func copies(of books: Set<UUID>) throws -> [Entry] {
         let found = try ids().compactMap { entry($0, sized: false) }
             .filter { $0.record.map { books.contains($0.book.id) } ?? false }
-        return Dictionary(grouping: found) { $0.record?.book.id }.values.compactMap { copies in
+        return found.grouped { $0.record?.book.id }.values.compactMap { copies in
             copies.max { ($0.hasFiles ? 1 : 0, $0.record?.removed ?? .distantPast) < ($1.hasFiles ? 1 : 0, $1.record?.removed ?? .distantPast) }
         }
     }

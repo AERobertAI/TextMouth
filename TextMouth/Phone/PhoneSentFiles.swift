@@ -336,7 +336,7 @@ struct PhoneSentFiles {
             // Prefer a set that already works. A resent "Book 2-1.rar" may
             // replace Book 2 only if its own header fits beside Book 1.
             let unmatched = selected.subtracting(sets.joined()).filter { $0.pathExtension.lowercased() == "rar" }
-            let held = Dictionary(grouping: all) { CompanionFiles.caseFolded($0.lastPathComponent) }
+            let held = all.grouped { CompanionFiles.caseFolded($0.lastPathComponent) }
                 .compactMapValues { $0.count == 1 ? $0.first : nil }
             let retries = retryNames(
                 of: Array(unmatched), held: held, taken: Set(names.map(CompanionFiles.caseFolded)), checkingHeaders: true)

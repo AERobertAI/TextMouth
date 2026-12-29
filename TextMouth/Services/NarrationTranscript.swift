@@ -95,7 +95,7 @@ enum NarrationTranscript {
             zip(original.flatMap(\.clips), sections.flatMap(\.clips)).map { ($0.file, $1.file) },
             uniquingKeysWith: { first, _ in first }
         )
-        return Dictionary(grouping: phrases) { names[$0.clip.audioPath] }
+        return phrases.grouped { names[$0.clip.audioPath] }
     }
 
     /// One paragraph's words, in the order an audio file reads them.

@@ -167,7 +167,7 @@ enum PhoneImportCopyPlan {
                 && !RARVolumeNames.isPartName(part) && RARVolumeNames.nextNew(after: part) != nil
         }
         guard candidates.count > 1 else { return [] }
-        let byName = Dictionary(grouping: candidates) { CompanionFiles.caseFolded(name(of: $0)) }
+        let byName = candidates.grouped { CompanionFiles.caseFolded(name(of: $0)) }
         let origins = Dictionary(zip(files, sources), uniquingKeysWith: { first, _ in first })
         var used = Set<URL>()
         /// Prefer the only match from the same source folder. Across
