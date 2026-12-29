@@ -1,3 +1,4 @@
+import AVFoundation
 import Combine
 import XCTest
 @testable import TextMouth
@@ -6,7 +7,8 @@ import XCTest
 @testable import TextMouthParsers
 
 /// What Start Over in Edit Audio put aside, in Kept Copies (FR127): each file is named and dated, and can be heard, put back,
-/// exported and deleted. No test plays a sound: the player is `FakeAudioEditorPlayer`.
+/// exported and deleted. Players are silent stand-ins apart from one
+/// muted player stopped by a failure before its initial seek can finish.
 ///
 /// Such a sound can be the only recording of something the listener said. So after each refusal, failure and cancel, the
 /// package is compared with what it was, file by file.
@@ -864,6 +866,30 @@ final class AudioEditSetAsideTests: XCTestCase {
         }
         XCTAssertTrue(reader.isPlaying, "the book was paused in turn")
         XCTAssertNil(list.model.problem)
+    }
+
+    /// AVFoundation reports a failed item separately from a normal end.
+    /// Stop it once, before the initial seek can start any playback.
+    func testAnItemFailureStopsThePreviewOnce() async throws {
+        try TestMachine.skipUnlessGitHubRunner("An AVPlayer is used for its notifications")
+        let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self)
+        let session = try await AudioEditSession.open(bookID: fixture.book.id, in: fixture.library)
+        defer { session.close() }
+        let preview = try await session.makePreview()
+        let player = AVPlayer()
+        player.isMuted = true
+        let editor = AVAudioEditorPlayer(player: player)
+        defer { editor.close() }
+        editor.load(preview, at: 0)
+        let item = try XCTUnwrap(player.currentItem)
+        var stops = 0
+        editor.onStop = { stops += 1 }
+        editor.play(from: 0, until: nil)
+        XCTAssertTrue(editor.isPlaying)
+        NotificationCenter.default.post(name: .AVPlayerItemFailedToPlayToEndTime, object: item)
+        XCTAssertFalse(editor.isPlaying)
+        NotificationCenter.default.post(name: .AVPlayerItemDidPlayToEndTime, object: item)
+        XCTAssertEqual(stops, 1)
     }
 
     /// Closing the sheet in the same event as Play stops even the
