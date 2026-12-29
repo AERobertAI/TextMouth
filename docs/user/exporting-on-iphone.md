@@ -34,7 +34,7 @@ VoiceOver reads the sheet in this order:
 5. "What to export", a heading, then a switch for each kind the book holds, as the Mac's checkboxes are labelled: "Original file, 1.2 MB", "Text as plain text, about 12 KB".
    - While the switch of a kind with choices is on, its Convert to row follows it, a button whose value is the choice and whose hint is that choice's hint (see [Exporting books](exporting-books.md)).
      It opens a list of the choices, with the current one selected.
-   - A text kind's row is "Convert to", with Markdown, HTML, RTF, Word (.docx), OpenDocument Text (.odt), EPUB, BRF, and PEF.
+   - A text kind's row is "Convert to", with Markdown, HTML, RTF, Word (.docx), Word 97-2003 (.doc), OpenDocument Text (.odt), EPUB, PDF, BRF, and PEF.
      A transcript's is "Convert transcript to", and an audiobook's headings' is "Convert headings to", each with the Mac's choices (see [Exporting a transcript as captions](exporting-captions.md)).
      An audiobook's audio's is "Convert audio to", and for a book of several tracks a switch follows it, "Join the tracks into one file" (see [Exporting an audiobook's audio](exporting-audio.md)).
    - While BRF or PEF is the choice, the braille rows follow (below).
@@ -157,9 +157,3 @@ For a passage, select words in Plain Text or Formatted Text before choosing Expo
   On an iPad the share sheet is a popover over the Export sheet; on an iPhone it is a sheet.
   Closing it puts VoiceOver's focus back on Share….
 - Settings' Share Logs… uses the same sheet.
-
-## What the iPhone doesn't export yet
-<!-- id: iphone-export-not-yet; keys: Word 97-2003, not yet, .doc; src: TextMouth/Phone/PhoneExportOffer.swift; status: incomplete; issues: FR47 -->
-
-- Word 97-2003 (.doc) isn't a Convert to choice, since only the Mac writes it.
-  Word (.docx) is one, and it opens in Word with its headings at their outline levels.
