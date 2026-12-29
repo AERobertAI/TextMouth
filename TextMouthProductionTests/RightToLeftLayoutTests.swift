@@ -245,4 +245,28 @@ final class RightToLeftLayoutTests: XCTestCase {
         XCTAssertEqual(textView.alignment, .natural)
         XCTAssertEqual(textView.baseWritingDirection, .natural)
     }
+
+    // MARK: - Go to Page with Arabic/Persian Digits and Bidi Controls
+
+    /// Go to Page accepts Arabic-Indic and Persian digits for ASCII pages,
+    /// ASCII digits for Arabic-Indic pages, and pasted labels wrapped in
+    /// invisible direction controls.
+    func testGoToPageMatchesArabicDigitsAndDirectionControls() {
+        let asciiPages = BookPages(breaks: [
+            PageBreak(label: "i", characterOffset: 0),
+            PageBreak(label: "12", characterOffset: 100),
+            PageBreak(label: "25", characterOffset: 200),
+        ])
+        XCTAssertEqual(JumpInputValidator.page("١٢", in: asciiPages, currentIndex: 0), .page(1))
+        XCTAssertEqual(JumpInputValidator.page("۲۵", in: asciiPages, currentIndex: 0), .page(2))
+        XCTAssertEqual(JumpInputValidator.page("\u{2068}12\u{2069}", in: asciiPages, currentIndex: 0), .page(1))
+        XCTAssertEqual(JumpInputValidator.page("\u{200F}١٢\u{200F}", in: asciiPages, currentIndex: 0), .page(1))
+
+        let arabicPages = BookPages(breaks: [
+            PageBreak(label: "١", characterOffset: 0),
+            PageBreak(label: "١٢", characterOffset: 100),
+        ])
+        XCTAssertEqual(JumpInputValidator.page("12", in: arabicPages, currentIndex: 0), .page(1))
+        XCTAssertEqual(JumpInputValidator.page("١٢", in: arabicPages, currentIndex: 0), .page(1))
+    }
 }
