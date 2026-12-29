@@ -786,7 +786,7 @@ extension ReaderViewModel {
         cloudServices.states.record(.downloadFailed(explanation), for: book.id)
         DiagnosticLog.event(
             .storage,
-            "READER_DOWNLOAD_FAILED: \(book.diagnosticTitle)\(Self.logSuffix(for: purpose)): \(cloudError.logReason)"
+            "READER_DOWNLOAD_FAILED: \(book.diagnosticTitle)\(Self.logSuffix(for: purpose)): \(book.isFeedItem ? error.logSummary : cloudError.logReason)"
         )
         switch purpose {
         case .opening where !isAudioBook:
@@ -1010,7 +1010,7 @@ extension ReaderViewModel {
     func removeWorkingCopy() {
         guard let copy = cloudSession.workingCopy else { return }
         cloudSession.workingCopy = nil
-        let title = book.title
+        let title = book.diagnosticTitle
         DispatchQueue.global(qos: .utility).async {
             do {
                 try copy.remove()
