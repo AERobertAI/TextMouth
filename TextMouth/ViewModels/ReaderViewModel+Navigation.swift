@@ -771,10 +771,8 @@ extension ReaderViewModel {
         )
         // Only speech snaps to the word at this place. Audio keeps the exact tick.
         let charOffset = Self.snappedWordStart(in: content.chapters[place.chapter].text, at: place.offset)
-        if playThroughHeadingPause(at: TextPlace(chapter: place.chapter, offset: charOffset)) {
-            savePosition()
-            return
-        }
+        defer { savePosition() }
+        if playThroughHeadingPause(at: TextPlace(chapter: place.chapter, offset: charOffset)) { return }
         let seeksInPlace = canSeekLoadedSpeech(toChapter: place.chapter, offset: charOffset, whilePlaying: wasPlaying)
 
         // Whether speech still plays after the skip. Restarting it ends the
@@ -801,8 +799,6 @@ extension ReaderViewModel {
                 title: book.title, author: book.author, isPlaying: true
             )
         }
-
-        savePosition()
     }
 
     /// Skip by a specific number of characters (used for audio book time-based skipping).
@@ -913,14 +909,14 @@ extension ReaderViewModel {
         // Timed as the jump is done: a long chapter's speech takes a moment
         // to start.
         defer { lastJump = (place, Date()) }
+        defer { savePosition() }
 
         if isAudioBook {
             moveAudioCursor(to: place)
-            savePosition()
             return
         }
 
-        if playThroughHeadingPause(at: place) { savePosition(); return }
+        if playThroughHeadingPause(at: place) { return }
         let wasPlaying = speechService.isSpeaking && !speechService.isPaused
 
         if wasPlaying && canSeekLoadedSpeech(toChapter: chapterIndex, offset: characterOffset, whilePlaying: true) {
@@ -946,8 +942,6 @@ extension ReaderViewModel {
                 )
             }
         }
-
-        savePosition()
     }
 
     // MARK: - Word Boundary Scanning

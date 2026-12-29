@@ -813,8 +813,7 @@ extension ReaderViewModel {
         return Self.hasSpeakableText(in: spokenText, fromSpokenOffset: spokenOffset)
     }
 
-    /// Find a heading at the first spoken word on automatic chapter advance,
-    /// or strictly after that word when preparing the speech that ends there.
+    /// Automatic advance checks the first spoken word. A cut must come after it.
     private func pauseHeading(in start: SpeechStart, atOpening: Bool) -> (place: TextPlace, cut: Int)? {
         let speech = start.speech
         guard headingPause > 0, let content,
@@ -836,13 +835,11 @@ extension ReaderViewModel {
         return nil
     }
 
-    /// Cut only at a natural speech end, on either path. Keep the full
-    /// chapter in the cache and map callbacks from this section back into it.
+    /// Both speech paths map the section's callbacks back into the cached chapter.
     private func speechSection(_ start: SpeechStart) -> (text: String, range: Range<Int>?, next: TextPlace?) {
         let text = start.speech.text
-        guard headingPause > 0 else { return (text, nil, nil) }
         let next = pauseHeading(in: start, atOpening: false)
-        guard next != nil || start.offset > 0 else { return (text, nil, nil) }
+        guard next != nil || (start.offset > 0 && headingPause > 0) else { return (text, nil, nil) }
         let begin = text.index(atUTF16Offset: start.offset)
         let end = next.map { text.index(atUTF16Offset: $0.cut) } ?? text.endIndex
         let range = text.utf16Offset(of: begin)..<text.utf16Offset(of: end)
@@ -995,7 +992,7 @@ extension ReaderViewModel {
         savePosition()
         guard content != nil else { return }
         if let heading {
-            startCursorChapter(afterPause: chapterPauses.pause(afterChapter: nil, headingPause: headingPause), heading: heading)
+            startCursorChapter(afterPause: pauseAfterChapter(nil), heading: heading)
             return
         }
         guard let speech = nextSpeakableChapterSpeech(from: play.chapterIndex + 1) else {
@@ -1313,8 +1310,7 @@ extension ReaderViewModel {
 
     // MARK: - Stopping Where a Heading Ends (finding #787)
 
-    /// The heading ends when its last word does. A timer set during the
-    /// silence stops at the same place as one set before that word.
+    /// A timer set before or during the silence stops at the same heading.
     private func stopAtHeadingPauseIfNeeded(_ place: TextPlace) -> Bool {
         guard sleepTimerService.expireAtHeadingEnd(by: readerID) else { return false }
         sleepTimerNextHeading = nil
@@ -1849,9 +1845,8 @@ extension ReaderViewModel {
         /// The whole prepared chapter, even when the voice reads one section.
         var text: String { transformation.modifiedText }
 
-        /// Reader and exporter cut before the same whole character. A rule
-        /// spanning a heading may map it into an emoji or a combining mark.
-        /// Keep words inserted at either end inside the chapter.
+        /// Both cuts preserve inserted words and round back to a whole character
+        /// if a substitution maps the heading inside an emoji or combining mark.
         func spokenOffset(of offset: Int) -> Int {
             if offset <= 0 { return 0 }
             if offset >= inputs.text.utf16Length { return text.utf16Length }
@@ -2753,8 +2748,8 @@ extension ReaderViewModel {
     /// Book Settings can explicitly turn off a global pause.
     var headingPause: TimeInterval { book.ownHeadingPause ?? settingsViewModel.headingPauseSeconds }
 
-    /// A single wait, also consulted before queuing the next track.
-    func pauseAfterChapter(_ chapterIndex: Int) -> TimeInterval {
+    /// A single wait for a track, a chapter, or an inline heading (nil).
+    func pauseAfterChapter(_ chapterIndex: Int?) -> TimeInterval {
         chapterPauses.pause(afterChapter: chapterIndex, headingPause: headingPause)
     }
 
@@ -2765,8 +2760,7 @@ extension ReaderViewModel {
         chapterStartAfterPause != nil
     }
 
-    /// Play or a move during a listener's pause starts immediately at the
-    /// requested place. The same phone and Where Am I checks still apply.
+    /// Play or a move ends a listener's pause, subject to the usual checks.
     func playThroughHeadingPause(at place: TextPlace? = nil) -> Bool {
         guard headingAfterPause != nil else { return false }
         if let place { headingAfterPause = place }
@@ -2777,8 +2771,7 @@ extension ReaderViewModel {
     /// Wait in real time before moving to the heading. A manifest alone
     /// follows the cursor. None can take effect after a cut was prepared.
     private func startCursorChapter(afterPause seconds: TimeInterval, heading: TextPlace?) {
-        // A substitution may silence a chapter's lead. Its first spoken
-        // heading then ends the timer here, just like an inline heading.
+        // A muted lead can put an opening heading past the chapter's first character.
         if let heading, let end = sleepTimerNextHeading,
            end.startsAtOrBefore(chapterIndex: heading.chapter, characterOffset: heading.offset),
            stopAtHeadingPauseIfNeeded(TextPlace(chapter: end.chapterIndex, offset: end.characterOffset)) { return }

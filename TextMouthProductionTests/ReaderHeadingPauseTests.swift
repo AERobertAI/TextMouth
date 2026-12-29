@@ -348,6 +348,7 @@ final class ReaderHeadingPauseTests: XCTestCase {
         XCTAssertTrue(reader.speechService.isSpeaking)
         XCTAssertFalse(reader.isWaitingOutChapterPause)
         XCTAssertEqual(reader.currentChapterIndex, 1)
+        XCTAssertEqual(reader.libraryViewModel.bookByID(reader.book.id)?.readingPosition?.chapterIndex, 1)
         XCTAssertEqual(reader.lastAnnouncement, "Heading: Fares")
     }
 
@@ -370,6 +371,8 @@ final class ReaderHeadingPauseTests: XCTestCase {
         XCTAssertTrue(reader.speechService.isSpeaking)
         XCTAssertLessThan(reader.currentCharacterOffset, before)
         XCTAssertEqual(reader.currentChapterIndex, 0)
+        let saved = try XCTUnwrap(reader.libraryViewModel.bookByID(reader.book.id)?.readingPosition)
+        XCTAssertEqual(saved.characterOffset, reader.currentCharacterOffset)
     }
 
     /// Expiry while both voices are silent still ends the session.
