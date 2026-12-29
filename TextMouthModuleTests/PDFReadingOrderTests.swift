@@ -236,6 +236,30 @@ final class PDFReadingOrderTests: XCTestCase {
         XCTAssertEqual(try headings(secondLineAt: 500), ["# Returns"])
     }
 
+    /// On a paper's opening page a heading can be the same size as
+    /// the abstract beneath it. Distinguish the left-aligned label.
+    func testCentredSummaryBetweenCoverAndFirstBookmark() throws {
+        let outline = PDFFixtures.outline([("Results", 1)])
+        let url = try PDFFixtures.makePDF(for: self, pages: 2, outline: outline) { context, page in
+            if page == 0 {
+                let front = [
+                    ("Public hall inspections", 22, 72, 735), ("Facilities committee", 11, 72, 690),
+                    ("Monday", 11, 72, 650), ("The caretaker will meet us at the office.", 11, 72, 628),
+                    ("Summary", 11, 147, 580), ("We inspect the room on the first Monday.", 11, 72, 558)
+                ]
+                for (line, size, x, y) in front {
+                    PDFFixtures.drawText(line, size: CGFloat(size), at: CGPoint(x: x, y: y), in: context)
+                }
+            } else {
+                PDFFixtures.drawText("Results", size: 14, at: CGPoint(x: 72, y: 710), in: context)
+            }
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil).markdown
+        let headings = text.split(separator: "\n").filter { $0.hasPrefix("#") }
+        XCTAssertEqual(headings, ["# Public hall inspections", "# Summary", "# Results"])
+        XCTAssertTrue(text.contains("Monday The caretaker"))
+    }
+
     /// An outline entry can name a destination that has no printed title.
     /// It must not jump ahead of the section that it belongs to.
     func testAnUnprintedBookmarkFollowsItsPrecedingTitle() throws {

@@ -324,6 +324,7 @@ package enum PDFTextParser {
             findSectionTitles(in: &lines, layout: &layout)
         } else if number == 1 {
             findCoverTitle(in: &lines, layout: &layout)
+            findSectionTitles(in: &lines, layout: &layout, opening: true)
         }
 
         let recognition = regions.isEmpty ? nil : ocr.recognize(regions, on: page)
@@ -747,13 +748,15 @@ package enum PDFTextParser {
     /// In papers the size of a section title can be within a point of
     /// that of the prose. Look for extra space before a full line of text,
     /// with the title centred over it or numbered and aligned to its left.
-    private static func findSectionTitles(in lines: inout [TextLine], layout: inout Layout) {
+    /// When the PDF has an outline, supplement it only for a centred
+    /// heading below the title on the opening page, such as an abstract.
+    private static func findSectionTitles(in lines: inout [TextLine], layout: inout Layout, opening: Bool = false) {
         for index in lines.indices.dropLast() {
             let line = lines[index], next = lines[index + 1]
             guard !line.isHeading, !next.isHeading, line.fontSize > 0,
                   (3...60).contains(line.text.utf8.count) else { continue }
             let bold = line.text.hasPrefix("**") && line.text.hasSuffix("**")
-            guard line.fontSize > next.fontSize * 1.05 || (bold && line.fontSize == next.fontSize) else { continue }
+            guard opening || line.fontSize > next.fontSize * 1.05 || (bold && line.fontSize == next.fontSize) else { continue }
             let title = line.text.trimmingCharacters(in: CharacterSet(charactersIn: "*"))
             let parts = title.split(separator: " ", maxSplits: 1)
             guard let first = parts.first, let words = parts.last, words.first?.isUppercase == true,
@@ -768,12 +771,21 @@ package enum PDFTextParser {
                   let a = layout.box(index), let b = layout.box(index + 1),
                   (1.4...2.4).contains((a.midY - b.midY) / line.fontSize),
                   b.width > a.width * 1.25 || subsection else { continue }
-            let difference = numbered ? abs(a.minX - b.minX) : abs(a.midX - b.midX)
-            guard difference < line.fontSize * 0.45 else { continue }
+            if opening {
+                // A short heading may be in the same size as the body.
+                // Require open space above and a full column below.
+                guard !numbered, abs(a.midX - b.midX) < line.fontSize, b.width > a.width * 3,
+                      let above = layout.box(index - 1), above.midY - a.midY > line.fontSize * 2.5,
+                      lines[..<index].contains(where: \.isHeading) else { continue }
+            } else {
+                let difference = numbered ? abs(a.minX - b.minX) : abs(a.midX - b.midX)
+                guard difference < line.fontSize * 0.45 else { continue }
+            }
 
             lines[index].text = title
             lines[index].isHeading = true
-            lines[index].headingLevel = min(6, 3 + number.count)
+            lines[index].headingLevel = opening ? 1 : min(6, 3 + number.count)
+            if opening { return }
         }
     }
 
