@@ -91,11 +91,11 @@ final class BookSettingsLayoutTests: XCTestCase {
     func testTheRowsOfAVoiceAndOfAnAudiobook() {
         let read = Layout(of: book(.epub), info: .simple)
         XCTAssertEqual(rows(.playback, in: read), [
-            .language, .voice, .preview, .slider(.speed), .slider(.pitch), .endOfBook, .saveToGlobal, .reset,
+            .language, .voice, .preview, .slider(.speed), .slider(.pitch), .headingPause, .endOfBook, .saveToGlobal, .reset,
         ])
         let played = Layout(of: book(.audio), info: .simple)
         XCTAssertEqual(rows(.playback, in: played), [
-            .slider(.audioSpeed), .slider(.audioPitch), .endOfBook, .saveToGlobal, .reset,
+            .slider(.audioSpeed), .slider(.audioPitch), .headingPause, .endOfBook, .saveToGlobal, .reset,
         ])
     }
 

@@ -139,6 +139,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         var localVoiceID: String? = nil
         var localWPM: Double? = nil
         var localPitch: Double? = nil
+        var localHeadingPause: Double? = nil
         var skippedHeadingIDs: [String]? = nil
         var skippedHeadings: [SkippedHeading]? = nil
         var waitingSkippedHeadings: [SkippedHeading]? = nil
@@ -203,6 +204,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             c.localVoiceID = localVoiceID
             c.localWPM = localWPM
             c.localPitch = localPitch
+            c.localHeadingPause = localHeadingPause
             c.skippedHeadingIDs = skippedHeadingIDs
             c.skippedHeadings = skippedHeadings
             c.waitingSkippedHeadings = waitingSkippedHeadings
@@ -385,6 +387,12 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         get { storage.localPitch }
         set { makeUnique(); storage.localPitch = newValue; storage.unknownKeys.unreadable["localPitch"] = nil }
         _modify { makeUnique(); yield &storage.localPitch }
+    }
+    /// Seconds, including zero, or the explicit return to Settings. Older rows omit it.
+    var localHeadingPause: Double? {
+        get { storage.localHeadingPause }
+        set { makeUnique(); storage.localHeadingPause = newValue; storage.unknownKeys.unreadable["localHeadingPause"] = nil }
+        _modify { makeUnique(); yield &storage.localHeadingPause }
     }
     /// Heading IDs that should be skipped during playback (`Heading.id`):
     /// what the reader matches against the book's headings, and all older
@@ -802,7 +810,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// version knows can be listed (`knownKeyNames`) and tests can hold the
     /// hand-written encoder and decoder to them.
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case audioImportHash
+        case audioImportHash, localHeadingPause
         case id, title, author, format, filePath, md5Hash, folderPath, dateAdded, lastOpened, readingPosition, bookmarks, totalWordCount, totalCharacterCount, tmbDirectoryName, sourceFilePath, lastPlaybackStarted, lastPlaybackStopped, localVoiceID, localWPM, localPitch, skippedHeadingIDs, skippedHeadings, waitingSkippedHeadings, localEndOfBookBehavior, localSkipForwardUnit, localSkipBackwardUnit, formattedTextScope, manualSortOrder, audioDuration, audioAlbum, audioGenre, audioYear, epubPublisher, epubPublicationDate, epubISBN, epubLanguage, epubIdentifier, epubVersion, cacheFormatVersion, contentIndexVersion, textCacheFingerprint, editedText, pageReaderVersion, metadataReaderVersion, handEdits, details, feedLink, brailleTable, brailleTableVersion, brailleTableOrigin, brailleFileCode, textEncoding, textEncodingSource, htmlReading, tableReading, marginReading, webSource
     }
     /// The names of a row's keys that this version knows: every other member
@@ -855,6 +863,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         try container.encodeIfPresent(storage.localVoiceID, forKey: .localVoiceID)
         try storage.unknownKeys.writeKeepingUnreadable(storage.localWPM, .localWPM, to: &container)
         try storage.unknownKeys.writeKeepingUnreadable(storage.localPitch, .localPitch, to: &container)
+        try storage.unknownKeys.writeKeepingUnreadable(storage.localHeadingPause, .localHeadingPause, to: &container)
         try container.encodeIfPresent(storage.skippedHeadingIDs, forKey: .skippedHeadingIDs)
         try storage.unknownKeys.writeKeepingUnreadable(storage.skippedHeadings, .skippedHeadings, to: &container)
         try storage.unknownKeys.writeKeepingUnreadable(storage.waitingSkippedHeadings, .waitingSkippedHeadings, to: &container)
@@ -916,6 +925,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             && lhs.storage.localVoiceID == rhs.storage.localVoiceID
             && lhs.storage.localWPM == rhs.storage.localWPM
             && lhs.storage.localPitch == rhs.storage.localPitch
+            && lhs.storage.localHeadingPause == rhs.storage.localHeadingPause
             && lhs.storage.skippedHeadingIDs == rhs.storage.skippedHeadingIDs
             && lhs.storage.skippedHeadings == rhs.storage.skippedHeadings
             && lhs.storage.waitingSkippedHeadings == rhs.storage.waitingSkippedHeadings
@@ -1016,6 +1026,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         localVoiceID: String? = nil,
         localWPM: Double? = nil,
         localPitch: Double? = nil,
+        localHeadingPause: Double? = nil,
         skippedHeadingIDs: [String]? = nil,
         skippedHeadings: [SkippedHeading]? = nil,
         waitingSkippedHeadings: [SkippedHeading]? = nil,
@@ -1077,6 +1088,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         storage.localVoiceID = localVoiceID
         storage.localWPM = localWPM
         storage.localPitch = localPitch
+        storage.localHeadingPause = localHeadingPause
         storage.skippedHeadingIDs = skippedHeadingIDs
         storage.skippedHeadings = SkippedHeading.inStep(with: skippedHeadingIDs, keeping: skippedHeadings)
         storage.waitingSkippedHeadings = SkippedHeading.stored(waitingSkippedHeadings)
@@ -1126,7 +1138,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         let fields = LenientFields(container, source: SettingsPolicy.bookStateSource) { key, raw in
             // Local caches, counts and feed links keep their usual repair.
             switch key {
-            case .localWPM, .localPitch, .skippedHeadings, .waitingSkippedHeadings, .handEdits, .details,
+            case .localWPM, .localPitch, .localHeadingPause, .skippedHeadings, .waitingSkippedHeadings, .handEdits, .details,
                  .brailleTable, .brailleTableVersion, .brailleFileCode, .brailleTableOrigin,
                  .textEncoding, .textEncodingSource, .htmlReading, .tableReading, .marginReading, .webSource,
                  .formattedTextScope, .audioImportHash:
@@ -1160,6 +1172,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         let isAudio = format.isAudio
         storage.localWPM = fields.optionalValue(.localWPM) { SettingsPolicy.validatedLocalSpeed($0, isAudio: isAudio) }
         storage.localPitch = fields.optionalValue(.localPitch, validate: SettingsPolicy.validatedLocalPitch)
+        storage.localHeadingPause = fields.optionalValue(.localHeadingPause, validate: SettingsPolicy.localHeadingPause)
         storage.skippedHeadingIDs = try container.decodeIfPresent([String].self, forKey: .skippedHeadingIDs)
         // Skipped headings that cannot be read count as none; either way
         // they are put in step with the IDs, which an older build may have
@@ -1624,6 +1637,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
                 localVoiceID: localVoiceID,
                 localWPM: localWPM,
                 localPitch: localPitch,
+                localHeadingPause: localHeadingPause,
                 localEndOfBookBehavior: localEndOfBookBehavior,
                 localSkipForwardUnit: localSkipForwardUnit,
                 localSkipBackwardUnit: localSkipBackwardUnit,
@@ -1644,6 +1658,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             localVoiceID = newValue.localVoiceID
             if localWPM != newValue.localWPM { localWPM = newValue.localWPM }
             if localPitch != newValue.localPitch { localPitch = newValue.localPitch }
+            if localHeadingPause != newValue.localHeadingPause { localHeadingPause = newValue.localHeadingPause }
             localEndOfBookBehavior = newValue.localEndOfBookBehavior
             localSkipForwardUnit = newValue.localSkipForwardUnit
             localSkipBackwardUnit = newValue.localSkipBackwardUnit
@@ -2162,6 +2177,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
                 localVoiceID: localVoiceID,
                 localWPM: localWPM,
                 localPitch: localPitch,
+                localHeadingPause: localHeadingPause,
                 skippedHeadingIDs: skippedHeadingIDs,
                 skippedHeadings: skippedHeadings,
                 waitingSkippedHeadings: waitingSkippedHeadings,
@@ -2237,6 +2253,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             localVoiceID: state.localVoiceID,
             localWPM: state.localWPM,
             localPitch: state.localPitch,
+            localHeadingPause: state.localHeadingPause,
             skippedHeadingIDs: state.skippedHeadingIDs,
             skippedHeadings: state.skippedHeadings,
             waitingSkippedHeadings: state.waitingSkippedHeadings,

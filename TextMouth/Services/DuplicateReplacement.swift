@@ -1774,6 +1774,7 @@ extension Book {
         state.localVoiceID = other.localVoiceID
         state.localWPM = other.localWPM
         state.localPitch = other.localPitch
+        state.localHeadingPause = other.localHeadingPause
         state.localEndOfBookBehavior = other.localEndOfBookBehavior
         state.localSkipForwardUnit = other.localSkipForwardUnit
         state.localSkipBackwardUnit = other.localSkipBackwardUnit

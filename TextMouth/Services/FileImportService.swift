@@ -1464,6 +1464,9 @@ enum FileImportService {
         if repaired.localSkipBackwardUnit == nil {
             repaired.localSkipBackwardUnit = managedPackageBook.localSkipBackwardUnit
         }
+        if repaired.localHeadingPause == nil, repaired.unreadableFields["localHeadingPause"] == nil {
+            repaired.localHeadingPause = managedPackageBook.localHeadingPause
+        }
         if repaired.formattedTextScope == nil {
             repaired.formattedTextScope = managedPackageBook.formattedTextScope
         }

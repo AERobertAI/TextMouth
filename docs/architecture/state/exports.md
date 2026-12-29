@@ -188,7 +188,11 @@ An in-place save of a FLAC book still makes Apple Lossless.
 - `SpeechExportText.headingPlaces` gives the options and the job the same range.
   `SpeechExportText.Measure` totals words and chapters after skips and substitutions, counting a spoken introduction and leaving out empty sections.
   A selection makes one chapter from the displayed words.
-  `SpeechExportSpace` uses the speed, the half second between chapters and the format's byte rate for the estimate.
+  `SpeechExportSection.pauseBefore` uses the book's pause once per [group of headings](../shared-helpers-values.md#chapterpauses), or the original half second between chapters at None.
+  A silent section passes the group's pause to the next audible one.
+  `SpeechExportJob` writes the pause at the end of the preceding chapter, so the first chapter starts at once and a kept chapter already holds its trailing silence.
+  The estimate counts the same silence once, independently of speed.
+  `SpeechExportSpace` uses the estimated duration and the format's byte rate.
   It uses 16-bit mono at 22,050 Hz until a matching recording gives it the rate, channels and length of the chapters already spoken.
 - `SpeechChapterRenderer` takes buffers from `AVSpeechSynthesizer` through `SpeechBufferWriting`.
   Each chapter must rise above `silenceCeiling`, 0.001 (−60 dBFS).
@@ -230,7 +234,8 @@ An in-place save of a FLAC book still makes Apple Lossless.
 
 An export that is cut short leaves its chapters for the next one, on the Mac and the iPhone alike (FR29).
 
-- Each is a file in the device's Caches folder, in Speech Export, under a key made from the book, what is spoken of it, the voice, the speed, and the pitch, so a stale chapter is never used.
+- Each is a file in the device's Caches folder, in Speech Export, under a key made from the book, what is spoken of it, the voice, the speed, the pitch and the pauses between chapters.
+  `SpeechExportStore.key` keeps the old key when every gap is half a second, including when there is no gap to write.
   The format is not in the key.
 - `SpeechExportStore.claim()` admits one job at a time.
   The store refuses linked folders and takes only regular recordings in sequence.

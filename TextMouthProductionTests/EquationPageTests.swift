@@ -134,10 +134,38 @@ final class EquationPageTests: XCTestCase {
     /// A publisher's page lacks the comment and may lack alttext too.
     /// Use the actual selected element, leaving the book's DOM alone.
     func testSelectionOnAnOriginalPageKeepsTheFraction() async throws {
+        let read = try await wordsSelected(in: "<p>Use \(Self.fraction) now.</p>")
+        XCTAssertEqual(read, "Use a/b now.")
+    }
+
+    /// Pages as publishers write them: lines broken anywhere, a formula
+    /// inside a word or in brackets, its source in TeX beside it, blocks
+    /// without white space between them, and more than one paragraph.
+    func testSelectionOnAPublishersPageKeepsItsSpacesAndParagraphs() async throws {
+        let read = try await wordsSelected(in: """
+            <p>The <math><mi>n</mi></math>th
+              term (\(Self.fraction)) is
+              <math><semantics><mrow><mi>x</mi><mo>\u{2062}</mo><mi>y</mi></mrow>
+              <annotation encoding="application/x-tex">x y</annotation></semantics></math>
+              \(Self.fraction).</p>
+            <p>\(Self.fraction) ends</p><div>here \(Self.fraction)</div><div>And here.</div>
+            """)
+        XCTAssertEqual(read, "The nth term (a/b) is xy a/b.\n\na/b ends\n\nhere a/b And here.")
+    }
+
+    /// The simplest formula whose parts WebKit's own words separate.
+    private static let fraction = "<math><mfrac><mi>a</mi><mi>b</mi></mfrac></math>"
+
+    /// What Export would speak of everything selected on a book's own page
+    /// made of `source`, checking that the page and the selection stay.
+    private func wordsSelected(in source: String) async throws -> String? {
         let view = FormattedTextPage(rules: await FormattedTextLockdown.ruleList.value)
         defer { view.takeDown() }
-        let source = "<p>Use <math><mfrac><mi>a</mi><mi>b</mi></mfrac></math> now.</p>"
-        guard await view.load(source) else { return XCTFail("WebKit could not load the publisher's page") }
+        guard await view.load(source) else {
+            XCTFail("WebKit could not load the publisher's page")
+            return nil
+        }
+        // One word on the page's first block is enough to set it up.
         let reply = await view.script("""
             const page = textmouth.prepare({style:true, css:'', name:'Ratios', picture:'', footnote:''});
             let length = 0;
@@ -146,20 +174,18 @@ final class EquationPageTests: XCTestCase {
               length += text.length;
             });
             if (!textmouth.setupAligned([0,3,0,3], [0,0,12], length, false, [-1,-1], {}).ok) { return null; }
-            const p = document.querySelector('p');
             const selection = getSelection();
-            if (!p || !selection) { return null; }
-            selection.setBaseAndExtent(p.firstChild, 0, p.lastChild, 5);
-            const original = p.innerHTML;
+            selection.selectAllChildren(document.body);
+            const original = document.body.innerHTML;
+            const ends = [selection.focusNode, selection.focusOffset];
             const result = textmouth.selectedWords();
-            return p.innerHTML === original && selection.focusOffset === 5 ? result : null;
+            const stays = document.body.innerHTML === original
+              && selection.focusNode === ends[0] && selection.focusOffset === ends[1];
+            return stays ? result : null;
             """)
-        if let pieces = reply as? [String] {
-            XCTAssertEqual(Equation.readingOfSelection(pieces), "Use a/b now.")
-        } else {
-            // If WebKit already supplied the bar, its selection suffices.
-            XCTAssertEqual(reply as? String, "Use a/b now.")
-        }
+        if let pieces = reply as? [String] { return Equation.readingOfSelection(pieces)?.trimmingCharacters(in: .whitespacesAndNewlines) }
+        // If WebKit already supplied the bar, its selection suffices.
+        return (reply as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Setup would refuse this block if it counted MathML text nodes.

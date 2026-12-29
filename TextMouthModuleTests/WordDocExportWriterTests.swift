@@ -11,80 +11,8 @@ import XCTest
 /// PlfLst/PlfLfo, tables including Data-stream huge PAPX, SummaryInformation),
 /// and full round-trips through `WordDocumentReader` on both macOS and iOS.
 final class WordDocExportWriterTests: XCTestCase {
+    private typealias Support = WordProcessorExportTestSupport
     private let writer = WordDocExportWriter()
-
-    /// Builds an `ExportDocument` from `markdown` as an export does.
-    private func document(
-        _ markdown: String, title: String = "Tide Tables", author: String? = "O. Brennick", language: String? = "en"
-    ) throws -> ExportDocument {
-        try ExportDocumentWalker.document(
-            fromMarkdown: markdown, book: ExportBookDetails(title: title, author: author, language: language)
-        )
-    }
-
-    /// Outline lines of `blocks` ("H1 Title", "1. Item", "* Item", table rows, paragraphs).
-    private func outline(of blocks: [ExportBlock]) -> [String] {
-        var lines: [String] = []
-        for block in blocks {
-            switch block {
-            case .heading(let heading): lines.append("H\(heading.level) \(heading.plainText)")
-            case .paragraph(let runs): lines.append(runs.plainText)
-            case .codeBlock(let code): lines.append(code)
-            case .blockQuote(let quoted): lines += outline(of: quoted)
-            case .table(let table): lines += table.rows.map { $0.joined(separator: " | ") }
-            case .list(let list):
-                for (item, number) in zip(list.items, list.numbers) {
-                    var inner = outline(of: item.blocks)
-                    let mark = list.isOrdered ? "\(number). " : "* "
-                    if inner.isEmpty { inner = [""] }
-                    inner[0] = mark + inner[0]
-                    lines += inner
-                }
-            case .thematicBreak, .pageBreak, .navigationTarget: break
-            }
-        }
-        return lines
-    }
-
-    private static let everything = """
-        # The Harbour
-
-        A paragraph with *emphasis*, **strong words**, ***both***, `code`, and [a link](https://example.com/tides?a=1&b=2).
-
-        ## Ropes & Knots
-
-        1. First rope
-        2. Second rope
-
-           - A knot inside
-           - Another knot
-
-        3. Third rope
-
-        ### Lengths
-
-        | Rope | Length |
-        | --- | --- |
-        | Hawser | 40 < 50 |
-        | Line | 12 |
-
-        #### Said
-
-        > A quoted line.
-        >
-        > Its second paragraph.
-
-        ##### Plain
-
-        ```
-        tie --twice
-        and pull
-        ```
-
-        ###### Last
-
-        The end.
-        """
 
     // MARK: - CompoundFileWriter
 
@@ -129,7 +57,7 @@ final class WordDocExportWriterTests: XCTestCase {
     /// `\u{05}SummaryInformation`, a valid Word 97 FIB, one uncompressed
     /// UTF-16LE piece, and `STSH` defining `Normal` and `Heading 1` to `Heading 9`.
     func testStructureFIBStyleSheetAndSingleUnicodePiece() throws {
-        let doc = try document("# Chapter One\n\nBody text.", title: "Harbour Pilots", author: "Odette Varga")
+        let doc = try Support.document("# Chapter One\n\nBody text.", title: "Harbour Pilots", author: "Odette Varga")
         let bytes = try WordDocExportWriter.wordData(of: doc)
         let file = try CompoundFile(bytes)
 
@@ -202,63 +130,38 @@ final class WordDocExportWriterTests: XCTestCase {
 
     // MARK: - Reading Back
 
-    /// Everything in `WordProcessorExportTestSupport.everything` (headings 1–6,
-    /// emphasis, strong, nested lists, tables, block quotes, code) reads back
-    /// through `WordDocumentReader` with every heading, paragraph, list item,
-    /// and table row intact.
-    func testEverythingReadsBackWithHeadingsStylesListsAndTables() throws {
-        let document = try document(Self.everything)
-        let bytes = try WordDocExportWriter.wordData(of: document)
-        let html = try WordDocumentReader.html(from: bytes, includesPages: false)
-        let markdown = try HTMLToMarkdownConverter.convert(html, stripDuplicateNavigation: true)
-
-        XCTAssertTrue(markdown.contains("# The Harbour"), markdown)
-        XCTAssertTrue(markdown.contains("## Ropes & Knots"), markdown)
-        XCTAssertTrue(markdown.contains("### Lengths"), markdown)
-        XCTAssertTrue(markdown.contains("#### Said"), markdown)
-        XCTAssertTrue(markdown.contains("##### Plain"), markdown)
-        XCTAssertTrue(markdown.contains("###### Last"), markdown)
-        XCTAssertTrue(markdown.contains("*emphasis*"), markdown)
-        XCTAssertTrue(markdown.contains("**strong words**"), markdown)
-        XCTAssertTrue(markdown.contains("First rope"), markdown)
-        XCTAssertTrue(markdown.contains("A knot inside"), markdown)
-        XCTAssertTrue(markdown.contains("Hawser"), markdown)
-        XCTAssertTrue(markdown.contains("40 < 50"), markdown)
-        XCTAssertTrue(markdown.contains("A quoted line."), markdown)
-        XCTAssertTrue(markdown.contains("tie --twice"), markdown)
-        XCTAssertTrue(markdown.contains("The end."), markdown)
-
-        // Compare outline with the shared `ExportDocument` walk.
-        let docOutline = outline(of: try self.document(markdown, title: "").blocks)
-        let expected = outline(of: (document.titleHeading.map { [.heading($0)] } ?? []) + document.blocks)
-        XCTAssertEqual(docOutline, expected)
+    /// The app imports the same headings, paragraphs, list items with their numbers, and table rows from the file as the
+    /// book has.
+    func testEverythingReadsBack() throws {
+        let document = try Support.document(Support.everything)
+        XCTAssertEqual(try outlineReadBack(from: document), Support.outline(of: document))
     }
 
-    /// Ordered lists with custom starts, restarts, lettered/Roman styles, and
-    /// an item beginning with a heading round-trip through `WordDocumentReader`.
-    func testListsWithCustomStartsAndStylesReadBack() throws {
-        let sample = """
-            5. Five
-            6. Six
+    /// The styles of words read back too. Of a link the file holds the words alone.
+    func testStylesOfWordsReadBack() throws {
+        let markdown = try readBack(from: Support.document(Support.everything))
+        XCTAssertTrue(markdown.contains("*emphasis*"), markdown)
+        XCTAssertTrue(markdown.contains("**strong words**"), markdown)
+        XCTAssertFalse(markdown.contains("example.com"), markdown)
+    }
 
-            1. ## Inside
+    /// Numbers are Word's own numbering, and read back as they were.
+    func testNumbersOfListsReadBack() throws {
+        for markdown in Support.numberedLists {
+            let document = try Support.document(markdown)
+            XCTAssertEqual(try outlineReadBack(from: document), Support.outline(of: document), markdown)
+        }
+    }
 
-               After.
-            2. Two
-
-            3. <!--list:a-->
-               Alpha
-            4. Beta
-            """
-        let doc = try document(sample, title: "")
-        let bytes = try WordDocExportWriter.wordData(of: doc)
-        let spoken = try WordDocumentReader.html(from: bytes, includesPages: false, speaksListNumbers: true)
-        XCTAssertTrue(spoken.contains("5. Five"), spoken)
-        XCTAssertTrue(spoken.contains("6. Six"), spoken)
-        XCTAssertTrue(spoken.contains("<h2>1. Inside</h2>"), spoken)
-        XCTAssertTrue(spoken.contains("2. Two"), spoken)
-        XCTAssertTrue(spoken.contains("c. Alpha"), spoken)
-        XCTAssertTrue(spoken.contains("d. Beta"), spoken)
+    /// So do letters, and the number of an item that begins with a heading.
+    func testLettersAndTheNumberOfAHeadingReadBack() throws {
+        let document = try Support.document(
+            "1. ## Inside\n\n   After.\n2. Two\n\nText.\n\n3. <!--list:a-->\n   Alpha\n4. Beta", title: ""
+        )
+        let spoken = try html(of: document, speaksListNumbers: true)
+        for words in ["<h2>1. Inside</h2>", "2. Two", "c. Alpha", "d. Beta"] {
+            XCTAssertTrue(spoken.contains(words), "\(words) in \(spoken)")
+        }
     }
 
     /// Tables with header rows, short rows, adjacent tables, trailing tables,
@@ -306,33 +209,17 @@ final class WordDocExportWriterTests: XCTestCase {
         XCTAssertTrue(html.contains("content=\"Łukasz Żółć\""), html)
     }
 
-    /// Long quotations, long paragraphs (> 4096 chars), long lists, and long
-    /// tables stream through `WordProcessorBlocks` without losing text.
-    func testLongQuotationAndLongListAndTableRoundTrip() throws {
-        let longParagraph = String(repeating: "x", count: 4_095) + "  שלום e\u{301}" + String(repeating: "z", count: 5_000)
-        let title = ExportHeading(level: 1, runs: [ExportRun("Unique title")], id: "unique")
-        let code = String(repeating: "  a\tb\n", count: 4_096)
-        let longQuotation = ExportDocument(
-            book: ExportBookDetails(title: "Unique title", language: "en"), titleHeading: title,
-            blocks: [.blockQuote([.paragraph([ExportRun(longParagraph)]), .codeBlock(code)])]
-        )
-        let quoteBytes = try WordDocExportWriter.wordData(of: longQuotation)
-        let quoteHTML = try WordDocumentReader.html(from: quoteBytes, includesPages: false)
-        XCTAssertTrue(quoteHTML.contains("<h1>Unique title</h1>"), quoteHTML)
-        XCTAssertTrue(quoteHTML.contains("שלום"), quoteHTML)
+    /// Long quotations, paragraphs, lists, and tables lose no text.
+    func testLongQuotationListAndTableRoundTrip() throws {
+        let quotation = try html(of: Support.longQuotation)
+        XCTAssertTrue(quotation.contains("<h1>Unique title</h1>"))
+        XCTAssertTrue(quotation.contains("שלום"))
+        XCTAssertEqual(quotation.components(separatedBy: "z").count, 5_001)
 
-        let words = String(repeating: "Test words. ", count: 44)
-        let items = (1...512).map { ExportListItem(blocks: [.paragraph([ExportRun("Entry \($0) \(words)")])]) }
-        let rows = (1...512).map { ["Row \($0) \(words)", "2"] }
-        let longListAndTable = ExportDocument(book: ExportBookDetails(title: "Reference", language: "en"), blocks: [
-            .list(ExportList(isOrdered: true, start: 17, depth: 0, items: items)),
-            .table(ExportTable(rows: rows, hasHeaderRow: true)),
-        ])
-        let listBytes = try WordDocExportWriter.wordData(of: longListAndTable)
-        let listHTML = try WordDocumentReader.html(from: listBytes, includesPages: false, speaksListNumbers: true)
-        XCTAssertTrue(listHTML.contains("17. Entry 1 "), listHTML)
-        XCTAssertTrue(listHTML.contains("528. Entry 512 "), listHTML)
-        XCTAssertTrue(listHTML.contains("Row 512 "), listHTML)
+        let both = try html(of: Support.longListAndTable, speaksListNumbers: true)
+        for words in ["17. Entry 1 ", "528. Entry 512 ", "Row 1 ", "Row 512 "] {
+            XCTAssertTrue(both.contains(words), words)
+        }
     }
 
     /// Empty documents, no-overwrite safety, and cancellation all hold.
@@ -366,7 +253,7 @@ final class WordDocExportWriterTests: XCTestCase {
     /// when a tag has no Windows LCID >= 0x0400.
     func testNormalStyleCarriesBookLanguageForScriptsAndOmitsUnknown() throws {
         func normalSprms(for language: String) throws -> [Int: Int] {
-            let doc = try document("Hello.", language: language)
+            let doc = try Support.document("Hello.", language: language)
             let data = try WordDocExportWriter.wordData(of: doc)
             let file = try CompoundFile(data)
             let word = OLEBytes(try XCTUnwrap(try file.stream(named: "WordDocument")))
@@ -421,7 +308,7 @@ final class WordDocExportWriterTests: XCTestCase {
     /// Verifies `Stshif.nVerBuiltInNamesWhenSaved`, `SttbfAssoc`, `Dop97.lvlDop`,
     /// `FibBase.fcMin`/`fcMac`, and `sprmPItap` on table paragraphs.
     func testSpecDetailsSttbfAssocDopLevelFcMinMacAndTableDepth() throws {
-        let doc = try document("| A | B |\n| --- | --- |\n| 1 | 2 |\n")
+        let doc = try Support.document("| A | B |\n| --- | --- |\n| 1 | 2 |\n")
         let data = try WordDocExportWriter.wordData(of: doc)
         let file = try CompoundFile(data)
         let word = OLEBytes(try XCTUnwrap(try file.stream(named: "WordDocument")))
@@ -458,5 +345,24 @@ final class WordDocExportWriterTests: XCTestCase {
         let tableRuns = paraRuns.runs.filter(\.format.isInTable)
         XCTAssertEqual(tableRuns.count, 6) // 2 rows * (2 cells + 1 row-end mark)
         XCTAssertTrue(tableRuns.allSatisfy { $0.format.tableDepth == 1 })
+    }
+
+    // MARK: - Support
+
+    /// What TextMouth's reader makes of the file written of `document`.
+    private func html(of document: ExportDocument, speaksListNumbers: Bool = false) throws -> String {
+        try WordDocumentReader.html(
+            from: WordDocExportWriter.wordData(of: document), includesPages: false, speaksListNumbers: speaksListNumbers
+        )
+    }
+
+    /// The text of the file written of `document`, as the app imports it.
+    private func readBack(from document: ExportDocument) throws -> String {
+        try Support.withFile(of: document, by: writer) { try DocumentHTMLReader.extract(from: $0, bookFormat: .doc).markdown }
+    }
+
+    /// What a listener gets of the file written of `document`.
+    private func outlineReadBack(from document: ExportDocument) throws -> [String] {
+        Support.outline(of: try Support.document(readBack(from: document), title: "").blocks)
     }
 }

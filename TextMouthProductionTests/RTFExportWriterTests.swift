@@ -506,8 +506,8 @@ final class RTFExportWriterTests: XCTestCase {
     }
 
     #if os(macOS)
-    /// Read back as Word 97-2003 by AppKit, the file's text holds the book's headings and words.
-    func testTheWordFileReadsBackAsTheRTFDoes() throws {
+    /// Apple's reader of Word 97-2003 (TextEdit's) finds all of the book's words, in their order.
+    func testApplesReaderFindsEveryWordOfTheWordFile() throws {
         let document = fullDocument()
         let url = try makeFolder().appendingPathComponent("book.doc")
         try WordDocExportWriter().write(
@@ -518,8 +518,16 @@ final class RTFExportWriterTests: XCTestCase {
             options: [.documentType: NSAttributedString.DocumentType.docFormat],
             documentAttributes: nil
         )
-        XCTAssertTrue(read.string.contains("Harbour Pilots"))
-        XCTAssertTrue(read.string.contains("North Channel"))
+        var rest = read.string[...]
+        for words in [
+            "Harbour Pilots", "Arrivals", "Plain em st cd all and see here, then",
+            "new line. Caf\u{E9} \u{20AC}5 \u{AC00} \u{1F600} back\\slash {braces}",
+            "Berths", "First", "Three", "Four", "Second one", "Second two",
+            "Tides", "Quoted.", "let x = 1", "let y = 2", "Port", "Depth", "Hull", "9",
+        ] {
+            guard let found = rest.range(of: words) else { return XCTFail("“\(words)” is missing in \(rest)") }
+            rest = rest[found.upperBound...]
+        }
     }
 
     /// The title and author are in the file's properties.

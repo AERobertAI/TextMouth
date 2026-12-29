@@ -32,6 +32,7 @@ extension ConfigService.AppConfig {
         config.endOfBookBehavior = EndOfBookBehavior.continueNext.rawValue
         config.nextBookWindow = NextBookWindow.newWindow.rawValue
         config.punctuationPauseLevel = 2
+        config.headingPauseSeconds = 1.75
         config.lastOpenedBookID = "8E4C2D71-5B0A-4F6B-9C3E-2A7D1F9B6E05"
         config.autoPlayOnNavigate = true
         config.moveToTrashInsteadOfDeleting = false
