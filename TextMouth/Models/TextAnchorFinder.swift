@@ -297,6 +297,19 @@ struct TextAnchorFinder: Sendable {
         return (landing(beforeWord: only.word, quote), only.word)
     }
 
+    /// The start of a run of fine words found exactly once. The PDF
+    /// reader uses this where text after a moved sentence used to be a
+    /// caption or note and so no longer helps identify the place.
+    func uniqueStart(of run: ArraySlice<UInt64>) -> Int? {
+        guard let first = run.first, let starts = positions[first] else { return nil }
+        var match: Int?
+        for start in starts where agrees(run, at: start) {
+            guard match == nil else { return nil }
+            match = start
+        }
+        return match
+    }
+
     // MARK: - Finding a Skipped Heading
 
     /// The heading a skipped heading of `level`, labelled `label`, saved at

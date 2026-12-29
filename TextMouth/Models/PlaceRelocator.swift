@@ -348,14 +348,21 @@ struct PlaceRelocator: Sendable {
         return bySavedWords(words.anchor, savedAt: saved, unsure: unsure)
     }
 
+    /// Match physical pages by number and label, including labels
+    /// repeated in other parts of the book.
+    private func pdfPage(at start: TextPlace) -> Int? {
+        guard let pages = pdfPages, pages.old.count == pages.new.count,
+              let page = pages.old.index(ofPageAtChapter: start.chapter, offset: start.offset),
+              pages.old.breaks[page].label == pages.new.breaks[page].label else { return nil }
+        return page
+    }
+
     /// An outline used to put a page's headings together before the
     /// paragraphs that repeated them. Once each title stands only in its
     /// section the diff can take the whole list for a deletion. Carry a
     /// place within a title by its exact text, level and physical page.
     private func matchingPDFTitle(at start: TextPlace) -> Result? {
-        guard let pages = pdfPages, pages.old.count == pages.new.count,
-              let page = pages.old.index(ofPageAtChapter: start.chapter, offset: start.offset),
-              pages.old.breaks[page].label == pages.new.breaks[page].label,
+        guard let pages = pdfPages, let page = pdfPage(at: start),
               let title = HeadingPosition(in: oldHeadings, chapterIndex: start.chapter, characterOffset: start.offset).heading,
               title.chapterIndex == start.chapter, start.offset - title.characterOffset < title.text.utf16.count
         else { return nil }
@@ -698,8 +705,33 @@ struct PlaceRelocator: Sendable {
         if let moved = newFinder.onlyBestSpot(for: anchor), isPutIn(moved.word) {
             return .placed(Result(place: moved.place, finding: .movedByTheDiff(.followedMovedText)))
         }
+        if let moved = movedPDFWord(word, at: start) {
+            let place = new.landing(beforeWord: moved, inside: inside)
+            return .placed(Result(place: place, finding: .movedByTheDiff(.followedMovedText)))
+        }
         guard gone.sure else { return .unsure(Unsure(word: gone.newWord, place: landing(gone.newWord))) }
         return .placed(Result(place: landing(gone.newWord), finding: .movedByTheDiff(gone.evidence)))
+    }
+
+    /// A sentence can move past a figure, a footnote, or both. Its last
+    /// words no longer have their old neighbours after them. Accept only
+    /// one destination on the same page, in text the diff found put in,
+    /// with a solid run containing the word unique in both readings.
+    private func movedPDFWord(_ word: Int, at start: TextPlace) -> Int? {
+        guard let pages = pdfPages, let page = pdfPage(at: start) else { return nil }
+        var match: Int?
+        for back in 0..<Self.solidRun where word >= back {
+            let first = word - back
+            guard first + Self.solidRun <= old.count else { continue }
+            let run = old.keys[first..<(first + Self.solidRun)]
+            guard let found = newFinder.uniqueStart(of: run), isPutIn(found + back),
+                  oldFinder.uniqueStart(of: run) == first else { continue }
+            let place = new.start(ofWord: found + back)
+            guard pages.new.index(ofPageAtChapter: place.chapter, offset: place.offset) == page else { continue }
+            if let match, match != found + back { return nil }
+            match = found + back
+        }
+        return match
     }
 
     /// Carries a place standing at `start` in the old text with no word

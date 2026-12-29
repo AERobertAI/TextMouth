@@ -604,6 +604,35 @@ final class PagesUpgradeTests: XCTestCase {
         assertPlaces(of: row, areAt: places, in: content)
     }
 
+    /// When a sentence moves ahead of a note and a caption, its last
+    /// words and the caption's own words still need to carry their places.
+    func testPrintedPDFUpgradeFollowsTheEndOfAMovedSentence() async throws {
+        let world = try makeIntegrationWorld("Two columns")
+        let file = try PDFFixtures.twoColumns(for: self, leftTop: 175, withCaption: true)
+        let places = FixturePlaces(position: "Sunday in May", bookmark: "Public meeting rooms", skippedHeading: nil)
+        let fixture = try makeBookBeforePages(
+            file: file, places: places, withPages: true,
+            changingText: { text in
+                // The old reader put the note and diagram between
+                // "will meet" and "on the first Sunday".
+                let date = "on the first Sunday in May."
+                let caption = "Diagram 2. Public meeting rooms."
+                return text.replacingOccurrences(of: "meet " + date, with: "meet")
+                    .replacingOccurrences(of: caption + "\n\n", with: "")
+                    .replacingOccurrences(of: "Enquiries can", with: caption + "\n\n" + date + "\n\nEnquiries can")
+            },
+            stamp: "1.1.0", in: world
+        )
+        await runBatch(in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+        let content = try MarkdownCacheService.loadFromCache(for: row)
+        let text = try XCTUnwrap(content.chapters.first?.text)
+        XCTAssertTrue(text.contains("will meet on the first Sunday"))
+        XCTAssertNotEqual(row.bookmarks.first?.characterOffset, fixture.book.bookmarks.first?.characterOffset)
+        assertPlaces(of: row, areAt: places, in: content)
+    }
+
     /// A recognized page rules out a change to a different, printed page.
     /// Plain text with nothing to repair is also left byte for byte in place.
     func testPrintedPDFUpgradeLeavesScansAndUnchangedTextInPlace() async throws {

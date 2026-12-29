@@ -278,31 +278,10 @@ final class PDFReadingOrderTests: XCTestCase {
         XCTAssertLessThan(note.lowerBound, next.lowerBound)
     }
 
-    /// Use the same text operators, gutter and line spacing at either height.
+    /// Read the two columns without text recognition.
     private func twoColumns(leftTop: Int, withCaption: Bool = false) throws -> String {
-        var pdf = RawPDF()
-        let font = pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
-        let left = [
-            "The book lists two towns in each district.", "Each town has a number and a separate",
-            "entry for the date of the next meeting.", "The committee can change that date if",
-            "a member asks. The committee will meet"
-        ]
-        let inset = ["1 The date appears on the notice.", "Each district has its own number."]
-        let right = [
-            "on the first Sunday in May.", "Enquiries can be sent to the office.",
-            "The committee meets in the public hall.", "The office is open from ten to four."
-        ]
-        var rows: [String] = []
-        var groups = [(left, 50, leftTop, 12, 16), (inset, 50, leftTop - 86, 9, 10)]
-        if withCaption { groups.append((["Diagram 2. Public meeting rooms."], 330, leftTop + 42, 9, 10)) }
-        groups.append((right, 330, leftTop, 12, 16))
-        for (lines, x, y, size, spacing) in groups {
-            for (index, words) in lines.enumerated() {
-                rows.append("BT /F \(size) Tf \(x) \(y - spacing * index) Td (\(words)) Tj ET")
-            }
-        }
-        pdf.addPage(rows.joined(separator: "\n"), entries: "/Resources << /Font << /F \(font) 0 R >> >>")
-        return try PDFTextParser.extract(from: PDFFixtures.write(pdf, for: self), recognizer: nil).markdown
+        let url = try PDFFixtures.twoColumns(for: self, leftTop: leftTop, withCaption: withCaption)
+        return try PDFTextParser.extract(from: url, recognizer: nil).markdown
     }
 
     /// The centred and numbered titles are only one point larger than the
