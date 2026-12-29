@@ -112,6 +112,41 @@ final class AudioEditTimelineTests: XCTestCase {
 
     // MARK: - Stretches of Sound
 
+    /// One file recurs in a section spanning two files. Its two names,
+    /// printed page and starts follow a cut. Undo restores the original
+    /// clock while preserving an intervening title edit.
+    func testSectionHistoryRestoresCollapsedTimesWithoutReplacingTitles() throws {
+        let start = AudioClip(file: "a", startTime: 1, endTime: 2)
+        let next = AudioClip(file: "a", startTime: 4, endTime: 0)
+        let other = AudioClip(file: "b", startTime: 3, endTime: 4)
+        let heading = AudioSectionHeading(title: "Part", level: 1, nameClip: next)
+        var section = try XCTUnwrap(AudioSegment(
+            title: "One", clips: [start, other, next], level: 2, nameClip: start, headingsBefore: [heading]
+        ))
+        section.pages = [.init(label: "6", clipIndex: 2, startTime: 5)]
+        var timeline = makeTimeline()
+        let original = AudioSectionClock(duration: timeline.duration)
+        timeline.sectionClock = original
+        try timeline.applyRearranging(.cut(.init(start: 0, end: 3)))
+        var change = AudioSectionEdit(previous: nil, clock: try XCTUnwrap(timeline.sectionClock))
+        var saved = try XCTUnwrap(change.sections([section], file: "a").first)
+        XCTAssertEqual(change.marks.map(\.time), [1, 4])
+        XCTAssertEqual(saved.clips.map(\.file), ["a", "b", "a"])
+        XCTAssertEqual(saved.clips.map(\.startTime), [0, 3, 1])
+        XCTAssertEqual(saved.nameClip?.empty, true)
+        XCTAssertEqual(saved.headingsBefore.first?.nameClip?.startTime, 1)
+        XCTAssertEqual(saved.pages.first?.startTime, 2)
+        saved.title = "New title"
+        section.title = saved.title
+        let bytes = try JSONEncoder().encode(change.next)
+        let kept = try JSONDecoder().decode(AudioSectionHistory.self, from: bytes)
+        var undo = AudioSectionEdit(previous: kept, clock: original)
+        XCTAssertEqual(try undo.sections([saved], file: "a"), [section])
+        saved.nameClip = next
+        var changed = AudioSectionEdit(previous: kept, clock: original)
+        XCTAssertThrowsError(try changed.sections([saved], file: "a"))
+    }
+
     /// A cut closes up the audio: what followed it plays right after what
     /// came before it.
     func testACutClosesUpTheAudio() throws {

@@ -1,5 +1,6 @@
 import AVFoundation
 import TextMouthBase
+import TextMouthParsers
 
 /// One audio file of a book open for editing (FR04): the model the editor
 /// window works through, and everything here works without it.
@@ -209,6 +210,13 @@ final class AudioEditSession: ObservableObject {
     /// The chapter markers, as times in seconds with their titles.
     var chapters: [(start: TimeInterval, title: String)] {
         timeline.chapterTimes
+    }
+
+    /// The heading at each use of this file, including overlapping starts.
+    /// Their identities stay stable while the listener edits or undoes.
+    var sectionMarks: [AudioEditMarker] {
+        guard let clock = timeline.sectionClock, let marks = base.sectionMarks else { return [] }
+        return marks.map { AudioEditMarker(id: $0.id, time: clock.time($0.time), name: $0.name) }
     }
 
     /// Whether an edit can be undone (`AudioEditList.canUndo`).
@@ -767,7 +775,22 @@ final class AudioEditSession: ObservableObject {
     private static func loadBase(of list: AudioEditList, place: AudioBookPlace) async throws -> AudioEditBase {
         let file = list.original?.file ?? list.audioFile
         guard let url = AudioEditPackage.url(of: file, in: place.package) else { throw AudioEditError.fileOutsidePackage }
-        return try await AudioEditBase.load(url, name: file)
+        var base = try await AudioEditBase.load(url, name: file)
+        let duration = base.timeline.duration
+        base.sectionMarks = try await OffMainWork.runThrowing {
+            let folder = place.package.appendingPathComponent(place.bookFile)
+            guard list.audioFile.hasPrefix(place.bookFile + "/"),
+                  let found = AudioManifest.read(inAudioFolder: folder),
+                  let sections = found.manifest.segments, !sections.isEmpty else {
+                if list.original?.sections != nil { throw AudioEditError.sectionTiming }
+                return nil
+            }
+            let path = String(list.audioFile.dropFirst(place.bookFile.count + 1))
+            var edit = AudioSectionEdit(previous: list.original?.sections, clock: AudioSectionClock(duration: duration))
+            _ = try edit.sections(sections, file: found.location.name(ofTrackAt: path))
+            return edit.marks
+        }
+        return base
     }
 
     /// The checksum of the book's file, when `list`'s edits start from it, no

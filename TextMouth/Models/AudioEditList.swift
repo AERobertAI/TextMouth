@@ -30,6 +30,8 @@ struct AudioOriginal: Codable, Hashable, Sendable {
     /// time its edit list changes or is rendered. A deletion after some
     /// days counts from here.
     var lastEditedAt: Date
+    /// The original timings live and expire with the original audio.
+    var sections: AudioSectionHistory? = nil
 }
 
 // MARK: - A Marker
