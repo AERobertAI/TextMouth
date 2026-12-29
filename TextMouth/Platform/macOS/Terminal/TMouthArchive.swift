@@ -84,19 +84,25 @@ extension TMouth {
             let directory = FileManager.default.temporaryDirectory
 
             /// Check paths before disclosing any names or creating members.
-            func append(_ name: String, link: Bool) throws {
+            func check(_ name: String, link: Bool) throws {
                 guard !link, !name.isEmpty, !name.contains("\0"), !name.hasPrefix("/"),
                       !name.split(separator: "/").contains("..") else { throw FileImportError.archivePathOutside }
-                names.append(name)
+                // Extraction only needs the path check. Do not keep
+                // unbounded names before the extractor admits the archive.
+                if verifyContents { names.append(name) }
             }
 
             switch self {
             case .zip(let archive):
-                let inspection = ArchiveInspection(of: archive)
-                try ArchiveListing.refuseShortListing(holding: inspection.entryCount, of: archive) { _, _ in Failure.failed }
-                if verifyContents { try budget.admit(inspection, extractingInto: directory) }
+                // The extractor already checks for a short listing and
+                // the volume's free space before creating the first member.
+                if verifyContents {
+                    let inspection = ArchiveInspection(of: archive)
+                    try ArchiveListing.refuseShortListing(holding: inspection.entryCount, of: archive) { _, _ in Failure.failed }
+                    try budget.admit(inspection, extractingInto: directory)
+                }
                 for entry in archive.entries {
-                    try append(entry.path, link: entry.type == .symlink)
+                    try check(entry.path, link: entry.type == .symlink)
                     if verifyContents, entry.type == .file {
                         let crc = try ArchiveEntryReader.stream(entry, in: archive) { try budget.charge(Int64($0.count)) }
                         guard entry.matches(crc) else { throw Failure.failed }
@@ -105,7 +111,7 @@ extension TMouth {
             case .native(let archive):
                 if verifyContents { try budget.admit(archive.inspection, extractingInto: directory) }
                 for (i, member) in archive.members.enumerated() {
-                    try append(member.name, link: member.isLink)
+                    try check(member.name, link: member.isLink)
                     if verifyContents, member.isFile {
                         try archive.unpack(memberAt: i, limit: .max) { try budget.charge(Int64($0.count)) }
                     }

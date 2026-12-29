@@ -516,16 +516,20 @@ final class TMouthTests: XCTestCase {
 
     /// Require one terminal password even if the names happen to be clear.
     func testProtectedArchiveVerifiesThePasswordBeforePrintingNames() throws {
-        for sample in ["rar/header_encrypted.rar", "rar/password_aes.rar"] {
+        for (sample, password, name) in [
+            ("rar/header_encrypted.rar", "password", "hello.txt"),
+            ("rar/password_aes.rar", "password", "hello.txt"),
+            ("7z/libarchive-encryption_header.7z", "12345678", "bar.txt")
+        ] {
             let file = try copyOfFormatSample(sample)
             let args = ["archive", "list", file.path]
             refused(call(args))
             refused(call(args) { Secret("incorrect") })
-            let listed = call(args) { Secret("password") }
-            XCTAssertEqual(listed.text, "hello.txt\n", listed.error)
-            let extracted = call(["archive", "extract", file.path]) { Secret("password") }
+            let listed = call(args) { Secret(password) }
+            XCTAssertEqual(listed.text, name + "\n", listed.error)
+            let extracted = call(["archive", "extract", file.path]) { Secret(password) }
             XCTAssertEqual(extracted.status, 0, extracted.error)
-            XCTAssertTrue(FileManager.default.fileExists(atPath: file.deletingPathExtension().appendingPathComponent("hello.txt").path))
+            XCTAssertTrue(FileManager.default.fileExists(atPath: file.deletingPathExtension().appendingPathComponent(name).path))
         }
     }
 
