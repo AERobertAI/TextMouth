@@ -34,6 +34,8 @@ When you open Edit Text for a text book you haven't edited, TextMouth removes ne
 For example, `Yes\, at six\.` becomes `Yes, at six.`
 It does this only if it can read exactly the same words and find the same chapters, headings, links, tables and other marks.
 It leaves your own edits and audiobook transcripts as they are.
+If a Markdown book contains `[^`, even the start of an unfinished [footnote](reads-text-files.md#footnotes-in-markdown), Edit Text keeps every backslash.
+Save writes your marks and notes to `content.md` in the book's package.
 Your place and bookmarks stay on their words.
 Opening alone puts nothing in [Kept Copies](kept-copies.md) and sends no edit by sync.
 
