@@ -82,6 +82,12 @@ final class PictureFormatTests: XCTestCase {
         XCTAssertTrue(pictures.dropFirst().first?.alternativeText.contains("Quarterly sales") == true, after)
         XCTAssertFalse(pictures.last?.alternativeText.contains("Quarterly sales") == true)
         XCTAssertEqual(try MarkdownCacheService.extractedText(for: book, includesPages: true)?.markdown, after)
+        try assertNoPictureFile(image, in: book)
+    }
+
+    /// The book's own original may hold an image. No file TextMouth
+    /// writes beside it may carry an extracted copy into sync.
+    private func assertNoPictureFile(_ image: Data, in book: Book) throws {
         for path in try FileManager.default.subpathsOfDirectory(atPath: book.tmbDirectory.path) {
             let file = book.tmbDirectory.appendingPathComponent(path)
             guard file.path != book.bookFileURL.path, !file.path.hasPrefix(book.bookFileURL.path + "/"),
@@ -554,6 +560,38 @@ final class PictureFormatTests: XCTestCase {
         let saved = EditedTextEnvelope(takenAt: date, digest: digest, text: text)
         try EditedTextTravel.write(saved, in: book.tmbDirectory)
         return saved
+    }
+
+    /// A saved edit may keep the captioned and uncaptioned appearances
+    /// of the same region, as well as a bad reference to a missing page.
+    /// It can also remove all page markers. Never infer any more pictures.
+    @MainActor
+    func testEditedPageReferencesKeepTheirPlacesAndReportAMissingPage() async throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let comic = try makeTemporaryZip(prefix: "EditedComic", entries: ["1.png": try chart()])
+        defer { try? FileManager.default.removeItem(at: comic) }
+        for (url, format, suffix, key) in [
+            (try illustratedPDF(), BookFormat.pdf, "pdf", "#page-1-1"),
+            (comic, .comic, "cbz", "#page-1"), (try twoSheets(), .picture, "tiff", "#page-2")
+        ] {
+            var book = try makePictureBook(holding: url, format: format, suffix: suffix)
+            let image = try XCTUnwrap(book.picturePages()?.bytes(atPath: key))
+            let start = "My introduction. ![Platform plan](<\(key)>)\n\n"
+            let blank = "![](<\(key)>)"
+            let end = "\n\nMissing page. ![](<#page-9000>)\n"
+            _ = try setEdit(start + blank + end, of: &book)
+            let library = LibraryViewModel(initializeServices: false)
+            library.library = Library(books: [book])
+            let reader = ScriptedEvidenceReader.finding(PictureFixtures.chart)
+            let message = await library.describePictures(of: book, describer: PictureFixtures.describer(reader: reader))
+            XCTAssertEqual(message, PictureWording.finished(described: 1, left: 0, unreadable: 1))
+            XCTAssertEqual(reader.askedCount, 1)
+            let saved = try XCTUnwrap(PictureDescriptionStore.read(from: book.tmbDirectory).record?.pictures.first)
+            let expected = start + PictureMarkdown.weaving(blank) { _ in saved } + end
+            XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: book)), Data(expected.utf8))
+            try assertNoPictureFile(image, in: book)
+        }
     }
 
     /// The editor removed a picture and the chapter line, changed another
