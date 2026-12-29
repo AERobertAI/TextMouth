@@ -535,6 +535,10 @@ final class LibraryViewModel: ObservableObject {
     /// redraws only the views showing it, never this model's observers
     /// (TODO PERF12).
     let textExtraction = TextExtractionProgress()
+    #if os(iOS)
+    /// Reopening Settings while a rebuild waits must show the same work.
+    let directoryRebuild = PhoneDirectoryRebuild()
+    #endif
     /// The conversion of the library's Ogg audio to AAC (B06): which book
     /// converts, which its reader refuses to play, and how far it has got,
     /// which the Library window's overlay shows.

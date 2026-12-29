@@ -178,7 +178,7 @@ struct PhoneLibraryMaintenance: View {
                     .phoneWholeWords()
             }
         }
-        PhoneDirectoryMaintenance(library: library, center: library.failureCenter)
+        PhoneDirectoryMaintenance(library: library, center: library.failureCenter, rebuild: library.directoryRebuild)
     }
 
     /// Redo Text Extraction, with its question.
@@ -268,10 +268,46 @@ struct PhoneLibraryMaintenance: View {
     }
 }
 
+/// Keep progress and the result with the library even if Settings closes
+/// while an import finishes. A second visit cannot start a second rebuild.
+@MainActor
+final class PhoneDirectoryRebuild: ObservableObject {
+    @Published private(set) var status: StorageStatus?
+    @Published private var isRunning = false
+
+    /// The Mac's gate, checked both on display and after confirmation.
+    func isUnavailable(in library: LibraryViewModel) -> Bool {
+        StorageSettingsView.maintenanceUnavailable(
+            isRecoveringIndex: library.indexRecovery != nil,
+            isRunning: isRunning || library.dataDirectoryMove != nil,
+            isLibraryUnavailable: library.dataDirectoryUnavailability != nil
+        )
+    }
+
+    /// Let the rebuild finish its writes if the listener locks the phone.
+    /// Wait for the question to close before announcing a short run's result.
+    func start(in library: LibraryViewModel) {
+        guard !isUnavailable(in: library) else { return }
+        isRunning = true
+        status = .running(.rebuild)
+        let endHold = library.beginHold("Rebuilding the directory") // l10n: no (iOS background task name)
+        Task { @MainActor in
+            defer { endHold() }
+            let outcome = await StorageSettingsView.run(.rebuild, in: library) { self.status = $0.announced() }
+            let result = StorageStatus.finished(outcome)
+            status = result
+            isRunning = false
+            PhoneTextRulesModel.sayOnceFocusIsBack([result.message])
+        }
+    }
+}
+
 /// The Mac's Storage Directory commands that apply to the phone's private library.
 private struct PhoneDirectoryMaintenance: View {
     @ObservedObject var library: LibraryViewModel
     @ObservedObject var center: PersistenceFailureCenter
+    @ObservedObject var rebuild: PhoneDirectoryRebuild
+    @State private var asksToRebuild = false
     private typealias Words = StorageSettingsWording
 
     /// A temporary index must never be saved over the library being recovered.
@@ -294,6 +330,21 @@ private struct PhoneDirectoryMaintenance: View {
                 }
                 .accessibilityHint(Words.retrySavingHint)
             }
+        }
+        PhoneActionButton(title: Words.rebuildDirectoryTitle) { asksToRebuild = true }
+            .accessibilityLabel(Words.rebuildDirectoryLabel)
+            .accessibilityHint(Words.rebuildDirectoryHint)
+            .disabled(rebuild.isUnavailable(in: library))
+            .phoneAlert(Words.rebuildDirectoryTitle, isPresented: $asksToRebuild) {
+                Button(CommonWording.cancel, role: .cancel) {}
+                Button(Words.rebuildButtonTitle) { rebuild.start(in: library) }
+            } message: {
+                Text(Words.rebuildMessage)
+            }
+        if let status = rebuild.status {
+            Text(status.message)
+                .phonePrimaryText()
+                .phoneWholeWords()
         }
     }
 }
