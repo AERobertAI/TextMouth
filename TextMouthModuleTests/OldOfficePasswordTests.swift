@@ -231,8 +231,11 @@ final class OldOfficePasswordTests: XCTestCase {
 
     /// Make one change to a real encrypted package. Keep the original
     /// ciphertext so a test of a later part reaches it with a valid password.
-    private func changedPackage(_ edit: (inout String, inout [TestZIPEntry]) throws -> Void) throws -> URL {
-        let source = try formatSampleURL("protected/libreoffice-aes.ods")
+    private func changedPackage(
+        from sample: String = "libreoffice-aes.ods",
+        _ edit: (inout String, inout [TestZIPEntry]) throws -> Void
+    ) throws -> URL {
+        let source = try formatSampleURL("protected/\(sample)")
         let archive = try XCTUnwrap(UnlockedSources.archiveOpenedForReading(at: source))
         let path = "META-INF/manifest.xml"
         var manifest = try entry(path, of: source)
@@ -247,6 +250,43 @@ final class OldOfficePasswordTests: XCTestCase {
         try edit(&manifest, &parts)
         parts.append(TestZIPEntry(path, Data(manifest.utf8)))
         return try makeODT(entries: parts)
+    }
+
+    /// ODF spells these algorithms both as short names and as complete
+    /// identifiers. Either spelling must read the same sheet, with any prefix.
+    func testLongOpenDocumentNamesAndAnotherManifestPrefixOpen() throws {
+        let namespace = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"
+        let url = try changedPackage(from: "libreoffice-blowfish.ods") { xml, _ in
+            xml = xml.replacingOccurrences(of: "xmlns:manifest=", with: "xmlns:m=")
+                .replacingOccurrences(of: "<manifest:", with: "<m:")
+                .replacingOccurrences(of: "</manifest:", with: "</m:")
+                .replacingOccurrences(of: " manifest:", with: " m:")
+                .replacingOccurrences(of: "Blowfish CFB", with: namespace + "#blowfish")
+                .replacingOccurrences(of: "PBKDF2", with: namespace + "#pbkdf2")
+                .replacingOccurrences(of: "SHA1/1K", with: namespace + "#sha1-1k")
+        }
+        XCTAssertEqual(OpenDocumentDecryptor.protection(ofFileAt: url), .openable)
+        let data = try OpenDocumentDecryptor.decrypt(archiveAt: url, password: Secret("test"))
+        let plain = try makeSandboxDirectory("OldOfficeAliases").appendingPathComponent("Sheet.ods")
+        try data.write(to: plain)
+        XCTAssertTrue(try SpreadsheetReader.extractMarkdown(from: plain).contains("2"))
+    }
+
+    /// An extension's field with the same name, or a different algorithm
+    /// with the same suffix, cannot give directions for changing the file.
+    func testOnlyManifestAlgorithmsAndAttributesDescribeAnEncryptedPart() throws {
+        for (old, replacement) in [
+            ("http://www.w3.org/2001/04/xmlenc#aes256-cbc", "urn:example:other#aes256-cbc"),
+            ("<manifest:algorithm ", "<z:algorithm xmlns:z=\"urn:example:other\" "),
+            ("manifest:key-derivation-name=", "xmlns:o=\"urn:example:other\" o:key-derivation-name="),
+            ("manifest:media-type=\"text/xml\"", "")
+        ] {
+            let url = try changedPackage { xml, _ in
+                let range = try XCTUnwrap(xml.range(of: old))
+                xml.replaceSubrange(range, with: replacement)
+            }
+            XCTAssertThrowsError(try OpenDocumentDecryptor.decrypt(archiveAt: url, password: Secret("test")), old)
+        }
     }
 
     /// The manifest is untrusted even if the password is right. Bad sizes

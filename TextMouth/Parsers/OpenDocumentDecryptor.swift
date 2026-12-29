@@ -40,6 +40,9 @@ package enum OpenDocumentDecryptor {
 
     /// The path of the manifest, found without regard to case.
     private static let manifestPath = "META-INF/manifest.xml"
+    /// ODF 1.3, part 2, §4.16 also uses this namespace in the long
+    /// spellings of its algorithms. A matching suffix alone is ambiguous.
+    private static let namespace = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"
     /// The bytes of each entry its checksum covers.
     private static let checksummedBytes = 1024
     /// A manifest is a list of parts, not the text of the book. Bound
@@ -113,21 +116,26 @@ package enum OpenDocumentDecryptor {
         let algorithm = fields["algorithm-name"] ?? ""
         let cipher: Cipher
         guard let length = Int(fields["derived-key-size"] ?? "16") else { return nil }
-        if algorithm == "Blowfish CFB" || algorithm.hasSuffix("#blowfish-cfb") {  // l10n: no (a cipher name)
+        if algorithm == "Blowfish CFB" || algorithm == namespace + "#blowfish" {  // l10n: no (a cipher name)
             guard (4...56).contains(length) else { return nil }
             cipher = .blowfishCFB
         } else {
-            guard [16, 24, 32].contains(length), algorithm.hasSuffix("#aes\(length * 8)-cbc") else { return nil }
+            guard [16, 24, 32].contains(length),
+                  algorithm == "http://www.w3.org/2001/04/xmlenc#aes\(length * 8)-cbc" else { return nil }
             cipher = .aesCBC
         }
         let start = fields["start-key-generation-name"] ?? "SHA1"
-        let sha256 = start.hasSuffix("#sha256")
+        // LibreOffice has used both the XML Signature and XML Encryption
+        // identifiers for SHA-256. Both occur in the public samples.
+        let signature = "http://www.w3.org/2000/09/xmldsig#"
+        let sha256 = start == signature + "sha256" || start == "http://www.w3.org/2001/04/xmlenc#sha256"
         let digest = (fields["checksum-type"] ?? "").lowercased()
-        let checksum256 = digest.hasSuffix("#sha256-1k")
-        guard fields["key-derivation-name"] == "PBKDF2",
-              start == "SHA1" || start.hasSuffix("#sha1") || sha256,
+        let checksum256 = digest == namespace + "#sha256-1k"
+        let derivation = fields["key-derivation-name"]
+        guard derivation == "PBKDF2" || derivation == namespace + "#pbkdf2",
+              start == "SHA1" || start == signature + "sha1" || sha256,
               Int(fields["start-key-size"] ?? (sha256 ? "32" : "20")) == (sha256 ? 32 : 20),
-              digest == "sha1/1k" || digest.hasSuffix("#sha1-1k") || checksum256,
+              digest == "sha1/1k" || digest == namespace + "#sha1-1k" || checksum256,
               let rounds = fields["iteration-count"].flatMap(Int.init), (1...1_000_000).contains(rounds),
               let size = fields["size"].flatMap(Int.init), size >= 0, size <= DocumentByteLimit.current,
               let encoded = fields["salt"], encoded.utf8.count <= 1368,
@@ -247,6 +255,9 @@ package enum OpenDocumentDecryptor {
         private var depth = 0
         private var path: String?
         private var fields: [String: String] = [:]
+        /// XMLParser reports the namespace of each element but passes
+        /// attributes with prefixes. A nested declaration can rebind one.
+        private var prefixes: [String: [Bool]] = [:]
         private var children: Set<String> = []
         private var inEncryption = false
         private var invalid = false
@@ -262,11 +273,22 @@ package enum OpenDocumentDecryptor {
             guard XMLInputGuard.problem(with: data) == nil else { throw Failure.damaged }
             let result = Manifest(data)
             let parser = XMLParser.untrusted(data, delegate: result, namespaces: true)
+            parser.shouldReportNamespacePrefixes = true
             guard parser.parse(), parser.parserError == nil, result.depth == 0 else { throw Failure.damaged }
             if result.protection == .openable, result.invalid || result.encrypted.isEmpty {
                 result.protection = .unknown
             }
             return result
+        }
+
+        /// Remember which attribute prefixes currently belong to the manifest.
+        func parser(_ parser: XMLParser, didStartMappingPrefix prefix: String, toURI namespaceURI: String) {
+            prefixes[prefix, default: []].append(namespaceURI == namespace)
+        }
+
+        /// Restore the enclosing declaration when leaving a nested element.
+        func parser(_ parser: XMLParser, didEndMappingPrefix prefix: String) {
+            _ = prefixes[prefix]?.popLast()
         }
 
         /// Keep the start key's length separate from the derived key's.
@@ -276,17 +298,19 @@ package enum OpenDocumentDecryptor {
         ) {
             depth += 1
             if depth == 1 {
-                invalid = name != "manifest" || namespaceURI != "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"
+                invalid = name != "manifest" || namespaceURI != namespace
                 return
             }
+            if namespaceURI != namespace { invalid = true }
             var attributes: [String: String] = [:]
             for (key, value) in attributesByName {
-                guard let field = key.split(separator: ":").last,
-                      attributes.updateValue(value, forKey: String(field)) == nil else { invalid = true; continue }
+                guard let colon = key.firstIndex(of: ":"), prefixes[String(key[..<colon])]?.last == true else { continue }
+                let field = String(key[key.index(after: colon)...])
+                if attributes.updateValue(value, forKey: field) != nil { invalid = true }
             }
             switch name {
             case "file-entry":
-                guard depth == 2, let value = attributes["full-path"], !value.isEmpty,
+                guard depth == 2, attributes["media-type"] != nil, let value = attributes["full-path"], !value.isEmpty,
                       files.insert(value).inserted else { invalid = true; return }
                 guard files.count <= ZipDecryptor.largestEntryCount + 1 else { parser.abortParsing(); return }
                 path = value
