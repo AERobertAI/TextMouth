@@ -31,7 +31,7 @@ struct PlaybackSwitch: View {
 /// line above it is for the eye.
 struct PlaybackSlider<Mark: ViewModifier>: View {
     /// The same bounds, steps and spoken words on each platform.
-    let adjustment: PhoneSettingsAdjustment
+    let adjustment: SettingsAdjustment
     @Binding var value: Double
     /// Names the Mac's slider for VoiceOver's landing; empty for no name.
     let identifier: String
@@ -43,7 +43,7 @@ struct PlaybackSlider<Mark: ViewModifier>: View {
         _ slider: PlaybackScopeSlider, words: String, hint: String, value: Binding<Double>,
         identifier: String = "", mark: Mark = EmptyModifier()
     ) {
-        adjustment = PhoneSettingsAdjustment(
+        adjustment = SettingsAdjustment(
             label: slider.label, hint: hint, range: slider.rule.range, step: slider.step, words: { _ in words }
         )
         _value = value
@@ -52,7 +52,7 @@ struct PlaybackSlider<Mark: ViewModifier>: View {
     }
 
     /// An adjustment outside the voice and speed choices has no opening focus.
-    init(_ adjustment: PhoneSettingsAdjustment, value: Binding<Double>) where Mark == EmptyModifier {
+    init(_ adjustment: SettingsAdjustment, value: Binding<Double>) where Mark == EmptyModifier {
         self.adjustment = adjustment
         _value = value
         identifier = ""

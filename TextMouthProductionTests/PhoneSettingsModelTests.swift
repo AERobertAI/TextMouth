@@ -141,7 +141,7 @@ final class PhoneSettingsModelTests: XCTestCase {
 
     /// Each quarter of a second is one adjustment. Only a book has a stop below None.
     func testTheHeadingPauseSaysWhatTheBookWillDo() {
-        let global = PhoneSettingsAdjustment.headingPause()
+        let global = SettingsAdjustment.headingPause()
         XCTAssertEqual(global.label, "Pause between headings")
         XCTAssertEqual(global.hint, "Pauses before headings and between audio tracks.")
         XCTAssertEqual(global.range, 0...5)
@@ -149,7 +149,7 @@ final class PhoneSettingsModelTests: XCTestCase {
         XCTAssertEqual(global.words(0), "None")
         XCTAssertEqual(global.words(0.25), "0.25 seconds")
         XCTAssertEqual(global.words(1), "1 second")
-        let local = PhoneSettingsAdjustment.headingPause(following: 1.25)
+        let local = SettingsAdjustment.headingPause(following: 1.25)
         let inherit = local.value(after: 0, going: .down)
         XCTAssertEqual(local.words(inherit), "Same as in Settings (1.25 seconds)")
         XCTAssertEqual(local.value(after: inherit, going: .up), 0)

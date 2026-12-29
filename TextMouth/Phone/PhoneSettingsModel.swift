@@ -232,7 +232,7 @@ struct PhoneGestureStepChange: Equatable {
 /// flick up or down moves one step, so the step isn't left to the control: a
 /// slider's flick commonly moves 10 percent otherwise (REPORTED, AppleVis, in
 /// the spec's research).
-struct PhoneSettingsAdjustment: Sendable {
+struct SettingsAdjustment: Sendable {
     /// Which way a step goes.
     enum Direction: Sendable {
         case up
@@ -275,6 +275,21 @@ struct PhoneSettingsAdjustment: Sendable {
         (value * 1_000_000).rounded() / 1_000_000
     }
 
+    /// Book Settings offers one more stop below None for the global pause.
+    static func headingPause(following global: Double? = nil) -> Self {
+        let range = SettingsPolicy.headingPauseSeconds.range
+        return Self(
+            label: SettingsWording.headingPause, hint: SettingsWording.headingPauseHint,
+            range: global == nil ? range : SettingsPolicy.inheritHeadingPause...range.upperBound,
+            step: SettingsPolicy.headingPauseStep, words: { SettingsWording.headingPauseValue($0, following: global) }
+        )
+    }
+}
+
+/// The phone's sliders and steppers also use the shared adjustment.
+typealias PhoneSettingsAdjustment = SettingsAdjustment
+
+extension PhoneSettingsAdjustment {
     /// New Recording uses the same five-second steps as the Mac.
     static var levelInterval: PhoneSettingsAdjustment {
         let limits = RecordingWording.announceIntervals
@@ -347,16 +362,6 @@ struct PhoneSettingsAdjustment: Sendable {
             range: SettingsPolicy.rewindSmartThreshold.range,
             step: 5,
             words: { CountWording.seconds(Int($0)) }
-        )
-    }
-
-    /// Book Settings offers one more stop below None for the global pause.
-    static func headingPause(following global: Double? = nil) -> PhoneSettingsAdjustment {
-        let range = SettingsPolicy.headingPauseSeconds.range
-        return PhoneSettingsAdjustment(
-            label: SettingsWording.headingPause, hint: SettingsWording.headingPauseHint,
-            range: global == nil ? range : SettingsPolicy.inheritHeadingPause...range.upperBound,
-            step: SettingsPolicy.headingPauseStep, words: { SettingsWording.headingPauseValue($0, following: global) }
         )
     }
 
