@@ -170,29 +170,6 @@ final class PageNavigationTests: XCTestCase {
         }
     }
 
-    /// Only Settings' own pickers list every unit by name: they choose the
-    /// units of all books at once, so Page stays among them. The playback
-    /// bar's pickers take theirs from the reader, which leaves Page out for
-    /// a book without pages, and a list of every unit written into the bar
-    /// again would offer it there.
-    func testOnlySettingsPickersListEveryUnit() throws {
-        let sources = try AppSourceFile.all()
-        let listing = sources.filter { $0.text.holds("ForEach(SkipUnit.allCases") }.map(\.path)
-        XCTAssertEqual(listing, ["Views/Settings/SettingsView.swift"])
-        let settings = try XCTUnwrap(sources.first { $0.path == "Views/Settings/SettingsView.swift" })
-        XCTAssertEqual(
-            settings.text.components(separatedBy: "ForEach(SkipUnit.allCases").count - 1,
-            4,
-            "Skip Forward, Skip Backward, and the two Shift+Skip pickers"
-        )
-        let bar = try XCTUnwrap(sources.first { $0.path == "Views/Reader/PlaybackControlsView.swift" })
-        XCTAssertEqual(
-            bar.text.components(separatedBy: "navigationUnitChoices(keeping:").count - 1,
-            3,
-            "the shared picker, and the forward and backward pickers"
-        )
-    }
-
     // MARK: - Choosing the Page
 
     /// Pages 1 to 5 at (0, 0), (0, 100), (1, 0), (1, 0), and (1, 50); the two

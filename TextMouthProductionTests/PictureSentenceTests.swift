@@ -440,22 +440,6 @@ final class PictureSentenceTests: XCTestCase {
         XCTAssertEqual(writer.requests.count, 1)
     }
 
-    // MARK: - Privacy
-
-    /// The description code names neither Apple's cloud model nor anything
-    /// of the network: everything stays on the device.
-    func testTheDescriptionCodeNamesNoCloudModelAndNoNetwork() throws {
-        let forbidden = ["PrivateCloudCompute", "URLSession", "URLRequest", "NWConnection", "import Network", "CFNetwork"]
-        let files = try AppSourceFile.all().filter { $0.name.contains("Picture") }
-
-        XCTAssertGreaterThanOrEqual(files.count, 12, "\(files.map(\.name))")
-        for file in files {
-            for word in forbidden {
-                XCTAssertFalse(file.text.contains(word), "\(file.path) names \(word)")
-            }
-        }
-    }
-
     // MARK: - TextMouth's Own Words
 
     /// The template's description: the kind, what it shows, then the

@@ -64,6 +64,17 @@ CONCURRENCY_PATTERNS = {
 STRING_LITERAL = re.compile(r'"(?:[^"\\]|\\.)*"')
 CONFINEMENT_WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
 CONFINEMENT_PREFIXES = ("lock", "queue", "actor", "thread", "mutex")
+ATOMIC_WRITE_ALLOWED = frozenset({
+    "Base/SavedFile.swift",
+    "Platform/macOS/Services/InterfaceTextEditing.swift",
+    "Services/TextSubstitutionService+Lexicon.swift",
+    "Views/Feeds/OPMLImportSheet.swift",
+})
+MARKUP_ENTRY = re.compile(r"SwiftSoup\.parse|(?<![A-Za-z0-9_])Parser\.(parse|xmlParser|htmlParser)|\.parseInput\(|XmlTreeBuilder\(")
+SWIFTSOUP_PARSE = re.compile(r"SwiftSoup\.parse")
+BIG_STACK_PARSE = re.compile(r"onLargeStack\s*\{\s*try\s+requireDepth\(of:\s*SwiftSoup\.parse")
+PICTURE_FORBIDDEN = ("PrivateCloudCompute", "URLSession", "URLRequest", "NWConnection", "import Network", "CFNetwork")
+SYSTEM_FOCUS_ARRIVAL = r".environment(\.systemFocusOnArrival"
 
 
 def required(source, pattern):
@@ -544,6 +555,92 @@ def scene_phase(app):
                        "PlatformApplication instead of SwiftUI's scenePhase")
 
 
+def atomic_writes(app):
+    """Every file of TextMouth's own goes through SavedFile.write(_:to:), not Foundation's `.atomic`."""
+    for path, text in app.items():
+        if path in ATOMIC_WRITE_ALLOWED or ("options: .atomic" not in text and "[.atomic" not in text):
+            continue
+        for number, line in enumerate(text.split("\n"), 1):
+            if "options: .atomic" in line or "[.atomic" in line:
+                yield (f"TextMouth/{path}:{number}: atomic-writes: write TextMouth's own files "
+                       "with SavedFile.write(_:to:) instead of .atomic")
+
+
+def markup_guard(app):
+    """Every SwiftSoup parse goes through MarkupGuard, and all three inside it run inside onLargeStack + requireDepth."""
+    guards = [(path, text) for path, text in app.items() if path.rsplit("/", 1)[-1] == "MarkupGuard.swift"]
+    if not guards:
+        yield "TextMouth/Parsers/MarkupGuard.swift:1: markup-guard: restore MarkupGuard.swift"
+    for path, text in guards:
+        code = "\n".join(line.partition("//")[0] for line in text.split("\n"))
+        parses = len(SWIFTSOUP_PARSE.findall(code))
+        big_stack = len(BIG_STACK_PARSE.findall(code))
+        if parses != 3 or big_stack != parses:
+            yield (f"TextMouth/{path}:1: markup-guard: expected 3 SwiftSoup.parse calls all wrapped in "
+                   f"onLargeStack {{ try requireDepth(of: SwiftSoup.parse ... ) }} (found {parses} parses, {big_stack} wrapped)")
+    for path, text in app.items():
+        if path.rsplit("/", 1)[-1] == "MarkupGuard.swift":
+            continue
+        if "SwiftSoup" not in text and "Parser." not in text and ".parseInput(" not in text and "XmlTreeBuilder(" not in text:
+            continue
+        for number, line in enumerate(text.split("\n"), 1):
+            if MARKUP_ENTRY.search(line.partition("//")[0]):
+                yield f"TextMouth/{path}:{number}: markup-guard: call MarkupGuard instead of SwiftSoup's parsers directly"
+
+
+def skip_unit_pickers(app):
+    """Only Settings lists every SkipUnit; the playback bar filters them through navigationUnitChoices(keeping:)."""
+    settings_path = "Views/Settings/SettingsView.swift"
+    bar_path = "Views/Reader/PlaybackControlsView.swift"
+    for path, text in app.items():
+        if path != settings_path and "ForEach(SkipUnit.allCases" in text:
+            for number, line in enumerate(text.split("\n"), 1):
+                if "ForEach(SkipUnit.allCases" in line:
+                    yield (f"TextMouth/{path}:{number}: skip-unit-pickers: use navigationUnitChoices(keeping:) "
+                           "instead of ForEach(SkipUnit.allCases")
+    settings_count = app.get(settings_path, "").count("ForEach(SkipUnit.allCases")
+    if settings_count != 4:
+        yield (f"TextMouth/{settings_path}:1: skip-unit-pickers: expected 4 ForEach(SkipUnit.allCases pickers "
+               f"in SettingsView.swift, found {settings_count}")
+    bar_count = app.get(bar_path, "").count("navigationUnitChoices(keeping:")
+    if bar_count != 3:
+        yield (f"TextMouth/{bar_path}:1: skip-unit-pickers: expected 3 navigationUnitChoices(keeping:) pickers "
+               f"in PlaybackControlsView.swift, found {bar_count}")
+
+
+def picture_privacy(app):
+    """Picture description sources stay on-device and never name Apple's cloud model or networking APIs."""
+    files = [(path, text) for path, text in app.items() if "Picture" in path.rsplit("/", 1)[-1]]
+    minimum = 12 if len(app) >= 51 else 1
+    if len(files) < minimum:
+        yield f"TextMouth:1: picture-privacy: expected at least {minimum} *Picture*.swift files, found {len(files)}"
+        return
+    for path, text in files:
+        for word in PICTURE_FORBIDDEN:
+            if word in text:
+                number = text.count("\n", 0, text.index(word)) + 1
+                yield f"TextMouth/{path}:{number}: picture-privacy: picture descriptions stay on-device; remove {word}"
+
+
+def system_focus_arrival(app):
+    """Only Edit Mode's Move and Export in PhoneLibraryView.swift may use `.environment(\\.systemFocusOnArrival` (FR109)."""
+    allowed = "Platform/iOS/Views/Library/PhoneLibraryView.swift"
+    allowed_count = 0
+    for path, text in app.items():
+        if SYSTEM_FOCUS_ARRIVAL not in text:
+            continue
+        if path == allowed:
+            allowed_count += text.count(SYSTEM_FOCUS_ARRIVAL)
+            continue
+        for number, line in enumerate(text.split("\n"), 1):
+            if SYSTEM_FOCUS_ARRIVAL in line:
+                yield (f"TextMouth/{path}:{number}: system-focus-arrival: only Edit Mode's Move and Export in "
+                       "PhoneLibraryView.swift may set .environment(\\.systemFocusOnArrival")
+    if allowed_count != 2:
+        yield (f"TextMouth/{allowed}:1: system-focus-arrival: expected 2 uses of .environment(\\.systemFocusOnArrival "
+               f"in PhoneLibraryView.swift, found {allowed_count}")
+
+
 class MissingFixture(Exception):
     """An older commit may have no Swift file defining one of the rules."""
 
@@ -585,6 +682,11 @@ def check_sources(read_folder):
         yield from quit_calls(app)
         yield from fixed_fonts(app)
         yield from scene_phase(app)
+        yield from atomic_writes(app)
+        yield from markup_guard(app)
+        yield from skip_unit_pickers(app)
+        yield from picture_privacy(app)
+        yield from system_focus_arrival(app)
         # Last, since a commit from before B145's cure lacks its container.
         folder, fixture = "TextMouth", scroll_fields.CONTAINER
         yield from scroll_fields.findings(app)

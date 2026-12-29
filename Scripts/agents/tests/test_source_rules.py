@@ -58,6 +58,12 @@ class SourceTree:
             self.write(f"TextMouth/{path}", "model.answerImportDecisionOffMain(choice)")
         self.write("TextMouth/Queue.swift", "func queue() {\nif chosen {\n    ask()\n}\n}")
         self.write(f"TextMouth/{rules.scroll_fields.CONTAINER}", "")
+        self.write("TextMouth/Parsers/MarkupGuard.swift",
+                   "onLargeStack { try requireDepth(of: SwiftSoup.parse(a)) }\n" * 3)
+        self.write("TextMouth/Views/Settings/SettingsView.swift", "ForEach(SkipUnit.allCases) {}\n" * 4)
+        self.write("TextMouth/Services/Pictures/PictureStub.swift", "struct PictureStub {}\n")
+        self.write("TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift",
+                   ".environment(\\.systemFocusOnArrival, true)\n" * 2)
         self.write(f"{rules.TESTS}/{rules.IMPORT}", '''
             let routes = [
                 ("View.swift", ["add(books, to: shown.list)"])
@@ -506,4 +512,63 @@ Text("h").font(.body)
         self.assertIn(f"{path}:3: scene-phase:", finding)
         self.assertIn("PhoneLifeCycle", finding)
         self.write(path, '// scenePhase\nlet note = "scenePhase"\n')
+        self.assertEqual(self.run_lint(), [])
+
+    def test_atomic_writes_refuses_direct_atomic_outside_allowed_files(self):
+        """Foundation's .atomic fails outside the four allowed files; SavedFile.write and allowed files pass."""
+        bad = "TextMouth/Services/DirectWrite.swift"
+        self.write(bad, "try data.write(to: url, options: .atomic)\ntry data.write(to: url, options: [.atomic])\n")
+        findings = self.run_lint(1)
+        self.assertEqual([int(line.split(":")[1]) for line in findings], [1, 2])
+        self.assertTrue(all("atomic-writes:" in line and "SavedFile.write" in line for line in findings))
+        self.write(bad, "try SavedFile.write(data, to: url)\n")
+        self.write("TextMouth/Base/SavedFile.swift", "try data.write(to: url, options: .atomic)\n")
+        self.assertEqual(self.run_lint(), [])
+
+    def test_markup_guard_refuses_direct_swiftsoup_and_unwrapped_guard_parses(self):
+        """Direct SwiftSoup calls outside MarkupGuard and unwrapped parses inside it fail; comments and wrapped calls pass."""
+        caller = "TextMouth/Parsers/Caller.swift"
+        self.write(caller, """// SwiftSoup.parse(html)
+let a = try SwiftSoup.parse(html)
+let b = Parser.xmlParser()
+let c = HTMLParser.parse(html)
+let d = XmlTreeBuilder()
+""")
+        findings = self.run_lint(1)
+        self.assertEqual([int(line.split(":")[1]) for line in findings], [2, 3, 5])
+        self.assertTrue(all("markup-guard:" in line and "MarkupGuard" in line for line in findings))
+        self.write(caller, "// SwiftSoup.parse(html)\nlet a = try MarkupGuard.parse(html)\nlet c = HTMLParser.parse(html)\n")
+        self.assertEqual(self.run_lint(), [])
+        self.write("TextMouth/Parsers/MarkupGuard.swift", "onLargeStack { try SwiftSoup.parse(a) }\n" * 3)
+        finding, = self.run_lint(1)
+        self.assertIn("MarkupGuard.swift:1: markup-guard:", finding)
+
+    def test_skip_unit_pickers_allows_all_cases_in_settings_only(self):
+        """Only SettingsView lists SkipUnit.allCases (4 pickers), and PlaybackControlsView uses navigationUnitChoices (3)."""
+        other = "TextMouth/Views/Reader/OtherPicker.swift"
+        self.write(other, "ForEach(SkipUnit.allCases) { _ in }\n")
+        finding, = self.run_lint(1)
+        self.assertIn(f"{other}:1: skip-unit-pickers:", finding)
+        self.assertIn("navigationUnitChoices(keeping:)", finding)
+        self.write(other, "ForEach(reader.navigationUnitChoices(keeping: unit)) { _ in }\n")
+        self.assertEqual(self.run_lint(), [])
+
+    def test_picture_privacy_refuses_network_and_cloud_in_picture_files(self):
+        """Picture files may not name cloud models or networking APIs; unrelated files may."""
+        pic = "TextMouth/Services/Pictures/PictureNet.swift"
+        self.write(pic, "import Network\nlet s = URLSession.shared\n")
+        findings = self.run_lint(1)
+        self.assertEqual(len(findings), 2)
+        self.assertTrue(all("picture-privacy:" in line for line in findings))
+        self.write(pic, "struct PictureNet {}\n")
+        self.write("TextMouth/Services/FeedFetch.swift", "let s = URLSession.shared\n")
+        self.assertEqual(self.run_lint(), [])
+
+    def test_system_focus_arrival_stays_confined_to_phone_library_edit_mode(self):
+        """Only PhoneLibraryView.swift (2 sites) may set .environment(\\.systemFocusOnArrival)."""
+        sheet = "TextMouth/Platform/iOS/Views/Settings/OtherSheet.swift"
+        self.write(sheet, "List {}.environment(\\.systemFocusOnArrival, true)\n")
+        finding, = self.run_lint(1)
+        self.assertIn(f"{sheet}:1: system-focus-arrival:", finding)
+        self.write(sheet, "List {}\n")
         self.assertEqual(self.run_lint(), [])
