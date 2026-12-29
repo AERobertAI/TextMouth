@@ -174,6 +174,8 @@ Each generation records its format's current version (MarkdownCacheService.Gener
   A note is read apart from the version: "+failed-once" and "+pages-unread" are behind, unless a newer page reader wrote them.
   It is on since PG16 (PageReaderVersions.launchRereadIsOn).
   Then booksNeedingCacheUpdate chooses the book, and BookContentAnalysisService.recoveredTextCache does not recover a record that predates its format's page reader.
+  A row whose cache format is behind its record's, which a stop before library.json was written leaves, takes the record first, moved places included.
+  The book is then read again at the next launch.
   A book whose stamp notes success (PageReaderVersions.notesSuccess: an earlier page reader read its pages) and whose content.md is as its record describes it is read again without the compare below (V05).
   So is a picture or comic book whose content.md is as its record describes it, whatever its stamp notes, and a PDF whose stamp notes one failure: comparing them would read every page twice more (`PageReaderVersions.vouchesForText(of:)`).
   A spreadsheet, Pages, or Numbers book with no stamp is read again without the compare too: those formats came after edits were recorded.
