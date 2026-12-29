@@ -74,6 +74,22 @@ final class XMLInputGuardTests: XCTestCase {
         XCTAssertNil(problem("<r a=\"" + String(repeating: "=' >", count: 400_000) + "\"/>"))
     }
 
+    /// A small part cannot have more equals signs than bytes. It must still
+    /// pass the encoding and entity checks before a parser can use it.
+    func testShortMathMLStillChecksThePrologAndTheActualAttributeLimit() throws {
+        let math = "<math alttext=\"x\" display=\"inline\"><mi>x</mi></math>"
+        let data = Data(math.utf8)
+        XCTAssertLessThan(data.count, XMLInputGuard.mostAttributesInATag)
+        XCTAssertNil(try XMLInputGuard.problem(throwingWhenCancelled: data))
+        XCTAssertTrue(XMLInputGuard.hasTag(withMoreAttributesThan: 1, in: data))
+        XCTAssertFalse(XMLInputGuard.hasTag(withMoreAttributesThan: 2, in: data))
+        for prefix in ["<!DOCTYPE math [<!ENTITY v 'x'>]>", "<?xml version=\"1.0\" encoding=\"UTF-7\"?>"] {
+            let bytes = Data((prefix + math).utf8)
+            XCTAssertNotNil(try XMLInputGuard.problem(throwingWhenCancelled: bytes))
+            XCTAssertNil(EquationSpeech.words(bytes, language: "en"))
+        }
+    }
+
     /// The count is of one tag: many tags of a few attributes each hold far
     /// more than the limit between them, as every real document does, and are
     /// read.

@@ -47,6 +47,8 @@ package struct OfficeNameScope {
     /// Opens an element whose attributes are `attributes`, noting any
     /// namespace declarations they hold.
     package mutating func enter(_ attributes: [String: String]) {
+        // EquationXML requests the literal names. No declaration can change them.
+        guard !usualPrefixes.isEmpty else { return }
         var made: [Change] = []
         for (name, uri) in attributes {
             if name == "xmlns" {
@@ -81,6 +83,7 @@ package struct OfficeNameScope {
     /// The name of an element, as written, with its prefix translated to the
     /// usual one; a name without a prefix is in the default namespace.
     package func usualElement(_ name: String) -> String {
+        guard !usualPrefixes.isEmpty else { return name }
         guard let colon = name.firstIndex(of: ":") else {
             return defaultPrefix.map { $0 + ":" + name } ?? name
         }

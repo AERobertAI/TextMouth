@@ -510,6 +510,8 @@ final class ReaderViewModel: ObservableObject {
     /// Composed offset map covering the full text pipeline (filter → pause → substitution).
     /// Used to convert between original-text offsets and modified-text offsets for seeking.
     var currentOffsetMap: ComposedOffsetMap?
+    /// A chapter with equations but no supported voice still needs a restart when one arrives.
+    var spokenEquations = (present: false, language: String?.none)
 
     /// Saved position before heading/bookmark navigation (for "go back to where I was").
     /// Accessed from Bookmarks extension.
@@ -2852,6 +2854,7 @@ final class ReaderViewModel: ObservableObject {
         speechService.releaseSpeech()
         currentTransformation = nil
         currentOffsetMap = nil
+        spokenEquations = (false, nil)
         utteranceRange = nil
         pendingPlaybackUIRefresh = nil
         visibleTextWindowState = nil

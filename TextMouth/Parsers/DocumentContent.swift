@@ -244,6 +244,8 @@ package struct Chapter {
     /// who wrote it (`PictureLine`). A picture that reads as nothing is not
     /// among them.
     package var pictures: [PictureLine]
+    /// Still encoded, in reading order. Only speech needs their words.
+    package var equations: [EquationMark]
     /// Where the text says a column's name before a table's cell (FR25), its
     /// colon and space included, in UTF-16 units and in reading order. Empty
     /// for a text read without them. A spreadsheet's names (FR58) are not
@@ -290,6 +292,7 @@ package struct Chapter {
         headingRanges: [(heading: Heading, range: Range<String.Index>)] = [],
         pages: [PageBreak] = [],
         pictures: [PictureLine] = [],
+        equations: [EquationMark] = [],
         columnNames: [Range<Int>] = []
     ) {
         self.title = title
@@ -298,6 +301,7 @@ package struct Chapter {
         self.headingRanges = headingRanges
         self.pages = pages
         self.pictures = pictures
+        self.equations = equations
         self.columnNames = columnNames
     }
 }

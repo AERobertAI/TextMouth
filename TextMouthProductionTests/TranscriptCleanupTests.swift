@@ -171,6 +171,26 @@ final class TranscriptCleanupTests: XCTestCase {
         XCTAssertNil(preview.cleaned.cleanedUp, "a preview records no cleanup")
     }
 
+    /// If a correction removes a fraction, an ordinary slash can move
+    /// to that exact position. Its words must not inherit the lost fraction.
+    func testCleanupDropsOnlyTheChangedPassagesEquationMarks() throws {
+        var transcript = TranscriptFixtures.twoFiles
+        transcript.source = .narration
+        let fraction = Equation.token("a", "mi").over(.token("b", "mi"), hasBar: true)
+        var changed = TranscriptFixtures.passage("See a/b and a/b.", at: 0)
+        changed.equations = [EquationMark(end: "See a/b".utf16.count, payload: fraction.payload)]
+        var same = TranscriptFixtures.passage("Use a/b.", chapter: 1, at: 0)
+        same.equations = changed.equations
+        transcript.passages = [changed, same]
+        let edit = TranscriptCleanupRule(pattern: "See a/b and", replacement: "Use", wholeWord: false, evidence: 0)
+        let preview = TranscriptCleanup(rules: [edit]).preview(of: transcript)
+        let first = try XCTUnwrap(preview.cleaned.passages?.first)
+        XCTAssertEqual(first.text, "Use a/b.")
+        XCTAssertNil(first.equations)
+        XCTAssertEqual(preview.cleaned.passages?.last, same)
+        XCTAssertEqual(preview.original.passages?.first, changed)
+    }
+
     /// Rules that change nothing leave the transcript as it was.
     func testAPreviewOfNoChangeLeavesTheTranscript() {
         let transcript = TranscriptFixtures.twoFiles
