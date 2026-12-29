@@ -296,7 +296,8 @@ So nothing is said of an EPUB that lost pictures and nothing else.
 - A PDF, a Word (.docx or Word 97-2003 .doc) document, an OpenDocument text, spreadsheet, or presentation, or a ZIP-based book (EPUB, DAISY, comic archive, KFX) that a password protects is added locked.
   When you add one such book by itself, a question asks for its password first, with Show password, Remember this password, Cancel, Import Locked and Unlock.
   A wrong password stays selected for replacement.
-  VoiceOver says "Wrong password. Try again."
+  VoiceOver says "Wrong password.
+  Try again."
   Its heading names the book, as in "Add “Harbour Pilots”".
   When you add several files, a folder or an archive, the books come in locked, and one question at the end asks for their password.
   It says how many there are and names up to three.

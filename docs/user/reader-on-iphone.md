@@ -108,10 +108,10 @@ For an audiobook it holds the transcript, once there is one, from the sentence b
   It closes the reader and opens the editor, and when the editor closes you are in the Library with VoiceOver's focus on the book's row; a book that was playing stays paused.
   See [Editing audio](editing-audio.md).
 - [The transcript commands](transcribing.md#on-the-iphone) follow for an audiobook, [Describe Pictures…](describing-pictures.md) for books whose pictures TextMouth can use, and [Reload from Web](book-information.md#web-address-and-reading) for a book added from a web address.
-- Edit Text… is for a text book that is no feed's article and has no password, and for a transcribed audiobook.
-  Edit Manifest… is for an audiobook of tracks.
+- Edit Text… is for a transcribed audiobook or an unprotected text book other than a feed's article, and Edit Manifest… is for an audiobook of tracks.
   Each opens the editor over the reader (see The editor, below), and when it closes, VoiceOver's focus returns to Book Actions.
-- [Search Library…](search-library.md#on-the-iphone) searches the text of all your books, or just the folder or view you came from.
+- [Protect with Password… or Change Password…](book-passwords.md) follows the editing commands.
+- [Search Library…](search-library.md#on-the-iphone) searches all your unprotected books or just the folder or view you came from.
 - [Release Media Controls](reader-media-and-sleep-timer.md#stop-and-release-media-controls) stops the book and lets other apps take the controls, and appears only while this book holds them.
 - [Sync Now](syncing-on-iphone.md#sync-now) syncs without leaving the book when sync is on and no removals are held for you to check.
 - Just before Speak Info, [Speak Import Progress](import-progress-and-errors.md#cancel-and-speaking-the-overlay) appears while files are being copied or imported, and Speak Download Progress while a feed download runs.
