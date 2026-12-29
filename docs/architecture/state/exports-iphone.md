@@ -56,11 +56,13 @@ A text conversion walks all of content.md into an `ExportDocument`, and HTML, RT
 - The test runs only on GitHub's runner (`TestMachine.skipUnlessGitHubRunner`), since it fills hundreds of megabytes.
 
 ## The model's hooks
-<!-- id: export-iphone-model-hooks; keys: BookExportModel, offering, destinationIsChosen, memoryGuard, holdWhileExporting, PhoneExportQuestionPrompt, DeepChapterPrompting, finishedWords; src: TextMouth/ViewModels/BookExportModel.swift, TextMouth/Phone/PhoneExportQuestion.swift, TextMouth/Phone/PhoneExportOffer.swift, TextMouthProductionTests/PhoneExportModelTests.swift, TextMouthProductionTests/PhoneExportQuestionTests.swift, TextMouth/Platform/iOS/Views/Export/PhoneExportSheet.swift, TextMouth/Models/BookExportSharing.swift -->
+<!-- id: export-iphone-model-hooks; keys: BookExportModel, offering, destinationIsChosen, memoryGuard, holdWhileExporting, PhoneExportQuestionPrompt, DeepChapterPrompting, finishedWords; src: TextMouth/ViewModels/BookExportModel.swift, TextMouth/Phone/PhoneExportQuestion.swift, TextMouth/Phone/PhoneExportOffer.swift, TextMouthProductionTests/PhoneExportModelTests.swift, TextMouthProductionTests/PhoneExportQuestionTests.swift, TextMouth/Platform/iOS/Views/Export/PhoneExportSheet.swift, TextMouth/Models/BookExportSharing.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibrarySheets.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Views/Export/BookExportPresentation.swift -->
 
 The iPhone's sheet reads the shared `BookExportModel` and gives it these at its start (`PhoneExportSheet.makeModel`), each with a default that leaves the Mac as it was:
 
 - `offering`: `PhoneExportOffer.kinds`, every `BookExportKind`, spoken audio included (the model itself offers it for one text book alone).
+- `checkSelection` comes from the checked rows in Edit Mode or [the folder's book list](exports.md#how-an-export-is-shown).
+  `PhoneLibrarySheet.exportFolder` carries the selection from the press so a replacement folder cannot supply different books while the sheet opens.
 - `destination`, `destinationIsChosen`, and `destinationName`: the kept folder, or none, in which case Export stays dimmed for a save until `chooseDestination(_:named:)`.
 - `delivery`: `.coordinatedCopy`; `memoryGuard`: `PhoneExportMemoryCheck.live`; `holdWhileExporting`: the folder's scope and a background task.
 - `sharing` gives the Share or save row the sheet's preferences and `BookExportStaging.live` (see [Exports](exports.md)).

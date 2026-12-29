@@ -79,12 +79,19 @@ Only a completed check still in time can put omissions in `notice` and announce 
 The final report uses the actual files and includes pictures lost during writing.
 
 ### How an export is shown
-<!-- id: export-shown; keys: BookExportSheet, LibraryExportSupport, ReaderBookCommandsSupport, didEverything, BOOK_EXPORT, summary; src: TextMouth/Views/Export/BookExportSheet.swift, TextMouth/Views/Export/BookExportPresentation.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Models/BookExportWording+App.swift -->
+<!-- id: export-shown; keys: BookExportSheet, LibraryExportSupport, ReaderBookCommandsSupport, didEverything, BOOK_EXPORT, summary; src: TextMouth/Views/Export/BookExportSheet.swift, TextMouth/Views/Export/BookExportPresentation.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Models/BookExportWording+App.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Models/Library.swift, TextMouthProductionTests/BookExportSheetTests.swift -->
 
-- How others observe it: BookExportSheet shows the model, VoiceOver's focus on its first checkbox.
-  LibraryExportSupport presents it on a Library window, for the selection File > Export… finds or the books a row's context menu acts on, and ReaderBookCommandsSupport on a reader, for its book, from File > Export… or the toolbar's Export button.
-  The end is announced once (BookExportWording.finished); the dialog closes when everything was exported (didEverything), or for a share once its picker is done, and keeps its summary otherwise.
-  Each export writes one BOOK_EXPORT line, and each file that couldn't be written a BOOK_EXPORT_FAILED line.
+- On the Mac, `LibraryExportSupport` gives File > Export… and the Library's row commands the same `BookExportSheet` with Share and Save to a Folder.
+  `ReaderBookCommandsSupport` presents it for the reader's book.
+  VoiceOver starts on the first checkbox once the books are listed.
+- A folder's context menu and VoiceOver action use the cached count.
+  Only the press collects the books, including subfolders and excluding feed downloads.
+  On both devices `LibraryFolderExport` keeps that list and the folder's ID and path.
+  After any wait, `BookExportModel.checkSelection` checks them again before staging or writing.
+  `LibrarySelectionPolicy.sameBook` accepts reading progress and rejects a replacement that reuses the book ID.
+- The end is announced once (`BookExportWording.finished`).
+  The dialog closes when everything was exported (`didEverything`) or the share picker is done, and keeps its summary otherwise.
+  Each export writes one `BOOK_EXPORT` line, and each file that couldn't be written a `BOOK_EXPORT_FAILED` line.
 
 ## Share or Save to a Folder
 <!-- id: export-share-or-save; keys: Share…, Share or save, sharing picker, staging folder, exportMode, FR72; src: TextMouth/Models/BookExportSharing.swift, TextMouth/Views/Export/BookExportModePicker.swift, TextMouth/Platform/macOS/Views/Export/BookExportSharePicker.swift, TextMouthProductionTests/BookExportShareTests.swift -->

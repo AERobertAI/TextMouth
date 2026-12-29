@@ -68,12 +68,23 @@ final class BookExportSheetTests: XCTestCase {
         await model.load()
         XCTAssertTrue(model.canExport)
         world.library.library.folders = [BookFolder(name: folder.name)]
-        let heard = AnnouncementCapture()
-        defer { heard.stop() }
-        let outcome = await model.export()
-        XCTAssertNil(outcome)
-        XCTAssertEqual(model.summary, RemovalText.libraryChanged)
-        XCTAssertEqual(heard.messages, [RemovalText.libraryChanged])
+        // A destination alone doesn't switch off Share. Exercise both
+        // choices and restore the test host's own preference, even if unset.
+        let defaults = BookExportSharing.live.preferences
+        let key = BookExportPreferences.mode.key
+        let previous = defaults.object(forKey: key)
+        defer { defaults.set(previous, forKey: key) }
+        for mode in [BookExportMode.share, .saveToFolder] {
+            model.setMode(mode)
+            XCTAssertEqual(model.mode, mode)
+            let heard = AnnouncementCapture()
+            defer { heard.stop() }
+            let outcome = await model.export()
+            XCTAssertNil(outcome)
+            XCTAssertNil(model.filesToShare)
+            XCTAssertEqual(model.summary, RemovalText.libraryChanged)
+            XCTAssertEqual(heard.messages, [RemovalText.libraryChanged])
+        }
         XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: destination.path).isEmpty)
     }
 
