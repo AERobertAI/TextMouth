@@ -220,6 +220,27 @@ final class EquationTests: XCTestCase {
         XCTAssertTrue(text.hasPrefix("Ratio a/b.\n\na/b"), text)
     }
 
+    /// An abandoned object may stay in an edited package. It must not
+    /// make a book without a formula a candidate for another reading.
+    func testOnlyLinkedOpenDocumentFormulasRequestANewReading() throws {
+        let math = "<math><mi>x</mi></math>"
+        for name in ["Object%201/", "Object%202/"] {
+            let frame = """
+                <draw:frame xmlns:xlink="http://www.w3.org/1999/xlink">
+                <draw:object xlink:href="./\(name)"/><svg:desc>Preview of x</svg:desc></draw:frame>
+                """
+            let content = odfContent(body: "<text:p>Here \(frame).</text:p>")
+            let document = try makeODT(entries: [
+                TestZIPEntry("content.xml", Data(content.utf8)), TestZIPEntry("Object 1/content.xml", Data(math.utf8))
+            ])
+            let linked = name == "Object%201/"
+            XCTAssertEqual(EquationSource.contains(in: document, format: .odt), linked)
+            let html = try ODTDocumentReader.html(of: document, includesPages: false)
+            XCTAssertEqual(html.contains("<math "), linked, html)
+            XCTAssertEqual(html.contains("Preview of x"), !linked, html)
+        }
+    }
+
     /// A draw:object href names a folder. A final slash and an escaped
     /// space still lead to the same package member in Writer and Impress.
     func testOpenDocumentObjectFolderReferences() throws {

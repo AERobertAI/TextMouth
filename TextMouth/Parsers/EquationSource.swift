@@ -35,9 +35,16 @@ package enum EquationSource {
                 if DocumentSourceCheck.beginsAsMarkup(file) {
                     return try check(DocumentByteLimit.contents(of: file), as: .xml)
                 }
-                if format == .slides, let result = try powerPointContainsMath(ODTDocumentReader.Package(at: file, mediaType: nil)) {
-                    return result
-                }
+                let package = try ODTDocumentReader.Package(at: file, mediaType: nil)
+                if format == .slides, let result = try powerPointContainsMath(package) { return result }
+                let path = ODTDocumentReader.Package.contentPath
+                guard let data = try package.part(path) else { return false }
+                let formulas = try package.formulas()
+                guard !formulas.isEmpty else { return check(data, as: .xml) }
+                let objects = FormulaReferences(data: data, file: path)
+                objects.formulas = formulas
+                try objects.read()
+                return objects.found
             case .epub:
                 // The manifest identifies text even with an unfamiliar
                 // extension. Inspect each chapter once, skipping resources
@@ -53,15 +60,21 @@ package enum EquationSource {
             case .daisy: return try daisyContainsMath(file)
             default: return false
             }
-
-            let package = try DAISYParser.makeFileProvider(from: file)
-            return package.listFiles().contains { path in
-                let name = path.lowercased()
-                guard name == "content.xml" || name.hasSuffix("/content.xml") else { return false }
-                guard let data = try? package.readFile(at: path) else { return false }
-                return check(data, as: .xml)
-            }
         } catch { return false }
+    }
+
+    /// A package may contain an unused formula. Follow the same object
+    /// links as Writer and Impress without converting any of their text.
+    private final class FormulaReferences: ODTXMLReader {
+        private(set) var found = false
+
+        /// Stop at the first embedded formula or link to a readable one.
+        override func startElement(_ name: String, attributes: [String: String]) {
+            if Equation.isMath(name) || (name == "draw:object" && linkedEquation(attributes["xlink:href"]) != nil) {
+                found = true
+                finishEarly()
+            }
+        }
     }
 
     /// Only the presentation determines which parts hold slides. A deck
