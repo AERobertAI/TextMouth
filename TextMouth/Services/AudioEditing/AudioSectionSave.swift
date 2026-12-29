@@ -148,6 +148,7 @@ final class AudioSectionSave {
         guard var move = request.move else { throw AudioEditError.sectionTiming }
         var route = try AudioEditPlaces.Sections(book: book.md5Hash, track: track, previous: previous,
                                                 current: index, from: edit.previous?.clock, to: edit.next.clock)
+        try route.checkSource(move.bookHash)
         try retimeText(of: book, track: track, duration: render.duration, edit: &edit, index: &index, route: &route)
         move.sections = route
         let package = stage.directory

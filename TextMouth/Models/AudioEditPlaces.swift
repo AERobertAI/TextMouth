@@ -159,6 +159,14 @@ enum AudioEditPlaces {
             }
         }
 
+        /// A late bookmark identifies the edition by its audio hash.
+        /// Different cuts of repeated sound can give identical bytes.
+        /// Do not publish a new clock the receiving reader cannot name.
+        func checkSource(_ source: String?) throws {
+            guard let source, !source.isEmpty,
+                  book != source || (undo.isEmpty && make.isEmpty) else { throw AudioEditError.sectionTiming }
+        }
+
         /// Resolve against this occurrence, never the first matching file.
         func location(_ time: Double, chapter: Int) -> (chapter: Int, time: Double) {
             var shift = 0.0

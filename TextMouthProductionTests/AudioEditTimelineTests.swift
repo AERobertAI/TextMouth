@@ -217,6 +217,11 @@ final class AudioEditTimelineTests: XCTestCase {
             book: "edited", track: .init(before: "a", after: "a"),
             previous: previous, current: current, from: nil, to: clock
         )
+        // The same bytes (two equal cuts in different silences) cannot
+        // stand for two different clocks on the receiving device.
+        XCTAssertThrowsError(try sections.checkSource("edited"))
+        XCTAssertThrowsError(try sections.checkSource(""))
+        XCTAssertNoThrow(try sections.checkSource("initial"))
         let change = AudioEditPlaces.Change(
             from: .init(book: "initial"), to: .init(book: "edited"), route: .init(), sections: sections
         )
