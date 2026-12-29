@@ -184,6 +184,39 @@ final class SyncFeedHostTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: book.filePath))
     }
 
+    /// Move to Library makes an independent book. Even if an older record
+    /// still calls it a download, the other device cannot delete that book.
+    func testRemoteDeletionNeverFollowsAnEpisodeMovedToTheLibrary() async throws {
+        let world = try FeedTestWorld(self, label: "SyncEpisodeMoved")
+        let (show, books) = try await feedWithDownloads(episodes: 1, downloading: 1, in: world)
+        let download = try XCTUnwrap(books.first)
+        let item = try XCTUnwrap(download.feedLink?.itemID)
+        let model = world.library
+        model.persistReadingPosition(bookID: download.id, position: ReadingPosition(characterOffset: 4))
+        model.addBookmark(bookID: download.id, chapterIndex: 0, characterOffset: 2, label: "Interview")
+        let move = await model.moveToLibraryReturningOutcome([download], toFolder: "")
+        XCTAssertEqual(move, .success(nil))
+        let book = try XCTUnwrap(model.bookByID(download.id))
+        XCTAssertNil(book.feedLink)
+        let key = SyncKey.feedItem(SyncEpisode(feedID: show.id, itemID: item), .deleted)
+        let deletion = SyncTestFixtures.entry(key, SyncValueCoding.json(date: world.clock.value), wall: 10)
+
+        world.center.store.updateItem(item, of: show.id) { $0.state = .downloaded(bookID: book.id) }
+        let stale = await applyDeletion(deletion, to: model)
+        XCTAssertFalse(stale)
+        XCTAssertNil(world.center.store.record(of: show.id)?.item(item)?.deletedDate)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
+
+        world.center.store.updateItem(item, of: show.id) { $0.state = .inLibrary(bookID: book.id) }
+        let ready = await applyDeletion(deletion, to: model)
+        XCTAssertTrue(ready)
+        XCTAssertEqual(world.center.store.record(of: show.id)?.item(item)?.deletedDate, world.clock.value)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
+        let saved = try StoredBookRecord.read(from: book.tmbDirectory).info
+        XCTAssertEqual(saved.state.readingPosition?.characterOffset, 4)
+        XCTAssertEqual(saved.bookmarks.map(\.label), ["Interview"])
+    }
+
     /// A download under way is busy. One deferred until there is room or
     /// Wi-Fi can be retired without waiting for it to start.
     func testDeleteWaitsForAnActiveDownloadButRetiresAPostponedOne() async throws {
