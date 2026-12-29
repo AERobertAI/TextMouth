@@ -218,7 +218,7 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   - `BookmarkKeyboardAccessTests` (1): with Keyboard navigation on, the focus never settles in a session with no active window;
   - `FormattedTextAccessibilityTreeTests` (the class) and `FormattedTextScriptTests.testAnAccessibilityPressOnAParagraphPlaysFromIt` (FR78): they read WebKit's accessibility tree of the formatted text as an accessibility client.
     A page's web process answers a client only if it holds the Accessibility permission, which the runner's test host lacks: train 1207-1453 saw 7 elements and no web area (the cause is read from WebKit's sources, not measured).
-    They skip on this Mac too unless its test host holds the permission, so no machine tests the tree until FU42 does it in a Mac UI test through `XCUIElement` (see [Tests of the formatted Book content](testing-formatted-text.md)).
+    They skip on this Mac too unless its test host holds the permission; interface tests read the tree through `XCUIElement` (see [Tests of the formatted Book content](testing-formatted-text.md)).
   - One each from `IntegrationPersistenceTests` and `LibraryLaunchFilesTests`, described below.
   A request sent by hand with `"no_skips": true` runs the omitted tests to check which entries are still needed.
   Ordinary suites leave it unset.
