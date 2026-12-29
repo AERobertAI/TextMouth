@@ -33,7 +33,7 @@ final class OldOfficeUnlockTests: XCTestCase {
         try UnlockedSources.unlock(fileAt: url, format: .doc, password: Secret("tika"))
         defer { UnlockedSources.release(url) }
         XCTAssertTrue(try WordDocumentReader.html(of: url, includesPages: false).contains("encrypted Word 2007"))
-        XCTAssertNotNil(try DocumentHTMLReader.extract(from: url, bookFormat: .doc, includesPages: false))
+        XCTAssertTrue(try DocumentHTMLReader.extract(from: url, bookFormat: .doc, includesPages: false).markdown.contains("encrypted Word 2007"))
         XCTAssertEqual(try Data(contentsOf: url), before)
     }
 
