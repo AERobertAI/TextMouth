@@ -107,8 +107,13 @@ package enum SentenceWording {
     package static func commaJoined(_ parts: [String]) -> String {
         guard let first = parts.first else { return "" }
         guard parts.count > 1 else { return first }
-        return parts.dropFirst().reduce(isolatedInRTL(first)) { text, next in
-            let item = isolatedInRTL(next)
+        let isRTL = InterfaceLanguage.current.isRightToLeft
+        let pattern = InterfaceText.pattern("sentence.commaJoined", Self.commaPairFormat)
+        if let separator = Self.simplePairSeparator(in: pattern) {
+            return join(parts, separator: separator, isolate: isRTL)
+        }
+        return parts.dropFirst().reduce(isRTL ? isolated(first) : first) { text, next in
+            let item = isRTL ? isolated(next) : next
             // Translators: Comma-joins two parts: heading + detail, label parts, view name + counts, or view type + visibility ("always"). %1$@: first part. %2$@: second part.
             return InterfaceText.line("sentence.commaJoined", "\(text), \(item)")
         }
@@ -120,11 +125,58 @@ package enum SentenceWording {
     package static func semicolonJoined(_ parts: [String]) -> String {
         guard let first = parts.first else { return "" }
         guard parts.count > 1 else { return first }
-        return parts.dropFirst().reduce(isolatedInRTL(first)) { text, next in
-            let item = isolatedInRTL(next)
+        let isRTL = InterfaceLanguage.current.isRightToLeft
+        let pattern = InterfaceText.pattern("common.valueSemicolonValue", Self.semicolonPairFormat)
+        if let separator = Self.simplePairSeparator(in: pattern) {
+            return join(parts, separator: separator, isolate: isRTL)
+        }
+        return parts.dropFirst().reduce(isRTL ? isolated(first) : first) { text, next in
+            let item = isRTL ? isolated(next) : next
             // Translators: Joins text-recognition error groups, status-line parts (distinct from time commas), or filter clauses. %1$@: first. %2$@: next.
             return InterfaceText.line("common.valueSemicolonValue", "\(text); \(item)")
         }
+    }
+
+    /// Format templates for validating two-part separator patterns once per list.
+    private static let commaPairFormat = InterfaceText.Format(format: "%@, %@", arguments: [.text(""), .text("")])
+    private static let semicolonPairFormat = InterfaceText.Format(format: "%@; %@", arguments: [.text(""), .text("")])
+
+    /// Returns the literal separator between two placeholders when `pattern`
+    /// has the simple form `"%@<sep>%@"` or `"%1$@<sep>%2$@"` with no `%`
+    /// inside `<sep>`; nil for reordered, escaped, or custom patterns so those
+    /// fall back to Foundation's formatter.
+    package static func simplePairSeparator(in pattern: String) -> String? {
+        let middle: Substring
+        if pattern.hasPrefix("%1$@"), pattern.hasSuffix("%2$@"), pattern.utf8.count >= 8 {
+            middle = pattern.dropFirst(4).dropLast(4)
+        } else if pattern.hasPrefix("%@"), pattern.hasSuffix("%@"), pattern.utf8.count >= 4 {
+            middle = pattern.dropFirst(2).dropLast(2)
+        } else {
+            return nil
+        }
+        guard !middle.utf8.contains(UInt8(ascii: "%")) else { return nil }
+        return String(middle)
+    }
+
+    /// Joins `parts` with `separator`, wrapping each non-empty part in a
+    /// single FSI/PDI pair when `isolate` is true.
+    private static func join(_ parts: [String], separator: String, isolate: Bool) -> String {
+        guard isolate else { return parts.joined(separator: separator) }
+        var result = ""
+        var capacity = separator.utf8.count * (parts.count - 1) + parts.count * 6
+        for part in parts { capacity += part.utf8.count }
+        result.reserveCapacity(capacity)
+        for (index, part) in parts.enumerated() {
+            if index > 0 { result += separator }
+            if part.isEmpty || isSingleIsolate(part) {
+                result += part
+            } else {
+                result += "\u{2068}"
+                result += part
+                result += "\u{2069}"
+            }
+        }
+        return result
     }
 
     // MARK: - Pairs

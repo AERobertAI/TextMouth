@@ -312,6 +312,7 @@ final class RightToLeftLayoutTests: XCTestCase {
             XCTAssertTrue(joined.contains("\u{2068}Moby-Dick\u{2069}"), joined)
             XCTAssertTrue(joined.contains("\u{2068}1984\u{2069}"), joined)
             XCTAssertTrue(joined.contains("\u{2068}صفحة ١٢\u{2069}"), joined)
+            XCTAssertFalse(joined.contains("\u{2068}\u{2068}"), "Should not stack nested isolates across commas: \(joined)")
 
             let labelled = SentenceWording.labelled("1984", "الفصل ١")
             XCTAssertTrue(labelled.contains("\u{2068}1984\u{2069}"), labelled)
@@ -351,6 +352,20 @@ final class RightToLeftLayoutTests: XCTestCase {
             let labelled = SentenceWording.labelled("a", "b")
             XCTAssertEqual(SentenceWording.isolated(labelled), "\u{2068}\(labelled)\u{2069}")
         }
+    }
+
+    /// `SentenceWording.simplePairSeparator(in:)` extracts the literal separator
+    /// from standard two-part templates and rejects reordered or percent-bearing
+    /// patterns so those fall back to Foundation's formatter.
+    func testSimplePairSeparatorAcceptsStandardPatternsAndRejectsCustomOnes() {
+        XCTAssertEqual(SentenceWording.simplePairSeparator(in: "%@, %@"), ", ")
+        XCTAssertEqual(SentenceWording.simplePairSeparator(in: "%1$@، %2$@"), "، ")
+        XCTAssertEqual(SentenceWording.simplePairSeparator(in: "%1$@、%2$@"), "、")
+        XCTAssertEqual(SentenceWording.simplePairSeparator(in: "%1$@%2$@"), "")
+        XCTAssertNil(SentenceWording.simplePairSeparator(in: "%2$@, %1$@"))
+        XCTAssertNil(SentenceWording.simplePairSeparator(in: "%1$@ %% %2$@"))
+        XCTAssertNil(SentenceWording.simplePairSeparator(in: "%1$@ %@"))
+        XCTAssertNil(SentenceWording.simplePairSeparator(in: "%@"))
     }
 
     /// Displayed search snippets isolate their text and ellipses with FSI/PDI
