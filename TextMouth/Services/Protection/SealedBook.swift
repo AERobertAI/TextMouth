@@ -11,6 +11,10 @@ struct SealedBook: Codable {
     let format: BookFormat
     let source: String
     let entries: [Entry]
+    // The index can have fields the package record does not know. Keep
+    // them encrypted even when this app cannot tell what they contain.
+    let extraFields: [String: JSONValue]?
+    let unreadableFields: [String: JSONValue]?
     private static let directoryLimit = 8 * 1_048_576
 
     /// A directory has no digest, an empty file has the digest of zero bytes.
@@ -54,6 +58,8 @@ struct SealedBook: Codable {
     init(_ book: Book, inventory: [Entry]) throws {
         format = book.format
         source = book.bookFileURL.lastPathComponent
+        extraFields = book.unknownKeys.members.isEmpty ? nil : book.unknownKeys.members
+        unreadableFields = book.unreadableFields.isEmpty ? nil : book.unreadableFields
         let text = PackageFileNames.contentMarkdownFileName
         let file = book.tmbDirectory.appendingPathComponent(text)
         let disposable = try book.editedText == nil && source != text && book.textCacheFingerprint != nil

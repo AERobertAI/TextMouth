@@ -84,7 +84,7 @@ extension ReaderViewModel {
             // A reader that was open before protection must not put the
             // earlier anchor back on its very next checkpoint.
             openedPlaceAnchor = nil
-            book.readingPosition?.anchor = nil
+            book.readingPosition?.omitWords()
             book.bookmarks = update.book.bookmarks
             bookmarks = update.book.readerBookmarks
         }

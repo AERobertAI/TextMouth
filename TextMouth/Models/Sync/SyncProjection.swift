@@ -566,7 +566,11 @@ extension SyncProjection {
         // Books, their fields, and their bookmarks. A feed item is no book of the library's own.
         var unreadableMarks = Set<SyncKey>()
         var bookIDs = Set<UUID>()
-        for book in library.books where !book.isFeedItem {
+        for source in library.books where !source.isFeedItem {
+            // Never upload the old row's anchors or an unsealed note
+            // while an incoming book is waiting for its first unlock.
+            let protected = source.isProtectedForDisplay
+            let book = protected ? source.withoutPrivateDetails : source
             bookIDs.insert(book.id)
             values[.book(book.id, .presence)] = .bool(true)
             if let content = contents[book.id] {
@@ -593,7 +597,7 @@ extension SyncProjection {
             }
             for bookmark in book.bookmarks {
                 let key = SyncKey.bookmark(book: book.id, id: bookmark.id)
-                if !bookmark.hasUnreadableLocation {
+                if !bookmark.hasUnreadableLocation && !(protected && bookmark.needsSealing) {
                     values[key] = SyncValueCoding.json(SyncBookmarkValue(bookmark))
                 } else {
                     unreadableMarks.insert(key)

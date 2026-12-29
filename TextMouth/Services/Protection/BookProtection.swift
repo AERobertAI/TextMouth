@@ -85,7 +85,7 @@ enum BookProtection {
                 guard plan.source == name else { throw ProtectionRemoval.Failure.wouldChangeDocument }
                 try carryCompanions(before, of: book, to: folder, keepingReading: false)
                 file = nil
-                next = try book.restoredRow(from: folder, format: plan.format, using: held)
+                next = try book.restoredRow(from: folder, plan: plan, using: held)
             case .removeNative:
                 // A stop cannot leave a readable PDF or archive with its
                 // bookmark words still requiring the vanished password.
@@ -260,15 +260,34 @@ struct PasswordChangeJournal: Codable {
     }
 }
 
+extension ReadingPosition {
+    /// A former recording can leave words inside a time or passage mark
+    /// even on a book whose current edition is a text.
+    mutating func omitWords() {
+        anchor = nil
+        audioPlace = nil
+        passage = nil
+        unknownKeys = UnknownKeys()
+    }
+}
+
 extension Book {
     /// Older versions recognize the encrypted archive marker under the
     /// comic archive type and stop at Locked. The real format is inside
     /// the envelope, and the original path remains valid through a stop.
     fileprivate func protectedRow(using file: SealedFile) throws -> Book {
-        var row = self
+        var row = withoutPrivateDetails
         row.format = .comic
-        row.readingPosition?.anchor = nil
         row.bookmarks = try bookmarks.map { try $0.sealed(using: file.readingKey) }
+        return row
+    }
+
+    /// The same fields stay out of outgoing sync when a device still
+    /// has an older row at the time the protected file arrives.
+    var withoutPrivateDetails: Book {
+        var row = self
+        row.unknownKeys = UnknownKeys()
+        row.readingPosition?.omitWords()
         row.setSkippedHeadings(nil)
         row.waitingSkippedHeadings = nil
         row.epubPublisher = nil
@@ -289,16 +308,21 @@ extension Book {
 
     /// Original private fields are in the old record. The title, author,
     /// numbers, bookmarks and playback choices may have changed since.
-    fileprivate func restoredRow(from folder: URL, format: BookFormat, using file: SealedFile) throws -> Book {
+    fileprivate func restoredRow(from folder: URL, plan: SealedBook, using file: SealedFile) throws -> Book {
         let info = try StoredBookRecord.read(from: folder).info
         let original = Book(record: info, filePath: filePath, folderPath: folderPath, tmbDirectoryName: tmbDirectoryName)
-        guard original.format == format else { throw UnlockFailure.damaged }
+        guard original.format == plan.format else { throw UnlockFailure.damaged }
         var row = self
-        row.format = format
+        row.format = plan.format
+        row.unknownKeys = UnknownKeys((plan.extraFields ?? [:]).merging(unknownKeys.members) { _, current in current })
+        row.unknownKeys.unreadable = (plan.unreadableFields ?? [:]).merging(unreadableFields) { _, current in current }
         row.bookmarks = try bookmarks.map { try $0.opened(using: file.readingKey) }
         if let saved = readingPosition, let earlier = original.readingPosition,
            saved.chapterIndex == earlier.chapterIndex, saved.characterOffset == earlier.characterOffset {
             row.readingPosition?.anchor = earlier.anchor
+            row.readingPosition?.audioPlace = earlier.audioPlace
+            row.readingPosition?.passage = earlier.passage
+            row.readingPosition?.unknownKeys = earlier.unknownKeys
         }
         row.setSkippedHeadings(original.skippedHeadings)
         row.waitingSkippedHeadings = original.waitingSkippedHeadings
@@ -316,23 +340,23 @@ extension Book {
 }
 
 extension Bookmark {
-    /// Keep a bookmark's note and its surrounding words under one tag.
-    /// The existing sync value then carries that bookmark independently,
-    /// including its number and UUID, across every supported version.
-    private struct Words: Codable {
-        let label: String
-        let anchor: TextAnchor?
-    }
-
     private static let prefix = "\u{1e}TM1:"  // l10n: no (encrypted bookmark record identifier)
     /// Only an authenticated note may be shown or replace this value.
     var hasSealedWords: Bool { label.hasPrefix(Self.prefix) }
+
+    /// Only a numbered place with no private fields can travel as it is.
+    var needsSealing: Bool {
+        (!label.isEmpty && !hasSealedWords) || anchor != nil || audioPlace != nil || passage != nil || unknownKeys != UnknownKeys()
+    }
 
     /// The place is still usable when its words are unavailable.
     var withoutWords: Bookmark {
         var result = self
         result.label = ""
         result.anchor = nil
+        result.audioPlace = nil
+        result.passage = nil
+        result.unknownKeys = UnknownKeys()
         return result
     }
 
@@ -342,12 +366,13 @@ extension Bookmark {
     /// Only the reader sees the words. A numbered place with neither
     /// note nor anchor needs no ciphertext.
     func sealed(using key: SymmetricKey) throws -> Bookmark {
-        guard !label.isEmpty || anchor != nil else { return self }
-        let data = try JSONEncoder().encode(Words(label: label, anchor: anchor))
+        guard needsSealing else { return self }
+        // Use the bookmark's own coding rules to keep older audio marks
+        // and future fields together with the words that give them meaning.
+        let data = try JSONEncoder().encode(self)
         guard let bytes = try AES.GCM.seal(data, using: key, authenticating: context).combined else { throw UnlockFailure.damaged }
-        var saved = self
+        var saved = withoutWords
         saved.label = Self.prefix + bytes.base64EncodedString()
-        saved.anchor = nil
         return saved
     }
 
@@ -357,10 +382,13 @@ extension Bookmark {
         guard hasSealedWords else { return self }
         guard let bytes = Data(base64Encoded: String(label.dropFirst(Self.prefix.count))) else { throw UnlockFailure.damaged }
         let data = try AES.GCM.open(AES.GCM.SealedBox(combined: bytes), using: key, authenticating: context)
-        let words = try JSONDecoder().decode(Words.self, from: data)
+        let words = try JSONDecoder().decode(Self.self, from: data)
         var result = self
         result.label = words.label
         result.anchor = words.anchor
+        result.audioPlace = words.audioPlace
+        result.passage = words.passage
+        result.unknownKeys = words.unknownKeys
         return result
     }
 }

@@ -42,7 +42,7 @@ extension LibraryViewModel {
     /// sealed label, whose bytes identify the note in a sync merge.
     func protectEarlierNotes(of id: UUID) {
         guard let book = bookByID(id),
-              book.bookmarks.contains(where: { !$0.hasSealedWords && (!$0.label.isEmpty || $0.anchor != nil) })
+              book.bookmarks.contains(where: \.needsSealing)
         else { return }
         editBookmarks(of: id) { _ in }
     }

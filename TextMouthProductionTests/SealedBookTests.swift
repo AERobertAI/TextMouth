@@ -85,6 +85,41 @@ final class SealedBookTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: outside), words)
     }
 
+    /// A text edition can retain words from an earlier recording. Those
+    /// places and fields written by a newer app must not leak through
+    /// the library, the package record or an outgoing sync.
+    func testEarlierAudioPlacesAndUnknownWordsStayInsideTheWrapper() throws {
+        var book = try makeBook()
+        let secret = "Complete the tenon before marking the recess."
+        let anchor = TextAnchor(before: secret, after: "", fraction: 0.3)
+        let place = AudioEditPlaces.Place(chapter: 0, offset: 2)
+        let audio = AudioEditPlaces.Mark(file: .init(book: "42"), at: place, text: .init(at: place, anchor: anchor))
+        let passage = TranscriptPassageMark(chapter: 0, cursor: 2, entry: 0, offset: 2, words: secret)
+        var note = Bookmark(number: 1, chapterIndex: 0, characterOffset: 2)
+        note.passage = passage
+        note.audioPlace = audio
+        note.unknownKeys = UnknownKeys(["futureNote": .string(secret)])
+        book.unknownKeys = UnknownKeys(["futureWords": .string(secret)])
+        book.bookmarks = [note]
+        book.readingPosition = ReadingPosition(characterOffset: 2, anchor: anchor)
+        book.readingPosition?.audioPlace = audio
+        book.readingPosition?.passage = passage
+        try book.makeBookInfo().save(to: book.tmbDirectory)
+        let wrapped = try BookProtection.apply(.protect(password), to: book)
+        let encoded = try JSONEncoder().encode(wrapped.book)
+        let record = try Data(contentsOf: TextMouthPaths.bookInfoPath(in: book.tmbDirectory))
+        // Even an outdated row on another device is unsafe to publish.
+        let projection = SyncProjection.of(Library(books: [book]), contents: [:])
+        let projected = try JSONEncoder().encode(Array(projection.values.values))
+        for bytes in [encoded, record, projected] { XCTAssertNil(bytes.range(of: Data(secret.utf8))) }
+        let restored = try BookProtection.apply(.remove(XCTUnwrap(wrapped.file)), to: wrapped.book).book
+        XCTAssertEqual(restored.bookmarks.first?.passage, passage)
+        XCTAssertEqual(restored.bookmarks.first?.audioPlace, audio)
+        XCTAssertEqual(restored.bookmarks.first?.unknownKeys, note.unknownKeys)
+        XCTAssertEqual(restored.unknownKeys, book.unknownKeys)
+        XCTAssertEqual(restored.readingPosition?.audioPlace, audio)
+    }
+
     /// A library file, a note with an anchor, a saved edit and the
     /// listener's own original survive protection, a change and removal.
     func testProtectReadChangeAndRemove() throws {

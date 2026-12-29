@@ -485,7 +485,7 @@ extension LibraryViewModel {
             var next = replacement
             if current.readingPosition != previous.readingPosition {
                 next.readingPosition = current.readingPosition
-                next.readingPosition?.anchor = nil
+                next.readingPosition?.omitWords()
             }
             next.localVoiceSettings = current.localVoiceSettings
             current = next
