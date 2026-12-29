@@ -330,6 +330,29 @@ final class RightToLeftLayoutTests: XCTestCase {
         }
     }
 
+    /// `SentenceWording.isolated` leaves a string unchanged only when one
+    /// isolate pair spans the whole string; two separate isolates such as
+    /// `"a: b"` (`\u{2068}a\u{2069}: \u{2068}b\u{2069}`) still get wrapped.
+    func testIsolatedOnlySkipsSingleWholeSpanningIsolate() {
+        let twoIsolates = "\u{2068}a\u{2069}: \u{2068}b\u{2069}"
+        let wrappedTwo = SentenceWording.isolated(twoIsolates)
+        XCTAssertEqual(wrappedTwo, "\u{2068}\(twoIsolates)\u{2069}")
+        // Wrapping a second time is idempotent once one outer pair spans the whole string.
+        XCTAssertEqual(SentenceWording.isolated(wrappedTwo), wrappedTwo)
+
+        // Single whole-spanning isolates (FSI or LRI) stay unchanged.
+        XCTAssertEqual(SentenceWording.isolated("\u{2068}hello\u{2069}"), "\u{2068}hello\u{2069}")
+        XCTAssertEqual(SentenceWording.isolated("\u{2066}\u{2318}\u{2192}\u{2069}"), "\u{2066}\u{2318}\u{2192}\u{2069}")
+        // Unbalanced opener is not a single complete isolate.
+        XCTAssertEqual(SentenceWording.isolated("\u{2068}\u{2068}a\u{2069}"), "\u{2068}\u{2068}\u{2068}a\u{2069}\u{2069}")
+
+        // Real labelled pair in RTL holds two isolates and must be wrapped when nested in another join.
+        InterfaceLanguage.withScope(language: "ar", region: "US") {
+            let labelled = SentenceWording.labelled("a", "b")
+            XCTAssertEqual(SentenceWording.isolated(labelled), "\u{2068}\(labelled)\u{2069}")
+        }
+    }
+
     /// Displayed search snippets isolate their text and ellipses with FSI/PDI
     /// whenever snippet direction differs from interface direction, and leave
     /// same-direction snippets unchanged.

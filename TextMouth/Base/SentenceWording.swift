@@ -39,16 +39,45 @@ package enum SentenceWording {
     // MARK: - Direction Isolation
 
     /// Wraps `text` in First Strong Isolate (U+2068) and Pop Directional
-    /// Isolate (U+2069) when non-empty and not already isolated, so
-    /// mixed-script pieces (a Latin title, a number, and an Arabic word on one
-    /// line, or a search snippet whose ellipses must stay at its logical ends)
-    /// keep their own reading direction without disturbing surrounding text.
+    /// Isolate (U+2069) when non-empty and not already spanned by a single
+    /// isolate pair, so mixed-script pieces (a Latin title, a number, and an
+    /// Arabic word on one line, or a search snippet whose ellipses must stay
+    /// at its logical ends) keep their own reading direction without disturbing
+    /// surrounding text.
     package static func isolated(_ text: String) -> String {
-        guard !text.isEmpty else { return text }
-        if text.unicodeScalars.first == "\u{2068}", text.unicodeScalars.last == "\u{2069}" {
-            return text
-        }
+        guard !text.isEmpty, !isSingleIsolate(text) else { return text }
         return "\u{2068}\(text)\u{2069}"
+    }
+
+    /// Whether one directional isolate pair (LRI/RLI/FSI ... PDI) opens at the
+    /// first scalar of `text` and closes only at its last scalar. A string
+    /// holding two separate isolates such as "\u{2068}a\u{2069}: \u{2068}b\u{2069}"
+    /// returns false because nesting depth reaches zero before the end.
+    private static func isSingleIsolate(_ text: String) -> Bool {
+        let scalars = text.unicodeScalars
+        guard let first = scalars.first, isIsolateOpener(first),
+              scalars.last == "\u{2069}" else { return false }
+        var depth = 0
+        var index = scalars.startIndex
+        while index < scalars.endIndex {
+            let scalar = scalars[index]
+            let next = scalars.index(after: index)
+            if isIsolateOpener(scalar) {
+                depth += 1
+            } else if scalar == "\u{2069}" {
+                depth -= 1
+                if depth == 0 {
+                    return next == scalars.endIndex
+                }
+            }
+            index = next
+        }
+        return false
+    }
+
+    /// Whether `scalar` opens a Unicode directional isolate (LRI, RLI, or FSI).
+    private static func isIsolateOpener(_ scalar: Unicode.Scalar) -> Bool {
+        scalar == "\u{2066}" || scalar == "\u{2067}" || scalar == "\u{2068}"
     }
 
     /// Isolates `text` with FSI/PDI (U+2068...U+2069) in right-to-left
