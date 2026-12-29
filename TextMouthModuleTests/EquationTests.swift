@@ -480,6 +480,25 @@ final class EquationTests: XCTestCase {
         }
     }
 
+    /// A fraction following a number must not extend the numerator.
+    /// Keep a following factor out of the denominator as well.
+    func testAdjacentFractionsStaySeparate() throws {
+        let half = "<mfrac><mn>1</mn><mn>2</mn></mfrac>"
+        for (source, reading) in [
+            ("<mn>2</mn>\(half)", "2 1/2"),
+            ("<mn>2</mn><mo>&#x2064;</mo>\(half)", "2 + 1/2"),
+            ("\(half)<mi>x</mi>", "(1/2)x"),
+            ("<mi>y</mi>\(half)", "y(1/2)"),
+            ("\(half)\(half)", "(1/2)(1/2)"),
+            ("<mo>(</mo>\(half)<mo>)</mo>", "(1/2)"),
+            ("\(half)<mo>+</mo>\(half)", "1/2 + 1/2")
+        ] {
+            let value = try read(source)
+            XCTAssertEqual(value.reading, reading, source)
+            XCTAssertEqual(EquationXML.equation(in: Data(value.mathML.utf8)), value, source)
+        }
+    }
+
     /// An unfamiliar grouping element must not silence the whole sentence.
     /// Prefer the author's alternative, then keep the visible children
     /// without copying the unknown element or a hidden annotation.

@@ -48,7 +48,7 @@ package struct Equation: Equatable, Sendable {
     let content: String
     /// What the parent needs to know before adjoining another term.
     /// Do not guess this from the parentheses or the serialized markup.
-    enum Form { case atom, expression, script, limits }
+    enum Form { case atom, expression, fraction, script, limits }
     var form: Form = .atom
 
     /// The root of the equation, including the fallback for a text reader.
@@ -121,8 +121,19 @@ package struct Equation: Equatable, Sendable {
         // early, as in (a)(b). Adjacent digits can be split across runs.
         var level = 0
         var enclosed = true
-        for part in parts {
-            let text = part.reading
+        for (index, part) in parts.enumerated() {
+            var text = part.reading
+            if part.form == .fraction {
+                // Leave an integer and a following fraction separate, as
+                // in 2 1/2. Give adjacent factors a clear boundary on
+                // either side of the division, as in y(1/2)x.
+                if words.last?.isNumber == true { words += " " }
+                let next = index + 1 < parts.count ? parts[index + 1].reading.first : nil
+                if words.last.map({ $0.isLetter || ")]}".contains($0) }) == true
+                    || next.map({ $0.isLetter || $0.isNumber || "([{√".contains($0) }) == true {
+                    text = part.operand()
+                }
+            }
             if level == 0 && !words.isEmpty { enclosed = false }
             if ["(", "[", "{"].contains(text) { level += 1 }
             if [")", "]", "}"].contains(text) { level -= 1 }
@@ -141,7 +152,7 @@ package struct Equation: Equatable, Sendable {
     /// A base or one side of a fraction needs grouping when it contains
     /// several terms, including a nested division.
     private func operand(asBase: Bool = false) -> String {
-        let grouped = form == .expression || form == .limits || (asBase && form == .script)
+        let grouped = form == .expression || form == .fraction || form == .limits || (asBase && form == .script)
         return grouped ? "(" + reading + ")" : reading
     }
 
@@ -151,7 +162,7 @@ package struct Equation: Equatable, Sendable {
         let attribute = hasBar ? "" : " linethickness=\"0\""
         let line = hasBar ? operand() + "/" + denominator.operand() : "[\(reading); \(denominator.reading)]"
         return Self(reading: line, content: "<mfrac\(attribute)>\(content)\(denominator.content)</mfrac>",
-                    form: hasBar ? .expression : .atom)
+                    form: hasBar ? .fraction : .atom)
     }
 
     /// An ordinary square root, or a radical with a degree.
