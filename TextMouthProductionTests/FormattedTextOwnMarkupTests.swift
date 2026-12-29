@@ -365,6 +365,28 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         XCTAssertTrue(host.played.isEmpty)
     }
 
+    /// WebKit can ask about navigation before the page reports which link
+    /// the person pressed. Deliver that number during the chapter lookup.
+    func testGoBackUsesALinkReportedWhileLookingUpAnotherChapter() async throws {
+        let host = try makeShown().host
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        let number = await host.script("return Array.from(document.querySelectorAll('a[href]')).indexOf(document.getElementById('next'))")
+        let link = try XCTUnwrap(number as? Int)
+        XCTAssertGreaterThanOrEqual(link, 0)
+        host.coordinator.bookLinkPressed(path: "OEBPS/ch2.xhtml", anchor: "deck")
+        host.coordinator.notePressedLink(link)
+
+        let moved = await host.wait { host.settled.count == 2 }
+        XCTAssertTrue(moved)
+        XCTAssertEqual(host.coordinator.linkReturn?.link, link)
+        XCTAssertTrue(host.coordinator.returnToLink())
+        let back = await host.wait { host.settled.count == 3 }
+        XCTAssertTrue(back)
+        let onLink = await pageComesTo(host, "return document.activeElement?.id === 'next'")
+        XCTAssertTrue(onLink)
+    }
+
     /// A link to a place another chapter lacks shows that chapter from its
     /// start, as a browser does, with focus there and nothing said.
     func testALinkToAMissingPlaceOfAnotherChapterGoesToItsStart() async throws {
