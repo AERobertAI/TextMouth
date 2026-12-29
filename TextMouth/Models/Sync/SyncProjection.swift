@@ -338,8 +338,8 @@ struct SyncProjection: Equatable, Sendable {
     /// location, or a place's own voice, speed, and pitch.
     fileprivate var unreadableMarks: Set<SyncKey> = []
     /// Evidence for removals only, never stored. Losing a download or dropping an item from
-    /// the newest-N window must not say Mark as Unplayed or delete a bookmark.
-    fileprivate var episodeRows: Set<SyncEpisode> = []
+    /// the newest-N window must not say Mark as Unplayed or delete a bookmark. Each episode with its row's ID.
+    fileprivate var episodeRows: [SyncEpisode: UUID] = [:]
     fileprivate var episodeRecords: [UUID: FeedRecord] = [:]
     /// The books whose saved places this projection leaves out (`leaveOut(placesOf:settingsOf:)`).
     fileprivate var booksWithoutPlaces: Set<UUID> = []
@@ -680,7 +680,8 @@ extension SyncProjection {
             guard let link = row.feedLink, known.contains(link.feedID),
                   !library.feedShelf.indexesLeftAlone.contains(link.feedID) else { continue }
             let episode = SyncEpisode(feedID: link.feedID, itemID: link.itemID)
-            guard episodeRows.insert(episode).inserted else { continue }
+            guard episodeRows[episode] == nil else { continue }
+            episodeRows[episode] = row.id
             if let place = row.readingPosition, !place.hasUnreadableLocation {
                 values[.feedItem(episode, .position)] = SyncValueCoding.json(place)
             }
@@ -1020,17 +1021,31 @@ struct SyncLaunchHold: Sendable {
     private(set) var hasObservedFeeds = false
     /// Whether the feeds' hold has ended.
     private var hasSettledFeeds = false
+    /// The row of each episode when it was last looked at (`observeLaunch`).
+    private var episodeRows: [SyncEpisode: UUID] = [:]
 
     init() {}
 
     /// Looks at the library as it stands at launch: the first call holds what of the library
     /// the baseline has and `now` lacks, and the first call whose `now` has the feeds holds what
-    /// is missing of them the same way. Later calls hold nothing more, and let go of what is
-    /// there again: once a person has made it, or it was put back, its loss is a person's.
-    mutating func observeLaunch(baseline: SyncProjection, now: SyncProjection) {
+    /// is missing of them the same way. Later calls let go of what is there again: once a person
+    /// has made it, or it was put back, its loss is a person's. They hold nothing more, but for an
+    /// episode whose row is gone, as Move to Library takes it, or is a new one. The feed store gives
+    /// a new download what the last merge left waiting for it, and that is nothing where the episode
+    /// had a row by then: no person took the bookmarks that the new row lacks.
+    /// - Returns: Whether something of such an episode is held, which the next merge puts in its
+    ///   new row or leaves waiting for one.
+    @discardableResult
+    mutating func observeLaunch(baseline: SyncProjection, now: SyncProjection) -> Bool {
         held = held.filter { now.values[$0] == nil }
         let observesFeeds = !hasObservedFeeds && !now.leavesFeedsAlone
-        guard !hasObserved || observesFeeds else { return }
+        let parted = now.leavesFeedsAlone ? [] : Set(episodeRows.filter { now.episodeRows[$0.key] != $0.value }.keys)
+        if !now.leavesFeedsAlone { episodeRows = now.episodeRows }
+        let left: [SyncKey] = parted.isEmpty ? [] : baseline.values.compactMap { key, value in
+            value != .null && key.isSavedPlace && now.values[key] == nil && key.episode.map(parted.contains) == true ? key : nil
+        }
+        held.formUnion(left)
+        guard !hasObserved || observesFeeds else { return !left.isEmpty }
         let observesLibrary = !hasObserved
         hasObserved = true
         if observesFeeds { hasObservedFeeds = true }
@@ -1043,6 +1058,7 @@ struct SyncLaunchHold: Sendable {
             default: return now.holdsPlaceWithout(key)
             }
         })
+        return !left.isEmpty
     }
 
     /// A rebuilt episode can still lack both marks when the first merge
@@ -1177,7 +1193,7 @@ extension SyncMerge {
                 // A vanished book takes its bookmarks with it.
                 if now.values[.book(book, .presence)] != nil { changes[key] = .null }
             case .feedBookmark(let episode, _):
-                if reportsRemoval && !held.contains(key) && now.episodeRows.contains(episode) { changes[key] = .null }
+                if reportsRemoval && !held.contains(key) && now.episodeRows[episode] != nil { changes[key] = .null }
             case .feedItem(let episode, .played):
                 guard reportsRemoval && !held.contains(key) else { continue }
                 let id = episode.feedID

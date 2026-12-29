@@ -1253,7 +1253,7 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         var record = whole
         record.items[0].deletedDate = Date(timeIntervalSince1970: 10)
         let first = try await world.mac.engine.record(library: library, feeds: [show], feedRecords: [show.id: record])
-        XCTAssertFalse(first.deletesEpisodes)
+        XCTAssertFalse(first.changesWaitingEpisodes)
 
         // A new start finds nothing to say of it either. A deletion made now goes out alone.
         try world.restart(\.mac)
@@ -1263,12 +1263,54 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         record.items[1].deletedDate = date
         let second = try await world.mac.engine.record(library: library, feeds: [show], feedRecords: [show.id: record])
         XCTAssertEqual(second.recorded, 1)
-        XCTAssertTrue(second.deletesEpisodes)
+        XCTAssertTrue(second.changesWaitingEpisodes)
         _ = try await world.mac.engine.exchange(in: world.folder)
         try await world.phone.engine.record(library: library, feeds: [show], feedRecords: [show.id: whole])
         _ = try await world.phone.engine.exchange(in: world.folder)
         let merge = await world.phone.engine.application(for: library, feeds: [show], voices: nil, feedRecords: [show.id: whole])
         XCTAssertEqual(merge.feeds.edits[show.id], [SyncEpisodeEdit(itemID: "guid:b", wasPlayed: nil, mark: .deleted(date))])
+    }
+
+    /// Move to Library takes an episode's row along, and a later download makes a new one. That one has no place and no
+    /// bookmarks, as the last merge had a row for them and left nothing waiting. It must not delete them on the other
+    /// device, whether a record saw the episode without a row or not. What the listener then removes is removed.
+    func testADownloadMadeAnewTakesNoBookmarkFromTheOtherDevice() async throws {
+        let folder = BookFolder(name: "Show")
+        let show = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.com/anew")), folderID: folder.id,
+                        subscribedDate: Date(timeIntervalSince1970: 1))
+        let mark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 300, label: "Quote")
+        var row = SyncTestFixtures.book(format: .audio)
+        row.feedLink = FeedBookLink(feedID: show.id, itemID: "guid:one")
+        row.readingPosition = ReadingPosition(characterOffset: 900)
+        row.bookmarks = [mark]
+        var moved = row
+        moved.feedLink = nil
+        var anew = SyncTestFixtures.book(format: .audio)
+        anew.feedLink = row.feedLink
+        for seesItLeave in [true, false] {
+            let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("episode-anew-\(seesItLeave)"))
+            let engine = world.mac.engine
+            try await engine.record(library: SyncTestFixtures.library(books: [row], folders: [folder]), feeds: [show])
+            if seesItLeave {
+                let left = try await engine.record(library: SyncTestFixtures.library(books: [moved], folders: [folder]), feeds: [show])
+                XCTAssertTrue(left.changesWaitingEpisodes)
+            }
+            let library = SyncTestFixtures.library(books: [moved, anew], folders: [folder])
+            let again = try await engine.record(library: library, feeds: [show])
+            XCTAssertNotEqual(again.changesWaitingEpisodes, seesItLeave)
+
+            let merge = await engine.application(for: library, feeds: [show], voices: nil)
+            let filled = try XCTUnwrap(merge.library.books.first { $0.id == anew.id })
+            XCTAssertEqual(filled.readingPosition?.characterOffset, 900)
+            XCTAssertEqual(filled.bookmarks.map(\.id), [mark.id])
+            try await engine.didApply(merge, keys: merge.appliedKeys)
+            var without = filled
+            without.bookmarks = []
+            let removal = try await engine.record(
+                library: SyncTestFixtures.library(books: [moved, without], folders: [folder]), feeds: [show]
+            )
+            XCTAssertEqual(removal.recorded, 1)
+        }
     }
 
     /// Each device keeps the time at which its own listener deleted the episode. Sent again by every record, the two

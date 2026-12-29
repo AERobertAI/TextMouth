@@ -855,9 +855,9 @@ struct SyncCenterEnvironment {
         if newlyHeld, !status.isSyncing {
             environment.announce(heldRemovalReport)
         }
-        // A returned book needs its newer values. A deletion needs its waiting
-        // mark on this device too, even when the next sync reads nothing new.
-        if result.returnsBooks || result.deletesEpisodes { applyAgain = true }
+        // A returned book needs its newer values, and so does what waits for an
+        // episode's download, even when the next sync reads nothing new.
+        if result.returnsBooks || result.changesWaitingEpisodes { applyAgain = true }
         try await findRuleVersions(with: engine)
     }
 

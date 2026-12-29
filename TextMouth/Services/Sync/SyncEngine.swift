@@ -42,9 +42,9 @@ struct SyncRecordResult: Equatable, Sendable {
     /// Whether a book removed here is back from Recently Deleted (FR103): the store may hold newer values for its
     /// row, which only an apply puts there.
     var returnsBooks = false
-    /// A local Delete Episode must reach the waiting marks before the
-    /// catalogue expires its record, even if no other device writes.
-    var deletesEpisodes = false
+    /// What was done to an episode must reach what waits for a download, even if no other device writes: a Delete
+    /// Episode… before the catalogue expires its record, and the place and bookmarks of a row that is gone or made anew.
+    var changesWaitingEpisodes = false
     /// What of the library this version can't read, so that it was not recorded (B134).
     var unreadable = SyncUnreadableParts()
     /// The books whose new file here is of the other kind, text or audio, than the one the other devices have. Their
@@ -355,7 +355,7 @@ actor SyncEngine {
         // The feeds often load after the library (FR56). What a launch asks of a value, its first record alone answers:
         // the feeds' record comes later, and must find nothing of the books to undo.
         let isJustRead: @Sendable (SyncKey) -> Bool = { $0.subscription == nil ? opening : openingFeeds }
-        launchHold.observeLaunch(baseline: baseline, now: projection)
+        let partsWithEpisodes = launchHold.observeLaunch(baseline: baseline, now: projection)
         var changes = SyncMerge.changes(from: baseline, to: projection, hold: launchHold)
         // The rows the store has and this baseline doesn't: at launch they are copies from before it forgot them.
         let newRows = Set(changes.keys.compactMap(\.rowPresence)).filter(isNewToBaseline)
@@ -509,7 +509,7 @@ actor SyncEngine {
         return SyncRecordResult(
             recorded: recorded, heldRemovals: heldBooks.count, heldFeedRemovals: heldFeeds.count, heldKeys: heldKeys,
             returnsBooks: !returned.isEmpty,
-            deletesEpisodes: changes.keys.contains { $0.isEpisodeDeletion && !staying.contains($0) },
+            changesWaitingEpisodes: partsWithEpisodes || changes.keys.contains { $0.isEpisodeDeletion && !staying.contains($0) },
             unreadable: SyncUnreadableParts(of: library, feeds: feeds), booksWithoutPlaces: otherKind.replaced
         )
     }
