@@ -158,7 +158,7 @@ final class AudioEditSession: ObservableObject {
             let (list, policy, policyAtLastEdit) = try await Self.changeHistory(place: place, startingOver: startingOver) { history in
                 (history.listOrNew(for: file), history.policyOverride, history.policyAtLastEdit)
             }
-            let base = try await Self.loadBase(of: list, place: place)
+            let base = try await Self.loadEditorBase(of: list, place: place)
             let baseChecksum = try await Self.checksumOfBase(of: list, place: place)
             let scratch = try AudioEditScratch.folder(for: bookID)
             let makeProcessor = library.audioEditProcessorFactory()
@@ -522,7 +522,7 @@ final class AudioEditSession: ObservableObject {
         }
         policyOverride = policy
         policyAtLastEdit = atLastEdit
-        base = try await Self.loadBase(of: list, place: place)
+        base = try await Self.loadEditorBase(of: list, place: place)
         baseChecksum = list.original == nil ? list.file.checksum : nil
         processor = makeProcessor(AudioEditComposition.Sources(base: base, package: place.package, scratch: scratch))
         timelines = [:]
@@ -782,10 +782,30 @@ final class AudioEditSession: ObservableObject {
     private static func loadBase(of list: AudioEditList, place: AudioBookPlace) async throws -> AudioEditBase {
         let file = list.original?.file ?? list.audioFile
         guard let url = AudioEditPackage.url(of: file, in: place.package) else { throw AudioEditError.fileOutsidePackage }
-        var base = try await AudioEditBase.load(url, name: file)
+        return try await AudioEditBase.load(url, name: file)
+    }
+
+    /// The same audio with the section starts the editor shows, and the
+    /// manifest they come from.
+    private static func loadEditorBase(of list: AudioEditList, place: AudioBookPlace) async throws -> AudioEditBase {
+        var base = try await loadBase(of: list, place: place)
         let duration = base.timeline.duration
-        let preview: ([AudioEditMarker]?, String?) = try await OffMainWork.runThrowing {
-            let folder = place.package.appendingPathComponent(place.bookFile)
+        (base.sectionMarks, base.sectionManifest) = try await OffMainWork.runThrowing {
+            try sectionMarks(of: list, lasting: duration, place: place)
+        }
+        return base
+    }
+
+    /// Where the sections start in the audio `list`'s edits begin with, and
+    /// the checksum of their manifest. Nil for a book without sections.
+    /// - Throws: `AudioEditError.editDoesNotFit` where the times kept for the
+    ///   original don't give the sections as they are now. The manifest was
+    ///   changed by hand, or another version wrote the list without them.
+    nonisolated private static func sectionMarks(
+        of list: AudioEditList, lasting duration: Double, place: AudioBookPlace
+    ) throws -> (marks: [AudioEditMarker]?, manifest: String?) {
+        let folder = place.package.appendingPathComponent(place.bookFile)
+        do {
             guard list.audioFile.hasPrefix(place.bookFile + "/"),
                   let found = try AudioEditorTracks.manifest(in: folder, package: place.package),
                   let sections = found.manifest.segments, !sections.isEmpty else {
@@ -797,9 +817,9 @@ final class AudioEditSession: ObservableObject {
             var edit = AudioSectionEdit(previous: list.original?.sections, clock: AudioSectionClock(duration: duration))
             _ = try edit.sections(sections, file: found.location.name(ofTrackAt: path))
             return (edit.marks, FingerprintHasher.md5.digestOfData(found.bytes))
+        } catch let error as AudioEditError where list.original != nil && [.sectionTiming, .fileChanged].contains(error) {
+            throw AudioEditError.editDoesNotFit("The original's times don't give the sections of the manifest.") // l10n: no (for the debug log)
         }
-        (base.sectionMarks, base.sectionManifest) = preview
-        return base
     }
 
     /// The checksum of the book's file, when `list`'s edits start from it, no

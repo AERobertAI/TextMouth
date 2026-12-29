@@ -385,6 +385,32 @@ final class AudioSectionSaveTests: XCTestCase {
         XCTAssertEqual(manifest.segments?.map(\.endTime), [1, 2, 3])
     }
 
+    /// After a hand edit of the manifest the kept times no longer fit. The
+    /// editor says so as for any other audio, so that it can offer to start
+    /// over, and then shows the sections as they are now.
+    func testAChangedManifestLeavesAWayToStartOver() async throws {
+        let (model, book, package) = try sectionBook()
+        let file = "audio/a.wav"
+        try await withSession(of: book, audioFile: file, in: model) { session in
+            try await session.perform(.cut(.init(start: 0.25, end: 0.75)))
+            try await session.save()
+        }
+        let sound = try Data(contentsOf: package.appendingPathComponent(file))
+        let found = try XCTUnwrap(AudioManifest.read(inAudioFolder: book.bookFileURL))
+        var sections = try XCTUnwrap(found.manifest.segments)
+        sections[1] = AudioSegment(title: "Stop 2", file: "a.wav", startTime: 0.6, endTime: 1.5)
+        try BookManifestFile.encoded(AudioManifest(segments: sections)).write(to: found.location.url)
+        do {
+            try await AudioEditSession.open(bookID: book.id, audioFile: file, in: model).close()
+            XCTFail("The old times would be saved over the new ones.")
+        } catch AudioEditError.editDoesNotFit {}
+        let session = try await AudioEditSession.open(bookID: book.id, audioFile: file, in: model, startingOver: true)
+        defer { session.close() }
+        XCTAssertEqual(session.sectionMarks.map(\.time), [0, 0.6, 1.5])
+        XCTAssertFalse(session.canUndo)
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(file)), sound)
+    }
+
     /// Times summed over several edits can miss the length of the file by
     /// a last bit. A section cut away at the end still saves there, with
     /// its page, and can be edited again without the original.
