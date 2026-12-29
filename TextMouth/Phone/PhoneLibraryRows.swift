@@ -337,6 +337,19 @@ final class PhoneLibraryRows: ObservableObject {
         library.shownLocation = location
     }
 
+    /// A pasted or dropped address can arrive after Back or a sync. Check
+    /// the live folder, even if the rows haven't heard of its replacement yet.
+    func addressDestination(in screen: SheetConfirmations) -> @MainActor () -> LibraryLocation? {
+        { [weak self, location, folderID, stillOpen = screen.stillOpen] in
+            guard let self, stillOpen(), self.location == location, self.editSelection == nil else { return nil }
+            if location.folderPath.isEmpty { return location }
+            guard let folderID, self.library.library.folders.contains(where: {
+                $0.id == folderID && $0.fullPath == location.folderPath
+            }) else { return nil }
+            return location
+        }
+    }
+
     /// Capture the chosen sort before dismissal. The Library can stay
     /// alive behind a reader and return with the very same rows.
     func sortIsCurrent(in screen: SheetConfirmations) -> @MainActor () -> Bool {

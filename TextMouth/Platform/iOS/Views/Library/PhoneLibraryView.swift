@@ -268,7 +268,9 @@ struct PhoneLibraryView: View {
                 arrive()
             }
         }
-        .onDrop(of: [.url], delegate: webAddressDrop) // lint-ok: Paste Web Address is also a menu, rotor and keyboard action.
+        .onDrop( // lint-ok: Paste Web Address is also a menu, rotor and keyboard action.
+            of: rows.editSelection == nil ? [.url] : [], delegate: WebAddressDrop(take: addressOffer)
+        )
         .searchable(
             text: $searchText,
             placement: .navigationBarDrawer(displayMode: .always),
@@ -651,12 +653,16 @@ struct PhoneLibraryView: View {
         .voiceOverActions([VoiceOverAction(AddFromURLWording.pasteAddress, perform: pasteWebAddress)])
     }
 
-    /// Keep the address with the list it was dropped or pasted onto. A
-    /// provider may finish after a move to another folder or an import question.
-    private var webAddressDrop: WebAddressDrop {
-        let location = rows.location
-        return WebAddressDrop { address in
-            guard rows.location == location, rows.editSelection == nil, libraryInFront else { return }
+    /// Only the list that asked for the address can open its sheet or
+    /// announce a refusal. A provider can finish after a move or a question.
+    private var addressOffer: @MainActor (URL?) -> Void {
+        let destination = rows.addressDestination(in: confirmations)
+        return { address in
+            guard let location = destination(), libraryInFront else { return }
+            guard let address else {
+                PhoneAnnouncer.say(AddFromURLWording.noAddressPasted)
+                return
+            }
             endTyping()
             PhoneAddFromURLHub.shared.offer(address, in: library, at: location)
         }
@@ -666,10 +672,8 @@ struct PhoneLibraryView: View {
     /// share it and a paste of ordinary text both leave the Library alone.
     private func pasteWebAddress() {
         guard rows.editSelection == nil, libraryInFront else { return }
-        let drop = webAddressDrop
-        WebAddressDrop.loadAddress(from: PhoneAddFromURLHub.clipboard(), onFailure: {
-            if libraryInFront { PhoneAnnouncer.say(AddFromURLWording.noAddressPasted) }
-        }, then: drop.take)
+        let offer = addressOffer
+        WebAddressDrop.loadAddress(from: PhoneAddFromURLHub.clipboard(), onFailure: { offer(nil) }, then: offer)
     }
 
     /// Both modes sort the same list and return focus to the same button.
