@@ -353,6 +353,7 @@ final class ReaderUITests: TextMouthUITestCase {
         }
         tap(app.buttons["Book Actions"], until: app.buttons["Book Settings"], in: app, what: "Book Actions")
         XCTAssertFalse(app.buttons["Release Media Controls"].exists, "This book has never played")
+        XCTAssertFalse(app.buttons["Sync Now"].exists, "Sync is off")
         // A text label alone would satisfy the order check. Both commands
         // must be buttons, though pressing either would speak aloud.
         for command in SpeakInfoUITests.commands {

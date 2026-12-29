@@ -368,7 +368,9 @@ struct PhoneReaderView: View {
             // Edit Text… and Edit Manifest…, each for a book the Mac offers its command for, open the editor over the reader (FR84).
             items += PhoneBookEditCommand.menuItems(for: reader)
             // Keep these after the book's own commands and before the spoken reports.
-            items += [ShortcutAction.searchLibrary, .releaseMediaControls].compactMap { menuAction($0, for: reader, keys: keys) }
+            items += [ShortcutAction.searchLibrary, .releaseMediaControls, .syncNow].compactMap {
+                menuAction($0, for: reader, keys: keys)
+            }
         }
         // Read both cards as the menu opens, without observing progress in the reader.
         let library = session.library
@@ -382,13 +384,24 @@ struct PhoneReaderView: View {
         return items + speakInfoMenuItems(namedWith: keys)
     }
 
+    /// A menu opened before sync reported a large removal must never
+    /// confirm it. Check this again at the press, before running the key's command.
+    private func menuRefusal(_ command: ShortcutAction) -> String? {
+        guard command == .syncNow else { return nil }
+        return PhoneSyncSettingsModel.readerSyncRefusal(SyncCenter.shared.status, recovering: session.library.indexRecovery != nil)
+    }
+
     /// Use the key's eligibility when the menu opens and again as it closes.
     /// The book can have changed or lost the controls while the menu was up.
     private func menuAction(_ command: ShortcutAction, for reader: ReaderViewModel, keys: ShortcutKeys) -> UIAction? {
-        guard readerHandler(command) != nil else { return nil }
+        guard menuRefusal(command) == nil, readerHandler(command) != nil else { return nil }
         return UIAction(title: command.title, subtitle: keys.words(for: command)) { _ in
             Task { @MainActor in
                 guard session.reader === reader, readerShortcuts.available() else { return }
+                if let reason = menuRefusal(command) {
+                    PhoneAnnouncer.say(reason)
+                    return
+                }
                 readerHandler(command)?()
             }
         }
