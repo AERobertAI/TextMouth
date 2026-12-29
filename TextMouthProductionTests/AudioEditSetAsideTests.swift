@@ -603,7 +603,13 @@ final class AudioEditSetAsideTests: XCTestCase {
         XCTAssertNil(row.audio?.hold)
         let question = KeptCopiesModel.Question(copy: row, isDeleting: true)
         let copy = LibraryIndexQuarantine.copyURL(for: history, at: Date(), marker: ".set-aside-")
-        for incoming in [bytes, Data(#"{"version":99,"files":[]}"#.utf8), Data("broken".utf8)] {
+        // Valid JSON with an unfamiliar spelling of a take is no proof
+        // that the recording is unused. This one resolves to the same file.
+        let text = String(decoding: bytes, as: UTF8.self)
+        let alternate = AudioEditPackage.takesFolder + "/../takes/" + (take as NSString).lastPathComponent
+        let alias = Data(text.replacingOccurrences(of: take, with: alternate).utf8)
+        XCTAssertNotEqual(alias, bytes)
+        for incoming in [bytes, alias, Data(#"{"version":99,"files":[]}"#.utf8), Data("broken".utf8)] {
             try incoming.write(to: copy, options: .atomic)
             let said = await list.model.carryOut(question)
             XCTAssertNil(said)

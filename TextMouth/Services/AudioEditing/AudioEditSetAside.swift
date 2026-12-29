@@ -144,18 +144,24 @@ enum AudioEditSetAside {
         /// Nil means that no sound can be ruled out. File names may differ
         /// only in case on a volume shared with a Mac.
         init(today: AudioEditHistory?, histories: some Sequence<AudioEditHistory?>) {
-            current = today.map(Self.files)
+            current = today.flatMap(Self.files)
             var names = Set<String>()
             for copy in histories {
-                guard let history = copy else { kept = nil; return }
-                names.formUnion(Self.files(history))
+                guard let files = copy.flatMap(Self.files) else { kept = nil; return }
+                names.formUnion(files)
             }
             kept = names
         }
 
         /// Undo can need the file before the first save as well as takes.
-        private static func files(_ history: AudioEditHistory) -> Set<String> {
-            Set(history.takesInUse.map(key)).union(history.files.compactMap { $0.original?.file.lowercased() })
+        /// An unfamiliar path can alias any of them. Don't guess which.
+        private static func files(_ history: AudioEditHistory) -> Set<String>? {
+            let takes = history.takesInUse, originals = history.files.compactMap { $0.original?.file }
+            guard takes.allSatisfy(AudioEditPackage.isTake), originals.allSatisfy(AudioEditPackage.isOriginal),
+                  history.files.allSatisfy({ list in
+                      list.original != nil || list.renderedCursor.map { $0 <= list.cursor } == true
+                  }) else { return nil }
+            return Set(takes.map(key)).union(originals.map(key))
         }
 
         /// Map both locations of a take to its live path. Originals keep

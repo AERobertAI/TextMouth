@@ -147,12 +147,13 @@ final class SyncBothFilesKeptTests: XCTestCase {
     func testADeviceOnlyHistoryKeepsItsSoundsWhenADeletionArrives() async throws {
         let file = "minutes.wav", live = AudioEditPackage.takesFolder + "/live.caf"
         let kept = AudioEditPackage.setAsideTakesFolder + "/stored.caf", original = AudioEditPackage.originalFile(forAudioFile: file)
-        let texts = [file: "book", live: "live", kept: "stored", original: "original"]
+        let nested = AudioEditPackage.takesFolder + "/earlier/live.caf"
+        let texts = [file: "book", live: "live", kept: "stored", original: "original", nested: "earlier"]
         let devices = try await makeDevices(3, texts: texts, source: file)
         let mac = try XCTUnwrap(devices.first), phone = try XCTUnwrap(devices.dropFirst().first), other = try XCTUnwrap(devices.last)
         let local = AudioEditPackage.historyPath + LibraryIndexQuarantine.nameMarker + "20261220T121100Z"
         try write("damaged", as: local, on: phone)
-        let removed = [kept, live, original]
+        let removed = [kept, live, original, nested]
         try deleteInTextMouth(removed, in: mac.package)
         let version = try send(from: mac, source: file)
         let held = try await take(version, on: phone, source: file)

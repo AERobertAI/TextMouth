@@ -108,7 +108,7 @@ enum AudioEditPackage {
 
     /// Files whose removal by sync must wait for the edit histories.
     static func isEditSound(_ path: String) -> Bool {
-        isTake(path) || path.hasPrefix(setAsideTakesFolder + "/") || isOriginal(path)
+        path.hasPrefix(takesFolder + "/") || path.hasPrefix(setAsideTakesFolder + "/") || isOriginal(path)
     }
 
     // MARK: Paths Inside the Package
