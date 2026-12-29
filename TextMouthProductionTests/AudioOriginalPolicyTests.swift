@@ -222,6 +222,34 @@ final class AudioOriginalPolicyTests: XCTestCase {
 
     // MARK: - An Edited Audiobook's Original
 
+    /// The copy stays useful after Put Back even when the current edits
+    /// are already saved. Deleting that copy lets the policy apply again.
+    func testTheOriginalOutlivesEveryKeptHistoryThatNeedsIt() throws {
+        let package = try makeEditedPackage(policy: nil, rendered: true)
+        let list = try editList(in: package), original = try XCTUnwrap(list.original)
+        let name = try AudioEditPackage.keepSetAside(list, inPackage: package)
+        let due = Self.saved.addingTimeInterval(30 * Self.day)
+        let kept = sweep([package], bookFile: list.audioFile, global: .delete, now: due)
+        XCTAssertEqual(kept.removed, 0)
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(original.file)), Data("survey audio".utf8))
+        XCTAssertEqual(try editList(in: package).original, original)
+        try FileManager.default.removeItem(at: AudioEditPackage.folder(in: package).appendingPathComponent(name))
+        let released = sweep([package], bookFile: list.audioFile, global: .delete, now: due)
+        XCTAssertEqual(released.removed, 1)
+    }
+
+    /// A damaged record can name the book itself. It cannot give the
+    /// sweep leave to unlink the recording a listener still plays.
+    func testAnOriginalThatNamesTheBookDoesNotDeleteItsAudio() throws {
+        let package = try makeRecordingPackage(policy: nil)
+        var record = try XCTUnwrap(BookOrigin.load(fromPackage: package))
+        record.originalTake?.fileName = "Ridge Walk.m4a"
+        try record.save(toPackage: package)
+        let result = sweep([package], global: .delete, now: Self.saved)
+        XCTAssertEqual(result.failed, 1)
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent("Ridge Walk.m4a")), Data("audio".utf8))
+    }
+
     /// An imported audiobook's original, a copy of its file from before its
     /// first edit, is deleted when its day comes, once the book's audio
     /// holds its edits: the history then keeps the edits for reference, and

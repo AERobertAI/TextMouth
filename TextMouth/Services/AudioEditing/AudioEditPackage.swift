@@ -96,13 +96,19 @@ enum AudioEditPackage {
         "\(folderName)/\(originalsFolderName)/\(audioFile)"
     }
 
+    /// A hand-edited history cannot turn another file, such as the book
+    /// or an inserted sound, into an original due for deletion.
+    static func isOriginal(_ path: String) -> Bool {
+        path == BookOrigin.originalTakeFileName || (isInsidePackage(path) && path.hasPrefix("\(folderName)/\(originalsFolderName)/"))
+    }
+
     // MARK: Paths Inside the Package
 
     /// Whether `path` names a place inside a package: relative, not empty,
     /// and without an empty, ".", or ".." component that could make it reach
     /// elsewhere.
     static func isInsidePackage(_ path: String) -> Bool {
-        guard !path.isEmpty, !path.hasPrefix("/") else { return false }
+        guard !path.isEmpty, !path.hasPrefix("/"), !path.contains("\0") else { return false }
         return path.split(separator: "/", omittingEmptySubsequences: false)
             .allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." }
     }

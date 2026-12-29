@@ -167,10 +167,14 @@ enum AudioOriginalSweep {
     ) -> Result {
         let policy = history.effectivePolicy(global: global)
         var result = Result()
+        // A saved edit can still be undone in a copy kept by Start Over.
+        // Read those copies once, only when an original is due.
+        lazy var references = try? AudioEditSetAside.References(in: package.url)
         for list in history.files {
             guard let original = list.original,
                   policy.isDue(lastEdited: original.lastEditedAt, now: now),
-                  list.canForgetOriginal else { continue }
+                  list.canForgetOriginal,
+                  references?.keptNeeds(original.file) == false else { continue }
             guard !isInUse(package.bookID) else {
                 result.inUse += 1
                 continue
@@ -215,14 +219,13 @@ enum AudioOriginalSweep {
     /// there. A path that would reach outside the package is refused, however
     /// the history was edited.
     private static func removeOriginal(_ original: AudioOriginal, from package: URL) throws {
-        guard let url = AudioEditPackage.url(of: original.file, in: package) else {
+        guard AudioEditPackage.isOriginal(original.file), let url = AudioEditPackage.url(of: original.file, in: package),
+              AudioEditPackage.path(of: url, in: package) == original.file, !FileImportService.isSymbolicLink(url) else {
             throw AudioEditError.fileOutsidePackage
         }
-        do {
-            try FileManager.default.removeItem(at: url)
-        } catch let error as CocoaError where error.code == .fileNoSuchFile {
-            // Already gone: the history is brought up to date all the same.
-        }
+        // Never remove a directory tree. An already missing file still
+        // needs to be struck from the history and the sync pointer.
+        if unlink(url.path) != 0, errno != ENOENT { throw POSIXError(errno: errno) }
         StoreFetch.noteDeleted([original.file], in: package)
     }
 
