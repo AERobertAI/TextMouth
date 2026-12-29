@@ -65,9 +65,36 @@ enum AudioEditHistoryStore {
     /// as TRANSCRIPT_FILE is for a transcript.
     static let logTag = "AUDIO_EDITS_FILE"
 
-    /// Serializes every read-change-write of any package's history, so no
-    /// two changes interleave. Held only by `update`, which never nests.
+    /// Serialize local writers, including the last check and removal of
+    /// a kept copy. No operation holding this lock may call another writer.
     private static let lock = NSLock()
+
+    /// Also exclude a second process on the same volume. The package is
+    /// stable across renames of edits.json. Never wait on an external
+    /// writer, and never make a lock file that a crash could leave behind.
+    /// The caller closes the descriptor once the whole change is finished.
+    static func lockPackage(_ package: URL, bookFile: String) throws -> Int32 {
+        let descriptor = open(package.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard descriptor >= 0 else {
+            if errno == ENOENT { throw AudioEditError.missingAudio(bookFile) }
+            throw POSIXError(errno: errno)
+        }
+        guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
+            let error = POSIXError(errno: errno)
+            close(descriptor)
+            throw error
+        }
+        return descriptor
+    }
+
+    /// Hold both locks through the check, the change and any cleanup.
+    static func writing<Result>(in package: URL, bookFile: String, _ work: () throws -> Result) throws -> Result {
+        try lock.withLock {
+            let descriptor = try lockPackage(package, bookFile: bookFile)
+            defer { close(descriptor) }
+            return try work()
+        }
+    }
 
     /// How edits.json is written: readable, since it is small and people
     /// recovering a book may read it, with sorted keys, so one history is
@@ -289,7 +316,7 @@ enum AudioEditHistoryStore {
         keepingUnusableBy keepUnusable: (URL) throws -> Void = AudioEditPackage.keepUnusableHistory(inPackage:),
         _ change: (inout AudioEditHistory) throws -> Result
     ) throws -> Result {
-        try lock.withLock {
+        try writing(in: package, bookFile: bookFile) {
             try updateLocked(
                 package: package, bookFile: bookFile, startingOver: startingOver, using: reader, loadOrigin: loadOrigin,
                 keepingUnusableBy: keepUnusable, change
@@ -316,7 +343,7 @@ enum AudioEditHistoryStore {
         noting note: (inout AudioEditList) throws -> Void,
         by replace: () throws -> Void
     ) throws {
-        try lock.withLock {
+        try writing(in: package, bookFile: bookFile) {
             try updateLocked(package: package, bookFile: bookFile) { history in
                 var list = history.listOrNew(for: audioFile)
                 try note(&list)
@@ -378,7 +405,9 @@ enum AudioEditHistoryStore {
         // An editor stays open while someone deletes the package in Finder.
         // What it keeps next would make the package again, and with no book
         // in it, that neither opens nor counts as lost (B173).
-        guard FileManager.default.fileExists(atPath: package.path) else { throw AudioEditError.missingAudio(bookFile) }
+        guard let owner = FileIdentity(itemAt: package) else { throw AudioEditError.missingAudio(bookFile) }
+        let file = AudioEditPackage.historyURL(in: package)
+        let opened = OriginalFileStamp(of: file)
         let lookup = read(fromPackage: package, bookFile: bookFile, using: reader, loadOrigin: loadOrigin)
         var (history, source) = try readable(lookup, startingOver: startingOver)
         settleSaves(in: &history, of: package)
@@ -388,6 +417,18 @@ enum AudioEditHistoryStore {
         // file, already preserved, is replaced and not read again.
         var startedOver = false
         if case .unusable = lookup { startedOver = true }
+        // Older versions and file providers don't take our lock. A copy
+        // can take minutes, during which even the package may be replaced.
+        // Preserving unreadable bytes by hard link can itself change ctime.
+        func requireSameHistory() throws {
+            guard FileIdentity(itemAt: package) == owner else { throw AudioEditError.missingAudio(bookFile) }
+            let now = OriginalFileStamp(of: file)
+            guard opened == now else { throw CocoaError(.fileWriteFileExists) }
+            if !startedOver, let opened, let now, !opened.stillHoldsArchive(now) {
+                throw CocoaError(.fileWriteFileExists)
+            }
+        }
+        try requireSameHistory()
         let knowsTakes = source == .editsFile && !startedOver
         var unused = before.takesNamed.union(history.takesNamed).subtracting(history.takesInUse)
         if history != before || startedOver {
@@ -397,11 +438,13 @@ enum AudioEditHistoryStore {
                     unused = try Set(AudioEditPackage.allTakes(inPackage: package)).subtracting(history.takesInUse)
                     try AudioEditPackage.keepTakes(unused, inPackage: package)
                 }
+                try requireSameHistory()
                 try write(history, source: source, toPackage: package, bookFile: bookFile, loadOrigin: loadOrigin)
             } catch {
                 // The take of a punch-in that couldn't be recorded goes now:
                 // no history will name it, so nothing would delete it later.
-                if case .found(let stored, _) = read(fromPackage: package, bookFile: bookFile, using: reader, loadOrigin: loadOrigin) {
+                if FileIdentity(itemAt: package) == owner,
+                   case .found(let stored, _) = read(fromPackage: package, bookFile: bookFile, using: reader, loadOrigin: loadOrigin) {
                     let added = history.takesNamed.subtracting(before.takesNamed)
                     AudioEditPackage.removeTakes(added.subtracting(stored.takesNamed), inPackage: package)
                 }

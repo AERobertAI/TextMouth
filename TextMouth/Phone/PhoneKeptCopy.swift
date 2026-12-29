@@ -45,6 +45,8 @@ struct PhoneKeptCopy: Identifiable, Sendable {
     private(set) var label: String
     /// The row's files, in the order of their old names.
     private let files: [File]
+    /// A replacement can bring the very same audioEdits folder along.
+    private let audioPackage: FileIdentity?
     /// The size of all of them. Logical bytes, even for sparse or cloned files.
     let bytes: Int64
     /// What starting over in Edit Audio put aside; nil for any other copy.
@@ -55,10 +57,11 @@ struct PhoneKeptCopy: Identifiable, Sendable {
     var path: String { files[0].path }
 
     /// The row of `files`; nil for none.
-    private init?(_ files: [File]) {
+    private init?(_ files: [File], audioPackage: FileIdentity? = nil) {
         let files = files.sorted { ($0.note?.path ?? "").localizedStandardCompare($1.note?.path ?? "") == .orderedAscending }
         guard let first = files.first else { return nil }
         self.files = files
+        self.audioPackage = audioPackage
         id = first.url
         kind = first.kind
         date = files.map(\.date).max() ?? first.date
@@ -97,11 +100,13 @@ struct PhoneKeptCopy: Identifiable, Sendable {
     /// its question names.
     private static func rows(setAsideIn book: Book, isAwaitingVersion: Bool) -> [Self] {
         let package = book.tmbDirectory
+        guard let owner = FileIdentity(itemAt: package) else { return [] }
         return AudioEditSetAside.found(in: book, isAwaitingVersion: isAwaitingVersion).compactMap { found in
             let url = package.appendingPathComponent(found.path, isDirectory: false)
             guard let identity = regularFile(url) else { return nil }
             let date = found.date ?? modificationDate(of: identity)
-            return Self([File(path: found.path, url: url, kind: .audio(found.item), date: date, identity: identity, note: nil)])
+            let file = File(path: found.path, url: url, kind: .audio(found.item), date: date, identity: identity, note: nil)
+            return Self([file], audioPackage: owner)
         }
     }
 
@@ -126,7 +131,7 @@ struct PhoneKeptCopy: Identifiable, Sendable {
             return File(path: name, url: url, kind: kind, date: date, identity: identity, note: kind == .download ? note : nil)
         }
         // Files of one version went together, and are one row. Without a note, nothing tells that of two files.
-        return Dictionary(grouping: files) { $0.note?.version ?? $0.url.path }.values.compactMap(Self.init)
+        return Dictionary(grouping: files) { $0.note?.version ?? $0.url.path }.values.compactMap { Self($0) }
     }
 
     /// When the file `identity` tells of was last changed.
@@ -176,7 +181,11 @@ struct PhoneKeptCopy: Identifiable, Sendable {
     /// Check the package again too, since the book can move or be replaced.
     func check(in package: URL) throws {
         // Through a link in the place of a folder, the file could be another book's.
-        guard audio == nil || !AudioEditPackage.holdsLink(in: package) else { throw CocoaError(.fileNoSuchFile) }
+        if let audioPackage {
+            guard FileIdentity(itemAt: package) == audioPackage, !AudioEditPackage.holdsLink(in: package) else {
+                throw CocoaError(.fileNoSuchFile)
+            }
+        }
         for file in files {
             let current = package.appendingPathComponent(file.path, isDirectory: false)
             guard current.path == file.url.path, Self.regularFile(current) == file.identity else {
@@ -222,15 +231,27 @@ struct PhoneKeptCopy: Identifiable, Sendable {
     /// - Parameter isAwaitingVersion: As in `list(of:isAwaitingVersion:)`, asked again just now.
     /// - Throws: An `AudioEditSetAside.Hold` where an edit may need the sound by now, or why the file stayed.
     func delete(in package: URL, preserving source: URL, isAwaitingVersion: Bool = false) throws {
+        guard audio != nil else { return try remove(in: package, preserving: source) }
+        // The lock covers the dependency scan as well as the unlink. Do
+        // not use update here, since it can settle a save or retire takes.
+        try DatalessFiles.withoutDownloading {
+            try AudioEditHistoryStore.writing(in: package, bookFile: source.lastPathComponent) {
+                try check(in: package)
+                if case .sound = audio, let hold = AudioEditSetAside.hold(on: path, in: package, isAwaitingVersion: isAwaitingVersion) {
+                    throw hold
+                }
+                try remove(in: package, preserving: source)
+            }
+        }
+    }
+
+    /// Check identity after all the reads, immediately before unlinking.
+    private func remove(in package: URL, preserving source: URL) throws {
         let original = Self.sourceName(in: package, source: source)
         guard !files.contains(where: { PackageFileNames.isSource($0.url.lastPathComponent, of: original) }) else {
             throw CocoaError(.fileWriteNoPermission)
         }
         try check(in: package)
-        // An edit that uses the sound can have come in since the list was made.
-        if case .sound = audio, let hold = AudioEditSetAside.hold(on: path, in: package, isAwaitingVersion: isAwaitingVersion) {
-            throw hold
-        }
         for file in files {
             guard unlink(file.url.path) == 0 else { throw POSIXError(errno: errno) }
         }

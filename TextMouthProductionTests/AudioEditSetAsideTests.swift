@@ -273,6 +273,58 @@ final class AudioEditSetAsideTests: XCTestCase {
 
     // MARK: - Delete
 
+    /// A process already changing the package holds the directory open,
+    /// even when its next rename will give edits.json another inode.
+    func testAnotherWriterKeepsItsTurnUntilDeletionCanCheckAgain() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self), package = fixture.package
+        try fixture.recordTake("voice")
+        try fixture.startOver()
+        let list = await OpenList(of: fixture), row = try XCTUnwrap(list.edits.first)
+        let before = try files(in: package)
+        let descriptor = open(package.path, O_RDONLY | O_DIRECTORY)
+        guard descriptor >= 0 else { return XCTFail("The fixture's package was not opened") }
+        defer { close(descriptor) }
+        guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else { return XCTFail("The package could not be locked") }
+        XCTAssertThrowsError(try row.delete(in: package, preserving: fixture.book.bookFileURL))
+        XCTAssertThrowsError(try fixture.changeEdits { $0.record(.trimEnd(at: 0.3), at: Date()) })
+        XCTAssertEqual(try files(in: package), before)
+        XCTAssertEqual(flock(descriptor, LOCK_UN), 0)
+        try row.delete(in: package, preserving: fixture.book.bookFileURL)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: row.id.path))
+    }
+
+    /// A writer from before the package lock can still replace a history
+    /// while its sound is being copied. Its new history and take must stay.
+    func testStartOverDoesNotOverwriteAHistoryChangedWhileCopying() throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self), package = fixture.package
+        let take = try fixture.recordTake("voice"), file = fixture.book.fileInPackage
+        let path = AudioEditPackage.historyURL(in: package)
+        let other = Data(#"{"version":99,"files":[]}"#.utf8)
+        XCTAssertThrowsError(try AudioEditHistoryStore.update(package: package, bookFile: file) { history in
+            _ = try AudioEditPackage.keepSetAside(XCTUnwrap(history.list(for: file)), inPackage: package)
+            try other.write(to: path, options: .atomic)
+            history.removeList(for: file)
+        })
+        XCTAssertEqual(try Data(contentsOf: path), other)
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(take)), Data("voice".utf8))
+    }
+
+    /// The question was for a package, not whatever now has its name,
+    /// even if its audioEdits directory was carried into the replacement.
+    func testAQuestionDoesNotFollowACopyIntoAnotherPackage() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self), package = fixture.package
+        try fixture.recordTake("voice")
+        try fixture.startOver()
+        let list = await OpenList(of: fixture), row = try XCTUnwrap(list.edits.first)
+        let old = package.deletingLastPathComponent().appendingPathComponent("Retired.tmb")
+        try FileManager.default.moveItem(at: package, to: old)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: false)
+        try FileManager.default.moveItem(at: AudioEditPackage.folder(in: old), to: AudioEditPackage.folder(in: package))
+        let before = try files(in: package)
+        XCTAssertThrowsError(try row.delete(in: package, preserving: fixture.book.bookFileURL))
+        XCTAssertEqual(try files(in: package), before)
+    }
+
     /// A kept edit can be restored until the listener explicitly gives
     /// up that list. The two deletions each ask about just one file.
     func testDeleteAsksAndTakesOnlyTheFileItNames() async throws {
