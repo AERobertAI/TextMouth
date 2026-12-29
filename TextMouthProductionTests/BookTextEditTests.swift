@@ -493,12 +493,24 @@ final class BookTextEditTests: XCTestCase {
     /// Arrange a replacement and its index as the record goes away, with
     /// the very size and nanosecond date our shorter file had.
     func testADroppedCommitLeavesASameStampSaveForTheEditor() async throws {
+        let changed = Self.twoChapters.replacingOccurrences(of: "dawn", with: "noon")
+        try await assertKeepsLaterSave(Data(changed.utf8))
+    }
+
+    /// A second writer can save the same shorter text and its own index.
+    /// These have the intended digest too, but belong to that other save.
+    func testADroppedCommitKeepsAnotherWritersIdenticalTextAndIndex() async throws {
+        try await assertKeepsLaterSave(Data(Self.twoChapters.utf8))
+    }
+
+    /// Refuse the record while another writer installs `later` and its index
+    /// with the modification date of the text that Edit Text shortened.
+    private func assertKeepsLaterSave(_ later: Data) async throws {
         let world = try makeIntegrationWorld("Edit Text Rollback")
         let book = try world.importBook(from: writeSource(named: "Freight.md", Self.escapedChapters))
         let cache = MarkdownCacheService.cacheURL(for: book)
         let indexURL = TextMouthPaths.contentIndexPath(in: book.tmbDirectory)
         let before = try XCTUnwrap(BookInfo.load(from: book.tmbDirectory).contentIndex)
-        let later = Data(Self.twoChapters.replacingOccurrences(of: "dawn", with: "noon").utf8)
         let matched = OSAllocatedUnfairLock(initialState: false)
         let original = refuseRecord(of: book) { url in
             guard let stamp = FileStamp(of: url) else { return }
