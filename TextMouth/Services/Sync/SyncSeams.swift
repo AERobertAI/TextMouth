@@ -233,6 +233,8 @@ enum SyncActivity {
     var syncFeeds: [Feed]? { get }
     /// The episode marks in those same records, before the recorder yields.
     var syncFeedRecords: [UUID: FeedRecord] { get }
+    /// Restore the registers' view before the first online sync and clear it at Stop Syncing.
+    func setWaitingEpisodes(_ episodes: [SyncEpisode: SyncEpisodeState])
     /// The lists of rules (FR117), as they are at this moment: they are read with the library, with nothing
     /// awaited in between, so no record takes what a merge has just written for a change made here. The host's
     /// `applySync` carries out `SyncApplication.rules`.
@@ -282,6 +284,9 @@ extension SyncLibraryHost {
 
     /// A host without episode records publishes no played or deleted dates.
     var syncFeedRecords: [UUID: FeedRecord] { [:] }
+
+    /// A host without feed rows has nothing to display.
+    func setWaitingEpisodes(_ episodes: [SyncEpisode: SyncEpisodeState]) {}
 
     /// A host that keeps no rules has none to sync.
     var syncRules: SyncRuleFiles { SyncRuleFiles() }

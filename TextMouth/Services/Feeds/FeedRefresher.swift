@@ -397,6 +397,23 @@ final class FeedRefresher {
                     texts: &texts,
                     keepingRecordsOf: keptRecords(feedID)
                 )
+                // A date may have arrived before the first listing. Only additions
+                // take it, so a refresh never undoes a local change. Do this before
+                // new-item announcements or automatic downloads see the record.
+                if !store.waitingEpisodes.isEmpty, !merged.addedItemIDs.isEmpty {
+                    let added = Set(merged.addedItemIDs)
+                    var quiet = Set<FeedItem.ID>()
+                    for index in current.items.indices where added.contains(current.items[index].id) {
+                        let id = current.items[index].id
+                        guard let mark = store.waitingState(of: id, in: feedID)?.mark else { continue }
+                        switch mark {
+                        case .played(let date): current.items[index].playedDate = date
+                        case .deleted(let date): current.items[index].deletedDate = date
+                        }
+                        quiet.insert(id)
+                    }
+                    merged.newItemIDs.removeAll(where: quiet.contains)
+                }
             }
             // The record as the store holds it after the merge, written or
             // not: its write may wait for the data directory, or fail, while

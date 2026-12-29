@@ -298,6 +298,11 @@ extension LibraryViewModel: SyncLibraryHost {
     /// A value snapshot. The sync actor reads dates without the main thread scanning the catalogue.
     var syncFeedRecords: [UUID: FeedRecord] { feeds.store.records }
 
+    /// Keep the feed rows available offline, scoped to this library and sync folder.
+    func setWaitingEpisodes(_ episodes: [SyncEpisode: SyncEpisodeState]) {
+        if feeds.store.waitingEpisodes != episodes { feeds.store.waitingEpisodes = episodes }
+    }
+
     /// The lists of rules the sync records and merges (FR117).
     var syncRules: SyncRuleFiles { SyncRuleHost().files() }
 
@@ -494,6 +499,7 @@ extension LibraryViewModel: SyncLibraryHost {
         let applied = merge.appliedKeys(of: application, failed: failed)
         let (landing, waiting) = Self.feedsWithTheirFolders(application, in: library)
         var waitingFeeds = waiting
+        if !landing.waitsForFeeds { setWaitingEpisodes(landing.waiting) }
         if !application.feeds.isEmpty { waitingFeeds.formUnion(await feeds.applySync(landing)) }
         // Like the index above, a feed's record is on disk before its keys
         // count as applied: the next launch would read the old record, and

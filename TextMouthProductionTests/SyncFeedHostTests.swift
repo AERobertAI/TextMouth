@@ -9,6 +9,67 @@ import XCTest
 /// test world: stub network, sandboxed folders, no iCloud.
 @MainActor
 final class SyncFeedHostTests: XCTestCase {
+    /// The opener itself sees the place, and the package repeats it after
+    /// the write queue drains. The sync did not start the download.
+    func testWaitingEpisodeOpensAtItsPlaceOnTheFirstDownload() async throws {
+        let world = try FeedTestWorld(self, label: "SyncEpisodeDownload")
+        let (show, _) = try await feedWithDownloads(episodes: 1, downloading: 0, in: world)
+        let episode = SyncEpisode(feedID: show.id, itemID: "guid:ep-1")
+        let mark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 2, label: "Note")
+        let changes = [
+            SyncTestFixtures.entry(.feedItem(episode, .position), SyncValueCoding.json(ReadingPosition(characterOffset: 3)), wall: 3),
+            SyncTestFixtures.entry(.feedBookmark(episode, id: mark.id), SyncValueCoding.json(SyncBookmarkValue(mark)), wall: 3)
+        ]
+        let model = world.library
+        let result = SyncMerge.apply(SyncTestFixtures.registers(changes), to: model.library, feeds: model.syncFeeds, voices: nil)
+        let applied = await model.applySync(result)
+        XCTAssertTrue(applied.isSuperset(of: changes.map(\.key)))
+        XCTAssertTrue(model.library.books.isEmpty)
+        XCTAssertFalse(world.center.downloads.isDownloading("guid:ep-1", of: show.id))
+        var opened: Book?
+        model.readerOpener = { [weak model] in opened = model?.bookByID($0) }
+        world.center.open("guid:ep-1", of: show.id)
+        let book = try await downloadedBook(world, feed: show, item: "guid:ep-1")
+        await waitFor("the opener received the download") { opened != nil }
+        XCTAssertEqual(opened?.readingPosition?.characterOffset, 3)
+        XCTAssertEqual(opened?.bookmarks.map(\.id), [mark.id])
+        _ = await model.syncSaveRows()
+        let saved = try StoredBookRecord.read(from: book.tmbDirectory).info
+        XCTAssertEqual(saved.state.readingPosition?.characterOffset, 3)
+        XCTAssertEqual(saved.bookmarks.map(\.id), [mark.id])
+    }
+
+    /// A listing that arrives after its dates cannot announce or download
+    /// an already deleted item. Later refreshes leave a local unplay alone.
+    func testFirstRefreshHonoursWaitingDatesOnlyForNewlyListedItems() async throws {
+        let world = try FeedTestWorld(self, label: "SyncEpisodeListing")
+        await world.start()
+        let show = try feed(in: world, address: world.server.url("/show.xml").absoluteString)
+        world.center.store.add(FeedRecord(feed: show))
+        let items = ["heard", "deleted"].map { FeedXML.Item(guid: $0, title: $0, published: world.clock.value) }
+        world.server.serve("/show.xml", .feed(FeedXML.rss(items: items)))
+        let heard = SyncEpisode(feedID: show.id, itemID: "guid:heard")
+        let deleted = SyncEpisode(feedID: show.id, itemID: "guid:deleted")
+        let date = SyncValueCoding.json(date: world.clock.value)
+        let winners = SyncTestFixtures.registers([
+            SyncTestFixtures.entry(.feedItem(heard, .played), date, wall: 1),
+            SyncTestFixtures.entry(.feedItem(deleted, .deleted), date, wall: 1)
+        ])
+        world.library.setWaitingEpisodes(SyncMerge.waitingEpisodes(in: winners))
+        let first = await world.center.refresh(show.id)
+        XCTAssertEqual(first?.newItemIDs, [])
+        let record = try XCTUnwrap(world.center.store.record(of: show.id))
+        XCTAssertEqual(record.item("guid:heard")?.playedDate, world.clock.value)
+        XCTAssertEqual(record.item("guid:deleted")?.deletedDate, world.clock.value)
+        XCTAssertEqual(record.listedItems.map(\.id), ["guid:heard"])
+        world.center.markUnplayed("guid:heard", of: show.id)
+        world.server.serve("/show.xml", .feed(FeedXML.rss(title: "Renamed", items: items)))
+        _ = await world.center.refresh(show.id)
+        XCTAssertNil(world.center.store.record(of: show.id)?.item("guid:heard")?.playedDate)
+        world.library.setWaitingEpisodes([:])
+        XCTAssertNil(world.center.store.waitingState(of: "guid:deleted", in: show.id))
+    }
+
     /// Deleting elsewhere waits for the reader. The file still exists and the
     /// deletion is not acknowledged until the same winner can safely land.
     func testSyncedDeleteEpisodeWaitsForTheOpenFileThenRetries() async throws {

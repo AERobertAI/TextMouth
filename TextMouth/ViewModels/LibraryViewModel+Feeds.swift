@@ -100,10 +100,19 @@ extension LibraryViewModel: FeedLibraryHost {
         guard bookByID(book.id) == nil else { return }
         var row = book
         var updated = library
-        if let feedID = row.feedLink?.feedID {
+        if let link = row.feedLink {
             row.folderPath = ""
-            updated.feedShelf.keepIndex(of: feedID)
-            _ = updated.feedShelf.takeRows { $0.id == row.id }
+            updated.feedShelf.keepIndex(of: link.feedID)
+            // The shelf may have taken another device's place while the importer
+            // was restoring the package. A first download has only the registers.
+            if let kept = updated.feedShelf.takeRows(where: { $0.id == row.id }).first {
+                row.readingPosition = kept.readingPosition
+                row.bookmarks = kept.bookmarks
+            } else if let waiting = feeds.store.waitingState(of: link.itemID, in: link.feedID) {
+                if let position = waiting.position { row.readingPosition = position }
+                if !waiting.bookmarks.isEmpty { row.bookmarks = waiting.bookmarks }
+            }
+            if row.readingState != book.readingState { LibraryPersistenceService.saveBookInfo(for: row, asMerged: true) }
         }
         updated.books.append(row)
         library = updated

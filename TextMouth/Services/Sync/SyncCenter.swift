@@ -260,9 +260,9 @@ struct SyncCenterEnvironment {
         installs += 1
         for join in joinsWaitingForMove { join.resume() }
         joinsWaitingForMove = []
-        self.host = host
         // A second install starts over for the library now in hand; the preferences stay as they are.
         if status.isOn { deactivate() }
+        self.host = host
         self.dataDirectory = dataDirectory
         let preferences = environment.preferences
         installTask?.cancel()
@@ -307,6 +307,7 @@ struct SyncCenterEnvironment {
 
     /// Stops what runs for this library, keeping the preferences: the library is changing, not sync.
     private func deactivate() {
+        host?.setWaitingEpisodes([:])
         wakeTask?.cancel()
         backupTask?.cancel()
         engineTask?.cancel()
@@ -358,7 +359,13 @@ struct SyncCenterEnvironment {
         let identity = SyncDeviceIdentity(name: environment.deviceName, platform: environment.platform, appVersion: environment.appVersion, installID: installID)
         let now = environment.now
         // The engine reads the device's files, megabytes of JSON for a large library: not on the main actor (R2).
-        engineTask = Task { try? await SyncEngine.open(local: files, identity: identity, now: now) }
+        engineTask = Task { [weak self] in
+            guard let engine = try? await SyncEngine.open(local: files, identity: identity, now: now) else { return nil }
+            let episodes = await engine.waitingEpisodes()
+            guard !Task.isCancelled else { return nil }
+            self?.host?.setWaitingEpisodes(episodes)
+            return engine
+        }
         engine = nil
         local = files
         access = environment.makeAccess(bookmark)

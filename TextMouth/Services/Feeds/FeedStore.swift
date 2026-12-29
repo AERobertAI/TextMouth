@@ -153,6 +153,15 @@ final class FeedStore: ObservableObject {
 
     /// Every subscription's record, by feed ID.
     @Published private(set) var records: [UUID: FeedRecord] = [:]
+    /// The last merge's places for episodes not here yet. They remain in the
+    /// registers, never in a second file, and arrive before a synced feed refreshes.
+    @Published var waitingEpisodes: [SyncEpisode: SyncEpisodeState] = [:]
+
+    /// Most feeds have nothing waiting. Avoid hashing an entire listing in that case.
+    func waitingState(of itemID: FeedItem.ID, in feedID: UUID) -> SyncEpisodeState? {
+        guard !waitingEpisodes.isEmpty else { return nil }
+        return waitingEpisodes[SyncEpisode(feedID: feedID, itemID: itemID)]
+    }
     /// Built on first use after a bulk read. Item and title changes do
     /// not invalidate the address and folder of every other subscription.
     private var lookup: SubscriptionLookup?
