@@ -91,10 +91,7 @@ enum NarrationTranscript {
     private static func phrases(
         _ phrases: [EPUBNarration.Phrase], from original: [AudioSegment], inFilesOf sections: [AudioSegment]
     ) -> [String?: [EPUBNarration.Phrase]] {
-        let names = Dictionary(
-            zip(original.flatMap(\.clips), sections.flatMap(\.clips)).map { ($0.file, $1.file) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        let names = zip(original.flatMap(\.clips), sections.flatMap(\.clips)).dictionaryKeepingFirst { ($0.file, $1.file) }
         return phrases.grouped { names[$0.clip.audioPath] }
     }
 

@@ -490,7 +490,7 @@ enum TranscriptTextLoader {
         guard Set(locations.map(\.path)) == Set(files.map(\.path)) else {
             return .changed("the book's audio files are not the ones transcribed")  // l10n: no (a reason for the debug log and inside a translated sentence, English by question 3)
         }
-        let urls = Dictionary(locations.map { ($0.path, $0.url) }) { first, _ in first }
+        let urls = locations.dictionaryKeepingFirst { ($0.path, $0.url) }
         var checked: [TranscriptAudioFile] = []
         for file in files {
             guard let url = urls[file.path] else { return .changed("\(file.path) is not in the book") }  // l10n: no (a reason for the debug log and inside a translated sentence, English by question 3)

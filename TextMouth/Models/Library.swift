@@ -24,6 +24,14 @@ extension Sequence {
     }
 }
 
+extension Array where Element: Identifiable {
+    /// Look up books, folders and bookmarks by ID. When recovering a
+    /// damaged list the first occurrence speaks for that ID everywhere.
+    var firstByID: [Element.ID: Element] {
+        dictionaryKeepingFirst { ($0.id, $0) }
+    }
+}
+
 extension Dictionary {
     /// Keep just the matching entries of a library index or sync record.
     /// Share Dictionary's filter loop across the different keys, values

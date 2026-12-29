@@ -638,7 +638,7 @@ extension LibraryViewModel {
         into loaded: Library,
         fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) -> Library {
-        let sessionBooks = provisional.libraryBooks.dictionaryKeepingFirst { ($0.id, $0) }
+        let sessionBooks = provisional.libraryBooks.firstByID
         var merged = loaded
         merged.feedShelf = feedItems(of: provisional, over: loaded)
         for index in merged.books.indices {

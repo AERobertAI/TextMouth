@@ -1949,7 +1949,7 @@ extension LibraryViewModel {
         DispatchQueue.global(qos: .utility).async {
             HeldTextReadings.removeAll(but: books)
             let boundary = StorageBoundary.shared
-            let rows = Dictionary(books.map { ($0.id, $0) }) { first, _ in first }
+            let rows = books.firstByID
             for copy in PlaceSnapshot.leftovers(in: MachineLocalPaths.editTextSnapshots) {
                 // The book as listed, with its paths in the data directory in
                 // use now, as the place recovery reads it.

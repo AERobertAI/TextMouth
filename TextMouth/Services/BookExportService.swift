@@ -864,9 +864,9 @@ enum BookExportService {
             // same file a new time without changing its name.
             let current = folderSource(at: audio, listed: listed, index: index, title: offered.title, details: offered.details)
             guard current == offered else { throw AudioExportError.changedSource(stem) }
-            names = Dictionary(offered.tracks.map { ($0.path, $0.name) }) { first, _ in first }
+            names = offered.tracks.dictionaryKeepingFirst { ($0.path, $0.name) }
         } else {
-            names = Dictionary(exportedTrackNames(listed: listed, index: index).map { ($0.path, $0.name) }) { first, _ in first }
+            names = exportedTrackNames(listed: listed, index: index).dictionaryKeepingFirst { ($0.path, $0.name) }
         }
         return { path in
             path.flatMap(listed.file(named:)).flatMap { names[$0] }.map { "\(stem)/\($0)" }
@@ -1380,7 +1380,7 @@ enum BookExportService {
                 logReason: "the selected item disappeared before export" // l10n: no (debug log, stays English)
             ))
         }
-        let current = Dictionary(offers.map { ($0.book.id, $0) }) { first, _ in first }
+        let current = offers.dictionaryKeepingFirst { ($0.book.id, $0) }
         let refused = Set(outcome.failures.map(\.name))
         for original in listed {
             let fresh = current[original.book.id]

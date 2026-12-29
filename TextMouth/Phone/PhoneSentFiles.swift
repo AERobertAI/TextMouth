@@ -247,9 +247,7 @@ struct PhoneSentFiles {
                 && isInInbox($0)
         }
         guard !volumes.isEmpty else { return (files, [:]) }
-        var held = Dictionary(
-            contents(of: inbox).map { (CompanionFiles.caseFolded($0.lastPathComponent), $0) }, uniquingKeysWith: { first, _ in first }
-        )
+        var held = contents(of: inbox).dictionaryKeepingFirst { (CompanionFiles.caseFolded($0.lastPathComponent), $0) }
         var taken = Set(files.map { CompanionFiles.caseFolded($0.lastPathComponent) })
         let names = retryNames(of: volumes, held: held, taken: taken)
         for (file, name) in names { held[CompanionFiles.caseFolded(name)] = file }

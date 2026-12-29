@@ -333,7 +333,7 @@ extension LibraryViewModel {
     func settleStoppedRereads(access: MaintenanceFileAccess = .live) -> [RereadJournal.Recovery] {
         let journals = RereadJournal.leftovers()
         guard !journals.isEmpty else { return [] }
-        let rows = library.books.dictionaryKeepingFirst { ($0.id, $0) }
+        let rows = library.books.firstByID
         let boundary = StorageBoundary.shared
         return journals.compactMap { journal in
             guard let row = rows[journal.record.bookID] else { return nil }

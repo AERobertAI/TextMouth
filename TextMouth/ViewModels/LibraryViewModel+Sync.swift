@@ -65,7 +65,7 @@ struct SyncRowMerge: Equatable {
     ) -> SyncRowMerge {
         var result = SyncRowMerge(library: current)
         let folderPaths = Set(current.folders.map(\.fullPath))
-        let startRows = start.books.dictionaryKeepingFirst { ($0.id, $0) }
+        let startRows = start.books.firstByID
         var currentIndexes: [UUID: Int] = [:]
         for (index, book) in current.books.enumerated() where currentIndexes[book.id] == nil {
             currentIndexes[book.id] = index
@@ -153,8 +153,8 @@ struct SyncRowMerge: Equatable {
         // changes, each only where this row's bookmark is as it was.
         if merged.bookmarks != start.bookmarks {
             var bookmarks = row.bookmarks
-            let startByID = start.bookmarks.dictionaryKeepingFirst { ($0.id, $0) }
-            let mergedByID = merged.bookmarks.dictionaryKeepingFirst { ($0.id, $0) }
+            let startByID = start.bookmarks.firstByID
+            let mergedByID = merged.bookmarks.firstByID
             for (id, mark) in mergedByID where startByID[id] != mark {
                 if let place = bookmarks.firstIndex(where: { $0.id == id }) {
                     if bookmarks[place] == startByID[id] { bookmarks[place] = mark } else if bookmarks[place] != mark { stale = true }
@@ -423,7 +423,7 @@ extension LibraryViewModel: SyncLibraryHost {
 
         // The readers of the books whose place changed hear of it, after the
         // records are queued, so a reader at rest moves to it.
-        let startRows = start.books.dictionaryKeepingFirst { ($0.id, $0) }
+        let startRows = start.books.firstByID
         for id in merge.changedBookIDs where isBookOpenNow(id) {
             guard let row = bookByID(id), let before = startRows[id],
                   row.readingState != before.readingState else { continue }

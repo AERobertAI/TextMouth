@@ -512,7 +512,7 @@ extension LibraryViewModel {
     /// Every book in the library, by ID; the first wins should an ID appear
     /// twice.
     private var booksByID: [UUID: Book] {
-        library.books.dictionaryKeepingFirst { ($0.id, $0) }
+        library.books.firstByID
     }
 
     /// Applies `edit` to the reading list as the window shows it, leaving

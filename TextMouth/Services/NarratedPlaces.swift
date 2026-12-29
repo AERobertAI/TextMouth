@@ -229,7 +229,7 @@ enum NarratedPlaces {
         text.readingPosition = moved.position
         text.setSkippedHeadings(moved.skippedHeadings)
         text.waitingSkippedHeadings = SkippedHeading.stored(moved.waitingSkippedHeadings + (skips[false] ?? []))
-        let marks = Dictionary(moved.bookmarks.map { ($0.id, $0) }) { first, _ in first }
+        let marks = moved.bookmarks.firstByID
         let values = known.compactMap { key -> (SyncKey, JSONValue)? in
             switch key {
             case .bookmark(_, let id): marks[id].map { (key, SyncValueCoding.json(SyncBookmarkValue($0))) }

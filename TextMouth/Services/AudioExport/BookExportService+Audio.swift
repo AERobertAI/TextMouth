@@ -18,7 +18,7 @@ extension BookExportService {
         in current: [BookExportOffer], from chosen: [BookExportOffer]
     ) -> (offers: [BookExportOffer], failures: [BookExportFailure]) {
         guard !chosen.isEmpty else { return (current, []) }
-        let byID = Dictionary(chosen.map { ($0.book.id, $0) }) { first, _ in first }
+        let byID = chosen.dictionaryKeepingFirst { ($0.book.id, $0) }
         var failures: [BookExportFailure] = []
         let offers = current.map { fresh in
             guard let offered = byID[fresh.book.id], let original = offered.item(.audio),
@@ -124,7 +124,7 @@ extension BookExportService {
         /// With no way to verify another spelling, accept exact names only.
         init(_ paths: [String], sameFile: @escaping (String, String) -> Bool = { _, _ in false }) {
             self.paths = paths
-            exact = Dictionary(paths.map { ($0, $0) }) { first, _ in first }
+            exact = paths.dictionaryKeepingFirst { ($0, $0) }
             candidates = paths.grouped(by: FolderPathEquivalence.caseInsensitive.comparisonKey(for:))
             self.sameFile = sameFile
         }
@@ -164,7 +164,7 @@ extension BookExportService {
         let tracks = exportedTrackNames(listed: listed, index: index).map {
             AudioExportSource.Track(path: $0.path, in: folder, name: $0.name, title: $0.title, coverFiles: covers)
         }
-        let places = Dictionary(tracks.enumerated().map { ($1.path, $0) }) { first, _ in first }
+        let places = tracks.enumerated().dictionaryKeepingFirst { ($1.path, $0) }
         var headings = (index?.chapters ?? []).compactMap { chapter -> AudioExportSource.Heading? in
             guard let place = chapter.audioFilePath.flatMap(listed.file(named:)).flatMap({ places[$0] }) else { return nil }
             let start = trackStart(of: chapter, layout: index?.audioLayout)

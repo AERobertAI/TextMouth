@@ -15,7 +15,7 @@ final class LegacyLibraryModelTests: XCTestCase {
         repeated.title = "Repeated"
         let other = book("Other", hash: "two")
         let books = [first, other, repeated]
-        let rows = books.dictionaryKeepingFirst { ($0.id, $0) }
+        let rows = books.firstByID
         let positions = books.enumerated().dictionaryKeepingFirst { ($0.element.id, $0.offset) }
         XCTAssertEqual(rows.count, 2)
         XCTAssertEqual(rows[first.id]?.title, first.title)
@@ -23,6 +23,15 @@ final class LegacyLibraryModelTests: XCTestCase {
         XCTAssertEqual(positions.count, 2)
         XCTAssertEqual(positions[first.id], 0)
         XCTAssertEqual(positions[other.id], 1)
+    }
+
+    /// Moving or restoring places must consult the first bookmark even
+    /// when a later one has its ID and a different location and label.
+    func testBookmarkLookupKeepsTheFirstPlaceAndLabelForAnID() {
+        let first = Bookmark(number: 1, chapterIndex: 1, characterOffset: 32, label: "Start")
+        let later = Bookmark(id: first.id, number: 2, chapterIndex: 2, characterOffset: 15, label: "End")
+        XCTAssertEqual([first, later].firstByID, [first.id: first])
+        XCTAssertEqual([later, first].firstByID, [first.id: later])
     }
 
     /// The unnamed tracks form a group too. A repeated track keeps all
