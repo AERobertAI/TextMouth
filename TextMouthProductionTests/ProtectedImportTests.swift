@@ -790,12 +790,28 @@ final class ProtectedImportTests: XCTestCase {
         try LibraryFixture.write(Library(books: [book], folders: [BookFolder(name: LibraryFixture.folderName)]), to: fixture.root)
         let leftover = book.tmbDirectory.appendingPathComponent(ProtectionRemoval.temporaryPrefix + UUID().uuidString)
         try Data(words.utf8).write(to: leftover)
+        // A cut during unpacking can precede even the exchange journal.
+        let active = try ImportStaging.forProtection(of: book.tmbDirectory, reading: true)
+        defer { active.discard() }
+        let abandoned = [MachineLocalPaths.importStaging, book.tmbDirectory.deletingLastPathComponent()].map {
+            $0.appendingPathComponent(ImportStaging.freshName(), isDirectory: true)
+        }
+        for stage in abandoned {
+            try FileManager.default.createDirectory(at: stage, withIntermediateDirectories: true)
+            try SavedFile.write(Data(words.utf8), to: stage.appendingPathComponent("Part"))
+            addTeardownBlock { try? FileManager.default.removeItem(at: stage) }
+        }
 
         let model = LibraryViewModel(dataDirectoryEnvironment: fixture.environment)
         XCTAssertTrue(model.hasStartedLibrary, "the library did not start")
         XCTAssertTrue(model.library.books.contains { $0.id == book.id }, "the index was not read")
         let swept = await eventually(timeout: 10) { !FileManager.default.fileExists(atPath: leftover.path) }
         XCTAssertTrue(swept, "the launch left the plain copy in the package")
+        let cleaned = await eventually(timeout: 10) {
+            abandoned.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) }
+        }
+        XCTAssertTrue(cleaned, "A stopped reading or removal left its unwrapped copy behind")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: active.directory.path), "An active reading was swept")
         XCTAssertTrue(FileManager.default.fileExists(atPath: book.bookFileURL.path), "the book's own file stays")
     }
 

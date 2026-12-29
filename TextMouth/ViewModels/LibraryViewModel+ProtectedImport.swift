@@ -603,6 +603,9 @@ extension LibraryViewModel {
         DispatchQueue.global(qos: .utility).async {
             var epubs = 0
             DatalessFiles.withoutDownloading {
+                // A stopped reading may have left a partial, private
+                // extraction even if the book since left the library.
+                ImportStaging.removeAbandoned(in: MachineLocalPaths.importStaging, now: now)
                 for book in books where !DatalessFiles.isDataless(book.package) {
                     // One listing of the package serves both.
                     guard let names = try? FileManager.default.contentsOfDirectory(atPath: book.package.path) else { continue }
@@ -636,6 +639,7 @@ extension LibraryViewModel {
         let keepText = SealedText.preference.read(from: TextMouthRuntime.current.preferences)
         DispatchQueue.global(qos: .utility).async { [weak self] in
             var protectedIDs = Set<UUID>()
+            var swept = Set<URL>()
             for book in books where !book.format.isAudio {
                 let scheme = ProtectionDetector.scheme(ofFileAt: book.bookFileURL, format: book.format, afterReplacement: changedBooks != nil)
                 guard scheme != nil else { continue }
@@ -644,6 +648,11 @@ extension LibraryViewModel {
                 // the package also applies to an existing copy (FR41).
                 StorageBoundary.shared.perform(.textExtraction) { _ in
                     DatalessFiles.withoutDownloading {
+                        // A stop during password removal can leave its
+                        // sibling stage before the exchange was journalled.
+                        if let parent = SealedText.package(of: book)?.deletingLastPathComponent(), swept.insert(parent).inserted {
+                            ImportStaging.removeAbandoned(in: parent)
+                        }
                         BookProtection.discardDerivedReading(of: book)
                         if !keepText || !SealedText.enabled(for: book) { SealedText.remove(from: book) }
                     }
