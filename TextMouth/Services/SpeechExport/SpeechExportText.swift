@@ -560,9 +560,9 @@ enum SpeechExportText {
                 // A book without headings can be one long section.
                 try checkCancelled()
                 let speech = preparedSpeech(ofChapterAt: chapterIndex)
-                let lower = chapterIndex == start.chapterIndex ? Self.spokenOffset(of: start.offset, in: speech) : 0
+                let lower = chapterIndex == start.chapterIndex ? speech.spokenOffset(of: start.offset) : 0
                 let upper = chapterIndex == end.chapterIndex
-                    ? Self.spokenOffset(of: end.offset, in: speech)
+                    ? speech.spokenOffset(of: end.offset)
                     : speech.text.utf16Length
                 pieces.append(SpeechExportSection.Piece(
                     chapterIndex: chapterIndex,
@@ -585,25 +585,6 @@ enum SpeechExportText {
             ).prepare()
             prepared = speech
             return speech
-        }
-
-        /// Where `offset`, in a chapter's text as the book holds it, falls in
-        /// that chapter's prepared `speech`: the chapter's start and end are
-        /// its speech's start and end, and any other offset is mapped through
-        /// every stage of the preparation (`ComposedOffsetMap.toModified`).
-        ///
-        /// The start is not mapped because a substitution may put text before
-        /// the chapter's first character (a rule matching the empty start of
-        /// the text): mapped, the start would fall after that text, and the
-        /// book's first section would leave it out. Taken as the speech's
-        /// start, that text begins the section that begins the chapter, as it
-        /// begins the chapter's speech. The end maps to the speech's end
-        /// through every stage already; it is taken as such for symmetry, and
-        /// so that no stage could ever drop the speech's last words.
-        private static func spokenOffset(of offset: Int, in speech: ReaderViewModel.ChapterSpeech) -> Int {
-            if offset <= 0 { return 0 }
-            if offset >= speech.inputs.text.utf16Length { return speech.text.utf16Length }
-            return speech.offsetMap.toModified(offset)
         }
 
         /// The part of `text` between UTF-16 offsets `lower` and `upper`, each

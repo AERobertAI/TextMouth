@@ -822,7 +822,7 @@ extension ReaderViewModel {
         for i in headings.indices where headings[i].chapterIndex == speech.chapterIndex {
             let heading = headings[i]
             guard !skipped.contains(heading.id) else { continue }
-            let cut = heading.characterOffset == 0 ? 0 : speech.offsetMap.toModified(heading.characterOffset)
+            let cut = speech.spokenOffset(of: heading.characterOffset)
             guard (cut <= first) == atOpening,
                   Self.hasSpeakableText(in: speech.text, fromSpokenOffset: cut),
                   ChapterPauses.beginsGroup(at: i, among: headings, in: content, skipping: skipped) else { continue }
@@ -1844,8 +1844,17 @@ extension ReaderViewModel {
 
         /// Index of the chapter this speech was prepared from.
         var chapterIndex: Int { inputs.chapterIndex }
-        /// The exact text handed to the speech engine.
+        /// The whole prepared chapter, even when the voice reads one section.
         var text: String { transformation.modifiedText }
+
+        /// Reader and exporter cut before the same whole character. A rule
+        /// spanning a heading may map it into an emoji or a combining mark.
+        /// Keep words inserted at either end inside the chapter.
+        func spokenOffset(of offset: Int) -> Int {
+            if offset <= 0 { return 0 }
+            if offset >= inputs.text.utf16Length { return text.utf16Length }
+            return text.utf16Offset(of: text.index(atUTF16Offset: offsetMap.toModified(offset)))
+        }
     }
 
     /// Run one chapter through the playback text pipeline: remove skipped

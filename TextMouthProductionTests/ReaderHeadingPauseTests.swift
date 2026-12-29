@@ -387,6 +387,21 @@ final class ReaderHeadingPauseTests: XCTestCase {
         XCTAssertFalse(reader.isWaitingOutChapterPause)
     }
 
+    /// A substitution can put a heading's mapped offset inside a single
+    /// character. The voice must get its first word, never an empty slice.
+    func testACutInsideTheFirstSpokenCharacterKeepsTheWholeWord() throws {
+        let chapters = try [headingPauseChapter("\nTickets\nShow one.", ["Tickets"]), headingPauseChapter("\nFares", ["Fares"])]
+        let reader = try reader(.txt, chapters: chapters, rules: [
+            SubstitutionRule(pattern: "\nT", replacement: "🚌 T"),
+            SubstitutionRule(pattern: "\nF", replacement: "e\u{301} F")
+        ])
+        for (index, expected) in ["🚌 Tickets\nShow one.", "e\u{301} Fares"].enumerated() {
+            let speech = try XCTUnwrap(reader.preparedSpeech(forChapterAt: index))
+            XCTAssertEqual(speech.text, expected)
+            XCTAssertEqual(reader.renderRequest(for: speech).text, speech.text)
+        }
+    }
+
     /// The timer owns an internal cut too. Play after the stop speaks the heading.
     func testEndOfHeadingInsideAChapterComesBeforeItsPause() throws {
         let part = try headingPauseChapter("Terms\nWho can ride.\nFares\nWhere to pay.", ["Terms", "Fares"])
