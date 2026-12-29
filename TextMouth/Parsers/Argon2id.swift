@@ -12,7 +12,7 @@ import TextMouthBase
 package enum Argon2id {
 
     /// Why key derivation was refused before doing work.
-    package enum Failure: Error, Equatable {
+    package enum Failure: Error, Equatable, SelfDescribingCase {
         /// A parameter falls outside RFC 9106's minimums or TextMouth's safety
         /// bounds (memory, lanes, passes, salt length, or output length).
         case unsupported
@@ -651,6 +651,17 @@ package enum Argon2id {
     private static func writeLE64(_ value: UInt64, to bytes: inout [UInt8], at offset: Int) {
         for i in 0..<8 {
             bytes[offset + i] = UInt8(truncatingIfNeeded: value >> (i * 8))
+        }
+    }
+}
+
+// MARK: - The Error's Own Text
+
+/// Case text for `SelfDescribingCase`, matching the other decryptor failures.
+extension Argon2id.Failure {
+    package var description: String {
+        switch self {
+        case .unsupported: return "unsupported"  // l10n: no (log text)
         }
     }
 }
