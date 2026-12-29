@@ -1636,15 +1636,20 @@ extension LibraryViewModel {
     nonisolated private static func pageTextVerification(of book: Book, access: MaintenanceFileAccess) throws -> TextCacheVerification? {
         let checked = try BookTextEditSessions.textCacheVerification(of: book, access: access)
         if case .current? = checked { return checked }
-        guard PageReaderVersions.markdownNoteChange(of: book) != nil,
-              let cache = FileFingerprint(of: MarkdownCacheService.cacheURL(for: book), hasher: access.hasher)
-        else { return checked }
+        guard PageReaderVersions.markdownNoteChange(of: book) != nil else { return checked }
+        /// A refused digest must reach the batch's cloud skip. Only a file
+        /// known to be gone gets the stamp that detects its return (B79).
+        func fingerprint(_ url: URL) throws -> FileFingerprint {
+            guard let stamp = FileStamp(of: url) else {
+                if access.isGone(url) { return .ofNoFile }
+                throw ContentFingerprintError.notARegularFile
+            }
+            return FileFingerprint(stamp: stamp, digest: try access.hasher.digestOfFile(url))
+        }
+        let cache = try fingerprint(MarkdownCacheService.cacheURL(for: book))
+        guard cache != .ofNoFile else { return checked }
         if case .stale? = checked, BookTextEditSessions.recordedEditDigest(of: book, access: access) != cache.digest { return checked }
-        // A missing source can come back. Only a file known to be gone gets
-        // the sentinel that makes its return count as a change (B79).
-        let source = access.isGone(book.bookFileURL) ? FileFingerprint.ofNoFile : FileFingerprint(of: book.bookFileURL, hasher: access.hasher)
-        guard let source else { return checked }
-        return .current(TextCacheFingerprint(source: source, cache: cache))
+        return .current(TextCacheFingerprint(source: try fingerprint(book.bookFileURL), cache: cache))
     }
 
     /// Reuse an ordinary Markdown book's index. Where the words changed,

@@ -353,6 +353,31 @@ final class TableCellPictureRereadTests: XCTestCase {
         }
     }
 
+    /// A file can go back to the cloud after the initial presence check.
+    /// Refusing its first digest cannot authorize replacing a legacy copy.
+    func testFirstMarkdownFingerprintWaitsForTheText() throws {
+        let empty = try makeEmptyBook(format: .markdown, file: "invoice.md", tables: nil)
+        let text = "Receipt.[^a] Signed on Tuesday.\n\n[^a]: Shipped on time."
+        try Data("Draft".utf8).write(to: empty.bookFileURL)
+        let book = try reading(empty, as: text, byReader: nil, position: "Signed", bookmark: "Shipped", fingerprinted: false)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let before = try BookInfo.load(from: book.tmbDirectory)
+        let access = MaintenanceFileAccess(isDataless: { _ in false }, refusesRead: { $0 == cache })
+        let skips = CloudSkips(.textCacheUpdate)
+
+        let update = LibraryViewModel.updateTextCache(
+            of: book, force: false, reading: .all, access: access, skips: skips,
+            held: BookTally(), unread: BookTally(), isOpenInReader: { _ in false }
+        )
+
+        XCTAssertNil(update.summary)
+        XCTAssertEqual(skips.count, 1)
+        XCTAssertEqual(try Data(contentsOf: cache), Data(text.utf8))
+        let after = try BookInfo.load(from: book.tmbDirectory)
+        XCTAssertEqual(after.contentIndex, before.contentIndex)
+        XCTAssertNil(after.state.pageReaderVersion)
+    }
+
     /// A save and the first reading of notes can arrive together. The old
     /// copy still counts the brackets. The edit can even keep the same date.
     @MainActor
