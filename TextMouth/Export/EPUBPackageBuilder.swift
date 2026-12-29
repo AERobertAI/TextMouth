@@ -9,6 +9,8 @@ import TextMouthParsers
 package struct EPUBChapterFile {
     /// The file's name, inside the package's folder.
     package var name: String
+    /// EPUB 3 declares MathML per file, even when a chapter was split.
+    var hasMathML = false
 }
 
 /// What the words at a book's pictures are to a person who cannot see them,
@@ -340,7 +342,8 @@ package struct EPUBPackageBuilder {
             body: lines
         )
         try file.add("\(Self.packageFolder)/\(name)", text)
-        files.append(EPUBChapterFile(name: name))
+        // Only generated markup has an unescaped opening math tag here.
+        files.append(EPUBChapterFile(name: name, hasMathML: text.contains("<math ")))
         if items.contains(where: \.isHeading) { hasHeadings = true }
         contents += items.map {
             ExportContentsEntry(level: $0.level, title: Self.name($0.text) ?? Self.untitled, address: "\(name)#\($0.id)")
@@ -490,7 +493,8 @@ package struct EPUBPackageBuilder {
         lines.append("<manifest>")
         lines.append("<item id=\"nav\" href=\"\(Self.navigationDocumentName)\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>")
         for (index, file) in files.enumerated() {
-            lines.append("<item id=\"chapter-\(index + 1)\" href=\"\(XMLEscaping.attribute(file.name))\" media-type=\"application/xhtml+xml\"/>")
+            let property = file.hasMathML ? " properties=\"mathml\"" : ""
+            lines.append("<item id=\"chapter-\(index + 1)\" href=\"\(XMLEscaping.attribute(file.name))\" media-type=\"application/xhtml+xml\"\(property)/>")
         }
         lines += pictures.map {
             "<item id=\"picture-\($0.number)\" href=\"\(XMLEscaping.attribute($0.address))\" media-type=\"\($0.kind.mediaType)\"/>" // l10n: no (EPUB file syntax)

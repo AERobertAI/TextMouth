@@ -382,6 +382,44 @@ final class EPUBExportWriterTests: XCTestCase {
         XCTAssertEqual(try navLinks("toc", in: url).map(\.text), ["Leaving"])
     }
 
+    /// A chapter with an equation declares MathML in the manifest. The
+    /// next chapter has only words. A table cell and its neighbours use
+    /// the same reading in a web page, plain text and print for braille.
+    func testOnlyEquationChaptersDeclareMathML() throws {
+        let markup = "<math><msup><mi>x</mi><mn>2</mn></msup></math>"
+        let formula = try HTMLToMarkdownConverter.convert("<p>\(markup)</p>").trimmingCharacters(in: .whitespacesAndNewlines)
+        let body = """
+            Ratio \(formula).
+
+            | Term | Power |
+            | --- | --- |
+            | x | \(formula) |
+            """
+        let url = try export("<!-- chapter: Terms -->\n\(body)\n\n<!-- chapter: End -->\nDone.")
+        _ = try assertWellFormed(url)
+        let opf = try package(of: url)
+        let flagged = opf.components(separatedBy: "\n").filter { $0.contains("properties=\"mathml\"") }
+        XCTAssertEqual(flagged.count, 1)
+        XCTAssertTrue(flagged.first?.contains("chapter-1.xhtml") == true)
+        let chapter = try text("OEBPS/chapter-1.xhtml", in: url)
+        let document = try ExportDocumentWalker.document(fromMarkdown: body, book: Self.book, options: HTMLExportWriter().walkOptions)
+        for output in [chapter, try HTMLExportWriter.page(of: document)] {
+            XCTAssertEqual(output.components(separatedBy: "<msup>").count, 3, output)
+            XCTAssertFalse(output.contains("<!-- math:"))
+            XCTAssertTrue(output.contains("Ratio <math "), output)
+        }
+        XCTAssertEqual(document.blocks.map(\.plainText), ["Ratio x².", "Term Power\nx x²"])
+        let words = BrailleExportBlocks.printBlocks(of: document).map { $0.block.text }
+        XCTAssertTrue(words.contains("Ratio x²."), "\(words)")
+        XCTAssertFalse(words.joined().contains("<!--"))
+        let edited = try ExportDocumentWalker.document(
+            fromMarkdown: body.replacingOccurrences(of: "x²", with: "z"), book: Self.book, options: .bookStructure
+        )
+        let html = try HTMLExportWriter.page(of: edited)
+        XCTAssertFalse(html.contains("<math "))
+        XCTAssertTrue(html.contains("Ratio z."))
+    }
+
     /// One chapter of many: each chapter is a file whose `<title>` is its
     /// title, and a heading's link goes to the file that holds it.
     func testEachChapterIsAFileTitledByItAndTheContentsLinkTheRightFile() throws {
