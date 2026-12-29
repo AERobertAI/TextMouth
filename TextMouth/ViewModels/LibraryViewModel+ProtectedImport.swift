@@ -511,6 +511,9 @@ extension LibraryViewModel {
         if let refusal = textEncodingChangeRefusal(of: book) { return refusal }
         return await OffMainWork.run {
             DatalessFiles.withoutDownloading {
+                if FileManager.default.fileExists(atPath: HeldTextReadings.file(of: book.id).path) {
+                    return ProtectionWording.pendingScan
+                }
                 if access.fileInCloud(of: book, reading: .all) != nil ||
                     StoreFetch.pointer(in: book.tmbDirectory)?.files.contains(where: { !$0.onThisDevice && $0.travels }) == true {
                     return ProtectionWording.cloudRefusal
@@ -633,14 +636,17 @@ extension LibraryViewModel {
         let shown = books.map(\.isProtectedForDisplay)
         let keepText = SealedText.preference.read(from: TextMouthRuntime.current.preferences)
         DispatchQueue.global(qos: .utility).async { [weak self] in
+            var protectedIDs = Set<UUID>()
             for book in books where !book.format.isAudio {
                 let scheme = ProtectionDetector.scheme(ofFileAt: book.bookFileURL, format: book.format, afterReplacement: changedBooks != nil)
+                if scheme != nil { protectedIDs.insert(book.id) }
                 // An opt-out in Settings, in config.json or arriving with
                 // the package also applies to an existing copy (FR41).
                 if scheme != nil, !keepText || !SealedText.enabled(for: book) {
                     StorageBoundary.shared.perform(.textExtraction) { _ in SealedText.remove(from: book) }
                 }
             }
+            BookProtection.discardPlainCopies(of: protectedIDs)
             let changed = Set(zip(books, shown).filter { book, wasProtected in book.isProtectedForDisplay != wasProtected }.map(\.0.id))
             guard !changed.isEmpty else { return }
             DispatchQueue.main.async {

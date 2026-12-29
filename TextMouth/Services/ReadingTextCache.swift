@@ -310,10 +310,13 @@ struct ReadingTextCache: Sendable {
     /// the files unused for longer than `lifetime`, so the open that parsed
     /// the book never waits for the write. A store that fails leaves the
     /// book to be parsed again at its next open.
-    func storeInBackground(_ chapters: [Chapter], for bookID: UUID, key: ReadingTextKey) {
+    func storeInBackground(_ chapters: [Chapter], for bookID: UUID, key: ReadingTextKey, contentAt url: URL? = nil) {
         guard keeps(key) else { return }
         let cache = self
         Self.backgroundQueue.async {
+            // A queued plain reading may outlive the package that supplied
+            // it. A protected package no longer has that content.md.
+            if let url, ContentFileIdentity(of: url) != key.content { return }
             do {
                 try cache.store(chapters, for: bookID, key: key)
             } catch {

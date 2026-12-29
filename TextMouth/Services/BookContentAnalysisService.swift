@@ -449,7 +449,7 @@ enum BookContentAnalysisService {
         // content.md. It is kept in the background: this open never waits
         // for the write.
         if verified, let readingTexts, let readingTextKey {
-            readingTexts.storeInBackground(content.chapters, for: book.id, key: readingTextKey)
+            readingTexts.storeInBackground(content.chapters, for: book.id, key: readingTextKey, contentAt: cacheURL)
         }
         return result(content, readFromReadingTextCache: false)
     }

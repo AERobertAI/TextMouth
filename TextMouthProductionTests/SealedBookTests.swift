@@ -3,6 +3,7 @@ import XCTest
 @testable import TextMouthArchives
 @testable import TextMouthBase
 @testable import TextMouthParsers
+@testable import TextMouthSearch
 
 /// Whole packages exercise the same code on both platforms, including
 /// the folder format and the hidden files that a normal import leaves.
@@ -311,6 +312,57 @@ final class SealedBookTests: XCTestCase {
         XCTAssertThrowsError(try BookProtection.apply(.remove(held), to: wrong))
         XCTAssertEqual(try ContentChecksum.contentChecksum(of: book.bookFileURL, format: .comic), result.book.md5Hash)
         XCTAssertEqual(try first.opened(using: held.readingKey).label, "Use a spacer")
+    }
+
+    /// A copy on this device can predate protection, or come from a
+    /// delayed background read. Neither can keep the book searchable.
+    func testProtectionDiscardsMachineCopiesAndRejectsLateSearchText() throws {
+        let book = try makeBook()
+        let reading = ReadingTextCache.shared.url(for: book.id)
+        let search = LibrarySearchTextStore.shared.url(for: book.id)
+        let other = LibrarySearchTextStore.shared.url(for: UUID())
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: reading)
+            try? FileManager.default.removeItem(at: search)
+            try? FileManager.default.removeItem(at: other)
+        }
+        for url in [reading, search, other] {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try SavedFile.write(words, to: url)
+        }
+        let content = MarkdownCacheService.cacheURL(for: book)
+        try SavedFile.write(words, to: content)
+        let old = try XCTUnwrap(ContentFileIdentity(of: content))
+        let earlier = LibrarySearchBook(book)
+        let result = try BookProtection.apply(.protect(password), to: book)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: reading.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: search.path))
+        XCTAssertEqual(try Data(contentsOf: other), words)
+        XCTAssertThrowsError(try LibrarySearchTextStore.shared.cacheDownload(at: other, for: earlier, version: old))
+        // Imitate a stale file delivered beside a sealed package.
+        try SavedFile.write(words, to: content)
+        try SavedFile.write(words, to: search)
+        let item = LibrarySearchBook(result.book)
+        let lookup = LibrarySearchTextStore.shared.lookUp(item, fileAccess: NoFileAccess())
+        guard case .withoutText = lookup else { return XCTFail("A protected book offered a search copy") }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: search.path))
+    }
+
+    /// A scan kept for the listener's choice is not a disposable cache.
+    @MainActor
+    func testPendingPageChoicePreventsProtection() async throws {
+        let book = try makeBook()
+        let pending = HeldTextReadings.file(of: book.id)
+        try FileManager.default.createDirectory(at: pending.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try SavedFile.write(words, to: pending)
+        defer { try? FileManager.default.removeItem(at: pending) }
+        let library = LibraryViewModel()
+        library.library = Library(books: [book])
+        let refusal = await library.protectionRefusal(for: book, changing: false)
+        XCTAssertEqual(refusal, ProtectionWording.pendingScan)
+        XCTAssertThrowsError(try BookProtection.apply(.protect(password), to: book))
+        XCTAssertEqual(try Data(contentsOf: pending), words)
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), words)
     }
 
     /// Directory entries supplied by another device are untrusted, even

@@ -15,10 +15,15 @@ enum SealedText {
 
     /// Only the library's own package can receive or lose these files.
     static func package(of book: Book) -> URL? {
-        guard !book.tmbDirectoryName.isEmpty else { return nil }
+        guard !book.tmbDirectoryName.isEmpty, !book.tmbDirectoryName.contains("/") else { return nil }
         let package = book.tmbDirectory
         let source = book.bookFileURL
-        guard source.deletingLastPathComponent().standardizedFileURL.path == package.standardizedFileURL.path,
+        let root = TextMouthPaths.root.resolvingSymlinksInPath()
+        let resolved = package.resolvingSymlinksInPath().path
+        guard package.pathExtension.lowercased() == "tmb", package.lastPathComponent == book.tmbDirectoryName,
+              resolved.hasPrefix(root.path + "/"),
+              book.packageDirectory(inDataDirectory: root).standardizedFileURL.path == resolved,
+              source.deletingLastPathComponent().standardizedFileURL.path == package.standardizedFileURL.path,
               ![name, optOut].contains(where: { $0.caseInsensitiveCompare(source.lastPathComponent) == .orderedSame })
         else { return nil }
         return package
@@ -57,6 +62,10 @@ enum SealedText {
                 throw CocoaError(.fileWriteUnknown)
             }
             try FileManager.default.removeItem(at: url)
+        } else if StoreFetch.storedPointer(in: package)?.files.contains(where: { $0.path == name }) != true {
+            // No local file and no remote one. Do not register a deletion
+            // at every opening or every launch with the switch off.
+            return
         }
         StoreFetch.noteDeleted([name], in: package)
     }

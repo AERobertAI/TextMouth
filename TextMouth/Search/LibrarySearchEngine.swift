@@ -37,6 +37,18 @@ package struct LibrarySearchBook: Sendable, Identifiable, Equatable {
     /// (FU10); nil for an audiobook and a book made in a test that names none.
     package var ownFileURL: URL?
 
+    /// A stale content.md or a downloaded search copy cannot speak for a
+    /// protected file, even when another window has its key. Ask only on
+    /// a search worker, never while building the Library's rows.
+    fileprivate var excludesText: Bool {
+        guard let source = ownFileURL, !isAudiobook else { return false }
+        if ProtectionDetector.keptScheme(ofFileAt: source) != nil || UnlockedSources.isUnlocked(source) { return true }
+        guard let format = BookFormat.format(forExtension: source.pathExtension) else {
+            return DatalessFiles.withoutDownloading { SealedFile.recognizes(source) }
+        }
+        return ProtectionDetector.isProtected(fileAt: source, format: format)
+    }
+
     /// The book with these fields; tests make their own, and the app makes
     /// one from a library row (`init(_:)`, in the app, which knows `Book`).
     package init(id: UUID, title: String, author: String, contentURL: URL, packageURL: URL?, isAudiobook: Bool) {
@@ -499,6 +511,10 @@ extension LibrarySearchTextStore {
     /// of content.md for its identity, and the header of the book's file,
     /// when there is one.
     package func lookUp(_ book: LibrarySearchBook, fileAccess: any LibrarySearchFileAccess) -> LibrarySearchTextLookup {
+        guard !book.excludesText else {
+            remove(bookID: book.id)
+            return .withoutText
+        }
         if let package = book.packageURL, fileAccess.isInCloud(package) {
             return .inCloud
         }
@@ -534,6 +550,7 @@ extension LibrarySearchTextStore {
         gate: LibrarySearchPreparingGate,
         isCancelled: () -> Bool
     ) -> LibrarySearchPreparing {
+        guard !book.excludesText else { return .unreadable }
         let size = Int(clamping: key.content.byteCount)
         guard gate.enter(size, isCancelled: isCancelled) else { return .cancelled }
         defer { gate.leave(size) }
@@ -554,6 +571,11 @@ extension LibrarySearchTextStore {
         if ContentFileIdentity(of: book.contentURL) == key.content {
             try? store(text, for: book.id, key: key)
         }
+        // Protection can race a parse that started on the former file.
+        if book.excludesText {
+            remove(bookID: book.id)
+            return .unreadable
+        }
         return .prepared(text)
     }
 
@@ -561,12 +583,14 @@ extension LibrarySearchTextStore {
     /// search text. Its key describes the local pointer, never a temporary
     /// file. The caller serializes parses and removes the checked original.
     package func cacheDownload(at url: URL, for book: LibrarySearchBook, version: ContentFileIdentity) throws {
+        guard !book.excludesText else { throw CocoaError(.fileReadNoPermission) }
         let bytes = try Data(contentsOf: url, options: .mappedIfSafe)
         let markdown = try ContentMarkdown.cacheText(from: bytes, at: url, tables: book.tableReading)
         let text = parsed(markdown, for: book)
         try Task.checkCancellation()
         let key = LibrarySearchTextKey(content: version, bookTitle: book.title, tableReading: book.tableReading)
         try store(text, for: book.id, key: key)
+        if book.excludesText { remove(bookID: book.id) }
     }
 
     /// A downloaded text and one in the package must agree on offsets.

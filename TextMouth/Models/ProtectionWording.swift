@@ -7,6 +7,12 @@ import TextMouthExport
 /// display shows a control's name with its role, and VoiceOver speaks each
 /// outcome in one sentence.
 enum ProtectionWording {
+    /// New recognized text still awaits a decision on this device.
+    static var pendingScan: String {
+        // Translators: Refusal until the scan choice is settled.
+        InterfaceText.line("protection.pendingScan", "Choose which text to keep for the scanned pages before protecting this book.")
+    }
+
     /// Never overwrite a note whose authentication failed.
     static var notesFailed: String {
         // Translators: Error reading or saving protected notes.

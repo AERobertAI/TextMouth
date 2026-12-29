@@ -3,6 +3,7 @@ import Foundation
 import TextMouthArchives
 import TextMouthBase
 import TextMouthParsers
+import TextMouthSearch
 
 /// One atomic exchange changes the library's copy. It never writes to the
 /// path from which the listener imported the book. Call off the main thread
@@ -23,12 +24,9 @@ enum BookProtection {
     /// A named package is insufficient. A stale row, a parent link or a
     /// shared package could otherwise change a file outside this book.
     static func checkedPackage(of book: Book) throws -> URL {
-        let root = TextMouthPaths.root.resolvingSymlinksInPath()
         guard !book.format.isAudio, !BookTextEditSessions.shared.isEditing(book.id),
-              let package = SealedText.package(of: book), package.pathExtension.lowercased() == "tmb",
-              !book.tmbDirectoryName.contains("/"), package.lastPathComponent == book.tmbDirectoryName,
-              package.resolvingSymlinksInPath().path.hasPrefix(root.path + "/"),
-              book.packageDirectory(inDataDirectory: root).standardizedFileURL.path == package.resolvingSymlinksInPath().path,
+              !FileManager.default.fileExists(atPath: HeldTextReadings.file(of: book.id).path),
+              let package = SealedText.package(of: book),
               !DatalessFiles.isDataless(package), !DatalessFiles.isDataless(book.bookFileURL),
               FileIdentity(itemAt: book.bookFileURL) != nil,
               StoreFetch.pointer(in: package)?.files.contains(where: { !$0.onThisDevice && $0.travels }) != true
@@ -100,8 +98,25 @@ enum BookProtection {
             guard replaced else { throw ProtectionRemoval.Failure.couldNotWrite }
             ProtectionDetector.forget(book.bookFileURL)
             _ = ProtectionDetector.scheme(ofFileAt: next.bookFileURL, format: next.format, afterReplacement: true)
+            if file != nil { discardPlainCopies(of: [book.id]) }
             StoreFetch.noteDeleted(before.filter { $0.digest != nil }.map(\.path), in: package)
             return Replacement(book: next, file: file)
+        }
+    }
+
+    /// Also run after a protected package arrives from another device.
+    /// Wait out earlier cache writes. Completed place snapshots preserve
+    /// old words during a rebuild, which a protected book never resumes.
+    /// An active edit or a pending scan keeps protection from starting.
+    static func discardPlainCopies(of ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        ReadingTextCache.waitForBackgroundWork()
+        for id in ids {
+            ReadingTextCache.shared.remove(bookID: id)
+            LibrarySearchTextStore.shared.remove(bookID: id)
+        }
+        for folder in [MachineLocalPaths.placeSnapshots, MachineLocalPaths.editTextSnapshots] {
+            for copy in PlaceSnapshot.leftovers(in: folder) where ids.contains(copy.record.bookID) { copy.discard() }
         }
     }
 }
