@@ -48,6 +48,7 @@ extension ReaderViewModel {
             holdPlayForWhereAmI()
             return
         }
+        if playThroughHeadingPause() { return }
         // A play waiting for its chapter's speech starts once it is ready.
         guard !isWaitingForChapterSpeech else { return }
         // A book resting at its end, finished, is not played from there.
@@ -189,6 +190,7 @@ extension ReaderViewModel {
             holdPlayForWhereAmI()
             return
         }
+        if playThroughHeadingPause() { return }
         if isAudioBook {
             if playbackBackendPaused {
                 resumeAudioPlayback()
@@ -436,7 +438,7 @@ extension ReaderViewModel {
         DiagnosticLog.trace(.playback, "togglePlayPause called, isSpeaking=\(speechService.isSpeaking) isPaused=\(speechService.isPaused)")
         if speechService.isPaused {
             resumeSpeechPlayback()
-        } else if speechService.isSpeaking || isWaitingForChapterSpeech {
+        } else if speechService.isSpeaking || isWaitingForChapterSpeech || isWaitingOutChapterPause {
             // A reader waiting for its chapter's speech shows Playing, so
             // Play/Pause pauses it too.
             pause()
@@ -968,10 +970,8 @@ extension ReaderViewModel {
     /// the next chapter, or end the book after the last; this reader's sleep
     /// timer set for the end of the heading stops playback here instead,
     /// since an audiobook's chapters are its headings (finding #787,
-    /// `stopForSleepTimerAtChapterEnd`). When a pause follows the chapter
-    /// (`chapterPauses`), the cursor moves to the next chapter's start at
-    /// once, and the chapter starts once the pause has passed
-    /// (`waitOutPauseBeforeCursorChapter(_:)`).
+    /// `stopForSleepTimerAtChapterEnd`). Only a pause from the manifest alone
+    /// moves the cursor immediately. A listener's pause holds the old heading.
     ///
     /// A narrator's recording also ends where passages follow that nobody
     /// recorded (FR113), which the voice then reads.
@@ -989,8 +989,8 @@ extension ReaderViewModel {
             stopForSleepTimerAtChapterEnd(of: play, nextChapterIndex: nextIndex)
             return
         }
-        currentChapterIndex = nextIndex
-        currentCharacterOffset = 0
+        let next = TextPlace(chapter: nextIndex, offset: 0)
+        if headingPause == 0 { cursorPlace = next }
         // No file was named to follow a chapter a pause follows
         // (`fileAfterCurrentChapter`), so the player has stopped at the
         // chapter's end, and the pause is silence.
@@ -999,7 +999,10 @@ extension ReaderViewModel {
             playAudioChapter()
             return
         }
-        waitOutPauseBeforeCursorChapter(pause)
+        let volume = audioPlaybackService.intendedVolume
+        audioPlaybackService.stop()
+        audioPlaybackService.setVolume(volume)
+        startCursorChapter(afterPause: pause, heading: headingPause > 0 ? next : nil)
     }
 
     /// What the listener hears when this reader's sleep timer runs out on
@@ -2032,7 +2035,7 @@ extension ReaderViewModel {
                 return
             }
             DiagnosticLog.trace(.playback, "play: Where Am I ended; playing the chapter held for its end")
-            playAudioChapter()
+            if isWaitingOutChapterPause { startChapterAfterPause() } else { playAudioChapter() }
             return
         }
         if isPlayHeldByWhereAmI {
@@ -2057,7 +2060,7 @@ extension ReaderViewModel {
     /// - Returns: Whether the reader was waiting.
     @discardableResult
     private func stopWaitingForChapterSpeech() -> Bool {
-        guard isWaitingForChapterSpeech else { return false }
+        guard stopWaitingOutChapterPause(because: "speech stopped") || isWaitingForChapterSpeech else { return false } // l10n: no (debug-log reason)
         chapterSpeechCache.awaitedByPlay = nil
         isCurrentlyPlaying = false
         isCurrentlyPaused = false
@@ -2662,12 +2665,12 @@ extension ReaderViewModel {
 
     // MARK: - The Pause Between Chapters
 
-    /// The seconds of silence after chapter `chapterIndex` before the next
-    /// one starts, while the book plays on from one into the other: what the
-    /// book's one source of such pauses gives (`chapterPauses`), for now a
-    /// multi-file audiobook's manifest, and none for every other book.
+    /// Book Settings can explicitly turn off a global pause.
+    var headingPause: TimeInterval { book.ownHeadingPause ?? settingsViewModel.headingPauseSeconds }
+
+    /// A single wait, also consulted before queuing the next track.
     func pauseAfterChapter(_ chapterIndex: Int) -> TimeInterval {
-        chapterPauses.after(chapter: chapterIndex)
+        chapterPauses.pause(afterChapter: chapterIndex, headingPause: headingPause)
     }
 
     /// Whether the reader waits out the pause after a chapter that played to
@@ -2677,18 +2680,13 @@ extension ReaderViewModel {
         chapterStartAfterPause != nil
     }
 
-    /// Lets go of the player, which has played the chapter before the
-    /// cursor's to its end, at the volume it played at, which a sleep
-    /// timer's fade may have lowered, then waits out `seconds` before the
-    /// cursor's chapter starts (`startCursorChapter(afterPause:)`). With no
-    /// file loaded, nothing during the pause can act on the one that ended:
-    /// a skip within the cursor's chapter moves only the cursor, rather than
-    /// seek in the ended file and take its time for the cursor's.
-    private func waitOutPauseBeforeCursorChapter(_ seconds: TimeInterval) {
-        let volume = audioPlaybackService.intendedVolume
-        audioPlaybackService.stop()
-        audioPlaybackService.setVolume(volume)
-        startCursorChapter(afterPause: seconds)
+    /// Play or a move during a listener's pause starts immediately at the
+    /// requested place. The same phone and Where Am I checks still apply.
+    func playThroughHeadingPause(at place: TextPlace? = nil) -> Bool {
+        guard headingAfterPause != nil else { return false }
+        if let place { headingAfterPause = place }
+        startChapterAfterPause()
+        return true
     }
 
     /// Starts the cursor's chapter once `seconds` have passed, real time,
@@ -2703,18 +2701,17 @@ extension ReaderViewModel {
     /// twice. A book paused during the pause rests at the start of the next
     /// chapter, which Play then plays from its start.
     ///
-    /// Navigation during the pause moves the cursor and starts nothing,
-    /// since the player has nothing playing; the start, once the pause is
-    /// over, plays from wherever the listener moved.
-    ///
-    /// The one way the reader waits out a pause between chapters: a pause
-    /// from another source (`ChapterPauses`) waits here too.
-    private func startCursorChapter(afterPause seconds: TimeInterval) {
+    /// A manifest alone follows a cursor moved during the wait.
+    private func startCursorChapter(afterPause seconds: TimeInterval, heading: TextPlace?) {
         stopWaitingOutChapterPause(because: "another pause began") // l10n: no (debug-log reason)
+        chapterPlaybackGeneration += 1 // Drop a second finish from the same speech or track.
+        headingAfterPause = heading
         let start = DispatchWorkItem { [weak self] in
             self?.startChapterAfterPause()
         }
         chapterStartAfterPause = start
+        isCurrentlyPlaying = true
+        isCurrentlyPaused = false
         DiagnosticLog.trace(.playback, "chapter \(currentChapterIndex) starts after a pause of \(seconds) s")
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: start)
         #if os(iOS)
@@ -2731,6 +2728,7 @@ extension ReaderViewModel {
     /// one waits, still counted as playing. It plays once the announcement's
     /// end sound has passed (`startPlayHeldByWhereAmI()`).
     private func startChapterAfterPause() {
+        guard isWaitingOutChapterPause, !hasClosed else { return }
         #if os(iOS)
         // The chapter's audio starts after a silent gap: asked first, as every
         // start asks, which also ends the phone's hold for the gap. Refused, as
@@ -2741,14 +2739,16 @@ extension ReaderViewModel {
             return
         }
         #endif
-        chapterStartAfterPause = nil
-        guard !hasClosed else { return }
         guard !isWhereAmISpeakingOrSoundingItsEnd else {
             isChapterHeldByWhereAmI = true
             DiagnosticLog.trace(.playback, "the pause before chapter \(currentChapterIndex) ended while Where Am I speaks or sounds its end; it plays once they are over")
             return
         }
-        playAudioChapter()
+        stopWaitingOutChapterPause(because: "starting now") // l10n: no (debug-log reason)
+        if isAudioBook { playAudioChapter() }
+        else if let start = speechStartFromCursor() {
+            startSpeaking(start, playing: start.offset == 0 ? takeLookAheadEngine(for: start.speech) : nil)
+        } else { endBookWithNothingLeftToSpeak() }
     }
 
     /// Stops waiting out the pause before the cursor's chapter, so that the
@@ -2761,6 +2761,9 @@ extension ReaderViewModel {
         guard let start = chapterStartAfterPause else { return false }
         start.cancel()
         chapterStartAfterPause = nil
+        isChapterHeldByWhereAmI = false
+        if let headingAfterPause { cursorPlace = headingAfterPause }
+        headingAfterPause = nil
         DiagnosticLog.trace(.playback, "chapter \(currentChapterIndex) does not start after its pause: \(reason)")
         return true
     }
@@ -4037,7 +4040,7 @@ extension ReaderViewModel {
                 || isWaitingForConversion
         }
         return Self.wasActivelyPlaying(isPlaying: speechService.isSpeaking, isPaused: speechService.isPaused)
-            || isWaitingForChapterSpeech
+            || isWaitingForChapterSpeech || isWaitingOutChapterPause
     }
 
     // MARK: - Rewind on Resume

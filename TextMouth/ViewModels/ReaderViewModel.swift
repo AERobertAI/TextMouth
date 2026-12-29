@@ -475,14 +475,12 @@ final class ReaderViewModel: ObservableObject {
     /// folder, as one chain (see `audioClipChain(forChapterAt:)`).
     var audioSegments: [AudioSegment] = []
 
-    /// The silence the reader keeps after each chapter before it starts the
-    /// next, while the book plays on from one chapter into the next
-    /// (`ChapterPauses`): for now, the pauses a multi-file audiobook's
-    /// manifest puts between its tracks; none for every other book, which
-    /// plays straight on as it always has. Set as the book loads, from the
-    /// manifest, never from the saved index (`LoadedContent.chapterPauses`).
-    /// Accessed from the Playback extension.
+    /// The manifest alone. The reader combines it with the current setting at each boundary.
     var chapterPauses = ChapterPauses.none
+
+    /// Keep text and VoiceOver on the words just heard until the next heading plays.
+    /// A manifest alone retains its original behavior of moving the cursor at once.
+    var headingAfterPause: TextPlace?
 
     /// The start of the cursor's chapter, waiting out the pause after the
     /// chapter that played to its end (`chapterPauses`); nil the rest of
@@ -1105,6 +1103,15 @@ final class ReaderViewModel: ObservableObject {
     /// arrives before it), so the refresh waits for the main queue's next
     /// turn, by which time it is.
     private func observeSpokenAudioSettings() {
+        // A new wait must unqueue a track before the player rolls into it.
+        settingsViewModel.objectWillChange.merge(with: $book.map(\.localHeadingPause).removeDuplicates().map { _ in () })
+            .receive(on: DispatchQueue.main)
+            .map { [weak self] in self?.headingPause }
+            .prepend(headingPause)
+            .removeDuplicates().dropFirst()
+            .sink { [weak self] _ in self?.nameFileAfterCurrentChapter() }
+            .store(in: &cancellables)
+
         substitutionService.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refreshLookAhead() }
@@ -1212,7 +1219,7 @@ final class ReaderViewModel: ObservableObject {
             .receive(on: DispatchQueue.main)
             // A late Stop from speech cannot silence the next recording's UI.
             .filter { [weak self] _ in self?.usesAudioPlayer == false }
-            .map { [weak self] isSpeaking in isSpeaking || self?.isWaitingForChapterSpeech == true }
+            .map { [weak self] in $0 || self?.isWaitingForChapterSpeech == true || self?.isWaitingOutChapterPause == true }
             .assign(to: &$isCurrentlyPlaying)
         speechService.$isPaused
             .receive(on: DispatchQueue.main)

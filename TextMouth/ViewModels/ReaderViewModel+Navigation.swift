@@ -769,6 +769,10 @@ extension ReaderViewModel {
         )
         // Only speech snaps to the word at this place. Audio keeps the exact tick.
         let charOffset = Self.snappedWordStart(in: content.chapters[place.chapter].text, at: place.offset)
+        if playThroughHeadingPause(at: TextPlace(chapter: place.chapter, offset: charOffset)) {
+            savePosition()
+            return
+        }
         let seeksInPlace = canSeekLoadedSpeech(toChapter: place.chapter, offset: charOffset, whilePlaying: wasPlaying)
 
         // Whether speech still plays after the skip. Restarting it ends the
@@ -820,6 +824,7 @@ extension ReaderViewModel {
     /// A chapter whose passages the voice reads in turn with the recording
     /// (FR113) starts afresh too: the recording may have to end elsewhere.
     private func moveAudioCursor(to place: TextPlace) {
+        if playThroughHeadingPause(at: place) { return }
         let changesChapter = place.chapter != currentChapterIndex
         let wasPlaying = usesAudioPlayer
             ? audioPlaybackService.isPlaying && !audioPlaybackService.isPaused
@@ -908,15 +913,12 @@ extension ReaderViewModel {
         defer { lastJump = (place, Date()) }
 
         if isAudioBook {
-            // During the pause between two chapters nothing plays, so a jump
-            // moves only the cursor, and the chapter waiting out the pause
-            // starts from wherever the jump went once the pause is over
-            // (`startCursorChapter(afterPause:)`).
             moveAudioCursor(to: place)
             savePosition()
             return
         }
 
+        if playThroughHeadingPause(at: place) { savePosition(); return }
         let wasPlaying = speechService.isSpeaking && !speechService.isPaused
 
         if wasPlaying && canSeekLoadedSpeech(toChapter: chapterIndex, offset: characterOffset, whilePlaying: true) {
