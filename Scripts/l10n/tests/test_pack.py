@@ -384,6 +384,25 @@ class FormatTests(PackCase):
 class BuildTests(PackCase):
     """The same input gives the same bytes; the window is the blob's own size; the stamp lets a build skip."""
 
+    def test_terminal_only_adds_bytes_on_the_mac(self):
+        """Switch platforms in place to test the stamp as well as the size."""
+        shared = {"a.one": line("One", es="Uno")}
+        path = self.write_catalog(shared)
+        previous = pack.build_bytes(pack.build_plan(path))
+        self.write_catalog({**shared, "tmouth.help": line("Commands", es="Comandos")})
+        out = self.folder / "Strings.pack"
+        for platform in ("macosx", "iphoneos", "iphonesimulator", "macosx"):
+            options = ["--catalog", path, "--platform", platform]
+            self.assertEqual(0, self.run_main("build", "--out", out, *options)[0])
+            self.assertEqual(0, self.run_main("verify", out, *options)[0])
+            built = out.read_bytes()
+            ids = pack.read_pack(built).ids
+            if platform == "macosx":
+                self.assertEqual(ids, ["a.one", "tmouth.help"])
+            else:
+                self.assertEqual(ids, ["a.one"])
+                self.assertEqual(len(built), len(previous))
+
     def test_the_same_catalog_gives_the_same_bytes(self):
         path = FIXTURES / "plurals.xcstrings"
         self.assertEqual(pack.build_bytes(pack.build_plan(path)), pack.build_bytes(pack.build_plan(path)))
