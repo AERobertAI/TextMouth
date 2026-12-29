@@ -471,7 +471,7 @@ final class PictureDescriberTests: XCTestCase {
         let chapter = "![](<chart>)"
         let book: [BookPictureText] = Array(repeating: (chapter, ""), count: 20)
         let references = Dictionary(uniqueKeysWithValues: book.indices.map { ($0, digest) })
-        DocumentByteLimit.$current.withValue(1_024) {
+        try DocumentByteLimit.$current.withValue(1_024) {
             XCTAssertThrowsError(try source.weaving(record, into: book)) { XCTAssertTrue($0 is DocumentTooLargeError) }
             XCTAssertEqual(source.reads, ["chart"])
             XCTAssertThrowsError(try PictureMarkdown.weavingIntoEdit(
