@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - The Reader of content.xml
 
@@ -494,7 +495,7 @@ package final class ODTContentReader: ODTXMLReader {
         let level = min(max(attributes["text:level"].flatMap(Int.init) ?? 1, 1), Self.mostListLevels) - 1
         let counts = writer.flow.listCounts.paragraphs[id ?? ""]
         let previous = counts?[level]
-        let inherited = (0...level).reversed().lazy.compactMap { counts?[$0]?.style }.first
+        let inherited = (0...level).reversed().firstResult { counts?[$0]?.style }
         let style = attributes["text:style-name"] ?? inherited
         let continues = attributes["text:continue-numbering"]
         let sameList = id != nil || (previous?.style == style && continues != "false" && continues != "0")

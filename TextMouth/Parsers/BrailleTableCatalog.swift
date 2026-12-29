@@ -1099,8 +1099,9 @@ package enum BrailleTableCatalog {
         }
         let languages = order.compactMap { id -> BrailleLanguage? in
             guard let members = groups[id] else { return nil }
-            let tables = members.lazy.flatMap(\.tables)
-            let name = languageName(id, indexName: tables.compactMap(\.indexName).first, displayName: tables.first?.displayName)
+            let indexName = members.firstResult { $0.tables.firstResult(\.indexName) }
+            let displayName = members.firstResult { $0.tables.first }?.displayName
+            let name = languageName(id, indexName: indexName, displayName: displayName)
             return BrailleLanguage(id: id, name: name, codes: members)
         }
         return languages.sortedStably { lhs, rhs in

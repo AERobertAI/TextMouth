@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - The Elements of a Document by Local Name
 
@@ -84,6 +85,6 @@ extension XMLElement {
     /// children, as an NCX entry writes its label: what
     /// `*[local-name()='navLabel']/*[local-name()='text']` returns first.
     package var firstNavLabelText: XMLElement? {
-        childElements(localName: "navLabel").lazy.compactMap { $0.childElements(localName: "text").first }.first
+        childElements(localName: "navLabel").firstResult { $0.childElements(localName: "text").first }
     }
 }

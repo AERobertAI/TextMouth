@@ -270,7 +270,7 @@ package enum PageImageWording {
     /// first cover among them; nil when none is a cover, and the page keeps
     /// its number.
     package static func coverTitle(forPageTypes types: [String]) -> String? {
-        types.lazy.compactMap(coverTitle(forPageType:)).first
+        types.firstResult(coverTitle(forPageType:))
     }
 
     // MARK: - Parts

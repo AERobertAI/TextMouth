@@ -240,7 +240,7 @@ package struct MarginTracker {
         guard bytesLeft > 0 else { return }
         section = texts.filter(\.hasWords)
         separatePage = readsSeparatePage && !section.contains(where: \.namesPage)
-            ? texts.lazy.compactMap(\.separatePage).first : nil
+            ? texts.firstResult(\.separatePage) : nil
         waiting = []
         for text in section where heard[text.kind]?.contains(text.key) != true {
             if !waiting.contains(where: { $0.kind == text.kind && $0.key == text.key }) { waiting.append(text) }
