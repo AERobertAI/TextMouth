@@ -359,6 +359,37 @@ final class DAISYChapterNamingTests: XCTestCase {
         XCTAssertEqual(edit.index.allHeadings.first?.text, "Ferry schedules")
     }
 
+    /// Another copy corrected the original heading while the displayed
+    /// name stayed the same. Restoring from the first read must keep it.
+    @MainActor
+    func testRestoringNamesKeepsANewerOriginalUnderTheSameHeading() async throws {
+        let (_, book) = try await importToLibrary(audio: "a.wav")
+        let location = try XCTUnwrap(AudioManifestLocation.find(in: book.bookFileURL))
+        /// Change just the name kept beside the displayed heading.
+        func setOriginal(_ title: String) throws {
+            let changed = try BookManifestFile.change(manifestAt: location, of: book.id) { object in
+                guard var rows = object["segments"] as? [[String: Any]], let first = rows.indices.first else { return }
+                rows[first]["bookTitle"] = title
+                rows[first]["heardTitle"] = rows[first]["title"]
+                object["segments"] = rows
+            }
+            XCTAssertTrue(changed)
+        }
+        try setOriginal("First title")
+        let read = try XCTUnwrap(ChapterRenaming.read(book))
+        let restored = ChapterRenaming.restoringBookNames(read.sections)
+        try setOriginal("Corrected title")
+
+        let edit = try BookManifestEditSessions.shared.queue.sync {
+            try ChapterRenaming.write(restored, over: read, of: book)
+        }
+
+        XCTAssertNil(edit)
+        let saved = try XCTUnwrap(ChapterRenaming.read(book)?.sections.first)
+        XCTAssertEqual(saved.title, read.sections.first?.title)
+        XCTAssertEqual(saved.bookTitle, "Corrected title")
+    }
+
     /// A new heading with the old start can still cut off a listener's
     /// place. The look must leave the six-second section in the record.
     @MainActor

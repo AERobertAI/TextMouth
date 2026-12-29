@@ -98,11 +98,20 @@ enum ChapterRenaming {
             guard let location = AudioManifestLocation.find(in: current.bookFileURL) else {
                 throw CocoaError(.fileNoSuchFile)
             }
-            let written = try BookManifestFile.change(manifestAt: location, of: current.id, sessions: sessions) { object in
+            // A replacement can have the same numbered headings. Compare
+            // the audio as well, and hold this reading through the write.
+            let bytes = try Data(contentsOf: location.url)
+            guard let sections = (try? AudioManifest.decoded(from: bytes))?.segments,
+                  sections.elementsEqual(read.sections, by: { $0.clips == $1.clips }) else { return nil }
+            let written = try BookManifestFile.change(
+                manifestAt: location, of: current.id, sessions: sessions, ifStill: bytes
+            ) { object in
                 let key = AudioManifest.CodingKeys.segments.rawValue
                 guard var rows = object[key] as? [[String: Any]], rows.count == read.sections.count else { return }
+                // Even with the same displayed name, the book's own name
+                // or the clip the listener heard may have changed meanwhile.
                 for (index, (old, new)) in zip(read.sections, renamed).enumerated()
-                where old.title != new.title && rows[index]["title"] as? String == old.title {
+                where old.title != new.title && sections[index] == old {
                     rows[index]["title"] = new.title
                     rows[index]["bookTitle"] = new.bookTitle
                     rows[index]["heardTitle"] = new.heardTitle
