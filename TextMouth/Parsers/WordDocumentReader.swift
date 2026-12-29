@@ -76,13 +76,13 @@ package enum WordDocumentReader {
     ///   `DocumentReadFailure.unreadable` for any other file that is not a
     ///   readable Word 6 to Word 2003 document.
     package static func html(of url: URL, includesPages: Bool) throws -> String {
-        try html(from: DocumentByteLimit.contents(of: url), includesPages: includesPages)
+        try html(from: UnlockedSources.documentContents(of: url), includesPages: includesPages)
     }
 
     /// `speaksListNumbers` for the document at `url`, passed in so that both
     /// forms are tested.
     package static func html(of url: URL, includesPages: Bool, speaksListNumbers: Bool) throws -> String {
-        try html(from: DocumentByteLimit.contents(of: url), includesPages: includesPages, speaksListNumbers: speaksListNumbers)
+        try html(from: UnlockedSources.documentContents(of: url), includesPages: includesPages, speaksListNumbers: speaksListNumbers)
     }
 
     /// The HTML document of the Word 6 to Word 2003 document in `data`; see

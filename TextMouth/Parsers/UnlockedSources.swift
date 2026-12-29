@@ -26,6 +26,12 @@ package enum ProtectionScheme: String, Sendable, Equatable {
     /// (`ArchiveStandIn`). Its raw value stays "rar", the one this Mac's
     /// caches keep (`ProtectionDetector`'s ProtectionLooks.json).
     case ownArchive = "rar"
+    /// An OpenDocument file whose parts its own manifest says are encrypted
+    /// (`OpenDocumentDecryptor`).
+    case openDocument
+    /// A Word 97-2003 document saved with a password
+    /// (`LegacyWordEncryption`).
+    case wordBinary
 }
 
 // MARK: - Detection
@@ -150,11 +156,14 @@ package enum ProtectionDetector {
     /// Excel workbook.
     private static let officePackageFormats: Set<BookFormat> = [.docx, .slides, .spreadsheet]
 
+    /// The formats that may be an OpenDocument file encrypted by its manifest.
+    private static let openDocumentFormats: Set<BookFormat> = [.odt, .slides, .spreadsheet]
+
     /// The scheme protecting the file at `url`, read as `format`, or nil when
     /// it has no password (or cannot be looked at). Whether it is unlocked
     /// for now does not matter here (`UnlockedSources.isUnlocked`).
     package static func scheme(ofFileAt url: URL, format: BookFormat) -> ProtectionScheme? {
-        guard format == .pdf || zipFormats.contains(format) else { return nil }
+        guard format == .pdf || format == .doc || zipFormats.contains(format) else { return nil }
         // (A .docx may be a ZIP archive with a password or an encrypted package.)
         let path = url.standardizedFileURL.path
         // A file that is only in the cloud is not looked at: any read would
@@ -177,7 +186,16 @@ package enum ProtectionDetector {
             // that restricts only copying or printing opens and reads as usual.
             return PDFDocument(url: url)?.isLocked == true ? .pdf : nil
         }
+        if format == .doc {
+            guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
+            return LegacyWordEncryption.isOpenable(data) ? .wordBinary : nil
+        }
         if !EncryptedArchiveGuard.encryptedNames(inFileAt: url).isEmpty { return .zip }
+        // A newer or unknown scheme is not asked about: the reader refuses it
+        // in words (`DocumentSourceCheck`).
+        if openDocumentFormats.contains(format), OpenDocumentDecryptor.protection(ofFileAt: url) == .openable {
+            return .openDocument
+        }
         // A comic book archive may be a RAR or 7z archive, whatever it is named.
         if format == .comic, ArchiveStandIn.isProtected(fileAt: url) { return .ownArchive }
         // A password-protected Word document, PowerPoint presentation, or
@@ -256,7 +274,8 @@ package enum UnlockedSources {
 
     /// What is held for one book.
     private enum Held {
-        /// The plain ZIP archive made from a protected one.
+        /// The plain ZIP archive made from a protected one, or, for a Word
+        /// 97-2003 document, its plain compound file.
         case archive(Data)
         /// The password of a PDF, for `unlock(withPassword:)`.
         case pdfPassword(Secret)
@@ -306,6 +325,35 @@ package enum UnlockedSources {
                 let file = try DocumentByteLimit.contents(of: url)
                 held = .archive(try OfficeCryptoDecryptor.decrypt(file, password: password))
             } catch let failure as OfficeCryptoDecryptor.Failure {
+                switch failure {
+                case .wrongPassword: throw UnlockFailure.wrongPassword
+                case .unsupported: throw UnlockFailure.unsupported
+                case .damaged: throw UnlockFailure.damaged
+                }
+            } catch is DocumentTooLargeError {
+                throw UnlockFailure.unsupported
+            } catch {
+                throw UnlockFailure.damaged
+            }
+        case .openDocument:
+            do {
+                held = .archive(try OpenDocumentDecryptor.decrypt(archiveAt: url, password: password))
+            } catch let failure as OpenDocumentDecryptor.Failure {
+                switch failure {
+                case .wrongPassword: throw UnlockFailure.wrongPassword
+                case .unsupported: throw UnlockFailure.unsupported
+                case .damaged: throw UnlockFailure.damaged
+                }
+            } catch ZipDecryptor.Failure.tooLarge {
+                throw UnlockFailure.tooLarge
+            } catch {
+                throw UnlockFailure.damaged
+            }
+        case .wordBinary:
+            do {
+                let file = try DocumentByteLimit.contents(of: url)
+                held = .archive(try LegacyWordEncryption.decrypt(file, password: password))
+            } catch let failure as LegacyWordEncryption.Failure {
                 switch failure {
                 case .wrongPassword: throw UnlockFailure.wrongPassword
                 case .unsupported: throw UnlockFailure.unsupported
@@ -391,6 +439,14 @@ package enum UnlockedSources {
     }
 
     // MARK: What Parsers Ask
+
+    /// The bytes of the document at `url`, for a reader that reads it whole:
+    /// the plain ones held when the book is unlocked for now, the file's
+    /// otherwise.
+    /// - Throws: What `DocumentByteLimit.contents(of:)` throws.
+    package static func documentContents(of url: URL) throws -> Data {
+        try archiveData(for: url) ?? DocumentByteLimit.contents(of: url)
+    }
 
     /// The plain archive held for the file at `url`, or nil.
     private static func archiveData(for url: URL) -> Data? {

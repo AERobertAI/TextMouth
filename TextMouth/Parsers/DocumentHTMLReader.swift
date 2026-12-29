@@ -183,10 +183,11 @@ package enum DocumentHTMLReader {
         // A reader would fail on a document with a password as on a damaged
         // one, which tells the listener nothing to do.
         switch format {
-        case .doc where DocumentSourceCheck.isEncryptedWordDocument(url),
-             .odt where DocumentSourceCheck.isEncryptedOpenDocument(url):
+        case .doc where DocumentSourceCheck.isEncryptedWordDocument(url):
             throw PasswordProtectedDocument()
-        case .rtf, .rtfd, .doc, .odt, .wordml:
+        case .odt:
+            try DocumentSourceCheck.refuseEncryptedOpenDocument(at: url)
+        case .rtf, .rtfd, .doc, .wordml:
             break
         }
 

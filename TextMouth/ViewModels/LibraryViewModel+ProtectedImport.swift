@@ -447,15 +447,22 @@ extension LibraryViewModel {
         guard UnlockedSources.hold(file) else { return finished(.failure(ProtectionWording.removeFailed)) }
         textRereads.begin(bookID, for: .passwordRemoval)
         Task {
-            let newHash = await OffMainWork.run {
+            let removal = await OffMainWork.run {
                 StorageBoundary.shared.perform(.textExtraction) { _ in
-                    try? ProtectionRemoval.removePassword(fromFileAt: file, format: book.format)
+                    Result { try ProtectionRemoval.removePassword(fromFileAt: file, format: book.format) }
                 }
             }
             UnlockedSources.release(file)
-            if let newHash { passwordWasRemoved(bookID: bookID, oldHash: book.md5Hash, newHash: newHash) }
             textRereads.end(bookID)
-            finished(newHash == nil ? .failure(ProtectionWording.removeFailed) : .success(ProtectionWording.removed))
+            switch removal {
+            case .success(let newHash):
+                passwordWasRemoved(bookID: bookID, oldHash: book.md5Hash, newHash: newHash)
+                finished(.success(ProtectionWording.removed))
+            case .failure(ProtectionRemoval.Failure.wouldLoseProperties):
+                finished(.failure(ProtectionWording.removeWouldLoseProperties))
+            case .failure:
+                finished(.failure(ProtectionWording.removeFailed))
+            }
         }
     }
 

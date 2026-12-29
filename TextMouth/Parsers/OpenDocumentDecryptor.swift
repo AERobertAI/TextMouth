@@ -121,7 +121,7 @@ package enum OpenDocumentDecryptor {
         let cipher: Cipher
         if algorithm.hasSuffix("#aes256-cbc") || algorithm.hasSuffix("#aes192-cbc") || algorithm.hasSuffix("#aes128-cbc") {
             cipher = .aesCBC
-        } else if algorithm == "Blowfish CFB" || algorithm.hasSuffix("#blowfish-cfb") {
+        } else if algorithm == "Blowfish CFB" || algorithm.hasSuffix("#blowfish-cfb") {  // l10n: no (the manifest's name)
             cipher = .blowfishCFB
         } else {
             return nil

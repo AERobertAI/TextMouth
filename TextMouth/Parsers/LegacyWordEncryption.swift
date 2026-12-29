@@ -193,9 +193,10 @@ package enum LegacyWordEncryption {
     private static func plainDocument(_ data: Data, parts: Parts, cipher: (Int) -> RC4) throws -> Data {
         var output = [UInt8](data)
         // Each stream, and the bytes at its start that stay as they are.
-        for (name, plainBytes) in [("WordDocument", plainMainBytes), (parts.tableName, parts.headerLength), ("Data", 0)] {
+        let dataStream = "Data"  // l10n: no (a stream's name in the file)
+        for (name, plainBytes) in [("WordDocument", plainMainBytes), (parts.tableName, parts.headerLength), (dataStream, 0)] {
             guard let stream = try parts.file.stream(named: name) else {
-                if name == "Data" { continue }
+                if name == dataStream { continue }
                 throw OLEDamage(reason: "the file has no \(name) stream")
             }
             var decrypted = transform([UInt8](stream), cipher: cipher)

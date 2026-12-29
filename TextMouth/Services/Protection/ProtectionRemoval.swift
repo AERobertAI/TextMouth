@@ -16,6 +16,9 @@ enum ProtectionRemoval {
         case notUnlocked
         /// The file could not be rewritten; it is as it was.
         case couldNotWrite
+        /// Its title and author are encrypted too and the plain file could
+        /// not carry them, so it is left as it is.
+        case wouldLoseProperties
     }
 
     /// Rewrites the file at `url`, which is unlocked for now and read as
@@ -41,7 +44,13 @@ enum ProtectionRemoval {
         let newHash: String
         do {
             switch scheme {
-            case .zip, .officeOpenXML, .ownArchive:
+            case .zip, .officeOpenXML, .ownArchive, .openDocument, .wordBinary:
+                // Word can encrypt the title and author apart from the text
+                // (`LegacyWordEncryption.locksProperties`); they would be lost.
+                if scheme == .wordBinary,
+                   LegacyWordEncryption.locksProperties(try Data(contentsOf: url, options: .mappedIfSafe)) {
+                    throw Failure.wouldLoseProperties
+                }
                 guard let plain = UnlockedSources.plainArchiveData(for: url) else { throw Failure.notUnlocked }
                 try plain.write(to: temporary)
             case .pdf:
