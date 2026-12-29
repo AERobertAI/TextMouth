@@ -238,7 +238,7 @@ enum NarratedPlaces {
             }
         }
         // A null would take the place away.
-        return Dictionary(uniqueKeysWithValues: values).filter { $0.value != .null }
+        return Dictionary(uniqueKeysWithValues: values).keepingEntries { $0.value != .null }
     }
 
     /// `bookmarks` at `spots`, which may hold more, in their order. No two share a moment, save in passages that nobody

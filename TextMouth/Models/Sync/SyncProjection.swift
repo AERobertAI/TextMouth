@@ -373,7 +373,7 @@ struct SyncProjection: Equatable, Sendable {
     mutating func leaveOut(placesOf replaced: Set<UUID>, settingsOf awaited: Set<UUID>) {
         guard !replaced.isEmpty || !awaited.isEmpty else { return }
         booksWithoutPlaces = replaced
-        values = values.filter { key, value in
+        values = values.keepingEntries { key, value in
             guard key.isSavedPlace || key.isVoiceSetting, let book = key.bookID else { return true }
             if replaced.contains(book) { return false }
             guard awaited.contains(book) else { return true }
@@ -406,7 +406,7 @@ struct SyncProjection: Equatable, Sendable {
     /// Forgets which books the reading list held, for a list that says
     /// nothing of them (`SyncEngine.record`).
     mutating func forgetReadingList() {
-        values = values.filter { key, _ in
+        values = values.keepingEntries { key, _ in
             if case .readingList = key { return false }
             return true
         }
@@ -414,13 +414,13 @@ struct SyncProjection: Equatable, Sendable {
 
     /// Forgets what the list of rules `list` held, for a list that says nothing of it (`SyncEngine.record`).
     mutating func forgetRules(of list: SyncRuleList) {
-        values = values.filter { key, _ in key.ruleList != list }
+        values = values.keepingEntries { key, _ in key.ruleList != list }
     }
 
     /// A book backup can save its manifest independently of a library
     /// record. Keep those versions when rebuilding an incomplete baseline.
     mutating func keepOnlyContent() {
-        values = values.filter { key, _ in
+        values = values.keepingEntries { key, _ in
             if case .book(_, .content) = key { return true }
             return false
         }
@@ -813,7 +813,7 @@ extension SyncValueCoding {
         switch key {
         case .book(_, .position):
             guard case .object(let members) = value else { return value }
-            return .object(members.filter { ["chapterIndex", "characterOffset", "lastUpdated"].contains($0.key) })
+            return .object(members.keepingEntries { ["chapterIndex", "characterOffset", "lastUpdated"].contains($0.key) })
         case .bookmark:
             guard case .object(var members) = key.wireValue(value) else { return value }
             members["anchor"] = nil

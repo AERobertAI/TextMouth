@@ -373,7 +373,7 @@ actor SyncEngine {
         let requests = (removalIDs ?? []).compactMap { local.removal($0, device: outbox.device) }
         var requested: [SyncKey: SyncStamp] = [:]
         if removalIDs != nil {
-            changes = changes.filter { key, value in
+            changes = changes.keepingEntries { key, value in
                 if case .book(_, .presence) = key { return value != .null }
                 return true
             }
@@ -394,7 +394,7 @@ actor SyncEngine {
         // removal made after it for a part of it.
         let confirmedKeys = heldKeys.intersection(confirming)
         let waiting = Set(requests.filter(\.held).map { SyncKey.book($0.book, .presence) }.filter { requested[$0] != nil })
-        var heldBooks = massRemoval(in: changes.filter { !waiting.contains($0.key) }) {
+        var heldBooks = massRemoval(in: changes.keepingEntries { !waiting.contains($0.key) }) {
             if case .book(_, .presence) = $0 { return true } else { return false }
         }
         // Only requests the listener made can protect a local absence
@@ -584,7 +584,7 @@ actor SyncEngine {
     /// reports and that look like a mass removal, to be held back: more than `massRemovalLimit` at
     /// once, or more than half of the kind's at least four in the baseline. The caller takes the confirmed ones out.
     private func massRemoval(in changes: [SyncKey: JSONValue], ofKind isKind: (SyncKey) -> Bool) -> Set<SyncKey> {
-        let removals = changes.filter { key, value in isKind(key) && value == .null }.keys
+        let removals = changes.keepingEntries { key, value in isKind(key) && value == .null }.keys
         let known = baseline.values.keys.filter(isKind).count
         guard removals.count > Self.massRemovalLimit || (known >= 4 && removals.count * 2 > known) else { return [] }
         return Set(removals)
@@ -688,7 +688,7 @@ actor SyncEngine {
     /// is gone (B173). The content of a removed book stays in the registers, and a library can list the book a while
     /// longer: an open one keeps its row until a later sync.
     func contentsOfBooksNotRemoved() -> [UUID: SyncContent] {
-        contents().filter { registers.entries[.book($0.key, .presence)]?.value != .null }
+        contents().keepingEntries { registers.entries[.book($0.key, .presence)]?.value != .null }
     }
 
     /// The content this device holds of each book, from the baseline: the version it uploaded itself
@@ -872,7 +872,7 @@ actor SyncEngine {
         // Of what the library holds instead of the winners' values, only what landed counts: an applied key's own
         // value with its key, and a new row's other values once any key of the row has landed, so the row is there.
         let landedBooks = Set(keys.compactMap(\.bookID)), landedFeeds = Set(keys.compactMap(\.feedID))
-        let own = application.ownValues.filter { key, _ in
+        let own = application.ownValues.keepingEntries { key, _ in
             if application.appliedKeys.contains(key) { return keys.contains(key) }
             return key.bookID.map(landedBooks.contains) ?? key.feedID.map(landedFeeds.contains) ?? false
         }
@@ -886,7 +886,7 @@ actor SyncEngine {
         try saveBaseline()
         // A host that deferred the folder change still holds the original
         // row. Publishing the fold now would forget it in the baseline.
-        let marks = application.entriesToRecord.filter { key, _ in
+        let marks = application.entriesToRecord.keepingEntries { key, _ in
             // The host can have refused a place the listener changed during the merge.
             (key.folderID == nil && !key.isSavedPlace) || keys.contains(key)
         }.sorted(byKey: \.key)

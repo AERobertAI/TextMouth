@@ -16,6 +16,17 @@ extension Sequence {
     }
 }
 
+extension Dictionary {
+    /// Keep just the matching entries of a library index or sync record.
+    /// Share Dictionary's filter loop across the different keys, values
+    /// and predicates, as we share the merge in dictionaryKeepingFirst.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
+    func keepingEntries(where matches: (Element) -> Bool) -> Self {
+        filter(matches)
+    }
+}
+
 /// Per-folder sort configuration. Stored in library.json keyed by folder
 /// path, or by a category's reserved key (see `LibraryLocation`). A window
 /// shows it through `LibrarySortState`, which applies the rule for manual

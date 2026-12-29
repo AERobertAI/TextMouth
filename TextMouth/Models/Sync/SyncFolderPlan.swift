@@ -12,7 +12,7 @@ struct FolderSortPaths: Sendable {
 
     /// Move all paths together so a swap never overwrites either choice.
     func applying(to settings: [String: FolderSortSetting]) -> [String: FolderSortSetting] {
-        var result = settings.filter { removed[$0.key] == nil && renamed[$0.key] == nil }
+        var result = settings.keepingEntries { removed[$0.key] == nil && renamed[$0.key] == nil }
         for (old, new) in renamed { result[new] = settings[old] }
         return result
     }

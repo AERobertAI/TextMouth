@@ -137,7 +137,7 @@ private struct SyncApplier {
         merged.books += newBooks
         let newBookIDs = Set(newBooks.map(\.id)), newFeedIDs = Set(feeds.feedsToAdd.map(\.id))
         let projected = SyncProjection.of(merged, contents: [:], feeds: mergedFeeds, rules: mergedRules).values
-        let own = projected.filter { key, value in
+        let own = projected.keepingEntries { key, value in
             // A baseline keeps a book's place on the list as its order key, where a projection has a number.
             if case .readingList = key { return false }
             if appliedKeys.contains(key), let winner = entries[key] {

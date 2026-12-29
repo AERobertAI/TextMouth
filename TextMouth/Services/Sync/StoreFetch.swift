@@ -605,12 +605,12 @@ struct StoreFetch: Sendable {
     /// that was replaced meanwhile would pass for lost, and come back in the place of the new one (B236).
     private static func write(_ pointer: StorePointer, in package: URL, noting noted: inout [String: [String: String]]) throws {
         let key = package.standardizedFileURL.path
-        noted[key] = noted[key]?.filter { isGone($0.key, in: package) }
+        noted[key] = noted[key]?.keepingEntries { isGone($0.key, in: package) }
         var pointer = pointer
         var deleted = (pointer.deleted ?? [:]).merging(noted[key] ?? [:]) { _, new in new }
         if !deleted.isEmpty {
             let here = Set(pointer.files.lazy.filter(\.onThisDevice).map(\.path))
-            deleted = deleted.filter { (pointer.recording != nil || here.contains($0.key)) && isGone($0.key, in: package) }
+            deleted = deleted.keepingEntries { (pointer.recording != nil || here.contains($0.key)) && isGone($0.key, in: package) }
         }
         pointer.deleted = deleted.isEmpty ? nil : deleted
         try SavedFile.write(SyncFormats.encode(pointer), to: package.appendingPathComponent(StorePointer.fileName))
