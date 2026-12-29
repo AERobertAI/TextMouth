@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import TextMouthBase
 import ZIPFoundation
 
 // MARK: - A Picture of a Book
@@ -36,12 +37,26 @@ package struct BookPicturePlace: Equatable, Sendable {
     /// and its number among that chapter's pictures, both from 0.
     package var chapter: Int
     package var order: Int
-    /// The picture's path inside an EPUB, or its binary ID in a FictionBook.
+    /// The source's own key, such as a path in an archive or a record number.
     package var path: String
 }
 
-/// Both books name a picture in a chapter's Markdown. Only the way to
-/// resolve the name and get the original bytes differs between them.
+/// A chapter's text with its base for relative references. Most readers
+/// write whole names and need no base.
+package typealias BookPictureText = (markdown: String, path: String)
+
+/// The result of the digest pass. Missing files have no digest, so keep
+/// their count apart from the places the describer can visit.
+package struct BookPictureList: Sendable {
+    package var places: [BookPicturePlace] = []
+    package var missing = 0
+
+    /// An empty list also represents a book without references.
+    package init() {}
+}
+
+/// A book names each picture in Markdown. Only the way to resolve the
+/// name and get the original bytes differs between formats.
 package protocol BookPictureSource {
     /// The key of a picture inside the book, or nil for an external source.
     static func path(ofPictureAt source: String, inDocument documentPath: String) -> String?
@@ -150,8 +165,9 @@ extension BookPictureSource {
     /// Cache a failed read too, so a repeated bad picture costs one lookup.
     private func digest(atPath path: String, known: inout [String: String?]) -> String? {
         if let answer = known[path] { return answer }
-        let digest = bytes(atPath: path).map(BookPicture.digest(of:))
-        known[path] = digest
+        let digest = autoreleasepool { boundedBytes(at: path).map(BookPicture.digest(of:)) }
+        // Assigning nil directly to this subscript would remove the key.
+        known[path] = .some(digest)
         return digest
     }
 
@@ -160,25 +176,40 @@ extension BookPictureSource {
     /// the order the book shows them first. Each picture's file is read
     /// once for its digest and let go, so the list holds no picture.
     package func placesOfPicturesWithoutAlternativeText(in chapters: [EPUBParser.PreparedChapter]) -> [BookPicturePlace] {
-        var places: [BookPicturePlace] = []
+        pictures(in: chapters.map { ($0.markdown, $0.path) }).places
+    }
+
+    /// List only references present in the text. Count a broken local file
+    /// once even when several chapters name it. Never follow external URLs.
+    package func pictures(in texts: [BookPictureText]) -> BookPictureList {
+        var result = BookPictureList()
         var seen = Set<String>()
         var digests: [String: String?] = [:]
-        for (chapterIndex, chapter) in chapters.enumerated() {
-            let images = PictureMarkdown.images(in: chapter.markdown)
-            for (order, image) in images.enumerated() where !image.hasAlternativeText {
-                guard let path = Self.path(ofPictureAt: image.destination, inDocument: chapter.path),
+        for (chapter, text) in texts.enumerated() {
+            for (order, name) in PictureMarkdown.candidates(in: text.markdown) {
+                if Task.isCancelled || ImportCancellation.current?.isCancelled == true { return result }
+                guard let path = Self.path(ofPictureAt: name, inDocument: text.path),
                       let digest = digest(atPath: path, known: &digests),
                       seen.insert(digest).inserted else { continue }
-                places.append(BookPicturePlace(digest: digest, chapter: chapterIndex, order: order, path: path))
+                result.places.append(BookPicturePlace(digest: digest, chapter: chapter, order: order, path: path))
             }
         }
-        return places
+        result.missing = digests.values.count { $0 == nil }
+        return result
+    }
+
+    /// Individual readers also enforce this limit before allocating.
+    /// Keep the same ceiling on every route into ImageIO.
+    private func boundedBytes(at path: String) -> Data? {
+        guard let data = bytes(atPath: path), !data.isEmpty, data.count <= EPUBPictures.maximumPictureBytes else { return nil }
+        return data
     }
 
     /// The picture at `place`, with its bytes, or nil when the book no
     /// longer holds those bytes there (its file changed since the listing).
     package func picture(at place: BookPicturePlace) -> BookPicture? {
-        guard let bytes = bytes(atPath: place.path), BookPicture.digest(of: bytes) == place.digest else { return nil }
+        guard let bytes = autoreleasepool(invoking: { boundedBytes(at: place.path) }),
+              BookPicture.digest(of: bytes) == place.digest else { return nil }
         return BookPicture(digest: place.digest, bytes: bytes, chapter: place.chapter, order: place.order)
     }
 
@@ -194,10 +225,19 @@ extension BookPictureSource {
     package func markdown(
         of chapters: [EPUBParser.PreparedChapter], describedBy record: PictureDescriptionRecord
     ) -> (markdown: [String], wroteAny: Bool) {
+        weaving(record, into: chapters.map { ($0.markdown, $0.path) })
+    }
+
+    /// Both a book of chapters and a single document use the same digest
+    /// lookup. Do not read any pictures when there is no record.
+    package func weaving(
+        _ record: PictureDescriptionRecord, into texts: [BookPictureText]
+    ) -> (markdown: [String], wroteAny: Bool) {
         let descriptions = record.descriptionsByDigest
+        guard !descriptions.isEmpty else { return (texts.map { $0.markdown }, false) }
         var digests: [String: String?] = [:]
         var wroteAny = false
-        let woven = chapters.map { chapter -> String in
+        let woven = texts.map { chapter -> String in
             let markdown = PictureMarkdown.weaving(chapter.markdown) { source in
                 guard let path = Self.path(ofPictureAt: source, inDocument: chapter.path),
                       let digest = digest(atPath: path, known: &digests) else { return nil }

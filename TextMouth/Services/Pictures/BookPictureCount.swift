@@ -2,11 +2,35 @@ import Foundation
 import TextMouthBase
 import TextMouthParsers
 
+extension BookFormat {
+    /// A single choice for both menus, listing, loading, and writing a
+    /// cache from a synced record. Looking up the reader opens no file.
+    var pictureReader: ((URL) throws -> any BookPictureSource)? {
+        switch self {
+        case .epub: return { try EPUBPictures(url: $0) }
+        case .fictionBook: return { try FictionBookParser.pictures(at: $0) }
+        default: return nil
+        }
+    }
+}
+
 extension Book {
     /// A source the describer can open, and a package to keep its record.
     /// The command and every later reading of that record agree on both.
     nonisolated var supportsPictureDescriptions: Bool {
-        (format == .epub || format == .fictionBook) && !tmbDirectoryName.isEmpty
+        format.pictureReader != nil && !tmbDirectoryName.isEmpty
+    }
+
+    /// A stored EPUB needs the same bases its chapter reader used. Other
+    /// books have whole references, even when they have no chapter markers.
+    func pictureTexts(in markdown: String) throws -> [BookPictureText] {
+        let sections = ContentMarkdown.splitChapters(markdown)
+        guard format == .epub else {
+            return sections.isEmpty ? [(markdown, "")] : sections.map { ($0.content, "") }
+        }
+        let paths = try EPUBParser.prepareBook(url: bookFileURL).chapters.map(\.path)
+        guard sections.count == paths.count else { throw CocoaError(.fileReadCorruptFile) }
+        return zip(sections, paths).map { ($0.content, $1) }
     }
 }
 

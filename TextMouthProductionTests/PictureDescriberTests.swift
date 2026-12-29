@@ -415,6 +415,49 @@ final class PictureDescriberTests: XCTestCase {
 
     // MARK: - A Book's Pictures
 
+    /// A source that records every read, including a failed one. Its
+    /// payload can change between listing and the turn of a picture.
+    private final class RecordingSource: BookPictureSource {
+        var files = [String: Data]()
+        var reads: [String] = []
+
+        /// The fixture uses archive-relative references.
+        static func path(ofPictureAt source: String, inDocument documentPath: String) -> String? {
+            EPUBPictures.path(ofPictureAt: source, inDocument: documentPath)
+        }
+
+        /// Count failed reads as well as successful ones.
+        func bytes(atPath path: String) -> Data? {
+            reads.append(path)
+            return files[path]
+        }
+    }
+
+    /// A saved text includes notes and machine captions, unlike a fresh
+    /// conversion. Neither author text nor a changed note is a candidate.
+    func testListingFromStoredTextReadsEachFileOnceAndVerifiesItAgain() throws {
+        let source = RecordingSource()
+        let data = Data("one".utf8)
+        source.files = ["a/plan": data, "b/repeat": data]
+        let first = PictureMarkdown.notingUndescribed(
+            "![By hand](<author>) ![](<plan>) and ![](<gone>)", words: { _ in "No words." }
+        ).markdown
+        let edited = first.replacingOccurrences(of: "No words", with: "My label")
+        let listed = source.pictures(in: [
+            (first, "a/first"), (edited, "a/next"),
+            ("![](<repeat>) ![](<../a/gone>) ![](<https://example.org/image>)", "b/second"),
+        ])
+        XCTAssertEqual(listed.missing, 1)
+        XCTAssertEqual(source.reads, ["a/plan", "a/gone", "b/repeat"])
+        XCTAssertEqual(listed.places.map(\.digest), [BookPicture.digest(of: data)])
+        let place = try XCTUnwrap(listed.places.first)
+        XCTAssertEqual(place.order, 1)
+        XCTAssertEqual(source.picture(at: place)?.bytes, data)
+        source.files[place.path] = Data("replacement".utf8)
+        XCTAssertNil(source.picture(at: place))
+        XCTAssertTrue(source.pictures(in: [(edited, "a/next")]).places.isEmpty)
+    }
+
     /// A run describes the pictures that have no description, keeps the
     /// ones described before, the user's own included, and drops the
     /// description of a picture the book no longer holds.

@@ -94,6 +94,24 @@ package enum PictureMarkdown {
         return found
     }
 
+    /// The references a run may visit, in their original order. A note or
+    /// an earlier machine description in content.md is not author text.
+    /// Keep the marker check here, beside the same check for Book Settings.
+    package static func candidates(in markdown: String) -> [(order: Int, destination: String)] {
+        let images = images(in: markdown)
+        guard !images.isEmpty else { return [] }
+        let bytes = Array(markdown.utf8)
+        return images.enumerated().compactMap { order, image in
+            if let mark = marker(at: image.range.upperBound, in: bytes) {
+                let words = unescaped(Array(image.alternativeText.utf8)[...])
+                guard mark.readSource(ofText: words) != .edited else { return nil }
+            } else if image.hasAlternativeText {
+                return nil
+            }
+            return (order, image.destination)
+        }
+    }
+
     /// The image whose `!` is at `start`, or nil when what follows is not
     /// an image as the converter writes one.
     private static func image(at start: Int, in bytes: [UInt8]) -> Image? {
