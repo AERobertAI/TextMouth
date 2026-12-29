@@ -859,13 +859,17 @@ actor SyncEngine {
     /// What the merged registers do to `library`.
     func application(
         for library: Library, feeds: [Feed]? = nil, rules: SyncRuleFiles = SyncRuleFiles(), voices: Set<String>?,
+        feedRecords: [UUID: FeedRecord] = [:],
         audioEdition: @escaping @Sendable (Book) -> AudioEditPlaces.Edition? = { AudioEditHistoryStore.edition(of: $0) }
     ) -> SyncApplication {
         SyncMerge.apply(
             registers, to: library, feeds: feeds, rules: rules, voices: voices, held: heldContents(),
-            awaitingConfirmation: heldBookIDs, audioEdition: audioEdition
+            awaitingConfirmation: heldBookIDs, feedRecords: feedRecords, audioEdition: audioEdition
         )
     }
+
+    /// Last known marks for the first feed listing after a restart.
+    func waitingEpisodes() -> [SyncEpisode: SyncEpisodeState] { SyncMerge.waitingEpisodes(in: registers) }
 
     /// Takes the values applied to the library into the baseline, key by key, so a change made
     /// meanwhile is still found; and records the entries applying made (same-named folders folded).

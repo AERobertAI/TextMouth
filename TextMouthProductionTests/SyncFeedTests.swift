@@ -279,6 +279,76 @@ final class SyncFeedTests: XCTestCase {
         XCTAssertFalse(projection.leavesFeedsAlone)
     }
 
+    /// The other device knows neither the local book UUID nor its filename.
+    /// The same changes reach a downloaded row and a kept one, and stay
+    /// available after a restart even if there is no row to attach them to.
+    func testEpisodeWinnersReachBothIndexesAndWaitWithoutADownload() throws {
+        let show = feed(folderID: UUID())
+        let row = download("guid:fixed", of: show)
+        let old = try XCTUnwrap(row.bookmarks.first)
+        let episode = SyncEpisode(feedID: show.id, itemID: "guid:fixed")
+        let newer = Bookmark(number: 9, chapterIndex: 0, characterOffset: 501, label: "Revisit later")
+        let position = ReadingPosition(characterOffset: 601)
+        let changes = [
+            Fixtures.entry(.feedItem(episode, .position), SyncValueCoding.json(position), wall: 6),
+            Fixtures.entry(.feedBookmark(episode, id: old.id), .null, wall: 6),
+            Fixtures.entry(.feedBookmark(episode, id: newer.id), SyncValueCoding.json(SyncBookmarkValue(newer)), wall: 6)
+        ]
+        for kept in [false, true] {
+            var library = Library()
+            if kept { library.feedShelf.put(row) } else { library.books = [row] }
+            let merged = apply(changes, to: library, feeds: [show])
+            XCTAssertTrue(merged.feeds.waiting.isEmpty)
+            XCTAssertTrue(merged.appliedKeys.isSuperset(of: changes.map(\.key)))
+            let updated = try XCTUnwrap(kept ? merged.library.feedShelf.rows.first : merged.library.books.first)
+            XCTAssertEqual(updated.id, row.id)
+            XCTAssertEqual(updated.filePath, row.filePath)
+            XCTAssertEqual(updated.readingPosition?.characterOffset, 601)
+            XCTAssertEqual(updated.bookmarks.map(\.id), [newer.id])
+            XCTAssertEqual(updated.bookmarks.first?.number, 1)
+            XCTAssertEqual(updated.bookmarks.first?.label, newer.label)
+            XCTAssertEqual(merged.feeds.rows[episode], row.id)
+        }
+        let waiting = apply(changes, to: Library(), feeds: [show])
+        XCTAssertTrue(waiting.library.books.isEmpty)
+        XCTAssertTrue(waiting.booksToAdd.isEmpty)
+        XCTAssertEqual(waiting.feeds.waiting[episode]?.position?.characterOffset, 601)
+        XCTAssertEqual(waiting.feeds.waiting[episode]?.bookmarks.map(\.id), [newer.id])
+        XCTAssertEqual(SyncMerge.waitingEpisodes(in: Fixtures.registers(changes)), waiting.feeds.waiting)
+        let stillLoading = apply(changes, to: Library(), feeds: nil)
+        XCTAssertTrue(stillLoading.feeds.waitsForFeeds)
+        XCTAssertTrue(stillLoading.appliedKeys.isDisjoint(with: changes.map(\.key)))
+    }
+
+    /// Only a played decision changes a played date. Delete Episode stands
+    /// even against a newer checkpoint made while its source was offline.
+    func testEpisodeDeletionStandsAgainstLaterPlaybackAndInvalidDatesDoNothing() throws {
+        let show = feed(folderID: UUID())
+        let item = FeedItem(id: "episode", title: "Test", firstSeen: show.subscribedDate)
+        let record = FeedRecord(feed: show, items: [item])
+        let row = download(item.id, of: show)
+        let episode = SyncEpisode(feedID: show.id, itemID: item.id)
+        let deleted = Fixtures.entry(.feedItem(episode, .deleted), SyncValueCoding.json(date: item.firstSeen), wall: 1)
+        let played = Fixtures.entry(.feedItem(episode, .played), SyncValueCoding.json(date: item.firstSeen), wall: 2)
+        let later = Fixtures.entry(.feedItem(episode, .position), SyncValueCoding.json(ReadingPosition(characterOffset: 600)), wall: 3)
+        /// Merge while the download still exists, before the host checks whether it is busy.
+        func merging(_ changes: [SyncEntry]) -> SyncApplication {
+            SyncMerge.apply(Fixtures.registers(changes), to: Fixtures.library(books: [row]), feeds: [record.feed],
+                            voices: nil, feedRecords: [show.id: record])
+        }
+        let heard = merging([played])
+        XCTAssertEqual(heard.feeds.edits[show.id]?.first?.mark, .played(item.firstSeen))
+        XCTAssertTrue(heard.feeds.waiting.isEmpty)
+        let gone = merging([deleted, played, later])
+        XCTAssertEqual(gone.feeds.edits[show.id]?.map(\.mark), [.deleted(item.firstSeen)])
+        XCTAssertEqual(gone.library.books.first, row)
+        XCTAssertEqual(gone.feeds.waiting[episode]?.mark, .deleted(item.firstSeen))
+        XCTAssertNil(gone.feeds.waiting[episode]?.position)
+        let unreadable = merging([Fixtures.entry(deleted.key, .string("a future date layout"), wall: 4)])
+        XCTAssertFalse(unreadable.appliedKeys.contains(deleted.key))
+        XCTAssertTrue(unreadable.feeds.edits.isEmpty)
+    }
+
     /// Standard listening options project as none, as the record stores none.
     func testStandardListeningOptionsProjectAsNone() {
         let folder = BookFolder(name: "Show")

@@ -559,6 +559,29 @@ struct SyncApplication: Sendable {
     var checksumsHeldHere: Set<String> = []
 }
 
+/// One decision for the feed record. Delete Episode takes precedence over
+/// played and unplayed marks, even a later one from a copy still playing.
+enum SyncEpisodeMark: Equatable, Sendable {
+    case played(Date?)
+    case deleted(Date)
+}
+
+/// A mark that changes a listed item. Compare with the starting date before
+/// applying it, in case the listener made a choice during the merge.
+struct SyncEpisodeEdit: Equatable, Sendable {
+    let itemID: FeedItem.ID
+    let wasPlayed: Date?
+    let mark: SyncEpisodeMark
+}
+
+/// A view of the winning registers for an item with no local row or listing.
+/// Rebuilt at sync and launch, never another saved copy of the library.
+struct SyncEpisodeState: Equatable, Sendable {
+    var position: ReadingPosition?
+    var bookmarks: [Bookmark] = []
+    var mark: SyncEpisodeMark?
+}
+
 /// What applying a merge does to the feeds (FR56), for the feed store to
 /// carry out (`FeedCenter.applySync(_:)`). Each feed is given whole, as the
 /// winners make it from this device's own record, so the host writes only
@@ -574,12 +597,17 @@ struct SyncFeedApplication: Equatable, Sendable {
     /// The feeds to change and to remove as this device had them when the merge was made, by
     /// ID: a feed a person changed since keeps their change, and its keys are offered again.
     var startFeeds: [UUID: Feed] = [:]
+    /// Dates for listed items, batched per feed. A fresh listing takes its dates from waiting.
+    var edits: [UUID: [SyncEpisodeEdit]] = [:]
+    var waiting: [SyncEpisode: SyncEpisodeState] = [:]
+    /// Local book IDs are only for declining changes to a stale row.
+    var rows: [SyncEpisode: UUID] = [:]
     /// True when the merge was made without the feeds (the host's not loaded yet) while the
     /// winners hold feed keys: none of those was applied, so the host applies again later.
     var waitsForFeeds = false
 
     /// Whether the merge changes no feed.
-    var isEmpty: Bool { feedsToAdd.isEmpty && feedsToChange.isEmpty && feedsToRemove.isEmpty }
+    var isEmpty: Bool { feedsToAdd.isEmpty && feedsToChange.isEmpty && feedsToRemove.isEmpty && edits.isEmpty && waiting.isEmpty }
 }
 
 /// The pure merge: what changed locally, and what a merged state does to a

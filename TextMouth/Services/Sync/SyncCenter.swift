@@ -1041,10 +1041,11 @@ struct SyncCenterEnvironment {
                 source = host.library
                 // The feeds are read with the library, so the merge is made from the subscriptions recorded (FR56).
                 sourceFeeds = host.syncFeeds
+                let records = host.syncFeedRecords
                 sourceRules = host.syncRules
                 try await record(source, feeds: sourceFeeds, rules: sourceRules, with: engine)
                 application = await engine.application(
-                    for: source, feeds: sourceFeeds, rules: sourceRules, voices: host.availableVoiceIDs
+                    for: source, feeds: sourceFeeds, rules: sourceRules, voices: host.availableVoiceIDs, feedRecords: records
                 )
                 // A book that was removed here and that the merge puts back comes with its own files where the device
                 // still has them (FR103), and the merge is made again from its row.
