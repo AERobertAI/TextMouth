@@ -1,0 +1,125 @@
+import XCTest
+@testable import TextMouth
+@testable import TextMouthArchives
+@testable import TextMouthBase
+@testable import TextMouthParsers
+
+/// A native protected source, with a reading we can recognize without
+/// running a recognizer. Both apps must make and discard the same files.
+final class SealedTextTests: XCTestCase {
+    /// Make one real package in the hosted test library and unlock its PDF.
+    private func readyBook(trailingSpace: Bool = false) throws -> Book {
+        let name = "Sealed-\(UUID().uuidString).tmb"
+        var book = Book(title: "Writing desk", format: .pdf, filePath: "", md5Hash: "test", tmbDirectoryName: name)
+        let package = book.tmbDirectory
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: package) }
+        let file = package.appendingPathComponent("Desk.pdf")
+        try FileManager.default.copyItem(at: makeLockedPDF(), to: file)
+        if trailingSpace {
+            // Even two identical fixture PDFs must have different file digests.
+            var bytes = try Data(contentsOf: file)
+            bytes.append(0x20)
+            try SavedFile.write(bytes, to: file)
+        }
+        book.filePath = file.path
+        try UnlockedSources.unlock(fileAt: file, format: .pdf, password: Secret("secret"))
+        addTeardownBlock {
+            UnlockedSources.release(file)
+            ProtectionDetector.forget(file)
+        }
+        return book
+    }
+
+    /// The repeat makes the effect of compression quite distinct from
+    /// the size of GCM's tag and the chapter's metadata.
+    private var reading: DocumentContent {
+        let words = String(repeating: "Hinge screws are in the third drawer.\n", count: 2_000)
+        let chapter = Chapter(
+            title: "Repairs", text: words,
+            headings: [Heading(level: 2, text: "Hinge screws")],
+            pages: [PageBreak(label: "vii", characterOffset: 0, printLabel: "27")],
+            columnNames: [0..<5]
+        )
+        return DocumentContent(title: "Joinery", author: "Anonymous", chapters: [chapter])
+    }
+
+    /// The cache is used after every hold was released and a password
+    /// checked again. No navigation needs a second reading of the source.
+    func testSecondOpeningRecoversTextHeadingsAndPages() throws {
+        let book = try readyBook()
+        let original = reading
+        _ = SealedText.load(book, regenerate: false) { original }
+        let url = book.tmbDirectory.appendingPathComponent(SealedText.name)
+        let bytes = try Data(contentsOf: url)
+        XCTAssertLessThan(bytes.count, 10_000)
+        XCTAssertNil(bytes.range(of: Data("Hinge screws".utf8)))
+        XCTAssertTrue(StoreBackup.travels(SealedText.name))
+        XCTAssertEqual(StoreBackup.role(of: SealedText.name), "other")
+        UnlockedSources.release(book.bookFileURL)
+        XCTAssertNil(UnlockedSources.readingKey(for: book.bookFileURL))
+        XCTAssertThrowsError(try BookContentAnalysisService.load(book: book))
+        try UnlockedSources.unlock(fileAt: book.bookFileURL, format: .pdf, password: Secret("secret"))
+        let recovered = try BookContentAnalysisService.load(book: book).content
+        XCTAssertEqual(recovered.chapters.map(\.text), original.chapters.map(\.text))
+        XCTAssertEqual(recovered.chapters.map(\.headings), original.chapters.map(\.headings))
+        XCTAssertEqual(recovered.chapters.map(\.pages), original.chapters.map(\.pages))
+        XCTAssertEqual(recovered.chapters.map(\.columnNames), original.chapters.map(\.columnNames))
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+    }
+
+    /// A different file, reader or decoding choice, a short read and
+    /// an explicit rebuild all go back to the original.
+    func testInvalidCopiesAreReplaced() throws {
+        var book = try readyBook()
+        let other = try readyBook(trailingSpace: true)
+        var reads = 0
+        /// Count a slow read.
+        func read() -> DocumentContent {
+            reads += 1
+            return reading
+        }
+        _ = SealedText.load(book, regenerate: false, read: read)
+        _ = SealedText.load(book, regenerate: false, read: read)
+        XCTAssertEqual(reads, 1)
+        let url = book.tmbDirectory.appendingPathComponent(SealedText.name)
+        try FileManager.default.copyItem(at: url, to: other.tmbDirectory.appendingPathComponent(SealedText.name))
+        _ = SealedText.load(other, regenerate: false, read: read)
+        XCTAssertEqual(reads, 2)
+        try SavedFile.write(Data([0, 1, 2]), to: url)
+        _ = SealedText.load(book, regenerate: false, read: read)
+        _ = SealedText.load(book, regenerate: false, read: read)
+        XCTAssertEqual(reads, 3)
+        book.tableReading = .columnNames
+        _ = SealedText.load(book, regenerate: false, read: read)
+        _ = SealedText.load(book, regenerate: true, read: read)
+        XCTAssertEqual(reads, 5)
+    }
+
+    /// Neither switch can leave a copy behind, including when recognition
+    /// finishes after the switch was turned off.
+    func testSwitchesAndRemoval() throws {
+        let book = try readyBook()
+        let url = book.tmbDirectory.appendingPathComponent(SealedText.name)
+        let preferences = TextMouthRuntime.current.preferences
+        let before = preferences.object(forKey: SealedText.preference.key)
+        defer { preferences.set(before, forKey: SealedText.preference.key) }
+        XCTAssertTrue(SealedText.enabled(for: book))
+        _ = try SealedText.load(book, regenerate: false) {
+            try SealedText.setEnabled(false, for: book)
+            return reading
+        }
+        XCTAssertFalse(SealedText.enabled(for: book))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        try SealedText.setEnabled(true, for: book)
+        _ = SealedText.load(book, regenerate: false) { reading }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+        SealedText.preference.write(false, to: preferences)
+        _ = SealedText.load(book, regenerate: false) { reading }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        try SealedText.setEnabled(false, for: book)
+        SealedText.remove(from: book, includingChoice: true)
+        XCTAssertTrue(SealedText.enabled(for: book))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
+    }
+}

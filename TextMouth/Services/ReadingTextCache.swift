@@ -229,14 +229,7 @@ struct ReadingTextCache: Sendable {
                 guard let text = try readText(byteCount: entry.byteCount, from: handle) else {
                     return .damaged("chapter \(position)'s text is cut short or is not UTF-8")
                 }
-                chapters.append(Chapter(
-                    title: entry.title,
-                    text: text,
-                    headings: entry.headings.map(\.heading),
-                    pages: entry.pages.map(\.page),
-                    pictures: entry.pictures.map(\.picture),
-                    columnNames: entry.columnNames
-                ))
+                chapters.append(entry.chapter(text: text))
             }
             if let extra = try handle.read(upToCount: 1), !extra.isEmpty {
                 return .damaged("it holds more than its chapters")
@@ -287,16 +280,7 @@ struct ReadingTextCache: Sendable {
         let header = Header(
             producer: producer,
             key: key,
-            chapters: chapters.map { chapter in
-                ChapterEntry(
-                    title: chapter.title,
-                    byteCount: chapter.text.utf8.count,
-                    headings: chapter.headings.map(HeadingEntry.init),
-                    pages: chapter.pages.map(PageEntry.init),
-                    pictures: chapter.pictures.map(PictureEntry.init),
-                    columnNames: chapter.columnNames
-                )
-            }
+            chapters: chapters.map(ChapterEntry.init)
         )
         let headerData = try JSONEncoder().encode(header)
         var start = Self.magic
@@ -431,6 +415,48 @@ struct ReadingTextCache: Sendable {
         var pages: [PageEntry]
         var pictures: [PictureEntry]
         var columnNames: [Range<Int>]
+
+        /// What both reading copies keep beside a chapter's text.
+        init(_ chapter: Chapter) {
+            title = chapter.title
+            byteCount = chapter.text.utf8.count
+            headings = chapter.headings.map(HeadingEntry.init)
+            pages = chapter.pages.map(PageEntry.init)
+            pictures = chapter.pictures.map(PictureEntry.init)
+            columnNames = chapter.columnNames
+        }
+
+        /// Put the chapter's navigation and its words together again.
+        func chapter(text: String) -> Chapter {
+            Chapter(title: title, text: text, headings: headings.map(\.heading), pages: pages.map(\.page),
+                    pictures: pictures.map(\.picture), columnNames: columnNames)
+        }
+    }
+
+    /// Only ever encoded inside a sealed file. Keep the index too, so
+    /// opening a long book need not count every word a second time.
+    struct SealedReading: Codable {
+        private let title: String
+        private let author: String
+        private let index: BookContentIndex
+        private let chapters: [ChapterEntry]
+        private let text: [String]
+
+        /// Capture the book in the same order as the plain reading copy.
+        init(_ content: DocumentContent) {
+            title = content.title
+            author = content.author
+            index = content.contentIndex
+            chapters = content.chapters.map(ChapterEntry.init)
+            text = content.chapters.map(\.text)
+        }
+
+        /// Reject a partial copy so its original is read again.
+        var content: DocumentContent? {
+            guard chapters.count == text.count, index.chapters.count == chapters.count else { return nil }
+            return DocumentContent(title: title, author: author,
+                                   chapters: zip(chapters, text).map { $0.chapter(text: $1) }, contentIndex: index)
+        }
     }
 
     /// One picture of a chapter, as parsing gave it: where its words stand

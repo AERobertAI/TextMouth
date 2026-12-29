@@ -306,6 +306,8 @@ package enum UnlockedSources {
         var holders: Int
         /// The file's stamp before it was read for `held`.
         var stamp: FileStamp?
+        /// For the book's private reading files, only while a window holds it.
+        var readingKey: SymmetricKey?
     }
 
     /// Everything held, by standardized file path.
@@ -386,16 +388,14 @@ package enum UnlockedSources {
             guard let working = forms.first(where: { document.unlock(withPassword: $0) }) else { throw UnlockFailure.wrongPassword }
             held = .pdfPassword(Secret(working))
         }
+        // A native format offers no common key. Derive one only after its
+        // own password check. The ciphertext identifies this edition across
+        // devices, including after a replacement of the same size and date.
+        // Failure to make a cache must never prevent opening the original.
+        let readingKey = try? SealedFile.passwordKey(password, salt: Data(FileDigest.sha256(of: url).utf8))
         entries.withLock { all in
             let path = key(url)
-            if var existing = all[path] {
-                existing.held = held
-                existing.stamp = stamp
-                existing.holders += 1
-                all[path] = existing
-            } else {
-                all[path] = Entry(held: held, holders: 1, stamp: stamp)
-            }
+            all[path] = Entry(held: held, holders: (all[path]?.holders ?? 0) + 1, stamp: stamp, readingKey: readingKey)
         }
     }
 
@@ -435,7 +435,7 @@ package enum UnlockedSources {
             guard key(old) != key(new), var entry = all.removeValue(forKey: key(old)) else { return }
             entry.holders -= 1
             if entry.holders > 0 { all[key(old)] = entry }
-            all[key(new), default: Entry(held: entry.held, holders: 0, stamp: entry.stamp)].holders += 1
+            all[key(new), default: Entry(held: entry.held, holders: 0, stamp: entry.stamp, readingKey: entry.readingKey)].holders += 1
         }
     }
 
@@ -460,6 +460,14 @@ package enum UnlockedSources {
             if case .archive(let data, _)? = all[key(url)]?.held { return data }
             return nil
         }
+    }
+
+    /// The reading key of this open book, while its file is still in place.
+    package static func readingKey(for url: URL) -> SymmetricKey? {
+        guard let entry = entries.withLock({ $0[key(url)] }),
+              let made = entry.stamp, let now = FileStamp(of: url),
+              now.byteCount == made.byteCount, now.hasSameModificationTime(as: made) else { return nil }
+        return entry.readingKey
     }
 
     /// The plain archive held for the book at `url`, for rewriting its file

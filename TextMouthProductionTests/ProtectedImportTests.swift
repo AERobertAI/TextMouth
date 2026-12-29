@@ -692,8 +692,9 @@ final class ProtectedImportTests: XCTestCase {
         XCTAssertEqual(record.contentIndex?.chapters.count, 0)
     }
 
-    /// A book already added locked opens with its password, reads from memory, and writes nothing into its package.
-    func testOpeningAnAddedBookWritesNothingIntoItsPackage() throws {
+    /// A locked book may keep only the sealed reading, never the plain
+    /// text or the headings it supplies to the reader window.
+    func testOpeningAnAddedBookWritesOnlySealedText() throws {
         try prepare()
         let imported = try FileImportService.importFileWithReport(from: try lockedPDF())
         let book = imported.book
@@ -731,7 +732,7 @@ final class ProtectedImportTests: XCTestCase {
         try assertNoZebra(in: package)
 
         reader.close()
-        XCTAssertEqual(try files(in: package), before, "opening, reading, and closing wrote no file")
+        XCTAssertEqual(try files(in: package), (before + ["/" + SealedText.name]).sorted())
         try assertNoWords(in: package, "after the book was open")
     }
 

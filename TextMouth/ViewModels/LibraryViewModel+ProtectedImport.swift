@@ -449,7 +449,11 @@ extension LibraryViewModel {
         Task {
             let removal = await OffMainWork.run {
                 StorageBoundary.shared.perform(.textExtraction) { _ in
-                    Result { try ProtectionRemoval.removePassword(fromFileAt: file, format: book.format) }
+                    Result {
+                        let digest = try ProtectionRemoval.removePassword(fromFileAt: file, format: book.format)
+                        SealedText.remove(from: book, includingChoice: true)
+                        return digest
+                    }
                 }
             }
             UnlockedSources.release(file)

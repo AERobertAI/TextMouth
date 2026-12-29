@@ -1732,6 +1732,7 @@ targets:
       - TextMouthModuleTests/Argon2idTests.swift
       - TextMouthModuleTests/OldOfficePasswordTests.swift
       - TextMouthModuleTests/SealedFileTests.swift
+      - TextMouthProductionTests/SealedTextTests.swift
       - TextMouthProductionTests/FolderDuplicateRepairTests.swift
       - TextMouthProductionTests/FolderPathEquivalenceTests.swift
       - TextMouthProductionTests/FolderSafetyTests.swift

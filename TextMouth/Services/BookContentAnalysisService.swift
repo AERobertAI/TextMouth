@@ -106,13 +106,14 @@ enum BookContentAnalysisService {
 
         // A book whose file has a password keeps no plain copy of its text
         // on disk (FR41): no content.md, no index, no reading text. Locked,
-        // it is not read at all; unlocked for now, it is read straight from
-        // its file, whose plain form the parsers take from memory
-        // (`UnlockedSources`), and its index is never saved.
+        // it is not read at all. Once unlocked it can use its sealed text
+        // and index. The original remains the authority for every rebuild.
         if book.isPasswordProtected {
             guard UnlockedSources.isUnlocked(book.bookFileURL) else { throw BookLockedError() }
-            let content = try readingAsRecorded(book) {
-                try BookParser.parse(url: book.bookFileURL, format: book.format)
+            let content = try SealedText.load(book, regenerate: regenerateTextCache) {
+                try readingAsRecorded(book) {
+                    try BookParser.parse(url: book.bookFileURL, format: book.format)
+                }
             }
             let index = content.contentIndex.replacingFormat(book.format)
             return Result(
