@@ -2127,6 +2127,33 @@ final class TranscriptTextTests: XCTestCase {
 
     // MARK: - Saved Places in Passages (FR113)
 
+    /// Naming a chapter while a reader rests in the second of two passages
+    /// at one time must keep the word on screen and in the next checkpoint.
+    func testRenamingAChapterKeepsTheWordInAnUnrecordedPassage() throws {
+        let world = try makeIntegrationWorld("Renaming a narrated chapter")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        let text = try TranscriptStore.install(transcript, for: book).text
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.close() }
+        let chart = TextPlace(chapter: 0, offset: 24, passage: TranscriptPassagePlace(entry: 3, offset: 8))
+        reader.navigateTo(chapterIndex: chart.chapter, characterOffset: chart.offset, passage: chart.passage)
+        let mark = try XCTUnwrap(chart.passageMark(in: text))
+
+        let read = try XCTUnwrap(ChapterRenaming.read(book))
+        var sections = read.sections
+        let first = try XCTUnwrap(sections.indices.first)
+        sections[first].title = "Ferry schedules"
+        let edit = try XCTUnwrap(try BookManifestEditSessions.shared.queue.sync {
+            try ChapterRenaming.write(sections, over: read, of: book)
+        })
+        reader.showRearrangedTracks(edit)
+
+        XCTAssertEqual(reader.headings.first?.text, "Ferry schedules")
+        XCTAssertEqual(reader.cursorPlace, chart)
+        XCTAssertEqual(world.library.bookByID(book.id)?.readingPosition?.passage, mark)
+    }
+
     /// A book left in a passage that nobody recorded opens at the same word,
     /// with the date it was left. Once an earlier TextMouth has moved the
     /// place and kept what it didn't know, or the words are gone, only the
