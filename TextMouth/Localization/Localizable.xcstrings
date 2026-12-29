@@ -882997,6 +882997,162 @@
         }
       }
     },
+    "tmouth.feed" : {
+      "comment" : "Terminal help for a local feed or OPML file.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اعرض عناصر موجز محفوظ أو الاشتراكات في ملف OPML."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সংরক্ষিত ফিডের আইটেম বা OPML ফাইলের সাবস্ক্রিপশনের তালিকা দেখুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Liste die Einträge eines gespeicherten Feeds oder die Abonnements einer OPML-Datei auf."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "List items in a saved feed or subscriptions in an OPML file."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Enumera los elementos de un canal guardado o las suscripciones de un archivo OPML."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "موارد خوراک ذخیره‌شده یا اشتراک‌های فایل OPML را فهرست کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Affichez les éléments d’un flux enregistré ou les abonnements d’un fichier OPML."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הצגת פריטים בהזנה שמורה או מינויים בקובץ OPML."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सहेजी हुई फ़ीड के आइटम या OPML फ़ाइल के सब्सक्रिप्शन की सूची दिखाएँ।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tampilkan item di umpan tersimpan atau langganan di file OPML."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Elenca gli elementi di un feed salvato o gli abbonamenti di un file OPML."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "保存済みのフィードの項目、またはOPMLファイルの登録内容を一覧表示します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "저장된 피드의 항목이나 OPML 파일의 구독 목록을 표시합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Toon de onderdelen van een bewaarde feed of de abonnementen in een OPML-bestand."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wyświetl elementy zapisanego kanału lub subskrypcje z pliku OPML."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Liste os itens de um feed salvo ou as assinaturas de um arquivo OPML."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Выведите список материалов сохранённой ленты или подписок из файла OPML."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lista objekt i ett sparat flöde eller prenumerationer i en OPML-fil."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "แสดงรายการในฟีดที่บันทึกไว้หรือการสมัครรับในไฟล์ OPML"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kayıtlı bir akıştaki öğeleri veya OPML dosyasındaki abonelikleri listeleyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Покажіть список матеріалів збереженої стрічки або підписок із файлу OPML."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "محفوظ فیڈ کی اشیا یا OPML فائل کی سبسکرپشنز کی فہرست دکھائیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Liệt kê các mục trong nguồn cấp đã lưu hoặc các đăng ký trong tệp OPML."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "列出已保存的订阅源中的项目或 OPML 文件中的订阅。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "列出已儲存的摘要中的項目或 OPML 檔案中的訂閱。"
+          }
+        }
+      }
+    },
     "tmouth.help" : {
       "comment" : "Introduction to Terminal help.",
       "extractionState" : "manual",

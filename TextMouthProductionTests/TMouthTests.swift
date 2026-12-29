@@ -447,4 +447,42 @@ final class TMouthTests: XCTestCase {
         }
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [])
     }
+
+    /// The parser chooses the audio enclosure when an item also offers
+    /// video. The saved transcript and chapter addresses are never fetched.
+    func testFeedReadsRSSAtomJSONAndSubscriptionsFromLocalFiles() throws {
+        let rss = try requireFile("feeds/prefixes-unusual.xml")
+        let lines = call(["feed", rss.path])
+        XCTAssertEqual(lines.status, 0, lines.error)
+        XCTAssertTrue(lines.text.hasPrefix("Odd Prefixes\n"))
+        XCTAssertTrue(lines.text.contains("1. Part one\n"))
+        XCTAssertTrue(lines.text.contains("File: https://cdn.example/odd/1.m4a\n"))
+        XCTAssertTrue(lines.text.contains("Transcript: https://cdn.example/odd/1.vtt\n"))
+        XCTAssertTrue(lines.text.contains("Headings: https://cdn.example/odd/1-chapters.json\n"))
+        let atom = try requireFile("feeds/swiftorg-atom.xml")
+        XCTAssertTrue(call(["feed", atom.path]).text.contains("Quill 6.4 Released"))
+        let podcast = try requireFile("feeds/jsonfeed-podcast.json")
+        let result = call(["feed", podcast.path, "--json"])
+        let feed = try XCTUnwrap(try JSONSerialization.jsonObject(with: result.bytes) as? [String: Any])
+        XCTAssertEqual(feed["title"] as? String, "Kitchen Table Braille")
+        let items = try XCTUnwrap(feed["items"] as? [[String: Any]])
+        XCTAssertEqual(items.first?["enclosure"] as? String, "https://media.example/ktb/3.m4a")
+        XCTAssertEqual(items.first?["duration"] as? Double, 1_203)
+        let outline = try requireFile("feeds/opml-subscriptions.opml")
+        let subscriptions = call(["feed", outline.path])
+        XCTAssertTrue(subscriptions.text.contains("Night Trams\nhttps://trams.example/atom\n"))
+        XCTAssertFalse(subscriptions.text.contains("file:"))
+        XCTAssertFalse(subscriptions.text.contains("again"))
+    }
+
+    /// No network branch, entity resolution, truncated output or partial
+    /// repairs. Even the first item is withheld when the file is damaged.
+    func testFeedRefusesURLsRepairsAndOversizeDocuments() throws {
+        refused(call(["feed", "https://feeds.example/feed.xml"]))
+        for name in ["fault-external-entity.xml", "fault-truncated.xml", "not-a-feed.json", "opml-damaged.opml", "fault-empty.xml"] {
+            refused(call(["feed", try requireFile("feeds/" + name).path, "--json"]))
+        }
+        let file = try requireFile("feeds/atom-podcast.xml")
+        refused(DocumentByteLimit.$current.withValue(50) { call(["feed", file.path]) })
+    }
 }

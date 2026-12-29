@@ -32,6 +32,8 @@ struct TMouth {
                 try line(TMouthWording.archive)
                 try line("tmouth archive list FILE [--json]") // l10n: no (shell syntax)
                 try line("tmouth archive extract FILE [--out DIR]") // l10n: no (shell syntax)
+                try line(TMouthWording.feed)
+                try line("tmouth feed FILE [--json]") // l10n: no (shell syntax)
             case "read":
                 try read(request)
             case "info":
@@ -48,6 +50,8 @@ struct TMouth {
                 try library(request)
             case "archive":
                 try archive(request)
+            case "feed":
+                try feed(request)
             default: throw Failure.usage
             }
             return 0
