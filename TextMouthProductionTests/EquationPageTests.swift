@@ -34,7 +34,7 @@ final class EquationPageTests: XCTestCase {
     /// Setup would refuse this block if it counted MathML text nodes.
     /// Selecting the slash selects the whole fraction, and the following
     /// word stays where it was. Math remains native and unhidden.
-    func testWebKitCanEnterTheFormulaAndFollowTheNextWord() async throws {
+    func testWebKitKeepsNativeMathAndFollowsTheNextWord() async throws {
         let written = try page()
         let view = FormattedTextPage(rules: await FormattedTextLockdown.ruleList.value)
         defer { view.takeDown() }
@@ -42,9 +42,12 @@ final class EquationPageTests: XCTestCase {
         let state = await view.script("""
             const result = textmouth.setup(map);
             if (!result.ok) { return result; }
+            // The iPhone can treat simple paragraphs as one swipe. A
+            // paragraph containing mathematics must stay navigable.
+            result.combined = textmouth.tellOfSwipes(true);
             const fraction = document.querySelector('math > mfrac');
             result.native = fraction?.namespaceURI === 'http://www.w3.org/1998/Math/MathML'
-                && !fraction.closest('[aria-hidden="true"]') && fraction.children.length === 2;
+                && !fraction.closest('[aria-hidden="true"],[role="text"]') && fraction.children.length === 2;
             textmouth.show(0, 12, 5, 6, false, false);
             const first = textmouth.state(true);
             textmouth.show(0, 12, 8, 11, false, false);
@@ -53,6 +56,7 @@ final class EquationPageTests: XCTestCase {
             """, ["map": written.scriptMap]) as? [String: Any]
         XCTAssertEqual(state?["ok"] as? Bool, true)
         XCTAssertEqual(state?["native"] as? Bool, true)
+        XCTAssertEqual(state?["combined"] as? Int, 0)
         XCTAssertEqual(state?["texts"] as? [String], ["See a/b now."])
         if state?["paints"] as? Bool == true {
             XCTAssertEqual(state?["fraction"] as? [String], ["ab"])

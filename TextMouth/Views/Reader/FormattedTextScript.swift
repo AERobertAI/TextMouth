@@ -278,8 +278,8 @@ enum FormattedTextScript {
     ///
     /// A text block's words may be several text nodes: a page break parts
     /// them, and WebKit's parser splits a long run of text. The script takes
-    /// a block's text to be its text nodes in order, without any inside an
-    /// element hidden from assistive technology (a page break's number).
+    /// a block's text to be its text nodes and math readings in order,
+    /// without anything hidden from assistive technology (a page number).
     static let source = #"""
     (function () {
       'use strict';
@@ -329,6 +329,8 @@ enum FormattedTextScript {
       // Count a formula by its saved reading. A fraction bar or a power
       // has no text node of its own. Keep the math subtree for VoiceOver.
       function textOf(element) {
+        // TreeWalker visits only descendants. Check the block itself too.
+        if (element.closest('[aria-hidden="true"]')) { return {nodes: [], length: 0}; }
         const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
           acceptNode: (node) => {
             if (node.parentElement.localName === 'math') { return NodeFilter.FILTER_REJECT; }
@@ -340,7 +342,7 @@ enum FormattedTextScript {
         const nodes = [];
         let length = 0;
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          const reading = node.localName === 'math' ? node.getAttribute('alttext') : null;
+          const reading = node.localName === 'math' ? (node.getAttribute('alttext') ?? node.textContent) : null;
           nodes.push({node: node, start: length, reading: reading});
           length += (reading ?? node.data).length;
         }
