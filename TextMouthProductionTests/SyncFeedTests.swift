@@ -1169,7 +1169,7 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         var onPhone = joined.library
         onPhone.books = [row]
         let sent = try await world.phone.engine.record(library: onPhone, feeds: [edited])
-        XCTAssertEqual(sent.recorded, 2)
+        XCTAssertEqual(sent.recorded, 3, "the place once, the setting under the ID of each subscription")
         _ = try await world.phone.engine.exchange(in: world.folder)
         let received = try await world.mac.engine.exchange(in: world.folder)
         let shared = SyncKey.feedItem(SyncEpisode(feedID: first.id, itemID: "guid:one"), .position)
@@ -1529,4 +1529,32 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         XCTAssertEqual(onPhone.feeds.feedsToRemove, [theirs.id])
     }
 
+    /// The Mac deletes a feed that the iPhone, offline, still uses: later its listener changes a setting there. That
+    /// change brings the feed back, and it has to be the iPhone's own subscription, or its downloads would go and a
+    /// feed without them would come in its place.
+    func testASettingChangedAfterTheOtherCopyWasDeletedKeepsTheFeedHere() async throws {
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("feed-kept-copy"))
+        let folder = BookFolder(name: "Show")
+        let library = SyncTestFixtures.library(folders: [folder])
+        let mine = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.com/kept.xml")), folderID: folder.id,
+                        subscribedDate: Date(timeIntervalSince1970: 1_000))
+        var theirs = Feed(feedURL: mine.feedURL, folderID: folder.id, subscribedDate: Date(timeIntervalSince1970: 2_000))
+        try await world.mac.engine.record(library: library, feeds: [mine])
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        try await world.phone.engine.record(library: library, feeds: [theirs])
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+
+        // Delete Feed… on the Mac takes both subscriptions. The iPhone hasn't heard of it.
+        let recorded = try await world.mac.engine.record(library: library, feeds: [])
+        XCTAssertEqual(recorded.recorded, 2)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        try await Task.sleep(for: .milliseconds(20))
+        theirs.deleteDownloadsDaysAfterPlayedOverride = 7
+        try await world.phone.engine.record(library: library, feeds: [theirs])
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        let onPhone = await world.phone.engine.application(for: library, feeds: [theirs], voices: nil)
+        XCTAssertEqual(onPhone.feeds.feedsToRemove, [])
+        XCTAssertEqual(onPhone.feeds.feedsToAdd, [])
+    }
 }

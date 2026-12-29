@@ -57,20 +57,23 @@ struct SyncFeedAliases {
         return result
     }
 
-    /// After the first exchange send each edit just once. A permanent address
-    /// change updates every ID so copies remain linked across a redirect.
+    /// After the first exchange send each edit of an episode just once. A change of the feed itself goes to every ID:
+    /// a permanent address keeps the copies linked across a redirect, and a setting changed after the feed was deleted
+    /// on another device brings back the copy that this device has, with its downloads, not only the shared one.
     func sending(_ entries: [SyncEntry]) -> [SyncEntry] {
         guard !owner.isEmpty else { return entries }
         return entries.flatMap { entry -> [SyncEntry] in
             guard let id = entry.key.subscription, let first = owner[id] else { return [entry] }
-            if case .feed(_, .address) = entry.key, let ids = copies[first] {
-                return ids.map { other in
+            switch entry.key {
+            case .feed(_, .presence), .feed(_, .subscribed): return [entry]
+            case .feed(_, let field):
+                return copies[first, default: [id]].map { copy in
                     var moved = entry
-                    moved.key = .feed(other, .address)
+                    moved.key = .feed(copy, field)
                     return moved
                 }
+            default: return [mapped(entry, to: first) ?? entry]
             }
-            return [mapped(entry, to: first) ?? entry]
         }.sorted(byKey: \.key)
     }
 
