@@ -1,0 +1,246 @@
+import XCTest
+@testable import TextMouthBase
+@testable import TextMouthParsers
+
+/// Test the actual saved form. A converter can change a fence, accent,
+/// invisible sign or script as it builds the chapter.
+final class EquationSpeechTests: XCTestCase {
+    /// Keep the interface deliberately different from the language requested.
+    private func check(
+        _ body: String, _ english: String, de: String? = nil, fr: String? = nil, ja: String? = nil, ar: String? = nil,
+        file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        let math = try XCTUnwrap(EquationXML.equation(in: Data("<math>\(body)</math>".utf8)), file: file, line: line)
+        let data = Data(math.mathML.utf8)
+        for (code, value) in [("en", Optional(english)), ("de", de), ("fr", fr), ("ja", ja), ("ar", ar)] {
+            guard let value else { continue }
+            let result = InterfaceLanguage.$scopedLanguage.withValue("it") {
+                EquationSpeech.words(data, language: code)
+            }
+            XCTAssertEqual(result?.reading, math.reading, body, file: file, line: line)
+            XCTAssertEqual(result?.words, value, code + " " + body, file: file, line: line)
+        }
+    }
+
+    /// A written slash differs from a built fraction. Leave an unfamiliar sign alone.
+    func testOperators() throws {
+        try check(
+            "<msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><msup><mi>y</mi><mn>2</mn></msup><mo>=</mo><msup>"
+                + "<mi>r</mi><mn>2</mn></msup>",
+            "x squared plus y squared equals r squared",
+            de: "x hoch 2 plus y hoch 2 gleich r hoch 2",
+            fr: "x au carré plus y au carré égale r au carré",
+            ja: "xの2乗 プラス yの2乗 イコール rの2乗",
+            ar: "x تربيع زائد y تربيع يساوي r تربيع"
+        )
+        try check(
+            "<mi>a</mi><mo>−</mo><mn>3</mn>",
+            "a minus 3",
+            de: "a minus 3",
+            fr: "a moins 3",
+            ja: "a マイナス 3",
+            ar: "a ناقص 3"
+        )
+        try check("<mi>x</mi><mo>±</mo><mi>y</mi>", "x plus or minus y")
+        try check("<mn>2</mn><mo>×</mo><mn>3</mn><mo>⋅</mo><mn>4</mn>", "2 times 3 times 4")
+        try check("<mi>x</mi><mo>÷</mo><mi>y</mi>", "x divided by y")
+        try check("<mi>a</mi><mo>/</mo><mi>b</mi>", "a divided by b")
+        try check("<mi>x</mi><mo>≠</mo><mn>0</mn>", "x not equal to 0")
+        try check("<mn>0</mn><mo>&lt;</mo><mi>x</mi><mo>&lt;</mo><mi>y</mi>", "0 less than x less than y")
+        try check("<mi>x</mi><mo>&gt;</mo><mn>1</mn>", "x greater than 1")
+        try check(
+            "<mi>a</mi><mo>≤</mo><mi>b</mi>",
+            "a less than or equal to b",
+            de: "a kleiner oder gleich b",
+            fr: "a inférieur ou égal à b",
+            ja: "a 小なりイコール b",
+            ar: "a أصغر من أو يساوي b"
+        )
+        try check("<mi>x</mi><mo>≥</mo><mn>0</mn>", "x greater than or equal to 0")
+        try check("<mi>x</mi><mo>≈</mo><mi>π</mi>", "x approximately equal to π")
+        try check("<mi>x</mi><mo>∝</mo><mi>y</mi>", "x proportional to y")
+        try check("<mi>x</mi><mo>→</mo><mi>y</mi>", "x goes to y")
+        try check("<mi>P</mi><mo>⇒</mo><mi>Q</mi>", "P implies Q")
+        try check("<mo>∀</mo><mi>x</mi><mo>∈</mo><mi>A</mi>", "for all x in A")
+        try check("<mo>∃</mo><mi>x</mi><mo>∉</mo><mi>B</mi>", "there is x not in B")
+        try check("<mi>A</mi><mo>∪</mo><mi>B</mi>", "A union B")
+        try check("<mi>A</mi><mo>∩</mo><mi>B</mi><mo>⊂</mo><mi>C</mi>", "A intersect B subset of C")
+        try check("<mi>n</mi><mo>!</mo>", "n factorial")
+        try check("<mi>x</mi><mo>′</mo>", "x prime")
+        try check("<mn>90</mn><mo>°</mo>", "90 degrees")
+        try check("<mi>x</mi><mo>⊕</mo><mi>y</mi>", "x ⊕ y")
+    }
+
+    /// One term per side needs no closing words. Bound compound and nested fractions.
+    func testFractions() throws {
+        try check(
+            "<mfrac><mi>a</mi><mi>b</mi></mfrac>",
+            "a over b",
+            de: "a durch b",
+            fr: "a sur b",
+            ja: "b分のa",
+            ar: "a على b"
+        )
+        try check("<mfrac><msub><mi>x</mi><mi>i</mi></msub><msub><mi>y</mi><mi>j</mi></msub></mfrac>", "x sub i over y sub j")
+        try check(
+            "<mfrac><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow><mrow><mi>c</mi><mo>+</mo>"
+                + "<mi>d</mi></mrow></mfrac>",
+            "fraction a plus b, over c plus d, end fraction"
+        )
+        try check(
+            "<mfrac><mrow><mi>x</mi><mo>+</mo><mn>1</mn></mrow><mrow><mi>x</mi><mo>−</mo>"
+                + "<mn>1</mn></mrow></mfrac>",
+            "fraction x plus 1, over x minus 1, end fraction"
+        )
+        try check(
+            "<mfrac><mn>1</mn><mrow><mn>1</mn><mo>+</mo><mfrac><mi>a</mi><mi>b</mi></mfrac></mrow></mfrac>",
+            "fraction 1, over 1 plus a over b, end fraction"
+        )
+        try check(
+            "<mi>x</mi><mo>=</mo><mfrac><mrow><mo>−</mo><mi>b</mi><mo>±</mo><msqrt><msup><mi>b</mi>"
+                + "<mn>2</mn></msup><mo>−</mo><mn>4</mn><mi>a</mi><mi>c</mi></msqrt></mrow><mrow><mn>2</mn>"
+                + "<mi>a</mi></mrow></mfrac>",
+            "x equals fraction minus b plus or minus square root of b squared minus 4 a c end root, over 2 a, end fraction"
+        )
+    }
+
+    /// Read a charge and the left indices of an isotope in their own order.
+    func testIndicesAndRoots() throws {
+        try check("<msup><mi>x</mi><mn>3</mn></msup>", "x cubed")
+        try check(
+            "<msup><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow><mn>2</mn></msup>",
+            "open parenthesis a plus b close parenthesis squared"
+        )
+        try check("<msup><mi>x</mi><mi>n</mi></msup>", "x to the power of n")
+        try check("<msup><mi>x</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msup>", "x to the power of n plus 1 end power")
+        try check(
+            "<msub><mi>x</mi><mi>i</mi></msub>",
+            "x sub i",
+            de: "x Index i",
+            fr: "x indice i",
+            ja: "x添字i",
+            ar: "x تحتها i"
+        )
+        try check("<msub><mi>x</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn></mrow></msub>", "x sub i plus 1 end sub")
+        try check("<msubsup><mi>x</mi><mi>i</mi><mn>2</mn></msubsup>", "x sub i squared")
+        try check("<msub><mi>H</mi><mn>2</mn></msub><mi>O</mi>", "H sub 2 O")
+        try check("<mmultiscripts><mi>C</mi><mprescripts/><mn>6</mn><mn>14</mn></mmultiscripts>", "14 6 C")
+        try check("<msup><mi>Ca</mi><mrow><mn>2</mn><mo>+</mo></mrow></msup>", "Ca 2 plus")
+        try check(
+            "<msqrt><mi>x</mi></msqrt>",
+            "square root of x",
+            de: "Quadratwurzel aus x",
+            fr: "racine carrée de x",
+            ja: "ルートx",
+            ar: "الجذر التربيعي لـ x"
+        )
+        try check("<msqrt><mi>x</mi><mo>+</mo><mn>1</mn></msqrt>", "square root of x plus 1 end root")
+        try check("<mroot><mi>x</mi><mn>3</mn></mroot>", "cube root of x")
+        try check("<mroot><mi>x</mi><mn>5</mn></mroot>", "root 5 of x")
+    }
+
+    /// Only an application consumes parentheses. A limit changes the words for the arrow.
+    func testBoundsAndArguments() throws {
+        try check(
+            "<munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></munderover><msup>"
+                + "<mi>i</mi><mn>2</mn></msup>",
+            "sum from i equals 1 to n of i squared",
+            de: "Summe von i gleich 1 bis n über i hoch 2",
+            fr: "somme de i égale 1 à n de i au carré",
+            ja: "i イコール 1からnまでのシグマ、 iの2乗",
+            ar: "مجموع من i يساوي 1 إلى n لـ i تربيع"
+        )
+        try check(
+            "<msubsup><mo>∏</mo><mrow><mi>k</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></msubsup><mi>k</mi>",
+            "product from k equals 1 to n of k"
+        )
+        try check(
+            "<msubsup><mo>∫</mo><mn>0</mn><mo>∞</mo></msubsup><msup><mi>e</mi><mrow><mo>−</mo><msup>"
+                + "<mi>x</mi><mn>2</mn></msup></mrow></msup><mi>d</mi><mi>x</mi>",
+            "integral from 0 to infinity of e to the power of minus x squared end power d x"
+        )
+        try check(
+            "<munder><mi>lim</mi><mrow><mi>x</mi><mo>→</mo><mn>0</mn></mrow></munder><mi>f</mi><mo>(</mo>"
+                + "<mi>x</mi><mo>)</mo>",
+            "limit as x approaches 0 of f of x",
+            de: "Grenzwert für x gegen 0 von f von x",
+            fr: "limite quand x tend vers 0 de f de x",
+            ja: "xが0に近づくときの極限、 f x",
+            ar: "نهاية عندما x يؤول إلى 0 لـ f عند x"
+        )
+        try check("<mo>∫</mo><mi>x</mi>", "integral x")
+        try check("<mi>f</mi><mo>\u{2061}</mo><mi>x</mi>", "f of x")
+        try check("<mi>g</mi><mo>(</mo><mi>x</mi><mo>)</mo>", "g of x")
+        try check("<msup><mi>sin</mi><mn>2</mn></msup><mi>x</mi>", "sine squared of x")
+        try check(
+            "<mi>f</mi><mo>(</mo><mi>x</mi><mo>+</mo><mi>y</mi><mo>)</mo>",
+            "f open parenthesis x plus y close parenthesis"
+        )
+        try check(
+            "<mo>[</mo><mi>a</mi><mo>+</mo><mo>{</mo><mi>b</mi><mo>}</mo><mo>]</mo>",
+            "open bracket a plus open brace b close brace close bracket"
+        )
+        try check(
+            "<mo>|</mo><mi>x</mi><mo>|</mo>",
+            "absolute value of x",
+            de: "Betrag von x",
+            fr: "valeur absolue de x",
+            ja: "xの絶対値",
+            ar: "القيمة المطلقة لـ x"
+        )
+        try check("<mn>2</mn><mo>\u{2062}</mo><mi>x</mi><mi>y</mi>", "2 x y")
+    }
+
+    /// Fences around stacked entries distinguish a binomial, cases and a matrix.
+    func testTablesAndAccents() throws {
+        try check(
+            "<mo>(</mo><mfrac linethickness=\"0\"><mi>n</mi><mi>k</mi></mfrac><mo>)</mo>",
+            "n choose k",
+            de: "n über k",
+            fr: "k parmi n",
+            ja: "n個からk個を選ぶ組み合わせ",
+            ar: "توافيق n من الرتبة k"
+        )
+        try check(
+            "<mo>[</mo><mtable><mtr><mtd><mn>1</mn></mtd><mtd><mn>0</mn></mtd></mtr><mtr><mtd>"
+                + "<mn>0</mn></mtd><mtd><mn>1</mn></mtd></mtr></mtable><mo>]</mo>",
+            "2 by 2 matrix, row 1: 1, 0; row 2: 0, 1; end matrix"
+        )
+        try check(
+            "<mo>{</mo><mtable><mtr><mtd><mi>x</mi></mtd><mtd><mtext>if</mtext><mi>x</mi><mo>≥</mo>"
+                + "<mn>0</mn></mtd></mtr><mtr><mtd><mo>−</mo><mi>x</mi></mtd><mtd><mtext>if</mtext><mi>x</mi>"
+                + "<mo>&lt;</mo><mn>0</mn></mtd></mtr></mtable>",
+            "case 1: x, if x greater than or equal to 0; case 2: minus x, if x less than 0"
+        )
+        try check(
+            "<mtable><mtr><mtd><mi>x</mi></mtd><mtd><mo>=</mo><mn>1</mn></mtd></mtr><mtr><mtd>"
+                + "<mi>y</mi></mtd><mtd><mo>=</mo><mn>2</mn></mtd></mtr></mtable>",
+            "x equals 1; y equals 2"
+        )
+        try check("<mover><mi>x</mi><mo>^</mo></mover>", "x hat")
+        try check("<mover><mi>x</mi><mo>¯</mo></mover>", "x bar")
+        try check("<mover><mi>x</mi><mo>~</mo></mover>", "x tilde")
+        try check("<mover><mi>x</mi><mo>˙</mo></mover>", "x dot")
+        try check("<mover><mi>x</mi><mo>→</mo></mover>", "vector x")
+    }
+
+    /// Neither the old alternative nor the speech language can authorize a guess at missing markup.
+    func testOnlyBoundedStoredMathHasWords() {
+        let start = "<math alttext=\"x\">"
+        let end = "</math>"
+        let valid = Data((start + "<mi>x</mi>" + end).utf8)
+        XCTAssertNil(EquationSpeech.words(valid, language: "is"))
+        for xml in [
+            "<math><mi>x</mi></math>",
+            start + "<mfrac><mi>x</mi></mfrac>" + end,
+            start + "<msqrt><mrow/></msqrt>" + end,
+            start + "<unknown><mi>x</mi></unknown>" + end,
+            start + "<mmultiscripts><mi>x</mi><mprescripts/><mprescripts/></mmultiscripts>" + end,
+            start + String(repeating: "<mrow>", count: 49) + "<mi>x</mi>" + String(repeating: "</mrow>", count: 49) + end,
+            start + "<mi>x</mi>" + String(repeating: " ", count: EquationReader.maximumBytes) + end,
+            "<!DOCTYPE math [<!ENTITY variable 'x'>]>" + start + "<mi>&variable;</mi>" + end
+        ] {
+            XCTAssertNil(EquationSpeech.words(Data(xml.utf8), language: "en"), String(xml.prefix(100)))
+        }
+    }
+}

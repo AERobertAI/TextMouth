@@ -106,7 +106,7 @@ package struct Equation: Equatable, Sendable {
     private static let implied: Set<String> = ["\u{2061}", "\u{2062}", "\u{2064}"]
 
     /// Names that a Word run can hold in slanted letters like a product.
-    private static let shortNames: Set<String> = [
+    static let shortNames: Set<String> = [
         "sin", "cos", "tan", "cot", "sec", "csc", "log", "ln", "lg", "exp", "lim", "max", "min", "sup", "inf", "det", "dim",
         "ker", "arg", "mod", "gcd", "if"
     ]
@@ -440,6 +440,11 @@ package struct Equation: Equatable, Sendable {
         return Self.row(row)
     }
 
+    /// A relation after the first cell marks aligned equations, including for speech.
+    static func beginsRelation(_ cell: String) -> Bool {
+        cell.first.map { isSign($0) && !"+-−±∓*∗".contains($0) } == true
+    }
+
     /// A cell, a row or a whole table, in row-major order. LaTeX also
     /// aligns equations in a table: there the cells of a line run on, as
     /// in s = 2t. The brackets are up to the row around it.
@@ -452,7 +457,7 @@ package struct Equation: Equatable, Sendable {
         }
         var lines = parts.map(\.reading)
         if tag == "mtable" {
-            let isAligned = parts.contains { $0.cells.dropFirst().contains { $0.first.map { isSign($0) && !"+-−±∓*∗".contains($0) } == true } }
+            let isAligned = parts.contains { $0.cells.dropFirst().contains(where: beginsRelation) }
             // A column that is blank from top to bottom only makes room.
             let filled = Set(parts.flatMap { row in row.cells.indices.filter { !row.cells[$0].isEmpty } })
             lines = parts.map { row in

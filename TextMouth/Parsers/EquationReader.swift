@@ -15,6 +15,9 @@ final class EquationReader {
     private var bytes = 0
     private var office = false
     private(set) var alternative = ""
+    /// Speech needs the original operands, including invisible operators.
+    var forSpeech = false
+    private(set) var root: Frame?
     private var exceeded = false
     var isOpen: Bool { depth > 0 }
 
@@ -58,7 +61,7 @@ final class EquationReader {
             // The divider is not itself an index. A second divider makes
             // the positions of all subsequent pairs ambiguous.
             if stack[parent].prescripts != nil { exceeded = true }
-            stack[parent].prescripts = stack[parent].parts.count
+            stack[parent].prescripts = forSpeech ? stack[parent].children.count : stack[parent].parts.count
         } else if office, name.hasSuffix("Pr") {
             // Without barPr a bar is above its base. Inside barPr an
             // omitted position, like an empty m:pos, means below.
@@ -108,6 +111,12 @@ final class EquationReader {
         guard isOpen else { return nil }
         defer { depth -= 1 }
         if !exceeded, depth == stack.count, let frame = stack.popLast() {
+            // Capture only stored MathML, under the same text, node and depth bounds.
+            if forSpeech {
+                if let parent = stack.indices.last { stack[parent].children.append(frame) }
+                else if !office { root = frame }
+                return nil
+            }
             if office && frame.name.hasSuffix("Pr") { return nil }
             // Word may split a term anywhere for a change of font. Put
             // the tokens of consecutive runs in their enclosing row before
@@ -185,9 +194,10 @@ final class EquationReader {
     }
 
     /// One node whose children have been reduced in document order.
-    private struct Frame {
+    struct Frame {
         let name: String
         var text = ""
+        var children: [Frame] = []
         var parts: [Equation] = []
         /// The first index to the left of the base, when there is a divider.
         var prescripts: Int?
@@ -303,7 +313,7 @@ final class EquationReader {
 /// A single XML equation outside a document. Use the same guarded XML
 /// reader as Office parts, including its ban on DTDs and external entities.
 final class EquationXML: OfficeXMLReader {
-    private let reader = EquationReader()
+    let reader = EquationReader()
     private var result: Equation?
 
     /// Older LibreOffice objects (including those in OpenDocument 1.3
@@ -322,10 +332,17 @@ final class EquationXML: OfficeXMLReader {
     }
 
     /// Parse one bounded part. A broken XML document has no trusted result.
-    static func equation(in data: Data, keepingReading: Bool = false) -> Equation? {
+    static func parsed(_ data: Data, forSpeech: Bool = false) -> EquationXML? {
         guard data.count <= EquationReader.maximumBytes else { return nil }
         let part = EquationXML(data: data, file: "math", format: .odt, usualPrefixes: [:])
+        part.reader.forSpeech = forSpeech
         do { try part.read() } catch { return nil }
+        return part
+    }
+
+    /// For display, keep only the markup made by Equation's constructors.
+    static func equation(in data: Data, keepingReading: Bool = false) -> Equation? {
+        guard let part = parsed(data) else { return nil }
         // A saved limit may have been read in another interface language.
         // Rebuild every element, retaining only the original plain reading.
         guard keepingReading, let result = part.result else { return part.result }
