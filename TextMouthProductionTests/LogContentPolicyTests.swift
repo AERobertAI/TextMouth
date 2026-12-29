@@ -531,7 +531,7 @@ final class LogContentPolicyTests: XCTestCase {
     /// ends there, at a colon, a space, or the closing quote: a renamed tag,
     /// one with words before it, one that begins a longer tag, and one in a
     /// line that is only a comment all count as gone.
-    func testScannerFindsTheTagsThatBeginLiterals() {
+    func testScannerFindsTheTagsThatBeginLiterals() throws {
         let sample = #"""
         DiagnosticLog.event(.import, "TAG_WITH_COLON: \(count)")
         DiagnosticLog.event(.import, "TAG_WITH_SPACE \(count)")
@@ -544,7 +544,7 @@ final class LogContentPolicyTests: XCTestCase {
         """#
 
         XCTAssertEqual(
-            LogCallScanner.tags(inCode: LogCallScanner.withoutCommentLines(sample)),
+            try LogCallScanner.tags(inCode: try LogCallScanner.withoutCommentLines(sample)),
             ["TAG_WITH_COLON", "TAG_WITH_SPACE", "TAG_ALONE", "FIRST_2", "SECOND_2", "LONGER_TAG_NOW"]
         )
     }
@@ -552,9 +552,9 @@ final class LogContentPolicyTests: XCTestCase {
     /// Every tag of the list is one the scanner can read: capital letters,
     /// digits, and underscores, a letter first. Another kind of tag would be
     /// reported as gone though the app still writes it.
-    func testEveryEventTagIsOneTheScannerReads() {
+    func testEveryEventTagIsOneTheScannerReads() throws {
         for tag in Self.eventTags {
-            XCTAssertEqual(LogCallScanner.tags(inCode: "\"\(tag): \""), [tag])
+            XCTAssertEqual(try LogCallScanner.tags(inCode: "\"\(tag): \""), [tag])
         }
     }
 
@@ -592,13 +592,13 @@ private struct AppLogScan {
     private(set) var endsALiteralWithIncompleteContent = false
 
     /// The scan of the app, made on first use.
-    static let ofTheApp = Result { AppLogScan(of: try AppSourceFile.all()) }
+    static let ofTheApp = Result { try AppLogScan(of: try AppSourceFile.all()) }
 
     /// Reads each of `sources` once.
-    init(of sources: [AppSourceFile]) {
+    init(of sources: [AppSourceFile]) throws {
         for source in sources {
-            let code = LogCallScanner.withoutCommentLines(source.text)
-            tags.formUnion(LogCallScanner.tags(inCode: code))
+            let code = try LogCallScanner.withoutCommentLines(source.text)
+            tags.formUnion(try LogCallScanner.tags(inCode: code))
             endsALiteralWithIncompleteContent = endsALiteralWithIncompleteContent || code.contains("_INCOMPLETE_CONTENT\"")
         }
     }
@@ -608,23 +608,25 @@ private struct AppLogScan {
 private enum LogCallScanner {
     /// A tag that begins a string literal, its group 1: capital letters,
     /// digits, and underscores up to a colon, a space, or the closing quote.
-    private static let literalTagPattern = try! NSRegularExpression(pattern: #""([A-Z][A-Z0-9_]*)(?=[: "])"#)
+    private static let literalTagPattern = Result { try NSRegularExpression(pattern: #""([A-Z][A-Z0-9_]*)(?=[: "])"#) }
 
     /// A line that is only a comment, without its end.
-    private static let commentLinePattern = try! NSRegularExpression(pattern: #"(?m)^[^\S\n]*//.*$"#)
+    private static let commentLinePattern = Result { try NSRegularExpression(pattern: #"(?m)^[^\S\n]*//.*$"#) }
 
     /// The tags that begin a string literal in `code`, the text of a file
     /// without its comment lines: `"TAG:`, `"TAG `, or `"TAG"`.
-    static func tags(inCode code: String) -> Set<String> {
+    static func tags(inCode code: String) throws -> Set<String> {
+        let pattern = try literalTagPattern.get()
         let text = code as NSString
-        let matches = literalTagPattern.matches(in: code, range: NSRange(location: 0, length: text.length))
+        let matches = pattern.matches(in: code, range: NSRange(location: 0, length: text.length))
         return Set(matches.map { text.substring(with: $0.range(at: 1)) })
     }
 
     /// `source` with each line that is only a comment emptied, so line
     /// numbers stay as they are.
-    static func withoutCommentLines(_ source: String) -> String {
-        commentLinePattern.stringByReplacingMatches(
+    static func withoutCommentLines(_ source: String) throws -> String {
+        let pattern = try commentLinePattern.get()
+        return pattern.stringByReplacingMatches(
             in: source, range: NSRange(location: 0, length: (source as NSString).length), withTemplate: ""
         )
     }
