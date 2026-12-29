@@ -2,10 +2,8 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthFeeds
 
-/// Feeds in the sync (FR56, phase 1): a subscription's keys, what changes
-/// and what doesn't, a feed made from another device's entries, the same
-/// feed subscribed on two devices, removals, folders, the launch, and an
-/// older TextMouth's reading. Pure: no file, no network, no iCloud.
+/// Feed sync (FR56) covers subscriptions, folders and the listener's
+/// episode marks, including launch recovery and older versions.
 final class SyncFeedTests: XCTestCase {
     private typealias Fixtures = SyncTestFixtures
 
@@ -167,6 +165,25 @@ final class SyncFeedTests: XCTestCase {
                         String(repeating: "é", count: 16), String(repeating: "A", count: 32)] {
             XCTAssertNil(SyncKey(text: prefix + invalid + "/position"))
         }
+    }
+
+    /// A bookmark in the transcript can refer to words absent from the
+    /// recording. Both references must reach a device before its download.
+    func testEpisodeBookmarkKeepsTheRecordingAndPassageInOneEntry() throws {
+        let episode = SyncEpisode(feedID: Fixtures.id(8), itemID: "episode")
+        var bookmark = Bookmark(number: 3, chapterIndex: 0, characterOffset: 24)
+        bookmark.audioPlace = .init(file: .init(book: "recording"), at: bookmark.place)
+        bookmark.passage = TranscriptPassageMark(chapter: 0, cursor: 24, entry: 2, offset: 7, words: "digest")
+        let key = SyncKey.feedBookmark(episode, id: bookmark.id)
+        let value = key.wireValue(SyncValueCoding.json(SyncBookmarkValue(bookmark)))
+        XCTAssertNil(key.audioPlaceKey)
+        XCTAssertNil(key.passageKey)
+        let waiting = SyncMerge.waitingEpisodes(in: Fixtures.registers([Fixtures.entry(key, value, wall: 1)]))
+        let received = try XCTUnwrap(waiting[episode]?.bookmarks.first)
+        XCTAssertEqual(received.id, bookmark.id)
+        XCTAssertEqual(received.number, 1)
+        XCTAssertEqual(received.audioPlace, try XCTUnwrap(bookmark.audioPlace))
+        XCTAssertEqual(received.passage, try XCTUnwrap(bookmark.passage))
     }
 
     /// A visit on a fast recorder cannot pass an unseen newer place. Once heard, even an
