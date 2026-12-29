@@ -329,7 +329,8 @@ enum SpeechExportText {
         return try spans(of: range, in: content, headings: headings, bookTitle: bookTitle).map { span in
             var pause = SpeechExportJob.chapterGap
             if settings.headingPause > 0, let index = span.headingIndex {
-                pause = ChapterPauses.beginsGroup(at: index, among: headings, in: content) ? settings.headingPause : 0
+                pause = ChapterPauses.beginsGroup(at: index, among: headings, in: content, skipping: skippedHeadingIDs)
+                    ? settings.headingPause : 0
             }
             return transform(SpeechExportSection(
                 title: span.title,

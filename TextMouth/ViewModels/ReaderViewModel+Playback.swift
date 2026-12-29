@@ -825,7 +825,7 @@ extension ReaderViewModel {
             let cut = heading.characterOffset == 0 ? 0 : speech.offsetMap.toModified(heading.characterOffset)
             guard (cut <= first) == atOpening,
                   Self.hasSpeakableText(in: speech.text, fromSpokenOffset: cut),
-                  ChapterPauses.beginsGroup(at: i, among: headings, in: content) else { continue }
+                  ChapterPauses.beginsGroup(at: i, among: headings, in: content, skipping: skipped) else { continue }
             return (TextPlace(chapter: speech.chapterIndex, offset: heading.characterOffset), cut)
         }
         return nil

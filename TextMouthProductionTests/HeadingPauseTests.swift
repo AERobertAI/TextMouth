@@ -44,6 +44,24 @@ final class HeadingPauseTests: XCTestCase {
                        [true, false, false, false, true, true])
     }
 
+    /// Only the last heading at a shared place has words for the export.
+    /// A skipped title with no body must not use up the next title's pause.
+    func testTheAudibleSectionKeepsThePauseAcrossEmptyAndSkippedHeadings() throws {
+        let content = try DocumentContent(title: "Fares", author: "", chapters: [
+            headingPauseChapter("Intro\nTickets here\nStamp them.\nPart 2\nRefunds\nAsk here.",
+                                ["Tickets", "Tickets here", "Part 2", "Refunds"])
+        ])
+        let part = try XCTUnwrap(content.allHeadings.first { $0.text == "Part 2" })
+        var settings = SpeechPreparationSettings.current(substitutions: TextSubstitutionService(rules: []),
+                                                         defaults: makeSandboxedPreferences("unspoken-titles"))
+        settings.headingPause = 1.75
+        let sections = try SpeechExportText.sections(
+            of: content, range: .wholeBook, skippedHeadingIDs: [part.id], settings: settings, bookTitle: content.title
+        )
+        XCTAssertEqual(sections.dropFirst().map(\.title), ["Tickets here", "Refunds"])
+        XCTAssertEqual(sections.dropFirst().map(\.pauseBefore), [1.75, 1.75])
+    }
+
     /// Export includes one pause for a run of headings. Its estimates start
     /// at the chosen range and leave out the gaps in chapters already saved.
     func testExportAndItsEstimateApplyTheSamePauses() throws {
