@@ -64,7 +64,8 @@ The first command saves `Crates and Pages.md` beside the original.
 The second names the new file.
 Each prints the path it saved.
 `tmouth --help` lists the formats available in this copy of TextMouth.
-The writers use their starting options in [Export](exporting-books.md).
+The writers use their starting options in [Export](exporting-books.md), but leave a book's pictures out.
+To keep pictures, use Export… in TextMouth.
 
 Choose an existing folder outside the library and any book package.
 For an unpacked book, save the new file outside the original folder.

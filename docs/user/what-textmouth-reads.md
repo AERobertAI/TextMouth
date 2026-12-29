@@ -66,7 +66,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 <!-- id: reads-equations; keys: fractions, powers, indices, square root, MathML, Office Math, OMML, LibreOffice Math; src: TextMouth/Parsers/Equation.swift, TextMouth/Parsers/EquationReader.swift, TextMouth/Parsers/EquationSource.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/EquationSpeech.swift -->
 
 When TextMouth reads aloud or exports spoken audio, an English voice says "a minus three" for `a − 3`.
-TextMouth uses the voice's language and leaves the signs as written if the language is unknown or you've edited the equation.
+TextMouth uses the voice's language and leaves the signs as written if it isn't one of TextMouth's [25 languages](settings.md) or you've edited the equation.
 In Plain Text and in text and braille exports, the equation keeps its signs on one line.
 
 For example, a half is `1/2`, the square root of x plus one is `√(x + 1)` and the cube root of x is `√[3](x)`.
