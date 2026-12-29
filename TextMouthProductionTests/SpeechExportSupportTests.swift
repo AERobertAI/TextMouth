@@ -725,12 +725,38 @@ final class SpeechExportSupportTests: XCTestCase {
         XCTAssertFalse(exists(store.partURL(0)))
 
         try AudioTestFixtures.writeNonAudioBytes(to: store.chapterURL(1))
+        let previous = try XCTUnwrap(BookExportService.ItemIdentity(ofItemAt: store.chapterURL(1)))
         try writeChapter(at: store.partURL(1))
-        try store.finishChapter(1, in: opened)
+        try store.finishChapter(1, in: opened, replacing: previous)
         XCTAssertFalse(exists(store.partURL(1)))
         XCTAssertGreaterThan(try AVAudioFile(forReading: store.chapterURL(1)).length, 0)
 
         XCTAssertEqual(try store.open(), 2)
+    }
+
+    /// A chapter can take hours. Finishing it must leave any file, edit or
+    /// folder that took its name while the voice was speaking in place.
+    func testFinishingAChapterLeavesAnArrivalAtItsNameAlone() throws {
+        for arrival in ["new", "edited", "folder"] {
+            let store = try makeStore()
+            XCTAssertEqual(try store.open(), 0)
+            let opened = try store.checkFolders()
+            let chapter = store.chapterURL(0)
+            if arrival == "edited" { try Data("Earlier".utf8).write(to: chapter) }
+            let previous = BookExportService.ItemIdentity(ofItemAt: chapter)
+            try Data("Chapter".utf8).write(to: store.partURL(0))
+            var file = chapter
+            if arrival == "folder" {
+                try FileManager.default.createDirectory(at: chapter, withIntermediateDirectories: false)
+                file = chapter.appendingPathComponent("Notes.txt")
+            }
+            let other = Data("Someone else's file".utf8)
+            try other.write(to: file)
+
+            XCTAssertThrowsError(try store.finishChapter(0, in: opened, replacing: previous))
+            XCTAssertEqual(try Data(contentsOf: file), other)
+            XCTAssertTrue(exists(store.partURL(0)))
+        }
     }
 
     /// Finishing a chapter that was never spoken throws, and leaves nothing.

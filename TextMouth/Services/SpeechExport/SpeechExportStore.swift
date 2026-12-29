@@ -64,7 +64,7 @@ struct SpeechExportKept: Equatable, Sendable {
 /// changes with anything that changes how they sound, so kept chapters are
 /// only ever used again by an export that would speak them the same way.
 /// Each chapter is spoken into its part file ("0001.partial.caf") and given
-/// its own name ("0001.caf") only once it is whole (`finishChapter(_:in:)`), so
+/// its own name ("0001.caf") only once it is whole (`finishChapter(_:in:replacing:)`), so
 /// a file with a chapter's name is a finished chapter. One export runs at a
 /// time (`claim()`), and opening its store (`open()`) removes every other
 /// export's folder, so the Caches folder holds one export's chapters at most.
@@ -152,7 +152,7 @@ struct SpeechExportStore: Sendable {
     }
 
     /// The file chapter `index` is spoken into ("0001.partial.caf"), which
-    /// `finishChapter(_:in:)` gives the chapter's own name once it is whole.
+    /// `finishChapter(_:in:replacing:)` gives the chapter's own name once it is whole.
     func partURL(_ index: Int) -> URL {
         folder.appendingPathComponent(Self.number(index) + Self.partSuffix, isDirectory: false)
     }
@@ -213,7 +213,7 @@ struct SpeechExportStore: Sendable {
     ///
     /// Removing is done as far as it can be: what cannot be removed is left
     /// for a launch's sweep, and a chapter's file left where the next chapter
-    /// goes is replaced by `finishChapter(_:in:)`.
+    /// goes is replaced by `finishChapter(_:in:replacing:)`.
     /// - Returns: How many chapters are kept, from the first.
     /// - Throws: A refusal or Stop before discarding anything, or the file
     ///   system's error when a folder can't be made or read.
@@ -300,20 +300,20 @@ struct SpeechExportStore: Sendable {
     }
 
     /// Gives chapter `index`, spoken whole into its part file, its own name,
-    /// replacing a file already there, so it is kept.
+    /// replacing only an unchanged file left over when speaking began.
     /// - Throws: The file system's error when the part can't be moved, or a
     ///   file in its way can't be removed.
-    func finishChapter(_ index: Int, in opened: Folders) throws {
+    func finishChapter(_ index: Int, in opened: Folders, replacing previous: BookExportService.ItemIdentity? = nil) throws {
         try checkFolders(matching: opened)
         guard BookExportService.ItemIdentity(ofItemAt: partURL(index))?.kind == S_IFREG else {
             throw AudioEditError.unreadableAudio
         }
-        let files = FileManager.default
         let chapter = chapterURL(index)
-        if files.fileExists(atPath: chapter.path) {
-            try files.removeItem(at: chapter)
+        if previous?.kind == S_IFREG {
+            BookExportService.removeItem(at: chapter, ifStill: previous)
         }
-        try files.moveItem(at: partURL(index), to: chapter)
+        try BookExportService.requireUnusedName(at: chapter)
+        try FileManager.default.moveItem(at: partURL(index), to: chapter)
     }
 
     /// Only the directory this job opened belongs to it. A file might
