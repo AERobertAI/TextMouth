@@ -636,11 +636,15 @@ extension LibraryViewModel {
             var protectedIDs = Set<UUID>()
             for book in books where !book.format.isAudio {
                 let scheme = ProtectionDetector.scheme(ofFileAt: book.bookFileURL, format: book.format, afterReplacement: changedBooks != nil)
-                if scheme != nil { protectedIDs.insert(book.id) }
+                guard scheme != nil else { continue }
+                protectedIDs.insert(book.id)
                 // An opt-out in Settings, in config.json or arriving with
                 // the package also applies to an existing copy (FR41).
-                if scheme != nil, !keepText || !SealedText.enabled(for: book) {
-                    StorageBoundary.shared.perform(.textExtraction) { _ in SealedText.remove(from: book) }
+                StorageBoundary.shared.perform(.textExtraction) { _ in
+                    DatalessFiles.withoutDownloading {
+                        BookProtection.discardDerivedReading(of: book)
+                        if !keepText || !SealedText.enabled(for: book) { SealedText.remove(from: book) }
+                    }
                 }
             }
             let protected = protectedIDs

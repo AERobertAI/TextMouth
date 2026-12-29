@@ -640,7 +640,10 @@ extension LibraryViewModel: SyncLibraryHost {
         }
         noteArrivedManifest(of: bookID)
         // An edit made on another device comes before the first reading here (FU26).
-        if let fetched = bookByID(bookID) { takeTravelingEditBeforeFirstReading(of: fetched) }
+        if let fetched = bookByID(bookID) {
+            lookForProtectedBooks(among: [fetched])
+            takeTravelingEditBeforeFirstReading(of: fetched)
+        }
     }
 
     /// Tells the looks at the audiobooks' manifests that files of the book `bookID` came from another device: those at

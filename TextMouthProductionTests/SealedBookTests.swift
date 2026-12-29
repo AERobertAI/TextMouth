@@ -226,6 +226,35 @@ final class SealedBookTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: peer.appendingPathComponent(SealedText.optOut).path))
     }
 
+    /// A sync can replace the source while the previous device's local
+    /// cache and index remain. Only text known to be replaceable may go.
+    func testArrivingWrapperRetiresThePreviousReadingButPreservesALocalEdit() throws {
+        var earlier = try makeBook()
+        let file = earlier.bookFileURL
+        let markdown = MarkdownCacheService.cacheURL(for: earlier)
+        let index = TextMouthPaths.contentIndexPath(in: earlier.tmbDirectory)
+        try SavedFile.write(words, to: markdown)
+        let original = FileFingerprint(stamp: try XCTUnwrap(FileStamp(of: file)), digest: earlier.md5Hash)
+        let cache = FileFingerprint(stamp: try XCTUnwrap(FileStamp(of: markdown)), digest: try ContentChecksum.md5Hash(of: markdown))
+        earlier.textCacheFingerprint = TextCacheFingerprint(source: original, cache: cache)
+        try earlier.makeBookInfo().save(to: earlier.tmbDirectory)
+        _ = try BookProtection.apply(.protect(password), to: earlier)
+        try SavedFile.write(words, to: markdown)
+        try SavedFile.write(words, to: index)
+        XCTAssertThrowsError(try BookContentAnalysisService.loadSavedText(of: earlier)) {
+            XCTAssertTrue($0 is BookLockedError)
+        }
+        BookProtection.discardDerivedReading(of: earlier)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: markdown.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: index.path))
+
+        let draft = Data("The small washers are now in a separate box.".utf8)
+        try SavedFile.write(draft, to: markdown)
+        BookProtection.discardDerivedReading(of: earlier)
+        XCTAssertEqual(try Data(contentsOf: markdown), draft)
+        XCTAssertThrowsError(try BookContentAnalysisService.loadSavedText(of: earlier))
+    }
+
     /// A normal book also opens directly from the source with caching off.
     /// A stop after exchange can leave the previous extension on the row.
     func testNoReadingCopyAndAnOldIndex() throws {

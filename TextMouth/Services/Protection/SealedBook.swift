@@ -61,15 +61,22 @@ struct SealedBook: Codable {
         extraFields = book.unknownKeys.members.isEmpty ? nil : book.unknownKeys.members
         unreadableFields = book.unreadableFields.isEmpty ? nil : book.unreadableFields
         let text = PackageFileNames.contentMarkdownFileName
-        let file = book.tmbDirectory.appendingPathComponent(text)
-        let disposable = try book.editedText == nil && source != text && book.textCacheFingerprint != nil
-            && inventory.contains { $0.path == text && $0.digest != nil }
-            && book.textCacheFingerprint?.cache.digest == ContentChecksum.md5Hash(of: file)
+        let disposable = try inventory.contains { $0.path == text && $0.digest != nil } && Self.isGeneratedText(of: book)
         entries = inventory.filter {
             $0.path != StorePointer.fileName
                 && (!disposable || ($0.path != text && $0.path != PackageFileNames.contentIndexFileName))
         }
         try validate()
+    }
+
+    /// A source can itself have a cache-like name. Never infer that a
+    /// file is disposable from its name or time stamp alone.
+    static func isGeneratedText(of book: Book) throws -> Bool {
+        let text = MarkdownCacheService.cacheURL(for: book)
+        guard book.editedText == nil, let fingerprint = book.textCacheFingerprint,
+              !PackageFileNames.isSource(text.lastPathComponent, of: book.bookFileURL.lastPathComponent)
+        else { return false }
+        return try ContentChecksum.md5Hash(of: text) == fingerprint.cache.digest
     }
 
     /// Even an authenticated book can have been supplied by someone else.

@@ -199,7 +199,10 @@ enum BookContentAnalysisService {
         isDataless: (URL) -> Bool = DatalessFiles.isDataless,
         readingTexts: ReadingTextCache? = nil
     ) throws -> Result {
-        try loadExistingCache(
+        // A previous device's plain cache must never stand in for the
+        // password when the protected source itself is in the cloud.
+        guard !book.isProtectedForDisplay && !book.isPasswordProtected else { throw BookLockedError() }
+        return try loadExistingCache(
             of: book,
             cacheIsCurrent: book.cacheFormatVersion == MarkdownCacheService.currentCacheVersion,
             verifying: true,

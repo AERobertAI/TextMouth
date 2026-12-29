@@ -181,6 +181,33 @@ enum BookProtection {
             for copy in PlaceSnapshot.leftovers(in: folder) where ids.contains(copy.record.bookID) { copy.discard() }
         }
     }
+
+    /// A sync updates the source and deliberately leaves this device's
+    /// Markdown and index to it. Retire those copies on a protected
+    /// arrival, preserving any text that could be a local edit.
+    static func discardDerivedReading(of book: Book) {
+        guard let package = SealedText.package(of: book), !BookTextEditSessions.shared.isEditing(book.id),
+              book.protectionScheme != nil, let stored = try? StoredBookRecord.read(from: package).info,
+              stored.metadata.bookID == book.id else { return }
+        let text = MarkdownCacheService.cacheURL(for: book)
+        for url in [text, TextMouthPaths.contentIndexPath(in: package)] {
+            let name = url.lastPathComponent
+            guard !PackageFileNames.isSource(name, of: book.bookFileURL.lastPathComponent),
+                  !DatalessFiles.isDataless(url), let before = ContentFileIdentity(of: url) else { continue }
+            if url == text {
+                guard stored.state.editedText == nil, (try? SealedBook.isGeneratedText(of: book)) == true else { continue }
+            }
+            guard ContentFileIdentity(of: url) == before, book.protectionScheme != nil else { continue }
+            do {
+                try FileManager.default.removeItem(at: url)
+                StoreFetch.noteDeleted([name], in: package)
+            } catch {
+                // The protected reader and backup ignore this copy. A
+                // subsequent launch can retry after a volume comes back.
+                DiagnosticLog.event(.storage, "PROTECTED_READING_RETAINED: \(book.id.logTag)") // l10n: no (diagnostic)
+            }
+        }
+    }
 }
 
 /// Between the package exchange and the index write the package's own
