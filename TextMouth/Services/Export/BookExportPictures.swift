@@ -196,13 +196,15 @@ final class BookExportPictures {
                   (try? PictureMarkdown.checkForDescriptions(saved)) != nil,
                   (try? PictureMarkdown.checkForDescriptions(named)) != nil else { return bytes }
             if let matched = PictureMarkdown.restoringAddresses(in: saved, from: named) {
+                // The same caption can belong to another edition. Most
+                // readings differ only in their addresses. Earlier ones
+                // can lack escapes or the first chapter marker as well.
+                guard matched != saved, matched == named || words(in: saved) == words(in: named) else { return bytes }
                 return Data(matched.utf8)
             }
-            // KFX and some DAISY sentences had no images at all before
-            // a requested reading. Accept extra places only for the same
-            // words. A different edition or a hand edit keeps its text.
-            guard PictureMarkdown.images(in: named).count > PictureMarkdown.images(in: saved).count,
-                  words(in: saved) == words(in: named) else { return bytes }
+            // KFX and some DAISY sentences used to omit whole images.
+            // Equal spoken words alone could replace a heading or link.
+            guard PictureMarkdown.sameMarkup(addingPicturesTo: saved, from: named) else { return bytes }
             return Data(named.utf8)
         }
     }

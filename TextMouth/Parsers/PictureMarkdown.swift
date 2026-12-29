@@ -106,6 +106,34 @@ package enum PictureMarkdown {
         return copy
     }
 
+    /// A reading without picture syntax can take the missing places only
+    /// if all its other markup survives, including link destinations.
+    /// A saved picture marker can carry a correction. Never replace it.
+    package static func sameMarkup(addingPicturesTo saved: String, from named: String) -> Bool {
+        guard !saved.contains(MarkdownPictureMarker.prefix) else { return false }
+
+        /// Compare the author's words where an image went. A standalone
+        /// picture paragraph can leave a blank line or an extra space.
+        func apartFromPictures(_ text: String) -> (markup: String, count: Int) {
+            let pictures = findImages(in: imageBytes(text), withDestinations: false)
+            var markup = ""
+            var start = 0
+            for picture in pictures {
+                markup.append(contentsOf: original(start..<picture.range.lowerBound, in: text))
+                markup += picture.alternativeText
+                start = picture.range.upperBound
+            }
+            markup.append(contentsOf: original(start..<text.utf8.count, in: text))
+            return (HTMLReadingText.collapsingWhitespace(markup).trimmingCharacters(in: .whitespacesAndNewlines), pictures.count)
+        }
+
+        let old = apartFromPictures(saved)
+        let new = apartFromPictures(unweaving(named))
+        guard new.count > old.count else { return false }
+        // Text saved before the literal writer lacks its punctuation escapes.
+        return old.markup == new.markup || MarkdownLiteral.escaped(old.markup) == new.markup
+    }
+
     /// Skip copying a chapter when no image can start in it. The full
     /// walk still decides whether an opener is escaped or in code.
     private static func imageBytes(_ markdown: String) -> [UInt8] {

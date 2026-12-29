@@ -609,6 +609,60 @@ final class BookExportPictureTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: cache), saved)
     }
 
+    /// A reading without a fingerprint may be from another edition. It
+    /// takes no address from the same caption beside different words.
+    func testAnEarlierReadingCannotBorrowAPictureByCaptionAlone() throws {
+        var fixture = MOBIFixture()
+        fixture.html = #"<html><body><p>Bus <img recindex="1" alt="Plan"/> at the station.</p></body></html>"#
+        fixture.resources = [Array(ExportPictureFixtures.png)]
+        let book = try makePictureBook(holding: writeMOBI(fixture.data()), format: .mobi, suffix: "mobi")
+        let saved = Data("Tram ![Plan](<>) on the quay.".utf8)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        try SavedFile.write(saved, to: cache)
+        let outcome = try exportPictureBook(book, by: EPUBExportWriter())
+        XCTAssertEqual(outcome.pictureLosses.map(\.count), [1])
+        let made = try XCTUnwrap(outcome.exported.first)
+        let page = String(decoding: try XCTUnwrap(member("OEBPS/chapter-1.xhtml", of: made)), as: UTF8.self)
+        XCTAssertTrue(page.contains("Tram Plan on the quay."), page)
+        XCTAssertFalse(page.contains("<img"), page)
+        XCTAssertEqual(try Data(contentsOf: cache), saved)
+    }
+
+    /// A different link can have exactly the same spoken words. Recovering
+    /// a missing picture must not change the destination of that link.
+    func testRecoveringAPictureCannotReplaceALinkInAnEarlierReading() throws {
+        let file = try makeSandboxDirectory("OldReading").appendingPathComponent("Routes.html")
+        let html = """
+            <html><body><p><img src="data:image/png;base64,\(ExportPictureFixtures.png.base64EncodedString())"/></p>
+            <p><a href="https://example.org/bus">More</a></p></body></html>
+            """
+        try Data(html.utf8).write(to: file)
+        let book = try makePictureBook(holding: file, format: .html, suffix: "html")
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let saved = Data("[More](<https://example.org/tram>)".utf8)
+        try SavedFile.write(saved, to: cache)
+        let outcome = try exportPictureBook(book, by: EPUBExportWriter())
+        XCTAssertEqual(outcome.pictureLosses, [])
+        let made = try XCTUnwrap(outcome.exported.first)
+        let page = String(decoding: try XCTUnwrap(member("OEBPS/chapter-1.xhtml", of: made)), as: UTF8.self)
+        XCTAssertTrue(page.contains("https://example.org/tram"), page)
+        XCTAssertFalse(page.contains("https://example.org/bus"), page)
+        XCTAssertFalse(page.contains("<img"), page)
+        XCTAssertEqual(try Data(contentsOf: cache), saved)
+    }
+
+    /// Earlier text may lack the literal writer's escapes. A heading,
+    /// a caption and even an identical number of images are significant.
+    func testRecoveringExtraPicturesRequiresTheSameMarkup() {
+        let named = "![](<kfx:1>)\n\n台北\\. ![路線](<kfx:2>)"
+        XCTAssertTrue(PictureMarkdown.sameMarkup(addingPicturesTo: "台北. 路線", from: named))
+        XCTAssertTrue(PictureMarkdown.sameMarkup(addingPicturesTo: "台北\\. ![路線](<>)", from: named))
+        XCTAssertFalse(PictureMarkdown.sameMarkup(addingPicturesTo: "# 台北\\. 路線", from: named))
+        XCTAssertFalse(PictureMarkdown.sameMarkup(addingPicturesTo: "台北\\. 時間", from: named))
+        XCTAssertFalse(PictureMarkdown.sameMarkup(addingPicturesTo: named, from: named))
+        XCTAssertFalse(PictureMarkdown.sameMarkup(addingPicturesTo: "", from: ""))
+    }
+
     /// The description Describe Pictures wrote is the picture's name in the exported book, as TextMouth reads it.
     func testADescriptionIsThePicturesName() throws {
         let book = try makeBook(
