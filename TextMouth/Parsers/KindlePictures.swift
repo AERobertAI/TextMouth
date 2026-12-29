@@ -1,6 +1,6 @@
 import Foundation
 
-/// The pictures of a Kindle book in the KF8 format, read from the book's own
+/// The pictures of a KF8 or MOBI 6 Kindle book, read from the book's own
 /// file (DR22): records of their own, after the book's text.
 ///
 /// Written from the format's specification (the MobileRead wiki's "KF8" page)
@@ -8,9 +8,8 @@ import Foundation
 /// counts a picture's number from the record that the first header of the file
 /// names, in a hybrid file too. No code is copied.
 ///
-/// A MOBI 6 book's markup names its pictures in another way, which the reading
-/// text keeps only to know an ornament by (`PictureMarkdown.ornamentCount`), so
-/// it has none here.
+/// A MOBI 6 book names a picture by its decimal record number. The KF8
+/// exporter uses only `Reference`, whose numbers are in base 32.
 package struct KindlePictures: BookPictureSource, Sendable {
     /// What a MOBI 6 book's picture is named by in the reading text, before its number.
     package static let olderScheme = "recindex:" // l10n: no (an address in the stored text)
@@ -131,8 +130,15 @@ package struct KFXPictures: BookPictureSource {
 
         /// A resource and its raw file may live in different containers.
         /// Prefer the main file's entries as the text reader does.
-        func index(_ container: KFXContainer, read: @escaping (Range<Int>) -> Data?) throws {
-            for fragment in try container.fragments(budget: &budget, only: 164) {
+        func index(_ container: KFXContainer, companion: Bool = false, read: @escaping (Range<Int>) -> Data?) throws {
+            // As in KFXBook, a bad companion spends none of the value
+            // budget shared by the rest of the book.
+            var spare = budget
+            let resources: [KFXContainer.Fragment]
+            do { resources = try container.fragments(budget: &spare, only: 164) }
+            catch where companion { return }
+            budget = spare
+            for fragment in resources {
                 guard let fields = fragment.value.structValue, let raw = fields[165]?.stringValue else { continue }
                 let name = fields[175]?.stringValue ?? fragment.name
                 if links[name] == nil { links[name] = raw }
@@ -162,20 +168,20 @@ package struct KFXPictures: BookPictureSource {
         } else {
             let neighbours = KFXSidecar.scan(near: url)
             guard !neighbours.isProtected else { throw MOBIError.copyProtected }
-            var remaining = KFXParser.currentSidecarBytes
-            for part in [url] + neighbours.containers {
-                let data = try DocumentByteLimit.contents(of: part)
-                if part != url {
-                    guard Int64(data.count) <= remaining else { break }
-                    remaining -= Int64(data.count)
+
+            /// Retain a way to read each region, never the container.
+            func indexFile(_ part: URL, _ container: KFXContainer) throws {
+                guard let file = OwnAudioBytes(path: part.path) else {
+                    if part != url { return }
+                    throw CocoaError(.fileReadUnknown)
                 }
-                let container = try KFXContainer(bytes: [UInt8](data))
-                guard let file = OwnAudioBytes(path: part.path) else { throw CocoaError(.fileReadUnknown) }
-                try index(container) { range in
+                try index(container, companion: part != url) { range in
                     guard let bytes = try? file.read(at: range.lowerBound, count: range.count) else { return nil }
                     return Data(bytes)
                 }
             }
+            try indexFile(url, KFXContainer(bytes: [UInt8](DocumentByteLimit.contents(of: url))))
+            try KFXParser.visitSidecars(neighbours, visit: indexFile)
         }
         media = links.compactMapValues { files[$0] }
     }

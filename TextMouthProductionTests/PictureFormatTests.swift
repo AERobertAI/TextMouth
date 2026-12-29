@@ -155,6 +155,15 @@ final class PictureFormatTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: archive) }
         for (source, format, suffix) in [(file, BookFormat.kfx, "kfx"), (file, .mobi, "azw"), (archive, .kfx, "kfx-zip")] {
             let book = try makePictureBook(holding: source, format: format, suffix: suffix)
+            if format == .mobi {
+                // The text reader ignores a damaged companion. It must
+                // not hide the usable pictures in the main container.
+                let folder = book.bookFileURL.deletingPathExtension().appendingPathExtension("sdr")
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let cut = Data(bytes.prefix(KFXSignature.prefixLength))
+                XCTAssertEqual(KFXSignature.kind(ofPrefix: [UInt8](cut)), .container)
+                try cut.write(to: folder.appendingPathComponent("Cut.kfx"))
+            }
             try await checkPictures(in: book, image: image, namesOnRequest: true)
         }
     }
