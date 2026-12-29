@@ -27,10 +27,10 @@ enum TextMouthEntry {
                 throw TMouth.Failure.failed
             }
         } catch {
-            exit(command.report(error))
+            exit(command.report(error)) // quit-ok: the tmouth command's own status, no app runs
         }
         LaunchSeams.installReaders()
-        exit(command.run(Array(CommandLine.arguments.dropFirst())))
+        exit(command.run(Array(CommandLine.arguments.dropFirst()))) // quit-ok: the tmouth command's own status, no app runs
     }
 
     /// Match the last path component byte for byte, without decoding argv.
