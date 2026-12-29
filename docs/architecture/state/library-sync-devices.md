@@ -9,7 +9,7 @@ Last, how the iPhone stays awake for the sync that sends its changes.
 A book whose files are away is a placeholder ([Library sync: books and rules](library-sync-store.md#placeholders-and-the-pointer)).
 
 ## A feed item on two devices
-<!-- id: sync-episode-devices; keys: FR56, SyncEpisode, FeedBookLink, waitingEpisodes, feedBookmark, playedDate, deletedDate, SyncedReadingState, unplayedForSync; src: TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Feeds/FeedStore.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift -->
+<!-- id: sync-episode-devices; keys: FR56, SyncEpisode, waitingEpisodes, feedBookmark, playedDate, deletedDate, SyncedReadingState, unplayedForSync; src: TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Feeds/FeedStore.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift -->
 
 An episode or article has a local book ID on each device.
 `SyncProjection` reads the [episode keys](library-sync.md#keys-registers-and-merging) from the download or kept row and the played and deletion dates from the feed record.
