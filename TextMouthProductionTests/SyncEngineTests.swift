@@ -357,7 +357,6 @@ final class SyncEngineTests: XCTestCase {
     /// save writes it, also when all of it is as the file had it.
     @MainActor
     func testARecordMadeAfterAFeedsIndexFailedIsNewerThanTheFile() async throws {
-        _ = cleanSharedFailureCenter()
         let files = try joinedLibrary()
         let engine = try SyncEngine(local: files, identity: identity())
         let feedID = UUID(), shelf = BookFolder(name: "Before")
@@ -369,14 +368,15 @@ final class SyncEngineTests: XCTestCase {
 
         // Only the feed's folder refuses, as one that is locked or gone from a cloud drive does.
         library.edit(episode.id) { $0.readingPosition = ReadingPosition(characterOffset: 57) }
-        let obstruction = try WriteObstruction.place(at: FeedPaths.indexFile(of: feedID, in: TextMouthPaths.root))
+        let feedFolder = FeedPaths.itemsFolder(of: feedID, in: TextMouthPaths.root).path
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: feedFolder)
         XCTAssertFalse(LibraryPersistenceService.saveAndWait(library))
         XCTAssertEqual(files.indexNumber, 1, "library.json misses nothing yet")
         try edit(book.id, of: &library) { $0.localWPM = 214 }
         try library.renameFolderThrowing(id: shelf.id, to: "After")
         XCTAssertFalse(LibraryPersistenceService.saveAndWait(library))
         try await engine.record(library: library)
-        obstruction.clear()
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: feedFolder)
 
         let restored = try launched()
         XCTAssertEqual(restored.books.first { $0.id == book.id }?.localWPM, 214)
@@ -387,9 +387,9 @@ final class SyncEngineTests: XCTestCase {
         // A change that is taken back after such a failure leaves the file with a number of its own.
         XCTAssertTrue(LibraryPersistenceService.saveAndWait(first))
         let number = try XCTUnwrap(files.indexNumber)
-        let again = try WriteObstruction.place(at: FeedPaths.indexFile(of: feedID, in: TextMouthPaths.root))
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: feedFolder)
         XCTAssertFalse(LibraryPersistenceService.saveAndWait(library))
-        again.clear()
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: feedFolder)
         XCTAssertTrue(LibraryPersistenceService.saveAndWait(first))
         XCTAssertEqual(files.indexNumber, number + 2)
         XCTAssertEqual(Library.IndexNumber.find(in: try Data(contentsOf: TextMouthPaths.libraryIndexFile))?.number, number + 2)
