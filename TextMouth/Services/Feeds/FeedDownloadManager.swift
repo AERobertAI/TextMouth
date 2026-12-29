@@ -1037,7 +1037,7 @@ final class FeedDownloadManager {
         let origin = latest(request).origin
         store.updateItem(request.itemID, of: request.feedID) { item in
             item.state = .downloaded(bookID: book.id)
-            item.downloadedDate = environment.now()
+            item.dateUnheardDownload(at: environment.now())
             item.downloadDeletedDate = nil
             item.downloadOrigin = FeedDownloadOrigin.after(origin, given: item.downloadOrigin)
         }
