@@ -59,6 +59,36 @@ final class EquationPageTests: XCTestCase {
         XCTAssertTrue(try MarkdownDocParser.parseChapter(markdown: markdown).text.contains("Use a/b"), markdown)
     }
 
+    /// A selection for export takes the reading of a whole formula,
+    /// no silent note number and only the selected part of the prose.
+    /// Selecting only a denominator must still give that one letter.
+    func testSelectionKeepsDivisionAndOmitsTheAdjacentNoteNumber() async throws {
+        let math = try HTMLToMarkdownConverter.convert("<p><math><mfrac><mi>a</mi><mi>b</mi></mfrac></math></p>")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let parsed = try MarkdownDocParser.parseChapterWithStructure(markdown: "Use \(math)[^n] now.\n\n[^n]: Details.")
+        let page = try XCTUnwrap(FormattedMarkdownWriter.write(parsed.chapter, structure: parsed.structure))
+        let view = FormattedTextPage(rules: await FormattedTextLockdown.ruleList.value)
+        defer { view.takeDown() }
+        guard await view.load(page.html) else { return XCTFail("WebKit could not load the page") }
+        let words = await view.script("""
+            if (!textmouth.setup(map).ok) { return []; }
+            const block = document.getElementById('b0');
+            const denominator = block?.querySelector('mfrac > mi:last-child');
+            const selection = window.getSelection();
+            if (!denominator || !selection || !block.querySelector('a[data-tm-note]')) { return []; }
+            selection.selectAllChildren(block);
+            const whole = textmouth.selectedWords().trim();
+            selection.setBaseAndExtent(block.firstChild, 1, block.lastChild, 3);
+            const partial = textmouth.selectedWords();
+            const unchanged = selection.anchorOffset === 1 && selection.focusOffset === 3;
+            selection.selectAllChildren(denominator);
+            const bottom = textmouth.selectedWords().trim();
+            selection.removeAllRanges();
+            return [whole, partial, bottom, unchanged ? 'same' : 'changed', textmouth.selectedWords()];
+            """, ["map": page.scriptMap]) as? [String]
+        XCTAssertEqual(words, ["Use a/b now.", "se a/b no", "b", "same", ""])
+    }
+
     /// Setup would refuse this block if it counted MathML text nodes.
     /// Selecting the slash selects the whole fraction, and the following
     /// word stays where it was. Math remains native and unhidden.

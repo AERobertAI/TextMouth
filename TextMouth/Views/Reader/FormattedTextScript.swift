@@ -1077,11 +1077,56 @@ enum FormattedTextScript {
         return node instanceof Element ? node.closest('a[href]') : null;
       }
 
+      // A native fraction has no slash in its text nodes. For a selection
+      // containing a complete formula, use the generated page's text map.
+      // Its nodes already leave out page numbers and silent note marks.
+      // Leave the publisher's page and ordinary selections to WebKit.
+      function selectedReading(selection) {
+        if (aligned || selection?.rangeCount !== 1 || selection.isCollapsed || !document.querySelector('math')) {
+          return null;
+        }
+        const range = selection.getRangeAt(0);
+        let usedMath = false;
+        const pieces = [];
+        let previous = null;
+        for (const block of blocks) {
+          if (!range.intersectsNode(block.element)) { continue; }
+          let words = '';
+          for (const {node, reading} of block.nodes) {
+            if (!range.intersectsNode(node)) { continue; }
+            // Only the two endpoints can cut a node. A fresh range
+            // leaves the selection, its direction and focus untouched.
+            const begins = node.contains(range.startContainer);
+            const ends = node.contains(range.endContainer);
+            if (begins || ends) {
+              const part = document.createRange();
+              part.selectNodeContents(node);
+              if (begins) { part.setStart(range.startContainer, range.startOffset); }
+              if (ends) { part.setEnd(range.endContainer, range.endOffset); }
+              const selected = part.toString();
+              if (reading == null || selected !== node.textContent) { words += selected; continue; }
+            }
+            if (reading != null) { usedMath = true; }
+            words += reading ?? node.data;
+          }
+          if (!words) { continue; }
+          if (previous) {
+            const row = block.element.closest('tr');
+            pieces.push(row && row === previous.closest('tr') ? '\t' : '\n\n');
+          }
+          pieces.push(words);
+          previous = block.element;
+        }
+        return usedMath ? pieces.join('') : null;
+      }
+
       // The words selected in the page, without page labels, buttons
       // and the silent numbers of Markdown notes. They stay out
       // only while this runs: kept out of every selection by a style sheet,
       // they would be another page to VoiceOver and to Copy.
       function selectedWords() {
+        const reading = selectedReading(getSelection());
+        if (reading != null) { return reading; }
         const marks = document.querySelectorAll('[role~="doc-pagebreak"],[*|type~="pagebreak"],button'
           + (aligned ? '' : ',a[data-tm-note]'));
         // A publisher may already have set user-select, or have a rule
