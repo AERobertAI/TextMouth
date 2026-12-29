@@ -2167,10 +2167,10 @@ final class TranscriptTextTests: XCTestCase {
         var sections = read.sections
         let first = try XCTUnwrap(sections.indices.first)
         sections[first].title = "Ferry schedules"
-        let edit = try XCTUnwrap(try BookManifestEditSessions.shared.queue.sync {
+        let saved = try XCTUnwrap(try BookManifestEditSessions.shared.queue.sync {
             try ChapterRenaming.write(sections, over: read, of: book)
         })
-        reader.showRearrangedTracks(edit)
+        reader.showRearrangedTracks(saved.edit)
 
         XCTAssertEqual(reader.headings.first?.text, "Ferry schedules")
         XCTAssertEqual(reader.cursorPlace, chart)

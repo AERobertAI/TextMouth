@@ -84,15 +84,15 @@ enum ChapterRenaming {
     /// the book's arrangement, the one take of an edited manifest, which
     /// commits the new headings to the book's record. Runs on the manifest
     /// sessions' queue, as storage work.
-    /// - Returns: The edit for the library and the open readers, or nil when
-    ///   no name was left to change.
+    /// - Returns: The edit for the library and the open readers and the
+    ///   number of names written, or nil when no name was left to change.
     /// - Throws: why the manifest could not be written, or the take refused it.
     static func write(
         _ renamed: [AudioSegment],
         over read: Read,
         of book: Book,
         sessions: BookManifestEditSessions = .shared
-    ) throws -> BookManifestEdit? {
+    ) throws -> (edit: BookManifestEdit, count: Int)? {
         try sessions.boundary.perform(.contentAnalysis) { _ in
             let current = sessions.boundary.rebasedToCurrent(book)
             guard let location = AudioManifestLocation.find(in: current.bookFileURL) else {
@@ -103,6 +103,7 @@ enum ChapterRenaming {
             let bytes = try Data(contentsOf: location.url)
             guard let sections = (try? AudioManifest.decoded(from: bytes))?.segments,
                   sections.elementsEqual(read.sections, by: { $0.clips == $1.clips }) else { return nil }
+            var count = 0
             let written = try BookManifestFile.change(
                 manifestAt: location, of: current.id, sessions: sessions, ifStill: bytes
             ) { object in
@@ -115,6 +116,7 @@ enum ChapterRenaming {
                     rows[index]["title"] = new.title
                     rows[index]["bookTitle"] = new.bookTitle
                     rows[index]["heardTitle"] = new.heardTitle
+                    count += 1
                 }
                 object[key] = rows
             }
@@ -124,7 +126,7 @@ enum ChapterRenaming {
                 current, manifestAt: location, digest: FingerprintHasher.md5.digestOfData(data), owed: [], renamingSections: true
             ) {
             case .adopted(let edit):
-                return edit
+                return (edit, count)
             case .refused(let problem, _):
                 throw LibraryEditFailure(message: problem)
             case .unchanged, .inCloud, .missing:

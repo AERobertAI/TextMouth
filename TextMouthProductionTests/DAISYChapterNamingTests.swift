@@ -338,6 +338,29 @@ final class DAISYChapterNamingTests: XCTestCase {
         XCTAssertEqual(sections.map(\.title), Self.titles)
     }
 
+    /// A name typed while another is heard stays, and the listener hears
+    /// the count actually written to the book.
+    @MainActor
+    func testNamingCountsOnlyTheNamesTheManifestTook() async throws {
+        let (library, book) = try await importToLibrary(audio: "a.wav")
+        let location = try XCTUnwrap(AudioManifestLocation.find(in: book.bookFileURL))
+        library.chapterNames = ScriptedChapterNames(script: Self.script) { key in
+            guard key == "a.wav@0" else { return }
+            do {
+                try BookManifestFile.change(manifestAt: location, of: book.id) { object in
+                    guard var rows = object["segments"] as? [[String: Any]], let first = rows.indices.first else { return }
+                    rows[first]["title"] = "The timetable"
+                    object["segments"] = rows
+                }
+            } catch { XCTFail(error.localizedDescription) }
+        }
+        var said: [String] = []
+        let model = ChapterNamesModel(book: book, library: library, announce: { said.append($0) })
+        await model.name()
+        XCTAssertEqual(headings(of: book, in: library).first, "The timetable")
+        XCTAssertEqual(said.last, ImportProgressWording.chapterNaming(ChapterNamingReport(named: 1, heard: 3, stopped: nil)))
+    }
+
     /// Names that another device, or a person in manifest.json, gave a book's
     /// sections are taken by the look at its manifest, the row's title kept.
     @MainActor
