@@ -250,6 +250,63 @@ final class TableCellPictureRereadTests: XCTestCase {
         }
     }
 
+    // MARK: - Markdown Footnotes
+
+    /// Only the former reading of a note needs a new index. An example
+    /// in code, an escape and a broken or missing mark give identical words.
+    func testWhichMarkdownBooksNeedAnotherReading() throws {
+        var book = Book(title: "Receipts", format: .markdown, filePath: "/Users/reader/bills.md", md5Hash: "m")
+        let changed = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))
+        for source in ["Paid.", "Paid.[^", "Paid.[^slip]", "[^slip]: A loose sheet.",
+                       "\\[^slip]\n\n[^slip]: An example.", "`[^slip]`\n\n[^slip]: An example.",
+                       "~~~\nPaid.[^slip]\n\n[^slip]: An example.\n~~~",
+                       "[Paid.[^slip]](https://example.org)\n\n[^slip]: An example."] {
+            XCTAssertFalse(changed(source), source)
+        }
+        XCTAssertTrue(changed("Paid.[^slip]\n\n[^slip]: A loose sheet."))
+        XCTAssertTrue(changed("[^slip]: Missing"), "A short definition that used to disappear")
+        book.pageReaderVersion = PageReaderVersions.current(for: book.format)
+        XCTAssertNil(PageReaderVersions.changeToldByText(of: book))
+    }
+
+    /// The older reading counts the brackets. On both apps the position
+    /// beyond the mark, a bookmark inside the note and a skipped heading
+    /// follow their words. Even an edited copy keeps the exact same file.
+    @MainActor
+    func testMarkdownNotesMovePlacesOnceWithoutRewritingTheBook() async throws {
+        for (notes, edited) in [(true, false), (true, true), (false, false)] {
+            let empty = try makeEmptyBook(format: .markdown, file: "bills.md", tables: nil)
+            let mark = notes ? "[^bill]" : "", label = notes ? "[^bill]: " : ""
+            let text = "Paid in full\\.\(mark) The receipt was signed on Tuesday.\n\n"
+                + "\(label)The line in the ledger says six parcels arrived on Friday.\n\n# Returns\n\nNone recorded.\n"
+            let source = edited ? "The earlier draft." : text
+            try Data(source.utf8).write(to: empty.bookFileURL)
+            let book = try reading(empty, as: text, byReader: nil, position: "signed", bookmark: "six parcels",
+                                   skipping: "Returns", recordingEdit: edited)
+            let cache = MarkdownCacheService.cacheURL(for: book)
+            let stamp = try XCTUnwrap(FileStamp(of: cache))
+            let before = try BookInfo.load(from: book.tmbDirectory)
+            XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: book, access: .live), notes ? .readAgain : .writtenWithPages)
+
+            let row = try await launched(book)
+
+            let saved = try BookInfo.load(from: row.tmbDirectory)
+            XCTAssertEqual(FileStamp(of: cache), stamp)
+            XCTAssertEqual(try Data(contentsOf: cache), Data(text.utf8))
+            XCTAssertEqual(try Data(contentsOf: row.bookFileURL), Data(source.utf8))
+            XCTAssertEqual(saved.state.editedText, before.state.editedText)
+            XCTAssertEqual(row.editedText != nil, edited)
+            XCTAssertEqual(saved.contentIndex != before.contentIndex, notes)
+            XCTAssertEqual(row.readingPosition?.characterOffset != book.readingPosition?.characterOffset, notes)
+            XCTAssertEqual(row.bookmarks.first?.characterOffset != book.bookmarks.first?.characterOffset, notes)
+            try assertPlaces(of: row, position: "signed", bookmark: "six parcels", skipped: "Returns")
+            XCTAssertTrue(try BookContentAnalysisService.load(book: row).usedPersistedIndex)
+            XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .markdown))
+            XCTAssertEqual(saved.state.pageReaderVersion, row.pageReaderVersion)
+            XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [])
+        }
+    }
+
     // MARK: - Kindle Books
 
     /// A Kindle book of a published TextMouth without a page file, and without
@@ -714,13 +771,20 @@ final class TableCellPictureRereadTests: XCTestCase {
     /// the words `position` and a bookmark at `bookmark`, the heading `skipped`
     /// is skipped, and its record says that the text is the file's.
     private func reading(
-        _ book: Book, as text: String, byReader version: String, position: String, bookmark: String, skipping skipped: String? = nil
+        _ book: Book, as text: String, byReader version: String?, position: String, bookmark: String,
+        skipping skipped: String? = nil, recordingEdit: Bool = false
     ) throws -> Book {
         var book = book
         let cache = MarkdownCacheService.cacheURL(for: book)
         try Data(text.utf8).write(to: cache)
 
-        let content = try MarkdownCacheService.loadFromCache(for: book)
+        // An unstamped Markdown book's places predate silent footnote marks.
+        let content: DocumentContent
+        if book.format == .markdown && version == nil {
+            content = ContentMarkdown.parseMultiChapterMarkdown(text, bookTitle: book.title, bookAuthor: book.author, readsFootnotes: false)
+        } else {
+            content = try MarkdownCacheService.loadFromCache(for: book)
+        }
         let measure = TextAnchor.measure(ofTextCachedBy: MarkdownCacheService.currentCacheVersion)
         let position = try place(of: position, in: content)
         book.readingPosition = ReadingPosition(
@@ -747,6 +811,9 @@ final class TableCellPictureRereadTests: XCTestCase {
         )
         book.applyContentAnalysis(contentIndex, cacheFormatVersion: MarkdownCacheService.currentCacheVersion)
         book.pageReaderVersion = version
+        if recordingEdit {
+            book.editedText = contentIndex.textCacheFingerprint.map { EditedText(cacheDigest: $0.cache.digest, takenAt: Date()) }
+        }
         try book.saveBookInfoThrowing(contentIndex: contentIndex)
         return book
     }

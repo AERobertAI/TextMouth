@@ -779,10 +779,11 @@ package enum ContentMarkdown {
         bookTitle: String,
         bookAuthor: String,
         contentIndex: BookContentIndex? = nil,
+        readsFootnotes: Bool = true,
         keptRaw: () -> Void = {}
     ) -> DocumentContent {
         let parsed = parseChapters(
-            markdown, bookTitle: bookTitle, bookAuthor: bookAuthor, contentIndex: contentIndex
+            markdown, bookTitle: bookTitle, bookAuthor: bookAuthor, contentIndex: contentIndex, readsFootnotes: readsFootnotes
         )
         logKeptRaw(parsed)
         // A plain text export can name the book without a second parse (FR30).
@@ -857,7 +858,8 @@ package enum ContentMarkdown {
         _ markdown: String,
         bookTitle: String,
         bookAuthor: String,
-        contentIndex: BookContentIndex?
+        contentIndex: BookContentIndex?,
+        readsFootnotes: Bool = true
     ) -> ParsedChapters {
         let tables = TableLines(of: markdown)
         let sections = splitChapters(markdown)
@@ -871,7 +873,7 @@ package enum ContentMarkdown {
         func chapter(of text: String, titled title: String, number: Int?) -> Chapter {
             do {
                 return try MarkdownDocParser.parseChapter(
-                    markdown: text, title: title, includeNavigationHeadings: true, tables: tables
+                    markdown: text, title: title, includeNavigationHeadings: true, tables: tables, readsFootnotes: readsFootnotes
                 )
             } catch {
                 // The parser refuses only what nests too deeply, but whatever it

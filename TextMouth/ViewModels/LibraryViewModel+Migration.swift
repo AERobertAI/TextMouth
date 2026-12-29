@@ -1489,6 +1489,15 @@ extension LibraryViewModel {
                 )
                 return .summaryOnly(ContentAnalysisSummary(recovered: recovered, record: record))
             }
+            // A Markdown note changes how the same bytes read (FMT66).
+            // This includes edits already taken. A later save, a changed
+            // source or a missing file still takes its usual path below.
+            if isBehindOnlyInPages(book), let change = PageReaderVersions.markdownNoteChange(of: book),
+               case .current(let verified)? = try BookTextEditSessions.textCacheVerification(of: book, access: access) {
+                let update = try readMarkdownNotes(of: book, verified: verified, change: change, access: access, isOpenInReader: isOpenInReader)
+                pages?.record(update.summary == nil ? .failed : .gainedPages)
+                return update
+            }
             // A book behind only in its pages is compared with its file
             // first (PG09, PG16), before an edit saved while TextMouth was
             // closed is looked for: a batch stopped between writing
@@ -1594,6 +1603,50 @@ extension LibraryViewModel {
             textForOpenReader: textForOpenReader,
             recognitionStopped: generated.report.pdf?.recognitionStop?.worksAgain == false
         )
+    }
+
+    /// Reuse an ordinary Markdown book's index. Where the words changed,
+    /// move the places from the old reading and commit them with the new
+    /// index and stamp. The old reading can always be made from content.md,
+    /// which stays in place, so no snapshot or file exchange is necessary.
+    nonisolated private static func readMarkdownNotes(
+        of book: Book, verified: TextCacheFingerprint, change: PageReaderVersions.MarkdownNoteChange,
+        access: MaintenanceFileAccess, isOpenInReader: @Sendable (UUID) -> Bool
+    ) throws -> TextCacheUpdate {
+        let url = MarkdownCacheService.cacheURL(for: book)
+        let bytes = try access.read(url) { try Data(contentsOf: url) }
+        guard access.hasher.digestOfData(bytes) == verified.cache.digest else { return .summaryOnly(nil) }
+        let reading = change(try MarkdownCacheService.cacheText(from: bytes, at: url, tables: book.tableReading))
+        var index: BookContentIndex
+        var moves: MovedPlaces?
+        if let reading {
+            index = reading.after.contentIndex.replacingFormat(book.format)
+            if book.holdsPlacesToMove {
+                let old = book.relocatablePlaces
+                let outcome = PlaceRelocator.relocate(old, from: { reading.before }, to: reading.after)
+                if outcome.places != old {
+                    moves = MovedPlaces(bookID: book.id, original: old, moved: outcome.places, snapshot: nil)
+                }
+            }
+        } else if let saved = BookContentAnalysisService.trustedSavedIndex(for: book, audioBaseURL: nil) {
+            index = saved
+        } else {
+            // The existing index needs repair even without a note.
+            return .summaryOnly(stampedText(of: book, access: access))
+        }
+        index.textCacheFingerprint = verified
+        let edit = BookTextEditSessions.recordedEdit(of: book, access: access)
+        guard verified.cache.comparison(with: FileStamp(of: url)) == .same,
+              let committed = try LibraryPersistenceService.saveContentAnalysis(
+                for: book, index: index, cacheFormatVersion: MarkdownCacheService.currentCacheVersion,
+                movedPlaces: moves, editedText: edit?.cacheDigest == verified.cache.digest ? edit : nil,
+                pageReaderVersion: .some(PageReaderVersions.current(for: .markdown))
+              ) else { return .summaryOnly(nil) }
+        let summary = ContentAnalysisSummary(committed: committed, movedPlaces: moves)
+        guard let reading, isOpenInReader(book.id) else { return .summaryOnly(summary) }
+        let parsed = reading.after
+        let content = DocumentContent(title: parsed.title, author: parsed.author, chapters: parsed.chapters, contentIndex: index)
+        return TextCacheUpdate(summary: summary, textForOpenReader: TextForOpenReader(content: content, movedPlaces: summary.movedPlaces))
     }
 
     /// Whether `book`'s text cache is current but for its pages: written by

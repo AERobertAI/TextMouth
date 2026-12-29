@@ -35,10 +35,16 @@ package struct MarkdownFootnotes {
         let body: Int?
     }
 
+    /// A quick way to leave an ordinary book out of the launch comparison
+    /// and an ordinary chapter out of the extra parse.
+    package static func mayHaveDefinition(_ source: String) -> Bool {
+        source.containsUTF8Byte(UInt8(ascii: "^")) && source.contains("[^") && source.contains("]:")
+    }
+
     /// Make the reading copy on the walk's stack, before the walk begins.
-    /// A chapter with no possible definition costs no second parse.
-    package init(_ source: String, limits: MarkupGuard.Limits) throws {
-        guard source.containsUTF8Byte(UInt8(ascii: "^")), source.contains("[^"), source.contains("]:") else {
+    /// Only the launch comparison needs the former reading of these bytes.
+    package init(_ source: String, limits: MarkupGuard.Limits, enabled: Bool = true) throws {
+        guard enabled, Self.mayHaveDefinition(source) else {
             markdown = source
             prefix = ""
             return
