@@ -506,22 +506,20 @@ extension LibraryViewModel: SyncLibraryHost {
         // feed whose change did not land keeps its keys for a later sync.
         let applied = merge.appliedKeys(of: application, failed: failed)
         let (landing, waiting) = Self.feedsWithTheirFolders(application, in: library)
-        var waitingFeeds = waiting
-        if !application.feeds.isEmpty { waitingFeeds.formUnion(await feeds.applySync(landing)) }
+        var refused = application.feeds.isEmpty ? SyncFeedRefusals() : await feeds.applySync(landing)
+        refused.feeds.formUnion(waiting)
         // Like the index above, a feed's record is on disk before its keys
         // count as applied: the next launch would read the old record, and
         // send it to every device as a newer choice made here.
         await feeds.store.flush()
-        waitingFeeds.formUnion(feeds.store.unsavedFeedIDs)
+        refused.feeds.formUnion(feeds.store.unsavedFeedIDs)
 
         // 7. The rules (FR117), which need nothing of the library.
         let waitingRules = SyncRuleHost().apply(application.rules)
 
         // 8. The files behind the checksums that left a new book out, now that every package is where it stays.
         lookAtFiles(withChecksums: application.checksumsHeldHere)
-        return applied.filter { key in
-            key.subscription.map { !waitingFeeds.contains($0) } ?? key.ruleList.map { !waitingRules.contains($0) } ?? true
-        }
+        return applied.filter { key in !refused.holds(key) && key.ruleList.map(waitingRules.contains) != true }
     }
 
     /// What `application` does to the feeds, less the feeds it adds to, or moves into, a folder

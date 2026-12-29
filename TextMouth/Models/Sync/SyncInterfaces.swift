@@ -635,6 +635,20 @@ struct SyncFeedApplication: Equatable, Sendable {
     }
 }
 
+/// What of a merge did not land in the feeds (FR56): offered again at a later sync.
+struct SyncFeedRefusals: Equatable, Sendable {
+    /// Feeds that wait whole: one whose own change did not land, or whose record isn't on disk yet.
+    var feeds: Set<UUID> = []
+    /// The mark of a single episode, such as the deletion of one still open. What else came for its feed did land, and
+    /// the baseline must know it: a bookmark deleted or a mark taken back meanwhile would be put back otherwise.
+    var marks: Set<SyncKey> = []
+
+    /// Whether `key` waits.
+    func holds(_ key: SyncKey) -> Bool {
+        marks.contains(key) || key.subscription.map(feeds.contains) == true
+    }
+}
+
 /// The pure merge: what changed locally, and what a merged state does to a
 /// library. `changes(from:to:atLaunch:)` is in SyncProjection.swift and
 /// `apply(_:to:voices:)` in SyncApplier.swift.

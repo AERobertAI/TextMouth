@@ -193,6 +193,38 @@ final class SyncFeedHostTests: XCTestCase {
         XCTAssertEqual(world.removedItems.value.filter { $0.name == book.tmbDirectoryName }.count, 1)
     }
 
+    /// The deletion of an episode still open waits, and it alone. The bookmark and the played date that came with it for
+    /// another episode of the same feed did land, and the sync must know so: a listener who takes them back while the
+    /// first stays open would otherwise find both again after the next sync.
+    func testAnEpisodeStillOpenHoldsBackNoOtherOfItsFeed() async throws {
+        let world = try FeedTestWorld(self, label: "SyncEpisodeOpenAlone")
+        let (show, books) = try await feedWithDownloads(episodes: 2, downloading: 2, in: world)
+        let open = try XCTUnwrap(books.first), other = try XCTUnwrap(books.last)
+        let openID = try XCTUnwrap(open.feedLink?.itemID), otherID = try XCTUnwrap(other.feedLink?.itemID)
+        let deletion = SyncKey.feedItem(SyncEpisode(feedID: show.id, itemID: openID), .deleted)
+        let episode = SyncEpisode(feedID: show.id, itemID: otherID)
+        let mark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 2)
+        let date = SyncValueCoding.json(date: world.clock.value)
+        let landing = [
+            SyncTestFixtures.entry(.feedBookmark(episode, id: mark.id), SyncValueCoding.json(SyncBookmarkValue(mark)), wall: 4),
+            SyncTestFixtures.entry(.feedItem(episode, .played), date, wall: 4),
+        ]
+        let model = world.library
+        model.audioEditActivity.setOpenInReaders([open.id])
+        defer { model.audioEditActivity.setOpenInReaders([]) }
+        let start = model.library
+        let change = SyncMerge.apply(
+            SyncTestFixtures.registers(landing + [SyncTestFixtures.entry(deletion, date, wall: 4)]), to: start,
+            feeds: model.syncFeeds, voices: nil, feedRecords: model.syncFeedRecords
+        )
+        let applied = await model.applySync(change, from: start)
+        XCTAssertTrue(applied.isSuperset(of: landing.map(\.key)))
+        XCTAssertFalse(applied.contains(deletion))
+        XCTAssertNotNil(model.bookByID(open.id))
+        XCTAssertEqual(model.bookByID(other.id)?.bookmarks.map(\.id), [mark.id])
+        XCTAssertEqual(world.center.store.record(of: show.id)?.item(otherID)?.playedDate, world.clock.value)
+    }
+
     /// A feed record can be readable while its index is in the cloud, or
     /// can still point at an earlier download. Neither proves which package
     /// can go. Keep the item and retry the same mark after index recovery.
@@ -278,11 +310,11 @@ final class SyncFeedHostTests: XCTestCase {
         let deletion = SyncEpisodeEdit(itemID: item.id, wasPlayed: nil, mark: .deleted(show.subscribedDate))
         let work = SyncFeedApplication(edits: [show.id: [deletion]])
         let refused = await world.center.applySync(work)
-        XCTAssertEqual(refused, [show.id])
+        XCTAssertEqual(refused, SyncFeedRefusals(marks: [.feedItem(SyncEpisode(feedID: show.id, itemID: item.id), .deleted)]))
         XCTAssertNil(world.center.store.record(of: show.id)?.item(item.id)?.deletedDate)
         world.center.store.updateItem(item.id, of: show.id) { $0.state = .waiting("Wi-Fi") }
         let done = await world.center.applySync(work)
-        XCTAssertTrue(done.isEmpty)
+        XCTAssertEqual(done, SyncFeedRefusals())
         let removed = try XCTUnwrap(world.center.store.record(of: show.id)?.item(item.id))
         XCTAssertEqual(removed.state, .notDownloaded)
         XCTAssertEqual(removed.deletedDate, show.subscribedDate)
@@ -401,7 +433,7 @@ final class SyncFeedHostTests: XCTestCase {
         let host = try XCTUnwrap(show.feedURL.host)
         show.itemPolicyOverride = FeedItemPolicy(choice: .onlyNewestListed, newestCount: 2)
         let failed = await world.center.applySync(SyncFeedApplication(feedsToAdd: [show]))
-        XCTAssertEqual(failed, [])
+        XCTAssertEqual(failed.feeds, [])
         let record = try XCTUnwrap(world.center.store.record(of: show.id))
         XCTAssertEqual(record.feed.feedURL, show.feedURL)
         XCTAssertEqual(record.feed.itemPolicyOverride, show.itemPolicyOverride)
@@ -425,7 +457,7 @@ final class SyncFeedHostTests: XCTestCase {
             subscribedDate: world.clock.value.addingTimeInterval(-86_400)
         )
         let failed = await world.center.applySync(SyncFeedApplication(feedsToAdd: [show]))
-        XCTAssertEqual(failed, [])
+        XCTAssertEqual(failed.feeds, [])
         await waitFor("the feed another device added is checked") {
             world.center.store.record(of: show.id)?.item("guid:ep-1") != nil
         }
@@ -446,7 +478,7 @@ final class SyncFeedHostTests: XCTestCase {
         there.rememberItems([remote])
         let changes = SyncFeedApplication(feedsToChange: [there], startFeeds: [start.id: start])
         let failed = await world.center.applySync(changes)
-        XCTAssertTrue(failed.isEmpty)
+        XCTAssertEqual(failed, SyncFeedRefusals())
         XCTAssertEqual(world.center.store.record(of: start.id)?.feed.seenItemDigests, [local, remote])
     }
 
@@ -463,7 +495,7 @@ final class SyncFeedHostTests: XCTestCase {
         theirs.itemPolicyOverride = FeedItemPolicy(choice: .everyListedDownloadsByHand, newestCount: 4)
         theirs.unsubscribedDate = Date(timeIntervalSince1970: 1_790_000_000)
         let failed = await world.center.applySync(SyncFeedApplication(feedsToChange: [theirs]))
-        XCTAssertEqual(failed, [])
+        XCTAssertEqual(failed.feeds, [])
         let changed = try XCTUnwrap(world.center.store.record(of: show.id)?.feed)
         XCTAssertEqual(changed.deleteDownloadsDaysAfterPlayedOverride, 5)
         XCTAssertEqual(changed.listeningOptions, theirs.listeningOptions)
@@ -492,7 +524,7 @@ final class SyncFeedHostTests: XCTestCase {
         theirs.listeningOptions = ListeningOptions(skipsFinished: false)
         theirs.deleteDownloadsDaysAfterPlayedOverride = 5
         let failed = await world.center.applySync(SyncFeedApplication(feedsToChange: [theirs], startFeeds: [show.id: show]))
-        XCTAssertEqual(failed, [show.id])
+        XCTAssertEqual(failed.feeds, [show.id])
         let now = try XCTUnwrap(world.center.store.record(of: show.id)?.feed)
         XCTAssertEqual(now.listeningOptions, persons)
         XCTAssertEqual(now.deleteDownloadsDaysAfterPlayedOverride, 5)
@@ -507,7 +539,7 @@ final class SyncFeedHostTests: XCTestCase {
         world.center.store.add(FeedRecord(feed: show))
         world.center.setDeleteDownloadsDaysAfterPlayed(3, of: show.id)
         let failed = await world.center.applySync(SyncFeedApplication(feedsToRemove: [show.id], startFeeds: [show.id: show]))
-        XCTAssertEqual(failed, [show.id])
+        XCTAssertEqual(failed.feeds, [show.id])
         XCTAssertNotNil(world.center.store.record(of: show.id))
     }
 
@@ -520,7 +552,7 @@ final class SyncFeedHostTests: XCTestCase {
         world.center.store.add(FeedRecord(feed: mine))
         let theirs = try feed(in: world, address: "http://sync.example/show.xml/")
         let failed = await world.center.applySync(SyncFeedApplication(feedsToAdd: [theirs]))
-        XCTAssertEqual(failed, [theirs.id])
+        XCTAssertEqual(failed.feeds, [theirs.id])
         XCTAssertNil(world.center.store.record(of: theirs.id))
     }
 
@@ -531,7 +563,7 @@ final class SyncFeedHostTests: XCTestCase {
         let show = try feed(in: world)
         world.center.store.add(FeedRecord(feed: show))
         let failed = await world.center.applySync(SyncFeedApplication(feedsToRemove: [show.id]))
-        XCTAssertEqual(failed, [])
+        XCTAssertEqual(failed.feeds, [])
         XCTAssertNil(world.center.store.record(of: show.id))
         // Its library folder, empty here, is the deleting device's to remove: it may hold a book
         // there that hasn't arrived yet, and the folder's own keys carry what it chose.
@@ -543,7 +575,7 @@ final class SyncFeedHostTests: XCTestCase {
         let world = try FeedTestWorld(self, label: "SyncFeedHostEarly")
         let show = try feed(in: world)
         let failed = await world.center.applySync(SyncFeedApplication(feedsToAdd: [show]))
-        XCTAssertEqual(failed, [show.id])
+        XCTAssertEqual(failed.feeds, [show.id])
         XCTAssertNil(world.center.store.record(of: show.id))
     }
 

@@ -169,7 +169,7 @@ final class FeedDeleteFeedTests: XCTestCase {
         XCTAssertEqual(store.unsavedFeedIDs, [feed.id])
         XCTAssertEqual(world.center.syncFeeds?.map(\.id), [feed.id])
         let failed = await world.center.applySync(SyncFeedApplication(feedsToRemove: [feed.id]))
-        XCTAssertEqual(failed, [feed.id])
+        XCTAssertEqual(failed.feeds, [feed.id])
         restore()
         store.saveUnsavedRecords()
         await store.flush()

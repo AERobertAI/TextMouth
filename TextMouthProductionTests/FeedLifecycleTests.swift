@@ -457,7 +457,7 @@ final class FeedLifecycleTests: XCTestCase {
 
         let waiting = await deletion.value
 
-        XCTAssertEqual(waiting, [feed.id])
+        XCTAssertEqual(waiting.feeds, [feed.id])
         XCTAssertFalse(world.center.downloads.isClosed(feed.id))
         XCTAssertNotNil(world.center.store.record(of: feed.id))
         XCTAssertNotNil(world.library.bookByID(book.id))
@@ -465,7 +465,7 @@ final class FeedLifecycleTests: XCTestCase {
         XCTAssertTrue(world.library.oggConversion.isAskedFor(book.id))
         await world.library.oggConversion.stop(book.id)
         let next = await world.center.applySync(removal)
-        XCTAssertTrue(next.isEmpty)
+        XCTAssertEqual(next, SyncFeedRefusals())
         XCTAssertNil(world.center.store.record(of: feed.id))
         XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.path))
     }
