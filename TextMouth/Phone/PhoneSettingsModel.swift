@@ -23,6 +23,7 @@ enum PhoneSettingsSection: CaseIterable, Identifiable {
     case voice
     case navigation
     case rewindOnResume
+    case playback
     case punctuationPauses
     /// The text rules, Repeated Symbols, and pronunciation lexicons (DR32): the Mac's Text tab, after the other
     /// setting of how text is prepared for the voice.
@@ -69,6 +70,7 @@ enum PhoneSettingsSection: CaseIterable, Identifiable {
         case .voice: return Words.voice.title
         case .navigation: return Words.navigation.title
         case .rewindOnResume: return Words.rewindOnResume.title
+        case .playback: return SettingsWording.playbackTab
         case .punctuationPauses: return Words.punctuationPauses.title
         case .text: return SettingsWording.textTab
         case .endOfBook: return Words.endOfBook.title
@@ -345,6 +347,16 @@ struct PhoneSettingsAdjustment: Sendable {
             range: SettingsPolicy.rewindSmartThreshold.range,
             step: 5,
             words: { CountWording.seconds(Int($0)) }
+        )
+    }
+
+    /// Book Settings offers one more stop below None for the global pause.
+    static func headingPause(following global: Double? = nil) -> PhoneSettingsAdjustment {
+        let range = SettingsPolicy.headingPauseSeconds.range
+        return PhoneSettingsAdjustment(
+            label: SettingsWording.headingPause, hint: SettingsWording.headingPauseHint,
+            range: global == nil ? range : SettingsPolicy.inheritHeadingPause...range.upperBound,
+            step: SettingsPolicy.headingPauseStep, words: { SettingsWording.headingPauseValue($0, following: global) }
         )
     }
 

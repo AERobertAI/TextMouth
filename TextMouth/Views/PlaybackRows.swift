@@ -27,15 +27,11 @@ struct PlaybackSwitch: View {
     }
 }
 
-/// One speed or pitch. VoiceOver hears its value once, from the slider; the
+/// One speed, pitch or pause. VoiceOver hears its value once, from the slider. The
 /// line above it is for the eye.
 struct PlaybackSlider<Mark: ViewModifier>: View {
-    /// Which speed or pitch it is.
-    let slider: PlaybackScopeSlider
-    /// The value as VoiceOver says it.
-    let words: String
-    /// What VoiceOver says it does.
-    let hint: String
+    /// The same bounds, steps and spoken words on each platform.
+    let adjustment: PhoneSettingsAdjustment
     @Binding var value: Double
     /// Names the Mac's slider for VoiceOver's landing; empty for no name.
     let identifier: String
@@ -47,29 +43,33 @@ struct PlaybackSlider<Mark: ViewModifier>: View {
         _ slider: PlaybackScopeSlider, words: String, hint: String, value: Binding<Double>,
         identifier: String = "", mark: Mark = EmptyModifier()
     ) {
-        self.slider = slider
-        self.words = words
-        self.hint = hint
+        adjustment = PhoneSettingsAdjustment(
+            label: slider.label, hint: hint, range: slider.rule.range, step: slider.step, words: { _ in words }
+        )
         _value = value
         self.identifier = identifier
         self.mark = mark
     }
 
+    /// An adjustment outside the voice and speed choices has no opening focus.
+    init(_ adjustment: PhoneSettingsAdjustment, value: Binding<Double>) where Mark == EmptyModifier {
+        self.adjustment = adjustment
+        _value = value
+        identifier = ""
+        mark = EmptyModifier()
+    }
+
     var body: some View {
         #if os(iOS)
-        PhoneSliderRow(
-            adjustment: PhoneSettingsAdjustment(
-                label: slider.label, hint: hint, range: slider.rule.range, step: slider.step, words: { [words] _ in words }
-            ),
-            value: $value, mark: mark
-        )
+        PhoneSliderRow(adjustment: adjustment, value: $value, mark: mark)
         #else
+        let words = adjustment.words(value)
         VStack(alignment: .leading, spacing: 4) {
-            Text(SentenceWording.labelled(slider.label, words))
+            Text(SentenceWording.labelled(adjustment.label, words))
                 .accessibilityHidden(true)
             HintedSlider(
-                value: $value, range: slider.rule.range, step: slider.step,
-                label: slider.label, spokenValue: words, hint: hint, identifier: identifier
+                value: $value, range: adjustment.range, step: adjustment.step,
+                label: adjustment.label, spokenValue: words, hint: adjustment.hint, identifier: identifier
             )
             .modifier(mark)
         }
