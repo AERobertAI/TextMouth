@@ -1187,8 +1187,10 @@ extension PlaceRelocator {
 
         /// An automatic print upgrade may suppress a running head or
         /// folio that the listener marked. Decline the whole change when
-        /// any such place would lose its word. The start stays the start.
-        func keepsPrintedWords(of saved: Places) -> Bool {
+        /// any such place would lose its word or page. The start stays
+        /// the start.
+        func keepsPrintedWords(of saved: Places, from earlier: BookPages, to later: BookPages) -> Bool {
+            guard earlier.count == later.count else { return false }
             let isWord: (Character) -> Bool = { $0.isLetter || $0.isNumber }
 
             /// The place can be inside a word. Take its whole spelling
@@ -1204,8 +1206,13 @@ extension PlaceRelocator {
             /// A repaired break can put two printed fragments together.
             /// Require both complete fragments. A lost "art" after "last"
             /// must not settle on "start" because the letters happen to fit.
-            func kept(_ old: TextAnchor?, _ new: TextAnchor?) -> Bool {
-                guard let old, let new else { return false }
+            func kept<Mark: MovablePlace>(_ original: Mark, _ moved: Mark?) -> Bool {
+                // The printed page number can be the very number that
+                // begins a paragraph on the following page.
+                guard let moved, let old = original.anchor, let new = moved.anchor,
+                      let page = earlier.index(ofPageAtChapter: original.chapterIndex, offset: original.characterOffset),
+                      later.index(ofPageAtChapter: moved.chapterIndex, offset: moved.characterOffset) == page,
+                      earlier.breaks[page].label == later.breaks[page].label else { return false }
                 if old.marksEndOfBook { return new.marksEndOfBook }
                 guard let was = word(at: old), let now = word(at: new) else { return old.after == new.after }
                 if was.text == now.text { return true }
@@ -1217,9 +1224,9 @@ extension PlaceRelocator {
                     || was.text + last.lowercased() == now.text
             }
             if let old = saved.position, old.chapterIndex != 0 || old.characterOffset != 0,
-               !kept(old.anchor, position?.anchor) { return false }
+               !kept(old, position) { return false }
             return bookmarks.count == saved.bookmarks.count
-                && zip(saved.bookmarks, bookmarks).allSatisfy { kept($0.anchor, $1.anchor) }
+                && zip(saved.bookmarks, bookmarks).allSatisfy { kept($0, $1) }
         }
     }
 

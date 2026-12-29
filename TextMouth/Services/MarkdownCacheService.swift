@@ -192,7 +192,9 @@ enum MarkdownCacheService {
             guard book.holdsPlacesToMove, previous?.text.keptBytes != bytes else { return nil }
             guard let snapshot else { throw RereadJournal.NotBegun() }
             do {
-                return try snapshot.movingPlaces(to: content)
+                return try snapshot.movingPlaces(to: content, checkingPrintedPDF: checksPDFPlaces)
+            } catch let error as MarkedPDFWordRemoved {
+                throw error
             } catch {
                 throw RereadJournal.NotBegun()
             }
@@ -656,9 +658,6 @@ enum MarkdownCacheService {
                 var next = parsed
                 next.tableCells = tableCells
                 movedPlaces = try batch.movePlaces(of: book, from: snapshot, to: next, writing: bytes)
-                if batch.checksPDFPlaces, let movedPlaces, !movedPlaces.moved.keepsPrintedWords(of: movedPlaces.original) {
-                    throw MarkedPDFWordRemoved()
-                }
             }
             try batch?.checkForLateSave(of: book)
             if source.isAddingPictures || batch?.checksPDFPlaces == true {
@@ -723,7 +722,7 @@ enum MarkdownCacheService {
     /// spaces between its cells stay, as in a text from before B26.
     struct NoColumnNames: Error {}
 
-    /// A saved word would go away with a change to a printed PDF (T10).
+    /// A move cannot vouch for a saved word on its printed page (T10).
     struct MarkedPDFWordRemoved: Error {}
 
     /// A repeated request must not create a newer edit with unchanged words.

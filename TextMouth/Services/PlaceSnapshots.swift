@@ -262,8 +262,16 @@ struct PlaceSnapshot: Equatable, Sendable {
 
     /// Give a caller that can still cancel the replacement the read error.
     /// A successful move that left the same places still returns nil.
-    func movingPlaces(to new: DocumentContent) throws -> MovedPlaces? {
-        let outcome = try PlaceRelocator.relocate(record.places, from: { try oldText() }, to: new)
+    func movingPlaces(to new: DocumentContent, checkingPrintedPDF: Bool = false) throws -> MovedPlaces? {
+        // The print upgrade needs both page maps, even if the words at
+        // the saved offsets stand. Reuse that text if the diff needs it.
+        let printed = checkingPrintedPDF ? try oldText() : nil
+        let outcome = try PlaceRelocator.relocate(record.places, from: { try printed ?? oldText() }, to: new)
+        if let printed {
+            guard outcome.counts.guessed == 0,
+                  outcome.places.keepsPrintedWords(of: record.places, from: printed.pages, to: new.pages)
+            else { throw MarkdownCacheService.MarkedPDFWordRemoved() }
+        }
         if outcome.counts.anythingMoved {
             DiagnosticLog.event(.storage, outcome.counts.logLine(title: record.title))
         }

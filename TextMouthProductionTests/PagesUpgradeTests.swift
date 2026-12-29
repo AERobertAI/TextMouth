@@ -602,18 +602,23 @@ final class PagesUpgradeTests: XCTestCase {
                 Bookmark(number: 1, chapterIndex: 0, characterOffset: before.utf16.count, anchor: anchor)
             ])
         }
+        /// These pairs all refer to a single printed page.
+        func kept(_ new: PlaceRelocator.Places, from old: PlaceRelocator.Places) -> Bool {
+            let page = BookPages(breaks: [PageBreak(label: "1", characterOffset: 0)])
+            return new.keepsPrintedWords(of: old, from: page, to: page)
+        }
         let moved = marked("a ", "catalogue in March.")
-        XCTAssertTrue(moved.keepsPrintedWords(of: marked("a ", "cata- logue in March.")))
-        XCTAssertTrue(moved.keepsPrintedWords(of: marked("a cata- lo", "gue in March.")))
-        XCTAssertTrue(moved.keepsPrintedWords(of: marked("a cata‐ ", "logue in March.")))
-        XCTAssertFalse(moved.keepsPrintedWords(of: marked("a ", "cata- comb in March.")))
-        XCTAssertFalse(marked("", "Start here.").keepsPrintedWords(of: marked("", "Art\n\nStart here.")))
+        XCTAssertTrue(kept(moved, from: marked("a ", "cata- logue in March.")))
+        XCTAssertTrue(kept(moved, from: marked("a cata- lo", "gue in March.")))
+        XCTAssertTrue(kept(moved, from: marked("a cata‐ ", "logue in March.")))
+        XCTAssertFalse(kept(moved, from: marked("a ", "cata- comb in March.")))
+        XCTAssertFalse(kept(marked("", "Start here."), from: marked("", "Art\n\nStart here.")))
         // A suffix is not its own word. The final letter of the first
         // half cannot move to the article at the start of the sentence.
         let inside = marked("a cat", "a‐ logue in March.")
-        XCTAssertFalse(marked("", "a catalogue in March.").keepsPrintedWords(of: inside))
-        XCTAssertTrue(marked("a cat", "alogue in March.").keepsPrintedWords(of: inside))
-        XCTAssertFalse(marked("", "Start here.").keepsPrintedWords(of: marked("Last ", "art here.")))
+        XCTAssertFalse(kept(marked("", "a catalogue in March."), from: inside))
+        XCTAssertTrue(kept(marked("a cat", "alogue in March."), from: inside))
+        XCTAssertFalse(kept(marked("", "Start here."), from: marked("Last ", "art here.")))
     }
 
     /// The former outline put all three headings at the top of the page
@@ -708,6 +713,52 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertTrue(Book.isAsStored(row.readingPosition, fixture.book.readingPosition))
         XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .pdf))
         XCTAssertNil(row.editedText)
+        assertPlaces(of: row, areAt: places, in: try MarkdownCacheService.loadFromCache(for: row))
+    }
+
+    /// The first folio and the first numbered instruction both say "1".
+    /// Following the number onto the next page would mark another line.
+    func testPrintedPDFUpgradeKeepsAMarkedFolioOnItsPage() async throws {
+        try await checkMarkedFolio("1 of 3")
+    }
+
+    /// The third receipt and the final page share a number. The diff
+    /// can only guess which surviving number would carry the bookmark.
+    func testPrintedPDFUpgradeKeepsTheTextWhenTheFolioMoveIsAGuess() async throws {
+        try await checkMarkedFolio("3 of 3")
+    }
+
+    /// A place on the printed number should keep this earlier reading.
+    private func checkMarkedFolio(_ mark: String) async throws {
+        let world = try makeIntegrationWorld("Marked page number")
+        let file = try PDFFixtures.makePDF(for: self, pages: 3, named: "Receipts.pdf") { context, index in
+            let line = index == 0 ? "Before the sale." : "\(index)) Check the till."
+            PDFFixtures.drawText(line, size: 12, at: CGPoint(x: 70, y: 680), in: context)
+            PDFFixtures.drawText("File receipt \(index + 1).", size: 12, at: CGPoint(x: 70, y: 660), in: context)
+            PDFFixtures.drawText("Page \(index + 1) of 3", size: 9, at: CGPoint(x: 270, y: 26), in: context)
+        }
+        let places = FixturePlaces(position: "the sale.", bookmark: mark, skippedHeading: nil)
+        let fixture = try makeBookBeforePages(
+            file: file, places: places, withPages: true,
+            changingText: { text in
+                (1...3).reduce(text) { earlier, page in
+                    let last = "File receipt \(page)."
+                    return earlier.replacingOccurrences(of: last, with: last + "\n\nPage \(page) of 3")
+                }
+            },
+            stamp: "1.1.0", in: world
+        )
+        guard case .printedPDF(let reading, _) = try LibraryViewModel.pageUpgradeCheck(of: fixture.book, access: .live) else {
+            return XCTFail("no new reading to check")
+        }
+        XCTAssertFalse(reading.whole.contains(mark))
+        XCTAssertTrue(reading.whole.contains("1) Check the till."))
+        await runBatch(in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes)
+        XCTAssertTrue(Book.isAsStored(row.bookmarks, fixture.book.bookmarks))
+        XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .pdf))
         assertPlaces(of: row, areAt: places, in: try MarkdownCacheService.loadFromCache(for: row))
     }
 
