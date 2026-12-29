@@ -95,34 +95,37 @@ final class ExportUITests: TextMouthUITestCase {
     }
 
     /// Text as spoken audio, switched on, is followed by its rows in the Mac's order, valued: the format, where the audio
-    /// begins and ends (or the line saying the whole book is exported), the speed and the pitch, the voice, and the
-    /// licence line in the iPhone's words. The sheet's audit passes with them. Export stays unpressed: it would speak.
+    /// begins and ends (or the line saying the whole book is exported), the speed and the pitch, the playing time and
+    /// size, the voice, and the licence line in the iPhone's words. The last ones lie below the screen, where a list makes
+    /// no rows, so the sheet is read a page at a time. Its audit passes at its end. Export stays unpressed: it would speak.
     private func readTheSpokenAudioRows(in app: XCUIApplication) throws {
         turnOn("Text as spoken audio", in: app)
         let format = app.buttons["Format"]
         XCTAssertTrue(format.appears(within: Self.patience), "No Format row once spoken audio is on:\n\(app.debugDescription)")
         // A slider's whole row is one element (`PhoneSliderRow`), which XCUITest counts among the others.
         let speed = app.otherElements["Speed"]
-        let pitch = app.otherElements["Pitch"]
         XCTAssertTrue(speed.appears(within: Self.patience), "No Speed slider:\n\(app.debugDescription)")
 
-        let rows = try elementsInOrder(of: app)
-        assertOrder(["Text as spoken audio…", "Format", "Speed", "Pitch"], in: rows)
+        let rows = try elementsScrolling(in: app)
+        let licence = "Speech from the iPhone's voices is for personal, non-commercial use, under Apple's licence."
+        assertOrder(["Text as spoken audio…", "Format", "Speed", "Pitch", "About …", licence], in: rows)
         // A book with headings has From and To after the Format; one without says the whole book is exported.
         if rows.contains(where: { $0.label == "From" }) {
             assertOrder(["Format", "From", "To", "Speed"], in: rows)
         } else {
             XCTAssertTrue(rows.contains { $0.label == "This book has no headings, so all of it is exported." }, "No From, and no line saying why")
         }
-        XCTAssertTrue(rows.contains { $0.label == "Speech from the iPhone's voices is for personal, non-commercial use, under Apple's licence." }, "No licence line")
-        XCTAssertTrue((format.value as? String ?? "").hasPrefix("M4B"), "Format says \(String(describing: format.value))")
-        XCTAssertTrue((speed.value as? String ?? "").hasSuffix("words per minute"), "Speed says \(String(describing: speed.value))")
-        XCTAssertTrue((pitch.value as? String ?? "").contains("x)"), "Pitch says \(String(describing: pitch.value))")
+        /// What the row called `label` says as its value. Read from the pages above: the row may be gone from the screen.
+        func value(of label: String) -> String {
+            rows.first { $0.label == label }?.value ?? "nothing"
+        }
+        XCTAssertTrue(value(of: "Format").hasPrefix("M4B"), "Format says \(value(of: "Format"))")
+        XCTAssertTrue(value(of: "Speed").hasSuffix("words per minute"), "Speed says \(value(of: "Speed"))")
+        XCTAssertTrue(value(of: "Pitch").contains("x)"), "Pitch says \(value(of: "Pitch"))")
         XCTAssertTrue(app.buttons["Share…"].exists)
 
-        // With Share no folder row follows the licence line, so the screen's bottom edge cuts it (845.67 to 940 of the
-        // iPhone 17's 874 points, train 1202-0327), and the audit measured the contrast of the part showing, in the bottom
-        // safe area. A row crossing an edge is accepted; every row wholly on the screen is still measured.
+        // The sheet stands at its end, so its top edge may cut a row, and the audit would measure the contrast of the part
+        // showing. A row crossing an edge is accepted; every row wholly on the screen is still measured.
         try audit(
             app,
             screen: "Export sheet with spoken audio",

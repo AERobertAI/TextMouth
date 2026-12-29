@@ -7,8 +7,8 @@ import ZIPFoundation
 /// SwiftSoup builds the same trees, whichever copy of it the app links.
 ///
 /// TextMouth links a copy of SwiftSoup 2.13.9 kept in `Vendor/SwiftSoup`,
-/// written from the release by `Scripts/vendor/swiftsoup/` with only
-/// attributes changed. This test is the proof that the copy reads markup as
+/// written from the release by `Scripts/vendor/swiftsoup/` with the
+/// changes listed there. This test proves that the copy reads markup as
 /// the release does, and the check to repeat when SwiftSoup is upgraded.
 ///
 /// - **The corpus.** Every markup document in `TestData` (loose `.html`,
@@ -35,6 +35,51 @@ import ZIPFoundation
 /// `TEXTMOUTH_RECORD_SOUP_MANIFEST=1` on the test run, from a checkout whose
 /// TestData holds only the repository's own files, and review the diff.
 final class SwiftSoupCorpusTests: XCTestCase {
+
+    /// Asking for an absent attribute makes SwiftSoup collect the whole
+    /// attribute list. A repeated key then keeps its place and the last
+    /// value. XML keeps both spellings of id. HTML folds them together.
+    func testMissingKeyKeepsTheOrderAndValuesOfDuplicateAttributes() throws {
+        let html = "<html><body><p ID='first' id='other' class='a' class='b' data-a='1' title='last' data-a='2'>Check</p></body></html>"
+        for xml in [false, true] {
+            let document = try xml ? MarkupGuard.parseXML(html) : MarkupGuard.parse(html)
+            let paragraph = try XCTUnwrap(document.select("p").first())
+            XCTAssertEqual(try paragraph.attr("id"), "first")
+            XCTAssertEqual(try paragraph.attr("missing"), "")
+            XCTAssertEqual(try paragraph.attr("id"), xml ? "first" : "other")
+            let attributes = try XCTUnwrap(paragraph.getAttributes()).asList()
+            let keys = ["id", "class", "data-a", "title"]
+            let values = ["other", "b", "2", "last"]
+            XCTAssertEqual(attributes.map { $0.getKey() }, xml ? ["ID"] + keys : keys)
+            XCTAssertEqual(attributes.map { $0.getValue() }, xml ? ["first"] + values : values)
+            XCTAssertEqual(try document.select(".b").size(), 1)
+        }
+    }
+
+    /// A read followed by an edit must still invalidate cached markup on
+    /// every ancestor. With pretty printing off, a stale ancestor could put
+    /// the removed words back, or lose the new destination in the saved HTML.
+    func testEditsAfterAMissingIDReachTheSerializedDocument() throws {
+        let html = "<html><body><div><p CLASS='line'>Left<em>outdated</em></p><p class='end'>Right</p></div></body></html>"
+        for document in [try MarkupGuard.parse(html), try MarkupGuard.parseXML(html)] {
+            document.outputSettings().prettyPrint(pretty: false)
+            let paragraphs = try document.select("p").array()
+            for paragraph in paragraphs {
+                XCTAssertTrue(try paragraph.attr("id").isEmpty)
+            }
+            let first = try XCTUnwrap(paragraphs.first)
+            let last = try XCTUnwrap(paragraphs.last)
+            XCTAssertEqual(try first.attr("class"), "line")
+            try XCTUnwrap(document.select("em").first()).remove()
+            try last.attr("id", "destination")
+            for output in [try document.outerHtml(), try XCTUnwrap(document.body()).html()] {
+                XCTAssertFalse(output.contains("outdated"))
+                XCTAssertTrue(output.contains("Left"))
+                XCTAssertTrue(output.contains("Right"))
+                XCTAssertTrue(output.contains("destination"))
+            }
+        }
+    }
 
     // MARK: - Size
 

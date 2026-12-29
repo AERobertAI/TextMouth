@@ -59,7 +59,7 @@ struct BookSettingsSheet: View {
 
     /// Whether the book is being read again or reloaded, which the sheet stays
     /// open for.
-    private var isBusy: Bool { model.shown.isReadingAgain || webRowsAreBusy }
+    private var isBusy: Bool { model.shown.isReadingAgain || model.shown.isNaming || webRowsAreBusy }
 
     /// Closes the sheet, unless it has to stay open.
     private func close() {
@@ -137,6 +137,7 @@ struct BookSettingsSheet: View {
         case .reread(let row): BookRereadRow(row: row, reread: model.reread)
         case .web: web
         case .narration: NarrationPicker(model: model.transcript)
+        case .chapterNames: BookChapterNamesRows(model: model.chapterNames)
         case .pictures: BookPictureCountRow()
         case .keptOnAllDevices: KeptOnAllDevicesRows(book: model.openedBook, library: model.library)
         case .keptCopies: keptCopies

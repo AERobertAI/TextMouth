@@ -553,6 +553,18 @@ class SendTests(MacListCase):
         self.assertEqual(status, 3, said)
         self.assertIn("phone-old: not checked against the iPhone runner's time limits", said)
 
+    def test_send_and_add_refuse_a_unit_candidate_without_the_minutes_for_its_build(self):
+        self.commit_fake_iphone_scripts()
+        short = [{"name": "units", "kind": "iphone-tests", "request": {"candidate": "unit"}, "minutes": 100}]
+        status, said = self.do("send", self.results, "--dry-run", entries=short)
+        self.assertEqual(status, 1, said)
+        self.assertIn("units: a unit candidate needs 150 minutes or more, not 100", said)
+        self.results.mkdir()
+        github_run.write_list(self.results, github_run.request_key(self.repo, self.head, {"list": [practice("a")]}))
+        status, said = self.do("add", self.results, entries=short)
+        self.assertEqual(status, 1, said)
+        self.assertIn("units: a unit candidate needs 150 minutes or more, not 100", said)
+
     def test_send_refuses_an_iphone_part_whose_unit_tests_would_be_cut_off_under_old_rule(self):
         # An older runner without divide_step_time refuses 4 pieces of Dec 25 numbers (35.56m UI + 5.52m unit each) and proposes 5.
         ios_ui_tests_code = (

@@ -6,10 +6,11 @@ How TextMouth takes the text that a listener edits, and keeps what an edit or a 
 Reading a book again is in [Kept texts and re-reads](text-caches-rereads-edits.md).
 
 ## Edited text
-<!-- id: edited-text; keys: external editor, hand edit, kept copy, text editor, word processor, backup copy, Edit With; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/Services/TranscriptEdit.swift, TextMouth/Services/TranscriptEditAlignment.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/LibraryIndexQuarantine.swift, TextMouth/Services/SavedFile+App.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/ViewModels/LibraryViewModel+TextEdits.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryBookUpdates.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+EditedText.swift, TextMouth/ViewModels/ReaderViewModel+LibraryUpdates.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/App/MenuCommands.swift, TextMouth/Models/Book.swift, TextMouth/Services/TranscriptTextLoader.swift, TextMouth/Services/TranscriptStore.swift, TextMouth/Services/TranscriptTextBuilder.swift, TextMouth/Models/PlaceRelocator.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Models/BookInfo.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/Services/FileEventWatcher.swift -->
+<!-- id: edited-text; keys: external editor, hand edit, kept copy, text editor, word processor, backup copy, Edit With; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/Services/TranscriptEdit.swift, TextMouth/Services/TranscriptEditAlignment.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/LibraryIndexQuarantine.swift, TextMouth/Services/SavedFile+App.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/ViewModels/LibraryViewModel+TextEdits.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryBookUpdates.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+EditedText.swift, TextMouth/ViewModels/ReaderViewModel+LibraryUpdates.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/App/MenuCommands.swift, TextMouth/Models/Book.swift, TextMouth/Services/TranscriptTextLoader.swift, TextMouth/Services/TranscriptStore.swift, TextMouth/Services/TranscriptTextBuilder.swift, TextMouth/Models/PlaceRelocator.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Models/BookInfo.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/Services/FileEventWatcher.swift, TextMouth/Platform/macOS/Services/PackageFileEditing.swift -->
 
 Edited text (FR05): a text book's content.md, or a transcribed audiobook's, an episode's in its feed included, since a transcript is the listener's own work and stays in the episode's package when its download goes, never a feed article's (BookTextEditor.canEditText(of:isTranscribed:), FR11).
-The user edits it in an editor of their own (Edit Text in Default Editor and Edit Text With…).
+The Mac opens the package's `content.md` in the listener's editor.
+The iPhone shows the same file in TextMouth's editor.
 - Owner: BookTextEditSessions.shared, one session for each book being edited.
   Its baseline is BookTextBaseline: the fingerprints of the source, a text book's own file or a transcribed audiobook's transcript.json, as BookTextEditSessions.sourceURL(of:) names it, and of content.md, taken when the edit began, or when TextMouth last took or rebuilt the text.
   Edit Text and Edit Manifest skip reading only a regular APFS file whose size and precise fractional date match (`FileFingerprint.rulesOutEdit(with:at:)`).
@@ -22,6 +23,7 @@ The user edits it in an editor of their own (Edit Text in Default Editor and Edi
   A session ends when its book leaves the library (a check that finds no row, as for a feed episode whose download was deleted, announces BookTextEditWording.stoppedBookGone once: endBecauseBookIsGone).
   It also ends when Replace Existing puts a new copy in its place (ST04, in [Imports](imports-duplicates.md)).
   The book keeps its ID, so no check finds it gone, but the text being edited went with the old copy: BookTextEditor.endBecauseBookWasReplaced(_:title:) announces BookTextEditWording.stoppedBookReplaced once.
+  On the Mac, `PackageFileEditing` observes activation until both the last watch and the last waiting announcement are gone.
   It also ends when its transcript is replaced or deleted (BookTextEditor.pauseEditing(of:), which lets a check running finish, takes an edit saved but not yet checked through BookTextEditSessions.settlePendingEdit(of:), and ends the session).
   A change that fails calls resumeEditing(of:), which begins the session again from a fresh baseline.
   It also ends when the listener has its file read again in another encoding (LibraryViewModel.readTextAgain pauses the session the same way; see Reading a book again in another encoding, above).
@@ -32,6 +34,26 @@ The user edits it in an editor of their own (Edit Text in Default Editor and Edi
   The check that takes the edit sets it (LibraryPersistenceService.saveContentAnalysis(…editedText:)).
   The package record keeps it (BookInfo.state.editedText), so a library rebuilt from its records still keeps the user's text.
   It is an analysis-owned field, which Book.applyContentAnalysis drops once an analysis records a content.md digest other than the edit's, as when Redo Text Extraction wrote the source's text or another edit was taken.
+
+### Backslashes in Edit Text
+<!-- id: edited-text-backslashes; keys: punctuation, escapes, V06, RereadJournal, TEXT_EDIT_KEPT; src: TextMouth/ViewModels/LibraryViewModel+TextEdits.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Parsers/MarkdownLiteral.swift, TextMouth/Parsers/ContentMarkdown.swift, TextMouth/Parsers/MarkupScanner.swift, TextMouth/Parsers/PictureMarkdown.swift, TextMouth/Services/TranscriptEdit.swift, TextMouth/Services/RereadJournal.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/HeldTextReading.swift, TextMouth/Services/ReadingTextCache.swift, TextMouth/Services/Sync/EditedTextTravel.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreUpdate.swift -->
+
+Before reading the baseline on either platform, `LibraryViewModel.textEditBaseline` asks `MarkdownCacheService.shortenForEditing` to remove needless escapes in the book's own `content.md`.
+The write and the baseline read run together on the edit sessions' queue, so another opening cannot take a spelling the first is about to put back.
+Only an unedited text book with no session qualifies, and the file's bytes must match the package record's digest.
+A scan awaiting a choice keeps its digest until the listener answers.
+`MarkdownLiteral.forEditing` compares the two readings chapter by chapter, including the structure and the exact bytes of the reading text.
+A difference leaves the file alone and names the reason in `TEXT_EDIT_KEPT`.
+
+- `BatchWrite` journals the old text and index before `TranscriptStore.installText` exchanges the files and checks the displaced bytes.
+  On a failed commit the rollback checks the digest too, since another save may have kept the size and date.
+  After a stop, `RereadJournal` restores the earlier files before launch looks for edits, unless the record already matches or a later save stands.
+- `LibraryPersistenceService.saveCacheSpelling` changes only the cache fingerprint in the existing analysis and index.
+  A rebuild would fingerprint the source anew and could hide a change to it.
+  The row takes the summary alone, so an open reader keeps its text and place.
+  The next load cannot reuse the earlier `ReadingTextCache` entry.
+- No edit or dropped edit travels by sync.
+  A first backup may include the shorter text, but this change alone needs no new manifest and `StoreUpdatePlan` leaves each device's text in place.
 
 ### Who may write edited text
 <!-- id: edited-text-writers; keys: edit check, settlePendingEdit, TEXT_EDIT_KEPT, keepCopy, held edit; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/TranscriptEdit.swift, TextMouth/ViewModels/LibraryViewModel+TextEdits.swift -->
@@ -102,15 +124,17 @@ The user edits it in an editor of their own (Edit Text in Default Editor and Edi
 
 The iPhone edits content.md, manifest.json, interface_text.json, and the [transcript cleanup's rules](transcript-cleanup.md#clean-up-transcript-on-the-iphone) in one screen (FR84).
 - Owner: `PhoneFileEditorHub.shared` holds the one `PhoneFileEditorModel` on screen; a `PhoneFileEditorDocument` gives its text, save, and close.
-- The sessions are the Mac's: `PhoneBookTextEditing` begins one from `LibraryViewModel.textEditBaseline(of:access:)`, and `PhoneBookManifestEditing` one from `BookManifestFile.prepare`.
+- `PhoneBookTextEditing` starts a session from `LibraryViewModel.textEditBaseline`, and `PhoneBookManifestEditing` from `BookManifestFile.prepare`.
+  Only an opening within the editor's size limit, with no unsaved changes kept for the book, can [shorten the Markdown](#backslashes-in-edit-text).
+  Put Back and a resumed Save compare with the bytes already in the package.
   Save writes the file as a person's editor would and has the session check it, so the take, the commit, and the refreshes are the code above.
 - Save first keeps the submitted text as the draft and the previous bytes under Kept Copies (`PhoneBookTextEditing.SaveRecovery`), a file of this save's own that goes once the edit is taken or the old text is back (B75).
   It leaves a content.md that changed since the session read it, and typing that went on meanwhile keeps the editor open.
 - A change is any difference in the text's bytes, so an accent stored in another way counts as one too.
 - When the Clean Up Transcript sheet goes away under its open rules, the rules' text is kept as a draft (`PhoneFileEditorModel.leaveKeepingDraft()`), also during a save.
 - A save waits for its own check: `PhoneEditCheckResults` queues a marker behind it on the sessions' queue and the main queue, then reads what the report recorded.
-- A refused save stays in the file while the editor is open.
-  As the editor closes, the bytes last taken are written back, only while the file still holds the refused bytes (by digest), so a rebuild's text is kept.
+- A refused save stays in the editor.
+  TextMouth tries to restore the previous file at once and, if needed, again at close, only while its digest still matches the refused save.
 - A session `pauseEditing(of:)` ended begins again at the next Save; a replaced book refuses it with `BookTextEditWording.stoppedBookReplaced`.
 - The iPhone's `BookManifestEditor.handle(_:for:in:)` gives the library an edit found outside the editor, as the Mac's does (FR18).
 - `PhoneFileEditorDrafts` keeps unsaved changes in `MachineLocalPaths.editorDrafts`, never synced; a save taken or Discard removes them, and a failed write logs `EDITOR_DRAFT_NOT_KEPT`.

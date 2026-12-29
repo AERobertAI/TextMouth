@@ -37,7 +37,7 @@ takes a clone of the release's tag: `TEXTMOUTH_SWIFTSOUP_CHECKOUT=<checkout>`.
 `FIXES` in the script holds each one as the release's lines and their
 replacement, with its measurements; a fix whose lines a release no longer
 holds exactly once stops the script. Every fixed line in `Sources/` carries
-a `TextMouth (FU23)` comment. They change what SwiftSoup costs, never what it
+a `TextMouth (FU23)` or `TextMouth (FU129)` comment. They change what SwiftSoup costs, never what it
 answers (`research/READER-MODE-SPEED-2026-11-30.md`).
 
 - **The index of elements by an attribute's value** (`Element.swift`, twice).
@@ -53,6 +53,11 @@ answers (`research/READER-MODE-SPEED-2026-11-30.md`).
   one attribute took room for sixteen in two lists, about 1.5 KB, which most
   of a page's tree was: 2,040 bytes for each link of a page of links, 714
   now. Both lists grow as attributes come.
+- **Attributes read for the first time** (`Attributes.swift`, three places).
+  Asking a paragraph for an attribute it lacks collects all it has, and each
+  one collected told every element above it that its indexes were old. The
+  list is now put together first and told of once: 3.6 ms in place of 12 for
+  512 paragraphs with a class and a style.
 
 ## Why
 

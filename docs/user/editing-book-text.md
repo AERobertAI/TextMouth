@@ -27,9 +27,16 @@ Edit Text With… asks which app.
 The first time, TextMouth explains what happens, with Continue and Cancel; it explains once on each Mac.
 
 ## The text is Markdown
-<!-- id: book-text-is-markdown; keys: chapter lines, <!-- chapter:, text cache, original file untouched; src: TextMouth/Services/MarkdownCacheService.swift, TextMouth/Models/TextEditingKeys.swift -->
+<!-- id: book-text-is-markdown; keys: chapter lines, <!-- chapter:, text cache, original file untouched, backslashes; src: TextMouth/Services/MarkdownCacheService.swift, TextMouth/Models/TextEditingKeys.swift, TextMouth/Parsers/MarkdownLiteral.swift, TextMouth/ViewModels/LibraryViewModel+TextEdits.swift -->
 
-The text is Markdown: the book's text cache, content.md.
+Both editors work on `content.md`, the book's text in Markdown.
+When you open Edit Text for a text book you haven't edited, TextMouth removes needless backslashes from that file.
+For example, `Yes\, at six\.` becomes `Yes, at six.`
+It does this only if it can read exactly the same words and find the same chapters, headings, links, tables and other marks.
+It leaves your own edits and audiobook transcripts as they are.
+Your place and bookmarks stay on their words.
+Opening alone puts nothing in [Kept Copies](kept-copies.md) and sends no edit by sync.
+
 Each line beginning with <!-- chapter: starts a chapter; keep those lines.
 On the Mac, a text with tables may begin with the line `<!-- TextMouth: table commas -->`.
 Keep it or delete it: the table's cells keep their commas either way.
@@ -66,10 +73,11 @@ VoiceOver says "Text updated" once TextMouth is in front.
 For an episode in its feed, the first edit of a session also says where the transcript stays (see [Transcribing an audiobook](transcribing.md)).
 
 ## When Edit Text stops for a removed book
-<!-- id: book-text-stops-removed; keys: Text not updated, book removed, download deleted, Replace Existing; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/ViewModels/LibraryViewModel+TextEdits.swift -->
+<!-- id: book-text-stops-removed; keys: Text not updated, book removed, download deleted, Replace Existing; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/ViewModels/LibraryViewModel+TextEdits.swift, TextMouth/Platform/macOS/Services/PackageFileEditing.swift -->
 
 Edit Text stops for a book that leaves the library meanwhile, as when it is removed or a feed episode's download is deleted.
-VoiceOver says, once, "Text not updated: Moby-Dick was removed, or its download deleted, so Edit Text has stopped for it.", so that you are not left saving into an editor nothing listens to.
+VoiceOver says once, "Text not updated: Moby-Dick was removed, or its download deleted, so Edit Text has stopped for it."
+If you are in another app, you hear this when you return to TextMouth, even if that was the only book you were editing.
 A save made after that isn't taken; for an episode, see [Feed, episode, and article commands](feed-commands.md).
 Edit Text stops for a book that Replace Existing replaced too, in words of its own (see [Duplicate books and Replace Existing](duplicate-books.md)).
 

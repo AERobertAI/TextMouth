@@ -71,6 +71,22 @@ class ProcessGroupTests(unittest.TestCase):
         self.assertEqual(stubborn.returncode, -signal.SIGKILL)
         self.assertTrue(self.wait_until_gone(stubborn), "the grandchild was left running")
 
+    def test_a_child_is_collected_though_an_interrupted_wait_kept_its_lock(self):
+        child = self.started(["sh", "-c", "exit 7"])
+        # What an exception leaves behind that came right after Popen took its lock (TL122): poll() says "at work" for good, and
+        # wait() would never return.
+        child._waitpid_lock.acquire()
+        self.addCleanup(child._waitpid_lock.release)
+        process_groups.collect(child)
+        self.assertEqual(child.returncode, 7)
+        process_groups.collect(child)
+        self.assertEqual(child.returncode, 7, "a second time asks nobody")
+
+    def test_a_child_that_was_collected_elsewhere_is_not_waited_for(self):
+        child = self.started(["true"])
+        process_groups.os.waitpid(child.pid, 0)
+        process_groups.collect(child)
+
     def test_nothing_is_sent_to_a_group_that_is_gone(self):
         child = self.started(["true"])
         child.wait(timeout=10)

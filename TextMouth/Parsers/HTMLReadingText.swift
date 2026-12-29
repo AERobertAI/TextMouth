@@ -253,25 +253,29 @@ package struct HTMLReadingText {
     /// (`StringUtil.normaliseWhitespace`, which the tests hold it to), done
     /// byte by byte: every character it collapses is a single ASCII byte in
     /// UTF-8, where no byte of a longer character can be mistaken for one.
-    /// It runs several times faster, and it runs for every text node of every
-    /// book a cache rebuild converts.
+    /// Walk contiguous storage so even a long paragraph needs no String
+    /// index or UTF-8 iterator step for each byte.
     package static func collapsingWhitespace(_ text: String) -> String {
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(text.utf8.count)
-        var inWhitespace = false
-        for byte in text.utf8 {
-            switch byte {
-            case 0x20, 0x09, 0x0A, 0x0C, 0x0D:
-                if !inWhitespace {
-                    bytes.append(0x20)
+        var source = text
+        return source.withUTF8 { bytes in
+            var output: [UInt8] = []
+            output.reserveCapacity(bytes.count)
+            var inWhitespace = false
+            var index = 0
+            while index < bytes.count {
+                let byte = bytes[index]
+                switch byte {
+                case 0x20, 0x09, 0x0A, 0x0C, 0x0D:
+                    if !inWhitespace { output.append(0x20) }
+                    inWhitespace = true
+                default:
+                    output.append(byte)
+                    inWhitespace = false
                 }
-                inWhitespace = true
-            default:
-                bytes.append(byte)
-                inWhitespace = false
+                index += 1
             }
+            return String(decoding: output, as: UTF8.self)
         }
-        return String(decoding: bytes, as: UTF8.self)
     }
 
     /// A heading's label: the words of its subtree on one line, with no

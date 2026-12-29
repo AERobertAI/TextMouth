@@ -146,6 +146,8 @@ When the editor closes, VoiceOver's focus returns to where you opened it: Book A
 - VoiceOver passes, in order: the title, which names what you edit ("Text of" or "Manifest of" and the book's title, "Interface Text", or "Cleanup Rules"); Cancel; Save; a note, when there is one; and the text, a text field labeled "Text".
 - The text field types what you type: no autocorrection, no capitals of its own, and straight quotation marks and plain hyphens, since a manifest, the interface text, and the rules are JSON.
 - The book that plays is paused as the editor opens, and stays paused.
+- Edit Text… can [remove needless backslashes](editing-book-text.md#the-text-is-markdown) before showing a book's text.
+  If you save it unchanged, the editor closes without saying "Text updated".
 - The first time you edit a book's text, and the first time you edit a manifest, the note is the Mac's explanation of what the file holds and what saving does.
 - Save checks the text as the Mac checks a file you save.
   A text it takes closes the editor, and VoiceOver then says what the Mac says: "Text updated", "Manifest updated", or the count of your own lines in use.

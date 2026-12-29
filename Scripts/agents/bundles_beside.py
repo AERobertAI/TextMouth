@@ -37,6 +37,7 @@ from typing import NamedTuple, Optional
 # Importing this module must leave no __pycache__ folder in the repository, and under -I it finds its siblings itself.
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import process_groups  # noqa: E402
 import test_bundles  # noqa: E402
 
 # The bundle whose tests need no app around them, so they can run in a process of their own beside the hosted tests.
@@ -173,7 +174,7 @@ def run_beside(hosted_command, module_command, module_log, waits=True):
         for process in (hosted, module):
             if process is not None and process.poll() is None:
                 process.terminate()
-                process.wait()
+                process_groups.collect(process)
 
 
 def never_ran(classes, lines):

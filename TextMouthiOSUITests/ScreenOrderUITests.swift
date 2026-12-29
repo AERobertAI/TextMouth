@@ -185,10 +185,12 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         // the ready sheet has Transcribe and the two rows under test.
         XCTAssertTrue(app.buttons["Transcribe"].appears(within: Self.patience), "The sheet never became ready")
         try measureTranscriptionRows(in: app, on: "Transcribe Audio at the largest text", at: .accessibilityExtraExtraExtraLarge)
+        // Three attempts: in run 52393708734 the Dynamic Type check made one finding that names no element, on a sheet
+        // whose rows measured the same, to a third of a point, as in five earlier runs without it (FU61).
         try audit(
             app, screen: "Transcribe Audio at the largest text", types: [.dynamicType, .textClipped],
             accepting: [.navigationTitle(title), .barItem("Cancel"), .barItem("Transcribe")],
-            acceptingTextCutByTheScroll: true
+            acceptingTextCutByTheScroll: true, attempts: 3
         )
         closeSheet(titled: title, with: "Cancel", in: app)
     }

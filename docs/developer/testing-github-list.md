@@ -124,6 +124,8 @@ A `voiceover` part's request names the versions of the app to measure, and they 
 
 - A part is stopped at its own `minutes`, builds included.
   Give one that is the first to compile the iPhone app on its Mac 40 minutes more than its tests take.
+- A unit candidate's optimized build gets its part's `minutes` but for the last 60, and has taken 71.
+  So such a part needs 150 or more, best 210; `send` and `add` refuse a shorter one (TL22).
 - One test may take 2 minutes in a `mac-tests` part and 5 in an `iphone-tests` part, with all its loops (`TEST_SECONDS`).
   So split a test that measures many rounds into several.
 - What the tests print is in a Mac part's `run.log` and an iPhone part's `ios-ui.log`, which holds the unit tests' lines too; `ios.log` is the build.
@@ -258,6 +260,7 @@ At the end it collects once more and keeps `pending.json` for [another send](#co
 
 - A part that failed counts as done because a pass on a second try would hide the failure.
 - It stops after 12 runs, after two in a row that had a Mac and brought nothing, or when somebody cancelled a run.
+  Runs that never got a Mac count among the 12: then send what is left as a new list.
 - When GitHub has no Mac free, it cancels the run's jobs after 15 minutes ("The job was not acquired by Runner of type hosted even after multiple attempts").
   Nothing is wrong with the list then, and the sender asks again by itself.
 - When no job waits any more, some never got a Mac, and a new run with one Mac fewer than it asks for would finish all that is left 30 minutes sooner, the sender ends the run after the parts at work (TL112).

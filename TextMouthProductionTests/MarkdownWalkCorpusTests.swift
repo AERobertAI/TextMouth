@@ -217,6 +217,25 @@ final class MarkdownWalkCorpusTests: XCTestCase {
 
     // MARK: - Tests
 
+    /// The corpus already has the content.md of every golden sample,
+    /// even PDFs recorded on a different system. Check that coverage by
+    /// name before comparing both spellings through the book reader.
+    func testEditTextPreservesEveryGoldenReading() throws {
+        try XCTSkipIf(Self.isRecording, "The corpus is being recorded")
+        let documents = try Self.documents()
+        let covered = Set(documents.map(\.name))
+        let files = try FileManager.default.contentsOfDirectory(atPath: DocumentGoldenTests.goldenFolder.path)
+        let goldens = files.filter { $0.hasSuffix(".golden") }.map { "doc:" + $0.dropLast(".golden".count) }
+        XCTAssertFalse(goldens.isEmpty)
+        XCTAssertEqual(Set(goldens).subtracting(covered), [])
+        var shortened = 0
+        for document in documents {
+            let opened = assertEditTextReadsSameBook(document.markdown, named: document.name)
+            if opened.utf8.count < document.markdown.utf8.count { shortened += 1 }
+        }
+        XCTAssertGreaterThan(shortened, 0)
+    }
+
     /// Every document reads, and is written by every writer, as recorded.
     func testEveryDocumentReadsAndExportsAsRecorded() throws {
         try XCTSkipIf(Self.isRecording, "The corpus is being recorded")

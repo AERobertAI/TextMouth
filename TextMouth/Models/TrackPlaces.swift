@@ -24,7 +24,14 @@ enum TrackPlaces {
     /// played, by chapter of `old`: each chapter's file, as the indexes
     /// record it relative to the book's folder. A chapter whose file `new`
     /// does not play, or that names none, has no entry.
+    ///
+    /// A talking book's sections share files, so a file says nothing of which
+    /// section is which: with as many sections as before, each is itself
+    /// (FMT63: only their names change).
     static func chapterMap(from old: BookContentIndex, to new: BookContentIndex) -> [Int: Int] {
+        if old.audioLayout == .segmented, new.audioLayout == .segmented, old.chapters.count == new.chapters.count {
+            return Dictionary(uniqueKeysWithValues: old.chapters.indices.map { ($0, $0) })
+        }
         let chapterOfFile = chapters(in: new, firstMatch: true)
         var map: [Int: Int] = [:]
         for (chapter, entry) in old.chapters.enumerated() {

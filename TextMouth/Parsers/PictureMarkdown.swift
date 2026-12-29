@@ -58,6 +58,9 @@ package enum PictureMarkdown {
     /// names no picture: a fenced code block from its opening fence to its
     /// closing one, and a code span between its backticks.
     package static func images(in markdown: String) -> [Image] {
+        // Skip copying the chapter when no image can start in it. The
+        // full walk still decides whether an opener is escaped or in code.
+        guard markdown.containsUTF8Byte(Ascii.exclamation, followedBy: Ascii.openBracket) else { return [] }
         let bytes = Array(markdown.utf8)
         var found: [Image] = []
         var index = 0
@@ -158,7 +161,7 @@ package enum PictureMarkdown {
     /// `lineStart` ends: the offset after its closing fence's line, or the
     /// end of the text when it is never closed. Nil when the line opens no
     /// fence: up to three spaces, then three or more backticks or tildes.
-    private static func endOfFencedBlock(startingAtLine lineStart: Int, in bytes: [UInt8]) -> Int? {
+    static func endOfFencedBlock(startingAtLine lineStart: Int, in bytes: [UInt8]) -> Int? {
         guard let fence = fence(onLineAt: lineStart, in: bytes) else { return nil }
         var index = endOfLine(from: lineStart, in: bytes)
         while index < bytes.count {
@@ -192,7 +195,7 @@ package enum PictureMarkdown {
 
     /// The offset after the line break that ends the line holding `index`,
     /// or the end of the text.
-    private static func endOfLine(from index: Int, in bytes: [UInt8]) -> Int {
+    static func endOfLine(from index: Int, in bytes: [UInt8]) -> Int {
         var end = index
         while end < bytes.count, bytes[end] != Ascii.lineFeed { end += 1 }
         return min(bytes.count, end + 1)
@@ -202,7 +205,7 @@ package enum PictureMarkdown {
     /// the offset after its closing run of as many backticks, or, when no
     /// such run follows, the offset after the opening run, which is then
     /// literal backticks.
-    private static func endOfCodeSpan(openingAt start: Int, in bytes: [UInt8]) -> Int {
+    static func endOfCodeSpan(openingAt start: Int, in bytes: [UInt8]) -> Int {
         var index = start
         while index < bytes.count, bytes[index] == Ascii.backtick { index += 1 }
         let length = index - start

@@ -210,7 +210,8 @@ final class ChapterNameRulesTests: XCTestCase {
             ("en", "en", "en"), ("en-US", "en", "en-US"), ("EN_gb", "en", "en-GB"), ("eng", "en", "en"),
             ("fre", "fr", "fr"), ("fra-CA", "fr", "fr-CA"), ("ger", "de", "de"), ("de_AT", "de", "de-AT"),
             ("pt-BR", "pt", "pt-BR"), ("zh-Hans-CN", "zh", "zh-CN"), (" es ", "es", "es"),
-            ("", nil, nil), (nil, nil, nil), ("x", nil, nil), ("1234", nil, nil), ("e1", nil, nil)
+            ("English", "en", "en"), (" german ", "de", "de"), ("Deutsch", "de", "de"),
+            ("", nil, nil), (nil, nil, nil), ("x", nil, nil), ("1234", nil, nil), ("e1", nil, nil), ("Klingon-ish", nil, nil)
         ]
         for (tag, code, locale) in cases {
             XCTAssertEqual(ChapterNameRules.languageCode(of: tag), code, "\(tag ?? "nil")")

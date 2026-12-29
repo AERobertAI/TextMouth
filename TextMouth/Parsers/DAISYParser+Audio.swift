@@ -621,6 +621,7 @@ package enum DAISYAudioConverter {
             manifest: AudioManifest(
                 title: opfResult.title.isEmpty ? nil : opfResult.title,
                 author: opfResult.author.isEmpty ? nil : opfResult.author,
+                language: opfResult.language.nonBlank,
                 segments: segments
             ),
             language: opfResult.language, phrases: phrases, unrecorded: unrecorded
@@ -670,6 +671,7 @@ package enum DAISYAudioConverter {
             manifest: AudioManifest(
                 title: nccResult.title.isEmpty ? nil : nccResult.title,
                 author: nccResult.author.isEmpty ? nil : nccResult.author,
+                language: nccResult.language.nonBlank,
                 segments: segments
             ),
             language: nccResult.language, phrases: phrases, unrecorded: unrecorded

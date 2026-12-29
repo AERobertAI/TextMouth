@@ -59,3 +59,15 @@ D4 merged db21dd876 on December 12: the iPhone names a talking book's placeholde
 ### 2026-12-26, neon-triage, at efb3a92ad (main), 1 line
 
 Compared with the code on December 26, 2026 (0.6.14 and what has joined for 0.6.15), and not checked by anyone else. Done: D1 (DAISY heading levels and name clips, commit `3394cfaea`), D2 (Mac import chapter naming in `TextMouth/Services/ChapterNaming.swift` and `ChapterNameTranscriber.swift`, commit `a03df4600`, docs `8f859d723`), and D4 (iPhone import chapter naming via `TextMouth/Phone/PhoneChapterNamingLifeCycle.swift`, commit `db21dd876`). Left: D3 (redo and undo of chapter names, plus `fmt63d2check`'s follow-ups: updating `nameClip.file` on track rename, keeping book language in `manifest.json`, naming after conversion for MP2/Ogg, language-word-to-locale).
+
+### 2026-12-28, chapter-names, at cd89d782f (feature/0619-chapter-names), 5 lines
+
+D3 is on feature/0619-chapter-names (compiles for Mac and iPhone; its tests have not run yet).
+
+- Book Settings has Name Chapters from the Speech and Use the Book's Own Chapter Names for a talking book in the library.
+- Audio that the import converts is named after the conversion; a renamed track takes its name clip; the manifest keeps the book's language; a language written in words has a locale.
+- Unverified: the tests, both buttons on a device with VoiceOver, a real recognizer naming afterwards, and two devices syncing the names.
+
+### 2026-12-28, orchestrator, at f9b5e062d (main), 1 line
+
+D3 is joined on 0.6.19's branch (58d7662ba): Book Settings of a talking book, on the Mac and the iPhone, names the chapters from the speech and puts the book's own names back. The names travel by sync. An open reader keeps its section, since sections that share one file are now each themselves when only names change, and a look at a manifest takes changed names alone. An import converts a book's audio before it names the chapters, so books of MP2 or Ogg are named too. 147 test classes ran on this Mac (2,925 tests, and three classes again after a cure of two tests' waiting). Left before this can close: the iPhone's new interface test at GitHub (wave-0619-names-phone). Not verified: VoiceOver on the new rows, a real speech model on a long book, two real devices, and the translations by native speakers.

@@ -37,7 +37,7 @@ def run(seconds, command):
         # Also after an interrupt. A group that has ended by itself takes no signal, which is fine.
         if child.poll() is None:
             process_groups.signal_group(child.pid, signal.SIGKILL)
-            child.wait()
+            process_groups.collect(child)
     return status if status >= 0 else 128 - status
 
 

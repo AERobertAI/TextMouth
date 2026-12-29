@@ -896,6 +896,112 @@ final class BookManifestEditTests: XCTestCase {
         XCTAssertEqual(service.loadedURL.map { resolvedPath($0.path) }, files[2], "The book went on to the old order's next track")
     }
 
+    // MARK: - A Talking Book's Names Alone (FMT63)
+
+    /// A talking book of four two-second sections of one file, titled
+    /// `titles`, at `place` if given, as an import makes it.
+    private func makeTalkingBook(
+        in world: IntegrationWorld, titles: [String], place: ReadingPosition? = nil, partBeforeFirst: String? = nil
+    ) throws -> Book {
+        var sections = titles.enumerated().map { number, title in
+            AudioSegment(title: title, file: "a.wav", startTime: Double(number * 2), endTime: Double(number * 2 + 2))
+        }
+        if let partBeforeFirst {
+            sections[0].headingsBefore = [AudioSectionHeading(title: partBeforeFirst, level: 1)]
+        }
+        return try world.makeSegmentedAudioBook(title: "Harbour Soundings", files: ["a.wav": 8], sections: sections, savedPosition: place)
+    }
+
+    /// Changes the sections in `book`'s manifest with `change`.
+    private func changeSections(of book: Book, _ change: (inout [[String: Any]]) -> Void) throws {
+        let location = try XCTUnwrap(AudioManifestLocation.find(in: book.bookFileURL))
+        try BookManifestFile.change(manifestAt: location, of: nil) { object in
+            var rows = object["segments"] as? [[String: Any]] ?? []
+            change(&rows)
+            object["segments"] = rows
+        }
+    }
+
+    /// Sections that share a file are each themselves when only names change.
+    func testSectionsOfOneFileKeepTheirChapters() throws {
+        let world = try makeIntegrationWorld("Edit Manifest Section Map")
+        let book = try makeTalkingBook(in: world, titles: ["1", "2", "3"])
+        let index = try XCTUnwrap(book.storedBookInfo()?.contentIndex)
+
+        XCTAssertEqual(TrackPlaces.chapterMap(from: index, to: index), [0: 0, 1: 1, 2: 2])
+    }
+
+    /// A reader playing the third section of a file whose names change stays
+    /// there, plays on in the same play, and goes on to the fourth.
+    func testAPlayingTalkingBookKeepsItsSectionWhenItsNamesChange() async throws {
+        let world = try makeIntegrationWorld("Edit Manifest Talking Reader")
+        let offset = AudioBookParser.characterOffset(forTime: 0.3)
+        let book = try makeTalkingBook(
+            in: world, titles: ["1", "2", "3", "4"], place: ReadingPosition(chapterIndex: 2, characterOffset: offset)
+        )
+        let reader = world.openReader(for: book)
+        defer { reader.stop() }
+        let loaded = await eventually(timeout: 10) { !reader.isLoading && reader.content != nil }
+        XCTAssertTrue(loaded)
+        reader.play()
+        let generation = reader.chapterPlaybackGeneration
+        try changeSections(of: book) { $0[2]["title"] = "Salt Pans" }
+
+        let found = BookManifestEditSessions().look(at: book)
+        guard case .adopted(let edit) = found else { return XCTFail("\(found)") }
+        world.library.commitManifestEdit(edit)
+
+        let shown = await eventually(timeout: 5) { reader.content?.chapters.map(\.title) == ["1", "2", "Salt Pans", "4"] }
+        XCTAssertTrue(shown, "The new names never showed")
+        XCTAssertEqual(reader.currentChapterIndex, 2, "The reader left its section")
+        XCTAssertGreaterThanOrEqual(reader.currentCharacterOffset, offset)
+        XCTAssertTrue(reader.isCurrentlyPlaying)
+        XCTAssertEqual(reader.chapterPlaybackGeneration, generation, "Playback began again")
+        let wentOn = await eventually(timeout: 10) { reader.currentChapterIndex == 3 }
+        XCTAssertTrue(wentOn, "The book did not go on to the next section")
+    }
+
+    /// An untouched talking book never differs from its record, whatever its
+    /// titles hold; sections reordered or retimed are not taken.
+    func testALookAtATalkingBookTakesNamesAlone() throws {
+        let world = try makeIntegrationWorld("Edit Manifest Talking Look")
+        let book = try makeTalkingBook(in: world, titles: ["", "  Padded  ", "Part Two", "4"], partBeforeFirst: "Part Two")
+        let sessions = BookManifestEditSessions()
+        for _ in 0..<2 {
+            let found = sessions.look(at: book)
+            guard case .unchanged = found else { return XCTFail("An untouched book differed: \(found)") }
+        }
+
+        try changeSections(of: book) { $0.swapAt(1, 2) }
+        let reordered = sessions.look(at: book)
+        guard case .missing = reordered else { return XCTFail("Sections out of order were taken: \(reordered)") }
+        try changeSections(of: book) { rows in
+            rows.swapAt(1, 2)
+            rows[1]["startTime"] = 2.5
+            rows[1]["title"] = "Retimed"
+        }
+        let retimed = sessions.look(at: book)
+        guard case .missing = retimed else { return XCTFail("A retimed section was taken: \(retimed)") }
+    }
+
+    /// A manifest of tracks that arrives by sync is left for the reader's or
+    /// the editor's look, which shows what it takes.
+    func testAnArrivedManifestOfTracksIsLeftForTheReadersLook() async throws {
+        let world = try makeIntegrationWorld("Edit Manifest Arrived Tracks")
+        let book = try world.makeSilentAudioBook(
+            title: "Harbour Pilots", trackDurations: [0.2, 0.2], manifest: #"{"tracks": ["02.wav", "01.wav"]}"#
+        )
+        let location = try XCTUnwrap(AudioManifestLocation.find(in: book.bookFileURL))
+        try save(#"{"tracks": ["01.wav", "02.wav"]}"#, to: location.url)
+
+        await world.library.takeArrivedSectionNames(of: book.id, at: ["Tracks/manifest.json"])?.value
+        // A look that was asked for has run once a block queued after it has.
+        BookManifestEditSessions.shared.queue.sync {}
+
+        let found = BookManifestEditSessions.shared.look(at: try XCTUnwrap(world.library.bookByID(book.id)))
+        guard case .adopted = found else { return XCTFail("The arrived order was taken unseen: \(found)") }
+    }
+
     /// The chapter files of `reader`'s audiobook once it has loaded, each
     /// as a resolved path, waiting for the load without holding the main
     /// actor, on which it finishes.
@@ -969,6 +1075,22 @@ final class BookManifestEditTests: XCTestCase {
         XCTAssertEqual(object["chapters"] as? [String: String], ["b.m4a": "Bravo"])
         let clips = ((object["segments"] as? [[String: Any]])?.first?["clips"] as? [[String: Any]]) ?? []
         XCTAssertEqual(clips.compactMap { $0["file"] as? String }, ["b.m4a"])
+    }
+
+    /// A section's name clip, and those of the headings before it, follow
+    /// their track too, or a later naming would look for the old file (FMT63).
+    func testARenameFollowsTheNameClips() throws {
+        let clip: [String: Any] = ["file": "b.ogg", "startTime": 0, "endTime": 1]
+        var object: [String: Any] = [
+            "segments": [["title": "One", "file": "b.ogg", "nameClip": clip, "headingsBefore": [["title": "Part", "nameClip": clip]]]]
+        ]
+
+        BookManifestFile.renameTrack("b.ogg", to: "b.m4a", in: &object)
+
+        let section = try XCTUnwrap((object["segments"] as? [[String: Any]])?.first)
+        XCTAssertEqual((section["nameClip"] as? [String: Any])?["file"] as? String, "b.m4a")
+        let heading = try XCTUnwrap((section["headingsBefore"] as? [[String: Any]])?.first)
+        XCTAssertEqual((heading["nameClip"] as? [String: Any])?["file"] as? String, "b.m4a")
     }
 
     /// A radio book: silent tracks a.wav, b.m4a, and c.wav in the one

@@ -25,6 +25,17 @@ final class UndescribedPictureTests: XCTestCase {
 
     // MARK: - The Notes
 
+    /// A late image can follow punctuation, even when its first mark
+    /// combines with the opening bracket as a single Character.
+    func testAPictureOpenerIsFoundAsBytes() {
+        let prose = String(repeating: "¡Sí! [one](<one>) ", count: 100)
+        XCTAssertTrue(PictureMarkdown.images(in: prose + "!").isEmpty)
+        let images = PictureMarkdown.images(in: prose + "!![\u{301}](<a.png>)")
+        XCTAssertEqual(images.map(\.destination), ["a.png"])
+        XCTAssertEqual(images.map(\.alternativeText), ["\u{301}"])
+        XCTAssertTrue(PictureMarkdown.notingUndescribed(prose + "![](<b.png>)", words: Self.words).wroteAny)
+    }
+
     /// The note stands at the picture's place, as the words of a picture whose
     /// source is known, and the picture keeps its file.
     func testAPictureWithoutADescriptionSaysSo() throws {

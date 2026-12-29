@@ -46,6 +46,10 @@ package struct AudioSegment: Hashable, Sendable {
     /// whose title is the book's, which is every section but those the import
     /// named from their audio, and every section imported before it could.
     package var bookTitle: String?
+    /// The name heard in the audio that replaced `bookTitle`, so that a name
+    /// typed over it in manifest.json is told apart and left alone (FMT63,
+    /// D3). Nil where nothing was heard, and for a book named before it was kept.
+    package var heardTitle: String?
     /// The headings that begin where the section begins, before its own, in
     /// the book's order: a part's heading whose first chapter starts at the
     /// part's very start, so that the part has no audio of its own. Empty
@@ -187,7 +191,7 @@ package struct AudioSectionHeading: Hashable, Sendable {
 extension AudioSegment: Codable {
     /// The keys of a section in manifest.json.
     private enum CodingKeys: String, CodingKey {
-        case title, file, startTime, endTime, clips, level, nameClip, headingsBefore, bookTitle, goesBack, pages
+        case title, file, startTime, endTime, clips, level, nameClip, headingsBefore, bookTitle, heardTitle, goesBack, pages
     }
 
     /// Read a section as manifest.json stores it. `clips`, when present
@@ -215,6 +219,7 @@ extension AudioSegment: Codable {
         nameClip = try? container.decodeIfPresent(AudioClip.self, forKey: .nameClip)
         headingsBefore = (try? container.decodeIfPresent([AudioSectionHeading].self, forKey: .headingsBefore)) ?? []
         bookTitle = try? container.decodeIfPresent(String.self, forKey: .bookTitle)
+        heardTitle = try? container.decodeIfPresent(String.self, forKey: .heardTitle)
         goesBack = (try? container.decodeIfPresent(Bool.self, forKey: .goesBack)) ?? false
         pages = container.readableAudioPages(Page.self, forKey: .pages)
     }
@@ -243,6 +248,7 @@ extension AudioSegment: Codable {
             try container.encode(headingsBefore, forKey: .headingsBefore)
         }
         try container.encodeIfPresent(bookTitle, forKey: .bookTitle)
+        try container.encodeIfPresent(heardTitle, forKey: .heardTitle)
         if goesBack {
             try container.encode(goesBack, forKey: .goesBack)
         }

@@ -45,6 +45,8 @@ struct BookSettingsLayout: Equatable, Sendable {
         case web
         /// Narrator or Text, for a recording with its own timed words.
         case narration
+        /// A talking book's chapter names: from the speech, or the book's own.
+        case chapterNames
         /// How many pictures the book has, once they are counted.
         case pictures
         /// Kept on all devices, and Remove Download.
@@ -74,15 +76,18 @@ struct BookSettingsLayout: Equatable, Sendable {
     ///   - liesInAPlace: Whether its feed, a folder around it, or the Reading
     ///     List has a voice, speed, or pitch of its own.
     ///   - syncIsOn: Whether iCloud sync is on.
+    ///   - offersChapterNames: Whether its chapters can be named from the
+    ///     speech, or its own names put back.
     init(
         of book: Book, info: LibraryBookInfo, feedTitle: String? = nil, transcriptLine: String? = nil,
-        offersNarration: Bool = false, liesInAPlace: Bool = false, syncIsOn: Bool = false
+        offersNarration: Bool = false, liesInAPlace: Bool = false, syncIsOn: Bool = false,
+        offersChapterNames: Bool = false
     ) {
         sections = Part.allCases.compactMap { part in
             let rows: [Row] = switch part {
             case .playback: Self.playback(of: PlaybackKind(of: book), liesInAPlace: liesInAPlace)
             case .details: Self.details(of: book, info: info, feedTitle: feedTitle, transcriptLine: transcriptLine)
-            case .kind: Self.kind(of: book, offersNarration: offersNarration)
+            case .kind: Self.kind(of: book, offersNarration: offersNarration, offersChapterNames: offersChapterNames)
             case .file: Self.file(of: book, info: info, syncIsOn: syncIsOn)
             }
             return rows.isEmpty ? nil : Section(part: part, heading: BookSettingsWording.heading(of: part, for: book), rows: rows)
@@ -170,10 +175,11 @@ struct BookSettingsLayout: Equatable, Sendable {
     /// What only some kinds of file have. A feed's item keeps the name of its
     /// braille code, and nothing that would read it again: the feed downloads
     /// it afresh.
-    private static func kind(of book: Book, offersNarration: Bool) -> [Row] {
+    private static func kind(of book: Book, offersNarration: Bool, offersChapterNames: Bool) -> [Row] {
         let rereads = BookInfoRereadModel.rows(for: book).map(Row.reread)
         guard !book.hasReadOnlyBookInfo else { return rereads }
         return rereads + (BookWebRows.hasRows(for: book) ? [.web] : []) + (offersNarration ? [.narration] : [])
+            + (offersChapterNames ? [.chapterNames] : [])
     }
 
     // MARK: - The File

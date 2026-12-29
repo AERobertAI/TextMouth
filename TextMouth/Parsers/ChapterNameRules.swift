@@ -322,12 +322,35 @@ package enum ChapterNameRules {
     package static func languageCode(of tag: String?) -> String? {
         guard let primary = tag?.trimmingCharacters(in: .whitespacesAndNewlines)
             .split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map({ $0.lowercased() }),
-              (2...3).contains(primary.count), primary.allSatisfy(\.isLetter) else { return nil }
+              (2...3).contains(primary.count), primary.allSatisfy(\.isLetter) else { return languageCode(namedBy: tag) }
         guard primary.count == 3 else { return primary }
         // ISO 639-2 has two codes for some languages, the bibliographic
         // ("fre") and the terminologic ("fra"); `Locale` knows the second.
         return threeLetterCodes[primary] ?? Locale.LanguageCode(primary).identifier(.alpha2)
     }
+
+    /// The code of the language `name` names in words, in English
+    /// ("German") or in the language itself ("Deutsch"), as some books write
+    /// their `dc:language`; nil for anything else. A word of two or three
+    /// letters is taken for a code, not a name.
+    private static func languageCode(namedBy name: String?) -> String? {
+        guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), name.count > 3 else { return nil }
+        return codesByName[name.lowercased()]
+    }
+
+    /// Every two-letter code by its language's names, lowercased. Built once,
+    /// and only for a book that names its language in words: it asks the
+    /// system for two names of each of some 180 languages, and the rules ask
+    /// for a book's language again for every chapter heard.
+    private static let codesByName: [String: String] = {
+        let english = Locale(identifier: "en_US")
+        let pairs = Locale.LanguageCode.isoLanguageCodes.map(\.identifier).filter { $0.count == 2 }.flatMap { code in
+            [english, Locale(identifier: code)].compactMap { locale in
+                locale.localizedString(forLanguageCode: code).map { ($0.lowercased(), code) }
+            }
+        }
+        return Dictionary(pairs, uniquingKeysWith: { first, _ in first })
+    }()
 
     /// The bibliographic three-letter codes whose two-letter language `Locale`
     /// does not map from them.

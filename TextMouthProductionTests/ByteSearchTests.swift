@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // MARK: - Searching for One Byte, and the Readers That Use It
 
@@ -29,6 +30,24 @@ final class ByteSearchTests: XCTestCase {
     }
 
     // MARK: - The search
+
+    /// A search that resumes at an offset returns an absolute byte index.
+    /// Include adjacent matches, a zero byte, and the empty suffix.
+    func testAResumedSearchReturnsTheIndexInTheWholeBuffer() {
+        for sample in ["", ":\u{0}é::本:"] {
+            let input = Array(sample.utf8)
+            input.withUnsafeBufferPointer { buffer in
+                for start in 0...input.count {
+                    for byte in bytes {
+                        XCTAssertEqual(
+                            ByteSearch.firstIndex(of: byte, in: buffer, from: start),
+                            input.dropFirst(start).firstIndex(of: byte)
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     /// The answer is the walk's, for every sample and byte, whether the
     /// string is native or bridged.

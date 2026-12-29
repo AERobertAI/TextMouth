@@ -1694,8 +1694,13 @@ extension LibraryViewModel {
         if contentAsRecorded, PageReaderVersions.vouchesForText(of: book) { return .readAgain }
         guard sourceStamp != nil || contentChanged else { throw CocoaError(.fileReadNoSuchFile) }
         let kept = try access.read(cacheURL) { try Data(contentsOf: cacheURL) }
+        /// Whether content.md is `text`, as a generation writes it or as Edit Text has shortened it since (V06).
+        func isKept(_ text: MarkdownCacheService.ExtractedText?) -> Bool {
+            guard let text else { return false }
+            return text.bytes == kept || Data(MarkdownLiteral.forEditing(text.markdown, tables: book.tableReading) { _ in }.utf8) == kept
+        }
         if !contentChanged {
-            if try MarkdownCacheService.extractedText(for: book, includesPages: false)?.bytes == kept {
+            if try isKept(MarkdownCacheService.extractedText(for: book, includesPages: false)) {
                 return .readAgain
             }
             // A Kindle book stored before .mobi had a page reader (it has no stamp) holds what the
@@ -1703,7 +1708,7 @@ extension LibraryViewModel {
             // words, with the book's own headings and pages. Compared with the half it was stored
             // from, it is TextMouth's own text, and is read again without a copy (S6).
             if book.format == .mobi, book.pageReaderVersion == nil,
-               try MarkdownCacheService.extractedText(for: book, includesPages: false, kindleHalf: .mobi6)?.bytes == kept {
+               try isKept(MarkdownCacheService.extractedText(for: book, includesPages: false, kindleHalf: .mobi6)) {
                 return .readAgain
             }
         }
@@ -1724,7 +1729,7 @@ extension LibraryViewModel {
             // while TextMouth was closed, but look again at the next launch.
             return contentChanged ? .tryAgainNextLaunch : .changed(kept)
         }
-        if withPages?.bytes == kept {
+        if isKept(withPages) {
             return .writtenWithPages
         }
         return contentChanged ? .stale : .changed(kept)
