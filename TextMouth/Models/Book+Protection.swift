@@ -30,8 +30,8 @@ extension Book {
     var originalReadingFormat: BookFormat {
         guard format == .comic, ProtectionDetector.keptScheme(ofFileAt: bookFileURL) == .sealed else { return format }
         let base = bookFileURL.deletingPathExtension()
-        if bookFileURL.pathExtension == "cbz", UUID(uuidString: base.deletingPathExtension().lastPathComponent) != nil,
-           let folder = BookFormat(rawValue: base.pathExtension), folder.canBeKeptAsFolder { return folder }
+        if bookFileURL.pathExtension == "cbz", let reading = BookFormat(rawValue: base.pathExtension),
+           !reading.isAudio { return reading }
         return BookFormat.format(forExtension: bookFileURL.pathExtension.lowercased()) ?? format
     }
 

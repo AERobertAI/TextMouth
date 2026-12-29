@@ -535,6 +535,13 @@ enum BookExportService {
             return audioItem(at: file, of: book, stem: stem, isHere: isHere, access: access)
         }
         guard isHere else { return nil }
+        // A sealed ZIP, such as a DAISY book, must come back through the
+        // locked-book importer, never the batch archive extractor. Keep
+        // the original name and extension inside the authenticated file.
+        if book.protectionScheme == .sealed {
+            let name = "\(stem).\(book.originalReadingFormat.rawValue).cbz"
+            return standaloneItem(.originalFile, files: [copy(file, as: name)], access: access)
+        }
         if isLooseDAISYEntry(file, of: book), !book.isPasswordProtected {
             return looseDAISYItem(entry: file, of: book, stem: stem, access: access)
         }

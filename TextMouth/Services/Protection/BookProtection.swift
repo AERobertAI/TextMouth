@@ -75,7 +75,10 @@ enum BookProtection {
                 // A peer installs new files before removing old ones.
                 // Give a wrapped folder its own name so neither endpoint
                 // must replace a nonempty directory with a regular file.
-                if before.contains(where: { $0.path == name && $0.digest == nil }) {
+                // An ambiguous extension (such as a DAISY or braille ZIP)
+                // also needs to name its reader while the book is closed.
+                if BookFormat.format(forExtension: book.bookFileURL.pathExtension.lowercased()) != book.format
+                    || before.contains(where: { $0.path == name && $0.digest == nil }) {
                     destination = folder.appendingPathComponent("\(book.id.uuidString).\(book.format.rawValue).cbz")
                 }
                 let wrapped = try plan.seal(package, to: destination, password: password)
@@ -116,7 +119,12 @@ enum BookProtection {
             // notes made since the wrapper was created.
             let prior: StoredBookRecord?
             if case .removeNative = edit { prior = record }
-            else if file == nil { prior = try StoredBookRecord.toReplace(in: folder) }
+            else if file == nil {
+                // A separately imported wrapper has a new library identity.
+                // Never reinstate the sender's feed or automatic downloads.
+                let original = try StoredBookRecord.read(from: folder)
+                prior = original.info.metadata.bookID == book.id ? original : nil
+            }
             else { prior = nil }
             try next.bookInfo(replacing: prior, contentIndex: nil, revisionFloor: record.info.state.revision ?? 0,
                               takingStandingReadingState: false).saveRecord(to: folder)
@@ -157,7 +165,10 @@ enum BookProtection {
     private static func carryCompanions(
         _ entries: [SealedBook.Entry], of book: Book, to folder: URL, keepingReading: Bool
     ) throws {
-        let excluded = [book.bookFileURL.lastPathComponent, TextMouthPaths.bookInfoFileName, StorePointer.fileName]
+        // Locked imports have an empty, generated index. The real one,
+        // if any, is restored from the envelope alongside the text.
+        let excluded = [book.bookFileURL.lastPathComponent, TextMouthPaths.bookInfoFileName,
+                        TextMouthPaths.contentIndexFileName, StorePointer.fileName]
         let files = FileManager.default
         for entry in entries where !excluded.contains(entry.path) {
             if !keepingReading, [SealedText.name, SealedText.optOut].contains(entry.path) { continue }
@@ -360,8 +371,6 @@ extension Book {
         guard original.format == plan.format else { throw UnlockFailure.damaged }
         var row = self
         row.format = plan.format
-        row.unknownKeys = UnknownKeys((plan.extraFields ?? [:]).merging(unknownKeys.members) { _, current in current })
-        row.unknownKeys.unreadable = (plan.unreadableFields ?? [:]).merging(unreadableFields) { _, current in current }
         row.bookmarks = try bookmarks.map { try $0.opened(using: file.readingKey) }
         if let saved = readingPosition, let earlier = original.readingPosition,
            saved.chapterIndex == earlier.chapterIndex, saved.characterOffset == earlier.characterOffset {
@@ -379,6 +388,8 @@ extension Book {
         row.epubIdentifier = original.epubIdentifier
         row.epubVersion = original.epubVersion
         if original.id == id {
+            row.unknownKeys = UnknownKeys((plan.extraFields ?? [:]).merging(unknownKeys.members) { _, current in current })
+            row.unknownKeys.unreadable = (plan.unreadableFields ?? [:]).merging(unreadableFields) { _, current in current }
             row.sourceFilePath = original.sourceFilePath
             row.webSource = original.webSource
         }

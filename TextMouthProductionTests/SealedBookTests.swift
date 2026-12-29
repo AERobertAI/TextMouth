@@ -294,6 +294,65 @@ final class SealedBookTests: XCTestCase {
         XCTAssertThrowsError(try BookContentAnalysisService.loadSavedText(of: earlier))
     }
 
+    /// A wrapped source can itself be an archive. Export must make one
+    /// locked book that imports without asking the batch ZIP reader to
+    /// unpack the wrapper. The copy gets a new identity and no old job.
+    @MainActor
+    func testExportReimportsAsOneLockedBookAndRestoresTheSource() throws {
+        let entries = DAISYPackageFixtures.navigationBook.map { TestZIPEntry($0.key, Data($0.value.utf8)) }
+        let original = try makeTemporaryZip(prefix: "SealedDaisy", orderedEntries: entries)
+        defer { try? FileManager.default.removeItem(at: original) }
+        var book = try FileImportService.importFileWithReport(from: original).book
+        let package = book.tmbDirectory
+        let id = book.id
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: package)
+            PasswordChangeJournal.finish(id)
+        }
+        XCTAssertEqual(book.format, .daisy)
+        var web = WebSource(address: try XCTUnwrap(URL(string: "https://example.invalid/manual")))
+        web.reloadHours = 24
+        book.webSource = web
+        try book.makeBookInfo().saveRecord(to: package)
+        // An edited reading has a real index before protection. The
+        // imported lock gets an empty one which must never supplant it.
+        let index = try Data(contentsOf: TextMouthPaths.contentIndexPath(in: package))
+        try SavedFile.write(words, to: MarkdownCacheService.cacheURL(for: book))
+        let protected = try BookProtection.apply(.protect(password), to: book).book
+        addTeardownBlock { ProtectionDetector.forget(protected.bookFileURL) }
+        let folder = try makeSandboxDirectory("ExportOneWrapper")
+        let outcome = BookExportService.export([BookExportService.offer(for: protected)], kinds: [.originalFile], to: folder)
+        XCTAssertTrue(outcome.failures.isEmpty)
+        XCTAssertEqual(outcome.exported.count, 1)
+        let exported = try XCTUnwrap(outcome.exported.first)
+        XCTAssertFalse(ArchiveInspection.isArchive(named: exported.lastPathComponent))
+        XCTAssertEqual(LibraryViewModel.protectedFiles(in: [exported]).count, 1)
+        let imported = try FileImportService.importFileWithReport(from: exported)
+        let copy = imported.book
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: copy.tmbDirectory)
+            PasswordChangeJournal.finish(copy.id)
+            ProtectionDetector.forget(copy.bookFileURL)
+        }
+        XCTAssertTrue(imported.isLocked)
+        XCTAssertTrue(copy.isLocked)
+        XCTAssertNotEqual(copy.id, book.id)
+        XCTAssertEqual(copy.originalReadingFormat, book.format)
+        XCTAssertEqual(copy.md5Hash, protected.md5Hash)
+        let held = try SealedFile.unlock(copy.bookFileURL, password: password)
+        let read = try SealedBook.read(copy, from: held)
+        XCTAssertTrue(read.chapters.map(\.text).joined().contains("small washers"))
+        let plain = try BookProtection.apply(.remove(held), to: copy).book
+        XCTAssertEqual(plain.bookFileURL.lastPathComponent, original.lastPathComponent)
+        XCTAssertEqual(try Data(contentsOf: plain.bookFileURL), try Data(contentsOf: original))
+        XCTAssertEqual(try Data(contentsOf: TextMouthPaths.contentIndexPath(in: plain.tmbDirectory)), index)
+        let saved = try StoredBookRecord.read(from: plain.tmbDirectory).info
+        XCTAssertEqual(saved.metadata.bookID, copy.id)
+        XCTAssertNil(saved.metadata.webSource)
+        XCTAssertTrue(SealedFile.recognizes(protected.bookFileURL))
+        XCTAssertTrue(SealedFile.recognizes(exported))
+    }
+
     /// A normal book also opens directly from the source with caching off.
     /// A stop after exchange can leave the previous extension on the row.
     func testNoReadingCopyAndAnOldIndex() throws {
