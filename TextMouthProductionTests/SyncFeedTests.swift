@@ -884,6 +884,64 @@ final class SyncFeedTests: XCTestCase {
 /// Mac's subscription reaches the iPhone with its folder and settings, and a
 /// setting the iPhone changes comes back. No network and no iCloud.
 final class SyncFeedTwoDeviceTests: XCTestCase {
+    /// Time the actual first exchange through the sandbox drive, including the
+    /// baseline and both devices' registers. No window, network or episode files.
+    /// Each feed has 500 receipts, but just one item with a place, bookmark and played date.
+    func testFirstSyncOfOneHundredFeedsOfFiveHundredEpisodes() async throws {
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("feed-places-scale"))
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        var library = Library(), records: [UUID: FeedRecord] = [:]
+        for number in 0..<100 {
+            let folder = BookFolder(name: "Show \(number)")
+            library.folders.append(folder)
+            let url = try XCTUnwrap(URL(string: "https://example.com/show/\(number)"))
+            let show = Feed(feedURL: url, folderID: folder.id, subscribedDate: date)
+            let items = (0..<500).map { index in
+                var item = FeedItem(id: "guid:\(index)", title: "Item", firstSeen: date)
+                if index == 0 { item.playedDate = date }
+                return item
+            }
+            records[show.id] = FeedRecord(feed: show, items: items)
+            var row = SyncTestFixtures.book()
+            row.feedLink = FeedBookLink(feedID: show.id, itemID: "guid:0")
+            row.readingPosition = ReadingPosition(characterOffset: 720)
+            row.readingPosition?.lastUpdated = date
+            row.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 240, label: "Revisit", dateCreated: date)]
+            library.books.append(row)
+        }
+        let feeds = records.values.map(\.feed)
+        let started = Date()
+        let first = try await world.mac.engine.record(library: library, feeds: feeds, feedRecords: records)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        let merged = await world.phone.engine.application(for: Library(), feeds: [], voices: nil)
+        try await world.phone.engine.didApply(merged, keys: merged.appliedKeys)
+        let elapsed = Date().timeIntervalSince(started)
+
+        // Existing receipts, subscription fields and folders account for 51,100.
+        XCTAssertEqual(first.recorded, 50_000 + 800 + 300 + 300)
+        XCTAssertEqual(merged.feeds.feedsToAdd.count, 100)
+        XCTAssertEqual(merged.feeds.waiting.count, 100)
+        XCTAssertEqual(merged.appliedKeys.filter { $0.episode != nil }.count, 300)
+        XCTAssertTrue(merged.library.books.isEmpty)
+        let repeated = try await world.mac.engine.record(library: library, feeds: feeds, feedRecords: records)
+        XCTAssertEqual(repeated.recorded, 0)
+
+        // A later checkpoint needs just one small file, even in this library.
+        let index = try XCTUnwrap(library.books.indices.first)
+        library.books[index].readingPosition = ReadingPosition(characterOffset: 840)
+        let changed = try await world.mac.engine.record(library: library, feeds: feeds, feedRecords: records)
+        XCTAssertEqual(changed.recorded, 1)
+        /// Count actual saved bytes, including the version, IDs and stamps.
+        func bytes(_ sequence: Int) throws -> Int {
+            let file = world.mac.files.outboxFolder.appendingPathComponent(SyncNames.changeFile(seq: sequence, kind: .changes))
+            return try XCTUnwrap(file.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+        }
+        let initial = try bytes(1), checkpoint = try bytes(2)
+        XCTAssertLessThan(checkpoint, 1_024)
+        print("SYNC_TIMING FR56 100 × 500, \(first.recorded) keys, \(initial) bytes in \(elapsed)s, checkpoint \(checkpoint) bytes")
+    }
+
     /// Both listeners subscribed before joining. A Mac checkpoint predates
     /// that meeting, a later iPhone edit goes under the older ID, and a
     /// bookmark comes back. Neither package nor feed link is renamed.
