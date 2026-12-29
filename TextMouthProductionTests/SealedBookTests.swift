@@ -516,6 +516,39 @@ final class SealedBookTests: XCTestCase {
         XCTAssertTrue(BookTextEditSessions.holdsTakenEdit(plain, access: .live))
     }
 
+    /// A cold opening can leave an extracted source behind if the
+    /// process stops before its defer. Check the real launch sweep,
+    /// including an active reading that must survive the same sweep.
+    @MainActor
+    func testLaunchRemovesOnlyTheAbandonedPrivateReading() async throws {
+        let book = try makeBook()
+        let wrapped = try BookProtection.apply(.protect(password), to: book)
+        let package = wrapped.book.tmbDirectory
+        let stopped = try ImportStaging.forProtection(of: package, reading: true)
+        defer { stopped.discard() }
+        let live = try ImportStaging.forProtection(of: package, reading: true)
+        defer { live.discard() }
+        let attributes = try FileManager.default.attributesOfItem(atPath: stopped.directory.path)
+        XCTAssertEqual((attributes[.posixPermissions] as? NSNumber)?.intValue, 0o700)
+        let parent = stopped.directory.deletingLastPathComponent()
+        XCTAssertEqual(parent.standardizedFileURL.path, MachineLocalPaths.importStaging.standardizedFileURL.path)
+        XCTAssertEqual(try parent.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+        let key = try XCTUnwrap(wrapped.file)
+        let plan = try SealedBook.unpack(key, at: wrapped.book.bookFileURL, into: stopped.directory)
+        let extracted = stopped.directory.appendingPathComponent(plan.source)
+        XCTAssertEqual(try Data(contentsOf: extracted), words)
+        let abandoned = stopped.directory
+        stopped.leaveForRecovery()
+        defer { ImportStaging.removeStagedPackage(at: abandoned) }
+
+        let library = LibraryViewModel(initializeServices: false)
+        library.sweepLeftoversOfStoppedSaves()
+        let swept = await eventually(timeout: 15) { !FileManager.default.fileExists(atPath: abandoned.path) }
+        XCTAssertTrue(swept)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: live.directory.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: wrapped.book.bookFileURL.path))
+    }
+
     /// A stale Markdown file can arrive after its book. Keep the draft
     /// without making it the new edition's reading on change or removal.
     func testLateTextTravelsAsAKeptCopyInsteadOfReplacingTheBook() throws {
