@@ -252,6 +252,13 @@ extension PhoneLibraryEditTests {
         reading.openBookIDs = Set(selection.map(\.id))
         let warning = reading.deletionMessage(RemovalChoiceWording(books: selection, movesToTrash: false).title, deleting: selection)
         XCTAssertTrue(warning.hasSuffix("1 open book closes; 2 open downloads close."), warning)
+        // The feed asks with its dictionary values. Removing the same downloads
+        // from the library should name exactly the same readers that will close.
+        let downloads = ["discussion": episode, "debate": another]
+        let question = RemovalChoiceWording(books: [episode, another], movesToTrash: false).title
+        let fromFeed = reading.deletionMessage(question, deleting: downloads.values)
+        XCTAssertTrue(fromFeed.hasSuffix("2 open downloads close."), fromFeed)
+        XCTAssertEqual(fromFeed, reading.deletionMessage(question, deleting: [episode, another]))
         // The download on another device stays, so only the books are said to go there.
         let reach = "Sync is on, so books you remove here are also deleted on your other devices."
         XCTAssertTrue(mixed.message.contains(reach), mixed.message)

@@ -20,8 +20,13 @@ extension LibraryViewModel {
     /// plays and those that are open, which close (`readerCloser`), and the
     /// conversions of the books' audio. A book that stays, as the refusal
     /// then says, stops and closes nothing, so nothing is said of it.
+    /// Share this and both of its collection queries between a library
+    /// selection and a feed's dictionary of downloads, without copying
+    /// the downloads into an array to ask the question.
     /// - Parameter downloadsWith: When Remove from Library Only is also
     ///   offered, the button that actually removes the downloads.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     func deletionMessage(
         _ message: String, deleting books: some Collection<Book>, sharing: RemovalSharing? = nil,
         syncIsOn: Bool = false, folderName: String? = nil, downloadsWith button: String? = nil
@@ -114,6 +119,8 @@ extension LibraryViewModel {
     /// What the removal of `books` stops: the one that plays, the others that
     /// are open, in a reader or the audio editor, and the conversions of the
     /// audio of any. None is of a book that stays for the work on it.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     private func whatStops(with books: some Collection<Book>) -> (playing: Book?, open: [Book], converting: Set<UUID>) {
         let player = playingBookID()
         let openInReaders = openBookIDsNow

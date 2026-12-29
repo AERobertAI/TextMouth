@@ -262,6 +262,9 @@ struct RemovalSharing: Equatable {
 
 extension LibraryViewModel {
     /// Only a complete selection of the owners can take their files.
+    /// Keep one implementation for the collections passed to deletionMessage.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     func removalSharing(_ books: some Collection<Book>) -> RemovalSharing {
         let own = books.compactMap { bookByID($0.id) }.filter { !$0.isFeedItem }
         guard !own.isEmpty else { return RemovalSharing() }
