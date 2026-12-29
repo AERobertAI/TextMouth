@@ -215,4 +215,34 @@ final class RightToLeftLayoutTests: XCTestCase {
         XCTAssertTrue(englishInEnglish.contains("<button id=\"tm-previous-part\" type=\"button\">"), englishInEnglish)
         XCTAssertTrue(englishInEnglish.contains("<span id=\"pg0\" role=\"doc-pagebreak\""), englishInEnglish)
     }
+
+    // MARK: - Plain Text and ReadOnlyTextArea Direction
+
+    /// Mac plain text follows the book's reading direction (Arabic/Hebrew -> RTL,
+    /// English -> LTR) regardless of the interface language.
+    func testReaderTextAreaBookLayoutDirectionFollowsBookLanguageAndText() {
+        XCTAssertEqual(ReaderTextArea.bookLayoutDirection(language: "ar", text: "1. Chapter"), .rightToLeft)
+        XCTAssertEqual(ReaderTextArea.bookLayoutDirection(language: "he", text: "1. Chapter"), .rightToLeft)
+        XCTAssertEqual(ReaderTextArea.bookLayoutDirection(language: nil, text: "مرحبا بالعالم."), .rightToLeft)
+        XCTAssertEqual(ReaderTextArea.bookLayoutDirection(language: nil, text: "שלום עולם."), .rightToLeft)
+        XCTAssertEqual(ReaderTextArea.bookLayoutDirection(language: "en", text: "مرحبا"), .leftToRight)
+        XCTAssertEqual(ReaderTextArea.bookLayoutDirection(language: nil, text: "Hello world."), .leftToRight)
+    }
+
+    /// Hosting `ReadOnlyTextArea` in RTL propagates layout direction to both
+    /// `NSScrollView` and `NSTextView` while keeping natural paragraph direction.
+    func testReadOnlyTextAreaFollowsLayoutDirectionWithNaturalParagraphs() throws {
+        let view = ReadOnlyTextArea(text: "Hello\nمرحبا", label: "Description")
+            .environment(\.layoutDirection, .rightToLeft)
+        let controller = NSHostingController(rootView: view)
+        _ = controller.sizeThatFits(in: NSSize(width: 300, height: 120))
+        controller.view.layoutSubtreeIfNeeded()
+
+        let scrollView = try XCTUnwrap(firstDescendant(of: NSScrollView.self, in: controller.view))
+        let textView = try XCTUnwrap(scrollView.documentView as? NSTextView)
+        XCTAssertEqual(scrollView.userInterfaceLayoutDirection, .rightToLeft)
+        XCTAssertEqual(textView.userInterfaceLayoutDirection, .rightToLeft)
+        XCTAssertEqual(textView.alignment, .natural)
+        XCTAssertEqual(textView.baseWritingDirection, .natural)
+    }
 }

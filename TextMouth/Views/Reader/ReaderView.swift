@@ -1,5 +1,6 @@
 import SwiftUI
 import TextMouthBase
+import TextMouthExport
 
 /// A reader window's content: the book, its toolbar, and its panels, each a
 /// sheet over the reader that a toolbar button or a menu command opens.
@@ -673,13 +674,27 @@ struct ReaderTextArea: View {
         #endif
     }
 
+    /// The reading direction of the book's plain text: right-to-left when the
+    /// book's declared language is RTL, or when an untagged passage opens with
+    /// an RTL letter; left-to-right otherwise, independent of the interface
+    /// language so an Arabic book in an English interface and an English book
+    /// in an Arabic interface both align and punctuate naturally.
+    static func bookLayoutDirection(language: String?, text: String) -> LayoutDirection {
+        let isRTL = language.map(ExportTextDirection.isRightToLeft)
+            ?? ExportTextDirection.opensFromTheRight(text)
+        return isRTL ? .rightToLeft : .leftToRight
+    }
+
     /// The window of text around the current position, laid out across the
-    /// area's width.
+    /// area's width in the book's own reading direction.
     private var visibleText: some View {
-        Text(viewModel.displayVisibleTextWindow)
+        let text = viewModel.displayVisibleTextWindow
+        let direction = Self.bookLayoutDirection(language: ExportBookDetails(viewModel.book).knownLanguage, text: text)
+        return Text(text)
             .font(.body)
             .padding()
             .frame(maxWidth: .infinity, alignment: .leading)
+            .environment(\.layoutDirection, direction)
     }
 }
 
