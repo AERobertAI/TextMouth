@@ -175,6 +175,7 @@ package enum PDFTextParser {
         let hasOutline = !outline.isEmpty
         // Each page's Markdown, empty for a page without text.
         var pageTexts: [String] = []
+        var margins: [Int: [MarginLine]] = [:]
         var diagnoses: [PDFPageDiagnosis] = []
         var ocr = OCRSession(recognizer: recognizer)
         // Every page's label as PDFKit gives it, in page order, whether or
@@ -197,6 +198,7 @@ package enum PDFTextParser {
             }
             diagnoses.append(reading.diagnosis)
             pageTexts.append(reading.markdown)
+            if !reading.margins.isEmpty { margins[i] = reading.margins }
         }
 
         var diagnostics = PDFExtractionDiagnostics(
@@ -221,6 +223,7 @@ package enum PDFTextParser {
             throw PDFParserError.noTextContent
         }
 
+        omitMargins(margins, in: &pageTexts)
         joinDividedWords(in: &pageTexts, on: diagnostics.pagesWithEmbeddedTextOnly)
         // A page OCR read keeps the text its book has where that is clearly
         // more, and one OCR stopped on (B252) wherever it has any.
@@ -276,6 +279,7 @@ package enum PDFTextParser {
     private struct PageReading {
         var markdown: String
         var diagnosis: PDFPageDiagnosis
+        var margins: [MarginLine] = []
     }
 
     /// Reads one page. Its embedded text is always kept, however short. A
@@ -312,16 +316,15 @@ package enum PDFTextParser {
             embeddedLines: lineBounds.compactMap { $0 },
             rotation: page.rotation
         )
-        if detectsHeadings {
-            var layout = Layout(page: page, count: lines.count, known: lineBounds)
-            joinTitles(in: &lines, layout: &layout)
-        }
+        var layout = Layout(page: page, count: lines.count, known: lineBounds)
+        if detectsHeadings { joinTitles(in: &lines, layout: &layout) }
 
         let recognition = regions.isEmpty ? nil : ocr.recognize(regions, on: page)
         guard let recognition, !recognition.lines.isEmpty else {
             let diagnosis = PDFPageDiagnosis(pageNumber: number, source: .embedded, recognition: recognition?.outcome ?? .notNeeded)
             let text = joinLinesIntoParagraphs(lines, keepingDivisions: true)
-            return PageReading(markdown: text, diagnosis: diagnosis)
+            let margins = marginLines(of: lines, number: number, detectsHeadings: detectsHeadings, layout: &layout)
+            return PageReading(markdown: text, diagnosis: diagnosis, margins: margins)
         }
 
         let merged = PDFPageTextMerger.merge(
@@ -588,6 +591,94 @@ package enum PDFTextParser {
         }
     }
 
+    // MARK: - Running heads and folios
+
+    /// Count pages, not occurrences on one page. A folio can share its line
+    /// with a title or a page count. The page marker itself is never here.
+    private struct MarginLine {
+        /// Signed distance in points distinguishes top from bottom.
+        struct Key: Hashable {
+            let height: CGFloat
+            let pattern: String
+        }
+        let key: Key
+        let text: String
+        let atStart: Bool
+    }
+
+    /// Inspect up to two lines at either end. A PDF can draw its footer
+    /// before the first body line. Check where it is shown, including on a
+    /// turned page. Require the same place and wording on three pages.
+    private static func marginLines(
+        of lines: [TextLine], number: Int, detectsHeadings: Bool, layout: inout Layout
+    ) -> [MarginLine] {
+        guard lines.count >= 3, (layout.page.document?.pageCount ?? 0) >= 3 else { return [] }
+        let visible = layout.visible
+        guard visible.height > 0 else { return [] }
+        var result: [MarginLine] = []
+        let count = min(2, lines.count / 2)
+        let indices = Array(lines.indices.prefix(count)) + lines.indices.suffix(count).reversed()
+        for index in indices {
+            let line = lines[index]
+            guard !line.isHeading || (detectsHeadings && line.followingLines == 0), line.text.utf8.count <= 240,
+                  index == 0 || lines[index - 1].followingLines == 0,
+                  let rect = layout.box(index), rect.height < visible.height * 0.035 else { continue }
+            let bottom = rect.midY - visible.minY
+            let top = visible.maxY - rect.midY
+            let distance = min(top, bottom) / visible.height
+            guard (0...0.145).contains(distance) else { continue }
+            // A footer may be larger than the tiny print in a table. Only
+            // a numbered footer may override a title inferred from type.
+            if line.isHeading && (bottom >= top || distance >= 0.06) { continue }
+
+            let text = line.text.trimmingCharacters(in: CharacterSet(charactersIn: "*"))
+            let ordinal = Int(text) ?? MarkdownPageMarker.romanNumeralValue(text.uppercased())
+            let pattern: String
+            if let ordinal, (1...999_999).contains(ordinal) {
+                // A book's printed numbering can begin after the preface.
+                pattern = "#\(ordinal - number)"
+            } else {
+                let words = text.split(separator: " ")
+                if bottom < top, let marker = words.firstIndex(of: Substring(String(number))) {
+                    var parts = words
+                    parts[marker] = "#"
+                    pattern = parts.joined(separator: " ")
+                } else {
+                    // A repeated sentence in the text, or a table's column
+                    // labels, can be near the edge without being outside it.
+                    let outer = index == 0 || index == lines.count - 1
+                    guard !line.isHeading, distance < (outer ? 0.06 : 0.04), text.contains(where: \.isLetter),
+                          top < bottom || abs(rect.midX - visible.midX) < visible.width * 0.02 else { continue }
+                    pattern = text
+                }
+            }
+            let key = MarginLine.Key(height: (bottom < top ? bottom : -top).rounded(), pattern: pattern)
+            result.append(MarginLine(key: key, text: line.isHeading ? line.heading : line.text, atStart: index < count))
+        }
+        return result
+    }
+
+    /// Trim from the outside in. Confirm each complete line is still at an
+    /// edge after the paragraph join and never empty a page. In particular
+    /// leave alone the same words occurring again in the body.
+    private static func omitMargins(_ margins: [Int: [MarginLine]], in pages: inout [String]) {
+        var seen: [MarginLine.Key: Set<Int>] = [:]
+        for (index, lines) in margins {
+            for line in lines { seen[line.key, default: []].insert(index) }
+        }
+        for (index, lines) in margins {
+            var body = pages[index]
+            for line in lines where (seen[line.key]?.count ?? 0) >= 3 {
+                let options: String.CompareOptions = line.atStart ? .anchored : [.anchored, .backwards]
+                guard let range = body.range(of: line.text, options: options) else { continue }
+                let rest = line.atStart ? body[range.upperBound...] : body[..<range.lowerBound]
+                guard (line.atStart ? rest.first : rest.last)?.isWhitespace == true else { continue }
+                body = rest.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            if !body.isEmpty { pages[index] = body }
+        }
+    }
+
     // MARK: - Embedded Text and its Formatting
 
     /// A printed line, with the type size used when joining it to its neighbours.
@@ -601,6 +692,11 @@ package enum PDFTextParser {
         var followingLines = 0
         /// Outline entries after this title with no printed line of their own.
         var followingHeadings = ""
+
+        /// The Markdown written when the printed line starts a heading.
+        var heading: String {
+            String(repeating: "#", count: max(1, min(headingLevel, 6))) + " " + text + followingHeadings
+        }
     }
 
     /// A change of typeface can fall inside a word. PDFKit already reports the
@@ -829,9 +925,7 @@ package enum PDFTextParser {
 
             if line.isHeading {
                 // Headings always stand alone
-                let prefix = String(repeating: "#", count: max(1, min(line.headingLevel, 6)))
-                let heading = "\n\(prefix) \(line.text)\(line.followingHeadings)\n\n"
-                blocks.append(ParagraphBlock(markdown: heading, firstLine: firstLine))
+                blocks.append(ParagraphBlock(markdown: "\n\(line.heading)\n\n", firstLine: firstLine))
                 i += 1 + line.followingLines
                 continue
             }

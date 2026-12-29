@@ -173,4 +173,73 @@ final class PDFReadingOrderTests: XCTestCase {
         let headings = text.split(separator: "\n").filter { $0.hasPrefix("#") }.map(String.init)
         XCTAssertEqual(headings, titles.map { "# " + $0 })
     }
+
+    /// The first and last lines recur at the same height on four pages.
+    /// A second copy of the running head in the body belongs to the reader.
+    func testRunningHeadAndPrintedPageNumberLeaveMarkersAndBodyAlone() throws {
+        let url = try PDFFixtures.makePDF(for: self, pages: 4) { context, index in
+            PDFFixtures.drawText("Instrument notes", size: 9, at: CGPoint(x: 70, y: 765), in: context)
+            PDFFixtures.drawText("Turn the page to see tray \(index + 1).", size: 12, at: CGPoint(x: 70, y: 680), in: context)
+            if index == 1 {
+                PDFFixtures.drawText("Instrument notes", size: 12, at: CGPoint(x: 70, y: 662), in: context)
+            }
+            PDFFixtures.drawText(String(index + 1), size: 10, at: CGPoint(x: 290, y: 24), in: context)
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil).markdown
+        XCTAssertEqual(text.split(separator: "\n"), [
+            "<!-- page: 1 -->", "Turn the page to see tray 1.",
+            "<!-- page: 2 -->", "Turn the page to see tray 2.", "Instrument notes",
+            "<!-- page: 3 -->", "Turn the page to see tray 3.",
+            "<!-- page: 4 -->", "Turn the page to see tray 4."
+        ])
+    }
+
+    /// A number alone is still a page's text (T09). A number in the middle
+    /// of the page, and an edge label repeated only twice, stay too.
+    func testNumbersInTheTextAndShortPagesStay() throws {
+        let url = try PDFFixtures.makePDF(for: self, pages: 4) { context, index in
+            if index < 3 {
+                let label = index < 2 ? "Checking the parts" : "Assembly"
+                PDFFixtures.drawText(label, size: 10, at: CGPoint(x: 70, y: 765), in: context)
+                PDFFixtures.drawText("Number of parts", size: 12, at: CGPoint(x: 70, y: 500), in: context)
+                PDFFixtures.drawText(String(index + 1), size: 9, at: CGPoint(x: 70, y: 480), in: context)
+            } else {
+                PDFFixtures.drawText("4", size: 9, at: CGPoint(x: 70, y: 30), in: context)
+            }
+        }
+        let lines = try PDFTextParser.extract(from: url, recognizer: nil).markdown.split(separator: "\n")
+        XCTAssertEqual(lines.filter { $0 == "Checking the parts" }.count, 2)
+        XCTAssertEqual(lines.filter { Int($0) != nil }, ["1", "2", "3", "4"])
+    }
+
+    /// Repeated column labels and the qualification below a table are
+    /// inside the text area even when every page uses the same layout.
+    func testTableLabelsAndConditionsAreNotRunningHeads() throws {
+        let url = try PDFFixtures.makePDF(for: self, pages: 4) { context, index in
+            PDFFixtures.drawText("Table continued", size: 10, at: CGPoint(x: 450, y: 766), in: context)
+            PDFFixtures.drawText("If line 12", size: 7, at: CGPoint(x: 44, y: 746), in: context)
+            PDFFixtures.drawText("is at least", size: 7, at: CGPoint(x: 44, y: 738), in: context)
+            PDFFixtures.drawText("\(500 * (index + 1))", size: 9, at: CGPoint(x: 44, y: 720), in: context)
+            PDFFixtures.drawText("Use this column only in the first year.", size: 8, at: CGPoint(x: 42, y: 58), in: context)
+            PDFFixtures.drawText("Page \(index + 1) of 4", size: 10, at: CGPoint(x: 285, y: 27), in: context)
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil).markdown
+        XCTAssertEqual(text.components(separatedBy: "If line 12 is at least").count - 1, 4)
+        XCTAssertEqual(text.components(separatedBy: "Use this column only in the first year.").count - 1, 4)
+        XCTAssertFalse(text.contains("of 4"))
+    }
+
+    /// Small repeated lines in the lower corner can be an address printed
+    /// beside a web link. Removing them would lose the only mailing address.
+    func testContactDetailsBesideTheBodyRemainAvailable() throws {
+        let url = try PDFFixtures.makePDF(for: self, pages: 3) { context, index in
+            PDFFixtures.drawText("37 Market Street", size: 8, at: CGPoint(x: 240, y: 32), in: context)
+            PDFFixtures.drawText("Room 120", size: 8, at: CGPoint(x: 240, y: 23), in: context)
+            PDFFixtures.drawText("Report \(index + 1) is available at the office.", size: 12,
+                                 at: CGPoint(x: 70, y: 580), in: context)
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil).markdown
+        XCTAssertEqual(text.components(separatedBy: "37 Market Street").count - 1, 3)
+        XCTAssertEqual(text.components(separatedBy: "Room 120").count - 1, 3)
+    }
 }
