@@ -432,6 +432,47 @@ final class EquationSpeechTests: XCTestCase {
         XCTAssertTrue(count.selectedEquations.isEmpty)
     }
 
+    /// Passages in a narrated book are indexed separately from the recording.
+    /// Their marks must survive reopening at either a paragraph or a chapter.
+    func testNarratorGapKeepsThePrintedSignsAndTheSpokenEquation() throws {
+        let html = """
+        <p id="first">Recorded.</p>
+        <p>See <span aria-hidden="true">ignore</span>  \(fraction.mathML) here.</p>
+        <p id="last">Recorded again.</p>
+        """
+        let document = try EPUBNarratedDocument(html: html, narrated: ["first", "last"])
+        let gap = try XCTUnwrap(document.unreadParagraphs.first)
+        let text = gap.text.whitespaceCollapsed
+        XCTAssertEqual(text, "See a/b here.")
+        XCTAssertEqual(gap.equations?.first?.end, "See a/b".utf16.count)
+        let first = TranscriptTextBuilder.ChapterSentence(text: "Recorded.", startMilliseconds: 0, endMilliseconds: 200)
+        var second = TranscriptTextBuilder.ChapterSentence(
+            text: text, startMilliseconds: 200, endMilliseconds: 200, unrecorded: .text, equations: gap.equations
+        )
+        let original = TranscriptTextBuilder.ChapterTranscript(title: "Ratios", sentences: [first, second])
+        let written = try XCTUnwrap(TranscriptTextBuilder.text(of: [original], bookTitle: "Ratios", bookAuthor: ""))
+        second.equations = nil
+        let old = TranscriptTextBuilder.ChapterTranscript(title: "Ratios", sentences: [first, second])
+        XCTAssertTrue(written.markdown.utf8.elementsEqual(TranscriptTextBuilder.markdown(of: [old]).utf8))
+        let data = try JSONEncoder().encode(XCTUnwrap(written.sentences.first))
+        let entries = try JSONDecoder().decode([BookContentSentenceIndex].self, from: data)
+        let entry = try XCTUnwrap(entries.last)
+        XCTAssertEqual(entry.equations, gap.equations)
+        let chapter = try XCTUnwrap(written.chapters.first)
+        for whole in [false, true] {
+            let start = whole ? 0 : entry.characterOffset
+            let speech = NarrationSpeech(
+                text: whole ? chapter.text : text, start: start, offset: entry.characterOffset - start + 5,
+                lastPassage: whole ? nil : entries.indices.last, entries: whole ? entries[...] : entries.suffix(1)
+            )
+            let (words, map) = ChapterSpeechInputs.speakingEquations(in: speech.text, marks: speech.equations, language: "fr")
+            XCTAssertTrue(words.hasSuffix("See a sur b here."))
+            let equation = entry.characterOffset - start + 4
+            XCTAssertEqual(map.toTarget(speech.offset), equation)
+            XCTAssertEqual(map.toSource(equation + 4), equation)
+        }
+    }
+
     /// An earlier try spoke signs. The identifier, pitch, speed and title
     /// stay fixed so that only the words can invalidate its chapters.
     func testKeptChaptersFollowTheActualWords() throws {

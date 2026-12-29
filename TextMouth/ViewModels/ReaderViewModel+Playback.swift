@@ -2562,7 +2562,12 @@ extension ReaderViewModel {
                 self.audioDidFinish(play)
             }
             applyNarrationVoiceSettings()
-            speechService.speak(speech.text, fromCharOffset: speech.offset, duringFade: narrationFade)
+            let marks = speech.equations
+            let language = marks.isEmpty ? nil : equationLanguage
+            let (words, map) = ChapterSpeechInputs.speakingEquations(in: speech.text, marks: marks, language: language)
+            spokenEquations = (!marks.isEmpty, language)
+            currentOffsetMap = map.hasChanges ? ComposedOffsetMap(stages: [map]) : nil
+            speechService.speak(words, fromCharOffset: map.toTarget(speech.offset), duringFade: narrationFade)
             guard transcriptPlay == play, speechService.isSpeaking else { return }
             isCurrentlyPlaying = true
             isCurrentlyPaused = false

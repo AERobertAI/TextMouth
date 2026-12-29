@@ -95,16 +95,21 @@ enum TranscriptEditing {
                 // two words: an edit's line or paragraph break inside it
                 // reads as one.
                 let words = text.substring(with: range).whitespaceCollapsed
+                // The offsets describe only the original passage.
+                let marks = sentence.sentence.equations.flatMap { words.utf8.elementsEqual(sentence.sentence.text.utf8) ? $0 : nil }
                 switch address {
                 case .recorded(let file, let number): edited.files[file].sentences[number].rewrite(as: words)
-                case .passage(let number): edited.passages?[number].text = words
+                case .passage(let number):
+                    edited.passages?[number].text = words
+                    edited.passages?[number].equations = marks
                 }
                 chapterSentences.append(BookContentSentenceIndex(
                     characterOffset: range.location,
                     characterCount: range.length,
                     startMilliseconds: sentence.sentence.startMilliseconds,
                     endMilliseconds: max(sentence.sentence.endMilliseconds, sentence.sentence.startMilliseconds),
-                    unrecorded: sentence.sentence.unrecorded
+                    unrecorded: sentence.sentence.unrecorded,
+                    equations: marks
                 ))
             }
             located.append(chapterSentences)

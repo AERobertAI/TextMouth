@@ -15,7 +15,7 @@ package struct OfficeEquations: Equatable, Sendable {
     /// Register only markup built from a tree by this import. The key
     /// survives the Office readers' space and soft-hyphen normalization.
     mutating func mark(_ equation: Equation) -> String {
-        let key = Data(equation.mathML.utf8).base64EncodedString()
+        let key = equation.payload
         formulas[key] = equation
         return "\(Self.separator)\(key)\(Self.separator)"
     }
@@ -75,7 +75,8 @@ package struct Equation: Equatable, Sendable {
     /// The comment follows its words, so it cannot start an HTML block.
     /// Base64 has neither a comment end, a table bar nor a line break.
     static let markerPrefix = "<!-- math: "
-    var marker: String { Self.markerPrefix + Data(mathML.utf8).base64EncodedString() + MarkdownPageMarker.suffix }
+    var payload: String { Data(mathML.utf8).base64EncodedString() }
+    var marker: String { Self.markerPrefix + payload + MarkdownPageMarker.suffix }
     var markdown: String { MarkdownLiteral.escaped(reading) + marker }
 
     /// XHTML and DTBook can bind a prefix to the MathML namespace.

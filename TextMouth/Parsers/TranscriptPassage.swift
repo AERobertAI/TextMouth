@@ -23,6 +23,8 @@ package struct TranscriptPassage: Codable, Hashable, Sendable {
     package var atMilliseconds: Int
     /// What it is.
     package var kind: Kind
+    /// Older transcripts carry only the signs.
+    package var equations: [EquationMark]?
 
     /// What a passage is, which a file says by its number.
     package enum Kind: Int, Codable, Sendable {
@@ -181,7 +183,7 @@ extension TranscriptPassage {
                 let isFront = earlier == nil && (precedesOpening ?? false)
                 return TranscriptPassage(
                     text: paragraph.text.whitespaceCollapsed, chapter: phrase.chapter, clip: phrase.clip,
-                    atMilliseconds: time, kind: heading ? .heading : isFront ? .front : .text
+                    atMilliseconds: time, kind: heading ? .heading : isFront ? .front : .text, equations: paragraph.equations
                 )
             }
             if let earlier, precedesOpening ?? true {

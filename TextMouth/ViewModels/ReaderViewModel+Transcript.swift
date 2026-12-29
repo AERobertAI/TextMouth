@@ -17,10 +17,21 @@ struct NarrationSpeech {
     let start: Int
     /// Where in `text` the voice begins.
     let offset: Int
-    /// When these are passages without a recording (FR113), after which the
-    /// recording goes on: the last of them, among their chapter's sentences
-    /// and passages. Nil for the chapter's text to its end.
+    /// After this entry the recording resumes, or nil to read to the end.
     let lastPassage: Int?
+    let entries: ArraySlice<BookContentSentenceIndex>
+
+    /// Move each passage's equations into this stretch of the transcript.
+    var equations: [EquationMark] {
+        var marks: [EquationMark] = []
+        for entry in entries where entry.characterOffset >= start {
+            for var mark in entry.equations ?? [] where mark.end > 0 && mark.end <= entry.characterCount {
+                mark.end += entry.characterOffset - start
+                marks.append(mark)
+            }
+        }
+        return marks
+    }
 }
 
 /// How an open audiobook's reader follows its transcript: transcribed,
@@ -145,21 +156,15 @@ extension ReaderViewModel {
         narratedTranscript?.passageRanges(inChapter: chapter).isEmpty == false
     }
 
-    /// What the voice speaks from the cursor on, or nil when the recording
-    /// plays there. With Text chosen it is only the transcript, starting at
-    /// the timed sentence, or in the passage without a recording (FR113).
-    /// Starting at the first sentence avoids reading the synthetic chapter
-    /// label twice.
-    ///
-    /// With Narrator, and where no words are timed, it is only such passages,
-    /// when the cursor is at them.
+    /// Text starts at the timed sentence or later, past the synthetic title.
+    /// With Narrator, read only the unrecorded passages due here (FR113).
     var narrationSpeech: NarrationSpeech? {
         let entries = narratedEntries
         guard let text = narratedTranscript?.chapterText(currentChapterIndex), let first = entries.first else { return nil }
         if prefersNarrationText, entries.contains(where: { $0.unrecorded == nil }) {
             let offset = max(first.characterOffset, cursorInShownText)
             guard offset >= 0, offset < text.utf16.count else { return nil }
-            return NarrationSpeech(text: text, start: 0, offset: offset, lastPassage: nil)
+            return NarrationSpeech(text: text, start: 0, offset: offset, lastPassage: nil, entries: entries[...])
         }
         guard let turn = nextPassageTurn, turn.isNow else { return nil }
         // Only their own words, which the voice prepares whole.
@@ -167,7 +172,7 @@ extension ReaderViewModel {
         let end = text.index(atUTF16Offset: entries[turn.entries.upperBound].characterEnd)
         return NarrationSpeech(
             text: String(text[text.index(atUTF16Offset: start)..<end]), start: start,
-            offset: max(0, cursorInShownText - start), lastPassage: turn.entries.upperBound
+            offset: max(0, cursorInShownText - start), lastPassage: turn.entries.upperBound, entries: entries[turn.entries]
         )
     }
 
@@ -222,7 +227,7 @@ extension ReaderViewModel {
     func followNarrationWord(at offset: Int) {
         // A paused voice awaiting a fresh start still has the old text.
         guard transcriptPlay == cursorChapterPlay, !(restartPlaybackBackendOnNextResume && speechService.isPaused) else { return }
-        moveCursor(toNarrationAt: narrationVoiceStart + offset)
+        moveCursor(toNarrationAt: narrationVoiceStart + (currentOffsetMap?.toOriginal(offset) ?? offset))
     }
 
     /// Advances the audiobook cursor to the time of the sentence at `offset`
@@ -369,6 +374,8 @@ extension ReaderViewModel {
     /// including when a spoken chapter reached its natural end.
     func releaseNarrationVoice() {
         transcriptPlay = nil
+        currentOffsetMap = nil
+        spokenEquations = (false, nil)
         // A plain stop keeps rendered audio for a resume. The next play
         // here starts from the recording clock and may never use speech
         // again. Drop both the chapter string and its rendered samples.

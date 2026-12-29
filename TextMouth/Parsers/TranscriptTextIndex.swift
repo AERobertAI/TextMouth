@@ -250,12 +250,9 @@ package struct BookContentTranscriptChapterIndex: Codable, Hashable, Sendable {
 /// the chapter plays (a segmented chapter's clips one after another), as in
 /// `[1204, 61, 95040, 99300]`.
 ///
-/// A whole passage that the recording of a narrated book leaves out (FR113)
-/// is an entry too, at the moment between two phrases where it is read. It
-/// lasts no time, and a fifth number says what it is, as in
-/// `[1266, 140, 99300, 99300, 1]`. An earlier TextMouth reads the four
-/// numbers and passes over the fifth, so the passage's words have their
-/// place and their time there too.
+/// An unrecorded passage lasts no time. A fifth number gives its kind,
+/// then its optional equations, with ends relative to the passage.
+/// Earlier versions ignore the fields they do not read.
 package struct BookContentSentenceIndex: Hashable, Sendable {
     /// Where the sentence begins in its chapter's text, in UTF-16 units.
     package var characterOffset: Int
@@ -267,6 +264,7 @@ package struct BookContentSentenceIndex: Hashable, Sendable {
     package var endMilliseconds: Int
     /// What a passage that no audio reads is; nil for a sentence.
     package var unrecorded: TranscriptPassage.Kind?
+    package var equations: [EquationMark]?
     /// Whether it is a passage at which the recording gives way to the
     /// voice. A heading right over recorded words is not: the narrator says
     /// what begins there in other words.
@@ -276,13 +274,14 @@ package struct BookContentSentenceIndex: Hashable, Sendable {
     /// out so that code outside this module can call it (FR76).
     package init(
         characterOffset: Int, characterCount: Int, startMilliseconds: Int, endMilliseconds: Int,
-        unrecorded: TranscriptPassage.Kind? = nil
+        unrecorded: TranscriptPassage.Kind? = nil, equations: [EquationMark]? = nil
     ) {
         self.characterOffset = characterOffset
         self.characterCount = characterCount
         self.startMilliseconds = startMilliseconds
         self.endMilliseconds = endMilliseconds
         self.unrecorded = unrecorded
+        self.equations = equations
     }
 
     /// Where the sentence ends in its chapter's text, in UTF-16 units.
@@ -292,8 +291,7 @@ package struct BookContentSentenceIndex: Hashable, Sendable {
 }
 
 extension BookContentSentenceIndex: Codable {
-    /// Reads a sentence as the index writes it: four whole numbers, and a
-    /// fifth for a passage that no audio reads.
+    /// Ordinary sentences and older passages end after their numbers.
     package init(from decoder: Decoder) throws {
         var container = try decoder.unkeyedContainer()
         characterOffset = try container.decode(Int.self)
@@ -301,9 +299,10 @@ extension BookContentSentenceIndex: Codable {
         startMilliseconds = try container.decode(Int.self)
         endMilliseconds = try container.decode(Int.self)
         unrecorded = try container.isAtEnd ? nil : container.decode(TranscriptPassage.Kind.self)
+        equations = try container.isAtEnd ? nil : container.decode([EquationMark].self)
     }
 
-    /// Writes a sentence as four whole numbers, and a passage as five.
+    /// Only a passage containing math needs a sixth field.
     package func encode(to encoder: Encoder) throws {
         var container = encoder.unkeyedContainer()
         try container.encode(characterOffset)
@@ -311,6 +310,7 @@ extension BookContentSentenceIndex: Codable {
         try container.encode(startMilliseconds)
         try container.encode(endMilliseconds)
         if let unrecorded { try container.encode(unrecorded) }
+        if unrecorded != nil, let equations { try container.encode(equations) }
     }
 }
 

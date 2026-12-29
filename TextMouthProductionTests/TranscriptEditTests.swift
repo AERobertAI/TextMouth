@@ -217,6 +217,36 @@ final class TranscriptEditTests: XCTestCase {
         XCTAssertEqual(edit.sentences.first?.map(\.startMilliseconds), [0, 0, 1_500])
     }
 
+    /// An edit in one passage invalidates only its own equation. Both the
+    /// transcript and the new index must agree after the editor saves.
+    func testEditedNarratorGapLosesOnlyItsOwnMath() throws {
+        let world = try makeIntegrationWorld("Editing equations")
+        let book = try world.makeSilentAudioBook(title: "Ratios", trackDurations: [3, 2])
+        var transcript = try TranscriptFixtures.transcript(of: book, sentences: TranscriptionUIScripts.twoTracks)
+        let fraction = Equation.token("a", "mi").over(.token("b", "mi"), hasBar: true)
+        var passage = TranscriptFixtures.passage("Take a/b.", at: 0)
+        passage.equations = [EquationMark(end: "Take a/b".utf16.count, payload: fraction.payload)]
+        var other = passage
+        other.chapter = 1
+        transcript.source = .narration
+        transcript.passages = [passage, other]
+        try TranscriptStore.install(transcript, for: book)
+        let markdown = try String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8)
+        let edited = try XCTUnwrap(markdown.range(of: "a/b"))
+        let text = markdown.replacingCharacters(in: edited, with: "x/b")
+        var audio = try BookContentAnalysisService.load(book: book).index
+        audio.transcript = nil
+        let result = try TranscriptEditing.apply(
+            MarkdownCacheService.parseMultiChapterMarkdown(text, bookTitle: book.title, bookAuthor: book.author).chapters,
+            to: transcript, over: audio, bookFileName: book.bookFileURL.lastPathComponent, editedAt: TranscriptFixtures.date
+        )
+        XCTAssertEqual(result.transcript.passages?.first?.text, "Take x/b.")
+        XCTAssertNil(result.transcript.passages?.first?.equations)
+        XCTAssertNil(result.sentences.first?.first?.equations)
+        XCTAssertEqual(result.transcript.passages?.last, other)
+        XCTAssertEqual(result.sentences.last?.first?.equations, other.equations)
+    }
+
     /// An older cache gains comments on its next edit, including a paragraph
     /// the editor split off. The session and the next open both accept the
     /// new fingerprint. A marker typed by hand cannot retime the speech.

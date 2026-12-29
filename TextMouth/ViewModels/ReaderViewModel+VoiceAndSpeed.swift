@@ -73,19 +73,9 @@ extension ReaderViewModel {
         renderScheduler.warmUp(speechService.currentVoice)
     }
 
-    /// Apply the voice, speed, and pitch set for this book, by the book itself
-    /// or by a place around it (FR23), to the speech engine. Runs when the
-    /// reader opens and again after global speech settings change, because
-    /// both take priority over those. A voice
-    /// that changed either way also brings the look-ahead up to date, and the
-    /// voice in effect is loaded ahead of Play.
-    ///
-    /// Audio books store their playback multiplier in `localWPM`, so their
-    /// saved speed must never reach the speech engine: 1.25 would clamp to
-    /// the 50 WPM minimum and make "Where Am I?" speak at a crawl. Their
-    /// `localPitch` is their audio's pitch (FR81), which must not reach it
-    /// either: "Where Am I?" speaks in the voice's own pitch. A voice means
-    /// the same thing for every format and is still applied.
+    /// Book and folder choices (FR23) take priority at open and after a
+    /// global change. In audiobooks only the voice applies. Speed and pitch
+    /// are audio multipliers and would slow or distort Where Am I (FR81).
     func applyLocalSpeechOverrides() {
         if !isAudioBook, let speed = playbackChoice(\.speed) {
             speechService.setSpeedRealtime(speed)
@@ -99,12 +89,15 @@ extension ReaderViewModel {
         prepareCurrentVoice()
     }
 
+    /// Both ordinary chapters and a narrator's gaps use this language.
+    var equationLanguage: String? { speechService.currentVoice.flatMap { InterfaceLanguage.carriedLanguage($0.language) } }
+
     /// React to the effective voice after book and folder overrides, including
     /// a voice that arrived late. Keep a pause until the listener resumes.
     func prepareCurrentVoice() {
         let waiting = chapterSpeechCache.lookAheadSpeech?.inputs
         let needsLanguage = spokenEquations.present || waiting?.equations.isEmpty == false
-        let language = needsLanguage ? speechService.currentVoice.flatMap { InterfaceLanguage.carriedLanguage($0.language) } : nil
+        let language = needsLanguage ? equationLanguage : nil
         if speechService.isActive, spokenEquations.present, spokenEquations.language != language {
             if speechService.isPaused { restartPlaybackBackendOnNextResume = true }
             else { restartPlaybackAtCursor() }
