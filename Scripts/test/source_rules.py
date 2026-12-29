@@ -47,6 +47,7 @@ MEMBER = re.compile(r"\.\s*(\w+)")
 LAZY_KEEPERS = frozenset({"filter", "map", "reversed", "dropFirst", "dropLast", "drop", "prefix", "suffix", "joined", "lazy"})
 LAZY_BINDING = re.compile(r"\b(?:let|var)\s+(\w+)\s*(?::[^=\n]+)?=")
 CONDITION_START = re.compile(r"(?:else\s+)?(?:if|while|switch|for)\b")
+QUIT_CALL = re.compile(r"terminate\(|#selector\([^)]*terminate|\b_?exit\(")
 
 
 def required(source, pattern):
@@ -468,6 +469,17 @@ def lazy_first(app):
                             yield from emit(code.count("\n", 0, use_start), u_kind, u_read)
 
 
+def quit_calls(app):
+    """No line of the app quits or ends it except through QuitRequest.ask(), unless the line says `quit-ok:`."""
+    for path, text in app.items():
+        if "terminate" not in text and "exit(" not in text:
+            continue
+        for number, line in enumerate(text.split("\n"), 1):
+            if not line.lstrip().startswith("//") and "quit-ok:" not in line and QUIT_CALL.search(line):
+                yield (f"TextMouth/{path}:{number}: quit-while-held: use QuitRequest.ask() instead, "
+                       "or add // quit-ok: <reason> on the line")
+
+
 class MissingFixture(Exception):
     """An older commit may have no Swift file defining one of the rules."""
 
@@ -507,6 +519,7 @@ def check_sources(read_folder):
         folder, fixture = TESTS, "SourceScanTestSupport.swift"
         yield from debug_names(app, {f"{name}/{path}": text for name in UNIT_TESTS for path, text in sources(name).items()})
         yield from lazy_first(app)
+        yield from quit_calls(app)
         # Last, since a commit from before B145's cure lacks its container.
         folder, fixture = "TextMouth", scroll_fields.CONTAINER
         yield from scroll_fields.findings(app)

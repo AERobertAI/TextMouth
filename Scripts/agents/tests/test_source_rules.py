@@ -403,3 +403,21 @@ log("fetch.atStep")"""
     _ = "items.lazy.compactMap(parse).first"
 }""")
         self.assertEqual(self.run_lint(), [])
+
+    def test_quit_calls_refuses_direct_termination_and_allows_marked_lines(self):
+        """Every direct quit or exit fails; comments and `quit-ok:` lines pass."""
+        path = "TextMouth/App/BadQuit.swift"
+        self.write(path, """func bad() {
+    NSApp.terminate(nil)
+    NSRunningApplication.current.terminate()
+    app.perform(#selector(NSApplication.terminate(_:)))
+    _exit(0)
+    exit(1)
+    // NSApp.terminate(nil)
+    process.terminate() // quit-ok: child process
+}""")
+        findings = self.run_lint(1)
+        self.assertEqual([int(line.split(":")[1]) for line in findings], [2, 3, 4, 5, 6])
+        self.assertTrue(all("quit-while-held:" in line and "QuitRequest.ask()" in line for line in findings))
+        self.write(path, "// NSApp.terminate(nil)\nQuitRequest.ask()\nprocess.terminate() // quit-ok: child process\n")
+        self.assertEqual(self.run_lint(), [])
