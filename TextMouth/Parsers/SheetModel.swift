@@ -148,7 +148,7 @@ package struct SheetMergedRanges: Equatable, Sendable {
         // is read, and takes no place in the window.
         let columnLimit = SheetLimits.current.columnsPerRow
         if !isSorted {
-            ranges.sort { $0.firstRow < $1.firstRow }
+            ranges.sortStably { $0.firstRow < $1.firstRow }
             isSorted = true
         }
         if row < windowRow || windowRow < 0 {

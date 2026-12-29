@@ -35,7 +35,7 @@ Run these from the repository root:
   The Swift package (ZIPFoundation) takes it from the Makefile's command line (the `SMALL_CODE` variable, Release only, so `make debug` keeps Debug's level), since project.yml cannot reach the package.
   So do the vendored SwiftSoup and the six libraries ([The libraries](../architecture/libraries.md)), whose templates in project.yml also set it in Release (SWIFT_OPTIMIZATION_LEVEL: -Osize); the CMarkGFM target compiles cmark-gfm's C code, which that level does not reach.
   The build asks for whole-module mode only for SwiftSoup and the six libraries; for the rest it would make the app 1.15 MB larger.
-  The executable is linked without an export trie (`LD_EXPORT_SYMBOLS: NO`, Release only), because nothing links against the app.
+  The executable is linked without an export trie (`LD_EXPORT_SYMBOLS: NO`, Release only), because nothing links against the app; the iPhone app's is too.
   The Makefile's command line also gives a Release build the size settings of `Scripts/size_settings.py`'s profile (see [The Release size settings](building-release.md#the-release-size-settings)).
   That is light on a Mac, and every setting for `make install`, `make release`, and every build on GitHub Actions.
   A build made from Xcode's own window gives the packages neither `-Osize` nor those, as it drops no coverage either, since only the Makefile's command line does any of the three.

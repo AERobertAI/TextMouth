@@ -79,6 +79,55 @@ FRONTEND_FLAGS = (
 # the fault, so that the step can come back.
 LEFT_OUT_STEPS = ("compute-escape-effects",)
 
+# For size: steps of the optimizer that a module goes without in both profiles, unless MODULES_WITH_EVERY_STEP names it.
+#
+# closure-specialization makes a copy of a function for each closure that is passed to it: of a sort for each order, of a search
+# for each condition. Without it they share one copy, which calls its closure. LLVM_OPTIONS has what that saved, and its cost.
+LEFT_OUT_FOR_SIZE = ("closure-specialization",)
+# The modules that keep the steps of LEFT_OUT_FOR_SIZE, each with the reason.
+MODULES_WITH_EVERY_STEP = (
+    # The app's own module: its sorts and its audio callbacks would call their closures too, and what that costs is not
+    # measured (December 29, 2026), since it needs more memory to compile than a Mac with 8 GB has. In the light iPhone app of
+    # version 0.6.20, 824,048 of its bytes were such copies; in the libraries a quarter to a half of theirs went.
+    "TextMouth",
+)
+# One setting on xcodebuild's command line reaches every module, so it asks each for its own answer: TEXTMOUTH_SIZE_STEPS_NO
+# holds the words that leave the steps out, and nothing defines TEXTMOUTH_SIZE_STEPS_YES, which then stands for no words at all.
+# In a build of two one-line modules with Xcode 27.2, the compiler got the words for one and not for the one named TextMouth.
+SIZE_STEPS = "TEXTMOUTH_SIZE_STEPS_"
+WITH_EVERY_STEP = "TEXTMOUTH_WITH_EVERY_STEP_"
+SIZE_STEPS_OF_MODULE = f"$({SIZE_STEPS}$({WITH_EVERY_STEP}$(PRODUCT_MODULE_NAME):default=NO))"
+
+# What LLVM, which makes the machine code, is asked for in both profiles, each passed as `-Xllvm OPTION`.
+LLVM_OPTIONS = (
+    # LLVM's outliner takes a row of instructions that stands in several functions out into one, which they all call. By default
+    # it leaves the functions alone that another module may hold too: a generic's specializations, and the copies and releases
+    # of a type's values. They were 7.5 % of the app module's bytes in the light iPhone app of version 0.6.20, and 6 to 18 % of
+    # each library's.
+    # A full build makes its machine code at the link, and clang passes this option to every link by itself (`clang -###`
+    # shows it), so only a light build changes. LLVM refuses an option that it is given twice: never add it to the linker's.
+    #
+    # Measured on December 29, 2026 (Xcode 27.2): four libraries, each compiled for the Mac as a light build does and linked
+    # alone, in bytes. The last column adds what LEFT_OUT_FOR_SIZE does.
+    #                        without      with this    and that
+    #   TextMouthBase        383,714      368,946      365,879
+    #   ZIPFoundation        145,945      142,013      136,379
+    #   SwiftSoup            844,918      827,586      817,206
+    #   TextMouthArchives    646,444      630,836      625,744
+    # It costs a call wherever a piece was taken out, which shows in a loop that runs for each byte. With both, reading HTML
+    # took 1.1 % more work, printing it 4.6 %, an archive 2.5 % at the most, and lossless audio 2.3 %, once the loops of the
+    # RAR reader (RARWindow, RARPPMdHeap; one had taken 35 % more) and the True Audio reader's (TTABitReader) were repaired.
+    "-enable-linkonceodr-outlining",
+)
+
+# What the linker is asked for in both profiles, each passed as `-Xlinker OPTION`.
+LINKER_OPTIONS = (
+    # Each message that an app sends to Objective-C objects goes through a piece of code for its name, which the linker makes: of 32
+    # bytes, or of 12 with this option, which adds a jump. The light iPhone app of version 0.6.20 had 781 of them: 15,620 bytes
+    # less. ld's manual doesn't name the option; Apple showed it in "Improve app size and runtime performance" at WWDC 2022.
+    "-objc_stubs_small",
+)
+
 # The flags no test bundle can link against, in either profile (see release-goldens.sh).
 LEFT_OUT_FOR_TESTS = ("-internalize-at-link",)
 
@@ -151,27 +200,52 @@ def resolved(profile=AUTO, environ=None):
     return FULL if environ.get("GITHUB_ACTIONS") == "true" else LIGHT
 
 
-def swift_flags(frontend_flags, left_out_steps=LEFT_OUT_STEPS):
-    """The build setting that passes each of `frontend_flags` and leaves the optimizer's `left_out_steps` out, or None
-    when there is neither."""
+def without_steps(steps):
+    """The words that leave each of the optimizer's `steps` out."""
+    return [f"-Xllvm -sil-disable-pass={step}" for step in steps]
+
+
+def swift_flags(frontend_flags, left_out_steps=LEFT_OUT_STEPS, llvm_options=LLVM_OPTIONS, for_size=LEFT_OUT_FOR_SIZE):
+    """The build setting that passes each of `frontend_flags`, leaves the optimizer's `left_out_steps` out and asks LLVM for
+    `llvm_options`, or None when there is none of them. With steps in `for_size` it asks for the module's own words too,
+    which `size_steps` defines."""
     words = [f"-Xfrontend {flag}" for flag in frontend_flags]
-    words += [f"-Xllvm -sil-disable-pass={step}" for step in left_out_steps]
+    words += without_steps(left_out_steps)
+    words += [f"-Xllvm {option}" for option in llvm_options]
+    words += [SIZE_STEPS_OF_MODULE] if for_size else []
     return "OTHER_SWIFT_FLAGS=$(inherited) " + " ".join(words) if words else None
+
+
+def linker_flags(options):
+    """The build setting that gives the linker each of `options`, in a list, or an empty list when there is none."""
+    return ["OTHER_LDFLAGS=$(inherited) " + " ".join(f"-Xlinker {option}" for option in options)] if options else []
+
+
+def size_steps(steps):
+    """The settings that SIZE_STEPS_OF_MODULE reads: the words that leave `steps` out, and the modules that keep them."""
+    if not steps:
+        return []
+    return [f"{SIZE_STEPS}NO={' '.join(without_steps(steps))}", *(f"{WITH_EVERY_STEP}{module}=YES" for module in MODULES_WITH_EVERY_STEP)]
 
 
 def settings(without=(), profile=AUTO, environ=None):
     """The settings of `profile` as `NAME=VALUE` strings, in order. `without` names settings (by name), frontend
-    flags (by flag) and the optimizer's left-out steps (by step) that a build should do without: a step named there is
-    taken again. OTHER_SWIFT_FLAGS goes with the last of them. A light build keeps only LIGHT_SETTINGS, and passes
-    LIGHT_FLAGS in place of FRONTEND_FLAGS."""
+    flags (by flag), LLVM's and the linker's options (by option) and the optimizer's left-out steps (by step) that a build should
+    do without: a step named there is taken again. OTHER_SWIFT_FLAGS and OTHER_LDFLAGS each go with the last that they hold. A
+    light build keeps only LIGHT_SETTINGS, and passes LIGHT_FLAGS in place of FRONTEND_FLAGS."""
     full = resolved(profile, environ) == FULL
+
+    def kept(names):
+        """Those of `names` that `without` doesn't name."""
+        return [name for name in names if name not in without]
+
     out = [f"{name}={value}" for name, value in SETTINGS
            if name not in without and (full or name in LIGHT_SETTINGS)]
-    passed = swift_flags([flag for flag in (FRONTEND_FLAGS if full else LIGHT_FLAGS) if flag not in without],
-                         [step for step in LEFT_OUT_STEPS if step not in without])
+    for_size = kept(LEFT_OUT_FOR_SIZE)
+    passed = swift_flags(kept(FRONTEND_FLAGS if full else LIGHT_FLAGS), kept(LEFT_OUT_STEPS), kept(LLVM_OPTIONS), for_size)
     if passed and "OTHER_SWIFT_FLAGS" not in without:
-        out.append(passed)
-    return out
+        out += [passed, *size_steps(for_size)]
+    return out + (linker_flags(kept(LINKER_OPTIONS)) if "OTHER_LDFLAGS" not in without else [])
 
 
 def testable(profile=AUTO):
@@ -193,19 +267,20 @@ USAGE = """usage: size_settings.py [--list] [--without NAME[,NAME...]] [--profil
 --testable prints one xcodebuild argument per line to test the auto profile in Release.
 
 Prints the Release size settings of a profile, as shell-quoted words on one line (the Makefile's form), or one
-NAME=VALUE per line with --list. --without leaves out settings by name (SWIFT_LTO) and frontend flags by flag
-(-internalize-at-link), joined by commas; the name of a step that the optimizer leaves out (compute-escape-effects)
-brings that step back, for a measurement only. --profile chooses the profile: full takes every setting, light leaves out
-link-time optimization and has one flag of its own, and auto (the default) is full on GitHub Actions and light
-anywhere else. --which prints the profile the build would take, full or light, in place of the settings. The value
-of --without and of --profile is the next argument, or follows an equals sign."""
+NAME=VALUE per line with --list. --without leaves out settings by name (SWIFT_LTO), and frontend flags and the options
+of LLVM and the linker as they are written (-internalize-at-link), joined by commas; the name of a step that the
+optimizer leaves out (compute-escape-effects) brings that step back, for a measurement only. --profile chooses the
+profile: full takes every setting, light leaves out link-time optimization and has one flag of its own, and auto (the
+default) is full on GitHub Actions and light anywhere else. --which prints the profile the build would take, full or
+light, in place of the settings. The value of --without and of --profile is the next argument, or follows an equals sign."""
 
 
 def known_names():
     """Every name --without takes: each setting's name, each frontend flag of either profile, each step that the
-    optimizer leaves out, and OTHER_SWIFT_FLAGS, which holds the flags and the steps."""
+    optimizer leaves out, each option of LLVM's and the linker's, and the two settings that hold them all."""
     return ({name for name, _ in SETTINGS} | set(FRONTEND_FLAGS) | set(LIGHT_FLAGS) | set(LEFT_OUT_STEPS)
-            | {"OTHER_SWIFT_FLAGS"})
+            | set(LEFT_OUT_FOR_SIZE) | set(LLVM_OPTIONS) | set(LINKER_OPTIONS)
+            | {"OTHER_SWIFT_FLAGS", "OTHER_LDFLAGS"})
 
 
 def option_value(argv, index, option):

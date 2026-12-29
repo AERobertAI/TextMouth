@@ -574,7 +574,7 @@ package struct TableRowMarkdown {
         var rest: [UInt8] = []
         var position = 0
         // What spells a marker in a picture's source is the picture's own.
-        for item in (markers + pictures).sorted(by: { $0.range.lowerBound < $1.range.lowerBound }) where item.range.lowerBound >= position {
+        for item in (markers + pictures).sortedStably(by: { $0.range.lowerBound < $1.range.lowerBound }) where item.range.lowerBound >= position {
             found.append(item.silent)
             rest += bytes[position..<item.range.lowerBound]
             position = item.range.upperBound
