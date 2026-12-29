@@ -295,8 +295,8 @@ So nothing is said of an EPUB that lost pictures and nothing else.
 - Some are refused with words about the password: Word 6 or 95 documents, the old XOR protection, and OpenDocument files with a protection scheme TextMouth does not know.
 - A PDF, a Word (.docx or Word 97-2003 .doc) document, an OpenDocument text, spreadsheet, or presentation, or a ZIP-based book (EPUB, DAISY, comic archive, KFX) that a password protects is added locked.
   When you add one such book by itself, a question asks for its password first, with Show password, Remember this password, Cancel, Import Locked and Unlock.
-  A wrong password stays selected, and VoiceOver says "Wrong password.
-  Try again."
+  A wrong password stays selected for replacement.
+  VoiceOver says "Wrong password. Try again."
   Its heading names the book, as in "Add “Harbour Pilots”".
   When you add several files, a folder or an archive, the books come in locked, and one question at the end asks for their password.
   It says how many there are and names up to three.
@@ -321,6 +321,10 @@ So nothing is said of an EPUB that lost pictures and nothing else.
   TextMouth can [keep the text encrypted](book-passwords.md#keeping-the-text-for-next-time) so the book opens faster next time.
   Sections of a protected book cannot be skipped.
   A PDF that only restricts copying or printing is not locked and imports as usual.
+
+### One password for a collection
+<!-- id: import-password-collection; keys: ZIP, RAR, 7z, audiobook, archive password; src: TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Archives/EncryptedArchive.swift -->
+
 - A ZIP, RAR, or 7z archive whose files a password protects, when it holds several books or an audiobook's tracks, asks for its password once, in a panel headed Unlock and the archive's name, which says "This archive is protected by a password."
   Remember this password keeps it in the Keychain, and TextMouth tries remembered passwords before asking you.
   If checking them takes too much work for a RAR or 7z archive, TextMouth asks you to enter the password.
