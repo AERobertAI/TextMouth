@@ -290,22 +290,71 @@ final class ReaderHeadingPauseTests: XCTestCase {
         XCTAssertEqual(reader.currentChapterIndex, 1)
     }
 
-    /// The only wait is the one before the next audible section. Hold
-    /// its start as for a package move so the test never plays a file.
-    func testOneWaitAcrossACutSection() throws {
-        let reader = try readerWithCutSection()
+    /// Supply the reader's two pause inputs independently. The manifest
+    /// parser currently gives a section book no track pauses of its own.
+    /// Hold the next file as for a package move so no sound can start.
+    private func checkWaitAcrossCut(
+        heading: Double, track: Double, expected: Double, silent: [String] = ["Fares"],
+        file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        let reader = try readerWithCutSection(silent, initialPause: heading)
+        reader.chapterPauses = ChapterPauses(afterEachChapter: [track] + Array(repeating: 9, count: silent.count))
         let updates = reader.libraryViewModel.bookUpdates
         updates.packagesWillMove([reader.book.id])
         defer {
             reader.stop()
             updates.packagesDidMove([reader.book.id])
         }
+        let next = TextPlace(chapter: 1 + silent.count, offset: 0)
+        XCTAssertEqual(reader.pauseAfterChapter(0), expected, file: file, line: line)
         reader.audioPlaybackService.onPlaybackFinished?()
-        XCTAssertEqual(reader.headingAfterPause, TextPlace(chapter: 2, offset: 0))
-        try XCTUnwrap(reader.chapterStartAfterPause).perform()
-        XCTAssertEqual(reader.currentChapterIndex, 2)
-        XCTAssertNotNil(reader.audioPausedForMove)
+        XCTAssertEqual(reader.headingAfterPause, heading > 0 ? next : nil, file: file, line: line)
+        if expected > 0 {
+            XCTAssertNil(reader.audioPausedForMove, file: file, line: line)
+            XCTAssertEqual(reader.currentChapterIndex, heading > 0 ? 0 : next.chapter, file: file, line: line)
+            try XCTUnwrap(reader.chapterStartAfterPause, file: file, line: line).perform()
+        }
+        XCTAssertEqual(reader.cursorPlace, next, file: file, line: line)
+        XCTAssertNotNil(reader.audioPausedForMove, file: file, line: line)
+        XCTAssertFalse(reader.isWaitingOutChapterPause, file: file, line: line)
+    }
+
+    /// A heading pause holds A and starts C once.
+    func testOneWaitAcrossACutSection() throws {
+        try checkWaitAcrossCut(heading: 5, track: 0, expected: 5)
+    }
+
+    /// A track pause alone puts the cursor at C before its single wait.
+    func testTrackPauseAcrossACutSection() throws {
+        try checkWaitAcrossCut(heading: 0, track: 3, expected: 3)
+    }
+
+    /// Both sources wait once, for the longer time, over two cuts.
+    func testLongerTrackPauseAcrossTwoCutSections() throws {
+        try checkWaitAcrossCut(heading: 5, track: 7, expected: 7, silent: ["Fares", "Tickets"])
+    }
+
+    /// The listener can also have the longer pause.
+    func testLongerHeadingPauseAcrossACutSection() throws {
+        try checkWaitAcrossCut(heading: 5, track: 0.25, expected: 5)
+    }
+
+    /// With both pauses off, the next file is requested immediately.
+    func testNoWaitAcrossTwoCutSections() throws {
+        try checkWaitAcrossCut(heading: 0, track: 0, expected: 0, silent: ["Fares", "Tickets"])
+    }
+
+    /// The last audible chapter ends the book. Its saved end still
+    /// includes the heading left by the cut.
+    func testNoWaitWhenTheLastSectionWasCut() throws {
+        let reader = try readerWithCutSection(followedByRecording: false)
+        reader.book.localEndOfBookBehavior = EndOfBookBehavior.stop.rawValue
+        reader.chapterPauses = ChapterPauses(afterEachChapter: [7])
+        reader.audioPlaybackService.onPlaybackFinished?()
+        XCTAssertTrue(reader.hasFinishedBook)
         XCTAssertFalse(reader.isWaitingOutChapterPause)
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 1, offset: 1))
+        XCTAssertNil(reader.audioPlaybackService.loadedURL)
     }
 
     /// Put the words that remain after the cut into the reader's index.
@@ -348,12 +397,25 @@ final class ReaderHeadingPauseTests: XCTestCase {
     func testCutSectionStillSpeaksItsUnrecordedPassageBetweenWaits() throws {
         let reader = try readerWithCutSection()
         try addText(to: reader, passages: [TranscriptFixtures.passage("Children travel free.", chapter: 1, at: 1_000)])
+        let updates = reader.libraryViewModel.bookUpdates
+        updates.packagesWillMove([reader.book.id])
+        defer {
+            reader.stop()
+            updates.packagesDidMove([reader.book.id])
+        }
+        reader.chapterPauses = ChapterPauses(afterEachChapter: [7, 0.25])
+        XCTAssertEqual(reader.pauseAfterChapter(0), 7)
+        XCTAssertEqual(reader.pauseAfterChapter(1), 5)
         reader.audioPlaybackService.onPlaybackFinished?()
         XCTAssertEqual(reader.headingAfterPause, TextPlace(chapter: 1, offset: 0))
         try XCTUnwrap(reader.chapterStartAfterPause).perform()
         XCTAssertEqual(reader.speechService.currentText, "Children travel free.")
         finishSpeech(reader)
         XCTAssertEqual(reader.headingAfterPause, TextPlace(chapter: 2, offset: 0))
+        try XCTUnwrap(reader.chapterStartAfterPause).perform()
+        XCTAssertEqual(reader.currentChapterIndex, 2)
+        XCTAssertNotNil(reader.audioPausedForMove)
+        XCTAssertFalse(reader.isWaitingOutChapterPause)
         XCTAssertNil(reader.audioPlaybackService.loadedURL)
     }
 
