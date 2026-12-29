@@ -721,7 +721,7 @@ package final class PPTXSlideReader: PPTXXMLReader {
             chargeDeck { try budget.spendBlock() }
             table.endRow()
         case "a:tbl" where table.isOpen:
-            let read = table.end()
+            let read = table.end(equations: budget.equations)
             if !shapes.isEmpty { shapes[shapes.count - 1].items += read.map { .block($0) } }
         case _ where Self.nonVisualElements.contains(name):
             inNonVisualProperties = false

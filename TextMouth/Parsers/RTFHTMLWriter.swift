@@ -246,7 +246,7 @@ package enum RTFHTMLWriter {
                     changeLink(to: link)
                     followsPicture = false
                     last = words.unicodeScalars.last ?? last
-                    let escaped = equations.html(words)
+                    let escaped = equations.expanded(words, asHTML: true)
                     // White space alone carries no emphasis: it would add a
                     // mark that holds nothing.
                     let hasWords = words.unicodeScalars.contains { !$0.properties.isWhitespace }

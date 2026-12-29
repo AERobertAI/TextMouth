@@ -7,26 +7,33 @@ import TextMouthBase
 package struct OfficeEquations: Equatable, Sendable {
     /// XML 1.0 never supplies a unit separator in the source text.
     private static let separator: Character = "\u{1F}"
-    private var formulas = Set<String>()
+    private var formulas: [String: Equation] = [:]
 
     /// Other rich text documents have no generated mathematics.
     package init() {}
 
-    /// Register only markup built from a tree by this import.
+    /// Register only markup built from a tree by this import. The key
+    /// survives the Office readers' space and soft-hyphen normalization.
     mutating func mark(_ equation: Equation) -> String {
-        let xml = equation.mathML
-        formulas.insert(xml)
-        return "\(Self.separator)\(xml)\(Self.separator)"
+        let key = Data(equation.mathML.utf8).base64EncodedString()
+        formulas[key] = equation
+        return "\(Self.separator)\(key)\(Self.separator)"
     }
 
     /// Escape everything except a complete, registered formula, even if
-    /// a damaged document managed to supply the same separator.
-    func html(_ text: String) -> String {
-        guard !formulas.isEmpty, text.contains(Self.separator) else { return XMLEscaping.text(text) }
+    /// a damaged document supplied the same separator. Repeated column
+    /// labels are plain text, so they take only the equation's words.
+    func expanded(_ text: String, asHTML: Bool) -> String {
+        // All other words obey the destination's usual escaping rules.
+        func literal(_ words: String) -> String { asHTML ? XMLEscaping.text(words) : words }
+        guard !formulas.isEmpty, text.contains(Self.separator) else { return literal(text) }
         var result = ""
-        for (index, piece) in text.split(separator: Self.separator, omittingEmptySubsequences: false).enumerated() {
+        let parts = text.split(separator: Self.separator, omittingEmptySubsequences: false)
+        for (index, piece) in parts.enumerated() {
             let words = String(piece)
-            result += index % 2 == 1 && formulas.contains(words) ? words : XMLEscaping.text(words)
+            if index % 2 == 1, index + 1 < parts.count, let equation = formulas[words] {
+                result += asHTML ? equation.mathML : equation.reading
+            } else { result += literal(words) }
         }
         return result
     }

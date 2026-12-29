@@ -392,7 +392,7 @@ package final class ODPContentReader: ODTXMLReader {
             describing = nil
         case "table:table" where tableDepth > 0:
             tableDepth -= 1
-            if tableDepth == 0 { table.end().forEach(add) }
+            if tableDepth == 0 { table.end(equations: budget.equations).forEach(add) }
         case "table:table-header-rows" where tableDepth == 1:
             table.isInHeader = false
         case "table:table-row" where tableDepth == 1:

@@ -141,9 +141,43 @@ final class EquationTests: XCTestCase {
         let formula = try read("<mi>z</mi>")
         var own = OfficeEquations()
         let marked = own.mark(formula)
-        XCTAssertEqual(own.html("<i>" + marked), "&lt;i&gt;" + formula.mathML)
-        XCTAssertFalse(own.html("\u{1F}<script/>\u{1F}").contains("<script"))
-        XCTAssertFalse(OfficeEquations().html(marked).contains("<math"))
+        XCTAssertEqual(own.expanded("<i>" + marked, asHTML: true), "&lt;i&gt;" + formula.mathML)
+        XCTAssertFalse(own.expanded("\u{1F}<script/>\u{1F}", asHTML: true).contains("<script"))
+        XCTAssertFalse(OfficeEquations().expanded(marked, asHTML: true).contains("<math"))
+    }
+
+    /// Slides say each header again before the cells below it. Only the
+    /// original cell is a math object. The spoken label is ordinary text.
+    func testSlideColumnNamesUseTheReading() throws {
+        let formula = try read("<msup><mi>x</mi><mn>2</mn></msup>")
+        var equations = OfficeEquations()
+        let marked = equations.mark(formula)
+        var table = SlideTableAccumulator()
+        table.begin()
+        table.headerRows = 1
+        for row in [[marked, "y"], ["4", "3"]] {
+            table.beginRow()
+            for word in row {
+                table.beginCell()
+                XCTAssertNil(table.shapeText(ofParagraph: word))
+                table.endCell()
+            }
+            table.endRow()
+        }
+        let rows = TableExtraction.$current.withValue(TableExtraction(reading: .columnNames)) {
+            table.end(equations: equations)
+        }
+        XCTAssertEqual(rows.last, .row(cells: ["4", "3"], labels: ["x²: ", "y: "]))
+    }
+
+    /// Office paragraphs remove discretionary hyphens and normalize
+    /// non-breaking spaces. That cannot expose an object's XML as prose.
+    func testOfficeWhitespaceProcessingKeepsACompleteObject() throws {
+        let formula = try read("<mtext>half\u{00AD}way\u{A0}there</mtext>")
+        var equations = OfficeEquations()
+        let marked = equations.mark(formula)
+        let text = SlideBookWriter.tidied(OfficeOpenParagraph.spoken(marked))
+        XCTAssertEqual(equations.expanded(text, asHTML: true), formula.mathML)
     }
 
     /// Word's inline and display forms use the same oMath. The number is

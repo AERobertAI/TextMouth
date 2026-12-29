@@ -284,11 +284,13 @@ package struct SlideTableAccumulator {
 
     /// The table ends, and nothing is left open: the table as it reads, a row
     /// at a time where its columns are named.
-    package mutating func end() -> [SlideBlock] {
+    package mutating func end(equations: OfficeEquations) -> [SlideBlock] {
         defer { self = SlideTableAccumulator() }
         let rows = rows ?? []
         guard headerRows > 0, let extraction = TableExtraction.current, extraction.namesColumns, let names = extraction.names(
-            from: rows.prefix(headerRows).map { row in row.map { TableColumnNames.HeaderCell($0.words, over: $0.columns) } },
+            from: rows.prefix(headerRows).map { row in
+                row.map { TableColumnNames.HeaderCell(equations.expanded($0.words, asHTML: false), over: $0.columns) }
+            },
             for: rows.enumerated().map { index, row in row.map { index < headerRows || $0.words.isEmpty ? nil : $0.columns } }
         ) else { return [.table(rows: rows.map { $0.map(\.words) })] }
         return zip(rows, names).compactMap { row, names in
