@@ -243,4 +243,115 @@ final class TMouthTests: XCTestCase {
         })
         XCTAssertEqual(try Data(contentsOf: target), before)
     }
+
+    /// A real TextMouth index with a deterministic ID. The saved record
+    /// is one bookmark ahead of the index, as during the app's save delay.
+    private func libraryFixture() throws -> (root: URL, row: Book, package: URL, file: URL) {
+        let root = try TextPipelineFixtures.temporaryFolder(for: self)
+        let file = try copyOfFormatSample("epub3-pages/page-list.epub")
+        let reading = try TMouth().book(at: file)
+        let markdown = try XCTUnwrap(reading.markdown)
+        let id = try XCTUnwrap(UUID(uuidString: "8A7CCBE8-B291-4A8F-9F6B-146E54226F37"))
+        let row = Book(id: id, title: reading.info.title, author: reading.info.author, format: .epub,
+                       filePath: "/Users/reader/Books/page-list.epub", md5Hash: "sample", folderPath: "Examples",
+                       tmbDirectoryName: "Crates.tmb", epubLanguage: reading.info.language)
+        let package = row.packageDirectory(inDataDirectory: root)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        try writeIndex([row], in: root)
+        var saved = row
+        saved.bookmarks = [Bookmark(number: 3, chapterIndex: 1, characterOffset: 0, label: "Check the invoice")]
+        try saved.makeBookInfo().saveRecord(to: package)
+        try Data(markdown.utf8).write(to: TextMouthPaths.contentMarkdownPath(in: package))
+        return (root, row, package, file)
+    }
+
+    /// Serialize without running a migration or touching the app's root.
+    private func writeIndex(_ rows: [Book], in root: URL) throws {
+        let data = try LibraryPersistenceService.encodedIndex(Library(books: rows))
+        try data.write(to: LibraryFileAwaited.index.url(in: root))
+    }
+
+    /// Inspect the saved record and reading text using either title or ID.
+    /// The source path in this copied index is deliberately unusable.
+    func testSavedLibrarySearchAndBookDetails() throws {
+        let data = try libraryFixture()
+        let prefix = ["--data-dir", data.root.path]
+        let list = call(prefix + ["list"])
+        XCTAssertEqual(list.text, "Crates and Pages, Odalys Brekke\n\(data.row.id.uuidString)\n", list.error)
+        let results = call(prefix + ["search", "coil", "of", "cable", "--json"])
+        let rows = try XCTUnwrap(try JSONSerialization.jsonObject(with: results.bytes) as? [[String: Any]])
+        XCTAssertEqual(rows.count, 1)
+        let match = try XCTUnwrap(rows.first?["match"] as? [String: Any])
+        XCTAssertEqual(match["chapter"] as? Int, 1)
+        XCTAssertTrue(try XCTUnwrap(match["text"] as? String).contains("coil of cable"))
+        XCTAssertEqual(call(prefix + ["search", "BREKKE"]).text, list.text)
+        XCTAssertEqual(call(prefix + ["search", "absent words", "--json"]).text, "[]\n")
+        refused(call(prefix + ["search", "   "]))
+        let title = call(prefix + ["info", "crates and pages"])
+        XCTAssertEqual(title.status, 0, title.error)
+        XCTAssertTrue(title.text.contains("Bookmark 3, Chapter 2, Check the invoice"), title.text)
+        XCTAssertTrue(title.text.contains("First Delivery"))
+        let info = call(prefix + ["info", data.row.id.uuidString, "--json"])
+        let values = try XCTUnwrap(try JSONSerialization.jsonObject(with: info.bytes) as? [String: Any])
+        XCTAssertEqual(values["id"] as? String, data.row.id.uuidString)
+        XCTAssertEqual(values["pages"] as? Int, 7)
+        let marks = try XCTUnwrap(values["bookmarks"] as? [[String: Any]])
+        XCTAssertEqual(marks.first?["chapter"] as? Int, 2)
+        XCTAssertEqual(marks.first?["label"] as? String, "Check the invoice")
+        let duplicate = Book(title: data.row.title, format: .txt, filePath: "Another.txt", md5Hash: "another")
+        try writeIndex([data.row, duplicate], in: data.root)
+        refused(call(prefix + ["info", data.row.title]))
+        XCTAssertEqual(call(prefix + ["info", data.row.id.uuidString]).text, title.text)
+        refused(call(prefix + ["info", "An absent book"]))
+    }
+
+    /// No repair, no looking outside the selected folder, and no trap
+    /// when a location held in an untrusted record cannot be numbered.
+    func testRefusesEscapingPackagesMismatchedRecordsAndBrokenIndex() throws {
+        let data = try libraryFixture()
+        let index = LibraryFileAwaited.index.url(in: data.root)
+        let prefix = ["--data-dir", data.root.path]
+        let info = prefix + ["info", data.row.id.uuidString]
+        var row = data.row
+        row.folderPath = "../../Elsewhere"
+        try writeIndex([row], in: data.root)
+        refused(call(info))
+        refused(call(prefix + ["search", "text"]))
+        try writeIndex([data.row], in: data.root)
+        var record = data.row.makeBookInfo()
+        record.bookmarks = [Bookmark(number: 1, chapterIndex: Int.max, characterOffset: 0)]
+        try record.saveRecord(to: data.package)
+        refused(call(info))
+        let other = Book(title: "Other", format: .txt, filePath: "Other.txt", md5Hash: "other")
+        try other.makeBookInfo().saveRecord(to: data.package)
+        refused(call(info))
+        let text = TextMouthPaths.contentMarkdownPath(in: data.package)
+        let outside = try TextPipelineFixtures.writeText("Private text", named: "Other.md", for: self)
+        try FileManager.default.moveItem(at: text, to: text.appendingPathExtension("previous"))
+        try FileManager.default.createSymbolicLink(at: text, withDestinationURL: outside)
+        refused(call(prefix + ["search", "Private"]))
+        let broken = Data("{".utf8)
+        try broken.write(to: index)
+        refused(call(prefix + ["list"]))
+        XCTAssertEqual(try Data(contentsOf: index), broken)
+    }
+
+    /// Exercise the refusal while the library is writable too, so the
+    /// permissions themselves cannot be the reason the test passes.
+    func testWriterRefusesTheSelectedLibraryIncludingThroughLinks() throws {
+        let data = try libraryFixture()
+        let folder = try TextPipelineFixtures.temporaryFolder(for: self)
+        let link = folder.appendingPathComponent("Alias")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: data.root)
+        let index = LibraryFileAwaited.index.url(in: data.root)
+        let before = try Data(contentsOf: index)
+        for dir in [data.root, link] {
+            for name in ["library.json", "New.md"] {
+                refused(call(["convert", data.file.path, "--data-dir", data.root.path, "--to", "md",
+                              "--force", "--out", dir.appendingPathComponent(name).path]))
+            }
+        }
+        XCTAssertEqual(try Data(contentsOf: index), before)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: data.root.appendingPathComponent("New.md").path))
+    }
 }

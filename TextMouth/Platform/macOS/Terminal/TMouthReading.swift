@@ -16,6 +16,8 @@ extension TMouth {
         var pages: Int?
         var pictures: Int?
         var duration: String?
+        var id: UUID?
+        var bookmarks: [Bookmark]?
     }
 
     /// The writer needs the original markup, the reader its spoken text.
@@ -24,6 +26,17 @@ extension TMouth {
         let info: Info
         var chapters: [Chapter] = []
         var markdown: String?
+
+        /// Standalone documents and saved reading text go through the
+        /// same chapter parser, including its nesting limit and page marks.
+        static func text(_ markdown: String, title: String, author: String, format: BookFormat, language: String?) throws -> Self {
+            try DocumentByteLimit.check(byteCount: Int64(markdown.utf8.count))
+            let content = try ContentMarkdown.parseMultiChapterMarkdownRefusing(markdown, bookTitle: title, bookAuthor: author)
+            let info = Info(title: title, author: author, format: format, language: language,
+                            headings: content.allHeadings, pages: content.pages.count,
+                            pictures: PictureMarkdown.count(in: markdown, wordless: []).all)
+            return Reading(info: info, chapters: content.chapters, markdown: markdown)
+        }
     }
 
     /// Refuse devices, sockets, pipes and empty files before any reader
@@ -52,15 +65,9 @@ extension TMouth {
                 }
                 defer { if locked { UnlockedSources.release(url) } }
                 let (markdown, names) = try MarkdownCacheService.standaloneText(at: url, format: format)
-                try DocumentByteLimit.check(byteCount: Int64(markdown.utf8.count))
-                let content = try ContentMarkdown.parseMultiChapterMarkdownRefusing(
-                    markdown, bookTitle: names.title, bookAuthor: names.author
-                )
-                guard content.chapters.contains(where: \.holdsText) else { throw FileImportError.noTextToRead }
-                let info = Info(title: names.title, author: names.author, format: format, language: names.language,
-                                headings: content.allHeadings, pages: content.pages.count,
-                                pictures: PictureMarkdown.count(in: markdown, wordless: []).all)
-                return Reading(info: info, chapters: content.chapters, markdown: markdown)
+                let reading = try Reading.text(markdown, title: names.title, author: names.author, format: format, language: names.language)
+                guard reading.chapters.contains(where: \.holdsText) else { throw FileImportError.noTextToRead }
+                return reading
             }
         } catch let known as Failure { throw known }
         catch let large as DocumentTooLargeError { throw large }
@@ -149,9 +156,16 @@ extension TMouth {
             let headings: [[String: Any]] = info.headings.map {
                 ["chapter": $0.chapterIndex + 1, "level": $0.level, "offset": $0.characterOffset, "text": $0.text]
             }
-            try self.json(["title": info.title, "author": author as Any, "format": info.format.rawValue,
-                           "language": info.language as Any, "duration": info.duration as Any, "pages": info.pages as Any,
-                           "pictures": info.pictures as Any, "headings": headings] as [String: Any])
+            var values: [String: Any] = [
+                "title": info.title, "author": author as Any, "format": info.format.rawValue,
+                "language": info.language as Any, "duration": info.duration as Any, "pages": info.pages as Any,
+                "pictures": info.pictures as Any, "headings": headings
+            ]
+            values["id"] = info.id?.uuidString
+            values["bookmarks"] = info.bookmarks?.map {
+                ["number": $0.number, "chapter": $0.chapterIndex + 1, "offset": $0.characterOffset, "label": $0.label] as [String: Any]
+            }
+            try self.json(values)
             return
         }
         let unknown = Book.displayAuthor(Book.unknownAuthor)
@@ -163,6 +177,14 @@ extension TMouth {
                       (labels.durationRow, info.duration ?? unknown),
                       (BookExportWording.name(of: .headings), String(info.headings.count))]
         for (key, value) in fields { try line(key + ": " + Self.field(value)) }
+        if let marks = info.bookmarks {
+            try line(MenuWording.bookmarks + ": " + String(marks.count))
+            for mark in marks {
+                let place = AudioEditorWording.chapterSubject(mark.chapterIndex + 1)
+                try line([mark.name, place, Self.field(mark.label)].filter { !$0.isEmpty }.joined(separator: ", "))
+            }
+        }
         try headings(info.headings)
+        if let id = info.id { try line(id.uuidString) }
     }
 }

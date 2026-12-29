@@ -21,17 +21,28 @@ struct TMouth {
                 try line(TMouthWording.read)
                 try line("tmouth read FILE [--chapter N] [--headings]") // l10n: no (shell syntax)
                 try line(TMouthWording.info)
-                try line("tmouth info FILE [--json]") // l10n: no (shell syntax)
+                try line("tmouth info FILE|BOOK [--json] [--data-dir DIR]") // l10n: no (shell syntax)
                 try line(TMouthWording.convert)
                 try line("tmouth convert FILE --to FORMAT [--out FILE] [--force]") // l10n: no (shell syntax)
                 try line(Self.formats.joined(separator: ", "))
+                try line(TMouthWording.list)
+                try line("tmouth list [--json] [--data-dir DIR]") // l10n: no (shell syntax)
+                try line(TMouthWording.search)
+                try line("tmouth search WORDS [--json] [--data-dir DIR]") // l10n: no (shell syntax)
             case "read":
                 try read(request)
             case "info":
-                let file = try request.single(["--json"])
-                try show(try book(at: URL(fileURLWithPath: file)).info, json: request.json)
+                let name = try request.single(["--json"])
+                let file = URL(fileURLWithPath: name)
+                if FileIdentity(itemAt: file) != nil {
+                    try show(try book(at: file).info, json: request.json)
+                } else {
+                    try library(request, name: name)
+                }
             case "convert":
                 try convert(request)
+            case "list", "search":
+                try library(request)
             default: throw Failure.usage
             }
             return 0

@@ -883153,6 +883153,318 @@
         }
       }
     },
+    "tmouth.list" : {
+      "comment" : "Terminal help for list.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اعرض الكتب ومعرّفاتها في المكتبة المحفوظة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সংরক্ষিত লাইব্রেরির বই ও সেগুলোর আইডি দেখুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Liste die Bücher und ihre IDs in der gespeicherten Bibliothek auf."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "List books and their IDs in the saved library."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Enumera los libros y sus identificadores en la biblioteca guardada."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب‌ها و شناسه‌های آن‌ها را در کتابخانهٔ ذخیره‌شده فهرست کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Affichez les livres et leurs identifiants dans la bibliothèque enregistrée."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הצגת הספרים והמזהים שלהם בספרייה השמורה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सहेजी हुई लाइब्रेरी की किताबें और उनके आईडी दिखाएँ।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tampilkan buku dan ID-nya di perpustakaan tersimpan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Elenca i libri e i loro ID nella libreria salvata."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "保存済みのライブラリのブックとIDを一覧表示します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "저장된 보관함의 책과 ID를 나열합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Toon de boeken en hun ID’s in de bewaarde bibliotheek."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wyświetl książki i ich identyfikatory w zapisanej bibliotece."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Liste os livros e seus IDs na biblioteca salva."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Выведите список книг и их идентификаторов в сохранённой библиотеке."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lista böcker och deras ID:n i det sparade biblioteket."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "แสดงรายการหนังสือและ ID ในคลังที่บันทึกไว้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kayıtlı kitaplıktaki kitapları ve kimliklerini listeleyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Виведіть список книг та їхніх ідентифікаторів у збереженій бібліотеці."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "محفوظ لائبریری کی کتابیں اور ان کے آئی ڈی دکھائیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Liệt kê sách và ID của sách trong thư viện đã lưu."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "列出已保存的书库中的图书及其 ID。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "列出已儲存書庫中的書籍及其 ID。"
+          }
+        }
+      }
+    },
+    "tmouth.noLibrary" : {
+      "comment" : "Library unavailable. Keep --data-dir.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اختر مجلد بيانات TextMouth تم تنزيله باستخدام --data-dir."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "--data-dir দিয়ে ডাউনলোড করা TextMouth ডেটা ফোল্ডার বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wähle mit --data-dir einen heruntergeladenen TextMouth-Datenordner."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a downloaded TextMouth data folder with --data-dir."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Elige una carpeta de datos de TextMouth descargada con --data-dir."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "با --data-dir یک پوشهٔ دادهٔ TextMouth را که بارگیری شده انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Choisissez un dossier de données TextMouth téléchargé avec --data-dir."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "יש לבחור תיקיית נתוני TextMouth שהורדה באמצעות --data-dir."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "--data-dir से डाउनलोड किया हुआ TextMouth डेटा फ़ोल्डर चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pilih folder data TextMouth yang sudah diunduh dengan --data-dir."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Scegli una cartella dati di TextMouth già scaricata con --data-dir."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "--data-dir でダウンロード済みのTextMouthデータフォルダを選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "--data-dir로 다운로드한 TextMouth 데이터 폴더를 선택하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kies met --data-dir een gedownloade gegevensmap van TextMouth."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wskaż pobrany folder danych TextMouth za pomocą --data-dir."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Escolha uma pasta de dados do TextMouth já baixada com --data-dir."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Укажите загруженную папку данных TextMouth с помощью --data-dir."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Välj en hämtad datamapp för TextMouth med --data-dir."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เลือกโฟลเดอร์ข้อมูล TextMouth ที่ดาวน์โหลดไว้ด้วย --data-dir"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "--data-dir ile indirilmiş bir TextMouth veri klasörü seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Укажіть завантажену папку даних TextMouth за допомогою --data-dir."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "--data-dir کے ذریعے ڈاؤن لوڈ کیا ہوا TextMouth ڈیٹا فولڈر منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dùng --data-dir để chọn thư mục dữ liệu TextMouth đã tải về."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "请用 --data-dir 选择已下载的 TextMouth 数据文件夹。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "請使用 --data-dir 選擇已下載的 TextMouth 資料夾。"
+          }
+        }
+      }
+    },
     "tmouth.password" : {
       "comment" : "No terminal for a password prompt.",
       "extractionState" : "manual",
@@ -883465,6 +883777,162 @@
         }
       }
     },
+    "tmouth.search" : {
+      "comment" : "Terminal help for search.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ابحث في العناوين والمؤلفين ونص القراءة المحفوظ."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "শিরোনাম, লেখক ও পড়ার জন্য সংরক্ষিত লেখায় খুঁজুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Durchsuche Titel, Autoren und den gespeicherten Lesetext."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search titles, authors and saved reading text."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Busca en los títulos, los autores y el texto de lectura guardado."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "در عنوان‌ها، نویسندگان و متن ذخیره‌شده برای خواندن جستجو کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Recherchez dans les titres, les auteurs et le texte de lecture enregistré."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "חיפוש בכותרות, בשמות מחברים ובטקסט הקריאה השמור."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "शीर्षकों, लेखकों और पढ़ने के लिए सहेजे गए टेक्स्ट में खोजें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cari dalam judul, penulis, dan teks bacaan tersimpan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cerca nei titoli, negli autori e nel testo di lettura salvato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "タイトル、著者、保存済みの読み上げテキストを検索します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "제목, 저자 및 저장된 읽기 텍스트를 검색합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zoek in titels, auteurs en bewaarde leestekst."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Szukaj w tytułach, autorach i zapisanym tekście do czytania."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Busque em títulos, autores e no texto de leitura salvo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ищите по названиям, авторам и сохранённому тексту для чтения."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sök i titlar, författare och sparad lästext."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ค้นหาชื่อเรื่อง ผู้เขียน และข้อความสำหรับอ่านที่บันทึกไว้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Başlıklarda, yazarlarda ve kayıtlı okuma metninde arayın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Шукайте за назвами, авторами та збереженим текстом для читання."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "عنوانات، مصنفین اور پڑھنے کے لیے محفوظ متن میں تلاش کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tìm trong tiêu đề, tác giả và văn bản đọc đã lưu."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "搜索书名、作者和已保存的阅读文本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "搜尋書名、作者和已儲存的朗讀文字。"
+          }
+        }
+      }
+    },
     "tmouth.unreadable" : {
       "comment" : "Terminal file error.",
       "extractionState" : "manual",
@@ -883773,6 +884241,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "請使用 tmouth --help 檢查指令。"
+          }
+        }
+      }
+    },
+    "tmouth.whichBook" : {
+      "comment" : "Missing or ambiguous book. Keep tmouth list.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اختر عنوانًا فريدًا أو معرّف كتاب من tmouth list."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tmouth list থেকে একটি অনন্য শিরোনাম বা বইয়ের আইডি বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wähle einen eindeutigen Titel oder eine Buch-ID aus tmouth list."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a unique title or a book ID from tmouth list."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Elige un título único o un identificador de libro de tmouth list."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "از tmouth list عنوانی یکتا یا شناسهٔ کتاب را انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Choisissez un titre unique ou un identifiant de livre dans tmouth list."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "יש לבחור כותרת ייחודית או מזהה ספר מתוך tmouth list."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tmouth list से कोई अनन्य शीर्षक या किताब का आईडी चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pilih judul unik atau ID buku dari tmouth list."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Scegli un titolo univoco o un ID libro da tmouth list."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tmouth list から重複のないタイトルまたはブックIDを選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tmouth list에서 중복되지 않는 제목이나 책 ID를 선택하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kies een unieke titel of boek-ID uit tmouth list."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wybierz unikatowy tytuł lub identyfikator książki z tmouth list."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Escolha um título único ou um ID de livro em tmouth list."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Выберите уникальное название или идентификатор книги из списка tmouth list."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Välj en unik titel eller ett bok-ID från tmouth list."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เลือกชื่อเรื่องที่ไม่ซ้ำกันหรือ ID หนังสือจาก tmouth list"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tmouth list içinden benzersiz bir başlık veya kitap kimliği seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Виберіть унікальну назву або ідентифікатор книги зі списку tmouth list."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tmouth list سے منفرد عنوان یا کتاب کا آئی ڈی منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chọn một tiêu đề duy nhất hoặc ID sách từ tmouth list."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "请从 tmouth list 中选择唯一的书名或图书 ID。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "請從 tmouth list 中選擇唯一的書名或書籍 ID。"
           }
         }
       }
