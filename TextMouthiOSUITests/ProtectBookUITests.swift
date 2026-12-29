@@ -2,10 +2,7 @@ import XCTest
 
 /// Protect with Password and Change Password in the iPhone reader (FR41).
 /// Only a hosted runner that allows keyboard clicks types a password.
-final class ProtectBookUITests: TextMouthUITestCase {
-    /// A sheet's controls are tested after its transition.
-    override class var showsAnimations: Bool { false }
-
+extension BookSettingsUITests {
     /// Open the sheet and check both its wording and reading order.
     private func showPasswordSheet(in app: XCUIApplication, changing: Bool = false) throws {
         let name = changing ? "Change Password" : "Protect with Password"
