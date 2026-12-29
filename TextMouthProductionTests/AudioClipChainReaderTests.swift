@@ -31,6 +31,22 @@ final class AudioClipChainReaderTests: XCTestCase {
 
     // MARK: - Length
 
+    /// A cut leaves somewhere to land and put a note. The placeholder
+    /// must add no time, even when all the book's sections are empty.
+    func testSilentHeadingHasNoTimeAndLeavesAllOfTheFollowingDuration() throws {
+        let empty = AudioClip(file: "a.wav", startTime: 0, endTime: 0, empty: true)
+        let first = try XCTUnwrap(AudioSegment(title: "Empty", clips: [empty]))
+        let second = AudioSegment(title: "Still here", file: "a.wav", startTime: 0, endTime: 1)
+        for sections in [[first], [first, second]] {
+            try withSegmentedAudioBook(title: "Log", files: ["a.wav": 1], sections: sections, at: ReadingPosition()) { book in
+                let reader = book.openReader()
+                let headings = try XCTUnwrap(reader.content?.allHeadings)
+                XCTAssertEqual(headings.map(reader.timeEstimateForHeading), sections.count == 1 ? [0] : [0, 1])
+                XCTAssertEqual(reader.totalEstimatedTime, sections.count == 1 ? 0 : 1)
+            }
+        }
+    }
+
     /// The heading spanning three files lasts as long as its three clips
     /// together, in its text, its index, and the book's total, and the
     /// reader plays it from all three files.

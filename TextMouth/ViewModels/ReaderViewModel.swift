@@ -1254,8 +1254,10 @@ final class ReaderViewModel: ObservableObject {
         if let duration = book.audioDuration, duration > 0 {
             return duration
         }
-        if let indexedDuration = content?.contentIndex.totalAudioDuration,
-           indexedDuration > 0 {
+        // A section may retain a heading after every clip has been
+        // cut. Its placeholder gives the cursor a place, never time.
+        if let index = content?.contentIndex, let indexedDuration = index.totalAudioDuration,
+           indexedDuration > 0 || index.audioLayout == .segmented {
             return indexedDuration
         }
         return Double(content?.totalCharacterCount ?? 0) / Self.audioCharsPerSecond
@@ -1293,6 +1295,12 @@ final class ReaderViewModel: ObservableObject {
         let charCount = estimatedCharsInHeading(heading)
 
         if isAudioBook {
+            // A whole section has a measured duration of its own. A
+            // part heading at the same start still spans no characters.
+            let index = content.contentIndex
+            if index.audioLayout == .segmented, index.chapters.indices.contains(heading.chapterIndex),
+               charCount == index.chapters[heading.chapterIndex].characterCount,
+               let duration = index.chapters[heading.chapterIndex].audio?.duration { return duration / audioSpeed }
             guard content.totalCharacterCount > 0 else { return 0 }
             return totalEstimatedTime
                 * Double(charCount)
