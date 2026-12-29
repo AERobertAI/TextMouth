@@ -892,6 +892,7 @@ actor SyncEngine {
         }
         // The baseline takes the winning entry of each applied key, through `absorbApplied` alone.
         baseline.absorbApplied(keys, from: sharedWinners(for: keys), own: own)
+        launchHold.appliedEpisodes(keys)
         // A single feed can fail to save while every other record lands.
         // Its in-memory values still came from this merge. Sending them as
         // local edits would advance the baseline past the record on disk.

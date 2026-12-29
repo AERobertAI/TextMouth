@@ -284,6 +284,7 @@ final class SyncFeedTests: XCTestCase {
         }
         // The index used for settling has no catalogue dates. Keep those in the baseline.
         let landed = SyncProjection.of(Fixtures.library(books: [row]), contents: [:], feeds: [show])
+        hold.appliedEpisodes(Set(saved.values.keys))
         hold.settle(baseline: &baseline, now: landed)
         XCTAssertTrue(SyncMerge.changes(from: baseline, to: saved, hold: hold).isEmpty)
         XCTAssertEqual(SyncMerge.changes(from: baseline, to: empty, hold: hold),
@@ -1122,6 +1123,45 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         try world.restart(\.mac)
         let restored = await world.mac.engine.waitingEpisodes()
         XCTAssertEqual(restored[episode], SyncEpisodeState(mark: .deleted(date)))
+    }
+
+    /// A folder move can refuse the whole first merge. A still-empty index
+    /// must not then tell every device to erase both of the listener's marks.
+    func testARefusedFirstMergeKeepsRebuiltEpisodeMarksUntilTheyLand() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("refused-episode"))
+        let folder = BookFolder(name: "Show")
+        let show = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.com/show")), folderID: folder.id,
+                        subscribedDate: Date(timeIntervalSince1970: 1))
+        var item = FeedItem(id: "heard", title: "Test", firstSeen: show.subscribedDate)
+        item.playedDate = Date(timeIntervalSince1970: 81)
+        let saved = FeedRecord(feed: show, items: [item])
+        var row = SyncTestFixtures.book()
+        row.feedLink = FeedBookLink(feedID: show.id, itemID: item.id)
+        let mark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 42)
+        row.bookmarks = [mark]
+        let library = SyncTestFixtures.library(books: [row], folders: [folder])
+        try await world.mac.engine.record(library: library, feeds: [saved.feed], feedRecords: [show.id: saved])
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        try world.restart(\.mac)
+
+        item.playedDate = nil
+        row.bookmarks = []
+        var rebuilt = library
+        rebuilt.books = [row]
+        let records = [show.id: FeedRecord(feed: show, items: [item])]
+        let engine = world.mac.engine
+        try await engine.record(library: rebuilt, feeds: [saved.feed], feedRecords: records)
+        let attempt = await engine.application(for: rebuilt, feeds: [saved.feed], voices: nil, feedRecords: records)
+        try await engine.didApply(attempt, keys: [])
+        try await engine.settleLaunch(library: rebuilt, feeds: [saved.feed])
+        let afterFailure = try await engine.record(library: rebuilt, feeds: [saved.feed], feedRecords: records)
+        XCTAssertEqual(afterFailure.recorded, 0)
+        let retry = await engine.application(for: rebuilt, feeds: [saved.feed], voices: nil, feedRecords: records)
+        XCTAssertEqual(retry.library.books.first?.bookmarks.map(\.id), [mark.id])
+        XCTAssertEqual(retry.feeds.edits[show.id]?.first?.mark, .setPlayedDate(saved.items.first?.playedDate))
+        try await engine.didApply(retry, keys: retry.appliedKeys)
+        let cleared = try await engine.record(library: rebuilt, feeds: [saved.feed], feedRecords: records)
+        XCTAssertEqual(cleared.recorded, 2)
     }
 
     /// Feeds may load after the library. An upgrade that already recorded the

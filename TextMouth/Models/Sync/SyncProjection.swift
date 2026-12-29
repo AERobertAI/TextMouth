@@ -1004,7 +1004,7 @@ extension SyncValueCoding {
 /// would switch them off on every device.
 struct SyncLaunchHold: Sendable {
     /// The keys held back: the presence keys of books, folders, and feeds missing at launch, and the keys of a
-    /// place's own voice, speed, and pitch.
+    /// place's own voice, speed, and pitch, and missing episode bookmarks and played marks.
     private(set) var held: Set<SyncKey> = []
     /// Whether the launch has been looked at.
     private(set) var hasObserved = false
@@ -1039,18 +1039,23 @@ struct SyncLaunchHold: Sendable {
         })
     }
 
+    /// A rebuilt episode can still lack both marks when the first merge
+    /// cannot save a feed or move a folder. Release each only on success.
+    mutating func appliedEpisodes(_ keys: Set<SyncKey>) {
+        held = held.filter { $0.episode == nil || !keys.contains($0) }
+    }
+
     /// Ends the hold after the first apply after launch: a held key that is still missing from
     /// `now` is dropped from `baseline`, so it is neither put back nor reported as removed.
     /// The feeds' keys wait for a settle whose `now` has the feeds and follows their observing.
     mutating func settle(baseline: inout SyncProjection, now: SyncProjection, preserving: Set<UUID> = []) {
         let settlesFeeds = hasObservedFeeds && !now.leavesFeedsAlone
         for key in held {
+            if key.episode != nil { continue }
             let isFeed = key.subscription != nil
             if isFeed && !settlesFeeds { continue }
             // A held request still needs its baseline at confirmation.
-            // A missing episode can still have marks in the registers. Keep
-            // the comparison value so downloading it later sends nothing.
-            if key.episode == nil, now.values[key] == nil, key.bookID.map(preserving.contains) != true { baseline.forget(key) }
+            if now.values[key] == nil, key.bookID.map(preserving.contains) != true { baseline.forget(key) }
             held.remove(key)
         }
         if settlesFeeds { hasSettledFeeds = true }
