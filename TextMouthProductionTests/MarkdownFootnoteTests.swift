@@ -231,6 +231,16 @@ final class MarkdownFootnoteTests: XCTestCase {
         coordinator.show(ReaderSpokenPlace(chapterIndex: 0, offset: 0))
         let ready = await eventually(timeout: 30) { coordinator.isReady || coordinator.problem != nil }
         guard ready, coordinator.problem == nil else { return XCTFail("WebKit did not accept the chapter map") }
+        // Exporting the selected sentence must give the words in the
+        // speech map, with no digit against either word before a mark.
+        let selected = try await coordinator.webView.callAsyncJavaScript("""
+            const selection = window.getSelection();
+            selection.selectAllChildren(document.getElementById('b0'));
+            const words = textmouth.selectedWords();
+            selection.removeAllRanges();
+            return words.trim();
+            """, arguments: [:], in: nil, contentWorld: FormattedTextLockdown.world)
+        XCTAssertEqual(selected as? String, "First and second.")
         let link = try await coordinator.webView.callAsyncJavaScript("""
             const marks = document.querySelectorAll('a[data-tm-note]');
             const mark = marks[1];

@@ -1062,12 +1062,13 @@ enum FormattedTextScript {
         return node instanceof Element ? node.closest('a[href]') : null;
       }
 
-      // The words selected in the page, without the page labels and the
-      // buttons among them, TextMouth's or the publisher's. They stay out
+      // The words selected in the page, without page labels, buttons
+      // and the silent numbers of Markdown notes. They stay out
       // only while this runs: kept out of every selection by a style sheet,
       // they would be another page to VoiceOver and to Copy.
       function selectedWords() {
-        const marks = document.querySelectorAll('[role~="doc-pagebreak"],[*|type~="pagebreak"],button');
+        const marks = document.querySelectorAll('[role~="doc-pagebreak"],[*|type~="pagebreak"],button'
+          + (aligned ? '' : ',a[data-tm-note]'));
         // A publisher may already have set user-select, or have a rule
         // that depends on whether the element has a style attribute.
         const styles = Array.from(marks, (mark) => mark.getAttribute('style'));
