@@ -330,4 +330,51 @@ final class PDFReadingOrderTests: XCTestCase {
         XCTAssertEqual(headings, ["#### Summary", "#### 1 Setup", "##### 1.1 Balance"])
         XCTAssertTrue(text.contains("2 boxes"))
     }
+
+    /// Each column is drawn in full before the next. TextMouth should
+    /// read a contents entry with both its section and destination number.
+    func testDottedContentsReadAcrossTheRow() throws {
+        let text = try contentsList(missingPage: nil)
+        let titles = text.split(separator: "\n")
+        XCTAssertEqual(titles, [
+            "3.1 Preparing the hall . . . . . . . . . . . . . . . 12",
+            "3.2 Checking the seats . . . . . . . . . . . . . . . 13",
+            "3.3 Arranging the stage . . . . . . . . . . . . . . . 14",
+            "3.4 Opening the doors . . . . . . . . . . . . . . . 15"
+        ])
+    }
+
+    /// A missing number is no reason to move the remaining ones up a row.
+    func testContentsWithAMissingNumberKeepAllTheirWords() throws {
+        let text = try contentsList(missingPage: 14)
+        XCTAssertFalse(text.contains("Arranging the stage . . . . . . . . . . . . . . . 15"))
+        XCTAssertTrue(text.contains("Checking the seats"))
+        XCTAssertTrue(text.contains("Opening the doors"))
+        XCTAssertTrue(text.contains("15"))
+    }
+
+    /// The same rows and leader positions with or without a page number.
+    private func contentsList(missingPage: Int?) throws -> String {
+        let entries = ["Preparing the hall", "Checking the seats", "Arranging the stage", "Opening the doors"]
+        var pdf = RawPDF()
+        let font = pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+        var commands: [String] = []
+        for column in [62, 94, 376] {
+            for (index, entry) in entries.enumerated() {
+                let page = 12 + index
+                let text: String
+                switch column {
+                case 62: text = "3.\(index + 1)"
+                case 94: text = entry + " . . . . . . . . . . . . . . ."
+                default:
+                    if page == missingPage { continue }
+                    text = String(page)
+                }
+                commands.append("BT /F 12 Tf \(column) \(710 - index * 18) Td (\(text)) Tj ET")
+            }
+        }
+        pdf.addPage(commands.joined(separator: "\n"), entries: "/Resources << /Font << /F \(font) 0 R >> >>")
+        let url = try PDFFixtures.write(pdf, for: self)
+        return try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+    }
 }

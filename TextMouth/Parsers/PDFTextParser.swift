@@ -329,6 +329,7 @@ package enum PDFTextParser {
             // note. A page with recognized lines keeps the merger's order.
             let margins = marginLines(of: lines, number: number, detectsHeadings: detectsHeadings, layout: &layout)
             finishColumn(in: &lines, layout: &layout)
+            alignContents(in: &lines, layout: &layout)
             let text = joinLinesIntoParagraphs(lines, keepingDivisions: true)
             return PageReading(markdown: text, diagnosis: diagnosis, margins: margins)
         }
@@ -551,6 +552,47 @@ package enum PDFTextParser {
             PDFPageGeometry.upright(visibleBounds(of: page), rotation: page.rotation)
         }
 
+        /// Locate words by text selection. The page's raw glyph indices
+        /// omit line breaks present in the string. Reject styling or any
+        /// disagreement with the plain text, and require a complete section
+        /// number, title, leader and destination at every height.
+        mutating func contentsRows(in lines: ArraySlice<TextLine>) -> [TextLine]? {
+            guard ranges.count == count, let source = page.string as NSString?,
+                  let size = lines.first?.fontSize, size > 0 else { return nil }
+            var words: [(text: String, box: CGRect)] = []
+            for index in lines.indices {
+                let range = ranges[index]
+                let raw = source.substring(with: range)
+                guard raw.whitespaceCollapsed == lines[index].text, range.length <= 4096 else { return nil }
+                for word in raw.split(whereSeparator: \.isWhitespace) {
+                    let at = range.location + word.startIndex.utf16Offset(in: raw)
+                    let span = NSRange(location: at, length: word.utf16.count)
+                    guard words.count < 4096, let selected = page.selection(for: span) else { return nil }
+                    let box = PDFPageGeometry.upright(selected.bounds(for: page), rotation: page.rotation)
+                    guard !box.isEmpty, !box.isInfinite else { return nil }
+                    words.append((String(word), box))
+                }
+            }
+
+            var rows: [TextLine] = []
+            var rest = words.sorted { $0.box.midY > $1.box.midY }[...]
+            while let first = rest.first {
+                let row = rest.prefix { first.box.midY - $0.box.midY < size * 0.4 }.sorted { $0.box.minX < $1.box.minX }
+                // Two lists side by side would have two leaders at one
+                // height. A row must end with its only run of dots and a page.
+                let cells = row.map(\.text)
+                guard let number = cells.first, number.contains("."),
+                      number.split(separator: ".", omittingEmptySubsequences: false).allSatisfy({ Int($0) != nil }),
+                      let last = cells.last, Int(last) != nil, let dot = cells.firstIndex(of: "."),
+                      cells[..<dot].contains(where: { $0.contains(where: \.isLetter) }),
+                      cells.count - dot >= 5, cells[dot...].dropLast().allSatisfy({ $0 == "." }) else { return nil }
+                let text = cells.joined(separator: " ")
+                rows.append(TextLine(text: text, isHeading: false, headingLevel: 0, fontSize: size, startsParagraph: true))
+                rest = rest.dropFirst(row.count)
+            }
+            return rows.count >= 2 ? rows : nil
+        }
+
         /// Return nil if the attributed and plain strings disagree on the
         /// line count, or PDFKit cannot place this line on the page.
         mutating func box(_ index: Int) -> CGRect? {
@@ -627,6 +669,37 @@ package enum PDFTextParser {
             lines[index].text = title
             lines[index].isHeading = true
             lines[index].headingLevel = min(6, 3 + number.count)
+        }
+    }
+
+    /// PDFKit can give a contents list column by column, even several
+    /// rows as one line. Consider only runs of dot leaders and numbers.
+    /// Work backwards to keep the indices of earlier lines valid.
+    private static func alignContents(in lines: inout [TextLine], layout: inout Layout) {
+        var end = lines.count
+        while end > 0 {
+            var start = end
+            var leaders = false
+            while start > 0 {
+                let line = lines[start - 1]
+                guard !line.isHeading, !line.startsParagraph else { break }
+                if line.text.contains(". . . .") {
+                    leaders = true
+                } else if line.text.utf8.count > 12 || !line.text.allSatisfy({ $0.isNumber || $0 == "." }) {
+                    break
+                }
+                start -= 1
+            }
+            let run = start..<end
+            end = start - 1
+            // Most lists already have one entry to a line. A number in
+            // a line of its own or a box several lines tall tells otherwise.
+            guard leaders, run.count <= 80, run.contains(where: { index in
+                let line = lines[index]
+                return line.text.utf8.count <= 12 || (layout.box(index)?.height ?? 0) > 1.8 * line.fontSize
+            }),
+                  let rows = layout.contentsRows(in: lines[run]) else { continue }
+            lines.replaceSubrange(run, with: rows)
         }
     }
 
