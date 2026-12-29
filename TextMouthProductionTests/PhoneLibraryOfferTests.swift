@@ -76,19 +76,35 @@ final class PhoneLibraryOfferTests: XCTestCase {
     /// A folder that holds books offers the Mac's Export command for them, after Move Folder... and before Delete
     /// Folder..., named by how many there are: "Export…" for one, "Export 12 Books…" for several (FR31, phase 3). A folder
     /// of no books offers none.
-    func testAFolderOfBooksOffersExportInTheMacsWords() {
+    func testAFolderOfBooksOffersExportInTheMacsWords() throws {
+        let folder = BookFolder(name: "Minutes")
+        /// Make the same offer the row passes on for each count.
+        func commands(_ count: Int, delete: Bool = false) -> [PhoneLibraryOffer.Command] {
+            PhoneLibraryOffer.folderCommands(offersDelete: delete, export: LibraryFolderExport.Offer(folder, count: count))
+        }
+        let offer = try XCTUnwrap(LibraryFolderExport.Offer(folder, count: 12))
+        let dozen = commands(12, delete: true)
         XCTAssertEqual(
-            PhoneLibraryOffer.folderCommands(offersDelete: true, bookCount: 12).map(\.action),
-            [.folderSettings, .renameFolder, .moveFolder, .exportFolder, .deleteFolder]
+            dozen.map(\.action),
+            [.folderSettings, .renameFolder, .moveFolder, .exportFolder(offer), .deleteFolder]
         )
         XCTAssertEqual(
-            PhoneLibraryOffer.folderCommands(offersDelete: true, bookCount: 12).map(\.title),
+            dozen.map(\.title),
             ["Folder Settings", "Rename Folder...", "Move Folder...", "Export 12 Books…", "Delete Folder..."]
         )
-        XCTAssertEqual(PhoneLibraryOffer.folderCommands(offersDelete: false, bookCount: 1).last?.title, "Export…")
-        XCTAssertFalse(PhoneLibraryOffer.folderCommands(offersDelete: true, bookCount: 0).contains { $0.action == .exportFolder })
+        XCTAssertEqual(commands(1).last?.title, "Export…")
+        XCTAssertEqual(commands(0, delete: true).map(\.action), [.folderSettings, .renameFolder, .moveFolder, .deleteFolder])
         // The title is the Mac's own, for the count.
-        XCTAssertEqual(PhoneLibraryOffer.folderCommands(offersDelete: false, bookCount: 3).last?.title, BookExportWording.commandTitle(count: 3))
+        XCTAssertEqual(commands(3).last?.title, BookExportWording.commandTitle(count: 3))
+        // A command left in the rotor must never export unchecked books
+        // after the listener enters Edit Mode.
+        XCTAssertFalse(PhoneLibraryOffer.Action.exportFolder(offer).availableWhileEditing)
+    }
+
+    /// Commands are stored for every book. Their actions need to stay
+    /// smaller than the folder offer, regardless of the device's word size.
+    func testBookActionsDoNotReserveRoomForAFolderOffer() {
+        XCTAssertLessThan(MemoryLayout<PhoneLibraryOffer.Action>.stride, MemoryLayout<LibraryFolderExport.Offer>.stride)
     }
 
     /// Each command is offered once, so its action identifies it.

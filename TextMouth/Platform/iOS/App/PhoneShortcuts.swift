@@ -46,6 +46,8 @@ struct PhoneShortcuts {
     /// What Settings' key does on this screen (FR123), or nil where it has
     /// none, as in a sheet.
     var openSettings: Handler? = nil
+    /// UIKit's standard Paste, only on the Library list outside Edit Mode.
+    var pasteAddress: Handler? = nil
     /// Cancel of the import or conversion card, or nil while neither shows work. Ask at the press, even if the card has
     /// scrolled away.
     var cancelProgress: (@MainActor () -> Handler?)? = nil
@@ -86,6 +88,8 @@ struct PhoneShortcuts {
     var fixedKeys: [(name: String, key: KeyBinding)] {
         var keys: [(name: String, key: KeyBinding)] = []
         if openSettings != nil { keys.append((PhoneRowWording.settingsTitle, Self.settings)) }
+        // UIKit owns this chord. Name it only where it opens Add from URL.
+        if pasteAddress != nil { keys.append((AddFromURLWording.pasteAddress, KeyBinding(key: "v", command: true))) }
         if cancelProgress != nil {
             keys += [ImportProgressWording.cancelButtonLabel, OggConversionWording.cancelButtonLabel].map { ($0, Self.stopProgress) }
         }
@@ -557,7 +561,7 @@ extension PhoneShortcuts {
     }
 
     static let reader = Set(controls.keys).union(bookCommands.keys).union(common).union([
-        .releaseMediaControls, .moveBetweenContentAndControls,
+        .releaseMediaControls, .moveBetweenContentAndControls, .searchLibrary,
         .increaseSpeed, .decreaseSpeed, .nextHeading, .previousHeading, .nextBookmark, .previousBookmark,
         .cycleForwardNavigationUnit, .cycleBackwardNavigationUnit, .whereAmIFull,
         .restartSleepTimer, .copyReadingPosition, .speakInfo, .speakFullInfo, .goToLibrary

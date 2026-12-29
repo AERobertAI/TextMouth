@@ -1059,12 +1059,7 @@ struct StorageSettingsView: View {
         runningOperation = operation
         status = .running(operation)
         Task { @MainActor in
-            // Rebuild Directory runs on the main actor and holds the
-            // interface while it works; a move copies off it (FR02). A short
-            // pause first lets the run loop draw the running status and the
-            // unavailable buttons before either begins.
-            await letTheStatusBeDrawn()
-            let outcome = libraryViewModel.outcomeConfirmingSaves(await perform(operation))
+            let outcome = await Self.run(operation, in: libraryViewModel) { status = $0.announced() }
             status = .announced(after: outcome)
             runningOperation = nil
             // The operation may have made, moved, or replaced the directory.
@@ -1072,19 +1067,28 @@ struct StorageSettingsView: View {
         }
     }
 
-    /// Does the work of `operation` through the library model, which
-    /// returns its outcome instead of raising an alert in the Library window.
-    private func perform(_ operation: StorageOperation) async -> OperationOutcome {
+    /// Both apps draw the running status before the main actor can be busy
+    /// rebuilding. Report each wait and confirm the queued writes before
+    /// telling the listener the operation succeeded.
+    static func run(
+        _ operation: StorageOperation, in library: LibraryViewModel, waiting: (StorageStatus) -> Void
+    ) async -> OperationOutcome {
+        try? await Task.sleep(for: .milliseconds(50))
+        let outcome: OperationOutcome
         switch operation {
         case .rebuild:
-            return await libraryViewModel.rebuildDirectoryReturningOutcome(waiting: showWait(of: operation))
+            outcome = await library.rebuildDirectoryReturningOutcome { work in
+                // A final nil restores the running message once work can begin.
+                waiting(StorageStatus(message: work?.waitingMessage ?? operation.runningMessage, isFailure: false))
+            }
         case .resetToDefault:
-            return await libraryViewModel.rebuildToDefaultReturningOutcome()
+            outcome = await library.rebuildToDefaultReturningOutcome()
         case .move(let destination):
-            return await libraryViewModel.moveDataDirectoryReturningOutcome(to: destination)
+            outcome = await library.moveDataDirectoryReturningOutcome(to: destination)
         case .useLibrary(let folder):
-            return await libraryViewModel.useLibraryReturningOutcome(at: folder)
+            outcome = await library.useLibraryReturningOutcome(at: folder)
         }
+        return library.outcomeConfirmingSaves(outcome)
     }
 
     /// Whether a folder exists at `path`, asked through `directoryCheck` off
@@ -1093,25 +1097,6 @@ struct StorageSettingsView: View {
     static func directoryExists(at path: String) async -> Bool {
         let check = directoryCheck
         return await Task.detached(priority: .userInitiated) { check(path) }.value
-    }
-
-    /// Pauses briefly, so the run loop draws the status line, and the
-    /// buttons' state, before work that holds the interface begins.
-    private func letTheStatusBeDrawn() async {
-        try? await Task.sleep(for: .milliseconds(50))
-    }
-
-    /// What `operation`, which waits for the storage work under way before
-    /// it changes anything, tells the status line: each kind of work it
-    /// waits for, such as "Waiting for the current import to finish...",
-    /// and its own running status again once it waits for nothing more,
-    /// each announced once, as every status that changes while the user
-    /// waits is. A move shows its waits in its progress instead.
-    private func showWait(of operation: StorageOperation) -> (StorageWork?) async -> Void {
-        { work in
-            let message = work?.waitingMessage ?? operation.runningMessage
-            status = StorageStatus(message: message, isFailure: false).announced()
-        }
     }
 }
 

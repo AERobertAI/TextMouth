@@ -118,6 +118,26 @@ final class PlaybackUITests: TextMouthUITestCase {
         )
     }
 
+    /// A playing book holds the controls. Release stops it, and reopening
+    /// the menu must read ownership again even though the book is the same.
+    func testReleaseMediaControlsStopsPlaybackAndLeavesTheMenu() throws {
+        try requireSound("Releasing the media controls while a book plays")
+        let app = try launchIntoTheReader()
+        try pressPlay(in: app)
+        let actions = app.buttons["Book Actions"]
+        let release = app.buttons["Release Media Controls"]
+        tap(actions, until: app.buttons["Book Settings"], in: app, what: "Book Actions")
+        guard release.appears(within: Self.patience) else {
+            return XCTFail("The playing book cannot release the controls:\n\(app.debugDescription)")
+        }
+        release.tap()
+        XCTAssertTrue(release.disappears(within: Self.patience))
+        XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The book kept playing")
+        tap(actions, until: app.buttons["Book Settings"], in: app, what: "Book Actions after Release")
+        XCTAssertFalse(release.exists, "The book has already released the controls")
+        tapBesideMenu(in: app)
+    }
+
     // MARK: - The skip buttons while the book plays
 
     /// Skipping forward by sentence while the book plays moves the place six

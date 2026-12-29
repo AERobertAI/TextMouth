@@ -871,6 +871,7 @@ extension ReaderViewModel {
 
         currentTransformation = speech.transformation
         currentOffsetMap = speech.offsetMap
+        spokenEquations = (!speech.inputs.equations.isEmpty, speech.inputs.language)
         utteranceRange = section.range
         let offset = section.range == nil ? start.offset : 0
         if let preRenderedEngine {
@@ -1833,11 +1834,11 @@ extension ReaderViewModel {
         /// Everything this speech was prepared from; while they stay the
         /// same, so does the speech (`ChapterSpeechCache`).
         let inputs: ChapterSpeechInputs
-        /// Result of the text substitutions, the pipeline's last stage.
+        /// Result of the text substitutions and marks for picture sounds.
         let transformation: TextTransformation
-        /// Offsets through every stage (skipped sections, repeated symbols,
-        /// punctuation pauses, substitutions), between original and spoken
-        /// text.
+        /// Offsets through every stage (omissions, equations, repeated symbols,
+        /// punctuation pauses, substitutions and picture marks), between
+        /// original and spoken text.
         let offsetMap: ComposedOffsetMap
 
         /// Index of the chapter this speech was prepared from.
@@ -1855,12 +1856,14 @@ extension ReaderViewModel {
     }
 
     /// Run one chapter through the playback text pipeline: remove skipped
-    /// sections, rewrite runs of a repeated symbol, add punctuation pauses,
+    /// sections and silent pictures, expand equations, rewrite runs of a
+    /// repeated symbol, add punctuation pauses,
     /// then apply text substitutions (`ChapterSpeechInputs.prepare()`).
     /// Speaking a chapter and pre-rendering the next one both use this, so
     /// look-ahead audio always matches what playback would speak. Every
     /// setting is read as the chapter is asked for, so a change applies from
-    /// the next chapter spoken.
+    /// the next chapter spoken. A change to the language of the voice
+    /// also refreshes equations in a chapter already playing.
     ///
     /// A chapter is prepared once while everything it is prepared from stays
     /// the same, and its speech is used again until any of it changes
@@ -1874,27 +1877,19 @@ extension ReaderViewModel {
     /// What chapter `chapterIndex`'s speech is prepared from now: its text,
     /// its skipped sections, its pictures and the Pictures settings, and the
     /// repeated-symbol, punctuation pause, and substitution settings in
-    /// force. Nil when no content is loaded or the
-    /// index is out of range.
+    /// force. Only a chapter with equations needs the voice's language.
+    /// Nil when no content is loaded or the index is out of range.
     func speechInputs(forChapterAt chapterIndex: Int) -> ChapterSpeechInputs? {
         guard let content, content.chapters.indices.contains(chapterIndex) else { return nil }
-        // Most books skip nothing, and then no heading shapes the speech.
-        // `headings` always equals `content.allHeadings`; reading it avoids
+        // `headings` always equals `content.allHeadings`. Reading it avoids
         // rebuilding every heading of the book for each chapter.
-        let skippedIDs = skippedHeadingIDs
-        let chapterHeadings = skippedIDs.isEmpty ? [] : headings.filter { $0.chapterIndex == chapterIndex }
-        return ChapterSpeechInputs(
-            chapterIndex: chapterIndex,
-            text: content.chapters[chapterIndex].text,
-            chapterHeadings: chapterHeadings,
-            bookSkippedHeadingIDs: skippedIDs,
-            pictures: content.chapters[chapterIndex].pictures,
-            pictureReading: settingsViewModel.pictureReading,
-            notesPictures: soundEffectService?.pictureNote != nil,
+        return SpeechPreparationSettings(
             repeatedSymbolRule: substitutionService.repeatedSymbolRule,
             punctuationPauseLevel: settingsViewModel.punctuationPauseLevel,
-            substitutions: substitutionService.substitutionPass
-        )
+            substitutions: substitutionService.substitutionPass,
+            pictureReading: settingsViewModel.pictureReading, pictureNote: soundEffectService?.pictureNote,
+            language: content.chapters[chapterIndex].equations.isEmpty ? nil : speechService.currentVoice?.language
+        ).inputs(forChapterAt: chapterIndex, of: content, headings: headings, skippedHeadingIDs: skippedHeadingIDs)
     }
 
     /// The speech `inputs` describe: the speech kept for exactly those
@@ -2578,7 +2573,12 @@ extension ReaderViewModel {
                 self.audioDidFinish(play)
             }
             applyNarrationVoiceSettings()
-            speechService.speak(speech.text, fromCharOffset: speech.offset, duringFade: narrationFade)
+            let marks = speech.equations
+            let language = marks.isEmpty ? nil : equationLanguage
+            let (words, map) = ChapterSpeechInputs.expandingEquations(in: speech.text, marks: marks, language: language)
+            spokenEquations = (!marks.isEmpty, language)
+            currentOffsetMap = map.hasChanges ? ComposedOffsetMap(stages: [map]) : nil
+            speechService.speak(words, fromCharOffset: map.toTarget(speech.offset), duringFade: narrationFade)
             guard transcriptPlay == play, speechService.isSpeaking else { return }
             isCurrentlyPlaying = true
             isCurrentlyPaused = false

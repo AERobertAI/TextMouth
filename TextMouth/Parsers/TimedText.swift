@@ -429,15 +429,18 @@ package enum TranscriptParagraphs {
         /// What it is when no audio reads it: a passage that a book's
         /// narrator left out (FR113), which lasts no time.
         package var unrecorded: TranscriptPassage.Kind?
+        package var equations: [EquationMark]?
 
         /// Keep the times until the paragraph breaks have been decided.
         package init(
-            text: String, startMilliseconds: Int, endMilliseconds: Int, unrecorded: TranscriptPassage.Kind? = nil
+            text: String, startMilliseconds: Int, endMilliseconds: Int, unrecorded: TranscriptPassage.Kind? = nil,
+            equations: [EquationMark]? = nil
         ) {
             self.text = text
             self.startMilliseconds = startMilliseconds
             self.endMilliseconds = endMilliseconds
             self.unrecorded = unrecorded
+            self.equations = equations
         }
     }
 

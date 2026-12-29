@@ -56,7 +56,7 @@ enum ReadingTextLookup {
 /// instead of parsing its content.md.
 ///
 /// - **What is kept:** every chapter's title, reading text, headings, pages,
-///   pictures, and columns' names, exactly as parsing content.md gave them, for a book whose content.md
+///   pictures, equation marks and columns' names, exactly as parsing content.md gave them, for a book whose content.md
 ///   holds at least `minimumContentByteCount` bytes. Smaller books parse in
 ///   a few tens of milliseconds and are never kept. Nothing about speech is
 ///   kept: substitution rules and speech settings apply after the reading
@@ -88,7 +88,7 @@ enum ReadingTextLookup {
 /// The file holds a fixed prefix (the bytes "TMRT", the file layout, and
 /// the header's length, as little-endian 32-bit numbers), a JSON header
 /// (who wrote it, its key, and each chapter's title, UTF-8 length,
-/// headings, pages, pictures, and columns' names), then every chapter's text as UTF-8, one after
+/// headings, pages, pictures, equation marks and columns' names), then every chapter's text as UTF-8, one after
 /// another. It is written to a partial file and renamed into place, so a
 /// reader never finds half a file under a book's name.
 struct ReadingTextCache: Sendable {
@@ -112,7 +112,8 @@ struct ReadingTextCache: Sendable {
     /// 3: each chapter's pictures (`PictureLine`).
     /// 4: a braille page's optional print name (FR68).
     /// 5: where a chapter says its columns' names (FR25).
-    static let formatVersion: UInt32 = 5
+    /// 6: the equation marks the voice reads (FR129).
+    static let formatVersion: UInt32 = 6
 
     /// The extension of a book's file.
     static let fileExtension = "readingtext"
@@ -283,6 +284,7 @@ struct ReadingTextCache: Sendable {
             chapters: chapters.map(ChapterEntry.init)
         )
         let headerData = try JSONEncoder().encode(header)
+        guard headerData.count <= Self.maximumHeaderLength else { return }
         var start = Self.magic
         Self.append(Self.formatVersion, to: &start)
         Self.append(UInt32(headerData.count), to: &start)
@@ -417,6 +419,7 @@ struct ReadingTextCache: Sendable {
         var headings: [HeadingEntry]
         var pages: [PageEntry]
         var pictures: [PictureEntry]
+        var equations: [EquationMark]?
         var columnNames: [Range<Int>]
 
         /// What both reading copies keep beside a chapter's text.
@@ -426,13 +429,14 @@ struct ReadingTextCache: Sendable {
             headings = chapter.headings.map(HeadingEntry.init)
             pages = chapter.pages.map(PageEntry.init)
             pictures = chapter.pictures.map(PictureEntry.init)
+            equations = chapter.equations.isEmpty ? nil : chapter.equations
             columnNames = chapter.columnNames
         }
 
         /// Put the chapter's navigation and its words together again.
         func chapter(text: String) -> Chapter {
             Chapter(title: title, text: text, headings: headings.map(\.heading), pages: pages.map(\.page),
-                    pictures: pictures.map(\.picture), columnNames: columnNames)
+                    pictures: pictures.map(\.picture), equations: equations ?? [], columnNames: columnNames)
         }
     }
 

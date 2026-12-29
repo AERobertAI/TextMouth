@@ -117,11 +117,13 @@ final class SealedTextTests: XCTestCase {
     /// The repeat makes the effect of compression quite distinct from
     /// the size of GCM's tag and the chapter's metadata.
     private var reading: DocumentContent {
-        let words = String(repeating: "Hinge screws are in the third drawer.\n", count: 2_000)
+        let words = "a/b\n" + String(repeating: "Hinge screws are in the third drawer.\n", count: 2_000)
+        let fraction = Equation.token("a", "mi").over(.token("b", "mi"), hasBar: true)
         let chapter = Chapter(
             title: "Repairs", text: words,
             headings: [Heading(level: 2, text: "Hinge screws")],
             pages: [PageBreak(label: "vii", characterOffset: 0, printLabel: "27")],
+            equations: [EquationMark(end: "a/b".utf16.count, payload: fraction.payload)],
             columnNames: [0..<5]
         )
         return DocumentContent(title: "Joinery", author: "Anonymous", chapters: [chapter])
@@ -147,6 +149,7 @@ final class SealedTextTests: XCTestCase {
         XCTAssertEqual(recovered.chapters.map(\.text), original.chapters.map(\.text))
         XCTAssertEqual(recovered.chapters.map(\.headings), original.chapters.map(\.headings))
         XCTAssertEqual(recovered.chapters.map(\.pages), original.chapters.map(\.pages))
+        XCTAssertEqual(recovered.chapters.map(\.equations), original.chapters.map(\.equations))
         XCTAssertEqual(recovered.chapters.map(\.columnNames), original.chapters.map(\.columnNames))
         XCTAssertEqual(try Data(contentsOf: url), bytes)
     }

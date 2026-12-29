@@ -296,117 +296,52 @@ struct RepeatedSymbolRule: Equatable, Sendable {
 
 // MARK: - Offset map for replaced spans
 
-/// Builds the `OffsetMap` of a stage that replaces spans of a text with
-/// other text, keeping offsets inside each replaced span inside the matching
-/// span of the other text, in both directions.
-///
-/// `OffsetMap` shifts offsets by a constant between breakpoints, so a single
-/// breakpoint after a replacement, as the substitution and filter stages
-/// use, maps the inside of a span linearly: the middle of an 80-symbol run
-/// would land 50 characters past its 15-character replacement, inside the
-/// next sentence. Here the inside of the longer span is folded onto the
-/// shorter one in pieces, each starting again just after the shorter span's
-/// first character, so every offset stays within the replacement or its run.
-///
-/// Each span keeps its start and end exactly: the start of a run maps to the
-/// start of its replacement and back, and so does the end. An empty
-/// replacement's start is its end, so it maps back to the run's end.
+/// Map replacements in order. A single breakpoint after a replacement
+/// would send the middle of an 80-symbol run past its 15-character name.
+/// Fold such runs within their words, or pin an entire equation to its start.
 struct SpanReplacementMap {
-    /// The breakpoints so far, in target order, as `OffsetMap` takes them.
+    /// Breakpoints in target order, with the source minus target length so far.
     private(set) var points: [(targetPos: Int, cumulativeDelta: Int)] = []
-    /// Source offset minus target offset after the last replacement.
     private var delta = 0
+    var mapsWholeSpans = false
 
-    /// The finished map.
-    var offsetMap: OffsetMap {
-        OffsetMap(points: points)
-    }
+    /// Whole spans need both edges even when their lengths agree.
+    var offsetMap: OffsetMap { OffsetMap(points: points, mapsWholeSpans: mapsWholeSpans) }
 
-    /// Records that `sourceRange` of the source text is replaced by
-    /// `length` UTF-16 units of target text. Replacements must be recorded
-    /// in text order and must not overlap.
-    mutating func replace(sourceRange: Range<Int>, withLength length: Int) {
-        let sourceStart = sourceRange.lowerBound
-        let sourceLength = sourceRange.count
-        let targetStart = sourceStart - delta
-        if length < sourceLength {
-            foldLongerSource(
-                sourceStart: sourceStart,
-                sourceLength: sourceLength,
-                targetStart: targetStart,
-                targetLength: length
-            )
-        } else if length > sourceLength {
-            foldLongerTarget(
-                sourceStart: sourceStart,
-                sourceLength: sourceLength,
-                targetStart: targetStart,
-                targetLength: length
-            )
+    /// Record one nonoverlapping replacement in UTF-16 units.
+    mutating func replace(sourceRange source: Range<Int>, withLength length: Int) {
+        let start = source.lowerBound - delta
+        let target = start..<(start + length)
+        if mapsWholeSpans {
+            addPoint(target: start, source: source.lowerBound)
+            addPoint(target: target.upperBound, source: source.upperBound)
+        } else if length < source.count {
+            fold(source, onto: target, fromSource: true)
+        } else if length > source.count {
+            fold(target, onto: source, fromSource: false)
         }
-        // Equal lengths map one to one, with no breakpoint at all.
-        delta += sourceLength - length
+        delta += source.count - length
     }
 
-    /// A breakpoint from which target offset `target` maps to source offset
-    /// `source`, and on by one for one.
+    /// Fold the longer span in pieces, keeping the first character for the
+    /// start and aligning the final piece with the end. When a run shrinks,
+    /// start again just after its first character. When it grows, the first
+    /// copy of the run still maps one to one. An omission maps to the run's end.
+    private mutating func fold(_ longer: Range<Int>, onto shorter: Range<Int>, fromSource: Bool) {
+        let fixed = shorter.lowerBound + (fromSource ? min(shorter.count, 1) : 1)
+        let width = max(shorter.count - 1, 0)
+        let last = longer.upperBound - width
+        var position = min(last, longer.lowerBound + (fromSource ? 1 : shorter.count))
+        while true {
+            if fromSource { addPoint(target: fixed, source: position) }
+            else { addPoint(target: position, source: fixed) }
+            if position == last { return }
+            position += min(last - position, max(width, 1))
+        }
+    }
+
+    /// Between breakpoints the two offsets advance together.
     private mutating func addPoint(target: Int, source: Int) {
-        points.append((targetPos: target, cumulativeDelta: source - target))
-    }
-
-    /// Maps a source span longer than its replacement.
-    ///
-    /// The source span after its first character is cut into pieces, each
-    /// mapped onto the replacement after its first character, so no source
-    /// offset lands past the replacement; the span's first character keeps
-    /// mapping to the replacement's start. The last piece is aligned with the
-    /// span's end, which therefore maps exactly. Every breakpoint sits just
-    /// after the replacement's first character, so in the target direction
-    /// that character maps to the span's start and the rest, as the last
-    /// piece decides, onto the span's end. Every source offset after the
-    /// first character of a span replaced by one character or none maps to
-    /// the replacement's end.
-    private mutating func foldLongerSource(
-        sourceStart: Int,
-        sourceLength: Int,
-        targetStart: Int,
-        targetLength: Int
-    ) {
-        let target = targetStart + min(targetLength, 1)
-        let pieceLength = max(targetLength - 1, 1)
-        let lastSource = sourceStart + sourceLength - max(targetLength - 1, 0)
-        var source = sourceStart + 1
-        while source < lastSource {
-            addPoint(target: target, source: source)
-            source += pieceLength
-        }
-        addPoint(target: target, source: lastSource)
-    }
-
-    /// Maps a replacement longer than its source span.
-    ///
-    /// The replacement's first characters map one to one onto the span. The
-    /// rest is cut into pieces no longer than the span less its first
-    /// character, each mapped onto the span after its first character, so no
-    /// target offset lands outside the span; the last piece is aligned with
-    /// the replacement's end, which therefore maps exactly. Every breakpoint
-    /// starts at the span's second character, so in the source direction the
-    /// span's first character maps to the replacement's start and the rest,
-    /// as the last piece decides, onto the replacement's end.
-    private mutating func foldLongerTarget(
-        sourceStart: Int,
-        sourceLength: Int,
-        targetStart: Int,
-        targetLength: Int
-    ) {
-        let source = sourceStart + 1
-        let pieceLength = max(sourceLength - 1, 1)
-        let lastTarget = targetStart + targetLength - max(sourceLength - 1, 0)
-        var target = targetStart + sourceLength
-        while target < lastTarget {
-            addPoint(target: target, source: source)
-            target += pieceLength
-        }
-        addPoint(target: lastTarget, source: source)
+        points.append((target, source - target))
     }
 }

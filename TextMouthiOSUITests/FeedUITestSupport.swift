@@ -47,6 +47,26 @@ extension TextMouthUITestCase {
         )
     }
 
+    /// Open a feed picker, make a folder and verify the value VoiceOver
+    /// gets back on the original row. Callers opt in to keyboard sound.
+    func makeFeedFolder(_ name: String, from label: String, title: String, in app: XCUIApplication) throws {
+        let row = app.buttons[label]
+        try swipe(to: row, towardTheEnd: true, in: app)
+        let choices = app.navigationBars[title]
+        tap(row, until: choices, in: app, what: label)
+        let make = choices.buttons["New Folder..."]
+        let form = app.navigationBars["New Folder"]
+        tap(make, until: form, in: app, what: "New Folder in \(title)")
+        // The sheet has one field. XCTest may identify it by the placeholder
+        // "Folder name" or the spoken label "New folder name".
+        try type(name, into: app.textFields.firstMatch, named: "New folder name", in: app)
+        form.buttons["Create"].tap()
+        XCTAssertTrue(form.disappears(within: Self.patience), "Create did not close New Folder")
+        XCTAssertTrue(choices.disappears(within: Self.patience), "The folder picker stayed open")
+        XCTAssertTrue(row.appears(within: Self.patience), "The sheet closed with its picker")
+        XCTAssertEqual(row.value as? String, name, "The new folder was not selected")
+    }
+
     /// Subscribes to the stand-in feed through the Add Feed sheet, and returns its row in the Library's Feeds section
     /// once the sheet has closed and the feed is listed. It types the address, so the caller first asks whether sound
     /// is allowed (`requireSound`).

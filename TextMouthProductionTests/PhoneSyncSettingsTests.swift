@@ -34,6 +34,26 @@ final class PhoneSyncSettingsTests: XCTestCase {
         XCTAssertTrue(PhoneSyncSettingsModel.offersSyncNowOnSummary(SyncStatus(isOn: true)))
     }
 
+    /// A sync can finish while Book Actions is open. A tap intended to
+    /// sync a reading position must never confirm newly held removals.
+    func testBookActionsLeavesHeldRemovalsForReviewInTheLibrary() {
+        var status = SyncStatus()
+        XCTAssertEqual(PhoneSyncSettingsModel.readerSyncRefusal(status, recovering: false), SyncWording.statusOff)
+        status.isOn = true
+        XCTAssertNil(PhoneSyncSettingsModel.readerSyncRefusal(status, recovering: false))
+        let device = SyncWording.thisDevice(isPhone: true)
+        for (books, feeds) in [(10, 0), (0, 12), (10, 12)] {
+            status.heldRemovals = books
+            status.heldFeedRemovals = feeds
+            XCTAssertEqual(
+                PhoneSyncSettingsModel.readerSyncRefusal(status, recovering: false),
+                SyncWording.heldRemovals(books: books, feeds: feeds, device: device)
+            )
+            XCTAssertEqual(PhoneSyncSettingsModel.readerSyncRefusal(status, recovering: true), SyncWording.indexUnreadable)
+            XCTAssertTrue(PhoneSyncSettingsModel.offersSyncNowOnSummary(status))
+        }
+    }
+
     /// A sync while the listener adjusts the days sees seven, even if
     /// the stepper is passing through one. Off always acts at once (B132).
     func testASyncCannotActOnAShorterWaitBeingAdjusted() {

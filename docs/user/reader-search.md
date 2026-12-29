@@ -25,11 +25,11 @@ A number on its own searches only for that number.
 Back to Book, or Escape, closes the sheet, and VoiceOver goes [where it was](reader-windows.md#the-readers-panels).
 
 ## Search Library from a reader
-<!-- id: reader-search-library-from-reader; keys: Option-Command-F, Find submenu, LibrarySearchWording, match in a book; src: TextMouth/ViewModels/ReaderViewModel+LibrarySearch.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/App/MenuCommands.swift -->
+<!-- id: reader-search-library-from-reader; keys: Option-Command-F, Find submenu, LibrarySearchWording, match in a book; src: TextMouth/ViewModels/ReaderViewModel+LibrarySearch.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift -->
 
 Search Library, in the Edit menu's Find submenu (Option-Command-F), searches every book at once and opens a match in its reader, at those words, saying "Moved to the match, Chapter 3." once the window is in front.
 [Go Back](reader-windows.md#go-back) returns to where the reader was before (see [Search Library](search-library.md)).
-On the iPhone, Search Library is in the Library screen rather than inside a reader.
+On the iPhone, choose Search Library… in Book Actions, press Option-Command-F on a hardware keyboard, or use the Search Library button in the Library.
 
 ## Choosing a transcript result
 <!-- id: reader-choosing-transcript-result; keys: audio search result, sentence start, Moved to, Auto-play on navigate; src: TextMouth/Views/Reader/BookSearchView.swift, TextMouth/ViewModels/BookSearchModel.swift -->

@@ -37,8 +37,8 @@ enum PhoneLibrarySheet: Identifiable {
     case moveSelection(PhoneFolderSheetModel)
     /// The Export sheet of the book with this ID.
     case export(UUID)
-    /// The Export sheet of every book in the folder at this path and below it.
-    case exportFolder(String)
+    /// Keep the folder's identity and the books chosen at the press.
+    case exportFolder(LibraryFolderExport)
     /// Keep the named books even when the list changes under Export.
     case exportSelection([Book])
 
@@ -55,7 +55,7 @@ enum PhoneLibrarySheet: Identifiable {
         case .setPassword(let request): "setPassword-\(request.id.uuidString)"
         case .folder(let sheet): "folder-\(sheet.hashValue)"
         case .export(let bookID): "export-\(bookID.uuidString)"
-        case .exportFolder(let path): "exportFolder-\(path)"
+        case .exportFolder(let selection): "exportFolder-\(selection.offer.id.uuidString)"
         }
     }
 }

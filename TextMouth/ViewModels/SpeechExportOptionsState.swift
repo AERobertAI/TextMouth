@@ -86,6 +86,8 @@ final class SpeechExportOptionsState: ObservableObject {
     private let places: [String: Int]
     /// Counts prepared off the main thread while reading the headings.
     private let measure: SpeechExportText.Measure?
+    /// Only the marked equations inside the chosen passage travel with a selection.
+    var selectedEquations: [EquationMark] { usesSelection ? measure?.selectedEquations ?? [] : [] }
 
     // MARK: The Choices
 

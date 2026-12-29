@@ -46,6 +46,7 @@ final class PhoneAppModel: ObservableObject {
     @Published var path: [PhoneRoute] = [] {
         didSet {
             if oldValue != path { screenConfirmations.close() }
+            if !path.contains(.librarySearch) { searchRowLeft = nil }
             folderHistory.followStack(from: oldValue, to: path)
             session.readerScreenShows = PhoneRoute.showsReader(path)
             if PhoneRoute.showsReader(oldValue), !session.readerScreenShows {
@@ -67,6 +68,10 @@ final class PhoneAppModel: ObservableObject {
     /// leaving the screen keeps the query, its options, and its results, and
     /// opening it again shows them.
     private(set) lazy var librarySearch: LibrarySearchModel = PhoneLibrarySearch.makeModel(for: self)
+
+    /// The match to return to. Choosing one from a reader's new search
+    /// changes the order of the screens and can rebuild the search view.
+    var searchRowLeft: String?
 
     /// Whether the reader's screen waits for the index recovery sheet to
     /// close (`showReader()`).
@@ -143,6 +148,15 @@ final class PhoneAppModel: ObservableObject {
         // A UI test's scan, read by no text recognition (FU98).
         if let words = PhoneLaunchRequest.scanText(ProcessInfo.processInfo.environment) {
             PDFTextParser.defaultRecognizer = PhoneUITestRecognizer(words: words)
+        }
+        // Stand in for a failed save in the UI test sandbox. A private ID
+        // keeps the retry separate from any real writes. Neither touches disk.
+        if let title = PhoneLaunchRequest.unsavedBook(ProcessInfo.processInfo.environment) {
+            let id = UUID()
+            let center = library.failureCenter
+            center.recordFailure(.bookRecord(bookID: id, title: title), path: "bookInfo.json", error: CocoaError(.fileWriteOutOfSpace)) {
+                [weak center] _ in center?.recordSuccess(.book(id))
+            }
         }
         // A UI test's stand-in, which converts nothing, and lasts until Cancel.
         if let title = PhoneLaunchRequest.bookBeingConverted(ProcessInfo.processInfo.environment) {
@@ -247,10 +261,8 @@ final class PhoneAppModel: ObservableObject {
     ///
     /// When that book's reader was the one the reader's screen shows, as when
     /// Edit Audio… was chosen in its Book Actions (FR61), the screen is left
-    /// too, for the one it was opened from: it would otherwise stay, showing
-    /// no book, or the book that went on behind. So the editor always closes
-    /// onto the Library, whichever way it was opened, and the Library puts
-    /// VoiceOver's focus on the edited book's row.
+    /// too. It would otherwise stay, showing no book or the book that went
+    /// on behind. Search Library stays on screen if it was already on top.
     ///
     /// The screen is left first, as Back leaves it (`PhoneSession
     /// .leaveReader()`, which the path's change calls), and the book closed

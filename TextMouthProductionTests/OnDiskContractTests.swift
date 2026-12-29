@@ -922,11 +922,11 @@ final class OnDiskContractTests: XCTestCase {
     /// ignore.
     func testTheLayoutVersions() {
         // 4 since a braille page can carry its print name (FR68), 5 since a
-        // chapter says where its tables' columns are named (FR25). An old
+        // chapter says where its tables' columns are named (FR25), 6 for equation marks (FR129). An old
         // reading text is parsed from content.md again once.
         XCTAssertEqual(
             ReadingTextCache.formatVersion,
-            5,
+            6,
             Self.because("the reading-text cache's layout version", "this Mac's kept reading texts are dropped")
         )
         let forces = "an older TextMouth refuses or ignores what a newer one wrote"

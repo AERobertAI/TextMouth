@@ -62,8 +62,9 @@ enum PhoneLibraryOffer {
         case renameFolder
         /// Moves the folder into another.
         case moveFolder
-        /// Opens the Export sheet for every book in the folder and below it, each into a folder of its own.
-        case exportFolder
+        /// Only the folder command needs the ID, path and count. Keep
+        /// that space out of every cached command on a book row.
+        indirect case exportFolder(LibraryFolderExport.Offer)
         /// Deletes the folder, asking what becomes of what it holds.
         case deleteFolder
         /// One of a feed's commands, offered by its row in the Feeds section (FR53): the Mac's `FeedCommand`.
@@ -265,9 +266,8 @@ enum PhoneLibraryOffer {
 
     /// The folder's settings, then the file commands in the Mac's order: Rename Folder...,
     /// Move Folder..., Export 12 Books... where the folder holds books (FR31, phase 3), and Delete Folder... where the
-    /// Mac offers it (`LibraryViewModel.offersDeleteFolder(_:)`). `bookCount` is the books in the folder and every
-    /// folder below it, as the row says them, and names the Mac's own command ("Export…" for one book).
-    static func folderCommands(offersDelete: Bool, bookCount: Int = 0, holdsFeed: Bool = false) -> [Command] {
+    /// Mac offers it (`LibraryViewModel.offersDeleteFolder(_:)`). The export counts books in subfolders too.
+    static func folderCommands(offersDelete: Bool, export: LibraryFolderExport.Offer? = nil, holdsFeed: Bool = false) -> [Command] {
         var commands = [
             Command(
                 action: .folderSettings,
@@ -276,8 +276,8 @@ enum PhoneLibraryOffer {
             Command(action: .renameFolder, title: PhoneLibraryVocabulary.renameFolder),
             Command(action: .moveFolder, title: PhoneLibraryVocabulary.moveFolder),
         ]
-        if bookCount > 0 {
-            commands.append(Command(action: .exportFolder, title: BookExportWording.commandTitle(count: bookCount)))
+        if let export {
+            commands.append(Command(action: .exportFolder(export), title: export.title))
         }
         if offersDelete {
             commands.append(Command(action: .deleteFolder, title: PhoneLibraryVocabulary.deleteFolder))
