@@ -225,6 +225,32 @@ final class AudioEditSetAsideTests: XCTestCase {
         XCTAssertEqual(try files(in: package), before)
     }
 
+    /// After a save, an older copy of the same trim still plays from
+    /// its original. It can't come back over a list without that original
+    /// unless it also identifies the audio now in the book.
+    func testAnOlderTrimCannotStandInForTheWayBackToTodaysEdits() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self), package = fixture.package
+        let file = fixture.book.fileInPackage, checksum = try XCTUnwrap(AudioEditPackage.checksum(of: file, in: package))
+        try fixture.changeEdits { $0.record(.trimEnd(at: 0.5), at: Date(), madeOn: checksum) }
+        try fixture.startOver()
+        let original = try AudioEditPackage.keepOriginal(ofAudioFile: file, inPackage: package, at: Date())
+        for base in ["before the save", checksum] {
+            try fixture.changeEdits { list in
+                list.keepOriginal(original)
+                list.record(.trimEnd(at: 0.75), at: Date(), madeOn: base)
+            }
+            if base != checksum { try fixture.startOver() }
+        }
+        let rows = await OpenList(of: fixture), earlier = try XCTUnwrap(rows.edits.first { $0.audio?.edits?.original == nil })
+        let changed = await rows.answer(earlier, isDeleting: false)
+        XCTAssertNotNil(changed, rows.model.problem ?? "")
+        let today = try XCTUnwrap(rows.edits.first { $0.audio?.edits?.original != nil && $0.audio?.edits?.file.checksum == checksum })
+        let restored = await rows.answer(today, isDeleting: false)
+        XCTAssertNotNil(restored, rows.model.problem ?? "")
+        let active = try Data(contentsOf: AudioEditPackage.historyURL(in: package))
+        XCTAssertEqual(AudioEditHistoryStore.history(in: active)?.list(for: file)?.entries.first?.edit, .trimEnd(at: 0.75))
+    }
+
     /// Matching edits can still be missing their live sound after a
     /// partial restore. A repeat Put Back repairs it without new edits.
     func testPuttingBackTheSameEditsRepairsAMissingSound() async throws {

@@ -903,9 +903,12 @@ extension AudioEditSession {
             let displaced = try (setsAside ? today : nil).map { try CheckedAudio($0, at: audio.path, in: package) }
             let repaired = try AudioEditPackage.bringBackTakes(back.takesInUse, inPackage: package, copyingBy: copy) {
                 if let today, setsAside {
-                    // One copy of the same edits is enough, or each change of mind would add a row to Kept Copies.
+                    // Reuse a copy only if it could come back over the
+                    // list we are installing. The same edits can name
+                    // an older render, recognizable only by a shared original.
                     let isKept = try AudioEditSetAside.copies(in: package, before: history).contains {
-                        $0.identifiesTrack && $0.list?.isSameState(as: today) == true
+                        $0.identifiesTrack && (shared || $0.list?.file.checksum == audio.checksum)
+                            && $0.list?.isSameState(as: today) == true
                     }
                     if isKept {
                         try AudioEditPackage.keepTakes(today.takesNamed, inPackage: package, copyingBy: copy)
