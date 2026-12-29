@@ -1,9 +1,10 @@
 """Check the working tree against source rules from the hosted tests (TL88).
 
 Read the data from the Swift tests themselves. If a fixture changes shape,
-stop and point to its test instead of silently checking an empty set. Two
-rules have no such test: scroll_fields.py's, which reads the app's views, and
-debug_names, which reads what the app declares for Debug builds alone.
+stop and point to its test instead of silently checking an empty set. Three
+rules have no such test: scroll_fields.py's, which reads the app's views,
+debug_names, which reads what the app declares for Debug builds alone, and
+lazy_first, which refuses lazy chains that ask their closure twice (B376).
 """
 import ast
 import re
@@ -13,7 +14,9 @@ from pathlib import Path
 # python3 -I leaves this folder out of sys.path, and an import from it must leave no __pycache__ in the repository.
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import difflint  # noqa: E402
 import scroll_fields  # noqa: E402
+from swiftui_shape import after_group  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 TESTS = "TextMouthProductionTests"
@@ -38,6 +41,12 @@ ANSWERS = "BrailleFileCodeReplaceTests.swift"
 # The bundles that are compiled with the app, and what comes before a name that Swift declares.
 UNIT_TESTS = (TESTS, "TextMouthTests", "TextMouthiOSTests")
 DECLARED = r"\b(?:var|let|func|case|struct|class|enum|actor|protocol|typealias)\s+"
+# Patterns for `lazy_first` (B376, TL123).
+LAZY = re.compile(r"\.\s*lazy\b")
+MEMBER = re.compile(r"\.\s*(\w+)")
+LAZY_KEEPERS = frozenset({"filter", "map", "reversed", "dropFirst", "dropLast", "drop", "prefix", "suffix", "joined", "lazy"})
+LAZY_BINDING = re.compile(r"\b(?:let|var)\s+(\w+)\s*(?::[^=\n]+)?=")
+CONDITION_START = re.compile(r"(?:else\s+)?(?:if|while|switch|for)\b")
 
 
 def required(source, pattern):
@@ -295,6 +304,211 @@ def debug_names(app, tests):
                     yield f"{path}:{number}: a release candidate's tests: only Debug builds of the app have {name}, so put the test in #if DEBUG"
 
 
+def _matching_open(code, close_pos):
+    """Find the opener matching `code[close_pos]`, or -1 when unbalanced."""
+    close = code[close_pos]
+    opener = {")": "(", "}": "{", "]": "["}[close]
+    depth = 0
+    for index in range(close_pos, -1, -1):
+        char = code[index]
+        if char == close:
+            depth += 1
+        elif char == opener:
+            depth -= 1
+            if depth == 0:
+                return index
+    return -1
+
+
+def _is_plain_sequence(code, dot_pos):
+    """Whether the receiver immediately before `.lazy` is Swift's `sequence(...)` or `AnySequence(...)`."""
+    pos = dot_pos - 1
+    while pos >= 0 and code[pos].isspace():
+        pos -= 1
+    if pos >= 0 and code[pos] == "}":
+        pos = _matching_open(code, pos) - 1
+        while pos >= 0 and code[pos].isspace():
+            pos -= 1
+    if pos >= 0 and code[pos] == ")":
+        pos = _matching_open(code, pos) - 1
+        while pos >= 0 and code[pos].isspace():
+            pos -= 1
+    end = pos + 1
+    while pos >= 0 and (code[pos].isalnum() or code[pos] == "_"):
+        pos -= 1
+    if code[pos + 1:end] not in ("sequence", "AnySequence"):
+        return False
+    while pos >= 0 and code[pos].isspace():
+        pos -= 1
+    return pos < 0 or code[pos] != "."
+
+
+def _in_condition(code, pos):
+    """Whether `pos` sits at the top level of an `if`/`while`/`switch`/`for` condition, where `{` starts the body."""
+    depth = 0
+    index = pos - 1
+    start = 0
+    while index >= 0:
+        char = code[index]
+        if char in ")]}":
+            depth += 1
+        elif char in "([{":
+            if depth == 0:
+                # Inside `(...)` or `[...]`, `{` after `.first` is a trailing closure, not the statement's body.
+                if char in "([":
+                    return False
+                start = index + 1
+                break
+            depth -= 1
+        elif depth == 0 and char == ";":
+            start = index + 1
+            break
+        elif depth == 0 and char == "\n":
+            after = code[index + 1:pos].lstrip()
+            before = code[:index].rstrip()
+            if not (before.endswith((",", "=", "&&", "||", "?", ":", "->", "+", "("))
+                    or after.startswith((".", "??", "&&", "||", "?", ":", "+", "-"))):
+                start = index + 1
+                break
+        index -= 1
+    return bool(CONDITION_START.match(code[start:pos].lstrip()))
+
+
+def _skip_call(code, pos):
+    """Skip a method's `(…)` and/or trailing `{…}` across lines; return (new_pos, called)."""
+    peek = pos
+    while peek < len(code) and code[peek].isspace():
+        peek += 1
+    called = False
+    if peek < len(code) and code[peek] == "(":
+        pos = after_group(code, peek + 1, "()")
+        called = True
+        peek = pos
+        while peek < len(code) and code[peek] in " \t":
+            peek += 1
+        if peek < len(code) and code[peek] == "{":
+            pos = after_group(code, peek + 1, "{}")
+    elif peek < len(code) and code[peek] == "{":
+        pos = after_group(code, peek + 1, "{}")
+        called = True
+    return pos, called
+
+
+def _balanced_prefix(prefix):
+    """Whether `prefix` between `let name =` and `.lazy` stays at top level (not wrapped in `Set(...)` etc.)."""
+    depth = 0
+    for char in prefix:
+        if char in "([{":
+            depth += 1
+        elif char in ")]}":
+            depth -= 1
+            if depth < 0:
+                return False
+        elif depth == 0 and char in ",;":
+            return False
+    return depth == 0
+
+
+def _walk_lazy(code, pos, chain_start, seen_flat=None):
+    """Walk a `.lazy` chain from `pos`. Return (kind, read, end_pos, seen_flat, still_lazy)."""
+    still_lazy = seen_flat is not None
+    while pos < len(code):
+        # `[` is a subscript only on the same line; on a new line it starts an array literal.
+        horiz = pos
+        while horiz < len(code) and code[horiz] in " \t":
+            horiz += 1
+        if horiz < len(code) and code[horiz] == "[":
+            if seen_flat:
+                return seen_flat, "[…]", horiz, seen_flat, False
+            pos = after_group(code, horiz + 1, "[]")
+            continue
+        if horiz < len(code) and code[horiz] in "?!" and horiz + 1 < len(code) and code[horiz + 1] in ".[":
+            pos = horiz + 1
+            continue
+        next_pos = pos
+        while next_pos < len(code) and code[next_pos].isspace():
+            next_pos += 1
+        member = MEMBER.match(code, next_pos)
+        if not member:
+            break
+        name, after_name = member[1], member.end()
+        if name in ("compactMap", "flatMap"):
+            end, called = _skip_call(code, after_name)
+            if not called:
+                break
+            seen_flat = seen_flat or name
+            still_lazy = True
+            pos = end
+        elif name == "first":
+            peek = after_name
+            while peek < len(code) and code[peek] in " \t":
+                peek += 1
+            is_method = peek < len(code) and (
+                code[peek] == "(" or (code[peek] == "{" and not _in_condition(code, chain_start))
+            )
+            if seen_flat and not is_method:
+                return seen_flat, ".first", member.start(), seen_flat, False
+            still_lazy = False
+            break
+        elif name == "last":
+            if seen_flat:
+                return seen_flat, ".last", member.start(), seen_flat, False
+            still_lazy = False
+            break
+        elif name == "startIndex":
+            if seen_flat:
+                return seen_flat, ".startIndex", member.start(), seen_flat, False
+            still_lazy = False
+            break
+        elif name in LAZY_KEEPERS:
+            pos, _ = _skip_call(code, after_name)
+            still_lazy = seen_flat is not None
+        else:
+            still_lazy = False
+            break
+    return None, None, pos, seen_flat, still_lazy
+
+
+def lazy_first(app):
+    """A lazy `compactMap` or `flatMap` over a collection asks its closure twice when read through `.first`, `.last`, `[…]`
+    or `.startIndex`, and stops the app if the second answer is nil (B376, TL123). Use `firstResult(_:)` instead."""
+    for path, text in app.items():
+        if "lazy" not in text:
+            continue
+        masked = difflint.mask_swift(text)
+        code = "\n".join(masked.code)
+        raw_lines = text.split("\n")
+        reported = set()
+
+        def emit(line_index, kind, read):
+            """Yield one finding per line unless excused by `// lint-ok: reason`."""
+            if line_index in reported:
+                return
+            if difflint.suppression(raw_lines[line_index], masked.code_with_strings[line_index]):
+                return
+            reported.add(line_index)
+            yield (f"TextMouth/{path}:{line_index + 1}: B376: .lazy.{kind} read through {read} asks twice; "
+                   "use firstResult(_:) instead")
+
+        for match in LAZY.finditer(code):
+            if _is_plain_sequence(code, match.start()):
+                continue
+            kind, read, end, seen_flat, still_lazy = _walk_lazy(code, match.end(), match.start())
+            if kind:
+                yield from emit(code.count("\n", 0, match.start()), kind, read)
+            elif still_lazy and seen_flat:
+                line_start = code.rfind("\n", 0, match.start()) + 1
+                bindings = list(LAZY_BINDING.finditer(code, line_start, match.start()))
+                if bindings and _balanced_prefix(code[bindings[-1].end():match.start()]):
+                    var = bindings[-1][1]
+                    block_end = after_group(code, end, "{}")
+                    for use in re.finditer(rf"(?<!\.)\b{re.escape(var)}\b", code[end:block_end]):
+                        use_start, use_end = end + use.start(), end + use.end()
+                        u_kind, u_read, _, _, _ = _walk_lazy(code, use_end, use_start, seen_flat=seen_flat)
+                        if u_kind:
+                            yield from emit(code.count("\n", 0, use_start), u_kind, u_read)
+
+
 class MissingFixture(Exception):
     """An older commit may have no Swift file defining one of the rules."""
 
@@ -333,6 +547,7 @@ def check_sources(read_folder):
         yield from pinned_counts(app, sources(folder)[fixture])
         folder, fixture = TESTS, "SourceScanTestSupport.swift"
         yield from debug_names(app, {f"{name}/{path}": text for name in UNIT_TESTS for path, text in sources(name).items()})
+        yield from lazy_first(app)
         # Last, since a commit from before B145's cure lacks its container.
         folder, fixture = "TextMouth", scroll_fields.CONTAINER
         yield from scroll_fields.findings(app)
