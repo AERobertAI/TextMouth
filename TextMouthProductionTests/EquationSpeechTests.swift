@@ -383,4 +383,57 @@ final class EquationSpeechTests: XCTestCase {
         XCTAssertEqual(cache.speech(for: french)?.text, chapter.text)
         XCTAssertEqual(cache.misses, 0)
     }
+
+    /// Export measures exactly the speech it writes. A selection that ends
+    /// inside the reading or starts halfway through it has no whole equation.
+    func testReaderBookAndSelectionSpeakTheSameWords() throws {
+        let chapter = try MarkdownDocParser.parseChapter(markdown: "📝 See \(fraction.markdown) here.")
+        let content = DocumentContent(title: "Ratios", author: "", chapters: [chapter])
+        let settings = SpeechPreparationSettings(
+            repeatedSymbolRule: .standard, punctuationPauseLevel: 0, substitutions: .none, language: "fr-CA"
+        )
+        let speech = inputs(chapter, language: "fr-FR").prepare()
+        let sections = try SpeechExportText.allSections(
+            of: content, range: .wholeBook, skippedHeadingIDs: [], settings: settings, bookTitle: content.title
+        )
+        XCTAssertEqual(sections.flatMap(\.texts).joined(), speech.text)
+        XCTAssertEqual(speech.text, "📝 See a sur b here.")
+        for (text, words) in [("See a/b", "See a sur b"), ("a/", "a/"), ("/b", "/b")] {
+            let counted = try SpeechExportText.measure(content, skipping: [], settings: settings, bookTitle: content.title, selectedText: text)
+            let section = SpeechExportText.selectedSection(
+                text, bookTitle: content.title, settings: settings, equations: counted.selectedEquations
+            )
+            XCTAssertEqual(section?.texts, [words])
+            XCTAssertEqual(counted.selectedWords, section?.wordCount)
+        }
+        let repeated = DocumentContent(title: "Ratios", author: "", chapters: [chapter, Chapter(text: "a/b")])
+        let count = try SpeechExportText.measure(repeated, skipping: [], settings: settings, bookTitle: content.title, selectedText: "a/b")
+        XCTAssertTrue(count.selectedEquations.isEmpty)
+    }
+
+    /// An earlier try spoke signs. The identifier, pitch, speed and title
+    /// stay fixed so that only the words can invalidate its chapters.
+    func testKeptChaptersFollowTheActualWords() throws {
+        let book = UUID()
+        let source = URL(fileURLWithPath: "/book.tmb/content.md")
+        /// Use the same key the sheet checks before offering to continue.
+        func key(_ text: String, _ language: String?) throws -> String {
+            let request = SpeechExportRequest(
+                bookID: book, bookTitle: "Ratios", fileTitle: "Ratios", titleTag: "Ratios", format: .m4b, range: .wholeBook,
+                voice: SpeechExportVoiceSettings(voiceIdentifier: "reader", wordsPerMinute: 200, pitch: 1), skippedHeadingIDs: [],
+                preparation: SpeechPreparationSettings(
+                    repeatedSymbolRule: .standard, punctuationPauseLevel: 0, substitutions: .none, language: language
+                )
+            )
+            return try SpeechExportJob.key(of: request, markdown: Data(Equation.storedText(from: text).utf8), source: source) {
+                SpeechExportVoiceInfo(identifier: $0, name: "Test", isPersonalVoice: false, language: language)
+            }
+        }
+        let math = "See " + fraction.markdown
+        XCTAssertEqual(try key(math, nil), try key("See a/b", nil))
+        XCTAssertNotEqual(try key(math, nil), try key(math, "en-US"))
+        XCTAssertNotEqual(try key(math, "en-US"), try key(math, "fr-CA"))
+        XCTAssertEqual(try key(math, "fr-CA"), try key(math, "fr-FR"))
+        XCTAssertEqual(try key("See a/b", nil), try key("See a/b", "en-US"))
+    }
 }

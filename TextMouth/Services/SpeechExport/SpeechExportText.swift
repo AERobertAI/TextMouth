@@ -23,22 +23,12 @@ struct SpeechPreparationSettings: Equatable, Sendable {
     /// The selected voice's language. Only equations depend on it.
     var language: String?
 
-    /// The settings in force now, read as the reader reads them
-    /// (`ReaderViewModel.speechInputs(forChapterAt:)`): the repeated-symbol
-    /// rule and the substitution rules from `service`, and the punctuation
-    /// pause level stored in `defaults`, validated by the rule the Settings
-    /// model validates it with, so a value out of range is clamped and a
-    /// missing one is the default.
-    ///
-    /// - Parameters:
-    ///   - service: The substitution service, which also keeps the
-    ///     repeated-symbol settings; the app's own unless a test gives one.
-    ///   - defaults: The preferences store holding the pause level; the
-    ///     app's own unless a test gives a sandboxed one.
+    /// Read the reader's validated settings and the export voice's language
+    /// once. Tests can supply a private substitution service and defaults.
     @MainActor
     static func current(
         substitutions service: TextSubstitutionService = .shared,
-        defaults: UserDefaults = .standard, book: Book? = nil
+        defaults: UserDefaults = .standard, book: Book? = nil, language: String? = nil
     ) -> SpeechPreparationSettings {
         SpeechPreparationSettings(
             repeatedSymbolRule: service.repeatedSymbolRule,
@@ -46,7 +36,7 @@ struct SpeechPreparationSettings: Equatable, Sendable {
             substitutions: service.substitutionPass,
             headingPause: book?.ownHeadingPause ?? SettingsPolicy.validatedHeadingPause(SettingsPolicy.headingPauseSeconds.storedValue(in: defaults)),
             pictureReading: PicturePreferences.reading.read(from: defaults),
-            pictureNote: SoundEffectService.pictureNote(in: defaults)
+            pictureNote: SoundEffectService.pictureNote(in: defaults), language: language
         )
     }
 
@@ -218,6 +208,8 @@ enum SpeechExportText {
         private let pauses: [TimeInterval]
         /// The selected passage's prepared word count when it can be spoken.
         let selectedWords: Int?
+        /// A selection is a snapshot. Keep its marks with its count, never in the saved export note.
+        var selectedEquations: [EquationMark] = []
 
         /// Count only nonempty sections as audio chapters.
         init(wordCounts: [Int], selectedWords: Int? = nil, gaps: [TimeInterval] = []) {
@@ -273,18 +265,40 @@ enum SpeechExportText {
         let counts = try mapSections(
             of: content, range: .wholeBook, skippedHeadingIDs: skipped, settings: settings, bookTitle: bookTitle
         ) { ($0.speakable?.wordCount ?? 0, $0.pauseBefore) }
-        let selection = selectedText.flatMap { selectedSection($0, bookTitle: bookTitle, settings: settings) }
-        return Measure(wordCounts: counts.map(\.0), selectedWords: selection?.wordCount, gaps: counts.map(\.1))
+        let marks = selectedText.map { selectionMarks($0, in: content) } ?? []
+        let selection = selectedText.flatMap { selectedSection($0, bookTitle: bookTitle, settings: settings, equations: marks) }
+        var measure = Measure(wordCounts: counts.map(\.0), selectedWords: selection?.wordCount, gaps: counts.map(\.1))
+        measure.selectedEquations = marks
+        return measure
+    }
+
+    /// The selection supplies only visible characters. Require one exact
+    /// source span, since identical readings can have different MathML.
+    private static func selectionMarks(_ text: String, in content: DocumentContent) -> [EquationMark] {
+        guard !text.isEmpty, content.chapters.contains(where: { !$0.equations.isEmpty }) else { return [] }
+        var found: [EquationMark]?
+        for chapter in content.chapters {
+            guard let span = chapter.text.range(of: text, options: .literal) else { continue }
+            guard found == nil, chapter.text.range(of: text, options: [.literal, .backwards]) == span else { return [] }
+            let start = span.lowerBound.utf16Offset(in: chapter.text), end = span.upperBound.utf16Offset(in: chapter.text)
+            found = chapter.equations.compactMap { mark in
+                guard mark.end > start, mark.end <= end else { return nil }
+                var local = mark
+                local.end -= start
+                return local
+            }
+        }
+        return found ?? []
     }
 
     /// Read exactly what was selected as one chapter. These are displayed
     /// words, already free of markup. The reader's speech settings apply,
     /// but a heading outside the passage cannot hide any of its words.
     static func selectedSection(
-        _ text: String, bookTitle: String, settings: SpeechPreparationSettings
+        _ text: String, bookTitle: String, settings: SpeechPreparationSettings, equations: [EquationMark] = []
     ) -> SpeechExportSection? {
         guard !text.isEmpty else { return nil }
-        let passage = DocumentContent(title: bookTitle, author: "", chapters: [Chapter(text: text)])
+        let passage = DocumentContent(title: bookTitle, author: "", chapters: [Chapter(text: text, equations: equations)])
         let speech = settings.inputs(forChapterAt: 0, of: passage, headings: [], skippedHeadingIDs: []).prepare()
         return SpeechExportSection(
             title: title(of: nil, bookTitle: bookTitle), headingID: nil, pieces: [.init(chapterIndex: 0, text: speech.text)]
