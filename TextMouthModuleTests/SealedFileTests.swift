@@ -97,6 +97,9 @@ final class SealedFileTests: XCTestCase {
         }
         let data = try Data(contentsOf: path)
         var count = Data()
+        let smallBudget = ArchiveKeyBudget(rounds: 599_999)
+        XCTAssertThrowsError(try smallBudget.sharing { try SealedFile.unlock(path, password: password) })
+        XCTAssertTrue(smallBudget.refused, "A valid header must charge the automatic attempt")
         count.appendLE(UInt32(4_000_000_000))
         let damaged = data.prefix(56) + count + data.dropFirst(60)
         try damaged.write(to: path)
