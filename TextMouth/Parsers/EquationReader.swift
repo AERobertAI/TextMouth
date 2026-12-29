@@ -118,7 +118,9 @@ final class EquationReader {
                     // In an array of equations Word marks where the lines
                     // align with an ampersand that nobody sees.
                     let words = stack.contains { $0.name == "eqArr" } ? frame.text.replacingOccurrences(of: "&", with: "") : frame.text
-                    let tokens = Equation.tokens(HTMLReadingText.collapsingWhitespace(words))
+                    let run = stack[parent]
+                    let isUpright = run.flag("nor") || run.options["sty"] == "p"
+                    let tokens = Equation.tokens(HTMLReadingText.collapsingWhitespace(words), isUpright: isUpright)
                     nodes += tokens.count
                     guard nodes <= Self.maximumNodes else { exceeded = true; return nil }
                     stack[parent].parts.append(contentsOf: tokens)
@@ -373,7 +375,7 @@ extension MarkdownNode {
         guard kind == .text, let mark = next, mark.kind == .inlineHTML else { return nil }
         let prefix = Equation.markerPrefix, suffix = MarkdownPageMarker.suffix
         let bytes = mark.literalBytes
-        guard bytes.count <= (EquationReader.maximumBytes + 2) / 3 * 4 + prefix.utf8.count + suffix.utf8.count,
+        guard bytes.count <= Equation.maximumPayloadBytes + prefix.utf8.count + suffix.utf8.count,
               bytes.starts(with: prefix.utf8), bytes.suffix(suffix.utf8.count).elementsEqual(suffix.utf8) else { return nil }
         let payload = bytes.dropFirst(prefix.utf8.count).dropLast(suffix.utf8.count)
         guard let data = Data(base64Encoded: Data(payload)),

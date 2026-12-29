@@ -194,7 +194,19 @@ final class BookExportModel: ObservableObject, Identifiable {
     /// The books' offers, once listed.
     @Published private(set) var offers: [BookExportOffer] = []
     /// The kinds checked.
-    @Published var checked: Set<BookExportKind> = []
+    @Published var checked: Set<BookExportKind> = [] {
+        didSet {
+            if oldValue.contains(.markdown) != checked.contains(.markdown) { checkPictures() }
+        }
+    }
+    /// Only a completed check can add a notice to either sheet.
+    @Published private var pictureLosses: [BookExportPictureLoss] = []
+    /// Serialize checks when the choice changes. Export has its own queue.
+    private let pictureQueue = DispatchQueue(label: "com.textmouth.export-pictures", qos: .userInitiated)
+    private var pictureCancellation: BookExportCancellation?
+    /// One allowance for all selected books, starting at the choice.
+    private let pictureCheckLimit: Duration
+    private let pictureCheckNow: @Sendable () -> ContinuousClock.Instant
     /// The folder the items go to.
     @Published var destination: URL
     /// Whether a folder has been chosen for `destination`. The Mac's dialog
@@ -290,9 +302,9 @@ final class BookExportModel: ObservableObject, Identifiable {
     /// The list that opened the sheet can withdraw consent while it is open.
     typealias SelectionCheck = @MainActor ([Book]) -> Result<[Book], LibraryEditFailure>
     private let checkSelection: SelectionCheck?
-    /// Returns once none of the books is having its download taken off this device (the library's
-    /// `booksBeingFreed`, FR46); at once without a library.
-    private let waitWhileFreeing: @MainActor ([UUID]) async -> Void
+    /// Only the export waits for a removal already under way (FR46).
+    /// An optional picture check gives way to it immediately.
+    private weak var booksBeingFreed: BooksBeingFreed?
     /// The export under way's Cancel.
     private var cancellation: BookExportCancellation?
     /// The options of each writer chosen so far, by writer `id`, kept for the
@@ -440,6 +452,8 @@ final class BookExportModel: ObservableObject, Identifiable {
     ///     names it as Finder shows it.
     ///   - delivery: How each file is made and put in the folder chosen.
     ///   - memoryGuard: What is asked before a book's text is converted.
+    ///   - pictureCheckLimit: How long to look for missing pictures before export.
+    ///   - pictureCheckNow: The monotonic clock for that check alone.
     ///   - holdWhileExporting: Holds what an export needs while it runs, and
     ///     returns what lets it go.
     ///   - sharing: What lets the screen offer Share and remember the choice (FR72); nil offers only Save to a Folder.
@@ -461,6 +475,8 @@ final class BookExportModel: ObservableObject, Identifiable {
         destinationName: String? = nil,
         delivery: BookExportDelivery = .standard,
         memoryGuard: BookExportMemoryGuard? = nil,
+        pictureCheckLimit: Duration = .seconds(10),
+        pictureCheckNow: @escaping @Sendable () -> ContinuousClock.Instant = { .now },
         holdWhileExporting: @escaping @MainActor (URL) -> (@MainActor () -> Void) = { _ in {} },
         sharing: BookExportSharing? = nil,
         checkSelection: SelectionCheck? = nil
@@ -499,6 +515,8 @@ final class BookExportModel: ObservableObject, Identifiable {
         self.destinationName = destinationName
         self.delivery = delivery
         self.memoryGuard = memoryGuard
+        self.pictureCheckLimit = pictureCheckLimit
+        self.pictureCheckNow = pictureCheckNow
         self.holdWhileExporting = holdWhileExporting
         self.destination = destination ?? Self.defaultDestination
         self.access = access
@@ -517,9 +535,7 @@ final class BookExportModel: ObservableObject, Identifiable {
                 around: book, fromReadingList: fromReadingList && library.isInReadingList(book.id)
             )
         }
-        waitWhileFreeing = { [weak library] bookIDs in
-            await library?.booksBeingFreed.waitUntilFreed(bookIDs)
-        }
+        booksBeingFreed = library?.booksBeingFreed
     }
 
     // MARK: Listing
@@ -759,6 +775,7 @@ final class BookExportModel: ObservableObject, Identifiable {
     /// (FR72). The Mac's dialog calls it as it goes, and the iPhone's sheet unless its export goes on without it.
     func screenClosed() {
         isScreenClosed = true
+        cancelPictureCheck()
         stop()
         sharingEnded()
     }
@@ -773,6 +790,50 @@ final class BookExportModel: ObservableObject, Identifiable {
         }
     }
 
+    /// Discard any pending result without waiting for the read to return.
+    private func cancelPictureCheck() {
+        pictureCancellation?.cancel()
+        pictureCancellation = nil
+    }
+
+    /// Check the same reading the writer will walk. Feed cleanup waits
+    /// for these reads as it does for the export, but Export never does.
+    private func checkPictures() {
+        cancelPictureCheck()
+        pictureLosses = []
+        guard !isScreenClosed, !isExporting, checked.contains(.markdown),
+              case .text(let writer) = selectedConversion(for: .markdown), writer.walkOptions.keepsPictures,
+              let text = optionsStates[writer.id]?.conversion() else { return }
+        let reading = offers.map(\.book.id)
+        guard booksBeingFreed?.bookIDs.isDisjoint(with: reading) != false else { return }
+        // The selection and the hold are on the main actor with no wait
+        // between them. The export will explain a withdrawn selection.
+        if let checkSelection, case .failure = checkSelection(books) { return }
+        let deadline = pictureCheckNow() + pictureCheckLimit
+        let checking = BookExportCancellation { [pictureCheckNow] in pictureCheckNow() >= deadline }
+        pictureCancellation = checking
+        Self.noteExportStarted(reading)
+        Task { [weak self, pictureQueue, offers, destination, access, memoryGuard] in
+            defer {
+                Self.noteExportEnded(reading)
+                // A newer choice may already have a check of its own.
+                if self?.pictureCancellation === checking { self?.pictureCancellation = nil }
+            }
+            guard !checking.isCancelled else { return }
+            let losses = await OffMainWork.run(on: pictureQueue) {
+                BookExportService.pictureLosses(
+                    in: offers, convertingWith: text, destination: destination, access: access,
+                    memoryGuard: memoryGuard, cancellation: checking
+                )
+            }
+            guard let self, !checking.isCancelled else { return }
+            pictureLosses = losses
+            if !losses.isEmpty {
+                VoiceOverAnnouncer.announce(SentenceWording.joined(BookExportWording.picturesLeftOut(losses)), priority: .medium)
+            }
+        }
+    }
+
     /// What the dialog says under the checkboxes before an export:
     /// `cloudNotice`, then the tracks missing from an audiobook, which an
     /// export of its audio is without (B301), after the book's title when
@@ -782,7 +843,8 @@ final class BookExportModel: ObservableObject, Identifiable {
             let words = BookExportWording.tracksMissing(tracks)
             return offers.count > 1 ? SentenceWording.labelled(book.title, words) : words
         }
-        let sentences = [cloudNotice].compactMap { $0 } + missing
+        let pictures = BookExportWording.picturesLeftOut(pictureLosses)
+        let sentences = [cloudNotice].compactMap { $0 } + missing + pictures
         return sentences.isEmpty ? nil : SentenceWording.joined(sentences)
     }
 
@@ -993,6 +1055,7 @@ final class BookExportModel: ObservableObject, Identifiable {
             optionsStates[id] = state
             optionsSubscriptions.append(state.changes.sink { [optionsChanged] in optionsChanged.send() })
         }
+        if kind == .markdown { checkPictures() }
     }
 
     /// The choice the picker beside the checkbox of `kind` shows; nil for a
@@ -1164,6 +1227,7 @@ final class BookExportModel: ObservableObject, Identifiable {
         presentingFrom dialog: PlatformWindow? = nil
     ) async -> BookExportOutcome? {
         guard canExport else { return nil }
+        cancelPictureCheck()
         let earlier = (phase: phase, summary: summaryWording, finished: finishedWording)
         let cancellation = BookExportCancellation()
         self.cancellation = cancellation
@@ -1180,7 +1244,7 @@ final class BookExportModel: ObservableObject, Identifiable {
         // A removal of a book's download whose last look has said yes ends first (FR46), so the export never reads
         // a book's files as they go; Stop is offered meanwhile too. Nothing waits from here until the books are
         // noted as being exported, so no removal begins between.
-        await waitWhileFreeing(self.books.map(\.id))
+        await booksBeingFreed?.waitUntilFreed(self.books.map(\.id))
         guard !cancellation.isCancelled else {
             self.cancellation = nil
             (phase, summaryWording, finishedWording) = earlier
@@ -1334,6 +1398,8 @@ final class BookExportModel: ObservableObject, Identifiable {
         speechProgress = nil
         chapterReached = nil
         audioReached = nil
+        // The finished report now has the actual names and omissions.
+        pictureLosses = []
         phase = .finished(outcome)
         // Share opens the system's sheet with what was written, from a screen still open; else nothing is kept.
         if BookExportSharing.shouldOpenShareSheet(

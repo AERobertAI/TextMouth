@@ -56,6 +56,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [Exporting an audiobook's audio](docs/user/exporting-audio.md): other formats, tracks joined.
   - [Exporting a transcript as captions](docs/user/exporting-captions.md): WebVTT, SubRip, and text with times.
   - [Exporting text as spoken audio](docs/user/exporting-spoken-audio.md): a book, headings, or selected text.
+- [TextMouth in Terminal on the Mac](docs/user/terminal.md)
 - [Editing a book's text](docs/user/editing-book-text.md): Edit Text in your own editor.
 - [Describing pictures](docs/user/describing-pictures.md): Describe Pictures, the Pictures read setting, and editing a description.
 - [Transcribing an audiobook](docs/user/transcribing.md): Transcribe Audio, Retranscribe Audio, Clean Up Transcript, Attach Transcript.

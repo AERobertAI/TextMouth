@@ -141,16 +141,28 @@ package struct EPUBPackageBuilder {
     /// book its other pictures or its words: the chapters, written after this,
     /// have its alternative text in its place.
     private mutating func writePictures() throws {
-        // One picture may stand in several places: its file is written once.
-        var met = Set<Int>()
-        for picture in document.pictureRuns.compactMap(\.picture) where met.insert(picture.number).inserted {
-            try file.cancellation.checkCancelled()
-            guard let bytes = picture.bytes() else {
+        try Self.readPictures(in: document.pictureRuns, cancellation: file.cancellation) { picture, bytes in
+            guard let bytes else {
                 markup.missingPictures.insert(picture.number)
-                continue
+                return
             }
             try file.add("\(Self.packageFolder)/\(picture.address)", bytes, compressed: false)
             pictures.append(picture)
+        }
+    }
+
+    /// Read one file per picture, regardless of how many places it has.
+    /// The receiver must finish with it before it asks for the next.
+    static func readPictures(
+        in runs: [ExportRun], cancellation: BookExportCancellation, write: (ExportPicture, Data?) throws -> Void
+    ) throws {
+        var met = Set<Int>()
+        for run in runs {
+            guard let picture = run.picture, met.insert(picture.number).inserted else { continue }
+            try cancellation.checkCancelled()
+            // Drain bridged image and ZIP buffers before the next load,
+            // even when the export runs in one long background task.
+            try autoreleasepool { try write(picture, picture.bytes()) }
         }
     }
 
