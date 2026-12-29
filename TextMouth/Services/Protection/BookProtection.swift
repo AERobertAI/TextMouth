@@ -160,6 +160,12 @@ enum BookProtection {
             additions?.record.restore(over: &info.unknownKeys)
             additions?.metadata.restore(over: &info.metadata.unknownKeys)
             additions?.state.restore(over: &info.state.unknownKeys)
+            // Rebuilding from a record alone cannot recover the keys
+            // unique to the row. Only the plain replacement carries them.
+            if file == nil, !next.unknownKeys.isEmpty {
+                info.passwordChangeRow = BookInfo.RetainedFields()
+                info.passwordChangeRow?.take(next.unknownKeys)
+            }
             let saved = try info.saveRecord(to: folder)
             try SavedFile.flushAllToDisk(at: folder)
             try checkRecord(of: next, in: folder)
@@ -355,6 +361,12 @@ struct PasswordChangeJournal: Codable {
         return try? JSONDecoder().decode(Self.self, from: data)
     }
 
+    /// A checkpoint can land between the swap and the index write.
+    /// Carry the temporary row fields only for that replacement.
+    static func awaitsIndex(_ book: Book) -> Bool {
+        read(book.id)?.replacement == book.md5Hash
+    }
+
     /// A checkpoint queued before the exchange must not write the old
     /// format, note text or headings back over the replacement's record.
     static func supersedes(_ book: Book, in record: BookMetadata) -> Bool {
@@ -420,8 +432,10 @@ struct PasswordChangeJournal: Codable {
                     guard change.confirm(id) else { continue }
                 }
                 if info.metadata.md5Hash == change.replacement, book.md5Hash != change.replacement {
-                    library.books[row] = Book(record: info, filePath: source.path, folderPath: book.folderPath,
-                                              tmbDirectoryName: book.tmbDirectoryName)
+                    var restored = Book(record: info, filePath: source.path, folderPath: book.folderPath,
+                                        tmbDirectoryName: book.tmbDirectoryName)
+                    info.passwordChangeRow?.restore(over: &restored.unknownKeys)
+                    library.books[row] = restored
                     repaired.append(id)
                 } else if info.metadata.md5Hash == book.md5Hash {
                     finish(id)

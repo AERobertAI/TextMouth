@@ -1414,6 +1414,12 @@ enum LibraryPersistenceService {
             takingStandingReadingState: !merged
         )
         if sameWrapper, let prior = replaced?.info { record.keepUnknownKeys(of: prior) }
+        // The next ordinary save after confirmation drops this copy.
+        if !wrapped, let prior = replaced?.info, let fields = prior.passwordChangeRow,
+           prior.metadata.bookID == book.id, prior.metadata.md5Hash == book.md5Hash,
+           PasswordChangeJournal.awaitsIndex(book) {
+            record.passwordChangeRow = fields
+        }
         try record.saveRecord(to: book.tmbDirectory)
         bookInfoRevisions[book.id] = record.state.revision
         booksWithRecordsInCloud.remove(book.id)

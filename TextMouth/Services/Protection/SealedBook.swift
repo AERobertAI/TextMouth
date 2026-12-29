@@ -24,28 +24,9 @@ struct SealedBook: Codable {
     /// library book may use them, even after an exported file is added
     /// to another library and protected again there.
     struct Additions: Codable {
+        typealias Fields = BookInfo.RetainedFields
         let owner: UUID
         var row = Fields(), record = Fields(), metadata = Fields(), state = Fields()
-
-        /// The two parts of UnknownKeys have different coding rules.
-        /// A later value of the same key always takes precedence.
-        struct Fields: Codable {
-            var members: [String: JSONValue] = [:]
-            var unreadable: [String: JSONValue] = [:]
-
-            /// Fold in the values found at this save.
-            mutating func take(_ keys: UnknownKeys) {
-                members.merge(keys.members) { _, newer in newer }
-                unreadable.merge(keys.unreadable) { _, newer in newer }
-            }
-
-            /// Restore them over the fields of the original document.
-            func restore(over keys: inout UnknownKeys) {
-                var result = UnknownKeys(keys.members.merging(members) { _, newer in newer })
-                result.unreadable = keys.unreadable.merging(unreadable) { _, newer in newer }
-                keys = result
-            }
-        }
     }
 
     /// Empty for the ordinary password change, which can stream the

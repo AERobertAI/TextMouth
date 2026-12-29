@@ -959,6 +959,7 @@ final class SealedBookTests: XCTestCase {
     func testLaunchClosesTheGapBetweenThePackageAndTheIndex() throws {
         var book = try makeBook()
         let label = "Measure both sides of the slot."
+        book.unknownKeys = UnknownKeys(["futureRow": .string("Earlier measurements")])
         book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 3, label: label)]
         try book.makeBookInfo().save(to: book.tmbDirectory)
         XCTAssertTrue(LibraryPersistenceService.saveAndWait(Library(books: [book])))
@@ -973,11 +974,21 @@ final class SealedBookTests: XCTestCase {
         XCTAssertEqual(protected.format, .comic)
         XCTAssertEqual(protected.bookmarks.first?.label, wrapped.book.bookmarks.first?.label)
         XCTAssertNil(try JSONEncoder().encode(protected).range(of: Data(label.utf8)))
+        XCTAssertTrue(protected.unknownKeys.isEmpty)
+        XCTAssertNil(try StoredBookRecord.read(from: book.tmbDirectory).info.passwordChangeRow)
 
         let held = try SealedFile.unlock(protected.bookFileURL, password: password)
         let plain = try BookProtection.apply(.remove(held), to: protected)
         LibraryPersistenceService.saveBookInfo(for: protected)
         LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+        let afterRetry = try StoredBookRecord.read(from: book.tmbDirectory).info
+        XCTAssertEqual(afterRetry.metadata.md5Hash, plain.book.md5Hash)
+        XCTAssertEqual(afterRetry.bookmarks.first?.label, label)
+        // A current checkpoint can also beat the index to disk.
+        LibraryPersistenceService.saveBookInfo(for: plain.book)
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+        let pending = try StoredBookRecord.read(from: book.tmbDirectory).info
+        XCTAssertEqual(pending.passwordChangeRow?.members, book.unknownKeys.members)
         guard case .loaded(let restoredLibrary) = LibraryPersistenceService.load() else {
             return XCTFail("Missing library after removal")
         }
@@ -985,7 +996,12 @@ final class SealedBookTests: XCTestCase {
         XCTAssertEqual(restored.md5Hash, plain.book.md5Hash)
         XCTAssertEqual(restored.format, .txt)
         XCTAssertEqual(restored.bookmarks.first?.label, label)
+        XCTAssertEqual(restored.unknownKeys, book.unknownKeys)
         XCTAssertEqual(try Data(contentsOf: restored.bookFileURL), words)
+        // The confirmed index now owns the row's fields again.
+        LibraryPersistenceService.saveBookInfo(for: restored)
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+        XCTAssertNil(try StoredBookRecord.read(from: book.tmbDirectory).info.passwordChangeRow)
     }
 
     /// A retry from a second window can arrive after the index reached

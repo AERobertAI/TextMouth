@@ -44,6 +44,10 @@ struct BookInfo: Codable, KeepsUnknownKeys {
     /// The top-level keys of bookInfo.json that this TextMouth does not
     /// know (V04), written back as they were; none in a record made here.
     var unknownKeys = UnknownKeys()
+    /// Only during removal, the restored package can reach disk before
+    /// the library index. Keep the row's own extra fields separate from
+    /// this record's until that index is safe.
+    var passwordChangeRow: RetainedFields?
 
     /// The keys of bookInfo.json. The content index is only ever read under
     /// its key, from a record an older version wrote; it is never written.
@@ -52,6 +56,7 @@ struct BookInfo: Codable, KeepsUnknownKeys {
         case state
         case bookmarks
         case contentIndex
+        case passwordChangeRow
     }
 
     /// The names of bookInfo.json's keys that this version knows. The
@@ -71,7 +76,7 @@ struct BookInfo: Codable, KeepsUnknownKeys {
             CodingKeys.state.stringValue: BookState.keySchema,
             CodingKeys.bookmarks.stringValue: Bookmark.keySchema,
         ],
-        undescribed: [CodingKeys.contentIndex.stringValue]
+        undescribed: [CodingKeys.contentIndex.stringValue, CodingKeys.passwordChangeRow.stringValue]
     )
 
     init(
@@ -98,6 +103,7 @@ struct BookInfo: Codable, KeepsUnknownKeys {
         state = try container.decode(WithUnknownKeys<BookState>.self, forKey: .state).value
         bookmarks = try container.decode([Bookmark].self, forKey: .bookmarks)
         contentIndex = try container.decodeIfPresent(BookContentIndex.self, forKey: .contentIndex)
+        passwordChangeRow = try container.decodeIfPresent(RetainedFields.self, forKey: .passwordChangeRow)
         state.applyLocalSpeedRange(
             isAudio: metadata.format.isAudio,
             codingPath: container.codingPath + [CodingKeys.state]
@@ -115,6 +121,7 @@ struct BookInfo: Codable, KeepsUnknownKeys {
         try container.encode(WithUnknownKeys(metadata), forKey: .metadata)
         try container.encode(WithUnknownKeys(state), forKey: .state)
         try container.encode(bookmarks, forKey: .bookmarks)
+        try container.encodeIfPresent(passwordChangeRow, forKey: .passwordChangeRow)
     }
 
     /// Takes the keys `stored`, the record this one replaces, holds that
@@ -135,6 +142,26 @@ struct BookInfo: Codable, KeepsUnknownKeys {
         unknownKeys = stored.unknownKeys
         metadata.unknownKeys = stored.metadata.unknownKeys
         state.unknownKeys = stored.state.unknownKeys
+    }
+
+    /// Serializable forms of the two parts of UnknownKeys. A later
+    /// value of the same key always takes precedence.
+    struct RetainedFields: Codable {
+        var members: [String: JSONValue] = [:]
+        var unreadable: [String: JSONValue] = [:]
+
+        /// Fold in the values found at this save.
+        mutating func take(_ keys: UnknownKeys) {
+            members.merge(keys.members) { _, newer in newer }
+            unreadable.merge(keys.unreadable) { _, newer in newer }
+        }
+
+        /// Restore them over the fields of the original document.
+        func restore(over keys: inout UnknownKeys) {
+            var result = UnknownKeys(keys.members.merging(members) { _, newer in newer })
+            result.unreadable = keys.unreadable.merging(unreadable) { _, newer in newer }
+            keys = result
+        }
     }
 }
 
