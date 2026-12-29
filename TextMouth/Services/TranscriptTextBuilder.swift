@@ -174,6 +174,12 @@ enum TranscriptTextBuilder {
     private static func bestStretch(for sentence: TranscriptSentence, among stretches: [Stretch]) -> Stretch? {
         let start = sentence.startMilliseconds
         let end = sentence.endMilliseconds
+        if start == end, let chapter = sentence.silentChapter {
+            // A fully cut sentence can stand at a clip's exclusive end.
+            if let kept = stretches.first(where: {
+                $0.chapter == chapter && $0.fileStart <= start && ($0.fileEnd ?? Int.max) >= start
+            }) { return kept }
+        }
         guard end > start else { return stretches.first { $0.plays(start) } }
         var chapterOverlaps: [Int: Int] = [:]
         for stretch in stretches {

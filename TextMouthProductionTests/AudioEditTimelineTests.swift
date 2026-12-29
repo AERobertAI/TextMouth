@@ -112,6 +112,52 @@ final class AudioEditTimelineTests: XCTestCase {
 
     // MARK: - Stretches of Sound
 
+    /// SMIL text and words do not disappear when the whole recording of
+    /// their heading goes. The unrecorded passage keeps its clip address.
+    func testCutNarrationKeepsItsTextAndMovesUnrecordedPassages() throws {
+        let sections = [
+            AudioSegment(title: "Part", file: "a", startTime: 0, endTime: 1),
+            AudioSegment(title: "Page", file: "a", startTime: 1, endTime: 3)
+        ]
+        /// Index the same two headings before and after a cut.
+        func index(_ segments: [AudioSegment]) -> BookContentIndex {
+            BookContentIndex.build(fromChapters: segments.map { Chapter(title: $0.title, text: " ") },
+                                   format: .audio, audioSegments: segments)
+        }
+        var input = TranscriptFixtures.transcript([("a", 3000, [
+            TranscriptFixtures.sentence("First words", from: 0, to: 1000),
+            TranscriptFixtures.sentence("Next paragraph", from: 1000, to: 3000)
+        ])])
+        input.source = .daisyNarration
+        input.passages = [TranscriptFixtures.passage("Caption", chapter: 1, at: 1800)]
+        var timeline = makeTimeline(seconds: 3)
+        let original = AudioSectionClock(duration: 3)
+        timeline.sectionClock = original
+        try timeline.applyRearranging(.trimStart(to: 1))
+        var edit = AudioSectionEdit(previous: nil, clock: try XCTUnwrap(timeline.sectionClock))
+        let mapped = try edit.sections(sections, file: "a")
+        let saved = try edit.transcript(input, over: index(sections), file: "a", renamed: "b",
+                                       duration: 2, fingerprint: .ofNoFile)
+        XCTAssertEqual(saved.files.first?.sentences.first?.silentChapter, 0)
+        XCTAssertEqual(saved.files.first?.sentences.last?.words.last?.startMilliseconds, 1000)
+        XCTAssertEqual(saved.passages?.first?.atMilliseconds, 800)
+        XCTAssertEqual(saved.passages?.first?.chapter, 1)
+        let renamed = mapped.map { section in
+            section.mappingClips { clip in
+                var copy = clip
+                copy.file = "b"
+                return copy
+            }
+        }
+        let placed = TranscriptTextBuilder.chapters(of: saved, over: index(renamed), bookFileName: "audio")
+        XCTAssertEqual(placed.first?.sentences.first?.text, "First words")
+        XCTAssertEqual(placed.last?.sentences.map(\.text), ["Next paragraph", "Caption"])
+        var undo = AudioSectionEdit(previous: edit.next, clock: original)
+        let before = try undo.transcript(saved, over: index(renamed), file: "b", renamed: "a",
+                                         duration: 3, fingerprint: TranscriptFixtures.fingerprint())
+        XCTAssertEqual(before, input)
+    }
+
     /// One file recurs in a section spanning two files. Its two names,
     /// printed page and starts follow a cut. Undo restores the original
     /// clock while preserving an intervening title edit.
