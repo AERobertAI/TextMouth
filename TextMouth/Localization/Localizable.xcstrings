@@ -745172,7 +745172,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "يتوقف قليلًا قبل العناوين الرئيسية وبين المسارات الصوتية."
+            "value" : "يتوقف قليلًا قبل كل عنوان رئيسي وبين كل مقطع صوتي وآخر."
           }
         },
         "bn" : {
@@ -745202,7 +745202,7 @@
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "پیش از سرفصل‌ها و بین قطعه‌های صوتی مکث می‌کند."
+            "value" : "پیش از سرفصل‌ها و بین تراک‌های صوتی مکث می‌کند."
           }
         },
         "fr" : {
@@ -745250,7 +745250,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pauzeert vóór koppen en tussen audiosporen."
+            "value" : "Pauzeert vóór koppen en tussen audiotracks."
           }
         },
         "pl" : {
