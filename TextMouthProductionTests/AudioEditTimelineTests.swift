@@ -57,7 +57,7 @@ final class AudioEditTimelineTests: XCTestCase {
         let shared = AudioClip(file: "a", startTime: 3, endTime: 10)
         let gone = AudioClip(file: "a", startTime: 5, endTime: 7)
         let next = AudioClip(file: "a", startTime: 8, endTime: 30.5)
-        XCTAssertEqual(try [first, shared, gone, next, shared].map(clock.clip), [
+        XCTAssertEqual(try [first, shared, gone, next, shared].map { try clock.clip($0) }, [
             AudioClip(file: "a", startTime: 0, endTime: 4),
             AudioClip(file: "a", startTime: 3, endTime: 8),
             AudioClip(file: "a", startTime: 4, endTime: 4, empty: true),
@@ -65,7 +65,40 @@ final class AudioEditTimelineTests: XCTestCase {
             AudioClip(file: "a", startTime: 3, endTime: 8)
         ])
         XCTAssertEqual(clock.time(8, .sound), 6)
+        let emptied = try clock.speech(from: 5, to: 7)
+        XCTAssertEqual(emptied.start, 4)
+        XCTAssertEqual(emptied.end, 4)
         XCTAssertThrowsError(try clock.clip(AudioClip(file: "a", startTime: 1, endTime: 33)))
+    }
+
+    /// A title learned from the narrator follows the speaker's words.
+    /// The section itself also plays the new material at the same edge.
+    func testPastingAtTheNameMovesTheSpeechWithoutLosingTheSectionStart() throws {
+        var timeline = makeTimeline()
+        timeline.sectionClock = AudioSectionClock(duration: timeline.duration)
+        try timeline.applyRearranging(.insertSilence(at: 4, duration: 2))
+        var section = AudioSegment(title: "Entry", file: "a", startTime: 4, endTime: 10)
+        section.nameClip = AudioClip(file: "a", startTime: 4, endTime: 5)
+        section.headingsBefore = [.init(title: "Log", level: 1, nameClip: section.nameClip)]
+        var edit = AudioSectionEdit(previous: nil, clock: try XCTUnwrap(timeline.sectionClock))
+        let mapped = try XCTUnwrap(edit.sections([section], file: "a").first)
+        XCTAssertEqual(mapped.startTime, 4)
+        XCTAssertEqual(mapped.endTime, 12)
+        XCTAssertEqual(mapped.nameClip, AudioClip(file: "a", startTime: 6, endTime: 7))
+        XCTAssertEqual(mapped.headingsBefore.first?.nameClip, mapped.nameClip)
+    }
+
+    /// Repeated fractional-second cuts leave no tiny playable clip.
+    func testACutAtAnEarlierFractionalJoinLeavesNoStrayFrame() throws {
+        var timeline = makeTimeline()
+        timeline.sectionClock = AudioSectionClock(duration: timeline.duration)
+        try timeline.applyRearranging(.cut(.init(start: 0, end: 0.1)))
+        try timeline.applyRearranging(.cut(.init(start: 0.2, end: 0.3)))
+        let clock = try XCTUnwrap(timeline.sectionClock)
+        let clip = try clock.clip(.init(file: "a", startTime: 0.3, endTime: 0.4))
+        XCTAssertEqual(clip.empty, true)
+        XCTAssertEqual(clip.startTime, 0.2)
+        XCTAssertEqual(clip.endTime, 0.2)
     }
 
     /// Trims close to a point even at the end. An append belongs only

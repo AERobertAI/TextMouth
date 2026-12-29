@@ -32,12 +32,18 @@ struct AudioSectionClock: Codable, Hashable, Sendable {
             if let gaps {
                 // Thousands of sentences can cross thousands of silences.
                 guard let i = TranscriptText.lastIndex(in: gaps, where: {
-                    (undo ? $0.join : $0.start) <= time
+                    (undo ? $0.join : $0.start) <= time + 1e-9
                 }) else { return time }
                 let gap = gaps[i]
-                return undo ? gap.end + (time - gap.join) : gap.join + max(0, time - gap.end)
+                let excess = time - (undo ? gap.join : gap.end)
+                return (undo ? gap.end : gap.join) + (excess > 1e-9 ? excess : 0)
             }
             let (from, to) = undo ? (new, old) : (old, new)
+            // Two earlier splices can give the same frame slightly
+            // different floating-point times. Do not leave a sliver.
+            var time = time
+            if abs(time - from.start) < 1e-9 { time = from.start }
+            if abs(time - from.end) < 1e-9 { time = from.end }
             let follows = anchor == .sound
             // A moved word goes with the sound. Section edges close over
             // the cut and open at the destination, keeping reading order.
@@ -66,9 +72,32 @@ struct AudioSectionClock: Codable, Hashable, Sendable {
         steps.reduce(seconds) { $1.map($0, anchor) }
     }
 
+    /// A pasted word at the start of a name is outside its old speech.
+    /// A name, sentence or word can travel as a whole, but one interval
+    /// cannot describe pieces moved to distant parts of the file.
+    func speech(from start: Double, to end: Double) throws -> (start: Double, end: Double) {
+        var start = start, end = end
+        for step in steps {
+            if step.old.start != step.new.start,
+               (start < step.old.start && end > step.old.start || start < step.old.end && end > step.old.end) {
+                throw AudioEditError.sectionTiming
+            }
+            if start == end {
+                // Keep the text of a cut phrase at the silent heading
+                // when another edit pastes sound at the same join.
+                start = step.map(start, .boundary)
+                end = start
+            } else {
+                start = step.map(start, .sound)
+                end = step.map(end, .soundEnd)
+            }
+        }
+        return (start, end)
+    }
+
     /// Fit an open or slightly overlong end before mapping. Never turn
     /// the join left by a cut back into an open clip on a later append.
-    func clip(_ source: AudioClip) throws -> AudioClip {
+    func clip(_ source: AudioClip, named: Bool = false) throws -> AudioClip {
         let open = source.endTime == 0 && source.empty != true
         let end = open ? duration : min(duration, source.endTime)
         guard source.startTime >= 0, source.endTime >= 0,
@@ -77,6 +106,11 @@ struct AudioSectionClock: Codable, Hashable, Sendable {
         else { throw AudioEditError.sectionTiming }
         var clip = source
         clip.endTime = end
+        if named {
+            (clip.startTime, clip.endTime) = try speech(from: source.startTime, to: end)
+            clip.empty = clip.startTime == clip.endTime ? true : nil
+            return clip
+        }
         for step in steps {
             let start = step.map(clip.startTime, .boundary)
             let stop = clip.empty == true ? start : step.map(clip.endTime, .sectionEnd)

@@ -56,17 +56,17 @@ struct AudioSectionEdit {
             guard previous.clips.indices.contains(index) else { throw AudioEditError.sectionTiming }
             source = previous.clips[index]
             source.file = live.file
-            guard try Self.published(source, by: previous.clock) == live else { throw AudioEditError.sectionTiming }
+            guard try Self.published(source, by: previous.clock, named: title == nil) == live else { throw AudioEditError.sectionTiming }
         }
         next.clips.append(source)
         if let title { marks.append(AudioEditMarker(id: UUID(), time: source.startTime, name: title)) }
-        return try Self.published(source, by: next.clock)
+        return try Self.published(source, by: next.clock, named: title == nil)
     }
 
     /// A length-preserving filter or an undo of every splice leaves
     /// open and tolerated overlong ends exactly as the producer wrote them.
-    private static func published(_ clip: AudioClip, by clock: AudioSectionClock) throws -> AudioClip {
-        let fitted = try clock.clip(clip)
+    private static func published(_ clip: AudioClip, by clock: AudioSectionClock, named: Bool) throws -> AudioClip {
+        let fitted = try clock.clip(clip, named: named)
         return clock.steps.isEmpty ? clip : fitted
     }
 
@@ -234,18 +234,10 @@ extension AudioSectionEdit {
         guard source.times.count == 2 + 2 * sentence.words.count else { throw AudioEditError.sectionTiming }
         /// Two adjacent timestamps bound the sentence or one of its words.
         func mapped(_ index: Int) throws -> (Int, Int) {
-            var start = Transcript.seconds(source.times[index])
-            var end = Transcript.seconds(source.times[index + 1])
-            for step in clock.steps {
-                if step.old.start != step.new.start,
-                   (start < step.old.start && end > step.old.start || start < step.old.end && end > step.old.end) {
-                    throw AudioEditError.sectionTiming
-                }
-                let moved = step.map(start, .sound)
-                end = start == end ? moved : step.map(end, .soundEnd)
-                start = moved
-            }
-            return (Transcript.milliseconds(start), Transcript.milliseconds(end))
+            let timed = try clock.speech(
+                from: Transcript.seconds(source.times[index]), to: Transcript.seconds(source.times[index + 1])
+            )
+            return (Transcript.milliseconds(timed.start), Transcript.milliseconds(timed.end))
         }
         (sentence.startMilliseconds, sentence.endMilliseconds) = try mapped(0)
         sentence.silentChapter = sentence.startMilliseconds == sentence.endMilliseconds ? source.chapter : nil
