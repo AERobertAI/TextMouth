@@ -66,6 +66,11 @@ enum BookProtection {
             let folder = stage.directory
             let name = book.bookFileURL.lastPathComponent
             var destination = folder.appendingPathComponent(name)
+            // A locked import can have an empty index. Its real one is
+            // inside the envelope. Only the encrypted reading is portable.
+            let reserved = [name, TextMouthPaths.bookInfoFileName, TextMouthPaths.contentIndexFileName, StorePointer.fileName]
+            let readings = before.filter { $0.path == SealedText.name || $0.path == SealedText.optOut }
+            let companions = before.filter { !reserved.contains($0.path) && !readings.contains($0) }
             let file: SealedFile?
             var next = book
             switch edit {
@@ -85,14 +90,26 @@ enum BookProtection {
                 SealedText.seed(from: book, in: folder, key: wrapped.readingKey)
                 file = wrapped
                 next = try book.protectedRow(using: wrapped)
-            case .change(let held, let password):
+            case .change(let held, let password) where companions.isEmpty:
                 file = try held.changingPassword(of: book.bookFileURL, to: password, into: destination)
                 // The reading and notes keep their key when the password changes.
-                try carryCompanions(before, of: book, to: folder, keepingReading: true)
+                try carryCompanions(readings, of: book, to: folder)
+            case .change(let held, let password):
+                // A sync conflict or kept copy can arrive while locked.
+                // Put it inside the new envelope, never beside it in clear.
+                let unpacked = try ImportStaging.forProtection(of: package, reading: true)
+                defer { unpacked.discard() }
+                var plan = try SealedBook.unpack(held, at: book.bookFileURL, into: unpacked.directory)
+                try carryCompanions(companions, of: book, to: unpacked.directory)
+                try plan.includeAdditions(in: unpacked.directory)
+                let fresh = try plan.seal(unpacked.directory, to: destination, password: password)
+                file = fresh
+                next.bookmarks = try book.bookmarks.map { try $0.opened(using: held.readingKey).sealed(using: fresh.readingKey) }
+                try carryCompanions(readings.filter { $0.path == SealedText.optOut }, of: book, to: folder)
             case .remove(let held):
                 let plan = try SealedBook.unpack(held, at: book.bookFileURL, into: folder)
                 destination = folder.appendingPathComponent(plan.source)
-                try carryCompanions(before, of: book, to: folder, keepingReading: false)
+                try carryCompanions(companions, of: book, to: folder)
                 file = nil
                 next = try book.restoredRow(from: folder, plan: plan, using: held)
             case .removeNative:
@@ -103,7 +120,7 @@ enum BookProtection {
                     next.bookmarks = try book.bookmarks.map { try $0.opened(using: key) }
                 }
                 try ProtectionRemoval.removePassword(fromFileAt: book.bookFileURL, format: book.format, writingTo: destination)
-                try carryCompanions(before, of: book, to: folder, keepingReading: false)
+                try carryCompanions(companions, of: book, to: folder)
                 next.metadataReaderVersion = nil
                 file = nil
             }
@@ -124,8 +141,7 @@ enum BookProtection {
                 // Never reinstate the sender's feed or automatic downloads.
                 let original = try StoredBookRecord.read(from: folder)
                 prior = original.info.metadata.bookID == book.id ? original : nil
-            }
-            else { prior = nil }
+            } else { prior = nil }
             try next.bookInfo(replacing: prior, contentIndex: nil, revisionFloor: record.info.state.revision ?? 0,
                               takingStandingReadingState: false).saveRecord(to: folder)
             try SavedFile.flushAllToDisk(at: folder)
@@ -162,22 +178,17 @@ enum BookProtection {
     /// New files may have arrived since the wrapper was made. Carry
     /// each one across, or leave both packages alone on a disagreement.
     /// Parents come before their children in the sorted inventory.
-    private static func carryCompanions(
-        _ entries: [SealedBook.Entry], of book: Book, to folder: URL, keepingReading: Bool
-    ) throws {
-        // Locked imports have an empty, generated index. The real one,
-        // if any, is restored from the envelope alongside the text.
-        let excluded = [book.bookFileURL.lastPathComponent, TextMouthPaths.bookInfoFileName,
-                        TextMouthPaths.contentIndexFileName, StorePointer.fileName]
+    private static func carryCompanions(_ entries: [SealedBook.Entry], of book: Book, to folder: URL) throws {
         let files = FileManager.default
-        for entry in entries where !excluded.contains(entry.path) {
-            if !keepingReading, [SealedText.name, SealedText.optOut].contains(entry.path) { continue }
+        for entry in entries {
             let target = folder.appendingPathComponent(entry.path)
             if let digest = entry.digest {
                 if !files.fileExists(atPath: target.path) {
                     try files.copyItem(at: book.tmbDirectory.appendingPathComponent(entry.path), to: target)
                 }
-                guard try FileDigest.sha256(of: target) == digest else { throw ProtectionRemoval.Failure.wouldChangeDocument }
+                guard FileStamp(of: target) != nil, try FileDigest.sha256(of: target) == digest else {
+                    throw ProtectionRemoval.Failure.wouldChangeDocument
+                }
             } else if !FolderContents.isFolder(target) {
                 try files.createDirectory(at: target, withIntermediateDirectories: false)
             }

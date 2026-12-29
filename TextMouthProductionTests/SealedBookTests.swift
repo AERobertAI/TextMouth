@@ -440,7 +440,9 @@ final class SealedBookTests: XCTestCase {
     /// A directory becomes one regular file, then a directory again.
     /// A second device can leave a kept copy while the book is locked.
     func testFolderAndNewKeptCopySurviveChangingAndRemovingThePassword() throws {
-        let book = try makeBook(.rtfd, name: "Desk.rtfd")
+        var book = try makeBook(.rtfd, name: "Desk.rtfd")
+        book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 2, label: "Shelf depth")]
+        try book.makeBookInfo().save(to: book.tmbDirectory)
         XCTAssertTrue(LibraryPersistenceService.saveAndWait(Library(books: [book])))
         let wrapped = try BookProtection.apply(.protect(password), to: book)
         XCTAssertNotEqual(wrapped.book.filePath, book.filePath)
@@ -454,12 +456,17 @@ final class SealedBookTests: XCTestCase {
         addTeardownBlock { ProtectionDetector.forget(file) }
         let extra = book.tmbDirectory.appendingPathComponent(PackageFileNames.keptDownloadPrefix + String(repeating: "a", count: 64))
         try SavedFile.write(words, to: extra)
+        try SealedText.setEnabled(false, for: wrapped.book)
         let new = Secret("hinges 932")
         let changed = try BookProtection.apply(.change(XCTUnwrap(wrapped.file), new), to: wrapped.book)
-        XCTAssertEqual(try Data(contentsOf: extra), words)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: extra.path))
+        XCTAssertFalse(SealedText.enabled(for: changed.book))
+        XCTAssertTrue(try XCTUnwrap(changed.book.bookmarks.first).hasSealedWords)
+        XCTAssertThrowsError(try SealedFile.unlock(file, password: password))
         let held = try SealedFile.unlock(changed.book.bookFileURL, password: new)
         let restored = try BookProtection.apply(.remove(held), to: changed.book).book
         XCTAssertEqual(restored.format, .rtfd)
+        XCTAssertEqual(restored.bookmarks.first?.label, "Shelf depth")
         XCTAssertEqual(restored.md5Hash, book.md5Hash)
         XCTAssertTrue(FolderContents.isFolder(restored.bookFileURL))
         XCTAssertEqual(try Data(contentsOf: restored.bookFileURL.appendingPathComponent("TXT.rtf")), words)
@@ -475,6 +482,7 @@ final class SealedBookTests: XCTestCase {
         let newer = Data("Put the two large washers aside.".utf8)
         try SavedFile.write(newer, to: note)
         let held = try XCTUnwrap(wrapped.file)
+        XCTAssertThrowsError(try BookProtection.apply(.change(held, Secret("assembly order")), to: wrapped.book))
         XCTAssertThrowsError(try BookProtection.apply(.remove(held), to: wrapped.book))
         XCTAssertEqual(try Data(contentsOf: note), newer)
         let folder = try makeSandboxDirectory("ConflictingNotes")

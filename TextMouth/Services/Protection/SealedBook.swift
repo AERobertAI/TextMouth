@@ -10,7 +10,7 @@ import TextMouthParsers
 struct SealedBook: Codable {
     let format: BookFormat
     let source: String
-    let entries: [Entry]
+    private(set) var entries: [Entry]
     // The index can have fields the package record does not know. Keep
     // them encrypted even when this app cannot tell what they contain.
     let extraFields: [String: JSONValue]?
@@ -66,6 +66,14 @@ struct SealedBook: Codable {
             $0.path != StorePointer.fileName
                 && (!disposable || ($0.path != text && $0.path != PackageFileNames.contentIndexFileName))
         }
+        try validate()
+    }
+
+    /// Repack a verified book together with later local files. Keep its
+    /// original format, name and private fields. Changed plaintext always
+    /// goes through creation with a fresh data key and fresh nonces.
+    mutating func includeAdditions(in folder: URL) throws {
+        entries = try Self.inventory(in: folder)
         try validate()
     }
 
