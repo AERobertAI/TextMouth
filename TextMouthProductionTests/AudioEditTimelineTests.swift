@@ -232,6 +232,29 @@ final class AudioEditTimelineTests: XCTestCase {
         XCTAssertEqual(before, input)
     }
 
+    /// A paste at a cut can move the surviving sentence past its first,
+    /// now silent word. That word still belongs to the same sentence.
+    func testCutWordAtAPasteStaysInItsSentence() throws {
+        let segment = AudioSegment(title: "Log", file: "a", startTime: 0, endTime: 1)
+        let audio = BookContentIndex.build(fromChapters: [Chapter(title: "Log", text: " ")],
+                                           format: .audio, audioSegments: [segment])
+        let input = TranscriptFixtures.transcript([("a", 1000, [
+            TranscriptFixtures.sentence("Two tickets", from: 0, to: 1000)
+        ])])
+        var timeline = makeTimeline(seconds: 1)
+        timeline.sectionClock = .init(duration: 1)
+        try timeline.applyRearranging(.cut(.init(start: 0, end: 0.5)))
+        try timeline.applyRearranging(.insertSilence(at: 0, duration: 0.25))
+        var edit = AudioSectionEdit(previous: nil, clock: try XCTUnwrap(timeline.sectionClock))
+        let result = try edit.transcript(input, over: audio, file: "a", renamed: "a", duration: 0.75, fingerprint: .ofNoFile)
+        let sentence = try XCTUnwrap(result.files.first?.sentences.first)
+        XCTAssertEqual(sentence.text, "Two tickets")
+        XCTAssertEqual(sentence.startMilliseconds, 250)
+        XCTAssertEqual(sentence.words.map(\.startMilliseconds), [250, 250])
+        XCTAssertEqual(sentence.words.map(\.endMilliseconds), [250, 750])
+        XCTAssertNil(result.validationFailure())
+    }
+
     /// One file recurs in a section spanning two files. Its two names,
     /// printed page and starts follow a cut. Undo restores the original
     /// clock while preserving an intervening title edit.

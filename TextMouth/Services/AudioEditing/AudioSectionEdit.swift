@@ -242,7 +242,13 @@ extension AudioSectionEdit {
         (sentence.startMilliseconds, sentence.endMilliseconds) = try mapped(0)
         sentence.silentChapter = sentence.startMilliseconds == sentence.endMilliseconds ? source.chapter : nil
         for i in sentence.words.indices {
-            let times = try mapped(2 + 2 * i)
+            var times = try mapped(2 + 2 * i)
+            if times.0 == times.1 {
+                // Pasting at a cut can push the first surviving word
+                // past the join. Keep the cut text in its own sentence.
+                let join = min(sentence.endMilliseconds, max(sentence.startMilliseconds, times.0))
+                times = (join, join)
+            }
             sentence.words[i].startMilliseconds = times.0
             sentence.words[i].endMilliseconds = times.1
         }
