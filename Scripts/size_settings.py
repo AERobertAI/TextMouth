@@ -79,6 +79,25 @@ FRONTEND_FLAGS = (
 # the fault, so that the step can come back.
 LEFT_OUT_STEPS = ("compute-escape-effects",)
 
+# For size: steps of the optimizer that a module goes without in both profiles, unless MODULES_WITH_EVERY_STEP names it.
+#
+# closure-specialization makes a copy of a function for each closure that is passed to it: of a sort for each order, of a search
+# for each condition. Without it they share one copy, which calls its closure. LLVM_OPTIONS has what that saved, and its cost.
+LEFT_OUT_FOR_SIZE = ("closure-specialization",)
+# The modules that keep the steps of LEFT_OUT_FOR_SIZE, each with the reason.
+MODULES_WITH_EVERY_STEP = (
+    # The app's own module: its sorts and its audio callbacks would call their closures too, and what that costs is not
+    # measured (December 29, 2026), since it needs more memory to compile than a Mac with 8 GB has. In the light iPhone app of
+    # version 0.6.20, 824,048 of its bytes were such copies; in the libraries a quarter to a half of theirs went.
+    "TextMouth",
+)
+# One setting on xcodebuild's command line reaches every module, so it asks each for its own answer: TEXTMOUTH_SIZE_STEPS_NO
+# holds the words that leave the steps out, and nothing defines TEXTMOUTH_SIZE_STEPS_YES, which then stands for no words at all.
+# In a build of two one-line modules with Xcode 27.2, the compiler got the words for one and not for the one named TextMouth.
+SIZE_STEPS = "TEXTMOUTH_SIZE_STEPS_"
+WITH_EVERY_STEP = "TEXTMOUTH_WITH_EVERY_STEP_"
+SIZE_STEPS_OF_MODULE = f"$({SIZE_STEPS}$({WITH_EVERY_STEP}$(PRODUCT_MODULE_NAME):default=NO))"
+
 # What LLVM, which makes the machine code, is asked for in both profiles, each passed as `-Xllvm OPTION`.
 LLVM_OPTIONS = (
     # LLVM's outliner takes a row of instructions that stands in several functions out into one, which they all call. By default
@@ -173,13 +192,27 @@ def resolved(profile=AUTO, environ=None):
     return FULL if environ.get("GITHUB_ACTIONS") == "true" else LIGHT
 
 
-def swift_flags(frontend_flags, left_out_steps=LEFT_OUT_STEPS, llvm_options=LLVM_OPTIONS):
+def without_steps(steps):
+    """The words that leave each of the optimizer's `steps` out."""
+    return [f"-Xllvm -sil-disable-pass={step}" for step in steps]
+
+
+def swift_flags(frontend_flags, left_out_steps=LEFT_OUT_STEPS, llvm_options=LLVM_OPTIONS, for_size=LEFT_OUT_FOR_SIZE):
     """The build setting that passes each of `frontend_flags`, leaves the optimizer's `left_out_steps` out and asks LLVM for
-    `llvm_options`, or None when there is none of them."""
+    `llvm_options`, or None when there is none of them. With steps in `for_size` it asks for the module's own words too,
+    which `size_steps` defines."""
     words = [f"-Xfrontend {flag}" for flag in frontend_flags]
-    words += [f"-Xllvm -sil-disable-pass={step}" for step in left_out_steps]
+    words += without_steps(left_out_steps)
     words += [f"-Xllvm {option}" for option in llvm_options]
+    words += [SIZE_STEPS_OF_MODULE] if for_size else []
     return "OTHER_SWIFT_FLAGS=$(inherited) " + " ".join(words) if words else None
+
+
+def size_steps(steps):
+    """The settings that SIZE_STEPS_OF_MODULE reads: the words that leave `steps` out, and the modules that keep them."""
+    if not steps:
+        return []
+    return [f"{SIZE_STEPS}NO={' '.join(without_steps(steps))}", *(f"{WITH_EVERY_STEP}{module}=YES" for module in MODULES_WITH_EVERY_STEP)]
 
 
 def settings(without=(), profile=AUTO, environ=None):
@@ -195,9 +228,10 @@ def settings(without=(), profile=AUTO, environ=None):
 
     out = [f"{name}={value}" for name, value in SETTINGS
            if name not in without and (full or name in LIGHT_SETTINGS)]
-    passed = swift_flags(kept(FRONTEND_FLAGS if full else LIGHT_FLAGS), kept(LEFT_OUT_STEPS), kept(LLVM_OPTIONS))
+    for_size = kept(LEFT_OUT_FOR_SIZE)
+    passed = swift_flags(kept(FRONTEND_FLAGS if full else LIGHT_FLAGS), kept(LEFT_OUT_STEPS), kept(LLVM_OPTIONS), for_size)
     if passed and "OTHER_SWIFT_FLAGS" not in without:
-        out.append(passed)
+        out += [passed, *size_steps(for_size)]
     return out
 
 
@@ -232,7 +266,7 @@ def known_names():
     """Every name --without takes: each setting's name, each frontend flag of either profile, each step that the
     optimizer leaves out, each option of LLVM's, and OTHER_SWIFT_FLAGS, which holds the flags, the steps and the options."""
     return ({name for name, _ in SETTINGS} | set(FRONTEND_FLAGS) | set(LIGHT_FLAGS) | set(LEFT_OUT_STEPS)
-            | set(LLVM_OPTIONS) | {"OTHER_SWIFT_FLAGS"})
+            | set(LEFT_OUT_FOR_SIZE) | set(LLVM_OPTIONS) | {"OTHER_SWIFT_FLAGS"})
 
 
 def option_value(argv, index, option):
