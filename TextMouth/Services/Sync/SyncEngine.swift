@@ -461,6 +461,8 @@ actor SyncEngine {
             }.keys)
         }
         staying.formUnion(alreadyTold)
+        let olderWaiting = baseline.olderWaitingKeys(in: changes, rowsOf: launchHold.newEpisodeRows, winners: winnersOfEpisodes)
+        staying.formUnion(olderWaiting)
         // Deleting a folder already moves its children on every device. Remember
         // the landing here so a later record cannot send it as a fresh edit (B133).
         staying.formUnion(automaticLandings(in: changes, now: projection))
@@ -529,7 +531,7 @@ actor SyncEngine {
         return SyncRecordResult(
             recorded: recorded, heldRemovals: heldBooks.count, heldFeedRemovals: heldFeeds.count, heldKeys: heldKeys,
             returnsBooks: !returned.isEmpty,
-            changesWaitingEpisodes: partsWithEpisodes || changes.keys.contains { $0.isEpisodeDeletion && !staying.contains($0) },
+            changesWaitingEpisodes: partsWithEpisodes || !olderWaiting.isEmpty || changes.keys.contains { $0.isEpisodeDeletion && !staying.contains($0) },
             unreadable: SyncUnreadableParts(of: library, feeds: feeds), booksWithoutPlaces: otherKind.replaced
         )
     }

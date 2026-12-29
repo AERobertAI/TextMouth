@@ -723,6 +723,23 @@ extension SyncUnreadableParts {
     }
 }
 
+// MARK: - After an episode was downloaded anew
+
+extension SyncProjection {
+    /// What the new rows of `episodes` bring that is no choice of the listener's. A download takes what the last merge left
+    /// waiting for its episode (`FeedStore.waitingEpisodes`), and they can have gone on since in a row that is gone, as
+    /// Move to Library takes it along. Theirs are only a place later than the one known and a bookmark nobody knows.
+    func olderWaitingKeys(in changes: [SyncKey: JSONValue], rowsOf episodes: Set<SyncEpisode>, winners: [SyncKey: SyncEntry]) -> Set<SyncKey> {
+        guard !episodes.isEmpty else { return [] }
+        let place = { SyncValueCoding.decode(ReadingPosition.self, from: $0) }
+        return Set(changes.filter { key, value in
+            guard key.isSavedPlace, key.episode.map(episodes.contains) == true,
+                  let known = values[key] ?? winners[key]?.value else { return false }
+            return !key.isPosition || place(value)?.isSavedLater(than: place(known)) != true
+        }.keys)
+    }
+}
+
 // MARK: - After the library's index was lost
 
 extension SyncProjection {
@@ -1023,6 +1040,8 @@ struct SyncLaunchHold: Sendable {
     private var hasSettledFeeds = false
     /// The row of each episode when it was last looked at (`observeLaunch`).
     private var episodeRows: [SyncEpisode: UUID] = [:]
+    /// The episodes whose row is a new one since the look before, as a download makes it.
+    private(set) var newEpisodeRows: Set<SyncEpisode> = []
 
     init() {}
 
@@ -1039,8 +1058,10 @@ struct SyncLaunchHold: Sendable {
     mutating func observeLaunch(baseline: SyncProjection, now: SyncProjection) -> Bool {
         held = held.filter { now.values[$0] == nil }
         let observesFeeds = !hasObservedFeeds && !now.leavesFeedsAlone
-        let parted = now.leavesFeedsAlone ? [] : Set(episodeRows.filter { now.episodeRows[$0.key] != $0.value }.keys)
-        if !now.leavesFeedsAlone { episodeRows = now.episodeRows }
+        let rows = now.leavesFeedsAlone ? episodeRows : now.episodeRows
+        let parted = Set(episodeRows.filter { rows[$0.key] != $0.value }.keys)
+        newEpisodeRows = observesFeeds ? [] : Set(rows.filter { episodeRows[$0.key] != $0.value }.keys)
+        episodeRows = rows
         let left: [SyncKey] = parted.isEmpty ? [] : baseline.values.compactMap { key, value in
             value != .null && key.isSavedPlace && now.values[key] == nil && key.episode.map(parted.contains) == true ? key : nil
         }

@@ -1442,6 +1442,56 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         }
     }
 
+    /// A download takes what the last merge left waiting for its episode. The listener has gone on since, removed a bookmark
+    /// and named another, in a row that Move to Library took along. Sent as theirs, what the new row has of before would
+    /// take the place back on every device, and bring back the bookmark. A place they reach in the new row is theirs.
+    func testADownloadMadeAnewSendsNothingOfBefore() async throws {
+        let folder = BookFolder(name: "Show")
+        let show = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.com/before")), folderID: folder.id,
+                        subscribedDate: Date(timeIntervalSince1970: 1))
+        let place = { (offset: Int, seconds: Double) in
+            var place = ReadingPosition(characterOffset: offset)
+            place.lastUpdated = Date(timeIntervalSince1970: seconds)
+            return place
+        }
+        let library = { SyncTestFixtures.library(books: $0, folders: [folder]) }
+        let engine = try SyncTwoDevices(sandbox: try makeSandboxDirectory("episode-of-before")).mac.engine
+        let removed = Bookmark(number: 1, chapterIndex: 0, characterOffset: 100)
+        var named = Bookmark(number: 2, chapterIndex: 0, characterOffset: 200)
+        var row = SyncTestFixtures.book(format: .audio)
+        row.feedLink = FeedBookLink(feedID: show.id, itemID: "guid:one")
+        row.readingPosition = place(300, 10)
+        row.bookmarks = [removed, named]
+        try await engine.record(library: library([row]), feeds: [show])
+        let waited = await engine.waitingEpisodes()
+
+        named.label = "Quote"
+        row.readingPosition = place(900, 20)
+        row.bookmarks = [named]
+        try await engine.record(library: library([row]), feeds: [show])
+        row.feedLink = nil
+        try await engine.record(library: library([row]), feeds: [show])
+
+        let before = try XCTUnwrap(waited.values.first)
+        var anew = SyncTestFixtures.book(format: .audio)
+        anew.feedLink = FeedBookLink(feedID: show.id, itemID: "guid:one")
+        anew.readingPosition = before.position
+        anew.bookmarks = before.bookmarks
+        XCTAssertEqual(before.bookmarks.count, 2)
+        let again = try await engine.record(library: library([row, anew]), feeds: [show])
+        XCTAssertEqual(again.recorded, 0)
+        XCTAssertTrue(again.changesWaitingEpisodes)
+
+        let merge = await engine.application(for: library([row, anew]), feeds: [show], voices: nil)
+        var filled = try XCTUnwrap(merge.library.books.first { $0.id == anew.id })
+        XCTAssertEqual(filled.readingPosition?.characterOffset, 900)
+        XCTAssertEqual(filled.bookmarks.map(\.label), ["Quote"])
+        try await engine.didApply(merge, keys: merge.appliedKeys)
+        filled.readingPosition = place(1_200, 30)
+        let onward = try await engine.record(library: library([row, filled]), feeds: [show])
+        XCTAssertEqual(onward.recorded, 1)
+    }
+
     /// Each device keeps the time at which its own listener deleted the episode. Sent again by every record, the two
     /// times took turns in the store, and no sync was ever the last.
     func testTwoDeletionsOfOneEpisodeAreQuietAfterTheyMeet() async throws {

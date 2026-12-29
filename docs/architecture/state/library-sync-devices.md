@@ -32,6 +32,7 @@ For an item without a row, `SyncFeedApplication.waiting` gives the feed store th
 The registers keep these values across launches.
 An updated device reads the episode entries it ignored before at its first sync (`SyncReader.readAgain`).
 An item or a row that takes one of them sends nothing: a change of an episode that equals its winner goes into the baseline alone.
+What waited can be older than what was recorded since, so a new row sends only a place later than the one known (`olderWaitingKeys`).
 An open reader receives the same `SyncedReadingState` as for a book, with the writer of the episode's position.
 It takes bookmarks while playing and moves to a later place only at rest.
 If the listener moves during the merge, `SyncRowMerge` leaves that change for the next recording, and it alone waits (`staleEpisodeKeys`).
