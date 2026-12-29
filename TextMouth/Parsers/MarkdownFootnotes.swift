@@ -16,7 +16,7 @@ package struct MarkdownFootnotes {
     private let prefix: String
     /// Which notes begin here. A mark elsewhere can find the chapter
     /// to ask for the exact offset without walking every chapter again.
-    private(set) var definitions: Set<Int> = []
+    let definitions: Set<Int>
 
     /// Recover the two ends of a pair from this chapter's empty links.
     /// No temporary label or destination belongs in the recorded structure.
@@ -56,8 +56,14 @@ package struct MarkdownFootnotes {
     /// The ordinary reading of a chapter without notes, also used at
     /// launch to recover the words a place counted before notes.
     init(unchanged source: String) {
+        self.init(markdown: source, prefix: "", definitions: [])
+    }
+
+    /// Only this walk's own prefix can identify its generated links.
+    private init(markdown source: String, prefix: String, definitions: Set<Int>) {
         markdown = source
-        prefix = ""
+        self.prefix = prefix
+        self.definitions = definitions
     }
 
     /// Make the reading copy of a single chapter on the walk's stack.
@@ -89,36 +95,73 @@ package struct MarkdownFootnotes {
         // A private spelling also keeps a link the author wrote, even an
         // empty one, from ever being mistaken for a generated destination.
         let name = "tmfn\(UUID().uuidString.prefix(8))" // l10n: no (temporary Markdown label)
-        var parts: [(index: Int, marks: [Candidate])] = []
+        var parts: [(chapter: Int, marks: [Candidate], prose: Set<Int>, items: Set<Int>)] = []
         var labels: Set<String> = []
+        var references: Set<String> = []
         for (index, section) in sections.enumerated() where section.content.containsUTF8Byte(UInt8(ascii: "^")) {
             let bytes = Array(section.content.utf8)
             let possible = candidates(in: bytes)
             guard !possible.isEmpty else { continue }
             let prose = try inProse(possible, in: bytes, name: name, limits: limits)
-            let marks = possible.indices.compactMap { prose.contains($0) ? possible[$0] : nil }
-            for mark in marks where mark.body != nil { labels.insert(mark.label) }
-            if !marks.isEmpty { parts.append((index, marks)) }
+            guard !prose.isEmpty else { continue }
+            var items: Set<Int> = []
+            for i in possible.indices where prose.contains(i) {
+                let mark = possible[i]
+                if mark.body != nil, labels.insert(mark.label).inserted { items.insert(i) }
+                if !mark.isDefinition { references.insert(mark.label) }
+            }
+            parts.append((index, possible, prose, items))
         }
         var numbers: [String: Int] = [:]
-        for part in parts {
-            for mark in part.marks where !mark.isDefinition && labels.contains(mark.label) && numbers[mark.label] == nil {
+        for p in parts.indices {
+            let part = parts[p]
+            // Four spaces mean prose inside a note but code outside it.
+            // Where a note can change another mark's context, ask cmark
+            // with exactly the list boundaries the reader will have.
+            let items = part.items.filter { references.contains(part.marks[$0].label) }
+            let source = sections[part.chapter].content
+            if let first = items.min(), let body = part.marks[first].body,
+               part.marks.indices.contains(first + 1) || body.upperBound < source.utf8.count {
+                let bytes = Array(source.utf8)
+                parts[p].prose = try inProse(part.marks, in: bytes, name: name, limits: limits, items: items)
+            }
+            for i in part.marks.indices where parts[p].prose.contains(i) {
+                let mark = part.marks[i]
+                guard !mark.isDefinition, labels.contains(mark.label), numbers[mark.label] == nil else { continue }
                 numbers[mark.label] = numbers.count + 1
             }
         }
         var result: [Int: Self] = [:]
         for part in parts {
-            result[part.index] = Self(
-                sections[part.index].content, marks: part.marks, name: name, numbers: numbers, remaining: &labels
-            )
+            let bytes = Array(sections[part.chapter].content.utf8)
+            let items = part.items.filter { numbers[part.marks[$0].label] != nil }
+            let text = rewritten(part.marks, in: bytes, items: items) { i, result in
+                let mark = part.marks[i]
+                if let number = numbers[mark.label], items.contains(i) {
+                    result += "[](#\(name)-d\(number))".utf8
+                } else if let number = numbers[mark.label], !mark.isDefinition, part.prose.contains(i) {
+                    // Otherwise a picture, attribute or shortcut reference
+                    // like [Guide][] can consume the generated brackets.
+                    if let last = result.last, "!^]".utf8.contains(last) { result += "<!-- -->".utf8 }
+                    result += "[](#\(name)-r\(number))".utf8
+                } else {
+                    // Keep stray and duplicate definitions out of cmark's
+                    // link map. Never add a backslash to a literal example.
+                    if mark.isDefinition, part.prose.contains(i) { result.append(UInt8(ascii: "\\")) }
+                    result += bytes[mark.range]
+                }
+            }
+            let definitions = Set(items.compactMap { numbers[part.marks[$0].label] })
+            result[part.chapter] = Self(markdown: text, prefix: "#\(name)-", definitions: definitions)
         }
         return result
     }
 
-    /// Replace only matched marks and the first nonempty definition for
-    /// each. Keep all other words in place, even in a duplicate definition.
-    private init(_ source: String, marks: [Candidate], name: String, numbers: [String: Int], remaining: inout Set<String>) {
-        let bytes = Array(source.utf8)
+    /// Use one layout for the prose check and the final reading. Only
+    /// the temporary spelling of a mark differs between them.
+    private static func rewritten(
+        _ marks: [Candidate], in bytes: [UInt8], items: Set<Int>, write: (Int, inout [UInt8]) -> Void
+    ) -> String {
         var result: [UInt8] = []
         var next = 0
         let divider = "\n\n<!-- -->\n\n" // l10n: no (Markdown block boundary)
@@ -134,36 +177,23 @@ package struct MarkdownFootnotes {
             }
             result += bytes[next..<stop]
         }
-        for candidate in marks {
+        for (i, candidate) in marks.enumerated() {
             let start = candidate.range.lowerBound
             guard start >= next else { continue }
             copy(to: start)
             next = candidate.range.upperBound
-            let number = numbers[candidate.label]
-            if let number, let body = candidate.body, remaining.remove(candidate.label) != nil {
-                definitions.insert(number)
+            if items.contains(i), let body = candidate.body {
                 // A fresh list takes this number even after another list.
                 // The writers join adjoining numbered parts again.
                 result += divider.utf8
-                result += "1.  [](#\(name)-d\(number))".utf8
+                result += "1.  ".utf8
                 next = body.lowerBound
                 if body.upperBound < bytes.count { endOfItem = body.upperBound }
-            } else if !candidate.isDefinition, let number {
-                // Keep the empty brackets separate from a picture, an
-                // attribute or the second half of a reference like [Guide][].
-                // Otherwise the reader can speak the temporary destination.
-                if let last = result.last, "!^]".utf8.contains(last) { result += "<!-- -->".utf8 }
-                result += "[](#\(name)-r\(number))".utf8
-            } else {
-                // Keep orphaned and duplicate definitions out of cmark's
-                // link map. A stray reference needs no change.
-                if candidate.isDefinition { result.append(UInt8(ascii: "\\")) }
-                result += bytes[candidate.range]
             }
+            write(i, &result)
         }
         copy(to: bytes.count)
-        markdown = String(decoding: result, as: UTF8.self)
-        prefix = "#\(name)-"
+        return String(decoding: result, as: UTF8.self)
     }
 
     /// Scan each line once. An escaped bracket, an empty label or one
@@ -221,17 +251,12 @@ package struct MarkdownFootnotes {
     /// Only labels seen in text outside links and pictures count. The
     /// chapter is checked for depth before this walk too.
     private static func inProse(
-        _ candidates: [Candidate], in bytes: [UInt8], name: String, limits: MarkupGuard.Limits
+        _ candidates: [Candidate], in bytes: [UInt8], name: String, limits: MarkupGuard.Limits, items: Set<Int> = []
     ) throws -> Set<Int> {
-        var marked: [UInt8] = []
-        var next = 0
-        for (index, candidate) in candidates.enumerated() {
-            marked += bytes[next..<candidate.range.lowerBound]
+        let marked = rewritten(candidates, in: bytes, items: items) { index, marked in
             marked += "[^\(name)\(index)]".utf8
-            if candidate.isDefinition { marked += "\\:".utf8 }
-            next = candidate.range.upperBound
+            if candidates[index].isDefinition { marked += "\\:".utf8 }
         }
-        marked += bytes[next...]
         let start = Array("[^\(name)".utf8)
         var found: Set<Int> = []
         // Inline HTML tags are individual siblings of the words between
@@ -269,7 +294,7 @@ package struct MarkdownFootnotes {
                 for child in node.children { look(in: child) }
             }
         }
-        try MarkdownTree.read(String(decoding: marked, as: UTF8.self), within: limits, look)
+        try MarkdownTree.read(marked, within: limits, look)
         return found
     }
 }

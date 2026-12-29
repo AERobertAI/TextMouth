@@ -121,6 +121,35 @@ final class MarkdownFootnoteTests: XCTestCase {
         XCTAssertEqual(notes.items.last?.blocks.count, 2)
     }
 
+    /// Indentation belongs to the footnote. The fence starts a real code
+    /// block there, and the paragraph below it contains a real reference.
+    @MainActor
+    func testAContinuedNoteDistinguishesExamplesFromReferences() throws {
+        let source = """
+        See[^n].
+
+        [^n]: A sample.
+            ~~~
+            In code[^n]
+            ~~~
+
+            See also[^second] and [this example[^n]](https://example.org).
+
+        [^second]: Details.
+        """
+        let read = try MarkdownDocParser.parseChapterWithStructure(markdown: source)
+        XCTAssertEqual(read.chapter.text.split(whereSeparator: \.isNewline).map(String.init),
+                       ["See.", "A sample.", "In code[^n]", "See also and this example[^n].", "Details."])
+        let page = try XCTUnwrap(FormattedMarkdownWriter.write(read.chapter, structure: read.structure))
+        XCTAssertEqual(page.notes.keys.sorted(), [1, 2])
+        XCTAssertEqual(page.html.components(separatedBy: "data-tm-note=").count, 3, page.html)
+        let export = try ExportDocumentWalker.document(fromMarkdown: source, book: ExportBookDetails(title: "Sample"))
+        let written = try MarkdownExportWriter.markdown(of: export)
+        XCTAssertTrue(written.contains("In code[^n]"), written)
+        XCTAssertFalse(written.contains("tmfn"), written)
+        XCTAssertTrue(written.contains("2. Details."), written)
+    }
+
     /// Both fenced and indented code, escaped brackets, and link or
     /// picture text stay literal even when the label also has a real use.
     func testOnlyProseMakesAMark() throws {
