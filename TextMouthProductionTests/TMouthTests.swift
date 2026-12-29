@@ -523,6 +523,22 @@ final class TMouthTests: XCTestCase {
         refused(call(prefix + ["info", "An absent book"]))
     }
 
+    /// A script can explicitly request a file even if a library book has
+    /// that path as its title. An ordinary slash inside a title still works.
+    func testInfoDistinguishesMissingPathsFromTitles() throws {
+        let root = try TextPipelineFixtures.temporaryFolder(for: self)
+        let path = root.appendingPathComponent("Missing.txt").path
+        let fileTitle = Book(title: path, format: .txt, filePath: "File.txt", md5Hash: "file")
+        let title = Book(title: "Letters / replies", format: .txt, filePath: "Letters.txt", md5Hash: "letters")
+        try writeIndex([fileTitle, title], in: root)
+        let info = ["info", "--data-dir", root.path]
+        let missing = call(info + [path])
+        refused(missing)
+        XCTAssertEqual(missing.error, TMouthWording.unreadable + "\n")
+        XCTAssertTrue(call(info + [fileTitle.id.uuidString]).text.contains(path))
+        XCTAssertTrue(call(info + [title.title]).text.contains(title.title))
+    }
+
     /// No audio file is present. A saved audio index alone supplies its
     /// headings and printed pages, and its record has the elapsed seconds.
     func testLibraryAudioUsesSavedPageMarksAndDurationWithoutAPlayer() throws {

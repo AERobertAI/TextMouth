@@ -45,7 +45,9 @@ struct TMouth {
             case "info":
                 let name = try request.single(["--json"])
                 let file = URL(fileURLWithPath: name)
-                if FileIdentity(itemAt: file) != nil {
+                // An explicit path still means a file after it disappears.
+                // Bare names may be titles, including titles with a slash.
+                if name.hasPrefix("/") || name.hasPrefix("./") || name.hasPrefix("../") || FileIdentity(itemAt: file) != nil {
                     try show(try book(at: file).details(), json: request.json)
                 } else {
                     try library(request, name: name)
