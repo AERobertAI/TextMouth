@@ -1449,9 +1449,22 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertFalse(try MarkdownCacheService.loadFromCache(for: readNow).pages.isEmpty, "a book read now gained no pages")
     }
 
+    /// A format with no reader version still needs no launch update.
+    func testABookWithoutPagesIsNeverChosen() throws {
+        let world = try makeIntegrationWorld("Pages Upgrade Email")
+        let source = try makeSandboxDirectory("Pages Upgrade Email Source").appendingPathComponent("Order.eml")
+        try Data("From: shop@example.org\r\nSubject: Order\r\n\r\nWe posted the order today.\r\n".utf8).write(to: source)
+        let book = try world.importBook(from: source)
+
+        XCTAssertEqual(book.format, .email)
+        XCTAssertNil(book.pageReaderVersion)
+        XCTAssertFalse(PageReaderVersions.isOutdated(book))
+        XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([book], access: .live), [])
+    }
+
     /// A newly imported Markdown file has the footnote reader's stamp
     /// even when it holds no notes, so it needs no work at launch.
-    func testABookWithoutPagesIsNeverChosen() throws {
+    func testNewMarkdownWithoutNotesIsAlreadyCurrent() throws {
         let world = try makeIntegrationWorld("Pages Upgrade Text")
         let source = try makeSandboxDirectory("Pages Upgrade Text Source").appendingPathComponent("Plain Notes.md")
         try Data("Lamps were lit along the quay.\n".utf8).write(to: source)
