@@ -21,6 +21,9 @@ It also protects the bookmarks of an episode whose row is gone, as after Move to
 A deletion older than this start of TextMouth that the first record with the feeds finds goes into the baseline alone: it was made for this device.
 A mark that the host refuses, such as the deletion of an open episode, waits alone (`SyncFeedRefusals`).
 
+Of [two subscriptions to one feed](library-sync.md#merging-feeds-the-reading-list-and-folders), a copy on which nothing was chosen takes the choice made for the other.
+The feed stays subscribed while one copy is (`SyncFeedAliases.isOfOneCopy`).
+
 `SyncMerge` uses the book's checkpoint stamps and bookmark numbering.
 No episode file or placeholder crosses the sync folder.
 For an item without a row, `SyncFeedApplication.waiting` gives the feed store the winning place and bookmarks for the [first download](library-index-reading-feeds.md#removing-and-restoring-a-feed-items-file).

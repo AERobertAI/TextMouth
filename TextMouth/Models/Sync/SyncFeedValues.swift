@@ -39,6 +39,7 @@ struct SyncFeedAliases {
     /// Earlier copies may have received edits under either ID. Use the ordinary
     /// registers to choose each field, including bookmark removals. Offer each
     /// winner under the local ID so the recorder and the host see the same key.
+    /// It stands there whatever the copy itself says, which has had its word.
     func sharing(_ registers: SyncRegisters, with local: Set<UUID> = []) -> SyncRegisters {
         guard !owner.isEmpty else { return registers }
         // Keep the oldest ID for a possible new subscription, and only the
@@ -46,15 +47,31 @@ struct SyncFeedAliases {
         let targets = copies.mapValues { $0.filter { owner[$0] == $0 || local.contains($0) } }
         var common = SyncRegisters()
         common.merge(registers.entries.values.compactMap { entry in
-            guard let id = entry.key.subscription, let first = owner[id] else { return nil }
+            guard let id = entry.key.subscription, let first = owner[id], !isOfOneCopy(entry, in: registers) else { return nil }
             return mapped(entry, to: first)
         })
-        var result = registers
-        result.merge(common.entries.values.flatMap { entry -> [SyncEntry] in
-            guard let id = entry.key.subscription, let ids = targets[id] else { return [] }
-            return ids.compactMap { mapped(entry, to: $0) }
-        })
-        return result
+        var shared = registers.entries
+        for entry in common.entries.values {
+            guard let id = entry.key.subscription else { continue }
+            for copy in targets[id, default: []] { if let own = mapped(entry, to: copy) { shared[own.key] = own } }
+        }
+        return SyncRegisters(entries: shared, throughSeq: registers.throughSeq)
+    }
+
+    /// Whether `entry` says something of its own copy alone: that nothing was chosen for it when it was subscribed, or that
+    /// it was unsubscribed. Neither is a word against the choice made for another copy, whose played downloads would go by
+    /// the global setting then, nor against another subscription, whose new episodes would stay away. Since the copies have
+    /// met, taking a choice back and Unsubscribe go to each of them (`sending`).
+    private func isOfOneCopy(_ entry: SyncEntry, in registers: SyncRegisters) -> Bool {
+        guard case .feed(let id, let field) = entry.key else { return false }
+        switch field {
+        case .itemPolicy, .deleteAfterPlayed, .listening:
+            // `subscribed` never changes, and comes after these in the first record of a feed, which goes by the keys' text.
+            guard entry.value == .null, let first = registers.entries[.feed(id, .subscribed)] else { return false }
+            return entry.stamp <= first.stamp
+        case .unsubscribed: return entry.value != .null
+        case .presence, .address, .subscribed, .folder, .speechPlayback, .audioPlayback: return false
+        }
     }
 
     /// After the first exchange send each edit of an episode just once. A change of the feed itself goes to every ID:

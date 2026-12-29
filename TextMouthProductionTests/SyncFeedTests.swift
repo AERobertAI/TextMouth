@@ -1193,6 +1193,51 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         XCTAssertTrue(heard.feeds.feedsToAdd.isEmpty)
     }
 
+    /// The Mac keeps the played downloads of a feed for good, and no longer follows it. The iPhone has the feed by a
+    /// subscription of its own, on which nothing was chosen. As one feed they keep the choice and stay subscribed. With the
+    /// iPhone's lack of a choice for the last word, the Mac would delete every played download at the first sync. What is
+    /// chosen after that reaches both copies, and so do taking a choice back and Unsubscribe.
+    func testACopyWithoutAChoiceOfItsOwnTakesTheOthers() async throws {
+        let folder = BookFolder(name: "Show")
+        let library = SyncTestFixtures.library(folders: [folder])
+        for joinsWithTheFeed in [true, false] {
+            let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("feed-choice-apart-\(joinsWithTheFeed)"))
+            var onMac = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.com/kept")), folderID: folder.id,
+                             subscribedDate: Date(timeIntervalSince1970: 1))
+            onMac.deleteDownloadsDaysAfterPlayedOverride = -1
+            onMac.unsubscribedDate = Date(timeIntervalSince1970: 5)
+            var onPhone = Feed(feedURL: try XCTUnwrap(URL(string: "http://example.com/kept/")), folderID: folder.id,
+                               subscribedDate: Date(timeIntervalSince1970: 2))
+            /// What the next merge on `device` makes of its copy, which then has it.
+            func merged(_ feed: Feed, on device: SyncTwoDevices.Device) async throws -> Feed {
+                let merge = await device.engine.application(for: library, feeds: [feed], voices: nil)
+                try await device.engine.didApply(merge, keys: merge.appliedKeys)
+                return merge.feeds.feedsToChange.first ?? feed
+            }
+            try await world.mac.engine.record(library: library, feeds: [onMac])
+            if !joinsWithTheFeed { try await world.phone.engine.record(library: library, feeds: []) }
+            try await world.phone.engine.record(library: library, feeds: [onPhone])
+            for device in [world.mac, world.phone, world.mac] { _ = try await device.engine.exchange(in: world.folder) }
+            onMac = try await merged(onMac, on: world.mac)
+            onPhone = try await merged(onPhone, on: world.phone)
+            XCTAssertEqual([onMac, onPhone].map(\.deleteDownloadsDaysAfterPlayedOverride), [-1, -1])
+            XCTAssertEqual([onMac, onPhone].map(\.unsubscribedDate), [nil, nil])
+            for (device, feed) in [(world.mac, onMac), (world.phone, onPhone)] {
+                let quiet = try await device.engine.record(library: library, feeds: [feed])
+                XCTAssertEqual(quiet.recorded, 0)
+            }
+
+            onPhone.deleteDownloadsDaysAfterPlayedOverride = nil
+            onPhone.unsubscribedDate = Date(timeIntervalSince1970: 9)
+            let sent = try await world.phone.engine.record(library: library, feeds: [onPhone])
+            XCTAssertEqual(sent.recorded, 4, "both changes under both IDs")
+            for device in [world.phone, world.mac] { _ = try await device.engine.exchange(in: world.folder) }
+            onMac = try await merged(onMac, on: world.mac)
+            XCTAssertNil(onMac.deleteDownloadsDaysAfterPlayedOverride)
+            XCTAssertEqual(onMac.unsubscribedDate, onPhone.unsubscribedDate)
+        }
+    }
+
     /// One listener deletes the episode. While offline the other plays it
     /// to the end and bookmarks it. A newer visit cannot revive a deletion,
     /// including after the local catalogue ages the item's row away.

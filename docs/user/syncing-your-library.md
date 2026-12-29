@@ -42,6 +42,7 @@ Each device keeps its own downloads and reads the feed itself.
 Your place, bookmarks and [Mark Played or Mark Unplayed](feed-commands.md#an-episodes-or-articles-commands) follow the episode or article to your other devices.
 You can [hear your place in the row](feeds.md#a-feeds-folder-and-its-episodes) before downloading it there.
 If you subscribed to the same feed separately on two devices, you can change its settings on either.
+At their first sync, the feed keeps what you had chosen for it on one of them, and stays subscribed if it was on either.
 An episode or article on its Reading List follows the nearest book above it that stays on the list, or goes to the top if none stays.
 A feed you subscribe to on one device appears on the other with its folder and checks at once.
 Delete Feed… on one device deletes the feed on the other, including a copy that device subscribed to separately, and its downloads there go where that device's own removal setting sends them.
