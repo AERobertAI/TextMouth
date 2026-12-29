@@ -261,7 +261,7 @@ The Transcript's Markdown is written the same way.
 HTML is a web page (XHTML), and it carries the book's language when the book has one.
 When the text has headings, the page has a contents list, a navigation landmark named "Contents", that links each heading; the list leaves out the book's own title heading.
 A book that skips heading levels (a level 1, then 3, then 2) has one nested list for them, the 3 and the 2 beside each other under the 1.
-The page carries the book's language only when it is a well-formed language tag, and so do the PEF, EPUB, Word (.docx), and OpenDocument files.
+The page carries the book's language only when it is a well-formed language tag, and so do the PEF, EPUB, Word (.docx and .doc), and OpenDocument files.
 Where a page of the book begins, the web page has an empty element with the role `doc-pagebreak`, named by the page's number.
 It shows nothing on the screen; TextMouth reads it back as a page, and other programs that know the role can.
 
@@ -295,8 +295,8 @@ The document's properties hold the book's title, its author when the library has
 <!-- id: export-word-97-2003; keys: doc, navigation pane, outline levels; src: TextMouth/Export/WordDocExportWriter.swift, TextMouth/Parsers/CompoundFileWriter.swift, TextMouth/Views/Export/TextExportWriter.swift -->
 
 TextMouth writes Word 97-2003 (.doc) itself on both Mac and iPhone from Word (.docx)'s shared walk.
-Headings use "Heading 1" to "Heading 9" styles with outline levels; body text keeps bold, italic, code font, quotes, lines, RTL, full Unicode, native lists and tables (tabs past 63 columns), and title/author summary properties.
-Unlike .docx, it drops link addresses (keeping their text) and the language tag.
+Headings use "Heading 1" to "Heading 9" styles with outline levels; body text keeps bold, italic, code font, quotes, lines, RTL, full Unicode, native lists and tables (tabs past 63 columns), the book's language in Normal, and title/author summary properties.
+Unlike .docx, it drops link addresses (keeping their text) and date properties.
 
 ### How an EPUB is made
 <!-- id: export-epub-how-made; keys: EPUB 3 writer, walk of content.md, chapters and pages; src: TextMouth/Export/EPUBExportWriter.swift, TextMouth/Export/EPUBPackageBuilder.swift -->
