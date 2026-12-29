@@ -1,5 +1,7 @@
 import Foundation
+import ImageIO
 import PDFKit
+import UniformTypeIdentifiers
 #if os(macOS)
 import AppKit
 #else
@@ -1018,4 +1020,100 @@ package enum PDFTextParser {
 package struct PDFMetadata {
     package var title: String
     package var author: String
+}
+
+// MARK: - Pictures on Pages
+
+extension PDFTextParser {
+    /// The same regions as for recognition, without running it. Nil means
+    /// that the page cannot safely be rendered, an empty list that it has
+    /// no image large enough to read. A full-page scan with a transcript
+    /// already has its words and does not need a second reading.
+    fileprivate static func pictureRegions(on page: PDFPage) -> [CGRect]? {
+        guard let pdf = page.pageRef, let images = PDFPageImageScanner.checkedImageRects(on: pdf) else { return nil }
+        guard !images.isEmpty else { return [] }
+        let lines = embeddedLines(of: page, detectsHeadings: false)
+        return PDFRecognitionPlan.regions(
+            images: images, visibleBounds: visibleBounds(of: page),
+            embeddedLines: bounds(of: lines, on: page).compactMap { $0 }, rotation: page.rotation
+        )
+    }
+
+    /// Tell apart a scanned sheet and a picture on a text page.
+    fileprivate static func isScan(_ region: CGRect, on page: PDFPage) -> Bool {
+        let visible = visibleBounds(of: page)
+        return region.width * region.height >= 0.9 * visible.width * visible.height
+            && (page.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
+/// A PDF picture or a page of a picture file has no independent file.
+/// Only a request for its bytes renders it. The original file and the
+/// page's region in reading order identify it on both devices.
+package struct RenderedPictures: PagePictureSource {
+    private enum Pages {
+        case pdf(PDFDocument)
+        case image(PageImageSource)
+    }
+    private let pages: Pages
+    package let renderingSourceDigest: String?
+    package let pageCount: Int
+
+    /// Open without recognition and hash the original in bounded chunks.
+    package init(at url: URL, format: BookFormat) throws {
+        if format == .pdf {
+            guard let pdf = UnlockedSources.openPDF(at: url) else { throw PDFParserError.cannotOpenPDF }
+            guard !pdf.isLocked else { throw PDFParserError.passwordProtected }
+            pages = .pdf(pdf)
+            pageCount = pdf.pageCount
+        } else {
+            let source = try PageImageSource(url: url)
+            pages = .image(source)
+            pageCount = source.pageIndexes.count
+        }
+        renderingSourceDigest = try FileDigest.sha256(of: url)
+    }
+
+    /// A name for a refused page lets the command report it too.
+    package func names(onPage number: Int, text: String) -> [String] {
+        guard number > 0, number <= pageCount else { return [] }
+        let name = "#page-\(number)"
+        switch pages {
+        case .image: return text.isEmpty ? [name] : []
+        case .pdf(let pdf):
+            guard let page = pdf.page(at: number - 1), let regions = PDFTextParser.pictureRegions(on: page)
+            else { return [name] }
+            return regions.enumerated().compactMap { index, region in
+                !text.isEmpty && PDFTextParser.isScan(region, on: page) ? nil : "\(name)-\(index + 1)"
+            }
+        }
+    }
+
+    /// Never trust coordinates from the Markdown. Resolve the page and
+    /// region again and bound the bitmap to four million pixels.
+    package func bytes(atPath path: String) -> Data? {
+        guard path.utf8.count < 48 else { return nil }
+        let parts = path.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.first == "#page", let key = parts.dropFirst().first, let number = Int(key),
+              number > 0, number <= pageCount else { return nil }
+        let image: CGImage
+        switch pages {
+        case .pdf(let pdf):
+            guard parts.count == 3, let last = parts.last, let region = Int(last), region > 0,
+                  let page = pdf.page(at: number - 1), let pdfPage = page.pageRef,
+                  let regions = PDFTextParser.pictureRegions(on: page), region <= regions.count,
+                  let drawing = PDFRegionRendering(page: pdfPage, region: regions[region - 1], maximumSide: 2_000)
+            else { return nil }
+            image = drawing.image
+        case .image(let source):
+            guard parts.count == 2, let page = try? source.decodedPage(
+                at: source.pageIndexes[number - 1], within: .phone, forDescription: true
+            ) else { return nil }
+            image = page.image
+        }
+        let data = NSMutableData()
+        guard let writer = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(writer, image, nil)
+        return CGImageDestinationFinalize(writer) ? data as Data : nil
+    }
 }

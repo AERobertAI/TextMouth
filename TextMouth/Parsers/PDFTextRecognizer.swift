@@ -248,7 +248,7 @@ package struct PDFRegionRendering {
 
     /// Draws `region` of `page`. Nil when the region is empty or the
     /// picture could not be made.
-    package init?(page: CGPDFPage, region: CGRect) {
+    package init?(page: CGPDFPage, region: CGRect, maximumSide: CGFloat = Self.maximumSide) {
         // User space → upright (shown) space, then → the picture's pixels.
         let upright = Self.uprightTransform(forRotation: Int(page.rotationAngle))
         let shown = region.applying(upright).standardized
@@ -256,7 +256,8 @@ package struct PDFRegionRendering {
         guard longest > 0, longest.isFinite else { return nil }
 
         let preferred = min(max(Self.targetLongestSide / longest, Self.scaleRange.lowerBound), Self.scaleRange.upperBound)
-        let scale = min(preferred, Self.maximumSide / longest)
+        let scale = min(preferred, min(Self.maximumSide, maximumSide) / longest)
+        guard scale.isFinite, scale > 0, shown.minX.isFinite, shown.minY.isFinite else { return nil }
         let width = Int((shown.width * scale).rounded(.up))
         let height = Int((shown.height * scale).rounded(.up))
         guard width > 0, height > 0 else { return nil }

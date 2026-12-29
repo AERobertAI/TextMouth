@@ -34,13 +34,19 @@ package enum PDFPageImageScanner {
     /// the unlikely case that Core Graphics cannot set up a scan, which
     /// leaves the page to be read from its embedded text alone.
     package static func imageRects(on page: CGPDFPage) -> [CGRect] {
-        guard let operators = makeOperatorTable() else { return [] }
+        checkedImageRects(on: page, forDescription: false) ?? []
+    }
+
+    /// The description renderer draws the entire page into a clipped
+    /// context. One unsafe resource therefore rules out every crop.
+    package static func checkedImageRects(on page: CGPDFPage, forDescription: Bool = true) -> [CGRect]? {
+        guard let operators = makeOperatorTable() else { return nil }
         defer { CGPDFOperatorTableRelease(operators) }
-        let state = ScanState(operators: operators)
+        let state = ScanState(operators: operators, forDescription: forDescription)
         let contentStream = CGPDFContentStreamCreateWithPage(page)
         defer { CGPDFContentStreamRelease(contentStream) }
         scan(contentStream, namingResourcesWith: contentStream, state: state)
-        return state.imageRects
+        return state.refused ? nil : state.imageRects
     }
 
     // MARK: - Scanning
@@ -92,8 +98,11 @@ package enum PDFPageImageScanner {
         }
         // EI ends an inline image, which, like an image XObject, fills the
         // unit square under the current matrix.
-        CGPDFOperatorTableSetCallback(table, "EI") { _, info in
-            PDFPageImageScanner.state(from: info)?.recordImage()
+        CGPDFOperatorTableSetCallback(table, "EI") { scanner, info in
+            guard let state = PDFPageImageScanner.state(from: info) else { return }
+            var stream: CGPDFStreamRef?
+            if state.forDescription { CGPDFScannerPopStream(scanner, &stream) }
+            state.recordImage(stream.flatMap { CGPDFStreamGetDictionary($0) })
         }
         return table
     }
@@ -121,6 +130,7 @@ package enum PDFPageImageScanner {
     /// own content with the form's matrix applied. Other XObjects
     /// (PostScript, or a damaged entry) draw no image.
     private static func drawXObject(from scanner: CGPDFScannerRef, with state: ScanState) {
+        guard !state.refused else { return }
         var namePointer: UnsafePointer<CChar>?
         guard CGPDFScannerPopName(scanner, &namePointer), let namePointer else { return }
         let contentStream = state.resourceStreams.last ?? CGPDFScannerGetContentStream(scanner)
@@ -131,7 +141,7 @@ package enum PDFPageImageScanner {
 
         switch name(for: "Subtype", in: dictionary) { // l10n: no (a PDF dictionary key, not interface text)
         case "Image": // l10n: no (a PDF dictionary key, not interface text)
-            state.recordImage()
+            state.recordImage(dictionary)
         case "Form": // l10n: no (a PDF dictionary key, not interface text)
             scanForm(stream, dictionary: dictionary, parent: contentStream, with: state)
         default:
@@ -150,7 +160,11 @@ package enum PDFPageImageScanner {
         parent: CGPDFContentStreamRef,
         with state: ScanState
     ) {
-        guard state.formDepth < maximumFormDepth else { return }
+        guard state.formDepth < maximumFormDepth, !state.forDescription || state.formsLeft > 0 else {
+            if state.forDescription { state.refused = true }
+            return
+        }
+        if state.forDescription { state.formsLeft -= 1 }
 
         var resources: CGPDFDictionaryRef?
         let hasOwnResources = CGPDFDictionaryGetDictionary(dictionary, "Resources", &resources) // l10n: no (a PDF dictionary key, not interface text)
@@ -216,13 +230,22 @@ package enum PDFPageImageScanner {
         /// Each image's rectangle in default user space, in drawing order.
         var imageRects: [CGRect] = []
 
+        /// In addition to depth, bound repeated form references, the
+        /// graphics stack, and the total decoded size of image resources.
+        let forDescription: Bool
+        var refused = false
+        var formsLeft = 4_096
+        var pixelsLeft = 16_000_000
+
         /// A scan using `operators` for every stream it reads.
-        init(operators: CGPDFOperatorTableRef) {
+        init(operators: CGPDFOperatorTableRef, forDescription: Bool) {
             self.operators = operators
+            self.forDescription = forDescription
         }
 
         /// `q`: remember the current matrix.
         func saveGraphicsState() {
+            if forDescription, savedMatrices.count >= 4_096 { refused = true; return }
             savedMatrices.append(matrix)
         }
 
@@ -242,7 +265,19 @@ package enum PDFPageImageScanner {
         /// Records an image, which always fills the unit square of image
         /// space. An image squeezed to no area (a degenerate matrix) shows
         /// nothing and is not recorded.
-        func recordImage() {
+        func recordImage(_ dictionary: CGPDFDictionaryRef?) {
+            if forDescription {
+                // Inline images may use abbreviated dimension names.
+                var width = 0, height = 0
+                guard !refused, imageRects.count < 4_096, let dictionary,
+                      CGPDFDictionaryGetInteger(dictionary, "Width", &width) || CGPDFDictionaryGetInteger(dictionary, "W", &width), // l10n: no (PDF keys)
+                      CGPDFDictionaryGetInteger(dictionary, "Height", &height) || CGPDFDictionaryGetInteger(dictionary, "H", &height), // l10n: no (PDF keys)
+                      width > 0, height > 0, max(width, height) <= 65_535, width <= pixelsLeft / height else {
+                    refused = true
+                    return
+                }
+                pixelsLeft -= width * height
+            }
             let rect = CGRect(x: 0, y: 0, width: 1, height: 1).applying(matrix).standardized
             guard rect.width > 0, rect.height > 0, rect.isFinite else { return }
             imageRects.append(rect)

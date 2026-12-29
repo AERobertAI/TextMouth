@@ -63,6 +63,10 @@ package protocol BookPictureSource {
 
     /// The bytes at that key, or nil for a missing or damaged picture.
     func bytes(atPath path: String) -> Data?
+
+    /// Rendered pages have no image file of their own. Name them by
+    /// their document and position, independent of either device's pixels.
+    var renderingSourceDigest: String? { get }
 }
 
 // MARK: - An EPUB's Pictures
@@ -161,11 +165,19 @@ package struct EPUBPictures: BookPictureSource {
 // MARK: - Listing and describing pictures
 
 extension BookPictureSource {
+    /// Ordinary pictures use a digest of their own file.
+    package var renderingSourceDigest: String? { nil }
+
+    /// The same region need never be rendered for listing or weaving.
+    private func renderingDigest(at path: String) -> String? {
+        renderingSourceDigest.map { BookPicture.digest(of: Data(($0 + path).utf8)) }
+    }
+
     /// The digest of a picture, read once however often the book shows it.
     /// Cache a failed read too, so a repeated bad picture costs one lookup.
     private func digest(atPath path: String, known: inout [String: String?]) -> String? {
         if let answer = known[path] { return answer }
-        let digest = autoreleasepool { boundedBytes(at: path).map(BookPicture.digest(of:)) }
+        let digest = renderingDigest(at: path) ?? autoreleasepool { boundedBytes(at: path).map(BookPicture.digest(of:)) }
         // Assigning nil directly to this subscript would remove the key.
         known[path] = .some(digest)
         return digest
@@ -209,7 +221,7 @@ extension BookPictureSource {
     /// longer holds those bytes there (its file changed since the listing).
     package func picture(at place: BookPicturePlace) -> BookPicture? {
         guard let bytes = autoreleasepool(invoking: { boundedBytes(at: place.path) }),
-              BookPicture.digest(of: bytes) == place.digest else { return nil }
+              (renderingDigest(at: place.path) ?? BookPicture.digest(of: bytes)) == place.digest else { return nil }
         return BookPicture(digest: place.digest, bytes: bytes, chapter: place.chapter, order: place.order)
     }
 

@@ -236,6 +236,60 @@ final class PictureFormatTests: XCTestCase {
 
     // MARK: - Page pictures
 
+    /// A caption and one image on a larger sheet. Its region is
+    /// distinguishable from an accidental rendering of the whole page.
+    private func illustratedPDF() throws -> URL {
+        let url = try makeSandboxDirectory("PagePictures").appendingPathComponent("Plan.pdf")
+        var box = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let chart = try XCTUnwrap(DrawnPictures.canvas(width: 120, height: 90) { context in
+            context.setFillColor(CGColor(gray: 0.3, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: 120, height: 90))
+        })
+        let context = try XCTUnwrap(CGContext(url as CFURL, mediaBox: &box, nil))
+        context.beginPDFPage(nil)
+        DrawnPictures.draw("Platform plan", at: CGPoint(x: 80, y: 650), size: 16, in: context)
+        context.draw(chart, in: CGRect(x: 72, y: 320, width: 120, height: 90))
+        context.endPDFPage()
+        context.closePDF()
+        return url
+    }
+
+    /// The source can be reopened on another device. The digest names
+    /// the page region independently of how that device writes a PNG.
+    func testPDFRendersOnlyTheImageRegion() throws {
+        let url = try illustratedPDF()
+        let source = try RenderedPictures(at: url, format: .pdf)
+        let named = try source.namingPictures(in: "<!-- page: 1 -->\n\nPlatform plan")
+        let place = try XCTUnwrap(source.pictures(in: [(named, "")]).places.first)
+        XCTAssertEqual(place.path, "#page-1-1")
+        let reopened = try RenderedPictures(at: url, format: .pdf)
+        let picture = try XCTUnwrap(reopened.picture(at: place))
+        let image = try PageImageSource(data: picture.bytes).decodedPage(at: 0).image
+        XCTAssertEqual(image.width, 480)
+        XCTAssertEqual(image.height, 360)
+        XCTAssertNil(source.bytes(atPath: "#page-1-0"))
+        XCTAssertNil(source.bytes(atPath: "#page-2-1"))
+        XCTAssertNil(source.bytes(atPath: "#page-1-9223372036854775807"))
+    }
+
+    #if os(macOS)
+    /// An oversized source must be refused before Core Graphics draws
+    /// even a small crop. A broken guard could exhaust the test host.
+    func testPDFRefusesAnOversizedImageBeforeDrawing() throws {
+        try TestMachine.skipUnlessGitHubRunner("A PDF image that must never be decoded")
+        var pdf = RawPDF()
+        let image = pdf.addStream(
+            RawPDF.tinyImage.replacingOccurrences(of: " 2 ", with: " 60000 "), RawPDF.tinyImageData
+        )
+        pdf.addPage("q 120 0 0 90 72 320 cm /Map Do Q", entries: "/Resources << /XObject << /Map \(image) 0 R >> >>")
+        let url = try PDFFixtures.write(pdf, for: self)
+        let source = try RenderedPictures(at: url, format: .pdf)
+        let named = try source.namingPictures(in: "<!-- page: 1 -->")
+        let place = try XCTUnwrap(source.pictures(in: [(named, "")]).places.first)
+        XCTAssertNil(source.picture(at: place))
+    }
+    #endif
+
     /// A spoken first page, a deleted scan, a picture and a broken
     /// picture. Natural order disagrees with both file and lexical order.
     func testComicPicturesFollowThePagesTheReaderKept() throws {
