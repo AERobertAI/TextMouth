@@ -14,7 +14,7 @@ final class ProtectBookUITests: TextMouthUITestCase {
         tap(command, until: app.secureTextFields["protect.new"], in: app, what: name)
         let warning = "TextMouth cannot recover a forgotten password."
         assertOrder([
-            warning, "New password", "Repeat new password", "Show password",
+            warning, Self.bookTitle, "New password", "Repeat new password", "Show password",
             "Remember this password", "Cancel", name
         ], in: try elementsInOrder(of: app))
         XCTAssertFalse(app.secureTextFields["protect.current"].exists, "This reader already has the key")
@@ -49,7 +49,10 @@ final class ProtectBookUITests: TextMouthUITestCase {
         tap(app.navigationBars.buttons.firstMatch, until: app.navigationBars["Library"], in: app, what: "Back")
         let row = button(beginning: Self.bookTitle, in: app)
         XCTAssertTrue(row.appears(within: Self.patience))
-        XCTAssertTrue(row.label.contains("Locked"), row.label)
+        // The library can be visible before the reader lets go of the
+        // key. Wait for the resulting accessibility label as well.
+        let locked = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "Locked"), object: row)
+        XCTAssertEqual(XCTWaiter().wait(for: [locked], timeout: Self.patience), .completed, row.label)
         // The same command on the closed book needs its current password.
         row.press(forDuration: 1.5)
         let check = app.secureTextFields["protect.current"]
@@ -60,7 +63,10 @@ final class ProtectBookUITests: TextMouthUITestCase {
         XCTAssertTrue(check.disappears(within: Self.patience))
         let prompt = app.secureTextFields["Password"]
         tap(row, until: prompt, in: app, what: "the protected book")
-        press(switch: app.switches["Remember this password"], expecting: false, in: app)
+        let remember = app.switches["Remember this password"]
+        try swipeThroughTheList(of: app, towardTheEnd: true) { remember.exists && remember.isHittable }
+        press(switch: remember, expecting: false, in: app)
+        try swipeThroughTheList(of: app, towardTheEnd: false) { prompt.exists && prompt.isHittable }
         try type(password + "\n", into: prompt, named: "book password", in: app)
         XCTAssertTrue(prompt.disappears(within: Self.patience))
         waitForTheReader(in: app)
@@ -76,6 +82,27 @@ final class ProtectBookUITests: TextMouthUITestCase {
         try swipeThroughTheList(of: app, towardTheEnd: true) { copy.exists && copy.isHittable }
         press(switch: copy, expecting: false, in: app)
         closeSheet(titled: Self.bookSettings, with: "Done", in: app)
+    }
+
+    /// Both fields must change together, without losing their spoken
+    /// names. No keyboard clicks or Keychain access are needed.
+    func testShowPasswordAppliesToBothFields() throws {
+        let app = try launchIntoTheReader()
+        try showPasswordSheet(in: app)
+        let show = app.switches["Show password"]
+        try swipeThroughTheList(of: app, towardTheEnd: true) { show.exists && show.isHittable }
+        press(switch: show, expecting: true, in: app)
+        for name in ["New password", "Repeat new password"] {
+            XCTAssertTrue(app.textFields[name].appears(within: Self.patience))
+        }
+        press(switch: show, expecting: false, in: app)
+        for name in ["New password", "Repeat new password"] {
+            XCTAssertTrue(app.secureTextFields[name].appears(within: Self.patience))
+        }
+        let cancel = app.buttons["protect.cancel"]
+        try swipeThroughTheList(of: app, towardTheEnd: true) { cancel.exists && cancel.isHittable }
+        cancel.tap()
+        XCTAssertTrue(cancel.disappears(within: Self.patience))
     }
 
     /// Mismatched fields leave the sheet open, and Cancel changes nothing.

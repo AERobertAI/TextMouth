@@ -236,6 +236,7 @@ final class ProtectedBookReaderTests: XCTestCase {
             XCTAssertTrue(waitUntil(timeout: 10) { !self.accessibilityElements(identified: "protect.new", in: sheet).isEmpty })
             let controls = clientElements(in: sheet)
             let ids = controls.map { $0.accessibilityIdentifier() }
+            self.assertSaid("TextMouth cannot recover a forgotten password.")
             XCTAssertLessThan(try XCTUnwrap(ids.firstIndex(of: "protect.warning")), try XCTUnwrap(ids.firstIndex(of: "protect.new")))
             for name in ["protect.repeat", "protect.show", "protect.remember", "protect.cancel", "protect.save"] {
                 XCTAssertTrue(ids.contains(name), name)

@@ -56,6 +56,9 @@ struct BookPasswordPanel: View {
                 } else {
                     needsCurrent = request.changing && !UnlockedSources.isUnlocked(request.book.bookFileURL)
                     ready = true
+                // The availability check can finish after the sheet opens.
+                // Speak the warning even if focus is already on a control.
+                VoiceOverAnnouncer.announce(ProtectionWording.cannotRecover, from: window)
                 }
             }
             #if os(iOS)
@@ -69,11 +72,13 @@ struct BookPasswordPanel: View {
     /// title identifies the book even for a command from the library.
     private var panel: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if ready {
+                Text(ProtectionWording.cannotRecover).accessibilityIdentifier("protect.warning")
+            }
             Text(request.book.title).sectionHeading(.title2)
             if let refusal {
                 Text(refusal).accessibilityIdentifier("protect.refusal")
             } else if ready {
-                Text(ProtectionWording.cannotRecover).accessibilityIdentifier("protect.warning")
                 Text(ProtectionWording.ownCopy)
                 if needsCurrent {
                     field(ProtectionWording.currentPassword, $current, "protect.current", isCurrent: true)
