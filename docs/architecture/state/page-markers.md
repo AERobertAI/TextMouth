@@ -126,7 +126,7 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   The stored text cannot show whether that finder skipped the search or chose a different article.
   A PDF's changed labels leave its reading text alone, so a PDF already in the library keeps its old labels until Redo Text Extraction.
   PDF's "1.1.0" is for better text recognition (B56, B224): the launch takes "1.0.0" for it (`offeredReaders`), since a scan takes minutes to read, and [the listener is asked](text-caches-rereads-edits.md#a-scan-read-beside-its-text) as one opens (FU98).
-  Markdown has no page reader and no version, so its books read the new way whenever their text is built again.
+  Markdown at "1.0.0" distinguishes places saved before [the first reading of footnotes](#markdowns-first-reader-stamp).
   A format without pages has nil, and its books are never read again for them, unless a change of its reader gives it a version, as Pages, Numbers and the spreadsheets have.
   These and Keynote are at "1.1.1" for Arabic and Persian digits in numeric cells.
   This change of digits only needs files in regions that use those digits and where the stored paragraphs hold Latin digits.
@@ -134,6 +134,17 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   A braille book due only for print names keeps its text when it has no pages or is eBraille.
   A plain text book with no form feed between words is read again once with identical text.
   WebArchiveReader.MainPage.markdown() asks PlainTextParser for no pages, since a web archive has no page reader version to bring older books up to date.
+
+### Markdown's first reader stamp
+<!-- id: markdown-first-reader-stamp; keys: FMT66, markdownNoteChange, readMarkdownNotes, editedText, anchors; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+TextAnchors.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Services/PlaceSnapshots.swift, TextMouthProductionTests/TableCellPictureRereadTests.swift -->
+
+- For a Markdown book without a stamp, the launch recovers missing anchors in the reading that counted the brackets.
+  Where `content.md` may hold a definition, `PageReaderVersions.markdownNoteChange` compares the chapter texts with and without footnotes.
+- `readMarkdownNotes` keeps the file in place, including an edit already taken or a copy from before fingerprints.
+  It reuses a sound index when the words are unchanged.
+  Otherwise it saves the new index, the places moved from the old reading and the stamp together.
+- A save while the app was closed goes through the edit check even if the new bytes kept the old size and date.
+  The check reads a saved copy, when available, with the brackets and commits the edit with the new stamp.
 
 ### When a book records a page reader's version
 <!-- id: page-reader-version-write; keys: failed-once, pages-unread, unread-kept, refusalStamp, text recognition; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/RereadFailure.swift, TextMouth/Parsers/PDFExtractionDiagnostics.swift, TextMouth/Parsers/PageImageReader.swift, TextMouth/Services/BookTextEditing.swift -->
@@ -163,6 +174,8 @@ Each generation records its format's current version (MarkdownCacheService.Gener
   A note is read apart from the version: "+failed-once" and "+pages-unread" are behind, unless a newer page reader wrote them.
   It is on since PG16 (PageReaderVersions.launchRereadIsOn).
   Then booksNeedingCacheUpdate chooses the book, and BookContentAnalysisService.recoveredTextCache does not recover a record that predates its format's page reader.
+  A row whose cache format is behind its record's, which a stop before library.json was written leaves, takes the record first, moved places included.
+  The book is then read again at the next launch.
   A book whose stamp notes success (PageReaderVersions.notesSuccess: an earlier page reader read its pages) and whose content.md is as its record describes it is read again without the compare below (V05).
   So is a picture or comic book whose content.md is as its record describes it, whatever its stamp notes, and a PDF whose stamp notes one failure: comparing them would read every page twice more (`PageReaderVersions.vouchesForText(of:)`).
   A spreadsheet, Pages, or Numbers book with no stamp is read again without the compare too: those formats came after edits were recorded.

@@ -593,7 +593,9 @@ final class PlaceRelocationAtRebuildTests: CloudMaintenanceTestCase {
     /// What a batch that stopped right after committing a book leaves: the
     /// book's package record holds the rebuilt analysis and the moved
     /// places, and the library row (the fixture's book) holds neither.
-    private func commitTheBatchAndStop(for fixture: BookInAnOlderText) throws {
+    /// With `hadNoReader`, that batch ran in a TextMouth from before
+    /// Markdown's reader had a version (FMT66).
+    private func commitTheBatchAndStop(for fixture: BookInAnOlderText, hadNoReader: Bool = false) throws {
         var updated = fixture.book
         let generated = try XCTUnwrap(MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(for: &updated))
         let moved = try XCTUnwrap(generated.movedPlaces)
@@ -601,7 +603,8 @@ final class PlaceRelocationAtRebuildTests: CloudMaintenanceTestCase {
             for: updated,
             index: generated.content.contentIndex,
             cacheFormatVersion: MarkdownCacheService.currentCacheVersion,
-            movedPlaces: moved
+            movedPlaces: moved,
+            pageReaderVersion: .some(hadNoReader ? nil : generated.pageReaderVersion)
         ))
         // The record holds the moved places now.
         assertPlaces(of: try recordedBook(like: fixture.book), areThoseOf: fixture)
@@ -637,6 +640,28 @@ final class PlaceRelocationAtRebuildTests: CloudMaintenanceTestCase {
         model.updateEndOfBookBehavior(bookID: fixture.book.id, behavior: "stop")
         assertPlaces(of: try recordedBook(like: fixture.book), areThoseOf: fixture)
         XCTAssertFalse(snapshotsHoldACopy(of: fixture.book))
+    }
+
+    /// An update can follow the stop, with a reader that is due to read the
+    /// book again. The row still takes the record's places first, and the
+    /// launch after that reads the book with them.
+    @MainActor
+    func testAnUpdateAfterTheStopBringsTheMovedPlacesBeforeItsNewReader() async throws {
+        let fixture = try makeBookInAnOlderText(title: "Updated \(UUID().uuidString)")
+        try commitTheBatchAndStop(for: fixture, hadNoReader: true)
+
+        let first = makeModel(with: [fixture.book])
+        await runTheNextLaunchsPasses(on: first)
+        let caughtUp = try XCTUnwrap(first.bookByID(fixture.book.id))
+        assertPlaces(of: caughtUp, areThoseOf: fixture)
+        XCTAssertTrue(PageReaderVersions.isDueForPages(caughtUp), "the new reader's turn must still come")
+
+        let second = makeModel(with: [caughtUp])
+        await runTheNextLaunchsPasses(on: second)
+        let read = try XCTUnwrap(second.bookByID(fixture.book.id))
+        XCTAssertFalse(PageReaderVersions.isDueForPages(read))
+        assertPlaces(of: read, areThoseOf: fixture)
+        assertPlaces(of: try recordedBook(like: fixture.book), areThoseOf: fixture)
     }
 
     /// A row whose position was saved after the move keeps it through the

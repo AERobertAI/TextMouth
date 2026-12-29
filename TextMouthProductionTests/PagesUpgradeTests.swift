@@ -44,6 +44,8 @@ final class PagesUpgradeTests: XCTestCase {
             .iworkKeynote,
             // Pages and Numbers documents and sheets have no pages; their version has them read again (FU16, B258).
             .iworkPages, .iworkNumbers, .spreadsheet,
+            // Markdown's first version distinguishes old places across footnotes (FMT66).
+            .markdown,
         ]
         for format in BookFormat.allCases {
             let current = PageReaderVersions.current(for: format)
@@ -150,8 +152,12 @@ final class PagesUpgradeTests: XCTestCase {
             book.pageReaderVersion = stored
             XCTAssertEqual(PageReaderVersions.isOutdated(book), outdated, "stored \"\(stored)\" of a braille book")
         }
-        let notes = Book(title: "Notes", format: .markdown, filePath: "/tmp/notes.md", md5Hash: "m", folderPath: "")
+        var notes = Book(title: "Notes", format: .markdown, filePath: "/tmp/notes.md", md5Hash: "m", folderPath: "")
+        XCTAssertTrue(PageReaderVersions.isOutdated(notes))
+        notes.pageReaderVersion = "1.0.0"
         XCTAssertFalse(PageReaderVersions.isOutdated(notes))
+        let letter = Book(title: "Letter", format: .email, filePath: "/Users/reader/letter.eml", md5Hash: "m")
+        XCTAssertFalse(PageReaderVersions.isOutdated(letter))
     }
 
     /// A book from 1.5.0 that needs new words (B338, B317) is still read in
@@ -209,7 +215,7 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertEqual(PageReaderVersions.stamp(for: .kfx, pageRunFailed: true, previous: nil), "1.0.0+failed-once")
         XCTAssertEqual(PageReaderVersions.stamp(for: .kfx, pageRunFailed: true, previous: "1.0.0+failed-once"), "1.0.0+failed")
         XCTAssertEqual(PageReaderVersions.stamp(for: .kfx, pageRunFailed: false, previous: "1.0.0+failed-once"), "1.0.0")
-        XCTAssertNil(PageReaderVersions.stamp(for: .markdown, pageRunFailed: true, previous: nil))
+        XCTAssertNil(PageReaderVersions.stamp(for: .email, pageRunFailed: true, previous: nil))
         XCTAssertTrue(PageReaderVersions.notesFailure("1.0.0+failed"))
         XCTAssertFalse(PageReaderVersions.notesFailure("1.0.0"))
     }
@@ -1443,17 +1449,29 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertFalse(try MarkdownCacheService.loadFromCache(for: readNow).pages.isEmpty, "a book read now gained no pages")
     }
 
-    /// A book of a format without pages is never chosen for them: a
-    /// Markdown file, which has pages only where it holds page lines (plain
-    /// text was such a format until PG13 gave its form feeds pages).
+    /// A format with no reader version still needs no launch update.
     func testABookWithoutPagesIsNeverChosen() throws {
+        let world = try makeIntegrationWorld("Pages Upgrade Email")
+        let source = try makeSandboxDirectory("Pages Upgrade Email Source").appendingPathComponent("Order.eml")
+        try Data("From: shop@example.org\r\nSubject: Order\r\n\r\nWe posted the order today.\r\n".utf8).write(to: source)
+        let book = try world.importBook(from: source)
+
+        XCTAssertEqual(book.format, .email)
+        XCTAssertNil(book.pageReaderVersion)
+        XCTAssertFalse(PageReaderVersions.isOutdated(book))
+        XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([book], access: .live), [])
+    }
+
+    /// A newly imported Markdown file has the footnote reader's stamp
+    /// even when it holds no notes, so it needs no work at launch.
+    func testNewMarkdownWithoutNotesIsAlreadyCurrent() throws {
         let world = try makeIntegrationWorld("Pages Upgrade Text")
         let source = try makeSandboxDirectory("Pages Upgrade Text Source").appendingPathComponent("Plain Notes.md")
         try Data("Lamps were lit along the quay.\n".utf8).write(to: source)
         let book = try world.importBook(from: source)
 
         XCTAssertEqual(book.format, .markdown)
-        XCTAssertNil(book.pageReaderVersion)
+        XCTAssertEqual(book.pageReaderVersion, "1.0.0")
         XCTAssertFalse(PageReaderVersions.isOutdated(book))
         XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([book], access: .live), [])
     }
