@@ -41,9 +41,10 @@ package struct ChapterPauses: Equatable, Sendable {
 
     /// A part, chapter and section with no body between them need just one
     /// pause. Compare the previous heading's span with its title, ignoring
-    /// line breaks. Stop comparing as soon as a word of body text appears.
+    /// line breaks and any chapters the voice passed over without speaking.
     package static func beginsGroup(
-        at index: Int, among headings: [Heading], in content: DocumentContent, skipping skipped: Set<String> = []
+        at index: Int, among headings: [Heading], in content: DocumentContent,
+        skipping skipped: Set<String> = [], silentChapters: Range<Int> = 0..<0
     ) -> Bool {
         guard headings.indices.contains(index), !skipped.contains(headings[index].id) else { return false }
         /// Only the final entry at a shared offset has a section of its own.
@@ -58,8 +59,8 @@ package struct ChapterPauses: Equatable, Sendable {
             let previous = headings[k], next = headings[k + 1]
             guard previous.chapterIndex <= next.chapterIndex, content.chapters.indices.contains(previous.chapterIndex),
                   content.chapters.indices.contains(next.chapterIndex) else { return false }
-            let skip = skipped.contains(previous.id)
-            for i in previous.chapterIndex...next.chapterIndex {
+            let skip = skipped.contains(previous.id) || silentChapters.contains(previous.chapterIndex)
+            for i in previous.chapterIndex...next.chapterIndex where !silentChapters.contains(i) {
                 if skip && i == previous.chapterIndex { continue }
                 let text = content.chapters[i].text
                 let start = i == previous.chapterIndex ? text.index(atUTF16Offset: previous.characterOffset) : text.startIndex

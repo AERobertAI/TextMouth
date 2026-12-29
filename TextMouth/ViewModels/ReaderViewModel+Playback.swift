@@ -820,13 +820,17 @@ extension ReaderViewModel {
         guard headingPause > 0, let content,
               let first = Self.firstSpeakableOffset(in: speech.text, fromSpokenOffset: start.offset) else { return nil }
         let skipped = skippedHeadingIDs
+        // Only an automatic advance knows which whole chapters the voice passed over.
+        let silent = atOpening && currentChapterIndex < speech.chapterIndex
+            ? (currentChapterIndex + 1)..<speech.chapterIndex : 0..<0
         for i in headings.indices where headings[i].chapterIndex == speech.chapterIndex {
             let heading = headings[i]
             guard !skipped.contains(heading.id) else { continue }
             let cut = speech.spokenOffset(of: heading.characterOffset)
             guard (cut <= first) == atOpening,
                   Self.hasSpeakableText(in: speech.text, fromSpokenOffset: cut),
-                  ChapterPauses.beginsGroup(at: i, among: headings, in: content, skipping: skipped) else { continue }
+                  ChapterPauses.beginsGroup(at: i, among: headings, in: content,
+                                            skipping: skipped, silentChapters: silent) else { continue }
             return (TextPlace(chapter: speech.chapterIndex, offset: max(0, heading.characterOffset)), cut)
         }
         return nil

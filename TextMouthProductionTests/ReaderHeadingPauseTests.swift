@@ -4,7 +4,7 @@ import XCTest
 @testable import TextMouthParsers
 
 /// Exercise the reader and the real command handlers with speech captured
-/// in memory. The one player item loaded in these tests is never played.
+/// in memory. Player items loaded in these tests are never played.
 @MainActor
 final class ReaderHeadingPauseTests: XCTestCase {
     /// No audio file, speech synthesizer, system media keys, or VoiceOver.
@@ -506,6 +506,29 @@ final class ReaderHeadingPauseTests: XCTestCase {
         XCTAssertEqual(reader.speechService.currentText, "\nTickets\nExchanges\nShow the receipt.")
         finishSpeech(reader)
         XCTAssertFalse(reader.isWaitingOutChapterPause, "Never wait after the book ends")
+    }
+
+    /// A substitution can remove a title and leave its entire chapter silent.
+    /// Keep one wait after prose, then none between the remaining titles.
+    func testMutedChaptersDoNotConsumeOrMultiplyAGroupPause() throws {
+        let reader = try reader(.txt, chapters: [
+            headingPauseChapter("Start\nRead this.", ["Start"]),
+            headingPauseChapter("Part Two", ["Part Two"]),
+            headingPauseChapter("Fares", ["Fares"]),
+            headingPauseChapter("Details\nOmit.", ["Details"]),
+            headingPauseChapter("Tickets\nShow one.", ["Tickets"])
+        ], rules: [
+            SubstitutionRule(pattern: "Part Two", replacement: ""),
+            SubstitutionRule(pattern: "Details\nOmit.", replacement: "")
+        ])
+        reader.play()
+        finishSpeech(reader)
+        XCTAssertEqual(reader.headingAfterPause, TextPlace(chapter: 2, offset: 0))
+        try XCTUnwrap(reader.chapterStartAfterPause).perform()
+        XCTAssertEqual(reader.speechService.currentText, "Fares")
+        finishSpeech(reader)
+        XCTAssertNil(reader.chapterStartAfterPause)
+        XCTAssertEqual(reader.speechService.currentText, "Tickets\nShow one.")
     }
 
     /// With None even the rendered text is the old full chapter. Reader
