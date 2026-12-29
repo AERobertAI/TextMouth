@@ -737,7 +737,9 @@ struct StoreFetch: Sendable {
         if file.role == "content", StoreBackup.couldBeCacheNamedSource(file.path) {
             return .keepBeforeInstalling(digest)
         }
-        if digest == previous { return .install }
+        // Sync never edits a take in place. Save the previous bytes
+        // even when this device saw their version before the download.
+        if digest == previous { return AudioEditPackage.isEditSound(file.path) ? .keepBeforeInstalling(digest) : .install }
         // A book with many interrupted tracks needs just one listing.
         if listed == nil { listed = Set(try folder.access.list(bookFolder).map(\.name)) }
         let blob = SyncNames.blobName(sha256: digest, pathExtension: url.pathExtension)
@@ -917,7 +919,7 @@ struct StoreFetch: Sendable {
                 modified = 0
                 // Whoever wrote words here while these were away never saw them. They stay beside those here (B369). A damaged
                 // copy leaves nothing to keep, and the book must not stay away for it.
-                if StorePointer.correctableFiles.contains(file.path) {
+                if StorePointer.correctableFiles.contains(file.path) || AudioEditPackage.isEditSound(file.path) {
                     do {
                         try await keepCopies(of: [file], from: pointer.manifest, of: pointer.bookID, in: package, holding: pointer)
                     } catch SyncProblem.damaged {}

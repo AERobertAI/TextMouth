@@ -103,7 +103,7 @@ enum AudioEditPackage {
     /// A hand-edited history cannot turn another file, such as the book
     /// or an inserted sound, into an original due for deletion.
     static func isOriginal(_ path: String) -> Bool {
-        path == BookOrigin.originalTakeFileName || (isInsidePackage(path) && path.hasPrefix("\(folderName)/\(originalsFolderName)/"))
+        path == BookOrigin.originalTakeFileName || (path.hasPrefix("\(folderName)/\(originalsFolderName)/") && isInsidePackage(path))
     }
 
     /// Files whose removal by sync must wait for the edit histories.

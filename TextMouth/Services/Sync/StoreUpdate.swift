@@ -271,7 +271,11 @@ struct StoreUpdatePlan: Equatable, Sendable {
                 // match, so the backup finds it and uploads it.
                 // Not one both versions started from: this device replaced that one knowingly. What an older TextMouth
                 // left unclear is kept too, without a word of two devices, since there may have been one.
-                if file.isBookFile, isUnsure || known?.sha256 != file.sha256, shared?.contains(file.sha256) != true {
+                // A reused take name is no proof of the same sound.
+                // Keep the incoming bytes beside an unsent recording.
+                if AudioEditPackage.isEditSound(file.path) {
+                    plan.keepIncoming.append(file)
+                } else if file.isBookFile, isUnsure || known?.sha256 != file.sha256, shared?.contains(file.sha256) != true {
                     plan.keepIncoming.append(file)
                     if !isUnsure { plan.keepsBothFiles = true }
                 }
@@ -292,7 +296,7 @@ struct StoreUpdatePlan: Equatable, Sendable {
                 // book can have taken an older TextMouth's listing for it
                 // and sent that on. As in fetch, keep differing bytes
                 // before installing over them.
-                if file.cacheSourceMark == true, case .holding(let digest) = current {
+                if file.cacheSourceMark == true || AudioEditPackage.isEditSound(file.path), case .holding(let digest) = current {
                     plan.keepLocal[file.path] = digest
                 }
                 plan.fetch.append(file)

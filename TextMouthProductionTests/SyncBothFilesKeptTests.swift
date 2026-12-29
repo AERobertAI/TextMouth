@@ -156,6 +156,31 @@ final class SyncBothFilesKeptTests: XCTestCase {
 
     // MARK: - Both changes were sent
 
+    /// A name reused for another recording can reach an ordinary
+    /// download, a device with an unsent change, or a resumed fetch.
+    /// In each case the other bytes must be exportable from Kept Copies.
+    func testASecondSoundUnderTheSameNamePreservesBothRecordings() async throws {
+        let file = "minutes.wav", path = AudioEditPackage.setAsideTakesFolder + "/voice.caf"
+        let devices = try await makeDevices(4, texts: [file: "book", path: "first"], source: file)
+        let mac = try XCTUnwrap(devices.first), phone = try XCTUnwrap(devices.dropFirst().first)
+        let edited = try XCTUnwrap(devices.dropFirst(2).first), stopped = try XCTUnwrap(devices.last)
+        try write("unsent recording", as: path, on: edited)
+        var pointer = try XCTUnwrap(StoreFetch.pointer(in: stopped.package))
+        let index = try XCTUnwrap(pointer.files.firstIndex { $0.path == path })
+        pointer.files[index].onThisDevice = false
+        try StoreFetch.write(pointer, in: stopped.package)
+
+        try write("second recording", as: path, on: mac)
+        let next = try send(from: mac, source: file)
+        for device in [phone, edited, stopped] {
+            try await take(next, on: device, source: file)
+            if device.package == stopped.package { try await device.fetch.fetch(package: device.package) }
+            let keepsEdit = device.package == edited.package
+            XCTAssertEqual(text(of: path, on: device), keepsEdit ? "unsent recording" : "second recording")
+            XCTAssertEqual(try keptFiles(in: device.package), [keepsEdit ? "second recording" : "first"])
+        }
+    }
+
     /// One device has a damaged history the sync never sees. The other
     /// takes the very same deletions because no local edit depends on them.
     func testADeviceOnlyHistoryKeepsItsSoundsWhenADeletionArrives() async throws {
