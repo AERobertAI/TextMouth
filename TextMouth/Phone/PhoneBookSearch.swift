@@ -15,14 +15,14 @@ enum PhoneBookSearchVocabulary {
 
     /// The button's hint.
     static var buttonHint: String {
-        // Translators: Hint of the reader's Search in Book button on the iPhone.
+        // Translators: Hint of iPhone reader Search in Book button.
         InterfaceText.line("phoneBookSearch.buttonHint", "Opens a search of the book's text.")
     }
 
     /// A result row's hint. The Mac's "Activate to navigate to this result"
     /// names a gesture.
     static var rowHint: String {
-        // Translators: Hint of a row in the iPhone's Search in Book results: activating it moves the book to that match.
+        // Translators: Hint of a row in iPhone Search in Book results.
         InterfaceText.line("phoneBookSearch.rowHint", "Goes to this result.")
     }
 

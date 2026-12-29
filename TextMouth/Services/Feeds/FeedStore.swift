@@ -863,7 +863,7 @@ enum FeedRecordQuitWording {
     /// What the quit is finishing, after "TextMouth is finishing up before
     /// it quits:" (`QuitHoldWording`).
     static var finishing: String {
-        // Translators: What the app is finishing before it quits, after "TextMouth is finishing up before it quits:". Lower case, without a full stop.
+        // Translators: Follows "TextMouth is finishing up before it quits:". Lowercase, no full stop.
         InterfaceText.line("feedRecordQuit.finishing", "saving the changes to your feed subscriptions")
     }
 
@@ -871,7 +871,7 @@ enum FeedRecordQuitWording {
     /// the reason that ends "Changes to the feed “Planet Money” could not be
     /// saved:" in the quit's prompt and the banner.
     static var stillSaving: String {
-        // Translators: The reason that ends "Changes to the feed “Planet Money” could not be saved:" in the quit prompt and banner. Them are the feed's changes.
+        // Translators: Ends quit prompt/banner after "Changes to the feed … could not be saved:". "Them": the changes.
         InterfaceText.line("feedRecordQuit.stillSaving", "TextMouth is still saving them.")
     }
 }

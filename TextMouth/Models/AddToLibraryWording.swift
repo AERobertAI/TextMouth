@@ -9,25 +9,25 @@ import TextMouthParsers
 enum AddToLibraryWording {
     /// The sheet's heading (with the header trait) and its navigation title.
     static var sheetTitle: String {
-        // Translators: Heading and navigation title of the sheet that lists the ways to add to the library. Title case.
+        // Translators: New Book from Text button; Library toolbar button, VoiceOver label, and sheet title. Title case.
         InterfaceText.line("common.addToLibrary", "Add to Library")
     }
 
     /// The toolbar button's title.
     static var buttonTitle: String {
-        // Translators: Title of the Library toolbar button that opens the sheet of ways to add to the library. Title case.
+        // Translators: New Book from Text button; Library toolbar button, VoiceOver label, and sheet title. Title case.
         InterfaceText.line("common.addToLibrary", "Add to Library")
     }
 
     /// The toolbar button's accessibility label.
     static var buttonLabel: String {
-        // Translators: VoiceOver label of the Library toolbar button that opens the sheet of ways to add to the library. Title case.
+        // Translators: New Book from Text button; Library toolbar button, VoiceOver label, and sheet title. Title case.
         InterfaceText.line("common.addToLibrary", "Add to Library")
     }
 
     /// The toolbar button's accessibility hint: what its sheet offers.
     static var buttonHint: String {
-        // Translators: VoiceOver hint of the Add to Library toolbar button. Names the six choices the sheet offers, in the order the sheet lists them.
+        // Translators: VoiceOver hint of Add to Library button. Lists its six choices in order.
         InterfaceText.line("addToLibrary.buttonHint", "Opens a sheet to open a book, import a folder, make a book from text, record audio, add a feed, or add from a web address")
     }
 
@@ -37,11 +37,11 @@ enum AddToLibraryWording {
     static func summary(_ choice: AddToLibraryChoice) -> String {
         switch choice {
         case .openBook: return LibraryView.importBookHint
-        // Translators: One-line summary and VoiceOver hint of the Import Folder choice of the Add to Library sheet.
+        // Translators: Summary and VoiceOver hint of Import Folder in Add to Library.
         case .importFolder: return InterfaceText.line("addToLibrary.summary.importFolder", "Imports a folder holding an unpacked book, such as an EPUB or a DAISY book, or audio tracks as one book.")
-        // Translators: One-line summary and VoiceOver hint of the New from Text choice of the Add to Library sheet.
+        // Translators: Summary and VoiceOver hint of New from Text in Add to Library.
         case .newFromText: return InterfaceText.line("addToLibrary.summary.newFromText", "Makes a book from text you paste or type.")
-        // Translators: One-line summary and VoiceOver hint of the Record choice of the Add to Library sheet.
+        // Translators: Summary and VoiceOver hint of Record in Add to Library.
         case .newRecording: return InterfaceText.line("addToLibrary.summary.newRecording", "Records from a microphone into a new audiobook.")
         case .addFeed: return FeedWording.addFeedButtonHint
         case .addFromURL: return AddFromURLWording.summary
@@ -51,7 +51,7 @@ enum AddToLibraryWording {
     /// The hint of a dimmed choice, one whose menu command does not work in
     /// the window the sheet is in: its summary, then why it does nothing.
     static func unavailableHint(_ choice: AddToLibraryChoice) -> String {
-        // Translators: Second sentence of the hint of a dimmed choice of the Add to Library sheet: its menu command does not work in the window the sheet is in. The choice's own summary comes first.
+        // Translators: Second hint sentence for a dimmed Add to Library choice, after its summary.
         let reason = InterfaceText.line("addToLibrary.unavailableHint", "Not available in this window.")
         return SentenceWording.joined([summary(choice), reason])
     }

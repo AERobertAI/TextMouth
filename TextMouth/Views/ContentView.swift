@@ -8,19 +8,19 @@ import TextMouthParsers
 enum LibraryWindowWording {
     /// The title of the overlay shown while the library's text is extracted.
     static var extractingTextTitle: String {
-        // Translators: Title of the overlay that shows progress while TextMouth reads the text of the library's books, at launch or after a change. A progress count follows it.
+        // Translators: Progress overlay title when extracting book text; count follows.
         InterfaceText.line("libraryWindow.extractingTextTitle", "Extracting Text")
     }
 
     /// The title of the alert about a problem, when it has no more specific title.
     static var errorTitle: String {
-        // Translators: Title of an alert about a problem, when the problem has no more specific title.
+        // Translators: Generic alert title for errors in the app or reader.
         InterfaceText.line("common.error", "Error")
     }
 
     /// The message of an alert about a problem, when nothing more is known about it.
     static var unknownError: String {
-        // Translators: Message of an alert about a problem, when nothing more is known about it.
+        // Translators: Alert message when no details are known about an error.
         InterfaceText.line("common.anUnknownErrorOccurred", "An unknown error occurred.")
     }
 }

@@ -35,7 +35,7 @@ enum PhoneImportWording {
                 || $0.pathExtension.lowercased() == OwnAudioFormat.wavPack.companionExtension
                 || RARVolumeNames.isLaterVolume($0.lastPathComponent)
         }) {
-            // Translators: VoiceOver announces a selection containing related files before their download. %lld is at least two.
+            // Translators: Announced before downloading related files. %lld: file count (2+).
             return InterfaceText.line("phoneImport.startingFiles", "Importing \(number: urls.count) files")
         }
         // A page file chosen with its Kindle book is already known to
@@ -50,10 +50,10 @@ enum PhoneImportWording {
         switch names.count {
         case 0: return nil
         case 1:
-            // Translators: What VoiceOver says once as one file or folder starts to import on the iPhone. %@ is its name, as in "Importing Dune".
+            // Translators: Announced once when iPhone starts importing one item. %@: file or folder name.
             return InterfaceText.line("phoneImport.importing", "Importing \(names[0])")
         default:
-            // Translators: What VoiceOver says once as several files or folders start to import on the iPhone. %lld is how many, always two or more.
+            // Translators: Announced once when iPhone starts importing items. %lld: count (2+).
             return InterfaceText.line("phoneImport.importing.other", "Importing \(number: names.count) books")
         }
     }
@@ -63,14 +63,14 @@ enum PhoneImportWording {
     /// The progress card's line while a file that is only in iCloud comes
     /// down, before the shared import can read it: "Downloading “Dune”".
     static func downloading(_ name: String) -> String {
-        // Translators: Line of the iPhone's import progress card while a file that is only in iCloud comes down. %@ is the file's name, as in "Downloading “Dune”".
+        // Translators: iPhone import progress card line for an iCloud file. %@: file name.
         InterfaceText.line("phoneImport.downloading", "Downloading “\(name)”")
     }
 
     /// What VoiceOver says when a download made no progress for the copy's
     /// stall limit, and the copy was cancelled.
     static func downloadFailed(_ name: String) -> String {
-        // Translators: What VoiceOver says when a file's download from iCloud stalled and the import was cancelled. %@ is the file's name.
+        // Translators: Announced when an iCloud download stalls during import. %@: file name.
         InterfaceText.line("phoneImport.downloadFailed", "“\(name)” couldn't be downloaded from iCloud. Check the connection, then add it again.")
     }
 
@@ -93,17 +93,17 @@ enum PhoneImportWording {
         let stopped: String
         if names.count <= namedStoppedImports {
             let list = CountWording.list(names.map { "“\($0)”" })
-            // Translators: First sentence of what VoiceOver says at launch when TextMouth had closed during imports. %@ is the quoted names of one to three files, joined as a list, as in "“Dune” and “Emma”".
+            // Translators: Starts launch announcement after app closed during import. %@: list of 1–3 quoted file names.
             stopped = InterfaceText.line("phoneImport.stoppedWhenClosed.importing", "Importing \(list) was stopped when TextMouth closed.")
         } else {
-            // Translators: First sentence of what VoiceOver says at launch when TextMouth had closed during the import of four or more files. %lld is how many.
+            // Translators: Starts launch announcement after app closed during import. %lld: file count (4+).
             stopped = InterfaceText.line("phoneImport.stoppedWhenClosed.books", "Importing \(number: names.count) books was stopped when TextMouth closed.")
         }
         guard asksToAddAgain else { return stopped }
         let again = names.count == 1
-            // Translators: Last sentence of what VoiceOver says at launch when TextMouth had closed during the import of one file.
+            // Translators: Ends launch announcement after app closed importing one file.
             ? InterfaceText.line("phoneImport.stoppedWhenClosed.again", "Add it again.")
-            // Translators: Last sentence of what VoiceOver says at launch when TextMouth had closed during the import of several files.
+            // Translators: Ends launch announcement after app closed importing several files.
             : InterfaceText.line("phoneImport.stoppedWhenClosed.them", "Add them again.")
         return SentenceWording.joined([stopped, again])
     }
@@ -116,9 +116,9 @@ enum PhoneImportWording {
     static func alertMessage(_ reason: String, keeping files: [String]) -> String {
         let stays = switch files.count {
         case 0: ""
-        // Translators: In the alert about a file another app sent to the iPhone, which was not imported. The alert's buttons are Try Again, Remove and Keep. %@ is the file's name with its extension. Settings is TextMouth's Settings screen, and Storage its section of that name.
+        // Translators: iPhone unimported-file alert (Try Again, Remove, Keep). %@: file name with extension. Settings, Storage: TextMouth's.
         case 1: InterfaceText.line("phoneImport.fileStays", "“\(files[0])” stays on this iPhone until it is imported or you remove it. Settings lists it under Storage.")
-        // Translators: In the alert about several files other apps sent to the iPhone, which were not imported. The alert's buttons are Try Again, Remove and Keep. Settings is TextMouth's Settings screen, and Storage its section of that name.
+        // Translators: iPhone unimported-files alert (Try Again, Remove, Keep). Settings, Storage: TextMouth's.
         default: InterfaceText.line("phoneImport.filesStay", "The files stay on this iPhone until they are imported or you remove them. Settings lists them under Storage.")
         }
         return [reason, stays].filter { !$0.isEmpty }.joined(separator: "\n")
@@ -134,19 +134,19 @@ enum PhoneImportWording {
 
     /// The button that leaves such a file where it is.
     static var keep: String {
-        // Translators: Button of the alert about a file that was not imported: leaves the file on the iPhone.
+        // Translators: Button keeping unimported/original file; Original audio picker choice. Title case.
         InterfaceText.line("common.keep", "Keep")
     }
 
     /// The heading of such files in Settings, under Storage.
     static var notImportedHeading: String {
-        // Translators: Heading in the iPhone's Settings, under Storage, over the files other apps sent that were not imported. Title case.
+        // Translators: Heading in iPhone Settings, Storage, for unimported files. Title case.
         InterfaceText.line("phoneImport.notImportedHeading", "Files Not Imported")
     }
 
     /// The hint of each of them there.
     static var notImportedHint: String {
-        // Translators: Hint of a row in the iPhone's Settings that names a file that was not imported. Its press opens an alert.
+        // Translators: Hint of an unimported-file row in iPhone Settings.
         InterfaceText.line("phoneImport.notImportedHint", "Asks whether to import the file again or remove it.")
     }
 
@@ -154,7 +154,7 @@ enum PhoneImportWording {
 
     /// The next step every refusal gives.
     static var refusalNextStep: String {
-        // Translators: Last sentence of every refusal of a file the iPhone app can't import yet: the Mac can add it, and the book then comes to the iPhone.
+        // Translators: Closing sentence when iPhone cannot import a file yet.
         InterfaceText.line("phoneImport.refusalNextStep", "Add it on your Mac, then send the book here.")
     }
 
@@ -176,7 +176,7 @@ enum PhoneImportWording {
     /// have. Add it on your Mac, then send the book here." The Mac has the
     /// table and reads the braille; the book it sends brings its text.
     static func macBrailleTableRefusal(_ name: String?, table: String) -> String {
-        // Translators: First sentence of the refusal of a braille book that needs a braille table only a Mac has. %1$@ is the file's quoted name, or "This file". %2$@ is the table's file name, as in "fr-bfu-g2.ctb".
+        // Translators: Refusal of book needing a Mac-only braille table. %1$@: quoted name or "This file". %2$@: table file name ("fr-bfu-g2.ctb").
         let refusal = InterfaceText.line("phoneImport.macBrailleTableRefusal", "\(subject(name)) needs “\(table)”, one of a Mac's own braille tables, which TextMouth on iPhone doesn't have.")
         return SentenceWording.joined([refusal, refusalNextStep])
     }
@@ -190,27 +190,27 @@ enum PhoneImportWording {
     /// the Add to Library sheet names it.
     static func indexFileRefusal(_ name: String?) -> String {
         let folderChoice = AddToLibraryChoice.importFolder.title
-        // Translators: Refusal of a book's index file, such as an EPUB's content.opf, chosen to add on the iPhone, which is given that one file and not the folder around it. %1$@ is the file's quoted name, or "This file". %2$@ is the name of the Add to Library choice that chooses a folder, "Import Folder…": keep it the same as that choice's name.
+        // Translators: iPhone refusal of an index file (content.opf). %1$@: quoted name or "This file". %2$@: "Import Folder…" choice.
         return InterfaceText.line("phoneImport.indexFileRefusal", "\(subject(name)) stands for a book kept unpacked in its folder, and TextMouth on iPhone can read only the file you choose. To add the book, choose its folder with \(folderChoice) instead.")
     }
 
     /// Count missing entries and name one, even for a very long list.
     static func missingTracks(_ name: String?, count: Int, first: String) -> String {
         let folder = AddToLibraryChoice.importFolder.title
-        // Translators: A list or CUE sheet is missing audio. %1$@ is the quoted list name, %2$@ a count such as 2 files, %3$@ the first missing file, %4$@ the Import Folder… command.
+        // Translators: Playlist or CUE missing audio. %1$@: quoted list name. %2$@: count ("2 files"). %3$@: first missing file. %4$@: "Import Folder…".
         return InterfaceText.line("phoneImport.missingTracks", "\(subject(name)) is missing \(files(count)), starting with “\(first)”. To add the whole book, choose all its files together or use \(folder)")
     }
 
     /// "3 files".
     private static func files(_ count: Int) -> String {
-        // Translators: A count of files: those missing from a playlist or a CUE sheet, or those deleted from the iPhone.
+        // Translators: File count in Export checkbox, missing playlist/CUE files, iPhone deletes, or downloads. %lld: count.
         InterfaceText.line("common.countFiles", "\(number: count) files")
     }
 
     /// Only a lossy WavPack decode needs this advice.
     static func missingCorrection(_ file: String) -> String {
         let folder = AddToLibraryChoice.importFolder.title
-        // Translators: %1$@ is a lossy WavPack recording. %2$@ is the name of its correction file if one was made. The ellipsis in %3$@ (Import Folder…) ends the sentence.
+        // Translators: %1$@: lossy WavPack file. %2$@: its correction file name. %3$@: "Import Folder…" (its ellipsis ends the sentence).
         return InterfaceText.line("phoneImport.missingCorrection", "“\(file)” is a lossy recording, so it was imported as AAC. If you also have “\(OwnAudioWording.companionName(of: file))”, you can get Apple Lossless: choose both files together or use \(folder)")
     }
 
@@ -218,7 +218,7 @@ enum PhoneImportWording {
     /// when no name is known.
     private static func subject(_ name: String?) -> String {
         guard let name, !name.isEmpty else {
-            // Translators: Stands for a file's name at the start of a sentence about refusing it, when no name is known: "This file is in Ogg, which...".
+            // Translators: Fallback subject at start of refusal sentence when file name is unknown.
             return InterfaceText.line("phoneImport.subject", "This file")
         }
         return "“\(name)”"

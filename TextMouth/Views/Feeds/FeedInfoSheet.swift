@@ -645,7 +645,7 @@ extension FeedWording {
     /// its own Feed Settings (FR14), so only Delete Feed… in another window, or
     /// a record lost outside TextMouth, does.
     static var feedGone: String {
-        // Translators: Feed Settings' line for a feed whose record went while the sheet was open.
+        // Translators: Shown in Feed Settings if feed was deleted while open.
         InterfaceText.line("feed.feedGone", "This feed is no longer in your library.")
     }
     /// The unsubscription date's label in Feed Settings (FR11, branch D).
@@ -656,19 +656,19 @@ extension FeedWording {
     /// downloads (FR14).
     static func unsubscribeHint(asksFirst: Bool) -> String {
         asksFirst
-            // Translators: VoiceOver hint of the Unsubscribe button in Feed Settings when it asks a question first.
+            // Translators: Hint of Unsubscribe button in Feed Settings (asks first).
             ? InterfaceText.line("feed.unsubscribeHint.first", "Asks first, then stops checking; the feed and its downloads stay")
-            // Translators: VoiceOver hint of the Unsubscribe button in Feed Settings when it acts at once.
+            // Translators: Hint of Unsubscribe button in Feed Settings (acts at once).
             : InterfaceText.line("feed.unsubscribeHint.downloads", "Stops checking; the feed and its downloads stay")
     }
     /// Resubscribe's spoken hint in Feed Settings (FR11, branch D).
     static var resubscribeHint: String {
-        // Translators: VoiceOver hint of the Resubscribe button in Feed Settings.
+        // Translators: Hint of Resubscribe button in Feed Settings.
         InterfaceText.line("feed.resubscribeHint", "Checks this feed again from now on, and at once")
     }
     /// The address's label in Feed Settings.
     static var addressLabelInInfo: String {
-        // Translators: Label of the feed's address in Feed Settings. Title case.
+        // Translators: Feed address label in Feed Settings. Title case.
         InterfaceText.line("feed.addressLabelInInfo", "Address")
     }
     /// The web site's label.
@@ -684,36 +684,36 @@ extension FeedWording {
     /// The items' label: "Episodes".
     static func itemsLabel(_ noun: ItemNoun) -> String {
         noun.choose(
-            // Translators: Label of the count of a feed's episodes in Feed Settings. Title case.
+            // Translators: Feed Settings count label and Library view filter row-kind checkbox. Title case.
             episode: InterfaceText.line("common.episodes", "Episodes"),
-            // Translators: Label of the count of a feed's articles in Feed Settings. Title case.
+            // Translators: Feed Settings count label and Library view filter row-kind checkbox. Title case.
             article: InterfaceText.line("common.articles", "Articles"),
-            // Translators: Label of the count of a feed's items, episodes and articles, in Feed Settings. Title case.
+            // Translators: Item count label (episodes and articles) in Feed Settings. Title case.
             item: InterfaceText.line("feed.itemsLabel", "Items"))
     }
     /// The last check's label.
     static var lastCheckLabel: String {
-        // Translators: Label of when the feed was last checked, in Feed Settings.
+        // Translators: Label of last check time in Feed Settings.
         InterfaceText.line("feed.lastCheckLabel", "Last check")
     }
     /// The subscription date's label.
     static var subscribedLabel: String {
-        // Translators: Label of when the listener subscribed to the feed, in Feed Settings.
+        // Translators: Subscription date label in Feed Settings.
         InterfaceText.line("feed.subscribedLabel", "Subscribed")
     }
     /// The plain-http note's label.
     static var securityLabel: String {
-        // Translators: Label of the note about a feed that uses plain http, in Feed Settings.
+        // Translators: Label for plain http warning in Feed Settings.
         InterfaceText.line("feed.securityLabel", "Security")
     }
     /// The plain-http note in Feed Settings.
     static var insecureNote: String {
-        // Translators: The note in Feed Settings about a feed whose address uses plain http, which is not encrypted. Plain http is a term; keep it.
+        // Translators: Note in Feed Settings for unencrypted feed. Keep "plain http".
         InterfaceText.line("feed.insecureNote", "Plain http: others can read or change what this feed sends.")
     }
     /// The folder picker's caption in Feed Settings.
     static var folderInfoCaption: String {
-        // Translators: Caption of the folder picker in Feed Settings: the library folder the feed's downloads are listed in.
+        // Translators: Folder picker caption in Feed Settings.
         InterfaceText.line("feed.folderInfoCaption", "Downloads go to")
     }
     /// The folder picker's spoken label in Feed Settings.
@@ -730,30 +730,30 @@ extension FeedWording {
     }
     /// The stand-in Feed Settings' folder picker shows while the feed's folder is gone.
     static var chooseFolderOption: String {
-        // Translators: What Feed Settings' folder picker shows while the feed's folder was removed from the library.
+        // Translators: Folder picker placeholder in Feed Settings when folder was removed.
         InterfaceText.line("feed.chooseFolderOption", "Choose a folder")
     }
     /// The Description heading in Feed Settings; the text area under it is
     /// labelled `descriptionTextLabel(title:)`, so VoiceOver does not say
     /// Description twice.
     static var descriptionLabel: String {
-        // Translators: Heading of the feed's or the item's description, in Feed Settings and Show Description.
+        // Translators: Description heading in Feed Settings and Show Description.
         InterfaceText.line("feed.descriptionLabel", "Description")
     }
     /// The heading of the feed's own settings.
     static var ownSettingsHeading: String {
-        // Translators: Heading of the group of settings a feed can have of its own, in Feed Settings. Title case.
+        // Translators: Heading for per-feed settings group in Feed Settings. Title case.
         InterfaceText.line("feed.ownSettingsHeading", "This Feed's Settings")
     }
     /// A "Use the global setting" checkbox's title, naming the global value:
     /// "Use the global setting (Every item listed, newest 5 downloaded)".
     static func useGlobal(_ globalCaption: String) -> String {
-        // Translators: Title of the checkbox that makes a feed follow the global setting. %@ is the global setting's value, such as "Every item listed, newest 5 downloaded".
+        // Translators: Pop-up choice or checkbox following global setting (Feed/Folder/Reading List/Audio Info). %@: global value.
         InterfaceText.line("common.useTheGlobalSettingValue", "Use the global setting (\(globalCaption))")
     }
     /// A "Use the global setting" checkbox's hint.
     static var useGlobalHint: String {
-        // Translators: VoiceOver hint of the checkbox that makes a feed follow the global setting. %@ is the name of the Feeds tab of Settings.
+        // Translators: Hint of follow-global-setting checkbox. %@: Feeds tab name in Settings.
         InterfaceText.line("feed.useGlobalHint", "When checked, this feed follows the setting in Settings, \(FeedSettingsWording.tabTitle); uncheck it to give the feed its own")
     }
     /// The web page's label in Show Description.
@@ -765,15 +765,15 @@ extension FeedWording {
     /// Feed Settings', with the feed's title, and Show Description's, with the
     /// item's.
     static func descriptionTextLabel(title: String) -> String {
-        // Translators: VoiceOver label of the text area that shows a description. %@ is the feed's or the item's title.
+        // Translators: Label of description text area. %@: feed or item title.
         InterfaceText.line("feed.descriptionTextLabel", "Description of \(title)")
     }
     /// What Show Description says for an item without one.
     static func noDescription(isArticle: Bool) -> String {
         isArticle
-            // Translators: What Show Description says for an article that has no description.
+            // Translators: Shown in Show Description when article has none.
             ? InterfaceText.line("feed.noDescription.article", "This article has no description.")
-            // Translators: What Show Description says for an episode that has no description.
+            // Translators: Shown in Show Description when episode has none.
             : InterfaceText.line("feed.noDescription.episode", "This episode has no description.")
     }
 }

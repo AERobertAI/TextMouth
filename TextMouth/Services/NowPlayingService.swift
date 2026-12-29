@@ -101,7 +101,7 @@ enum MediaControlsWording {
     /// hands them back to the system, and so the AirPods and the media keys
     /// to other apps.
     static var released: String {
-        // Translators: Announcement after Release Media Controls handed the media keys and AirPods back to the system.
+        // Translators: Announced after Release Media Controls returns media keys and AirPods to system.
         InterfaceText.line("mediaControls.released", "Media controls released")
     }
 
@@ -112,7 +112,7 @@ enum MediaControlsWording {
     /// changes; the sentence begins as `released` does, so the two are told
     /// apart from their first words, on a braille display too.
     static var notHeld: String {
-        // Translators: Announcement when Release Media Controls is chosen in a window whose book does not hold the media controls, so nothing changed. It begins like the announcement Media controls released, so the two are told apart from their first words.
+        // Translators: Announced if book doesn't hold media controls. Match start of "Media controls released".
         InterfaceText.line("mediaControls.notHeld", "Media controls not released: this book does not hold them.")
     }
 }

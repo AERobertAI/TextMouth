@@ -52,22 +52,22 @@ package struct AudioPlaybackFailure: Error, Equatable, Sendable {
         let name = fileName
         switch reason {
         case .fileMissing:
-            // Translators: A clause that ends a longer sentence about an audio file that cannot play: the file is not there. %@ is the file's name, such as 03.mp3.
+            // Translators: Audio playback error clause (ends longer sentence). %@: file name ("03.mp3").
             return InterfaceText.line("audioPlaybackFailure.problem.fileMissing", "the file \(name) is missing")
         case .fileUnreadable:
-            // Translators: A clause that ends a longer sentence about an audio file that cannot play: it cannot be read as audio. %@ is the file's name, such as 03.mp3.
+            // Translators: Audio playback error clause (ends longer sentence). %@: file name ("03.mp3").
             return InterfaceText.line("audioPlaybackFailure.problem.fileUnreadable", "the file \(name) is damaged, unreadable, or not an audio file")
         case .failedDuringPlayback:
-            // Translators: A clause that ends a longer sentence about an audio file that cannot play: it failed while playing. %@ is the file's name, such as 03.mp3.
+            // Translators: Audio playback error clause (ends longer sentence). %@: file name ("03.mp3").
             return InterfaceText.line("audioPlaybackFailure.problem.failedPartway", "the file \(name) failed partway through")
         case .stalled:
-            // Translators: A clause that ends a longer sentence about an audio file that cannot play: the disk was too slow. %@ is the file's name, such as 03.mp3.
+            // Translators: Audio playback error clause (ends longer sentence). %@: file name ("03.mp3").
             return InterfaceText.line("audioPlaybackFailure.problem.stalled", "the file \(name) could not be read quickly enough")
         case .stoppedResponding:
-            // Translators: A clause that ends a longer sentence about an audio file that cannot play: playback stopped responding. %@ is the file's name, such as 03.mp3.
+            // Translators: Audio playback error clause (ends longer sentence). %@: file name ("03.mp3").
             return InterfaceText.line("audioPlaybackFailure.problem.stoppedResponding", "the file \(name) stopped responding")
         case .memoryRunaway:
-            // Translators: A clause that ends a longer sentence about an audio file that cannot play: TextMouth stopped it to protect the Mac. %@ is the file's name, such as 03.mp3.
+            // Translators: Audio playback error clause (ends longer sentence). %@: file name ("03.mp3").
             return InterfaceText.line("audioPlaybackFailure.problem.memoryRunaway", "the file \(name) was stopped because TextMouth's memory grew too large")
         }
     }
@@ -93,22 +93,22 @@ package struct AudioPlaybackFailure: Error, Equatable, Sendable {
         let name = fileName
         switch reason {
         case .fileMissing:
-            // Translators: A sentence telling an audio file is not there. %@ is the file's name, such as 03.mp3.
+            // Translators: Audio playback error sentence. %@: file name ("03.mp3").
             return InterfaceText.line("audioPlaybackFailure.message.fileMissing", "The file \(name) is missing.")
         case .fileUnreadable:
-            // Translators: A sentence telling an audio file cannot be read as audio. %@ is the file's name, such as 03.mp3.
+            // Translators: Audio playback error sentence. %@: file name ("03.mp3").
             return InterfaceText.line("audioPlaybackFailure.message.fileUnreadable", "The file \(name) is damaged, unreadable, or not an audio file.")
         case .failedDuringPlayback:
-            // Translators: A sentence telling an audio file failed while playing. %@ is the file's name, such as 03.mp3.
+            // Translators: Audio playback error sentence. %@: file name ("03.mp3").
             return InterfaceText.line("audioPlaybackFailure.message.failedPartway", "The file \(name) failed partway through.")
         case .stalled:
-            // Translators: A sentence telling an audio file could not be read fast enough to play. %@ is the file's name, such as 03.mp3.
+            // Translators: Audio playback error sentence. %@: file name ("03.mp3").
             return InterfaceText.line("audioPlaybackFailure.message.stalled", "The file \(name) could not be read quickly enough.")
         case .stoppedResponding:
-            // Translators: A sentence telling playback of an audio file stopped responding. %@ is the file's name, such as 03.mp3.
+            // Translators: Audio playback error sentence. %@: file name ("03.mp3").
             return InterfaceText.line("audioPlaybackFailure.message.stoppedResponding", "The file \(name) stopped responding.")
         case .memoryRunaway:
-            // Translators: A sentence telling TextMouth stopped an audio file to protect the Mac. %@ is the file's name, such as 03.mp3.
+            // Translators: Audio playback error sentence (memory limit). %@: file name ("03.mp3").
             return InterfaceText.line("audioPlaybackFailure.message.memoryRunaway", "The file \(name) was stopped because TextMouth's memory grew too large.")
         }
     }

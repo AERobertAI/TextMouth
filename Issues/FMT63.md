@@ -2,15 +2,15 @@
 id: FMT63
 title: Audio-only DAISY books: chapter names transcribed from their audio, at import
 kind: format
-status: open
+status: done
 priority: P2
 platform: both
 assignee: fmt63d4
 created: 2026-12-06
-updated: 2026-12-11
+updated: 2026-12-29
 found-by: orchestrator
 branch: feature/daisy-names-iphone
-merged:
+merged: d59d18a8bb
 reason:
 related: FR80
 docs:
@@ -71,3 +71,7 @@ D3 is on feature/0619-chapter-names (compiles for Mac and iPhone; its tests have
 ### 2026-12-28, orchestrator, at f9b5e062d (main), 1 line
 
 D3 is joined on 0.6.19's branch (58d7662ba): Book Settings of a talking book, on the Mac and the iPhone, names the chapters from the speech and puts the book's own names back. The names travel by sync. An open reader keeps its section, since sections that share one file are now each themselves when only names change, and a look at a manifest takes changed names alone. An import converts a book's audio before it names the chapters, so books of MP2 or Ogg are named too. 147 test classes ran on this Mac (2,925 tests, and three classes again after a cure of two tests' waiting). Left before this can close: the iPhone's new interface test at GitHub (wave-0619-names-phone). Not verified: VoiceOver on the new rows, a real speech model on a long book, two real devices, and the translations by native speakers.
+
+### 2026-12-29, orchestrator, 1 line
+
+Closed as done: merged in d59d18a8bb.

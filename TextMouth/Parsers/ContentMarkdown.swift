@@ -718,6 +718,11 @@ package enum ContentMarkdown {
         "\(chapterMarkerPrefix)\(title)\(chapterMarkerSuffix)"
     }
 
+    /// A chapter's title is not part of the text of the page above it.
+    static func isChapterMarker(_ line: Substring) -> Bool {
+        line.hasPrefix(chapterMarkerPrefix) && line.hasSuffix(chapterMarkerSuffix)
+    }
+
     /// The text of a content.md whose bytes, read from `url`, are `bytes`, to
     /// be parsed. They are decoded as UTF-8 exactly as reading the file as a
     /// string decodes it, a leading byte-order mark dropped, so a load that
@@ -1040,7 +1045,7 @@ package enum ContentMarkdown {
             // it, as the lines `components(separatedBy: "\n")` made kept it.
             let line = Substring(markdown.unicodeScalars[lineStart..<lineEnd])
             let nextLineStart = lineEnd < markdown.endIndex ? bytes.index(after: lineEnd) : lineEnd
-            if line.hasPrefix(chapterMarkerPrefix) && line.hasSuffix(chapterMarkerSuffix) {
+            if isChapterMarker(line) {
                 closeSection(at: lineStart)
                 current = (title: visibleChapterTitle(markerTitle(of: line)), contentStart: nextLineStart)
             } else if let marker = chapterMarkerFollowedByWords(in: line) {

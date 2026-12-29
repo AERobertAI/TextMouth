@@ -314,9 +314,9 @@ extension LibraryViewModel: FeedLibraryHost {
     func readyFeedBooksForDeletion(_ books: [Book], fromSync: Bool) -> FeedDownloadInUseError? {
         /// The refusal for the first of `books` in use in one of the ways `uses` lists.
         func refusal(for uses: [(use: FeedBookUse, bookIDs: Set<UUID>)]) -> FeedDownloadInUseError? {
-            books.lazy.compactMap { book in
+            books.firstResult { book in
                 uses.first { $0.bookIDs.contains(book.id) }.map { FeedDownloadInUseError(title: book.title, use: $0.use) }
-            }.first
+            }
         }
         if !fromSync {
             if let work = refusal(for: feedBookUses.filter { $0.use != .openInReader }) { return work }
@@ -607,12 +607,12 @@ enum FeedFolderNaming {
 
     /// Why no folder was made when the folder chosen to hold it is gone.
     static var parentMissingMessage: String {
-        // Translators: Why Subscribe could not make the feed's folder: the folder chosen to hold it was removed from the library.
+        // Translators: Subscribe error: chosen parent folder was removed.
         InterfaceText.line("feedFolderNaming.parentMissingMessage", "The folder chosen to hold the feed's folder is no longer in the library. Choose another one.")
     }
     /// Why no folder was made when no name could be used.
     static var notMadeMessage: String {
-        // Translators: Why Subscribe could not make the feed's folder, when no better reason is known.
+        // Translators: Subscribe folder error, cause unknown.
         InterfaceText.line("feedFolderNaming.notMadeMessage", "TextMouth couldn't make a folder for this feed.")
     }
 }

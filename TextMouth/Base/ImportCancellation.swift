@@ -14,7 +14,7 @@ package struct ImportCancelled: LocalizedError, Equatable {
 
     /// What the listener hears of an import that Cancel stopped.
     package var errorDescription: String? {
-        // Translators: What VoiceOver says once an import the user cancelled has stopped. It also follows, as a sentence of its own, the sentence that a book stays as it was, when its reload from the web was cancelled.
+        // Translators: VoiceOver announcement when cancelled import stops; also follows web-reload cancel message.
         InterfaceText.line("importCancelled.sentence", "Import cancelled.")
     }
 }

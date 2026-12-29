@@ -6,7 +6,7 @@ package enum RTFAttachmentWording {
     /// The line at the place of an attached file that is no picture, naming
     /// it: "Attached file: report.pdf."
     package static func named(_ name: String) -> String {
-        // Translators: A line in a book's text where its document has a file attached that TextMouth does not read, such as a PDF. %@ is the file's name.
+        // Translators: Line in book text for an unsupported attached file (such as a PDF). %@: file name.
         InterfaceText.line("rtfd.attachedFile", "Attached file: \(name).")
     }
 }

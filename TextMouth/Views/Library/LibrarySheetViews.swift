@@ -14,25 +14,25 @@ enum LibrarySheetWording {
 
     /// What VoiceOver says for the author field, before "edited by hand".
     static var bookAuthorLabel: String {
-        // Translators: What VoiceOver says for Edit Details' field for the book's author.
+        // Translators: VoiceOver label of author field in Edit Details.
         InterfaceText.line("librarySheet.bookAuthorLabel", "Book author")
     }
 
     /// The row that shows when the book was added.
     static var addedRow: String {
-        // Translators: Name of Book Settings' row that shows the date the book was added to the library.
+        // Translators: Book Settings row label for date added.
         InterfaceText.line("librarySheet.addedRow", "Added")
     }
 
     /// The row that shows when the book was last opened.
     static var lastOpenedRow: String {
-        // Translators: Name of Book Settings' row that shows the date the book was last opened.
+        // Translators: Book Settings row; Sort option in menu, view editor, window title, and announcements.
         InterfaceText.line("common.lastOpened", "Last Opened")
     }
 
     /// The row that shows how many words the book has.
     static var wordCountRow: String {
-        // Translators: Name of Book Settings' row that shows how many words the book has.
+        // Translators: Book Settings row label for book word count.
         InterfaceText.line("librarySheet.wordCountRow", "Word Count")
     }
 
@@ -40,31 +40,31 @@ enum LibrarySheetWording {
 
     /// The title of the New Folder sheet and of its fields' group.
     static var newFolderTitle: String {
-        // Translators: Heading of the sheet that makes a new folder, and of the group of fields that makes one inside a folder chooser.
+        // Translators: New Folder sheet/group heading, menu item, and Library shortcut action.
         InterfaceText.line("common.newFolder", "New Folder")
     }
 
     /// The name field of a folder sheet.
     static var folderNameField: String {
-        // Translators: Name of the text field that holds a folder's name, in the New Folder and Rename Folder sheets.
+        // Translators: Field label in New Folder, Rename Folder, and ZIP import folder sheets.
         InterfaceText.line("common.folderName", "Folder name")
     }
 
     /// What VoiceOver says for the name field of a folder that is made or renamed.
     static var newFolderNameLabel: String {
-        // Translators: What VoiceOver says for the text field that holds the name a folder is made or renamed with.
+        // Translators: VoiceOver label of folder name field when creating or renaming.
         InterfaceText.line("librarySheet.newFolderNameLabel", "New folder name")
     }
 
     /// The pop-up that chooses a new folder's parent.
     static var parentFolder: String {
-        // Translators: Name of the pop-up that chooses the folder a new folder is made in.
+        // Translators: Label of pop-up choosing parent for a new folder.
         InterfaceText.line("librarySheet.parentFolder", "Parent folder")
     }
 
     /// What VoiceOver says for the parent pop-up of the new folder's fields in a folder chooser.
     static var parentFolderForNewFolder: String {
-        // Translators: What VoiceOver says for the pop-up that chooses the folder a new folder is made in, among a folder chooser's new folder fields.
+        // Translators: VoiceOver label of new-folder parent pop-up inside folder chooser.
         InterfaceText.line("librarySheet.parentFolderForNewFolder", "Parent folder for new folder")
     }
 
@@ -76,7 +76,7 @@ enum LibrarySheetWording {
 
     /// The button that opens the new folder's fields.
     static var newFolderButton: String {
-        // Translators: Button in a folder chooser that shows the fields that make a new folder. The three dots mean more fields open.
+        // Translators: Button in folder chooser; three dots: opens new-folder fields.
         InterfaceText.line("librarySheet.newFolderButton", "New Folder...")
     }
 
@@ -84,67 +84,67 @@ enum LibrarySheetWording {
 
     /// The button that moves the books or the folder.
     static var move: String {
-        // Translators: Button that moves the books or the folder to the place chosen.
+        // Translators: Button that moves the books or folder.
         InterfaceText.line("librarySheet.move", "Move")
     }
 
     /// The caption of the destination pop-up in the Move sheet.
     static var destinationCaption: String {
-        // Translators: Caption of the pop-up that chooses the folder the books move into.
+        // Translators: Caption of pop-up choosing folder to move books to.
         InterfaceText.line("librarySheet.destinationCaption", "Destination")
     }
 
     /// What VoiceOver says for the destination pop-up in the Move sheet.
     static var destinationFolderLabel: String {
-        // Translators: What VoiceOver says for the pop-up that chooses the folder the books move into.
+        // Translators: VoiceOver label of pop-up choosing destination folder for books.
         InterfaceText.line("librarySheet.destinationFolderLabel", "Destination folder")
     }
 
     /// The heading of the Move sheet for one book.
     static func moveTitle(bookTitle: String) -> String {
-        // Translators: Heading of the sheet that moves one book to a folder. %@ is the book's title.
+        // Translators: Heading of Move sheet for a folder or one book. %@: folder name or book title.
         InterfaceText.line("librarySheet.moveTitle.named", "Move \"\(bookTitle)\"")
     }
 
     /// The heading of the Move sheet for several books.
     static func moveTitle(count: Int) -> String {
-        // Translators: Heading of the sheet that moves several books to a folder. %lld is how many books.
+        // Translators: Heading of Move sheet for several books. %lld: book count.
         InterfaceText.line("librarySheet.moveTitle.books", "Move \(number: count) Books")
     }
 
     /// What the Move sheet says while the books move.
     static func movingBooks(count: Int) -> String {
-        // Translators: Status shown and spoken in the Move sheet while the books' packages move. %lld is how many books. The three dots mean it is in progress.
+        // Translators: Shown and spoken status in Move sheet. %lld: book count. Three dots: in progress.
         InterfaceText.line("librarySheet.movingBooks", "Moving \(number: count) books...")
     }
 
     /// The heading of the sheet that moves a folder under a new parent.
     static func moveTitle(folderName: String) -> String {
-        // Translators: Heading of the sheet that moves a folder under a new parent folder. %@ is the folder's name.
+        // Translators: Heading of Move sheet for a folder or one book. %@: folder name or book title.
         InterfaceText.line("librarySheet.moveTitle.named", "Move \"\(folderName)\"")
     }
 
     /// The pop-up that chooses the folder's new parent.
     static var newParentFolder: String {
-        // Translators: Caption of the pop-up that chooses the folder a moved folder goes into.
+        // Translators: Caption of pop-up choosing destination for a moved folder.
         InterfaceText.line("librarySheet.newParentFolder", "New parent folder")
     }
 
     /// What VoiceOver says for the new parent pop-up.
     static var destinationParentFolder: String {
-        // Translators: What VoiceOver says for the pop-up that chooses the folder a moved folder goes into.
+        // Translators: VoiceOver label of pop-up choosing destination for a moved folder.
         InterfaceText.line("librarySheet.destinationParentFolder", "Destination parent folder")
     }
 
     /// The window title of the sheet that moves a folder.
     static func moveFolderNavigationTitle(_ name: String) -> String {
-        // Translators: Window title of the sheet that moves a folder. %@ is the folder's name.
+        // Translators: Window title of Move Folder sheet. %@: folder name.
         InterfaceText.line("librarySheet.moveFolderNavigationTitle", "Move Folder: \(name)")
     }
 
     /// What the sheet says while the folder moves.
     static var movingTheFolder: String {
-        // Translators: Status shown and spoken in the sheet that moves a folder, while its books' packages move. The three dots mean it is in progress.
+        // Translators: Shown and spoken status in Move Folder sheet. Three dots: in progress.
         InterfaceText.line("librarySheet.movingTheFolder", "Moving the folder...")
     }
 
@@ -152,13 +152,13 @@ enum LibrarySheetWording {
 
     /// The heading and window title of the Rename Folder sheet.
     static var renameFolderTitle: String {
-        // Translators: Heading and window title of the sheet that renames a folder.
+        // Translators: Heading and window title of Rename Folder sheet.
         InterfaceText.line("librarySheet.renameFolderTitle", "Rename Folder")
     }
 
     /// What the sheet says while the folder is renamed.
     static var renamingTheFolder: String {
-        // Translators: Status shown and spoken in the Rename Folder sheet while the folder's books' packages move to the new name. The three dots mean it is in progress.
+        // Translators: Shown and spoken status in Rename Folder sheet. Three dots: in progress.
         InterfaceText.line("librarySheet.renamingTheFolder", "Renaming the folder...")
     }
 
@@ -166,43 +166,43 @@ enum LibrarySheetWording {
 
     /// The heading of the sheet that asks where a deleted folder's contents go.
     static func moveContentsTitle(_ name: String) -> String {
-        // Translators: Heading of the sheet that chooses where the books and subfolders of a folder go before it is deleted. %@ is the folder's name.
+        // Translators: Heading of Move Contents sheet before deleting folder. %@: folder name.
         InterfaceText.line("librarySheet.moveContentsTitle", "Move Contents of \"\(name)\"")
     }
 
     /// What the sheet explains under its heading.
     static func moveContentsExplanation(_ name: String) -> String {
-        // Translators: Explanation in the sheet that chooses where a folder's contents go before the folder is deleted. %@ is the folder's name.
+        // Translators: Text in Move Contents sheet before deleting folder. %@: folder name.
         InterfaceText.line("librarySheet.moveContentsExplanation", "Choose where to move the books and subfolders before deleting \"\(name)\".")
     }
 
     /// The pop-up that chooses where the contents go.
     static var moveContentsTo: String {
-        // Translators: Caption of the pop-up that chooses the folder a deleted folder's books and subfolders move into.
+        // Translators: Caption of pop-up choosing where deleted folder's contents move.
         InterfaceText.line("librarySheet.moveContentsTo", "Move contents to")
     }
 
     /// What VoiceOver says for that pop-up.
     static var destinationForContents: String {
-        // Translators: What VoiceOver says for the pop-up that chooses the folder a deleted folder's books and subfolders move into.
+        // Translators: VoiceOver label of pop-up choosing where deleted folder's contents move.
         InterfaceText.line("librarySheet.destinationForContents", "Destination for folder contents")
     }
 
     /// The button that moves the contents and deletes the folder.
     static var moveContentsAndDelete: String {
-        // Translators: Button that moves a folder's books and subfolders to the chosen place and then deletes the folder.
+        // Translators: Button that moves folder contents out, then deletes the folder.
         InterfaceText.line("librarySheet.moveContentsAndDelete", "Move Contents & Delete Folder")
     }
 
     /// The window title of that sheet.
     static func moveContentsNavigationTitle(_ name: String) -> String {
-        // Translators: Window title of the sheet that chooses where a folder's contents go before it is deleted. %@ is the folder's name.
+        // Translators: Window title of Move Contents sheet before deleting folder. %@: folder name.
         InterfaceText.line("librarySheet.moveContentsNavigationTitle", "Move Contents: \(name)")
     }
 
     /// What the sheet says while the contents move.
     static var movingTheFoldersContents: String {
-        // Translators: Status shown and spoken while a deleted folder's books and subfolders move to their new place. The three dots mean it is in progress.
+        // Translators: Shown and spoken status while moving deleted folder's contents. Three dots: in progress.
         InterfaceText.line("librarySheet.movingTheFoldersContents", "Moving the folder's contents...")
     }
 }
@@ -336,7 +336,7 @@ struct OperationFailureNotice: View {
     /// What VoiceOver reads for a failure: the message, introduced as an
     /// error.
     nonisolated static func accessibilityLabel(for message: String) -> String {
-        // Translators: What VoiceOver reads for the reason an operation failed in a sheet: the word Error, then the reason. %@ is the reason.
+        // Translators: VoiceOver prefix for sheet error or jump-panel refusal. %@: reason sentence.
         InterfaceText.line("common.errorValue", "Error: \(message)")
     }
 
@@ -450,7 +450,7 @@ struct NewFolderSheet: View {
     /// the focus was on are gone by then, so the window says it.
     nonisolated static func createdAnnouncement(name: String, parentPath: String) -> String {
         let place = parentPath.isEmpty ? LibraryFolderOption.rootLabel : parentPath
-        // Translators: VoiceOver announcement once the New Folder sheet has closed on a folder made. %1$@ is the new folder's name. %2$@ is the place it is in: its parent folder's path, or the name of the library's top level.
+        // Translators: Announced after New Folder sheet creates a folder. %1$@: folder name. %2$@: parent path or library top level.
         return InterfaceText.line("newFolderSheet.createdAnnouncement", "Folder \(name) created in \(place).")
     }
 
@@ -594,13 +594,13 @@ struct LibraryFolderPicker: View {
     /// "Cancel", which the sheet's own button is, so VoiceOver tells the
     /// two apart.
     nonisolated static var cancelNewFolderTitle: String {
-        // Translators: Title of the button, in a folder chooser, that closes the new folder's fields without making a folder. It is not named Cancel, so VoiceOver tells it apart from the sheet's own Cancel.
+        // Translators: Folder chooser button closing new-folder fields; distinct from sheet's Cancel for VoiceOver.
         InterfaceText.line("libraryFolderPicker.cancelNewFolderTitle", "Cancel New Folder")
     }
     /// What that button does, for VoiceOver: the fields close, and the
     /// folder chosen in the pop-up stays chosen.
     nonisolated static var cancelNewFolderHint: String {
-        // Translators: Hint of the button, in a folder chooser, that closes the new folder's fields: the folder chosen in the pop-up stays chosen.
+        // Translators: Hint of folder chooser button closing new-folder fields.
         InterfaceText.line("libraryFolderPicker.cancelNewFolderHint", "Closes the new folder's fields and keeps the folder chosen.")
     }
 
@@ -611,10 +611,10 @@ struct LibraryFolderPicker: View {
     /// Reports."; the cancel alone when no place offered is chosen.
     nonisolated static func newFolderCancelledAnnouncement(pickerLabel: String, chosen: String?) -> String {
         guard let chosen else {
-            // Translators: VoiceOver announcement when the new folder's fields close without a folder made, and no place is chosen in the pop-up.
+            // Translators: VoiceOver announcement when new-folder fields close with no folder chosen.
             return InterfaceText.line("libraryFolderPicker.newFolderCancelled.alone", "New Folder cancelled.")
         }
-        // Translators: VoiceOver announcement when the new folder's fields close without a folder made. %1$@ is the pop-up's spoken label, such as Destination folder. %2$@ is the place still chosen in it.
+        // Translators: VoiceOver announcement when new-folder fields close. %1$@: pop-up label ("Destination folder"). %2$@: chosen folder.
         return InterfaceText.line("libraryFolderPicker.newFolderCancelled.detail", "New Folder cancelled. \(pickerLabel): \(chosen).")
     }
 
@@ -625,7 +625,7 @@ struct LibraryFolderPicker: View {
     /// full path. Without it the focus, on the Create button that goes away
     /// with the fields, would land nowhere and VoiceOver would say nothing.
     nonisolated static func newFolderCreatedAnnouncement(name: String, pickerLabel: String, chosen: String) -> String {
-        // Translators: VoiceOver announcement when a folder is made with the new folder's fields. %1$@ is the new folder's name. %2$@ is the pop-up's spoken label, such as Destination folder. %3$@ is the new folder's full path, now chosen in the pop-up.
+        // Translators: VoiceOver announcement after creating a folder. %1$@: folder name. %2$@: pop-up label ("Destination folder"). %3$@: new folder's full path.
         InterfaceText.line("libraryFolderPicker.newFolderCreatedAnnouncement", "Folder \(name) created. \(pickerLabel): \(chosen).")
     }
 

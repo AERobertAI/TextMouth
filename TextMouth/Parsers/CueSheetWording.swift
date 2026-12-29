@@ -9,7 +9,7 @@ package enum CueSheetWording {
     /// The heading of a track the sheet gives no title: "Track 3", by the
     /// number the sheet gives the track.
     package static func untitledTrack(number: Int) -> String {
-        // Translators: Heading of a track that a cue sheet gives no title, made at import. %@ is the track's number from the sheet, an identifier written without digit grouping.
+        // Translators: Heading for untitled cue-sheet track at import. %@: track number, no grouping.
         InterfaceText.line("cueSheet.untitledTrack", "Track \(String(number))")
     }
 
@@ -18,35 +18,35 @@ package enum CueSheetWording {
     /// as a compilation's tracks name their singers. A comma before "by" makes
     /// VoiceOver pause there, and braille shows it as written.
     package static func trackHeading(title: String, performer: String) -> String {
-        // Translators: Heading of a track whose performer is not the book's author, made at import: the title, a comma, then "by" and the performer. %1$@ is the track's title and %2$@ the performer. The comma makes VoiceOver pause.
+        // Translators: Search result heading or track with different performer; comma pauses VoiceOver. %1$@: title. %2$@: author/performer.
         InterfaceText.line("common.valueCommaByValue", "\(title), by \(performer)")
     }
 
     /// The refusal of a cue sheet larger than TextMouth reads
     /// (`CueSheet.maximumByteCount`).
     package static func tooLarge(fileName: String) -> String {
-        // Translators: Refusal of a cue sheet that is larger than TextMouth reads. %@ is the cue sheet's file name.
+        // Translators: Refusal of oversized cue sheet. %@: file name.
         InterfaceText.line("cueSheet.tooLarge", "The cue sheet “\(fileName)” is too large to read.")
     }
 
     /// The refusal of a cue sheet chosen on its own that places no track: no
     /// audio track of it has a start (an INDEX 01 line) in a file it names.
     package static var noTracks: String {
-        // Translators: Refusal of a cue sheet chosen on its own that places no track. "It" is the cue sheet. Follows the sentence naming the file.
+        // Translators: Refusal after file-name sentence for standalone cue sheet. "It" is the cue sheet.
         InterfaceText.line("cueSheet.noTracks", "It lists no audio track with a start that TextMouth can read.")
     }
 
     /// The refusal of a cue sheet chosen on its own whose tracks begin, or
     /// end, past the end of the audio it names.
     package static var timesPastAudio: String {
-        // Translators: Refusal of a cue sheet chosen on its own whose tracks begin or end past the end of the audio it names. "Its" and "it" are the cue sheet.
+        // Translators: Refusal of standalone cue sheet. "Its" and "it" are the cue sheet.
         InterfaceText.line("cueSheet.timesPastAudio", "Its tracks run past the end of the audio it names, so it was made for another copy of that audio.")
     }
 
     /// The heading of an Audacity label with no text (FMT06): "Label 4", by
     /// its place among the file's labels, from 1.
     package static func untitledLabel(number: Int) -> String {
-        // Translators: Heading made at import for an Audacity label that has no text. %@ is the label's place among the file's labels, from 1, an identifier written without digit grouping.
+        // Translators: Heading for untitled Audacity label at import. %@: 1-based number, no grouping.
         InterfaceText.line("cueSheet.untitledLabel", "Label \(String(number))")
     }
 
@@ -86,7 +86,7 @@ package enum CueSheetWording {
     /// than its source, or one the import could not measure first).
     package static func headingsDidNotFit(_ names: [String]) -> String {
         let listed = CountWording.list(names.map { "“\($0)”" })
-        // Translators: Notice after an import of tracks that came without the headings of some cue sheets and label files, because a heading lay past the end of the audio. %@ is the files' names in curly quotes, listed as a sentence lists them.
+        // Translators: Notice after track import when cue/label headings ran past audio. %@: quoted file names list.
         return InterfaceText.line("cueSheet.headingsDidNotFit", "The headings from \(listed) run past the end of the audio, so the tracks were imported without them.")
     }
 
@@ -96,22 +96,22 @@ package enum CueSheetWording {
     package static func sheetUnused(_ name: String, kind: ListKind = .cueSheet, because reason: UnusedReason) -> String {
         switch (kind, reason) {
         case (.labelFile, .namesNoAudio):
-            // Translators: Notice that an Audacity label file of an imported folder or archive was not used, because no audio file beside it has its name. %@ is the label file's name.
+            // Translators: Import notice when Audacity label file was unused. %@: file name.
             return InterfaceText.line("cueSheet.sheetUnused.matches", "The label file “\(name)” matches no audio file beside it by name, so its headings were not used.")
         case (.cueSheet, .namesNoAudio):
-            // Translators: Notice that a cue sheet of an imported folder or archive was not used, because it names none of the audio beside it. %@ is the cue sheet's name.
+            // Translators: Import notice when cue sheet was unused. %@: file name.
             return InterfaceText.line("cueSheet.sheetUnused.names", "The cue sheet “\(name)” names none of the audio beside it, so its headings were not used.")
         case (.labelFile, .unreadable):
-            // Translators: Notice that an Audacity label file of an imported folder or archive was not used, because it could not be read. %@ is the label file's name.
+            // Translators: Import notice when Audacity label file was unreadable. %@: file name.
             return InterfaceText.line("cueSheet.sheetUnused.readLabel", "TextMouth could not read the label file “\(name)”, so its headings were not used.")
         case (.cueSheet, .unreadable):
-            // Translators: Notice that a cue sheet of an imported folder or archive was not used, because it could not be read. %@ is the cue sheet's name.
+            // Translators: Import notice when cue sheet was unreadable. %@: file name.
             return InterfaceText.line("cueSheet.sheetUnused.readHeadings", "TextMouth could not read the cue sheet “\(name)”, so its headings were not used.")
         case (.labelFile, .timesPastAudio):
-            // Translators: Notice that an Audacity label file of an imported folder or archive was not used, because its labels lie past the end of its audio. %@ is the label file's name.
+            // Translators: Import notice when Audacity label file was unused. %@: file name.
             return InterfaceText.line("cueSheet.sheetUnused.labels", "The labels of the label file “\(name)” run past the end of its audio, so its headings were not used.")
         case (.cueSheet, .timesPastAudio):
-            // Translators: Notice that a cue sheet of an imported folder or archive was not used, because its tracks lie past the end of its audio. %@ is the cue sheet's name.
+            // Translators: Import notice when cue sheet was unused. %@: file name.
             return InterfaceText.line("cueSheet.sheetUnused.tracks", "The tracks of the cue sheet “\(name)” run past the end of its audio, so its headings were not used.")
         }
     }

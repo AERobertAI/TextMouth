@@ -13,28 +13,28 @@ import TextMouthParsers
 enum ImportProgressWording {
     /// The import overlay's title, which VoiceOver reads first.
     static var title: String {
-        // Translators: Title of the overlay that shows the imports under way. VoiceOver reads it first.
+        // Translators: Title of import progress overlay; read first by VoiceOver.
         InterfaceText.line("importProgress.title", "Importing Books")
     }
 
     /// What the overlay says as a ZIP import starts, before its archive is
     /// opened.
     static var startingArchive: String {
-        // Translators: Line of the import overlay as a ZIP import starts, before its archive is opened. Ends with an ellipsis written as three full stops, which says the work goes on.
+        // Translators: Import overlay when ZIP import starts, before opening archive. Ends with three full stops.
         InterfaceText.line("importProgress.startingArchive", "Extracting archive...")
     }
 
     /// The overlay's line while a chosen folder is looked through for books.
     static var lookingThroughFolder: String {
-        // Translators: Line of the import overlay while TextMouth looks through a folder chosen to import, to find the books in it. Ends with an ellipsis written as three full stops, which says the work goes on.
+        // Translators: Import overlay while scanning a folder for books. Ends with three full stops.
         InterfaceText.line("importProgress.lookingThroughFolder", "Looking through the folder...")
     }
 
     /// Why a book that lies loose in a folder among other files was left out.
     static var looseBookUnsure: String {
-        // Translators: Why a book was not imported: its unpacked files lie in a folder among other files, and the app can't tell which files are the book's. Follows the folder's name and a colon. A second sentence says what to do.
+        // Translators: Import error: unpacked book mixed with other files. Follows folder name and colon; advice follows.
         let unsure = InterfaceText.line("importProgress.looseBookUnsure", "An unpacked book lies among other files here, and TextMouth can’t tell which files are its own.")
-        // Translators: What to do about an unpacked book that lies among other files: the folder is a folder on the disk.
+        // Translators: Advice for an unpacked book among other files; "folder" is a disk folder.
         let advice = InterfaceText.line("importProgress.looseBookAdvice", "Put the book’s files into a folder of their own, then import that folder.")
         return SentenceWording.joined([unsure, advice])
     }
@@ -52,7 +52,7 @@ enum ImportProgressWording {
     /// (REV13; it said "0 of 1 books processed"). A book skipped as a
     /// duplicate, or one that failed, is processed too.
     static func count(done: Int, of total: Int) -> String {
-        // Translators: The total of the import overlay's count: how many books are being imported, whether each is done, skipped as a duplicate, or failed. %lld is the number of books. Follows "3 of".
+        // Translators: Import overlay total, following "3 of". %lld: book count (done, skipped, or failed).
         part(done, of: InterfaceText.line("importProgress.count", "\(number: total) books processed"))
     }
 
@@ -61,7 +61,7 @@ enum ImportProgressWording {
     /// bytes they declare: "Extracting “Library Export.zip”: 120 of 300
     /// items, 1.2 GB of 3.4 GB...".
     static func extracting(archive: String, progress: ArchiveExtractionProgress) -> String {
-        // Translators: Line of the import overlay while an archive is extracted. %1$@ is the archive's name and %2$@ how far the extraction has got, such as "120 of 300 items, 1.2 GB of 3.4 GB". Ends with an ellipsis written as three full stops.
+        // Translators: Import overlay while extracting archive. %1$@: archive name. %2$@: progress ("120 of 300 items, 1.2 GB of 3.4 GB"). Ends with three full stops.
         InterfaceText.line("importProgress.extracting", "Extracting “\(archive)”: \(extracted(progress))...")
     }
 
@@ -70,10 +70,10 @@ enum ImportProgressWording {
     /// no bytes, folders and empty files alone, is counted by its items
     /// alone.
     static func extracted(_ progress: ArchiveExtractionProgress) -> String {
-        // Translators: The total of an archive extraction's count: how many items (files and folders) the archive holds. %lld is the number of items. Follows "120 of".
+        // Translators: Count in feed conflict, mixed feed, export, or archive total (after "120 of"). %lld: count.
         let items = part(progress.entriesDone, of: InterfaceText.line("common.countItems", "\(number: progress.entries) items"))
         guard progress.bytes > 0 else { return items }
-        // Translators: How many bytes of an archive's declared total have been extracted. %1$@ is the size done and %2$@ the total size, each with its unit, such as "1.2 GB of 3.4 GB".
+        // Translators: Archive extracted size or audio editor cursor/length (spoken or clock). %1$@: done/cursor. %2$@: total/length.
         let bytes = InterfaceText.line("common.valueOfValue", "\(size(progress.bytesDone)) of \(size(progress.bytes))")
         return SentenceWording.commaJoined([items, bytes])
     }
@@ -90,7 +90,7 @@ enum ImportProgressWording {
     /// 100: “Moby Dick.epub”, reading its text". `name` is the book's file,
     /// or a DAISY book's folder, as the archive names it.
     static func book(_ name: String, number: Int, of total: Int, step: ImportStep) -> String {
-        // Translators: Line of the import overlay for one book of a ZIP batch. %1$lld is the book's place in the batch, %2$lld the number of books, %3$@ the book's file name, and %4$@ what is being done to it, such as "reading its text".
+        // Translators: Import overlay for one book in a ZIP batch. %1$lld: index. %2$lld: total. %3$@: file name. %4$@: step ("reading its text").
         InterfaceText.line("importProgress.book.numberOfTotal", "Book \(number: number) of \(number: total): “\(name)”, \(self.step(step))")
     }
 
@@ -101,10 +101,10 @@ enum ImportProgressWording {
     /// archive: 12 of 30 items, 120 MB of 340 MB" (FR10).
     static func book(_ name: String, step: ImportStep, extraction: ArchiveExtractionProgress? = nil) -> String {
         guard let extraction else {
-            // Translators: Line of the import overlay for the one book being imported. %1$@ is the book's file name and %2$@ what is being done to it, such as "reading its text".
+            // Translators: Import overlay for one book. %1$@: file name. %2$@: step ("reading its text").
             return InterfaceText.line("importProgress.book.quote", "“\(name)”, \(self.step(step))")
         }
-        // Translators: Line of the import overlay for an archive holding one audiobook, while it is extracted. %1$@ is the archive's file name, %2$@ the step, such as "extracting the archive", and %3$@ how far the extraction has got, such as "12 of 30 items, 120 MB of 340 MB".
+        // Translators: Import overlay (audiobook archive). %1$@: archive file name. %2$@: step ("extracting the archive"). %3$@: progress ("12 of 30 items, 120 MB of 340 MB").
         return InterfaceText.line("importProgress.book.colon", "“\(name)”, \(self.step(step)): \(extracted(extraction))")
     }
 
@@ -124,7 +124,7 @@ enum ImportProgressWording {
     static func timeOnBook(_ seconds: TimeInterval) -> String? {
         guard seconds.isFinite, seconds >= timeOnBookShownAfter else { return nil }
         let stepped = (seconds / timeOnBookStep).rounded(.down) * timeOnBookStep
-        // Translators: Line of the import overlay: how long the book under way has taken. %@ is the time in words, such as "1 minute, 5 seconds".
+        // Translators: Import overlay: elapsed time for current book. %@: spoken time ("1 minute, 5 seconds").
         return InterfaceText.line("importProgress.timeOnBook", "\(TimeFormatting.spoken(stepped)) on this book")
     }
 
@@ -156,7 +156,7 @@ enum ImportProgressWording {
     /// The tracks converted of a book's total: "12 of 176 tracks", or "0 of
     /// 1 track", as an import's line and the library's conversion say it.
     static func tracks(done: Int, of total: Int) -> String {
-        // Translators: The total of a count of audio tracks, such as the tracks of a book converted at import. %lld is the number of tracks. Follows "12 of".
+        // Translators: Audio track count total during import, following "12 of". %lld: track count.
         part(done, of: InterfaceText.line("importProgress.tracks", "\(number: total) tracks"))
     }
 
@@ -185,10 +185,10 @@ enum ImportProgressWording {
     static func timeLeft(_ seconds: TimeInterval) -> String {
         let rounded = TimeLeftEstimate.rounded(seconds)
         guard rounded > 0 else {
-            // Translators: Line of the import overlay and the feed downloads: the time left is under a minute.
+            // Translators: Import overlay and feed downloads: under a minute remaining.
             return InterfaceText.line("importProgress.timeLeft.minute", "Less than a minute left")
         }
-        // Translators: Line of the import overlay and the feed downloads: the estimated time left. %@ is the time in words, such as "4 minutes".
+        // Translators: Import overlay and feed downloads: estimated time left. %@: spoken time ("4 minutes").
         return InterfaceText.line("importProgress.timeLeft.about", "About \(TimeFormatting.spoken(rounded)) left")
     }
 
@@ -212,10 +212,10 @@ enum ImportProgressWording {
         case .atNextStep:
             return cancellingLine
         case .afterThisBook:
-            // Translators: Line of the import overlay once Cancel is pressed while a book is under way: the import stops after that book. Ends with an ellipsis written as three full stops.
+            // Translators: Import overlay after Cancel: stops after current book. Ends with three full stops.
             return InterfaceText.line("importProgress.cancelling", "Cancelling after this book...")
         case .stopsNow:
-            // Translators: Line of the import overlay once Cancel is pressed while a book is under way that Cancel stops at once, so the book is not imported and the import ends now. Ends with an ellipsis written as three full stops.
+            // Translators: Import overlay after Cancel: stops immediately, book not imported. Ends with three full stops.
             return InterfaceText.line("importProgress.cancellingNow", "Cancelling now...")
         }
     }
@@ -243,7 +243,7 @@ enum ImportProgressWording {
     /// and the feed downloads section while a download already being added
     /// to the library finishes (`FeedDownloadProgressWording.cancelling`).
     static var cancellingLine: String {
-        // Translators: Line of a progress display once Cancel is pressed: the work stops at its next step. Ends with an ellipsis written as three full stops.
+        // Translators: Progress display after Cancel: stops at next step. Ends with three full stops.
         InterfaceText.line("importProgress.cancellingLine", "Cancelling...")
     }
 
@@ -252,7 +252,7 @@ enum ImportProgressWording {
     /// or opened, each archive, each text made with New from Text, and each
     /// recording saved is an import of its own on the import queue.
     static func waiting(_ count: Int) -> String {
-        // Translators: Line of the import overlay: how many imports wait their turn behind the one shown. %lld is the number of imports waiting.
+        // Translators: Import overlay: queued imports behind current one. %lld: waiting count.
         InterfaceText.line("importProgress.waiting", "\(number: count) more imports waiting")
     }
 
@@ -287,10 +287,10 @@ enum ImportProgressWording {
     static func quarter(of subject: String, done: Int, total: Int, secondsLeft: TimeInterval?) -> String {
         let progress = count(done: done, of: total)
         guard let secondsLeft else {
-            // Translators: VoiceOver announcement as a ZIP batch that has run long passes a quarter of its books, with no estimate of the time left. %1$@ is the archive's name and %2$@ how far it has got, such as "25 of 100 books processed".
+            // Translators: VoiceOver announcement at quarter marks of long ZIP import (no time estimate). %1$@: archive name. %2$@: progress ("25 of 100 books processed").
             return InterfaceText.line("importProgress.quarter.withoutTimeLeft", "Importing “\(subject)”: \(progress).")
         }
-        // Translators: VoiceOver announcement as a ZIP batch that has run long passes a quarter of its books. %1$@ is the archive's name, %2$@ how far it has got, such as "25 of 100 books processed", and %3$@ the time left, such as "about 4 minutes left", starting with a lowercase letter.
+        // Translators: VoiceOver announcement at quarter marks of long ZIP import. %1$@: archive name. %2$@: progress ("25 of 100 books processed"). %3$@: lowercase time left ("about 4 minutes left").
         return InterfaceText.line("importProgress.quarter.withTimeLeft", "Importing “\(subject)”: \(progress), \(lowercasedFirst(timeLeft(secondsLeft))).")
     }
 
@@ -304,17 +304,17 @@ enum ImportProgressWording {
         guard imported + failed > 0 else {
             return noNewBooks(in: subject, alreadyInLibrary: skippedDuplicates)
         }
-        // Translators: Part of the announcement that a ZIP batch ended: how many books were imported. %lld is the number of books.
+        // Translators: Part of ZIP batch completion announcement: imported books. %lld: book count.
         var counts = [InterfaceText.line("importProgress.finished.imported", "\(number: imported) books imported")]
         if skippedDuplicates > 0 {
-            // Translators: Part of the announcement that a ZIP batch ended: how many books were skipped because the library already held them. %lld is the number of books.
+            // Translators: Part of ZIP batch completion announcement: skipped duplicates. %lld: book count.
             counts.append(InterfaceText.line("importProgress.finished.duplicates", "\(number: skippedDuplicates) skipped as duplicates"))
         }
         if failed > 0 {
-            // Translators: Part of the announcement that a ZIP batch ended: how many books failed to import. %lld is the number of books.
+            // Translators: Count of failed feed downloads (after done count) or failed ZIP book imports. %lld: count.
             counts.append(InterfaceText.line("common.countFailed", "\(number: failed) failed"))
         }
-        // Translators: VoiceOver announcement once a ZIP batch has ended. %1$@ is the archive's name and %2$@ the counts, such as "97 books imported, 2 skipped as duplicates, 1 failed".
+        // Translators: VoiceOver announcement when ZIP batch finishes. %1$@: archive name. %2$@: counts ("97 books imported, 2 skipped as duplicates, 1 failed").
         return InterfaceText.line("importProgress.finished.zipBatch", "Finished importing “\(subject)”: \(counts.formatted(.list(type: .and, width: .narrow).locale(InterfaceLanguage.current.locale))).")
     }
 
@@ -329,16 +329,16 @@ enum ImportProgressWording {
     static func noNewBooks(in subject: String, alreadyInLibrary duplicates: Int) -> String {
         switch duplicates {
         case ...0:
-            // Translators: What the library says as an archive holds no book TextMouth reads. %@ is the archive's name. A sentence about what it holds may follow.
+            // Translators: Alert when archive has no readable book; contents may follow. %@: archive name.
             return InterfaceText.line("importProgress.noNewBooks.found", "No books were found in “\(subject)”.")
         case 1:
-            // Translators: What the library says as an archive holds one book, which the library already has. %@ is the archive's name.
+            // Translators: Alert when archive's single book is already in library. %@: archive name.
             return InterfaceText.line("importProgress.noNewBooks.book", "No new books in “\(subject)”: its one book was already in your library.")
         case 2:
-            // Translators: What the library says as an archive holds two books, both of which the library already has. %@ is the archive's name.
+            // Translators: Alert when archive's two books are already in library. %@: archive name.
             return InterfaceText.line("importProgress.noNewBooks.both", "No new books in “\(subject)”: both were already in your library.")
         default:
-            // Translators: What the library says as an archive holds three or more books, all of which the library already has. %1$@ is the archive's name and %2$lld the number of books.
+            // Translators: Alert when archive's three or more books are all in library. %1$@: archive name. %2$lld: book count.
             return InterfaceText.line("importProgress.noNewBooks.other", "No new books in “\(subject)”: all \(number: duplicates) were already in your library.")
         }
     }
@@ -350,7 +350,7 @@ enum ImportProgressWording {
     /// kept, or the entries a playlist skipped. The book is in the library,
     /// so it is no error.
     static var bookImportedTitle: String {
-        // Translators: Title of the library's alert as an import that added its book ends with something to tell, such as chapters left out. The book is in the library, so it is no error. Title case.
+        // Translators: Alert title: book imported with notices (not an error). Title case.
         InterfaceText.line("importProgress.bookImportedTitle", "Book Imported")
     }
 
@@ -358,7 +358,7 @@ enum ImportProgressWording {
     /// imported with it that the same is true of, by their files (B166):
     /// "The same applies to “02.wma” and “03.wma”."
     static func sameApplies(to fileNames: [String]) -> String {
-        // Translators: Sentence of the library's alert after several books were imported together. It follows what was said of one of them, such as "Part of “01.wma” could not be decoded and is kept as silence.", and says that the same is true of the others. %@ is their file names in curly quotes, one or more, listed as a sentence lists them, such as "“02.wma”" or "“02.wma”, “03.wma”, and 4 more".
+        // Translators: Import alert sentence after one book's message, naming others with same issue. %@: curly-quoted file list ("“02.wma”, “03.wma”, and 4 more").
         InterfaceText.line("importProgress.sameApplies", "The same applies to \(CountWording.quotedNames(fileNames)).")
     }
 
@@ -366,7 +366,7 @@ enum ImportProgressWording {
     /// something to tell than it has room for, `count` more: "There are
     /// messages about 290 more books. The debug log names them."
     static func messages(aboutMoreBooks count: Int) -> String {
-        // Translators: Last line of the library's alert after many books were imported together. The lines before it are messages about some of the books, such as "Part of “01.wma” could not be decoded and is kept as silence."; this line counts the books whose messages are left out. The debug log gives the names of those books, not the messages. %lld is how many books.
+        // Translators: Import alert last line: omitted book messages (debug log lists book names only). %lld: book count.
         InterfaceText.line("importProgress.messagesAboutMore", "There are messages about \(number: count) more books. The debug log names them.")
     }
 
@@ -375,14 +375,14 @@ enum ImportProgressWording {
     /// The title of the library's alert as a ZIP batch that brought no new
     /// book ends: nothing failed, so it is no error.
     static var nothingImportedTitle: String {
-        // Translators: Title of the library's alert as a ZIP batch that brought no new book ends. Nothing failed, so it is no error. Title case.
+        // Translators: Alert title when ZIP batch adds no new books (not an error). Title case.
         InterfaceText.line("importProgress.nothingImportedTitle", "Nothing Imported")
     }
 
     /// What the iPhone's alert under that title begins with when Try Again
     /// has brought nothing either (B318); the reason follows.
     static var failedAgain: String {
-        // Translators: First sentence of the alert "Nothing Imported" on the iPhone, after the listener pressed Try Again and the import of the same file failed once more. The reason follows as a sentence of its own.
+        // Translators: iPhone "Nothing Imported" alert, first sentence after Try Again fails again; reason follows.
         InterfaceText.line("importProgress.failedAgain", "It failed again.")
     }
 
@@ -391,7 +391,7 @@ enum ImportProgressWording {
     /// cancelled it. The books that came in are in the library, so it is no
     /// error, and the title says some files are not.
     static var someFilesNotImportedTitle: String {
-        // Translators: Title of the library's alert as a ZIP batch that added at least one book ends having left some files out: a file failed or the batch was cancelled. Title case.
+        // Translators: Alert title when ZIP batch added some books but failed or cancelled others. Title case.
         InterfaceText.line("importProgress.someFilesNotImportedTitle", "Some Files Not Imported")
     }
 
@@ -400,7 +400,7 @@ enum ImportProgressWording {
     /// pages left out): the plural of `bookImportedTitle`, since its message
     /// opens "Imported 3 books, but ...".
     static var booksImportedTitle: String {
-        // Translators: Title of the library's alert as a ZIP batch that added several books ends with something to tell about some of them, such as chapters left out. Title case.
+        // Translators: Alert title: ZIP batch imported books with notices. Title case.
         InterfaceText.line("importProgress.booksImportedTitle", "Books Imported")
     }
 
@@ -409,7 +409,7 @@ enum ImportProgressWording {
     /// nothing in: the library already held every book, so "Nothing
     /// Imported" would be no truer than "Book Imported".
     static var alreadyInLibraryTitle: String {
-        // Translators: Title of the library's alert as a ZIP batch that found books but added none, or a TextMouth package (a .tmb file holding one book), because the library already held every book. Title case.
+        // Translators: Alert title when a ZIP batch or .tmb package adds no new books. Title case.
         InterfaceText.line("importProgress.alreadyInLibraryTitle", "Already in Library")
     }
 
@@ -420,10 +420,10 @@ enum ImportProgressWording {
     /// to look for: "“Harbor” is already in your library, as “Tide Tables”."
     static func alreadyInLibrary(_ title: String, listedAs listedTitle: String) -> String {
         guard title != listedTitle else {
-            // Translators: What the library's alert says as a TextMouth package (a .tmb file holding one book) was chosen to import and nothing was imported, because the library already has the book. %@ is the book's title.
+            // Translators: Alert when a .tmb package book is already in library. %@: book title.
             return InterfaceText.line("importProgress.alreadyInLibrary", "“\(title)” is already in your library.")
         }
-        // Translators: What the library's alert says as a TextMouth package (a .tmb file holding one book) was chosen to import and nothing was imported, because the library already has the book, under another title. %1$@ is the title the package gives the book and %2$@ the title the library lists it under.
+        // Translators: Alert when a .tmb package book is already in library under another title. %1$@: package title. %2$@: library title.
         return InterfaceText.line("importProgress.alreadyInLibrary.listedAs", "“\(title)” is already in your library, as “\(listedTitle)”.")
     }
 
@@ -483,14 +483,14 @@ enum ImportProgressWording {
         guard files.total > 0 else {
             return SentenceWording.joined([opening, holdsNoFiles])
         }
-        // Translators: Sentence of the alert about an archive that holds no book: what it holds instead. %@ is the kinds of files it holds with their counts, such as "176 .ogg files" or "10 .jpg files, 3 .png files, and 4 other files".
+        // Translators: Alert sentence for archive with no books. %@: file counts ("176 .ogg files" or "10 .jpg files, 3 .png files, and 4 other files").
         let holds = InterfaceText.line("importProgress.noBooksFound", "It holds \(kindsHeld(files)), which TextMouth does not import.")
         return SentenceWording.joined([opening, holds] + adviceSentences(for: files))
     }
 
     /// The sentence that a place of files holds none.
     private static var holdsNoFiles: String {
-        // Translators: Sentence of the alert about an archive or folder that holds no book: it holds no files at all.
+        // Translators: Alert sentence for an empty archive or folder.
         InterfaceText.line("importProgress.holdsNoFiles", "It holds no files.")
     }
 
@@ -507,12 +507,12 @@ enum ImportProgressWording {
     /// Notes” holds no unpacked book and no audio tracks to import as one book.
     /// It holds 1 .txt file."
     static func noBookInFolder(named name: String, holding files: NonBookFiles) -> String {
-        // Translators: What the library says as a folder chosen to import holds no unpacked book and no audio tracks. %@ is the folder's name. A sentence about what it holds follows.
+        // Translators: Library alert when chosen folder has no book or audio tracks; contents follow. %@: folder name.
         let opening = InterfaceText.line("importProgress.noBookInFolder", "“\(name)” holds no unpacked book and no audio tracks to import as one book.")
         guard files.total > 0 else {
             return SentenceWording.joined([opening, holdsNoFiles])
         }
-        // Translators: Sentence of the alert about a folder that holds no book: what it holds instead. %@ is the kinds of files it holds with their counts, such as "1 .txt file" or "10 .jpg files, 3 .png files, and 4 other files".
+        // Translators: Sentence in empty-folder alert or index conflict. %@: file/episode/library counts list.
         let holds = InterfaceText.line("common.itHoldsValue", "It holds \(kindsHeld(files)).")
         return SentenceWording.joined([opening, holds] + adviceSentences(for: files))
     }
@@ -523,14 +523,14 @@ enum ImportProgressWording {
         let kinds = files.kinds
         var phrases = kinds.prefix(namedFileKinds).map { kind in
             kind.fileExtension.isEmpty
-                // Translators: Part of a list of the kinds of file a place holds: how many files have no extension. %lld is the number of files.
+                // Translators: File-type list item: files without an extension. %lld: file count.
                 ? InterfaceText.line("importProgress.kindsHeld.extension", "\(number: kind.count) files without an extension")
-                // Translators: Part of a list of the kinds of file a place holds: how many files have one extension. %1$lld is the number of files and %2$@ the extension without its dot, such as "ogg". The dot before the extension is part of the text.
+                // Translators: File-type list item. %1$lld: file count. %2$@: extension without dot ("ogg"); keep the dot.
                 : InterfaceText.line("importProgress.kindsHeld.files", "\(number: kind.count) .\(kind.fileExtension) files")
         }
         let others = kinds.dropFirst(namedFileKinds).reduce(0) { $0 + $1.count }
         if others > 0 {
-            // Translators: Last part of a list of the kinds of file a place holds: how many files of the kinds not named. %lld is the number of files.
+            // Translators: Last file-type list item: unlisted file types. %lld: file count.
             phrases.append(InterfaceText.line("importProgress.kindsHeld.other", "\(number: others) other files"))
         }
         return CountWording.list(phrases)
@@ -539,14 +539,14 @@ enum ImportProgressWording {
     /// Announced once the import of one book has ended: "Finished importing
     /// “Moby Dick.epub”."
     static func finished(book subject: String) -> String {
-        // Translators: VoiceOver announcement once the import of one book has ended. %@ is the book's file name.
+        // Translators: VoiceOver announcement when one book finishes importing. %@: file name.
         InterfaceText.line("importProgress.finished.oneBook", "Finished importing “\(subject)”.")
     }
 
     /// How many books imports brought in, where naming each would take long
     /// to hear: "Imported 12 books."
     static func imported(_ count: Int) -> String {
-        // Translators: Sentence: how many books were imported. VoiceOver says it when several imports are told of together, and the alert about a ZIP batch that was cancelled shows it. %lld is the number of books.
+        // Translators: Announcement for batch import and cancelled ZIP alert. %lld: book count.
         InterfaceText.line("zipImportResult.failureSummary.imported", "Imported \(number: count) books.")
     }
 
@@ -557,13 +557,13 @@ enum ImportProgressWording {
     static func chapterNaming(_ report: ChapterNamingReport) -> String {
         switch report.stopped {
         case .cancelled:
-            // Translators: VoiceOver announcement as an import ends after the reader cancelled the naming of a talking book's chapters from its audio: the book was imported with the chapter names its own book gives.
+            // Translators: VoiceOver announcement after import when audio chapter naming was cancelled.
             return InterfaceText.line("importProgress.chapterNamingCancelled", "Naming the chapters was cancelled. The book keeps its own chapter names.")
         case .leftTheScreen:
-            // Translators: VoiceOver announcement on the iPhone as an import ends whose naming of a talking book's chapters from its audio stopped because TextMouth left the screen (the phone was locked, or another app was opened): the book was imported with the chapter names its own book gives.
+            // Translators: iPhone VoiceOver announcement: audio chapter naming stopped when app left screen.
             return InterfaceText.line("importProgress.chapterNamingLeftTheScreen", "Naming the chapters stopped when TextMouth left the screen. The book keeps its own chapter names.")
         case nil:
-            // Translators: VoiceOver announcement as an import ends that named a talking book's chapters from its audio. %1$@ is how many chapters were given a name heard in the audio, with digit grouping, and %2$lld how many chapters were tried; "chapters" agrees with the second number.
+            // Translators: VoiceOver announcement after audio chapter naming. %1$@: named count (grouped). %2$lld: tried count; "chapters" agrees with %2$lld.
             return InterfaceText.line("importProgress.chaptersNamed", "Named \(report.named.interfaceFormatted()) of \(number: report.heard) chapters from the audio.")
         }
     }
@@ -586,7 +586,7 @@ enum ImportProgressWording {
     /// Announced as an import that ran long fails; the library's alert says
     /// why, in the same opening words (`ImportFailure.errorDescription`).
     static func failed(_ subject: String) -> String {
-        // Translators: VoiceOver announcement as an import that ran long fails. %@ is the file's name. The library's alert says why.
+        // Translators: VoiceOver announcement when a long import fails. %@: file name.
         InterfaceText.line("importProgress.failed", "Could not import “\(subject)”.")
     }
 
@@ -595,7 +595,7 @@ enum ImportProgressWording {
     /// What Speak Import Progress says with no import under way; with one,
     /// it says what VoiceOver reads for the overlay.
     static var noImportUnderWay: String {
-        // Translators: What the Speak Import Progress command says when no import is under way.
+        // Translators: Spoken by Speak Import Progress when no import is running.
         InterfaceText.line("importProgress.noImportUnderWay", "No import is under way.")
     }
 }

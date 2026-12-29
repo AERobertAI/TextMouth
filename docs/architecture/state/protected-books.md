@@ -5,14 +5,17 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 A book whose own file has a password opens through the person's password, from memory, and leaves no plain copy of its text on disk.
 
 ## What opens, and what does not
-<!-- id: protected-books-formats; keys: ZipCrypto, WinZip AES, PDF, Word, Office Open XML, 7z, RAR, 7zAES; status: incomplete; issues: FR41; src: TextMouth/Archives/ZipDecryptor.swift, TextMouth/Parsers/OfficeCryptoDecryptor.swift, TextMouth/Parsers/UnlockedSources.swift -->
+<!-- id: protected-books-formats; keys: ZipCrypto, WinZip AES, PDF, Word, 7z, RAR, Argon2id, AES-GCM; status: incomplete; issues: FR41; src: TextMouth/Archives/ZipDecryptor.swift, TextMouth/Parsers/OfficeCryptoDecryptor.swift, TextMouth/Parsers/OpenDocumentDecryptor.swift, TextMouth/Parsers/Argon2id.swift, TextMouth/Parsers/UnlockedSources.swift -->
 
 - Opens:
   - a ZIP-based book (EPUB, DAISY, comic archive, KFX, DOCX, ODT) with ZipCrypto or WinZip AES encryption on its entries;
   - a RAR or 7z archive, or a .cbr or .cb7 comic, with a password on its files or headers;
   - a PDF with a user password;
-  - and a Word document saved with a password (Standard or Agile encryption).
-- Refused with words that say a password is why: Word 97-2003 and OpenDocument encrypted by its own manifest; and a protected ZIP whose contents pass 4 GB (`EncryptedArchiveError`, which names the files it could not read; a follow-up).
+  - a Word document saved with a password (Standard or Agile encryption);
+  - a Word 97-2003 document (RC4 or RC4 CryptoAPI, `LegacyWordEncryption`, sharing Excel's RC4);
+  - and an OpenDocument file encrypted by its own manifest (`OpenDocumentDecryptor`: per-entry AES-CBC or Blowfish with PBKDF2, or LibreOffice 24.2+ wholesome `encrypted-package` with AES-GCM and Argon2id up to 256 MiB, 16 lanes, and 10 passes).
+    Both open into memory, and Remove Password writes the plain or inner package.
+- Refused with words that say a password is why: Word 6 and 95, Word's XOR obfuscation, OpenDocument schemes TextMouth does not know or Argon2id parameters past its limits; and a protected ZIP whose contents pass 4 GB (`EncryptedArchiveError`, which names the files it could not read; a follow-up).
 - A protected ZIP, RAR, or 7z collection (several books, or tracks) is asked for once and then imported as a plain one (see Protected and large collections, below).
 - Not built: protecting a book that has none, a sealed copy of the text, hiding a title the format encrypts, and an audiobook that stays protected: a protected collection's tracks are kept plain, and a True Audio file with a password is refused.
 - A PowerPoint or Excel file in a ZIP package with its entries encrypted opens as other ZIP-based books do, and one saved with a password (an encrypted package in a compound file) is unlocked as a Word document is; the readers are in [Slides, sheets, and iWork imports](imports-slides-sheets.md).

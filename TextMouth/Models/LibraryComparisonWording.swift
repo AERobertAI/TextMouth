@@ -13,13 +13,13 @@ import TextMouthParsers
 enum LibraryComparisonWording {
     /// The sheet's title, and the command's.
     static var title: String {
-        // Translators: Title of the Compare Libraries sheet, and the name of the command in Storage settings that opens it. The sheet lists what differs between this library and another copy of it.
+        // Translators: Compare Libraries sheet title and Storage settings command name.
         InterfaceText.line("libraryComparison.title", "Compare Libraries")
     }
 
     /// The title the sheet speaks when it opens, naming what it compares.
     static var sheetLabel: String {
-        // Translators: Spoken label of the Compare Libraries sheet when it opens: its title, then the word results.
+        // Translators: Spoken label when Compare Libraries sheet opens: title, then "results".
         InterfaceText.line("libraryComparison.sheetLabel", "Compare Libraries, results")
     }
 
@@ -39,18 +39,18 @@ enum LibraryComparisonWording {
         /// The sheet's own names: "this copy" and "the other copy".
         static var sheet: Names {
             Names(
-                // Translators: What the Compare Libraries sheet calls the library in use inside a sentence, in lower case: "Book only in this copy".
+                // Translators: Compare Libraries name for active library, lowercase (like "Book only in this copy").
                 this: InterfaceText.line("names.sheet.copy", "this copy"),
-                // Translators: What the Compare Libraries sheet calls the folder compared with the library in use, inside a sentence, in lower case: "Book only in the other copy".
+                // Translators: Compare Libraries name for compared folder, lowercase (like "Book only in the other copy").
                 other: InterfaceText.line("names.sheet.other", "the other copy"))
         }
         /// The names Use This Library's confirmation uses, as it speaks of
         /// a library to switch to.
         static var useThisLibrary: Names {
             Names(
-                // Translators: What the Use This Library confirmation calls the library TextMouth is using now, inside a sentence, in lower case.
+                // Translators: Use This Library confirmation name for active library, lowercase in a sentence.
                 this: InterfaceText.line("names.useThisLibrary.current", "the library in use"),
-                // Translators: What the Use This Library confirmation calls the copy in the folder the listener chose, inside a sentence, in lower case.
+                // Translators: Use This Library confirmation name for chosen folder's copy, lowercase in a sentence.
                 other: InterfaceText.line("names.useThisLibrary.folder", "the copy in this folder"))
         }
 
@@ -63,15 +63,15 @@ enum LibraryComparisonWording {
     /// "on" or "off", for an option's value.
     static func onOrOff(_ value: Bool) -> String {
         value
-            // Translators: The value of a Reading List option that is switched on, in lower case, inside a sentence of Compare Libraries: "Reading list: “Skip finished books” is on in this copy and off in the other copy."
+            // Translators: Reading List option value in Compare Libraries sentence ("is on... and off..."). Lowercase.
             ? InterfaceText.line("libraryComparison.onOrOff.switchedOn", "on")
-            // Translators: The value of a Reading List option that is switched off, in lower case, inside a sentence of Compare Libraries: "Reading list: “Skip finished books” is on in this copy and off in the other copy."
+            // Translators: Reading List option value in Compare Libraries sentence ("is on... and off..."). Lowercase.
             : InterfaceText.line("libraryComparison.onOrOff.switchedOff", "off")
     }
 
     /// What a reading list book that neither copy's library holds is called.
     static var unknownBookTitle: String {
-        // Translators: What Compare Libraries calls a Reading List book that neither copy's library holds, in lower case, inside a sentence.
+        // Translators: Compare Libraries phrase for Reading List book absent from both copies. Lowercase, in sentence.
         InterfaceText.line("libraryComparison.unknownBookTitle", "a book that is not in the library")
     }
 
@@ -91,9 +91,9 @@ enum LibraryComparisonWording {
         folder: String
     ) -> String {
         let counted = differences == 0
-            // Translators: First sentence of the results of Compare Libraries when the two copies do not differ. %@ is the other copy's folder path.
+            // Translators: Compare Libraries results, first sentence (no differences). %@: other copy's folder path.
             ? InterfaceText.line("libraryComparison.countSentence.noDifferences", "No differences between this library and the copy in \(folder).")
-            // Translators: First sentence of the results of Compare Libraries. %1$lld is how many differences there are, a count; %2$@ is the other copy's folder path.
+            // Translators: Compare Libraries results, first sentence. %1$lld: difference count. %2$@: other copy's folder path.
             : InterfaceText.line("libraryComparison.countSentence.differences", "\(number: differences) differences between this library and the copy in \(folder).")
         return SentenceWording.joined([counted]
             + unreadableBooksSentences(thisCopy: thisUnreadableRows, otherCopy: otherUnreadableRows)
@@ -105,7 +105,7 @@ enum LibraryComparisonWording {
     /// list. Empty when it could read them all (B97).
     static func unreadableBooksSentences(thisCopy: Int, otherCopy: Int, names: Names = .sheet) -> [String] {
         [(thisCopy, names.this), (otherCopy, names.other)].filter { $0.0 > 0 }.map { count, copyName in
-            // Translators: Sentence of the results of Compare Libraries, and of Use This Library's account: the library index of one copy holds books this version of TextMouth can't read. %1$lld is how many books, a count; %2$@ names the copy, in lower case, such as "this copy", "the other copy" or "the library in use".
+            // Translators: Compare Libraries and Use This Library: books unreadable by this version. %1$lld: book count. %2$@: lowercase copy name ("this copy").
             InterfaceText.line("libraryComparison.unreadableBooks", "\(number: count) books in \(copyName) couldn't be read, so the comparison may be missing differences.")
         }
     }
@@ -113,9 +113,9 @@ enum LibraryComparisonWording {
     /// What the files not read mean for the list.
     static func unreadCountSentence(_ count: Int) -> String {
         SentenceWording.joined([
-            // Translators: Sentence of the results of Compare Libraries: some files could not be read. %lld is how many files, a count.
+            // Translators: Compare Libraries results: unread files. %lld: file count.
             InterfaceText.line("libraryComparison.unreadCountSentence.couldnt", "\(number: count) files couldn't be read, so the comparison may be missing differences."),
-            // Translators: Sentence of the results of Compare Libraries that follows the count of unread files: the files are listed after the differences.
+            // Translators: Compare Libraries results sentence following unread-file count.
             InterfaceText.line("libraryComparison.unreadCountSentence.listed", "They are listed after the differences."),
         ])
     }
@@ -124,9 +124,9 @@ enum LibraryComparisonWording {
     /// could not be read, so nothing could be compared.
     static func nothingComparedSentence(folder: String) -> String {
         SentenceWording.joined([
-            // Translators: First sentence of the results of Compare Libraries when the other copy's library index could not be read. %@ is the other copy's folder path.
+            // Translators: Compare Libraries results, first sentence (other index unreadable). %@: other folder path.
             InterfaceText.line("libraryComparison.nothingCompared.because", "Nothing could be compared with the copy in \(folder), because a file the comparison needs couldn't be read."),
-            // Translators: Sentence of the results of Compare Libraries saying the unread files are listed below.
+            // Translators: Compare Libraries results: unread files appear below.
             InterfaceText.line("libraryComparison.nothingComparedSentence.listed", "The files that couldn't be read are listed."),
         ])
     }
@@ -134,74 +134,74 @@ enum LibraryComparisonWording {
     /// What the sheet says while it works, naming the folder.
     static func comparingSentence(folder: String) -> String {
         SentenceWording.joined([
-            // Translators: First sentence of what the Compare Libraries sheet says while it works. %@ is the other copy's folder path.
+            // Translators: Compare Libraries progress, first sentence. %@: other copy's folder path.
             InterfaceText.line("libraryComparison.comparingSentence.copy", "Comparing this library with the copy in \(folder)."),
-            // Translators: Sentence of what the Compare Libraries sheet says while it works: a library kept in a cloud drive is slow because files that are only in the cloud are downloaded first.
+            // Translators: Compare Libraries progress: cloud files download first.
             InterfaceText.line("libraryComparison.comparingSentence.downloaded", "A library in the cloud can take a while: its cloud-only files are downloaded to this Mac to be read."),
-            // Translators: Last sentence of what the Compare Libraries sheet says while it works: the comparison changes nothing in either copy.
+            // Translators: Compare Libraries progress, last sentence.
             InterfaceText.line("libraryComparison.comparingSentence.nothing", "Nothing is changed."),
         ])
     }
 
     /// What is spoken now and then during a long comparison.
     static func progressSentence(seconds: Int) -> String {
-        // Translators: VoiceOver announcement now and then during a long Compare Libraries comparison. %lld is how many seconds it has taken so far, a count. Escape is the key that stops it.
+        // Translators: Periodic VoiceOver announcement during Compare Libraries. %lld: elapsed seconds. "Escape": stop key.
         InterfaceText.line("libraryComparison.progressSentence", "Still comparing: \(number: seconds) seconds so far. Press Escape to stop.")
     }
 
     /// The label of the list of files that were not read.
     static var unreadListLabel: String {
-        // Translators: Label of the list of files the Compare Libraries comparison could not read.
+        // Translators: Label of unread-files list in Compare Libraries.
         InterfaceText.line("libraryComparison.unreadListLabel", "Files not read")
     }
 
     /// What the sheet says when the folder holds another library.
     static func differentLibrarySentence(folder: String) -> String {
-        // Translators: What the Compare Libraries sheet says when the chosen folder holds a different library. %@ is the folder's path.
+        // Translators: Compare Libraries message when folder holds a different library. %@: folder path.
         InterfaceText.line("libraryComparison.differentLibrarySentence", "The folder \(folder) holds a different library, so nothing was compared.")
     }
 
     /// What the sheet says once the listener stopped it.
     static var stoppedSentence: String {
-        // Translators: What the Compare Libraries sheet says once the listener stopped the comparison.
+        // Translators: Compare Libraries message after user stops comparing.
         InterfaceText.line("libraryComparison.stoppedSentence", "Comparing stopped. Nothing was changed.")
     }
 
     /// The folder panel's title, message, and prompt, for choosing the copy.
     static var panelTitle: String {
-        // Translators: Title of the folder panel in which the listener chooses the other copy of the library to compare.
+        // Translators: Folder panel title for choosing library copy to compare.
         InterfaceText.line("libraryComparison.panelTitle", "Choose the Copy to Compare")
     }
     static var panelMessage: String {
-        // Translators: Message of the folder panel in which the listener chooses the other copy of the library to compare.
+        // Translators: Folder panel message for choosing library copy to compare.
         InterfaceText.line("libraryComparison.panelMessage", "Choose the folder that holds another copy of this library. Nothing in it is changed.")
     }
     static var panelPrompt: String {
-        // Translators: Button of the folder panel that starts comparing the library with the chosen copy.
+        // Translators: Folder panel button that starts comparing libraries.
         InterfaceText.line("libraryComparison.panelPrompt", "Compare")
     }
 
     /// The words for a button that copies every sentence of the results.
     static var copyLabel: String {
-        // Translators: Button of the Compare Libraries sheet that copies the results to the clipboard.
+        // Translators: Compare Libraries button: copies results to clipboard.
         InterfaceText.line("libraryComparison.copyLabel", "Copy Results")
     }
     static var copyHint: String {
-        // Translators: VoiceOver hint of the Copy Results button of the Compare Libraries sheet.
+        // Translators: VoiceOver hint of Copy Results button in Compare Libraries.
         InterfaceText.line("libraryComparison.copyHint", "Copies the count and every difference as text, one to a line.")
     }
     /// What is announced once the results are on the clipboard.
     static var copiedSentence: String {
-        // Translators: VoiceOver announcement once the Compare Libraries results are on the clipboard.
+        // Translators: VoiceOver announcement after Compare Libraries results copy.
         InterfaceText.line("libraryComparison.copiedSentence", "Results copied to the clipboard.")
     }
     /// The Storage settings button that opens the sheet, and what VoiceOver calls it.
     static var buttonTitle: String {
-        // Translators: Button in Storage settings that opens the Compare Libraries sheet. The ellipsis shows that a choice follows.
+        // Translators: Storage settings button opening Compare Libraries sheet. Keep ellipsis.
         InterfaceText.line("libraryComparison.buttonTitle", "Compare Libraries…")
     }
     static var stopHint: String {
-        // Translators: VoiceOver hint of the Stop button of the Compare Libraries sheet.
+        // Translators: VoiceOver hint of Stop button in Compare Libraries sheet.
         InterfaceText.line("libraryComparison.stopHint", "Stops comparing. Nothing in either copy has been changed.")
     }
 
@@ -210,7 +210,7 @@ enum LibraryComparisonWording {
 
     /// The sentence that ends a list of unread files cut short.
     static func moreUnreadSentence(_ count: Int) -> String {
-        // Translators: Last line of the list of unread files in Compare Libraries when the list is cut short. %lld is how many more files could not be read, a count.
+        // Translators: Compare Libraries truncated unread-files list, last line. %lld: additional unread files.
         InterfaceText.line("libraryComparison.moreUnreadSentence", "And \(number: count) more files couldn't be read.")
     }
 
@@ -222,13 +222,13 @@ enum LibraryComparisonWording {
         case .bookOnlyIn(let side, let book):
             let place = names.callSide(side)
             let phrase = bookPhrase(book)
-            // Translators: A difference found by Compare Libraries. %1$@ is a copy of the library (this copy or the other copy), %2$@ is a book's title and, when known, its author.
+            // Translators: Compare Libraries difference. %1$@: library copy. %2$@: book title (and author, if known).
             return InterfaceText.line("libraryComparison.sentence.bookOnlyIn", "Book only in \(place): \(phrase).")
         case .bookFiledDifferently(let book, let thisFolder, let otherFolder):
             let title = book.title
             let here = folderPhrase(thisFolder)
             let there = folderPhrase(otherFolder)
-            // Translators: A difference found by Compare Libraries. %1$@ is a book's title, %2$@ says where this copy files it (at the top of the library, or in a folder), %3$@ is this copy, %4$@ says where the other copy files it, %5$@ is the other copy.
+            // Translators: Compare Libraries difference. %1$@: book title. %2$@: this copy's location. %3$@: this copy. %4$@: other copy's location. %5$@: other copy.
             return InterfaceText.line("libraryComparison.sentence.bookFiledDifferently", "\(title) is filed \(here) in \(names.this) and \(there) in \(names.other).")
         case .positionNewer(let book, let side, let newer, let older):
             let title = book.title
@@ -237,19 +237,19 @@ enum LibraryComparisonWording {
             let olderName = names.callSide(side.opposite).capitalizedFirst
             // The older copy either has an older place or none at all.
             let olderWords = older.map { place in
-                // Translators: Second sentence of a position difference found by Compare Libraries. %1$@ is a copy of the library, capitalized, and %2$@ is the place it has saved, such as "chapter 3, 41%".
+                // Translators: Compare Libraries position difference, or Use This Library tie. %1$@: capitalized library copy. %2$@: place ("chapter 3, 41%") or unique changes.
                 InterfaceText.line("libraryComparison.value", "\(olderName) has \(placePhrase(place)).")
-            // Translators: Second sentence of a position difference found by Compare Libraries. %@ is a copy of the library, capitalized, that has no place saved for the book.
+            // Translators: Compare Libraries position difference, second sentence. %@: capitalized library copy.
             } ?? InterfaceText.line("libraryComparison.sentence.positionNewer.place", "\(olderName) has no place saved.")
             return SentenceWording.joined([
-                // Translators: First sentence of a position difference found by Compare Libraries. %1$@ is a book's title, %2$@ is the copy that has the newer place, and %3$@ is that place, such as "chapter 3, 41%".
+                // Translators: Compare Libraries position difference, first sentence. %1$@: book title. %2$@: newer copy. %3$@: place ("chapter 3, 41%").
                 InterfaceText.line("libraryComparison.positionNewer.inLibrary", "Position in \(title): newer in \(newerSide), \(newerPlace)."),
                 olderWords,
             ])
         case .positionDiffersAtOnce(let book, let this, let other):
             let title = book.title
             return SentenceWording.joined([
-                // Translators: First sentence of a position difference found by Compare Libraries when both copies saved their places at the same moment. %@ is a book's title.
+                // Translators: Compare Libraries position difference, first sentence (same save time). %@: book title.
                 InterfaceText.line("libraryComparison.sentence.positionDiffersAtOnce", "Position in \(title): differs, and both were saved at the same time."),
                 hasPair(names.this, placePhrase(this), names.other, placePhrase(other)),
             ])
@@ -258,13 +258,13 @@ enum LibraryComparisonWording {
             let title = book.title
             let place = names.callSide(side)
             let phrase = bookmarkPhrase(bookmark)
-            // Translators: A difference found by Compare Libraries. %1$@ is the bookmark's number, an identifier written without digit grouping; %2$@ is a book's title; %3$@ is the copy of the library that has it; %4$@ is the bookmark's place and note, such as "chapter 3, with no note".
+            // Translators: Compare Libraries difference. %1$@: bookmark number (ungrouped). %2$@: book title. %3$@: library copy. %4$@: place and note ("chapter 3, with no note").
             return InterfaceText.line("libraryComparison.sentence.bookmarkOnlyIn", "Bookmark \(number) in \(title): only in \(place), \(phrase).")
         case .bookmarkDiffers(let book, let this, let other):
             let number = String(this.number)
             let title = book.title
             return SentenceWording.joined([
-                // Translators: First sentence of a bookmark difference found by Compare Libraries. %1$@ is the bookmark's number, an identifier written without digit grouping, and %2$@ is a book's title.
+                // Translators: Compare Libraries bookmark difference, first sentence. %1$@: bookmark number (ungrouped). %2$@: book title.
                 InterfaceText.line("libraryComparison.sentence.bookmarkDiffers", "Bookmark \(number) in \(title): differs."),
                 hasPair(names.this, bookmarkPhrase(this), names.other, bookmarkPhrase(other)),
             ])
@@ -272,23 +272,23 @@ enum LibraryComparisonWording {
             let title = book.title
             let owner = names.callSide(side)
             let number = String(place)
-            // Translators: A difference found by Compare Libraries. %1$@ is a book's title, %2$@ is the copy of the library whose Reading List holds it, and %3$@ is its place in that list, an identifier written without digit grouping.
+            // Translators: Compare Libraries difference. %1$@: book title. %2$@: library copy. %3$@: list position (ungrouped).
             return InterfaceText.line("libraryComparison.sentence.readingListBookOnlyIn", "Reading list: \(title) is only on \(owner)'s list, at place \(number).")
         case .readingListOrderDiffers(let thisTitles, let otherTitles):
             return SentenceWording.joined([
-                // Translators: First sentence of a Reading List difference found by Compare Libraries: the two copies hold the same books in a different order.
+                // Translators: Compare Libraries Reading List difference, first sentence (same books, different order).
                 InterfaceText.line("libraryComparison.readingListOrderDiffers", "Reading list: the order differs."),
                 hasPair(names.this, CountWording.list(thisTitles), names.other, CountWording.list(otherTitles)),
             ])
         case .readingListOptionDiffers(let label, let this, let other):
-            // Translators: A difference found by Compare Libraries. %1$@ is the name of a Reading List option, %2$@ is its value (on or off) in this copy, %3$@ is this copy, %4$@ is its value in the other copy, and %5$@ is the other copy.
+            // Translators: Compare Libraries difference. %1$@: option name. %2$@: this copy's value (on/off). %3$@: this copy. %4$@: other copy's value. %5$@: other copy.
             return InterfaceText.line("libraryComparison.readingListOptionDiffers", "Reading list: “\(label)” is \(this) in \(names.this) and \(other) in \(names.other).")
         case .folderOnlyIn(let side, let path):
             let place = names.callSide(side)
-            // Translators: A difference found by Compare Libraries. %1$@ is a library folder's path and %2$@ is the copy of the library that has it.
+            // Translators: Compare Libraries difference. %1$@: library folder path. %2$@: library copy.
             return InterfaceText.line("libraryComparison.sentence.folderOnlyIn", "Folder “\(path)” is only in \(place).")
         case .folderPathDiffers(let thisPath, let otherPath):
-            // Translators: A difference found by Compare Libraries: the same folder has two paths. %1$@ is its path in this copy, %2$@ is this copy, %3$@ is its path in the other copy, and %4$@ is the other copy.
+            // Translators: Compare Libraries difference (same folder, two paths). %1$@: path here. %2$@: this copy. %3$@: other path. %4$@: other copy.
             return InterfaceText.line("libraryComparison.sentence.folderPathDiffers", "Folder “\(thisPath)” in \(names.this) is “\(otherPath)” in \(names.other).")
         }
     }
@@ -297,7 +297,7 @@ enum LibraryComparisonWording {
     /// the second sentence of a difference that two copies hold differently.
     private static func hasPair(_ this: String, _ thisValue: String, _ other: String, _ otherValue: String) -> String {
         let first = this.capitalizedFirst
-        // Translators: Second sentence of a difference found by Compare Libraries. %1$@ is this copy of the library, capitalized, %2$@ is what it holds, %3$@ is the other copy, and %4$@ is what it holds.
+        // Translators: Compare Libraries difference, second sentence. %1$@: this copy (capitalized). %2$@: its value. %3$@: other copy. %4$@: its value.
         return InterfaceText.line("libraryComparison.hasPair", "\(first) has \(thisValue); \(other) has \(otherValue).")
     }
 
@@ -309,34 +309,34 @@ enum LibraryComparisonWording {
         let consequence: String
         switch file.subject {
         case .identityMarker:
-            // Translators: A phrase naming a file Compare Libraries could not read, inside a sentence that starts "Unread:". %@ is a copy of the library.
+            // Translators: Unread file phrase in Compare Libraries ("Unread:"). %@: library copy.
             what = InterfaceText.line("libraryComparison.identityMarker.ofLibraryIn", "the identity marker of the library in \(where_)")
-            // Translators: Last clause of a sentence about an unread file in Compare Libraries: the consequence for the identity marker, after a comma.
+            // Translators: Compare Libraries unread-file consequence clause after a comma (identity marker).
             consequence = InterfaceText.line("libraryComparison.identityMarker.compared", "so TextMouth can't tell whether the two copies are one library, and compared nothing.")
         case .libraryIndex:
-            // Translators: A phrase naming a file Compare Libraries could not read, inside a sentence that starts "Unread:". %@ is a copy of the library.
+            // Translators: Unread file phrase in Compare Libraries ("Unread:"). %@: library copy.
             what = InterfaceText.line("libraryComparison.sentence.libraryIndex.inCopy", "the library index in \(where_)")
-            // Translators: Last clause of a sentence about an unread file in Compare Libraries: the consequence for the library index, after a comma. %@ is a copy of the library.
+            // Translators: Compare Libraries unread-file consequence clause after a comma (library index). %@: library copy.
             consequence = InterfaceText.line("libraryComparison.sentence.libraryIndex.compared", "so nothing in \(where_) was compared.")
         case .record(_, let title):
-            // Translators: A phrase naming a file Compare Libraries could not read, inside a sentence that starts "Unread:". %1$@ is a book's title and %2$@ is a copy of the library.
+            // Translators: Unread file phrase in Compare Libraries ("Unread:") and Use This Library. %1$@: book title. %2$@: library copy.
             what = InterfaceText.line("libraryComparison.record", "the record of \(title) in \(where_)")
-            // Translators: Last clause of a sentence about an unread file in Compare Libraries: the consequence for a book's record, after a comma.
+            // Translators: Compare Libraries unread-file consequence clause after a comma (book record).
             consequence = InterfaceText.line("libraryComparison.sentence.record", "so its place and bookmarks there were taken from the library index alone.")
         }
         switch file.reason {
         case .notArrived(let seconds):
-            // Translators: A file Compare Libraries could not read. %1$@ names the file, %2$lld is how many seconds TextMouth waited for it, a count, and %3$@ is the clause that says what follows from it.
+            // Translators: Compare Libraries unread file. %1$@: file name phrase. %2$lld: seconds waited. %3$@: consequence clause.
             return InterfaceText.line("libraryComparison.sentence.notArrived", "Unread: \(what) hasn't arrived from the cloud after \(number: seconds) seconds, \(consequence)")
         case .cannotBeRead(let reason):
             // The reason is a parser's or the system's own English sentence (question 3).
-            // Translators: A file Compare Libraries could not read. %1$@ names the file, %2$@ is the reason in English, as the file's reader worded it, and %3$@ is the clause that says what follows from it.
+            // Translators: Compare Libraries unread file. %1$@: file name phrase. %2$@: English reason. %3$@: consequence clause.
             return InterfaceText.line("libraryComparison.sentence.cannotBeRead", "Unread: \(what) couldn't be read (\(reason)), \(consequence)")
         case .timeRanOut(let seconds):
-            // Translators: A file Compare Libraries could not read. %1$@ names the file, %2$lld is how many seconds TextMouth waited in all, a count, and %3$@ is the clause that says what follows from it.
+            // Translators: Compare Libraries unread file. %1$@: file name phrase. %2$lld: total seconds waited. %3$@: consequence clause.
             return InterfaceText.line("libraryComparison.sentence.timeRanOut", "Unread: \(what) wasn't read, because TextMouth stopped waiting after \(number: seconds) seconds in all, \(consequence)")
         case .stillBeingFetched:
-            // Translators: A file Compare Libraries could not read. %1$@ names the file and %2$@ is the clause that says what follows from it.
+            // Translators: Compare Libraries unread file. %1$@: file name phrase. %2$@: consequence clause.
             return InterfaceText.line("libraryComparison.sentence.stillBeingFetched", "Unread: \(what) wasn't asked for again, because the drive hasn't answered an earlier read, \(consequence)")
         }
     }
@@ -349,28 +349,28 @@ enum LibraryComparisonWording {
         let what: String
         switch file.subject {
         case .identityMarker:
-            // Translators: A phrase naming a file that could not be read, inside Use This Library's account of why it can't tell which copy is newer. %@ is a copy of the library.
+            // Translators: Unread file phrase in Use This Library summary. %@: library copy.
             what = InterfaceText.line("libraryComparison.shortReason.identityMarker", "the identity marker of \(where_)")
         case .libraryIndex:
-            // Translators: A phrase naming a file that could not be read, inside Use This Library's account of why it can't tell which copy is newer. %@ is a copy of the library.
+            // Translators: Unread file phrase in Use This Library summary. %@: library copy.
             what = InterfaceText.line("libraryComparison.shortReason.libraryIndex", "the library index of \(where_)")
         case .record(_, let title):
-            // Translators: A phrase naming a file that could not be read, inside Use This Library's account of why it can't tell which copy is newer. %1$@ is a book's title and %2$@ is a copy of the library.
+            // Translators: Unread file phrase in Compare Libraries ("Unread:") and Use This Library. %1$@: book title. %2$@: library copy.
             what = InterfaceText.line("libraryComparison.record", "the record of \(title) in \(where_)")
         }
         switch file.reason {
         case .notArrived(let seconds):
-            // Translators: Why a file could not be read, in Use This Library's account. %1$@ names the file and %2$lld is how many seconds TextMouth waited, a count.
+            // Translators: Unread file reason in Use This Library summary. %1$@: file phrase. %2$lld: seconds waited.
             return InterfaceText.line("libraryComparison.shortReason.notArrived", "\(what) hadn't arrived from the cloud after \(number: seconds) seconds")
         case .cannotBeRead(let reason):
             // The reason is a parser's or the system's own English sentence (question 3).
-            // Translators: Why a file could not be read, in Use This Library's account. %1$@ names the file and %2$@ is the reason in English, as the file's reader worded it.
+            // Translators: Unread file reason in Use This Library summary. %1$@: file phrase. %2$@: English reason.
             return InterfaceText.line("libraryComparison.shortReason.cannotBeRead", "\(what) couldn't be read: \(reason)")
         case .timeRanOut(let seconds):
-            // Translators: Why a file could not be read, in Use This Library's account. %1$@ names the file and %2$lld is how many seconds TextMouth waited, a count.
+            // Translators: Unread file reason in Use This Library summary. %1$@: file phrase. %2$lld: seconds waited.
             return InterfaceText.line("libraryComparison.shortReason.timeRanOut", "\(what) wasn't read within \(number: seconds) seconds")
         case .stillBeingFetched:
-            // Translators: Why a file could not be read, in Use This Library's account. %@ names the file.
+            // Translators: Unread file reason in Use This Library summary. %@: file phrase.
             return InterfaceText.line("libraryComparison.shortReason.stillBeingFetched", "\(what) wasn't asked for again, because the drive hasn't answered an earlier read")
         }
     }
@@ -378,12 +378,12 @@ enum LibraryComparisonWording {
     /// What Storage settings says while it compares the copy in a chosen
     /// folder with the library in use, to say which is newer.
     static var comparingForUseSentence: String {
-        // Translators: What Storage settings says while it compares the library in use with a chosen folder's copy before Use This Library. "Stop Comparing" is the name of the button that skips it.
+        // Translators: Storage settings progress before Use This Library. "Stop Comparing": button name.
         InterfaceText.line("libraryComparison.comparingForUseSentence", "Comparing this library with the copy in the folder you chose, to say which is newer. This can take up to a minute; choose Stop Comparing to skip it.")
     }
     /// The button that stops that comparison.
     static var stopForUseLabel: String {
-        // Translators: Button in Storage settings that stops the comparison made before Use This Library.
+        // Translators: Storage settings button stopping Use This Library comparison.
         InterfaceText.line("libraryComparison.stopForUseLabel", "Stop Comparing")
     }
 
@@ -393,7 +393,7 @@ enum LibraryComparisonWording {
     private static func bookPhrase(_ book: LibraryBookName) -> String {
         guard let author = book.author else { return book.title }
         let title = book.title
-        // Translators: A book named in a row of Compare Libraries. %1$@ is its title and %2$@ its author.
+        // Translators: Book in Compare Libraries row or Duplicate Books group heading. %1$@: title. %2$@: author.
         return InterfaceText.line("common.valueByValue", "\(title) by \(author)")
     }
 
@@ -401,9 +401,9 @@ enum LibraryComparisonWording {
     /// folder.
     private static func folderPhrase(_ path: String) -> String {
         path.isEmpty
-            // Translators: Where a copy of the library files a book, inside a sentence of Compare Libraries: not in any folder.
+            // Translators: Book location phrase in Compare Libraries sentence (not in any folder).
             ? InterfaceText.line("libraryComparison.folderPhrase.top", "at the top of the library")
-            // Translators: Where a copy of the library files a book, inside a sentence of Compare Libraries. %@ is the folder's path.
+            // Translators: Book location phrase in Compare Libraries sentence. %@: folder path.
             : InterfaceText.line("libraryComparison.folderPhrase.named", "in the folder “\(path)”")
     }
 
@@ -411,10 +411,10 @@ enum LibraryComparisonWording {
     static func placePhrase(_ place: LibraryPlaceName) -> String {
         let chapter = String(place.chapter)
         guard let percent = place.percent else {
-            // Translators: A reading place inside a sentence of Compare Libraries. %@ is the chapter's number, an identifier written without digit grouping.
+            // Translators: Reading place phrase in Compare Libraries sentence. %@: chapter number (ungrouped).
             return InterfaceText.line("libraryComparison.placePhrase.byNumber", "chapter \(chapter)")
         }
-        // Translators: A reading place inside a sentence of Compare Libraries. %1$@ is the chapter's number, an identifier written without digit grouping, and %2$lld is how far into the book it is, a percentage from 0 to 100.
+        // Translators: Reading place phrase in Compare Libraries sentence. %1$@: chapter number (ungrouped). %2$lld: percent (0 to 100).
         return InterfaceText.line("libraryComparison.placePhrase.byNumberAndPercent", "chapter \(chapter), \(number: percent)%")
     }
 
@@ -422,11 +422,11 @@ enum LibraryComparisonWording {
     private static func bookmarkPhrase(_ bookmark: LibraryBookmarkName) -> String {
         let chapter = String(bookmark.chapter)
         if bookmark.note.isEmpty {
-            // Translators: A bookmark's place inside a sentence of Compare Libraries, when it has no note. %@ is the chapter's number, an identifier written without digit grouping.
+            // Translators: Bookmark phrase in Compare Libraries sentence (no note). %@: chapter number (ungrouped).
             return InterfaceText.line("libraryComparison.bookmarkPhrase.chapterNo", "chapter \(chapter), with no note")
         }
         let note = bookmark.note
-        // Translators: A bookmark's place and note inside a sentence of Compare Libraries. %1$@ is the chapter's number, an identifier written without digit grouping, and %2$@ is the note the listener wrote.
+        // Translators: Bookmark phrase in Compare Libraries sentence. %1$@: chapter number (ungrouped). %2$@: bookmark note.
         return InterfaceText.line("libraryComparison.bookmarkPhrase.chapter", "chapter \(chapter), with the note “\(note)”")
     }
 
@@ -440,16 +440,16 @@ enum LibraryComparisonWording {
     /// - Parameter comparison: The result, or nil when it could not be made.
     /// - Parameter reason: Why it could not, in words, when `comparison` is nil.
     static func newerCopySentence(_ comparison: LibraryComparison?, reason: String?, names: Names = .useThisLibrary) -> String {
-        // Translators: Last sentence of Use This Library's account of which copy is newer: it points to the Compare Libraries command in Storage settings.
+        // Translators: Use This Library summary, last sentence; cites "Compare Libraries" in Storage settings.
         let pointer = InterfaceText.line("libraryComparison.newerCopySentence.libraries", "Compare Libraries in Storage settings lists every difference.")
-        // Translators: First sentence of Use This Library's account of the folder the listener chose.
+        // Translators: Use This Library summary, first sentence.
         let lead = InterfaceText.line("libraryComparison.newerCopySentence.another", "This folder holds another copy of the library TextMouth is using.")
         guard let comparison else {
             // The reason, when there is one, is the system's or a parser's English (question 3).
             let couldNotTell = reason.map { why in
-                // Translators: Second sentence of Use This Library's account when the comparison could not be made. %@ is the reason in English.
+                // Translators: Use This Library summary, second sentence (comparison failed). %@: English reason.
                 InterfaceText.line("libraryComparison.newerCopySentence.couldntTell", "TextMouth couldn't tell which copy is newer (\(why)).")
-            // Translators: Second sentence of Use This Library's account when the comparison could not be made and no reason is known.
+            // Translators: Use This Library summary, second sentence (comparison failed, unknown reason).
             } ?? InterfaceText.line("libraryComparison.newerCopySentence.couldnt", "TextMouth couldn't tell which copy is newer.")
             return SentenceWording.joined([lead, couldNotTell, pointer])
         }
@@ -459,17 +459,17 @@ enum LibraryComparisonWording {
         let unread = unreadableBooksSentences(
             thisCopy: comparison.thisUnreadableRowCount, otherCopy: comparison.otherUnreadableRowCount, names: names
         ) + (comparison.unread.isEmpty ? [] : [
-            // Translators: Sentence of Use This Library's account: some files could not be read. %lld is how many files, a count.
+            // Translators: Use This Library summary: unread files. %lld: file count.
             InterfaceText.line("libraryComparison.newerCopySentence.incomplete", "TextMouth couldn't read \(number: comparison.unread.count) files, so this may be incomplete."),
         ])
         switch (here, there) {
         case (nil, nil) where comparison.differences.isEmpty:
             return SentenceWording.joined([lead,
-                // Translators: Sentence of Use This Library's account: the other copy matches the library in use exactly.
+                // Translators: Use This Library summary: copies match exactly.
                 InterfaceText.line("libraryComparison.newerCopySentence.bookmarks", "It has the same books, places, bookmarks, reading list, and folders.")] + unread)
         case (nil, nil):
             return SentenceWording.joined([lead,
-                // Translators: Sentence of Use This Library's account: the copies differ, but neither has newer places or books the other lacks.
+                // Translators: Use This Library summary: copies differ in other ways.
                 InterfaceText.line("libraryComparison.newerCopySentence.differ", "Neither has newer places or books the other lacks, but they differ in other ways.")] + unread + [pointer])
         case (let here?, nil):
             return SentenceWording.joined([lead, isNewer(names.this, has: here)] + unread + [pointer])
@@ -477,7 +477,7 @@ enum LibraryComparisonWording {
             return SentenceWording.joined([lead, isNewer(names.other, has: there)] + unread + [pointer])
         case (let here?, let there?):
             return SentenceWording.joined([lead,
-                // Translators: Sentence of Use This Library's account: each copy has changes the other lacks.
+                // Translators: Use This Library summary: both copies have unique changes.
                 InterfaceText.line("libraryComparison.newerCopySentence.changes", "Neither is newer: each has changes the other lacks."),
                 hasSentence(names.this, here), hasSentence(names.other, there)] + unread + [pointer])
         }
@@ -486,14 +486,14 @@ enum LibraryComparisonWording {
     /// "<name> is the newer. It has <changes>." with the name capitalized.
     private static func isNewer(_ name: String, has changes: String) -> String {
         let capitalized = name.capitalizedFirst
-        // Translators: Sentence of Use This Library's account of which copy is newer. %1$@ is a copy of the library, capitalized, and %2$@ lists what only it has, such as "newer places in 3 books and 2 books the other lacks".
+        // Translators: Use This Library summary. %1$@: capitalized library copy. %2$@: unique changes ("newer places in 3 books and 2 books the other lacks").
         return InterfaceText.line("libraryComparison.isNewer", "\(capitalized) is the newer. It has \(changes).")
     }
 
     /// "<name> has <changes>." with the name capitalized.
     private static func hasSentence(_ name: String, _ changes: String) -> String {
         let capitalized = name.capitalizedFirst
-        // Translators: Sentence of Use This Library's account when neither copy is newer. %1$@ is a copy of the library, capitalized, and %2$@ lists what only it has, such as "newer places in 3 books and 2 books the other lacks".
+        // Translators: Compare Libraries position difference, or Use This Library tie. %1$@: capitalized library copy. %2$@: place ("chapter 3, 41%") or unique changes.
         return InterfaceText.line("libraryComparison.value", "\(capitalized) has \(changes).")
     }
 
@@ -504,17 +504,17 @@ enum LibraryComparisonWording {
         var parts: [String] = []
         let places = comparison.newerPositions(in: side)
         if places > 0 {
-            // Translators: Part of a list in Use This Library's account of which copy is newer. %lld is how many books have a newer place in this copy, a count.
+            // Translators: List item in Use This Library newer-copy summary. %lld: books with newer places here.
             parts.append(InterfaceText.line("libraryComparison.changesOnly.places", "newer places in \(number: places) books"))
         }
         let books = comparison.booksOnlyIn(side)
         if books > 0 {
-            // Translators: Part of a list in Use This Library's account of which copy is newer. %lld is how many books only this copy has, a count.
+            // Translators: List item in Use This Library newer-copy summary. %lld: books unique to this copy.
             parts.append(InterfaceText.line("libraryComparison.changesOnly.books", "\(number: books) books the other lacks"))
         }
         let bookmarks = comparison.bookmarksOnlyIn(side)
         if bookmarks > 0 {
-            // Translators: Part of a list in Use This Library's account of which copy is newer. %lld is how many bookmarks only this copy has, a count.
+            // Translators: List item in Use This Library newer-copy summary. %lld: bookmarks unique to this copy.
             parts.append(InterfaceText.line("libraryComparison.changesOnly.bookmarks", "\(number: bookmarks) bookmarks the other lacks"))
         }
         return parts.isEmpty ? nil : CountWording.list(parts)

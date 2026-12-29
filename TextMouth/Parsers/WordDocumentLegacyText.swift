@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - The Characters of a Word 6 or Word 95 Document
 
@@ -131,7 +132,7 @@ package struct WordLegacyCharacters {
             // A font of a Far East character set names a double-byte code page, which only a
             // document of two-byte characters (`fExtChar`) is written in: the Western
             // editions of Word 6 and Word 95 name such fonts too, beside their own.
-            identifier = fonts.characterSets.lazy.compactMap { codePage(ofFontCharacterSet: $0) }.first ?? identifier
+            identifier = fonts.characterSets.firstResult { codePage(ofFontCharacterSet: $0) } ?? identifier
         }
         let encoding = encoding(named: identifier) ?? encoding(named: TextEncodingCatalog.windows1252Identifier) ?? .windowsCP1252
         return WordLegacyCharacters(

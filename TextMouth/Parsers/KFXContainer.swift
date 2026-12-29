@@ -212,9 +212,12 @@ package struct KFXContainer {
     ///   the containers of a book; it goes down by those read.
     /// - Throws: `MOBIError.damaged` for a fragment that does not read, and
     ///   what `payload(of:)` throws.
-    package func fragments(budget: inout Int) throws -> [Fragment] {
+    /// An optional type asks only for that kind, so picture lookup
+    /// need not decode the book's stories, styles or navigation.
+    package func fragments(budget: inout Int, only type: Int? = nil) throws -> [Fragment] {
         var fragments: [Fragment] = []
         for entity in entities where !Self.entityTypeRaw.contains(entity.type) {
+            if let type, entity.type != type { continue }
             let payload = try payload(of: entity)
             guard var value = try IonReader.firstValue(in: payload, budget: &budget) else {
                 throw MOBIError.damaged("a fragment holds no value")

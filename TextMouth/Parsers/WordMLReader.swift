@@ -657,3 +657,53 @@ private struct WordMLMarginReader {
         if inText, !isHidden, !fields.leavesWordsOut { open?.lines.addWords(text) }
     }
 }
+
+/// Word 2003 XML names the base64 embedded in w:binData from the VML
+/// shape that shows it. Never interpret a name as a file to open.
+package struct WordMLPictures: BookPictureSource {
+    private let files: XMLPictureFiles
+
+    /// Drop the original XML once the index has been made.
+    package init(at url: URL) throws {
+        let reader = BinaryReader(
+            data: try DocumentByteLimit.contents(of: url), file: url.lastPathComponent,
+            format: .wordml, usualPrefixes: WordMLReader.usualPrefixes
+        )
+        try reader.read()
+        files = reader.files
+    }
+
+    /// A VML link to another document is outside the book.
+    package static func path(ofPictureAt source: String, inDocument documentPath: String) -> String? {
+        source.hasPrefix("wordml://") || !source.contains(":") ? source : nil
+    }
+
+    /// Only the named binary is decoded.
+    package func bytes(atPath path: String) -> Data? { files.bytes(atPath: path) }
+
+    /// Use the text reader's namespace, nesting and cancellation checks.
+    private final class BinaryReader: OfficeXMLReader {
+        private(set) var files = XMLPictureFiles()
+        private var binary: (name: String, depth: Int)?
+
+        /// A named binary contains only base64, never markup.
+        override func startElement(_ name: String, attributes: [String: String]) {
+            if binary != nil { files.append("!") }
+            else if name == "w:binData", let id = attributes["w:name"], !id.isEmpty {
+                binary = (id, depth)
+            }
+        }
+
+        /// Text and CDATA may arrive in several parts.
+        override func characters(_ text: String) {
+            if binary?.depth == depth { files.append(text) }
+        }
+
+        /// Finish at the matching close tag, including an empty payload.
+        override func endElement(_ name: String) {
+            guard let binary, depth == binary.depth else { return }
+            files.finish(binary.name)
+            self.binary = nil
+        }
+    }
+}

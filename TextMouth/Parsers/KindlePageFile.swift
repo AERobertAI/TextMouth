@@ -323,7 +323,7 @@ package struct KindlePageFile: Equatable, Sendable {
 package enum KindlePageFileWording {
     /// The page file called `fileName`, chosen or sent with its book, was left out, since it did not read.
     package static func leftOut(fileName: String) -> String {
-        // Translators: Told after a Kindle book was imported, when the file of its printed page numbers beside it could not be read. %@ is that file's name.
+        // Translators: Notice after Kindle import when printed-page file failed to read. %@: file name.
         InterfaceText.line("kindlePageFile.leftOut", "The page numbers in “\(fileName)” could not be read. The book was imported without them.")
     }
 }

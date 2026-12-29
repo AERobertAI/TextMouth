@@ -694,12 +694,12 @@ enum SettingsWording {
 
     /// The Voice tab's name.
     static var voiceTab: String {
-        // Translators: Name of the Settings tab for the voice, its language, and the default speed and pitch. Shown in the Settings window's toolbar.
+        // Translators: Voice Settings tab, voice pop-up/menu title, and group heading.
         InterfaceText.line("common.voice", "Voice")
     }
     /// The Playback tab's name.
     static var playbackTab: String {
-        // Translators: Name of the Settings tab for skipping, rewinding, the end of a book, the sleep timer, and the playback controls.
+        // Translators: Playback menu bar title, Playback Settings tab, and Shortcuts group heading.
         InterfaceText.line("common.playback", "Playback")
     }
     /// The Shortcuts tab's name.
@@ -709,12 +709,12 @@ enum SettingsWording {
     }
     /// The Text tab's name.
     static var textTab: String {
-        // Translators: Name of the Settings tab for text substitution rules and repeated symbols.
+        // Translators: Settings tab for text substitutions and repeated symbols.
         InterfaceText.line("settings.textTab", "Text")
     }
     /// The Sounds tab's name.
     static var soundsTab: String {
-        // Translators: Name of the Settings tab for the sounds played for playback events.
+        // Translators: Settings tab for playback event sounds.
         InterfaceText.line("settings.soundsTab", "Sounds")
     }
     /// The Stats tab's name.
@@ -724,18 +724,18 @@ enum SettingsWording {
     }
     /// The Storage tab's name.
     static var storageTab: String {
-        // Translators: Name of the Settings tab for where the library is stored, importing books, and the logs.
+        // Translators: Settings tab for library storage, imports, and logs.
         InterfaceText.line("settings.storageTab", "Storage")
     }
     /// The Miscellaneous tab's name.
     static var miscellaneousTab: String {
-        // Translators: Name of the Settings tab for the options that fit no other tab, such as Bluetooth monitoring.
+        // Translators: Settings tab for miscellaneous options (such as Bluetooth monitoring).
         InterfaceText.line("settings.miscellaneousTab", "Miscellaneous")
     }
 
     /// A setting's off position, as a stepper or slider says it.
     static var off: String {
-        // Translators: The word for a setting that is turned off, as a slider's or stepper's value says it, such as the sleep timer's fade out.
+        // Translators: Disabled state for settings, sliders/steppers, iPhone substitution rules, and Sleep Timer.
         InterfaceText.line("common.off", "Off")
     }
 
@@ -743,62 +743,62 @@ enum SettingsWording {
 
     /// The language pop-up's title, and the title of the selected voice's language.
     static var languageTitle: String {
-        // Translators: Title of the pop-up in the Voice settings that narrows the voices to one language, and the label of the selected voice's language beneath it.
+        // Translators: Book Settings row; braille code pop-up (Settings/Export); Voice settings pop-up and label.
         InterfaceText.line("common.language", "Language")
     }
     /// The language pop-up's choice of every language.
     static var allLanguages: String {
-        // Translators: A choice of the Language pop-up in the Voice settings: voices of every language are offered.
+        // Translators: Language pop-up/list choice in Voice settings: voices of every language.
         InterfaceText.line("common.all", "All")
     }
     /// The language pop-up's VoiceOver label.
     static var voiceLanguageLabel: String {
-        // Translators: VoiceOver label of the Language pop-up in the Voice settings.
+        // Translators: VoiceOver label of Language pop-up, Voice settings.
         InterfaceText.line("settings.voiceLanguageLabel", "Voice language")
     }
     /// The voice pop-up's title.
     static var voiceTitle: String {
-        // Translators: Title of the pop-up in the Voice settings that chooses the voice.
+        // Translators: Voice Settings tab, voice pop-up/menu title, and group heading.
         InterfaceText.line("common.voice", "Voice")
     }
     /// A voice's quality beside its name in the pop-up.
     static func qualityInParentheses(_ quality: String) -> String {
-        // Translators: A voice's quality, in parentheses, beside its name in the voice pop-up. %@ is the quality, such as Enhanced.
+        // Translators: Voice quality in parentheses in voice pop-up. %@: quality, such as Enhanced.
         InterfaceText.line("common.openValueClose", "(\(quality))")
     }
     /// A voice's VoiceOver label.
     static func voiceLabel(name: String, quality: String) -> String {
-        // Translators: VoiceOver label of a voice in the voice pop-up. %1$@ is the voice's name and %2$@ is its quality, such as Enhanced.
+        // Translators: VoiceOver label of voice in voice pop-up. %1$@: voice name. %2$@: quality, such as Enhanced.
         InterfaceText.line("common.valueValueQuality", "\(name), \(quality) quality")
     }
     /// The voice pop-up's VoiceOver label.
     static var selectVoiceLabel: String {
-        // Translators: VoiceOver label of the voice pop-up in the Voice settings.
+        // Translators: VoiceOver label of voice pop-up, Voice settings.
         InterfaceText.line("settings.selectVoiceLabel", "Select voice")
     }
     /// The voice pop-up's hint.
     static var selectVoiceHint: String {
-        // Translators: VoiceOver hint of the voice pop-up in the Voice settings.
+        // Translators: Hint of voice pop-up, Voice settings.
         InterfaceText.line("settings.selectVoiceHint", "Choose a voice for reading. Change takes effect immediately.")
     }
     /// The selected voice's quality, labelled.
     static var qualityTitle: String {
-        // Translators: Label of the selected voice's quality in the Voice settings, such as Enhanced.
+        // Translators: Label for selected voice quality (such as Enhanced), Voice settings.
         InterfaceText.line("settings.qualityTitle", "Quality")
     }
     /// The button that speaks a sample.
     static var previewTitle: String {
-        // Translators: Title of the button in the Voice settings that speaks a sample sentence in the selected voice.
+        // Translators: Button speaking a voice sample in Voice settings and Book Settings.
         InterfaceText.line("common.previewVoice", "Preview Voice")
     }
     /// The same button's VoiceOver label.
     static var previewLabel: String {
-        // Translators: VoiceOver label of the Preview Voice button in the Voice settings.
+        // Translators: VoiceOver label of Preview Voice button in Voice settings and Book Settings.
         InterfaceText.line("common.previewSelectedVoice", "Preview selected voice")
     }
     /// The default speed as the screen shows it, above its slider.
     static func defaultSpeedText(_ wordsPerMinute: Int) -> String {
-        // Translators: The default reading speed shown above its slider in the Voice settings. %lld is the speed in words per minute; WPM is the abbreviation of words per minute.
+        // Translators: Label above default reading speed slider, Voice settings. %lld: words per minute (WPM).
         InterfaceText.line("settings.defaultSpeedText", "Default Speed: \(number: wordsPerMinute) WPM")
     }
     /// The speed slider's title.
@@ -808,47 +808,47 @@ enum SettingsWording {
     }
     /// The speed slider's VoiceOver label.
     static var defaultSpeedLabel: String {
-        // Translators: VoiceOver label of the default speed slider in the Voice settings.
+        // Translators: VoiceOver label of default speed slider, Voice settings.
         InterfaceText.line("settings.defaultSpeedLabel", "Default speed")
     }
     /// The speed slider's value, spoken.
     static func wordsPerMinuteValue(_ wordsPerMinute: Int) -> String {
-        // Translators: VoiceOver value of the default speed slider in the Voice settings. %lld is the speed in words per minute.
+        // Translators: Text book speed in announcements, playback bar, Voice Settings, and Export. %lld: words per minute.
         InterfaceText.line("common.countWordsPerMinute", "\(number: wordsPerMinute) words per minute")
     }
     /// The text under the speed slider.
     static var defaultSpeedExplanation: String {
-        // Translators: Explanation under the default speed slider in the Voice settings.
+        // Translators: Caption under default speed slider, Voice settings.
         InterfaceText.line("settings.defaultSpeedExplanation", "Default speed for new books. Each book can override this with its own speed.")
     }
     /// The speed group's heading.
     static var defaultSpeedHeader: String {
-        // Translators: Heading of the default speed group in the Voice settings.
+        // Translators: Group heading in Voice settings.
         InterfaceText.line("settings.defaultSpeedHeader", "Default Speed")
     }
     /// The default pitch as the screen shows it, above its slider.
     static func defaultPitchText(_ pitch: String) -> String {
-        // Translators: The default pitch shown above its slider in the Voice settings. %@ is the pitch, such as Normal (1.0x).
+        // Translators: Label above default pitch slider, Voice settings. %@: pitch ("Normal (1.0x)").
         InterfaceText.line("settings.defaultPitchText", "Default Pitch: \(pitch)")
     }
     /// The pitch slider's title.
     static var pitchTitle: String {
-        // Translators: Title of the default pitch slider in the Voice settings.
+        // Translators: Voice pitch slider label (Voice settings, Export spoken audio, Book Settings) and group heading.
         InterfaceText.line("common.pitch", "Pitch")
     }
     /// The pitch slider's VoiceOver label.
     static var defaultPitchLabel: String {
-        // Translators: VoiceOver label of the default pitch slider in the Voice settings.
+        // Translators: VoiceOver label of default pitch slider, Voice settings.
         InterfaceText.line("settings.defaultPitchLabel", "Default pitch")
     }
     /// The text under the pitch slider.
     static var defaultPitchExplanation: String {
-        // Translators: Explanation under the default pitch slider in the Voice settings. %@ is the number of the voice's normal pitch, 1.0, written for the person's region.
+        // Translators: Caption under default voice pitch slider, Voice settings. %@: localized 1.0.
         InterfaceText.line("settings.defaultPitchExplanation", "Default pitch for new books. \(1.0.interfaceFormatted(fractionDigits: 1)) is normal. Each book can override this.")
     }
     /// The pitch group's heading.
     static var defaultPitchHeader: String {
-        // Translators: Heading of the default pitch group in the Voice settings.
+        // Translators: Group heading in Voice settings.
         InterfaceText.line("settings.defaultPitchHeader", "Default Pitch")
     }
 
@@ -856,27 +856,27 @@ enum SettingsWording {
 
     /// The heading of the Playback tab's group of audiobook defaults (FR74).
     static var audiobooksHeader: String {
-        // Translators: Heading of the group in the Playback settings that holds the default speed and pitch of audiobooks (recorded books, not books read by a voice).
+        // Translators: Group heading in Playback settings for recorded audiobooks (not books read by a voice).
         InterfaceText.line("settings.audiobooksHeader", "Audiobooks")
     }
     /// What VoiceOver calls the default audiobook speed slider.
     static var defaultAudioSpeedLabel: String {
-        // Translators: VoiceOver label of the slider in the Playback settings that sets the speed of every audiobook without a speed of its own.
+        // Translators: VoiceOver label of default audiobook speed slider, Playback settings.
         InterfaceText.line("settings.defaultAudioSpeedLabel", "Default audio speed")
     }
     /// The text under the default audiobook speed slider, and its hint.
     static var defaultAudioSpeedExplanation: String {
-        // Translators: Explanation under the default audiobook speed slider in the Playback settings, also its VoiceOver hint.
+        // Translators: Caption and hint of default audiobook speed slider, Playback settings.
         InterfaceText.line("settings.defaultAudioSpeedExplanation", "Default speed for audiobooks. Each audiobook can override this with its own speed.")
     }
     /// What VoiceOver calls the default audiobook pitch slider (FR81).
     static var defaultAudioPitchLabel: String {
-        // Translators: VoiceOver label of the slider in the Playback settings that sets the pitch of every audiobook without a pitch of its own: its recording raised or lowered.
+        // Translators: VoiceOver label of default audiobook pitch slider, Playback settings.
         InterfaceText.line("settings.defaultAudioPitchLabel", "Default audio pitch")
     }
     /// The text under the default audiobook pitch slider, and its hint.
     static var defaultAudioPitchExplanation: String {
-        // Translators: Explanation under the default audiobook pitch slider in the Playback settings, also its VoiceOver hint. %@ is the number of a recording's own pitch, 1.0, written for the person's region.
+        // Translators: Caption and hint of default audiobook pitch slider, Playback settings. %@: localized 1.0.
         InterfaceText.line("settings.defaultAudioPitchExplanation", "Default pitch for audiobooks. \(AudioSpeed.formattedNumber(AudioPitch.normal)) is the recording's own. Each audiobook can override this with its own pitch.")
     }
 
@@ -884,77 +884,77 @@ enum SettingsWording {
 
     /// The Skip Forward pop-up's title.
     static var skipForwardTitle: String {
-        // Translators: Title of the pop-up in the Playback settings that chooses what the skip forward button moves by.
+        // Translators: Menu item, Playback shortcut action, Sound Effects event, and Playback settings pop-up.
         InterfaceText.line("common.skipForward", "Skip Forward")
     }
     /// The same pop-up's VoiceOver label.
     static var skipForwardLabel: String {
-        // Translators: VoiceOver label of the Skip Forward pop-up in the Playback settings.
+        // Translators: VoiceOver label of Skip Forward pop-up, Playback settings.
         InterfaceText.line("settings.skipForwardLabel", "Skip forward unit")
     }
     /// The same pop-up's VoiceOver hint.
     static var skipForwardHint: String {
-        // Translators: VoiceOver hint of the Skip Forward pop-up in the Playback settings.
+        // Translators: Hint of Skip Forward pop-up, Playback settings.
         InterfaceText.line("settings.skipForwardHint", "What happens when you skip forward")
     }
     /// The Skip Backward pop-up's title.
     static var skipBackwardTitle: String {
-        // Translators: Title of the pop-up in the Playback settings that chooses what the skip backward button moves by.
+        // Translators: Menu item, Playback shortcut action, Sound Effects event, and Playback settings pop-up.
         InterfaceText.line("common.skipBackward", "Skip Backward")
     }
     /// The same pop-up's VoiceOver label.
     static var skipBackwardLabel: String {
-        // Translators: VoiceOver label of the Skip Backward pop-up in the Playback settings.
+        // Translators: VoiceOver label of Skip Backward pop-up, Playback settings.
         InterfaceText.line("settings.skipBackwardLabel", "Skip backward unit")
     }
     /// The same pop-up's VoiceOver hint.
     static var skipBackwardHint: String {
-        // Translators: VoiceOver hint of the Skip Backward pop-up in the Playback settings.
+        // Translators: Hint of Skip Backward pop-up, Playback settings.
         InterfaceText.line("settings.skipBackwardHint", "What happens when you skip backward")
     }
     /// The skip group's heading.
     static var skipControlsHeader: String {
-        // Translators: Heading of the group of skip pop-ups in the Playback settings.
+        // Translators: Group heading for skip pop-ups, Playback settings.
         InterfaceText.line("settings.skipControlsHeader", "Skip Controls")
     }
     /// The Shift+Skip Forward pop-up's title.
     static var shiftSkipForwardTitle: String {
-        // Translators: Title of the pop-up in the Playback settings that chooses what skipping forward moves by while Shift is held. Shift is the key's name.
+        // Translators: Pop-up in Playback settings for Shift+skip forward unit. Shift is the key name.
         InterfaceText.line("settings.shiftSkipForwardTitle", "Shift+Skip Forward")
     }
     /// The same pop-up's VoiceOver label.
     static var shiftSkipForwardLabel: String {
-        // Translators: VoiceOver label of the Shift+Skip Forward pop-up in the Playback settings. Shift is the key's name.
+        // Translators: VoiceOver label of Shift+Skip Forward pop-up, Playback settings. Shift is the key name.
         InterfaceText.line("settings.shiftSkipForwardLabel", "Shift skip forward unit")
     }
     /// The same pop-up's VoiceOver hint.
     static var shiftSkipForwardHint: String {
-        // Translators: VoiceOver hint of the Shift+Skip Forward pop-up in the Playback settings. Shift is the key's name.
+        // Translators: Hint of Shift+Skip Forward pop-up, Playback settings. Shift is the key name.
         InterfaceText.line("settings.shiftSkipForwardHint", "What happens when you hold Shift and skip forward")
     }
     /// The Shift+Skip Backward pop-up's title.
     static var shiftSkipBackwardTitle: String {
-        // Translators: Title of the pop-up in the Playback settings that chooses what skipping backward moves by while Shift is held. Shift is the key's name.
+        // Translators: Pop-up in Playback settings for Shift+skip backward unit. Shift is the key name.
         InterfaceText.line("settings.shiftSkipBackwardTitle", "Shift+Skip Backward")
     }
     /// The same pop-up's VoiceOver label.
     static var shiftSkipBackwardLabel: String {
-        // Translators: VoiceOver label of the Shift+Skip Backward pop-up in the Playback settings. Shift is the key's name.
+        // Translators: VoiceOver label of Shift+Skip Backward pop-up, Playback settings. Shift is the key name.
         InterfaceText.line("settings.shiftSkipBackwardLabel", "Shift skip backward unit")
     }
     /// The same pop-up's VoiceOver hint.
     static var shiftSkipBackwardHint: String {
-        // Translators: VoiceOver hint of the Shift+Skip Backward pop-up in the Playback settings. Shift is the key's name.
+        // Translators: Hint of Shift+Skip Backward pop-up, Playback settings. Shift is the key name.
         InterfaceText.line("settings.shiftSkipBackwardHint", "What happens when you hold Shift and skip backward")
     }
     /// The text under the Shift+Skip pop-ups.
     static var shiftSkipExplanation: String {
-        // Translators: Explanation under the Shift+Skip pop-ups in the Playback settings. Shift is the key's name.
+        // Translators: Caption under Shift+Skip pop-ups, Playback settings. Shift is the key name.
         InterfaceText.line("settings.shiftSkipExplanation", "Hold Shift while skipping to use a secondary skip amount.")
     }
     /// The Shift+Skip group's heading.
     static var shiftSkipHeader: String {
-        // Translators: Heading of the group of Shift+Skip pop-ups in the Playback settings. Shift is the key's name.
+        // Translators: Group heading for Shift+Skip pop-ups, Playback settings. Shift is the key name.
         InterfaceText.line("settings.shiftSkipHeader", "Shift+Skip (Secondary)")
     }
 
@@ -962,52 +962,52 @@ enum SettingsWording {
 
     /// The Rewind to pop-up's title.
     static var rewindToTitle: String {
-        // Translators: Title of the pop-up in the Playback settings that chooses how far playback rewinds when it resumes: to the start of a sentence, paragraph, or heading.
+        // Translators: Pop-up in Playback settings: rewind unit on resume (sentence, paragraph, heading).
         InterfaceText.line("settings.rewindToTitle", "Rewind to")
     }
     /// The same pop-up's VoiceOver label.
     static var rewindUnitLabel: String {
-        // Translators: VoiceOver label of the Rewind to pop-up in the Playback settings.
+        // Translators: VoiceOver label of Rewind to pop-up, Playback settings.
         InterfaceText.line("settings.rewindUnitLabel", "Rewind on resume unit")
     }
     /// The same pop-up's VoiceOver hint.
     static var rewindUnitHint: String {
-        // Translators: VoiceOver hint of the Rewind to pop-up in the Playback settings.
+        // Translators: Hint of Rewind to pop-up, Playback settings.
         InterfaceText.line("settings.rewindUnitHint", "When resuming playback, rewind to the start of this unit")
     }
     /// The smart mode checkbox's title.
     static var smartModeTitle: String {
-        // Translators: Title of the checkbox in the Playback settings that makes playback rewind only after a long enough pause.
+        // Translators: Checkbox in Playback settings: rewind only after a long enough pause.
         InterfaceText.line("settings.smartModeTitle", "Smart mode")
     }
     /// The same checkbox's VoiceOver label.
     static var smartModeLabel: String {
-        // Translators: VoiceOver label of the Smart mode checkbox in the Playback settings.
+        // Translators: VoiceOver label of Smart mode checkbox, Playback settings.
         InterfaceText.line("settings.smartModeLabel", "Smart rewind mode")
     }
     /// The same checkbox's VoiceOver hint.
     static var smartModeHint: String {
-        // Translators: VoiceOver hint of the Smart mode checkbox in the Playback settings.
+        // Translators: Hint of Smart mode checkbox, Playback settings.
         InterfaceText.line("settings.smartModeHint", "Only rewind if the pause was longer than the threshold")
     }
     /// The minimum pause as the screen shows it, above its stepper.
     static func minimumPauseText(_ seconds: Int) -> String {
-        // Translators: The smart rewind's minimum pause shown above its stepper in the Playback settings. %lld is the pause in seconds.
+        // Translators: Label above smart rewind minimum pause stepper, Playback settings. %lld: seconds.
         InterfaceText.line("settings.minimumPauseText", "Minimum pause: \(number: seconds) seconds")
     }
     /// The stepper's VoiceOver label.
     static var minimumPauseLabel: String {
-        // Translators: VoiceOver label of the minimum pause stepper in the Playback settings.
+        // Translators: VoiceOver label of minimum pause stepper, Playback settings.
         InterfaceText.line("settings.minimumPauseLabel", "Minimum pause threshold")
     }
     /// The text under the stepper.
     static var minimumPauseExplanation: String {
-        // Translators: Explanation under the minimum pause stepper in the Playback settings.
+        // Translators: Caption under minimum pause stepper, Playback settings.
         InterfaceText.line("settings.minimumPauseExplanation", "Don't rewind if paused for less than this.")
     }
     /// The rewind group's heading.
     static var rewindHeader: String {
-        // Translators: Heading of the rewind group in the Playback settings.
+        // Translators: Group heading in Playback settings.
         InterfaceText.line("settings.rewindHeader", "Rewind on Resume")
     }
 
@@ -1018,39 +1018,39 @@ enum SettingsWording {
         switch min(max(level, 0), 3) {
         case 0: return off
         case 1:
-            // Translators: The name of punctuation pause level 1: only periods pause.
+            // Translators: Punctuation pause level 1: periods only.
             return InterfaceText.line("settings.punctuationLevelName.subtle", "Subtle")
         case 2:
-            // Translators: The name of punctuation pause level 2: periods and commas pause.
+            // Translators: Punctuation pause level 2: periods and commas.
             return InterfaceText.line("settings.punctuationLevelName.moderate", "Moderate")
         default:
-            // Translators: The name of punctuation pause level 3: periods, commas, and paragraph breaks pause.
+            // Translators: Punctuation pause level 3: periods, commas, and paragraph breaks.
             return InterfaceText.line("settings.punctuationLevelName.other", "Heavy")
         }
     }
     /// The level as the screen shows it, above its slider.
     static func punctuationPausesText(_ levelName: String) -> String {
-        // Translators: The punctuation pause level shown above its slider in the Playback settings. %@ is the level's name, such as Subtle.
+        // Translators: Label above punctuation pause slider, Playback settings. %@: level name ("Subtle").
         InterfaceText.line("settings.punctuationPausesText", "Punctuation pauses: \(levelName)")
     }
     /// The slider's title.
     static var pauseLevelTitle: String {
-        // Translators: Title of the punctuation pause level slider in the Playback settings.
+        // Translators: Title of punctuation pause level slider, Playback settings.
         InterfaceText.line("settings.pauseLevelTitle", "Pause level")
     }
     /// The slider's VoiceOver label.
     static var pauseLevelLabel: String {
-        // Translators: VoiceOver label of the punctuation pause level slider in the Playback settings.
+        // Translators: VoiceOver label of punctuation pause level slider, Playback settings.
         InterfaceText.line("settings.pauseLevelLabel", "Punctuation pause level")
     }
     /// The text under the slider, naming each level by the name the slider speaks.
     static var punctuationLevelsExplanation: String {
-        // Translators: Explanation under the punctuation pause level slider in the Playback settings. %1$@ to %4$@ are the names of levels 0 to 3, as the slider speaks them: Off, Subtle, Moderate, and Heavy. The words in parentheses say what pauses at that level.
+        // Translators: Caption under punctuation pause slider, Playback settings. %1$@ to %4$@: level names (Off, Subtle, Moderate, Heavy).
         InterfaceText.line("settings.punctuationLevelsExplanation", "0 = \(punctuationLevelName(0)), 1 = \(punctuationLevelName(1)) (periods), 2 = \(punctuationLevelName(2)) (+ commas), 3 = \(punctuationLevelName(3)) (+ paragraph breaks)")
     }
     /// The punctuation group's heading.
     static var punctuationHeader: String {
-        // Translators: Heading of the punctuation pause group in the Playback settings.
+        // Translators: Group heading in Playback settings.
         InterfaceText.line("settings.punctuationHeader", "Punctuation Pauses")
     }
 
@@ -1058,47 +1058,47 @@ enum SettingsWording {
 
     /// The auto-play checkbox's title and label.
     static var autoPlayTitle: String {
-        // Translators: Title and VoiceOver label of the checkbox in the Playback settings that starts playing after a jump to a heading, bookmark, or search result.
+        // Translators: Checkbox title and VoiceOver label, Playback settings.
         InterfaceText.line("settings.autoPlayTitle", "Auto-play after navigation")
     }
     /// The same checkbox's VoiceOver hint.
     static var autoPlayHint: String {
-        // Translators: VoiceOver hint of the Auto-play after navigation checkbox in the Playback settings.
+        // Translators: Hint of Auto-play after navigation checkbox, Playback settings.
         InterfaceText.line("settings.autoPlayHint", "When enabled, playback starts automatically after jumping to a heading, bookmark, or search result")
     }
     /// The text under the checkbox.
     static var autoPlayExplanation: String {
-        // Translators: Explanation under the Auto-play after navigation checkbox in the Playback settings.
+        // Translators: Caption under Auto-play after navigation checkbox, Playback settings.
         InterfaceText.line("settings.autoPlayExplanation", "Automatically start playing when you navigate to a heading, bookmark, or search result.")
     }
     /// The navigation group's heading.
     static var navigationHeader: String {
-        // Translators: Heading of the navigation group in the Playback settings.
+        // Translators: Group heading in Shortcuts settings and Playback settings.
         InterfaceText.line("common.navigation", "Navigation")
     }
     /// The When book ends pop-up's title.
     static var whenBookEndsTitle: String {
-        // Translators: Title of the pop-up in the Playback settings that chooses what happens when a book ends.
+        // Translators: Pop-up in Playback settings for end-of-book action.
         InterfaceText.line("settings.whenBookEndsTitle", "When book ends")
     }
     /// The same pop-up's VoiceOver label.
     static var endOfBookLabel: String {
-        // Translators: VoiceOver label of the When book ends pop-up in the Playback settings.
+        // Translators: VoiceOver label of When book ends pop-up, Playback settings.
         InterfaceText.line("settings.endOfBookLabel", "End of book behavior")
     }
     /// The same pop-up's VoiceOver hint.
     static var endOfBookHint: String {
-        // Translators: VoiceOver hint of the When book ends pop-up in the Playback settings.
+        // Translators: Hint of When book ends pop-up, Playback settings.
         InterfaceText.line("settings.endOfBookHint", "What happens when a book finishes playing")
     }
     /// The text under the pop-up that says what the choice that goes on does.
     static var continueNextExplanation: String {
-        // Translators: Explanation under the When book ends pop-up in the Playback settings. %@ is the title of the pop-up's choice that plays the next book, as the pop-up shows it.
+        // Translators: Caption under When book ends pop-up, Playback settings. %@: choice title.
         InterfaceText.line("settings.continueNextExplanation", "\"\(EndOfBookBehavior.continueNext.title)\" plays the next book in the same folder by sort order.")
     }
     /// The end of book group's heading.
     static var endOfBookHeader: String {
-        // Translators: Heading of the end of book group in the Playback settings.
+        // Translators: Heading of End of Book group in Playback settings.
         InterfaceText.line("common.endOfBook", "End of Book")
     }
 
@@ -1106,37 +1106,37 @@ enum SettingsWording {
 
     /// The fade as the screen shows it, above its stepper.
     static func fadeOutLine(_ fade: String) -> String {
-        // Translators: The sleep timer's fade out shown above its stepper in the Playback settings. %@ is the fade as a length of time, such as 3 seconds, or Off.
+        // Translators: Label above sleep timer fade out stepper, Playback settings. %@: duration ("3 seconds") or Off.
         InterfaceText.line("settings.fadeOutLine", "Fade out: \(fade)")
     }
     /// The stepper's VoiceOver label.
     static var fadeOutLabel: String {
-        // Translators: VoiceOver label of the sleep timer's fade out stepper in the Playback settings.
+        // Translators: VoiceOver label of sleep timer fade out stepper, Playback settings.
         InterfaceText.line("settings.fadeOutLabel", "Fade out duration")
     }
     /// The text under the stepper.
     static var fadeOutExplanation: String {
-        // Translators: Explanation under the sleep timer's fade out stepper in the Playback settings.
+        // Translators: Caption under sleep timer fade out stepper, Playback settings.
         InterfaceText.line("settings.fadeOutExplanation", "Gradually reduce volume before pausing when the sleep timer expires. 0 pauses instantly.")
     }
     /// The auto close checkbox's title.
     static var autoCloseTitle: String {
-        // Translators: Title of the checkbox in the Playback settings that closes the sleep timer sheet once a timer is set.
+        // Translators: Checkbox in Playback settings; closes sleep timer sheet once set.
         InterfaceText.line("settings.autoCloseTitle", "Close sheet after setting timer")
     }
     /// The same checkbox's VoiceOver label.
     static var autoCloseLabel: String {
-        // Translators: VoiceOver label of the Close sheet after setting timer checkbox in the Playback settings.
+        // Translators: VoiceOver label of Close sheet after setting timer checkbox, Playback settings.
         InterfaceText.line("settings.autoCloseLabel", "Close sleep timer sheet after setting a timer")
     }
     /// The same checkbox's VoiceOver hint.
     static var autoCloseHint: String {
-        // Translators: VoiceOver hint of the Close sheet after setting timer checkbox in the Playback settings.
+        // Translators: Hint of Close sheet after setting timer checkbox, Playback settings.
         InterfaceText.line("settings.autoCloseHint", "When off, the sheet stays open showing the remaining time and a reset button")
     }
     /// The sleep timer group's heading.
     static var sleepTimerHeader: String {
-        // Translators: Heading of the sleep timer group in the Playback settings.
+        // Translators: Sleep Timer sheet title, reader toolbar button, and Playback settings group heading.
         InterfaceText.line("common.sleepTimer", "Sleep Timer")
     }
 
@@ -1144,57 +1144,57 @@ enum SettingsWording {
 
     /// The navigation unit controls pop-up's title.
     static var navigationUnitControlsTitle: String {
-        // Translators: Title of the pop-up in the Playback settings that chooses which navigation unit menus the playback bar shows.
+        // Translators: Pop-up in Playback settings choosing playback bar navigation menus.
         InterfaceText.line("settings.navigationUnitControlsTitle", "Navigation unit controls")
     }
     /// The same pop-up's VoiceOver label.
     static var navigationUnitControlsLabel: String {
-        // Translators: VoiceOver label of the Navigation unit controls pop-up in the Playback settings.
+        // Translators: VoiceOver label of Navigation unit controls pop-up, Playback settings.
         InterfaceText.line("settings.navigationUnitControlsLabel", "Navigation unit controls in playback bar")
     }
     /// The same pop-up's VoiceOver hint.
     static var navigationUnitControlsHint: String {
-        // Translators: VoiceOver hint of the Navigation unit controls pop-up in the Playback settings.
+        // Translators: Hint of Navigation unit controls pop-up, Playback settings.
         InterfaceText.line("settings.navigationUnitControlsHint", "Choose no per-book control, one shared picker, or a menu with separate forward and backward pickers")
     }
     /// The bookmark button checkbox's title.
     static var showBookmarkTitle: String {
-        // Translators: Title of the checkbox in the Playback settings that adds a bookmark button to the playback controls.
+        // Translators: Checkbox in Playback settings; shows bookmark button in playback bar.
         InterfaceText.line("settings.showBookmarkTitle", "Show bookmark button")
     }
     /// The same checkbox's VoiceOver label.
     static var showBookmarkLabel: String {
-        // Translators: VoiceOver label of the Show bookmark button checkbox in the Playback settings.
+        // Translators: VoiceOver label of Show bookmark button checkbox, Playback settings.
         InterfaceText.line("settings.showBookmarkLabel", "Show bookmark button in playback controls")
     }
     /// The same checkbox's VoiceOver hint.
     static var showBookmarkHint: String {
-        // Translators: VoiceOver hint of the Show bookmark button checkbox in the Playback settings.
+        // Translators: Hint of Show bookmark button checkbox, Playback settings.
         InterfaceText.line("settings.showBookmarkHint", "Adds or removes a bookmark at the current position")
     }
     /// The speed controls checkbox's title.
     static var showSpeedTitle: String {
-        // Translators: Title of the checkbox in the Playback settings that adds speed buttons to the playback controls.
+        // Translators: Checkbox in Playback settings; shows speed controls in playback bar.
         InterfaceText.line("settings.showSpeedTitle", "Show speed controls")
     }
     /// The same checkbox's VoiceOver label.
     static var showSpeedLabel: String {
-        // Translators: VoiceOver label of the Show speed controls checkbox in the Playback settings.
+        // Translators: VoiceOver label of Show speed controls checkbox, Playback settings.
         InterfaceText.line("settings.showSpeedLabel", "Show speed controls in playback controls")
     }
     /// The same checkbox's VoiceOver hint.
     static var showSpeedHint: String {
-        // Translators: VoiceOver hint of the Show speed controls checkbox in the Playback settings.
+        // Translators: Hint of Show speed controls checkbox, Playback settings.
         InterfaceText.line("settings.showSpeedHint", "Adds speed buttons and the current speed")
     }
     /// The text under the playback control choices.
     static var navigationMenuExplanation: String {
-        // Translators: Explanation under the playback controls group's choices in the Playback settings.
+        // Translators: Caption under playback controls choices, Playback settings.
         InterfaceText.line("settings.navigationMenuExplanation", "Menu changes are saved as defaults for the current book. Hiding the menus uses the global skip choices; book defaults are kept.")
     }
     /// The playback controls group's heading.
     static var playbackControlsHeader: String {
-        // Translators: Heading of the playback controls group in the Playback settings.
+        // Translators: Group heading in Playback settings.
         InterfaceText.line("settings.playbackControlsHeader", "Playback Controls")
     }
 }

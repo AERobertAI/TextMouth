@@ -18,7 +18,7 @@ enum ReaderTimeWording {
 
     /// Go to Time's field for an audiobook.
     static var recordingTimeFieldLabel: String {
-        // Translators: Label of the Go to Time field for an audiobook: the time is counted in the recording itself.
+        // Translators: Label of the Go to Time field for an audiobook (recording time).
         InterfaceText.line("readerTime.recordingTimeFieldLabel", "Time in the recording")
     }
 
@@ -29,7 +29,7 @@ enum ReaderTimeWording {
         case .recording:
             return recordingTimeFieldLabel
         case .words(let perMinute):
-            // Translators: Label of the Go to Time field for a text book. %@ is the reading speed the times count at, such as "500 words a minute".
+            // Translators: Label of Go to Time field for a text book. %@: reading speed ("500 words a minute").
             return InterfaceText.line("readerTime.timeFieldLabel.words", "Time at \(wordsAMinute(perMinute))")
         }
     }
@@ -45,16 +45,16 @@ enum ReaderTimeWording {
         switch count {
         case .recording:
             return SentenceWording.joined([
-                // Translators: First sentence of the refusal when the time typed in Go to Time is after the end of an audiobook.
+                // Translators: First sentence when Go to Time is past an audiobook's end.
                 InterfaceText.line("readerTime.pastTheEnd.recording.exceeds", "Time exceeds the recording's length."),
-                // Translators: Second sentence of that refusal. %@ is the recording's length spoken in words, such as "9 hours, 41 minutes, 7 seconds".
+                // Translators: Follows past-end refusal. %@: spoken recording length ("9 hours, 41 minutes, 7 seconds").
                 InterfaceText.line("readerTime.pastTheEnd.recording.lasts", "The recording lasts \(TimeFormatting.spoken(length))."),
             ])
         case .words:
             return SentenceWording.joined([
-                // Translators: First sentence of the refusal when the time typed in Go to Time is after the end of a text book.
+                // Translators: First sentence when Go to Time is past a text book's end.
                 InterfaceText.line("readerTime.pastTheEnd.words.exceeds", "Time exceeds book length."),
-                // Translators: Second sentence of that refusal. %@ is the longest time allowed, spoken in words, such as "1 hour".
+                // Translators: Follows past-end refusal. %@: spoken maximum time ("1 hour").
                 InterfaceText.line("readerTime.pastTheEnd.words.maximum", "Maximum is \(TimeFormatting.spoken(length))."),
             ])
         }
@@ -66,10 +66,10 @@ enum ReaderTimeWording {
     static func jumped(to time: TimeInterval, _ count: Count) -> String {
         switch count {
         case .recording:
-            // Translators: Announcement after Go to Time jumped in an audiobook. %@ is the time spoken in words, such as "2 hours, 13 minutes, 5 seconds".
+            // Translators: Announced after Go to Time in audiobook. %@: spoken time ("2 hours, 13 minutes, 5 seconds").
             return InterfaceText.line("readerTime.jumped.recording", "Jumped to \(TimeFormatting.spoken(time)) in the recording.")
         case .words:
-            // Translators: Announcement after Go to Time jumped in a text book. %@ is the time spoken in words, such as "2 hours, 13 minutes, 5 seconds".
+            // Translators: Announced after Go to Time in text book. %@: spoken time ("2 hours, 13 minutes, 5 seconds").
             return InterfaceText.line("readerTime.jumped.words", "Jumped to \(TimeFormatting.spoken(time)).")
         }
     }
@@ -86,10 +86,10 @@ enum ReaderTimeWording {
         let of = TimeFormatting.format(length)
         switch count {
         case .recording:
-            // Translators: Part of the text Copy Reading Position copies, for an audiobook. %1$@ is the time reached and %2$@ the recording's length, both written as clock times such as 2:13:05.
+            // Translators: Part of Copy Reading Position (audiobook). %1$@: reached clock time. %2$@: total length (2:13:05).
             return InterfaceText.line("readerTime.copiedPlace.recording", "at \(at) of \(of) in the recording")
         case .words(let perMinute):
-            // Translators: Part of the text Copy Reading Position copies, for a text book. %1$@ is the time reached and %2$@ the book's length, both written as clock times such as 2:10:24; %3$@ is the reading speed they count at, such as "500 words a minute".
+            // Translators: Part of Copy Reading Position (text book). %1$@: reached time. %2$@: total length. %3$@: speed ("500 words a minute").
             return InterfaceText.line("readerTime.copiedPlace.words", "at \(at) of \(of) at \(wordsAMinute(perMinute))")
         }
     }
@@ -99,7 +99,7 @@ enum ReaderTimeWording {
     /// Go to Percent's field, named as the status row's percent is spoken
     /// ("22.9% through the book").
     static var percentFieldLabel: String {
-        // Translators: Label of the Go to Percent field, where the user types how far through the book to jump.
+        // Translators: Label of the Go to Percent text field.
         InterfaceText.line("readerTime.percentFieldLabel", "Percent through the book")
     }
 
@@ -109,7 +109,7 @@ enum ReaderTimeWording {
     /// mark the field refuses.
     static var percentFieldHint: String {
         let example = 47.5.interfaceFormatted(fractionDigits: 1)
-        // Translators: Hint of the Go to Percent field: what the user may type. %1$lld and %2$lld are the lowest and highest percent, 0 and 100; %3$@ is an example percent, such as 47.5, already written with the decimal mark of the person's region.
+        // Translators: Hint of Go to Percent field. %1$lld: 0. %2$lld: 100. %3$@: localized example percent (47.5).
         return InterfaceText.line("readerTime.percentFieldHint", "Type a percent from \(number: 0) to \(number: 100), such as \(example).")
     }
 
@@ -118,7 +118,7 @@ enum ReaderTimeWording {
     static func jumped(toPercent percent: Double) -> String {
         // Say the percent as the field writes it, including its decimal mark.
         let shown = percent.interfaceFormatted(fractionDigits: 1)
-        // Translators: Announcement after Go to Percent jumped. %@ is the percent reached with one decimal place, such as 47.5.
+        // Translators: Announced after Go to Percent. %@: percent with 1 decimal (47.5).
         return InterfaceText.line("readerTime.jumped", "Jumped to \(shown) percent.")
     }
 
@@ -136,7 +136,7 @@ enum ReaderTimeWording {
     /// percent" beside "47.0%", and "42 percent" beside "42%".
     static func spokenPercent(_ percent: Double, fractionDigits: Int) -> String {
         let number = rounded(percent, fractionDigits: fractionDigits).interfaceFormatted(fractionDigits: fractionDigits)
-        // Translators: How far through a book a place is, as VoiceOver says it: a book's reading progress in the library, or a heading's place in the Headings sheet. %@ is the number, already formatted, such as 42 or 47.0.
+        // Translators: Spoken book progress in Library or heading place in Headings sheet. %@: formatted number (like 42, 47.0).
         return InterfaceText.line("librarySubview.spokenPercent", "\(number) percent")
     }
 
@@ -145,14 +145,14 @@ enum ReaderTimeWording {
     static func wholePercent(_ percent: Double) -> String {
         // A number no whole one holds says 0, so no announcement can trap.
         let whole = Int(exactly: percent.rounded(.toNearestOrEven)) ?? 0
-        // Translators: Part of the Where Am I? summary: how far through the book the place is. %lld is the whole percent.
+        // Translators: Progress/volume percentage in Where Am I?, audio export, move bar, sound effects. %lld: 0 to 100.
         return InterfaceText.line("common.countPercent", "\(number: whole) percent")
     }
 
     /// The percent in the text Copy Reading Position copies, to a tenth:
     /// "30.0% through".
     static func copiedPercent(_ percent: Double) -> String {
-        // Translators: Part of the text Copy Reading Position copies: how far through the book the place is. %@ is the percent, already formatted, such as 22.9%.
+        // Translators: Part of Copy Reading Position text. %@: formatted percent (22.9%).
         InterfaceText.line("readerTime.copiedPercent", "\(shownPercent(percent, fractionDigits: 1)) through")
     }
 
@@ -212,7 +212,7 @@ enum ReaderTimeWording {
     /// 2.0x"; the amount alone when there is no speed to name.
     private static func amount(_ amount: String, at speedName: String?) -> String {
         guard let speedName else { return amount }
-        // Translators: An amount of time followed by the speed it counts at. %1$@ is the amount with its words, such as "3:44:01 left" or "Total time: 4 hours"; %2$@ is the speed, such as "2.0x", "2.0 times speed" or "500 words a minute".
+        // Translators: Format "%@ at %@": date and time, or duration and speed. %1$@: date or duration. %2$@: time of day or speed.
         return InterfaceText.line("common.valueAtValue", "\(amount) at \(speedName)")
     }
 
@@ -232,7 +232,7 @@ enum ReaderTimeWording {
     /// The summaries' time left in the book, spoken: "3 hours remaining", or
     /// with the speed named, "3 hours remaining at 2.0 times speed".
     static func remainingSpoken(_ spokenTime: String, speed: ListeningSpeed?) -> String {
-        // Translators: Time left in the book as Where Am I? speaks it. %@ is the time in words, such as "3 hours".
+        // Translators: Time left in Speak Info, Library time bar, Sleep Timer, Where Am I?, or copied position. %@: clock or spoken time.
         amount(InterfaceText.line("common.valueRemaining", "\(spokenTime) remaining"),
                at: spokenSpeedName(speed))
     }
@@ -240,7 +240,7 @@ enum ReaderTimeWording {
     /// The reader's time left as its status row shows it: "3:44:01 left",
     /// or with the speed named, "3:44:01 left at 2.0x".
     static func timeLeftShown(_ formatted: String, _ speed: ListeningSpeed?) -> String {
-        // Translators: Time left in the book as the reader's status row shows it. %@ is a clock time such as 3:44:01.
+        // Translators: Remaining reading time in library row or reader status bar. %@: clock time, such as 3:44:01.
         amount(InterfaceText.line("common.valueLeft", "\(formatted) left"),
                at: shownSpeedName(speed))
     }
@@ -251,7 +251,7 @@ enum ReaderTimeWording {
     static func timeLeftSpoken(_ seconds: TimeInterval, _ speed: ListeningSpeed?) -> String {
         let spokenTime = TimeFormatting.spoken(seconds)
         guard spokenSpeedName(speed) != nil else {
-            // Translators: Time left in the book as the reader's status row speaks it when no speed is named: it counts at the speed now set. %@ is the time in words, such as "3 hours, 44 minutes, 1 second".
+            // Translators: Spoken time remaining in reader status row. %@: spoken duration ("3 hours, 44 minutes, 1 second").
             return InterfaceText.line("readerTime.timeLeftSpoken", "\(spokenTime) remaining at current speed")
         }
         return remainingSpoken(spokenTime, speed: speed)
@@ -260,7 +260,7 @@ enum ReaderTimeWording {
     /// The book's total time as the reader's status row shows it: "Total:
     /// 4:50:33", or with the speed named, "Total: 4:50:33 at 2.0x".
     static func totalShown(_ formatted: String, _ speed: ListeningSpeed?) -> String {
-        // Translators: The book's total time as the reader's status row shows it. %@ is a clock time such as 4:50:33.
+        // Translators: Shown total book time in reader status row. %@: clock time (4:50:33).
         amount(InterfaceText.line("readerTime.totalShown", "Total: \(formatted)"),
                at: shownSpeedName(speed))
     }
@@ -269,27 +269,27 @@ enum ReaderTimeWording {
     /// time: 4 hours, 50 minutes, 33 seconds", or with the speed named,
     /// "Total time: 4 hours, 50 minutes, 33 seconds at 2.0 times speed".
     static func totalSpoken(_ seconds: TimeInterval, _ speed: ListeningSpeed?) -> String {
-        // Translators: The book's total time as the reader's status row speaks it. %@ is the time in words, such as "4 hours, 50 minutes, 33 seconds".
+        // Translators: Spoken total book time in reader status row. %@: spoken duration ("4 hours, 50 minutes, 33 seconds").
         amount(InterfaceText.line("readerTime.totalSpoken", "Total time: \(TimeFormatting.spoken(seconds))"),
                at: spokenSpeedName(speed))
     }
 
     /// The setting's checkbox in Playback settings.
     static var settingTitle: String {
-        // Translators: Label of the Playback setting's checkbox that names the speed beside the time left and the total time.
+        // Translators: Checkbox in Playback settings naming speed beside remaining and total time.
         InterfaceText.line("readerTime.settingTitle", "Include the speed with time left and total time")
     }
 
     /// The setting's group in Playback settings.
     static var settingSection: String {
-        // Translators: Heading of the group in Playback settings that holds the setting about naming the speed beside times.
+        // Translators: Heading of Playback settings group for speed with times.
         InterfaceText.line("readerTime.settingSection", "Times")
     }
 
     /// What the setting does, as its checkbox's hint says and its caption
     /// shows.
     static var settingHint: String {
-        // Translators: Hint and caption of the Playback setting that names the speed beside times. %1$@ is an example speed, such as 2.0x; %2$lld is 1, the recording's own speed; %3$lld is an example number of words, 500. Where Am I?, Copy Reading Position and the Headings sheet are names of commands and a sheet in the app.
+        // Translators: Hint and caption in Playback settings. %1$@: 2.0x. %2$lld: 1 (normal speed). %3$lld: 500. Match Where Am I?, Copy Reading Position, Headings.
         InterfaceText.line("readerTime.settingHint", "Adds the speed they count at, such as \(AudioSpeed.visibleLabel(for: 2)) for an audiobook not at \(number: 1)x, or \(number: 500) words a minute for a text book, in the reader, Where Am I?, Copy Reading Position, and the Headings sheet's durations.")
     }
 
@@ -299,7 +299,7 @@ enum ReaderTimeWording {
     /// reader shows its speed: "500 words a minute".
     static func wordsAMinute(_ wordsPerMinute: Double) -> String {
         let words = wholeWords(wordsPerMinute)
-        // Translators: A text book's reading speed. %lld is the number of words read in a minute, such as 500.
+        // Translators: Text-book reading speed. %lld: words per minute (such as 500).
         return InterfaceText.line("readerTime.wordsAMinute", "\(number: words) words a minute")
     }
 

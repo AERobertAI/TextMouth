@@ -57,25 +57,25 @@ final class MediaGestureDetector: Sendable {
         var displayName: String {
             switch self {
             case .play:
-                // Translators: Name of the Play media event, a choice for one step of the media-key pattern that starts a sleep timer in Settings.
+                // Translators: Play button in reader; Play media-key event (Sleep Timer) and Sound Effects event.
                 return InterfaceText.line("common.play", "Play")
             case .pause:
-                // Translators: Name of the Pause media event, a choice for one step of the media-key pattern that starts a sleep timer in Settings.
+                // Translators: Pause media-key event in Sleep Timer pattern and playback event in Sound Effects.
                 return InterfaceText.line("common.pauseEvent", "Pause")
             case .togglePlayPause:
-                // Translators: Name of the media event of the combined Play and Pause key, a choice for one step of the media-key pattern in Settings.
+                // Translators: Media-key pattern step choice in Settings (combined Play/Pause key).
                 return InterfaceText.line("eventType.displayName.togglePlayPause", "Play/Pause toggle")
             case .previousTrack:
-                // Translators: Name of the Previous Track media event, a choice for one step of the media-key pattern in Settings.
+                // Translators: Media-key pattern step choice in Settings.
                 return InterfaceText.line("eventType.displayName.previousTrack", "Previous track")
             case .nextTrack:
-                // Translators: Name of the Next Track media event, a choice for one step of the media-key pattern in Settings.
+                // Translators: Media-key pattern step choice in Settings.
                 return InterfaceText.line("eventType.displayName.nextTrack", "Next track")
             case .skipForward:
-                // Translators: Name of the Skip Forward media event, a choice for one step of the media-key pattern in Settings.
+                // Translators: Media-key pattern step choice in Settings.
                 return InterfaceText.line("eventType.displayName.skipForward", "Skip forward")
             case .skipBackward:
-                // Translators: Name of the Skip Backward media event, a choice for one step of the media-key pattern in Settings.
+                // Translators: Media-key pattern step choice in Settings.
                 return InterfaceText.line("eventType.displayName.skipBackward", "Skip backward")
             }
         }

@@ -261,12 +261,12 @@ extension ReaderViewModel {
             parts.append(ReaderViewWording.throughTheBook(percent: ReaderTimeWording.wholePercent(percentComplete)))
             parts.append(ReaderTimeWording.remainingSpoken(TimeFormatting.spoken(timeRemaining), speed: speed))
             if let timeRemainingInHeading {
-                // Translators: Part of the full Where Am I? summary: the time left in the heading being read. %@ is the time in words, such as "12 minutes".
+                // Translators: Part of full Where Am I? summary. %@: spoken time left in current heading, such as "12 minutes".
                 parts.append(InterfaceText.line("common.valueRemainingInThisHeading", "\(TimeFormatting.spoken(timeRemainingInHeading)) remaining in this heading"))
             }
         }
         parts.append(ReaderTimeWording.spoken(
-            // Translators: Part of the full Where Am I? summary: the book's whole length. %@ is the time in words, such as "4 hours, 50 minutes".
+            // Translators: Part of full Where Am I? summary. %@: spoken duration ("4 hours, 50 minutes").
             InterfaceText.line("readerViewModel.totalBookTime", "Total book time: \(TimeFormatting.spoken(totalTime))"),
             speed: speed
         ))
@@ -833,7 +833,7 @@ extension ReaderViewModel {
         // iOS's pasteboard replaces its contents when a string is set.
         UIPasteboard.general.string = readingPositionText
         #endif
-        // Translators: Announcement after Copy Reading Position put the reading position on the clipboard.
+        // Translators: Announced after Copy Reading Position copies to clipboard.
         announceToVoiceOver(InterfaceText.line("readerViewModel.copyReadingPosition", "Reading position copied to clipboard"))
     }
 
@@ -898,7 +898,7 @@ extension ReaderViewModel {
                 ReaderTimeWording.copiedPercent(percentComplete),
                 place ?? "",
                 ReaderTimeWording.shown(
-                    // Translators: Time left in the book as the copied reading position shows it. %@ is a clock time such as 3:44:01.
+                    // Translators: Time left in Speak Info, Library time bar, Sleep Timer, Where Am I?, or copied position. %@: clock or spoken time.
                     InterfaceText.line("common.valueRemaining", "\(formattedTimeRemaining) remaining"),
                     speed: speed
                 ),

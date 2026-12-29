@@ -19,19 +19,19 @@ enum TimeEntry: Equatable {
         let minutes = AudioEditorWording.clock(724.3)
         let hours = AudioEditorWording.clock(3_723)
         let seconds = 75.5.interfaceFormatted(fractionDigits: 1)
-        // Translators: Shown or spoken when a time field holds nothing, or something that is not a time (Go to Time, Insert Silence, the reader's Go to Time). %1$@, %2$@ and %3$@ are example times, already written for the person's region: minutes and seconds such as 12:04.3, hours, minutes and seconds such as 1:02:03, and seconds such as 75.5.
+        // Translators: Invalid time field error. Example times: %1$@ (12:04.3), %2$@ (1:02:03), %3$@ (75.5).
         return InterfaceText.line("timeEntry.howToType", "Type a time, such as \(minutes), \(hours), or \(seconds).")
     }
 
     /// What a time whose seconds, after minutes or hours, reach 60 says.
     static var secondsTooLarge: String {
-        // Translators: Problem said of a typed time whose seconds, after minutes or hours, reach 60.
+        // Translators: Error when typed seconds after minutes or hours reach 60.
         InterfaceText.line("timeEntry.secondsTooLarge", "Seconds must be less than 60.")
     }
 
     /// What a time whose minutes, after hours, reach 60 says.
     static var minutesTooLarge: String {
-        // Translators: Problem said of a typed time whose minutes, after hours, reach 60.
+        // Translators: Error when typed minutes after hours reach 60.
         InterfaceText.line("timeEntry.minutesTooLarge", "Minutes must be less than 60.")
     }
 

@@ -29,7 +29,7 @@ package struct RTFExportWriter: TextExportFileWriter {
     /// this module can call it (FR76).
     package init() {}
     package var hint: String {
-        // Translators: The hint of the Convert to picker in the Export dialog while RTF is chosen. Word, Pages, and TextEdit are apps' names.
+        // Translators: Hint of Convert to picker in Export dialog for RTF. Word, Pages, TextEdit are app names.
         InterfaceText.line("rtfExportWriter.hint", "Rich text, with each heading at its outline level, for Word, Pages, and TextEdit.")
     }
 

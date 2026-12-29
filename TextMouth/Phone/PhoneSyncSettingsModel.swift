@@ -18,21 +18,21 @@ import TextMouthBase
 extension SyncWording {
     /// Replaces the previous sync's result while the library is provisional.
     static var indexUnreadable: String {
-        // Translators: The iPhone's Sync status and spoken response to Sync Now while the library index is unreadable. Sync resumes after recovery.
+        // Translators: iPhone Sync status and Sync Now announcement while index is unreadable.
         InterfaceText.line("phoneSync.status.indexUnreadable", "Sync is unavailable because the library index could not be read.")
     }
 
     /// The status when another device's changes haven't downloaded: the Mac's line names the iPhone, so the iPhone's names the Mac.
     static func statusNotDownloaded(isPhone: Bool) -> String {
         guard isPhone else { return statusNotDownloaded }
-        // Translators: The Sync status on an iPhone when changes made on the Mac have not yet downloaded from iCloud Drive.
+        // Translators: iPhone Sync status while Mac changes have not downloaded from iCloud Drive.
         return InterfaceText.line("phoneSync.status.notDownloaded", "Some changes from your Mac haven't downloaded yet. TextMouth will try again.")
     }
 
     /// The question asked before syncing stops: the Mac's names "this Mac", the iPhone's "this iPhone".
     static func stopQuestion(isPhone: Bool) -> String {
         guard isPhone else { return stopQuestion }
-        // Translators: The confirmation asked on an iPhone before syncing stops. Nothing is deleted from the iPhone or from iCloud Drive.
+        // Translators: Confirmation prompt before stopping sync on iPhone.
         return InterfaceText.line("phoneSync.stopQuestion", "Stop syncing this library? Nothing is deleted, on this iPhone or in iCloud Drive.")
     }
 
@@ -40,19 +40,19 @@ extension SyncWording {
     /// iPhone's says the library must be kept on it.
     static func libraryNotLocal(isPhone: Bool) -> String {
         guard isPhone else { return libraryNotLocal }
-        // Translators: Shown on an iPhone when syncing is refused because the library is kept in a cloud folder.
+        // Translators: iPhone Sync error when library is stored in a cloud folder.
         return InterfaceText.line("phoneSync.libraryNotLocal", "Sync needs a library kept on this iPhone, and this one isn't.")
     }
 
     /// Set Up or Join found iCloud Drive full: no room to make or use the sync folder.
     static var iCloudDriveFull: String {
-        // Translators: Shown when Set Up Sync or Join Sync Folder fails because iCloud Drive has no room left.
+        // Translators: Set Up Sync or Join Sync Folder error.
         InterfaceText.line("sync.iCloudDriveFull", "iCloud Drive is full. Free some space in iCloud Drive, then try again.")
     }
 
     /// The confirmation's button that stops syncing, with no ellipsis: the question has been asked.
     static var stopButton: String {
-        // Translators: The button of the confirmation that stops syncing on an iPhone. Title case.
+        // Translators: Confirmation button stopping sync on iPhone. Title case.
         InterfaceText.line("phoneSync.stopButton", "Stop Syncing")
     }
 }

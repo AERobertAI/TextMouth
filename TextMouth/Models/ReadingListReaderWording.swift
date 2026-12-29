@@ -20,7 +20,7 @@ enum ReadingListReaderWording {
     /// the window says, wherever VoiceOver or an eye meets it, that the book
     /// is read from the list.
     static var windowTitlePrefix: String {
-        // Translators: The start of the window title of a book read from the reading list, before a colon and the book's title, in place of "Book"; also the name of the Library's Reading List.
+        // Translators: Library Reading List name, reader window prefix (instead of "Book"), and view filter condition.
         InterfaceText.line("common.readingList", "Reading List")
     }
 
@@ -28,7 +28,7 @@ enum ReadingListReaderWording {
     /// List shows it, as the reader's header shows it and the full Where Am
     /// I? says it: "Reading list, book 3 of 12".
     static func place(_ place: ReadingListPlace) -> String {
-        // Translators: Where a book read from the reading list stands in it, in the reader's header and in Where Am I?. %1$lld is the book's place in the list; %2$lld how many books the list holds.
+        // Translators: Reader header and Where Am I? position. %1$lld: book index. %2$lld: total books in list.
         InterfaceText.line("readingListReader.place", "Reading list, book \(number: place.position) of \(number: place.count)")
     }
 
@@ -38,7 +38,7 @@ enum ReadingListReaderWording {
     /// book ends" is Stop, as the sentence after "Finished: <title>." says
     /// it (`EndOfBookWording.finished(_:notes:sleepTimerExpired:)`).
     static var stopNote: String {
-        // Translators: A sentence of the announcement as a book read from the reading list ends, after "Finished: <title>.": the list's When a book ends is Stop. Written without its full stop.
+        // Translators: Announced after "Finished: <title>." when list stops on finish. No full stop.
         InterfaceText.line("readingListReader.stopNote", "The reading list is set to stop when a book ends")
     }
 
@@ -49,16 +49,16 @@ enum ReadingListReaderWording {
     static func endNote(_ end: ReadingListEnd, going direction: ReadingList.Direction) -> String {
         switch (end, direction) {
         case (.noBookBeyond, .down):
-            // Translators: A sentence of the announcement as a book read from the reading list ends, after "Finished: <title>.": no book follows it below. Written without its full stop.
+            // Translators: Announced after "Finished: <title>." with no book below. No full stop.
             return InterfaceText.line("readingListReader.endNote.finish", "End of the reading list")
         case (.noBookBeyond, .up):
-            // Translators: A sentence of the announcement as a book read from the reading list ends while the list plays upward: no book above it. Written without its full stop.
+            // Translators: Announced when book ends playing upward with no book above. No full stop.
             return InterfaceText.line("readingListReader.endNote.start", "Start of the reading list")
         case (.onlyFinishedBooksBeyond, .down):
-            // Translators: A sentence of the announcement as a book read from the reading list ends, after "Finished: <title>.": the books below it are all finished, and the list passes over finished books. Written without its full stop.
+            // Translators: Announced after "Finished: <title>." when remaining books below are finished. No full stop.
             return InterfaceText.line("readingListReader.endNote.below", "Every book below it in the reading list is finished")
         case (.onlyFinishedBooksBeyond, .up):
-            // Translators: A sentence of the announcement as a book read from the reading list ends while the list plays upward: the books above it are all finished, and the list passes over finished books. Written without its full stop.
+            // Translators: Announced when book ends playing upward and remaining books are finished. No full stop.
             return InterfaceText.line("readingListReader.endNote.above", "Every book above it in the reading list is finished")
         }
     }
@@ -85,7 +85,7 @@ enum ReadingListReaderWording {
     /// them only for one that is, but a key the user gave them still
     /// reaches any reader.
     static var notReadFromReadingList: String {
-        // Translators: VoiceOver announcement when Next in Reading List or Previous in Reading List is used in a reader whose book was not opened from the reading list.
+        // Translators: Announced on Next/Previous in Reading List for a book not opened from it.
         InterfaceText.line("readingListReader.notReadFromReadingList", "This book was not opened from the reading list.")
     }
 
@@ -95,7 +95,7 @@ enum ReadingListReaderWording {
     /// that continues is (`EndOfBookWording.starting(_:)`). A running sleep
     /// timer keeps nothing from starting: it goes on with the next book.
     static func opening(_ title: String) -> String {
-        // Translators: VoiceOver announcement as Next in Reading List or Previous in Reading List opens a book without playing it. %@ is the book's title.
+        // Translators: Announced when Next/Previous in Reading List opens a book paused. %@: book title.
         InterfaceText.line("readingListReader.opening", "Opening: \(title)")
     }
 
@@ -107,16 +107,16 @@ enum ReadingListReaderWording {
     static func noNeighbor(_ end: ReadingListEnd, going direction: ReadingList.Direction) -> String {
         switch (end, direction) {
         case (.noBookBeyond, .down):
-            // Translators: VoiceOver announcement when Next in Reading List finds no book below this one.
+            // Translators: Announced when Next in Reading List finds no book below.
             return InterfaceText.line("readingListReader.noNeighbor.next", "No next book in the reading list.")
         case (.noBookBeyond, .up):
-            // Translators: VoiceOver announcement when Previous in Reading List finds no book above this one.
+            // Translators: Announced when Previous in Reading List finds no book above.
             return InterfaceText.line("readingListReader.noNeighbor.previous", "No previous book in the reading list.")
         case (.onlyFinishedBooksBeyond, .down):
-            // Translators: VoiceOver announcement when Next in Reading List finds only finished books below this one, which the list passes over.
+            // Translators: Announced when Next in Reading List finds only skipped finished books.
             return InterfaceText.line("readingListReader.noNeighbor.below", "No next book in the reading list: every book below this one is finished.")
         case (.onlyFinishedBooksBeyond, .up):
-            // Translators: VoiceOver announcement when Previous in Reading List finds only finished books above this one, which the list passes over.
+            // Translators: Announced when Previous in Reading List finds only skipped finished books.
             return InterfaceText.line("readingListReader.noNeighbor.above", "No previous book in the reading list: every book above this one is finished.")
         }
     }

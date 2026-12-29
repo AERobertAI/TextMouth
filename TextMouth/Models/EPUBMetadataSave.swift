@@ -107,7 +107,7 @@ struct EPUBMetadataSaveWording {
     /// After the file and the library both took the metadata: "Metadata
     /// saved to the library's copy of “alice.epub”."
     var savedToFile: String {
-        // Translators: Announcement after the metadata was saved to the library and to the library's copy of the book's EPUB file. %@ is the EPUB file's name.
+        // Translators: Announced after saving metadata to library and EPUB. %@: EPUB file name.
         InterfaceText.line("epubMetadataSave.savedToFile", "Metadata saved to the library's copy of “\(fileName)”.")
     }
 
@@ -117,9 +117,9 @@ struct EPUBMetadataSaveWording {
     /// made to end as a sentence ends.
     func writeFailed(reason: String) -> String {
         SentenceWording.joined([
-            // Translators: First part of the message when writing the metadata into the library's copy of an EPUB file failed. %1$@ is the EPUB file's name; %2$@ is the reason from the system, written as a sentence.
+            // Translators: First part of EPUB metadata save error. %1$@: EPUB file name. %2$@: system reason sentence.
             InterfaceText.line("epubMetadataSave.writeFailed", "Could not save metadata to the library's copy of “\(fileName)”: \(PersistenceFailure.sentence(reason))"),
-            // Translators: Last sentence of a message that says saving failed: nothing the user edited was saved anywhere.
+            // Translators: Last sentence of save-failure message or re-read refusal.
             InterfaceText.line("common.nothingWasChanged", "Nothing was changed."),
         ])
     }
@@ -130,18 +130,18 @@ struct EPUBMetadataSaveWording {
     /// which is the way to keep the edit.
     var fileMissing: String {
         SentenceWording.joined([
-            // Translators: First sentence of the message when the library's copy of an EPUB file is missing, so the metadata could not be written into it. %@ is the EPUB file's name.
+            // Translators: First sentence of missing-EPUB metadata error. %@: EPUB file name.
             InterfaceText.line("epubMetadataSave.fileMissing.because", "Could not save metadata to the library's copy of “\(fileName)”, because that file is missing from the library."),
-            // Translators: Second sentence of that message. %@ is the shown name of the editor's switch that also writes the file, quoted.
+            // Translators: Second sentence of missing-EPUB metadata error. %@: shown name of write-to-file switch, quoted.
             InterfaceText.line("epubMetadataSave.fileMissing.turn", "Turn off “\(Self.writeBackToggleTitle)” to save the metadata to the library only."),
-            // Translators: Last sentence of a message that says saving failed: nothing the user edited was saved anywhere.
+            // Translators: Last sentence of save-failure message or re-read refusal.
             InterfaceText.line("common.nothingWasChanged", "Nothing was changed."),
         ])
     }
 
     /// After the library alone took the metadata, as asked.
     static var savedToLibraryOnly: String {
-        // Translators: Announcement after the metadata was saved to the library only, as the user chose; the book's EPUB file was not rewritten.
+        // Translators: Announced after saving metadata to library only.
         InterfaceText.line("epubMetadataSave.savedToLibraryOnly", "Metadata saved to the library only; the EPUB file is unchanged.")
     }
 }
@@ -152,7 +152,7 @@ extension EPUBMetadataSaveWording {
     /// The metadata editor's choice to write the file too, which VoiceOver
     /// also reads as the choice's label.
     nonisolated static var writeBackToggleTitle: String {
-        // Translators: Label of the metadata editor's switch that also writes the edited title, author, publisher, date and series into the library's own copy of the book's EPUB file.
+        // Translators: Label of metadata editor's write-to-EPUB switch.
         InterfaceText.line("epubMetadataSave.writeBackToggleTitle", "Also write to the library's copy of the EPUB file")
     }
 
@@ -160,9 +160,9 @@ extension EPUBMetadataSaveWording {
     /// file the user imported is not.
     nonisolated static var writeBackToggleHint: String {
         SentenceWording.joined([
-            // Translators: First sentence of the hint of the metadata editor's switch that also writes the EPUB file.
+            // Translators: First sentence of hint for metadata editor's write-to-EPUB switch.
             InterfaceText.line("epubMetadataSave.writeBackToggleHint.publisher", "Writes the title, author, publisher, date, and series into the library's copy of this book."),
-            // Translators: Last sentence of the hint of the metadata editor's switch that also writes the EPUB file: the file the user first imported stays as it was.
+            // Translators: Last sentence of hint for metadata editor's write-to-EPUB switch.
             InterfaceText.line("epubMetadataSave.writeBackToggleHint.original", "The original file you imported is not touched."),
         ])
     }
@@ -170,9 +170,9 @@ extension EPUBMetadataSaveWording {
     /// Shown under the choice while it is on.
     nonisolated static var writeBackNote: String {
         SentenceWording.joined([
-            // Translators: First sentence of the warning shown under the metadata editor's switch while it is on. MD5 is the name of a checksum and stays as written.
+            // Translators: First sentence of warning under metadata editor's switch when on. Keep MD5 (checksum).
             InterfaceText.line("epubMetadataSave.writeBackNote.recalculate", "Warning: This will rewrite the library's copy of the EPUB file and recalculate its MD5 hash."),
-            // Translators: Last sentence of the warning shown under the metadata editor's switch while it is on: the file the user first imported stays as it was.
+            // Translators: Last sentence of warning under metadata editor's write-to-EPUB switch when on.
             InterfaceText.line("epubMetadataSave.writeBackNote.original", "The original file you imported is not changed."),
         ])
     }
@@ -182,9 +182,9 @@ extension EPUBMetadataSaveWording {
     /// library's copy of the EPUB file.
     static func saveButtonLabel(writesToFile: Bool) -> String {
         writesToFile
-            // Translators: Label of the metadata editor's Save button while the switch that also writes the EPUB file is on.
+            // Translators: Metadata editor Save button label when write-to-EPUB switch is on.
             ? InterfaceText.line("epubMetadataSave.saveButtonLabel.copy", "Save metadata to the library and to the library's copy of the EPUB file")
-            // Translators: Label of the metadata editor's Save button while the switch that also writes the EPUB file is off.
+            // Translators: Metadata editor Save button label when write-to-EPUB switch is off.
             : InterfaceText.line("epubMetadataSave.saveButtonLabel.only", "Save metadata to the library only")
     }
 }

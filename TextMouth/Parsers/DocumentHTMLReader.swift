@@ -154,7 +154,7 @@ package enum DocumentHTMLReader {
     /// - any other file is read as the format its book says.
     /// - Throws: `FileImportError.unsupportedFormat` for a format that is not
     ///   one of these.
-    private static func reading(of url: URL, bookFormat: BookFormat) throws -> ReaderDocumentFormat? {
+    package static func reading(of url: URL, bookFormat: BookFormat) throws -> ReaderDocumentFormat? {
         guard let declared = ReaderDocumentFormat(bookFormat) else {
             throw FileImportError.unsupportedFormat(bookFormat.rawValue)
         }
@@ -183,10 +183,11 @@ package enum DocumentHTMLReader {
         // A reader would fail on a document with a password as on a damaged
         // one, which tells the listener nothing to do.
         switch format {
-        case .doc where DocumentSourceCheck.isEncryptedWordDocument(url),
-             .odt where DocumentSourceCheck.isEncryptedOpenDocument(url):
+        case .doc where DocumentSourceCheck.isEncryptedWordDocument(url):
             throw PasswordProtectedDocument()
-        case .rtf, .rtfd, .doc, .odt, .wordml:
+        case .odt:
+            try DocumentSourceCheck.refuseEncryptedOpenDocument(at: url)
+        case .rtf, .rtfd, .doc, .wordml:
             break
         }
 

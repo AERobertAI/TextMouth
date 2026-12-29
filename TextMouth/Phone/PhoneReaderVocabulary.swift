@@ -79,7 +79,7 @@ enum PhoneReaderVocabulary {
     /// remaining in this heading".
     static func remainingInHeading(_ timeRemaining: TimeInterval) -> String {
         // The Mac's full summary says the same words (`ReaderViewModel.whereAmIFull`), so the key is shared.
-        // Translators: Part of the full Where Am I? summary: the time left in the heading being read. %@ is the time in words, such as "12 minutes".
+        // Translators: Part of full Where Am I? summary. %@: spoken time left in current heading, such as "12 minutes".
         InterfaceText.line("common.valueRemainingInThisHeading", "\(TimeFormatting.spoken(timeRemaining)) remaining in this heading")
     }
 }

@@ -76,19 +76,19 @@ extension ReadingProgress where Reading == TableReading {
 enum SpreadsheetWording {
     /// The title of the group.
     static var settingsTitle: String {
-        // Translators: Title of the group in Settings about how spreadsheets, and the tables in other books, are read.
+        // Translators: Group heading in Settings for reading spreadsheets and tables.
         InterfaceText.line("spreadsheetSettings.title", "Tables and Spreadsheets")
     }
 
     /// The switch.
     static var namesColumns: String {
-        // Translators: Label of the switch in Settings that has every cell of a spreadsheet, and of a table in any other book, read after the name of its column, as in "Amount: 40".
+        // Translators: Switch in Settings: read column names before spreadsheet and table cells ("Amount: 40").
         InterfaceText.line("spreadsheetSettings.namesColumns", "Say column names before cells")
     }
 
     /// The switch's hint.
     static var namesColumnsHint: String {
-        // Translators: Hint of the switch "Say column names before cells". The words in quotes are one row of a list of goods, read with the switch on and off: Product and Amount are the columns' names, Rope and 40 the cells. Translate them. A table's header row is its first row, which names its columns.
+        // Translators: Hint of Say column names before cells. Translate quoted example words (Product, Rope, Amount).
         InterfaceText.line("spreadsheetSettings.namesColumnsHint", "Reads a row as “Product: Rope, Amount: 40” instead of “Rope, 40”, in spreadsheets and in tables with a header row. Changing it reads your spreadsheets and the books with such tables again, and keeps your places in them.")
     }
 
@@ -104,17 +104,17 @@ enum SpreadsheetWording {
         var sentences: [String] = []
         if changed > 0 {
             sentences.append(names
-                // Translators: Said after the switch "Say column names before cells" was turned on and the library's spreadsheets were read again. %lld is how many.
+                // Translators: Announcement after turning on Say column names before cells. %lld: updated spreadsheets.
                 ? InterfaceText.line("spreadsheetSettings.nowNamed", "\(number: changed) spreadsheets now say their column names.")
-                // Translators: Said after the switch "Say column names before cells" was turned off and the library's spreadsheets were read again. %lld is how many.
+                // Translators: Announcement after turning off Say column names before cells. %lld: updated spreadsheets.
                 : InterfaceText.line("spreadsheetSettings.noLongerNamed", "\(number: changed) spreadsheets no longer say their column names."))
         }
         if kept > 0 {
-            // Translators: Said after the switch "Say column names before cells" changed: spreadsheets that are still read as before. %lld is how many.
+            // Translators: Announcement after toggling Say column names before cells. %lld: unchanged spreadsheets.
             sentences.append(InterfaceText.line("spreadsheetSettings.kept", "\(number: kept) spreadsheets stay as they were, because you edited their text or they have a password."))
         }
         if waiting > 0 {
-            // Translators: Said after the switch "Say column names before cells" changed: spreadsheets that couldn't be read now, such as those only in the cloud. %lld is how many.
+            // Translators: Announcement after toggling Say column names before cells. %lld: unreadable spreadsheets (such as cloud-only).
             sentences.append(InterfaceText.line("spreadsheetSettings.waiting", "\(number: waiting) spreadsheets couldn't be read now. The next time TextMouth opens, it will try again."))
         }
         return sentences.isEmpty ? nil : SentenceWording.joined(sentences)

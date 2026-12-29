@@ -59,49 +59,49 @@ enum ImportStep: Equatable, Sendable {
     var phrase: String {
         switch self {
         case .checkingFormat:
-            // Translators: What an import was doing with a file when it stopped, as a phrase that follows the name of a book in the import overlay ("“Moby Dick.epub”, checking its format") and, capitalized by the app, starts a failure ("Checking its format failed: ..."). Starts with a lowercase letter and has no full stop.
+            // Translators: Import step: follows book name, or capitalized before "failed:". Lowercase, no full stop.
             return InterfaceText.line("importStep.phrase.checkingFormat", "checking its format")
         case .readingSource:
-            // Translators: What an import was doing with a file when it stopped, as a phrase that follows the name of a book in the import overlay ("“Moby Dick.epub”, reading the file") and, capitalized by the app, starts a failure ("Reading the file failed: ..."). Starts with a lowercase letter and has no full stop.
+            // Translators: Import step: follows book name, or capitalized before "failed:". Lowercase, no full stop.
             return InterfaceText.line("importStep.phrase.readingSource", "reading the file")
         case .preparingPackage:
-            // Translators: What an import was doing with a file when it stopped, as a phrase that follows the name of a book in the import overlay ("“Moby Dick.epub”, creating its package") and, capitalized by the app, starts a failure ("Creating its package failed: ..."). Starts with a lowercase letter and has no full stop.
+            // Translators: Import step: follows book name, or capitalized before "failed:". Lowercase, no full stop.
             return InterfaceText.line("importStep.phrase.preparingPackage", "creating its package")
         case .copying:
-            // Translators: What an import was doing with a file when it stopped, as a phrase that follows the name of a book in the import overlay ("“Moby Dick.epub”, copying it into the library") and, capitalized by the app, starts a failure ("Copying it into the library failed: ..."). Starts with a lowercase letter and has no full stop.
+            // Translators: Import step: follows book name, or capitalized before "failed:". Lowercase, no full stop.
             return InterfaceText.line("importStep.phrase.copying", "copying it into the library")
         case .extractingArchive:
-            // Translators: What an import was doing with a file when it stopped, as a phrase that follows the name of a book in the import overlay ("“Moby Dick.epub”, extracting the archive") and, capitalized by the app, starts a failure ("Extracting the archive failed: ..."). Starts with a lowercase letter and has no full stop.
+            // Translators: Import step: follows book name, or capitalized before "failed:". Lowercase, no full stop.
             return InterfaceText.line("importStep.phrase.extractingArchive", "extracting the archive")
         case .readingManifest:
-            // Translators: What an import was doing with a file when it stopped, as a phrase that follows the name of a book in the import overlay ("“Moby Dick.epub”, reading its manifest") and, capitalized by the app, starts a failure ("Reading its manifest failed: ..."). Starts with a lowercase letter and has no full stop.
+            // Translators: Import step: follows book name, or capitalized before "failed:". Lowercase, no full stop.
             return InterfaceText.line("importStep.phrase.readingManifest", "reading its manifest")
         case .convertingAudio:
-            // Translators: What an import was doing with a file when it stopped, as a phrase that follows the name of a book in the import overlay ("“Moby Dick.epub”, converting its DAISY audio") and, capitalized by the app, starts a failure ("Converting its DAISY audio failed: ..."). Starts with a lowercase letter and has no full stop.
+            // Translators: Import step: follows book name, or capitalized before "failed:". Lowercase, no full stop.
             return InterfaceText.line("importStep.phrase.convertingAudio", "converting its DAISY audio")
         case .convertingImportedAudio:
-            // Translators: What an import was doing with a file when it stopped, as a phrase that follows the name of a book in the import overlay ("“Moby Dick.epub”, converting its audio") and, capitalized by the app, starts a failure ("Converting its audio failed: ..."). Starts with a lowercase letter and has no full stop.
+            // Translators: Import step: follows book name, or capitalized before "failed:". Lowercase, no full stop.
             return InterfaceText.line("importStep.phrase.convertingImportedAudio", "converting its audio")
         case .namingChapters:
-            // Translators: What an import was doing with a talking book when it stopped, as a phrase that follows the name of a book in the import overlay ("“Moby Dick.zip”, naming its chapters from the audio") and, capitalized by the app, starts a failure ("Naming its chapters from the audio failed: ..."). The chapters are those the book names only with numbers; their names are heard in the book's recording. Starts with a lowercase letter and has no full stop.
+            // Translators: Import step (overlay; capitalized before "failed:"). Lowercase, no full stop. Numbered chapters.
             return InterfaceText.line("importStep.phrase.namingChapters", "naming its chapters from the audio")
         case .checkingPackage:
-            // Translators: What an import was doing with a file when it stopped, as a phrase that follows the name of a book in the import overlay ("“Moby Dick.epub”, checking the package") and, capitalized by the app, starts a failure ("Checking the package failed: ..."). Starts with a lowercase letter and has no full stop.
+            // Translators: Import step: follows book name, or capitalized before "failed:". Lowercase, no full stop.
             return InterfaceText.line("importStep.phrase.checkingPackage", "checking the package")
         case .readingText, .readingPages:
-            // Translators: What an import was doing with a file when it stopped, as a phrase that follows the name of a book in the import overlay ("“Moby Dick.epub”, reading its text") and, capitalized by the app, starts a failure ("Reading its text failed: ..."). Starts with a lowercase letter and has no full stop.
+            // Translators: Import step: follows book name, or capitalized before "failed:". Lowercase, no full stop.
             return InterfaceText.line("importStep.phrase.readingText", "reading its text")
         case .readingAudio:
-            // Translators: What an import was doing with a file when it stopped, as a phrase that follows the name of a book in the import overlay ("“Moby Dick.epub”, reading its audio") and, capitalized by the app, starts a failure ("Reading its audio failed: ..."). Starts with a lowercase letter and has no full stop.
+            // Translators: Import step: follows book name, or capitalized before "failed:". Lowercase, no full stop.
             return InterfaceText.line("importStep.phrase.readingAudio", "reading its audio")
         case .savingRecord:
-            // Translators: What an import was doing with a file when it stopped, as a phrase that follows the name of a book in the import overlay ("“Moby Dick.epub”, saving its bookInfo.json file") and, capitalized by the app, starts a failure ("Saving its bookInfo.json file failed: ..."). Starts with a lowercase letter and has no full stop.
+            // Translators: Import step: follows book name, or capitalized before "failed:". Lowercase, no full stop.
             return InterfaceText.line("importStep.phrase.savingRecord", "saving its bookInfo.json file")
         case .publishing:
-            // Translators: What an import was doing with a file when it stopped, as a phrase that follows the name of a book in the import overlay ("“Moby Dick.epub”, adding it to the library folder") and, capitalized by the app, starts a failure ("Adding it to the library folder failed: ..."). Starts with a lowercase letter and has no full stop.
+            // Translators: Import step: follows book name, or capitalized before "failed:". Lowercase, no full stop.
             return InterfaceText.line("importStep.phrase.publishing", "adding it to the library folder")
         case .reinstating:
-            // Translators: What an import was doing with a file when it stopped, as a phrase that follows the name of a book in the import overlay ("“Moby Dick.epub”, returning it to the library") and, capitalized by the app, starts a failure ("Returning it to the library failed: ..."). Starts with a lowercase letter and has no full stop.
+            // Translators: Import step: follows book name, or capitalized before "failed:". Lowercase, no full stop.
             return InterfaceText.line("importStep.phrase.reinstating", "returning it to the library")
         }
     }
@@ -170,7 +170,7 @@ struct ImportFailure: LocalizedError {
     /// "Reading its text failed: <why>": the step, then why it failed, as one
     /// localized sentence.
     private static func failedSentence(step: ImportStep, because why: String) -> String {
-        // Translators: Why an import failed: the step it was at, then the reason. %1$@ is the step starting a sentence, such as "Reading its text" or "Copying it into the library", and %2$@ the reason, a sentence of the system's or the app's.
+        // Translators: Import failure message. %1$@: step ("Reading its text"). %2$@: reason sentence.
         InterfaceText.line("importFailure.failedSentence", "\(step.activity) failed: \(why)")
     }
 
@@ -211,7 +211,7 @@ struct ImportFailure: LocalizedError {
     /// sentence names the hidden staged package (".import-<id>.tmb"), an
     /// internal name the listener never chose and VoiceOver would read out.
     static var outOfSpaceDescription: String {
-        // Translators: Why an import failed when the disk is full. Said instead of the system's own sentence, which names a hidden internal file.
+        // Translators: Import failure message when disk is full.
         InterfaceText.line("importFailure.outOfSpaceDescription", "There isn’t enough free space on the disk.")
     }
 

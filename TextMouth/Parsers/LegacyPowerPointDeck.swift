@@ -113,7 +113,14 @@ extension LegacyPowerPointDeck {
         _ data: Data, checkCancellation: () throws -> Void = { try ImportCancellation.throwIfCancelled() }
     ) throws -> LegacyPowerPointDeck {
         try checkCancellation()
-        let file = try CompoundFile(data)
+        let (stream, directory, document) = try records(in: CompoundFile(data))
+        let reader = LegacyPowerPointReader(stream: stream, directory: directory)
+        return try reader.deck(of: document, checkCancellation: checkCancellation)
+    }
+
+    /// The current document record, shared with the picture reader.
+    /// A fast save can leave old drawing groups elsewhere in the file.
+    static func records(in file: CompoundFile) throws -> (PPTRecordStream, PPTPersistDirectory, PPTRecord) {
         guard let streamData = try file.stream(named: "PowerPoint Document") else { // l10n: no (a stream's name in the file)
             throw OLEDamage(reason: "the file has no PowerPoint Document stream")
         }
@@ -124,8 +131,7 @@ extension LegacyPowerPointDeck {
               let document = stream.record(at: documentOffset, ofType: PPTRecordType.document) else {
             throw OLEDamage(reason: "the presentation has no document record")
         }
-        let reader = LegacyPowerPointReader(stream: stream, directory: directory)
-        return try reader.deck(of: document, checkCancellation: checkCancellation)
+        return (stream, directory, document)
     }
 }
 

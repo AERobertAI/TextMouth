@@ -37,6 +37,9 @@ _CALL = re.compile(r"\bInterfaceText\s*\.\s*line\s*\(")
 _NUMBER_LABEL = re.compile(r"\s*number\s*:")
 # The words a file must hold for it to be worth reading.
 _MARKER = "InterfaceText"
+# The most characters a note may have. The goal is about 50 for each role of the line (FU07); the longest name three roles
+# or five placeholders.
+NOTE_LIMIT = 200
 _WHITESPACE = " \t\r\n"
 
 
@@ -173,8 +176,8 @@ def problems_of(root: Path, calls_by_file: Dict[str, List[Call]], retired: Set[s
     """The sentences that name what is wrong with the calls, each starting with `file:line`; none when every call is right.
 
     A call is right when it is one plain ID literal and one plain English literal; its ID is in the ID pattern and not
-    retired; its note is above it; and no other call is on its line. With `notes` false the last two are left out (the
-    lint's scanner holds every localized call to them already). That one ID has one English text is `sync`'s check, which
+    retired; its note is above it, and short; and no other call is on its line. With `notes` false only the note's length is
+    asked of these (the lint's scanner holds every localized call to the rest already). That one ID has one English text is `sync`'s check, which
     sees every call at once."""
     problems: List[str] = []
     for name, calls in sorted(calls_by_file.items()):
@@ -188,6 +191,9 @@ def problems_of(root: Path, calls_by_file: Dict[str, List[Call]], retired: Set[s
             problems += id_problems(call, retired)
             if notes and not call.note:
                 problems.append(f"{call.where()}: no `{classify.NOTE_MARKER} ...` line directly above the call")
+            if len(call.note) > NOTE_LIMIT:
+                problems.append(f"{call.where()}: the note has {len(call.note)} characters, and at most {NOTE_LIMIT} are "
+                                "allowed: name each role of the line in about 50, then each placeholder")
             if notes and per_line[call.line] > 1:
                 problems.append(f"{call.where()}: another call is on this line, and a note belongs to one call")
     return problems

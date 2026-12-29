@@ -405,7 +405,7 @@ package enum EPUBNarrationError: LocalizedError, LogDescribing, Equatable, SelfD
     package var errorDescription: String? {
         switch self {
         case let .referenceOutsideBook(reference, file):
-            // Translators: Why the narration of an EPUB book was not used: one of the book's files names a file outside the book. %1$@ is the path of the file inside the book and %2$@ the reference, as the file writes it.
+            // Translators: EPUB narration error. %1$@: file path inside book. %2$@: external reference as written.
             return InterfaceText.line("epubNarrationError.referenceOutsideBook", "The file “\(file)” in this EPUB book refers to “\(reference)”, outside the book.")
         }
     }

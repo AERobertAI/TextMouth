@@ -206,19 +206,19 @@ enum AudioExportError: LocalizedError, LogDescribing, Equatable {
     var errorDescription: String? {
         switch self {
         case .missingTrack(let name):
-            // Translators: Why an audiobook's audio could not be converted by an export: a track of the book isn't in its folder. %@ is the track's file name.
+            // Translators: Audio export error. %@: missing track file name.
             return InterfaceText.line("audioExportError.missingTrack", "The track “\(name)” is missing from the book.")
         case .changedSource(let name):
             return AudioExportWording.changed(name)
         case .unreadableTrack(let name):
-            // Translators: Why an audiobook's audio could not be converted by an export: one of its files can't be read as audio. %@ is the file's name. "Unchanged" is the first choice of the Convert audio to picker.
+            // Translators: Audio export error. %@: file name. "Unchanged": Convert audio to choice.
             return InterfaceText.line("audioExportError.unreadableTrack", "“\(name)” can't be converted. Export the audio unchanged instead.")
         case .tooLarge(let format, let needed):
             let most = (format.renderFormat.largestFile ?? .max).interfaceFileSize()
-            // Translators: Why an audiobook's audio could not be converted by an export: the file would be larger than its format allows. %1$@ is the format, such as WAV, %2$@ the largest size, such as 4 GB, and %3$@ the size needed.
+            // Translators: Audio export error (size limit). %1$@: format ("WAV"). %2$@: maximum size ("4 GB"). %3$@: needed size.
             return InterfaceText.line("audioExportError.tooLarge", "\(format.title) files hold at most \(most), and this one needs about \(needed.interfaceFileSize()). Choose another format.")
         case .notConverted:
-            // Translators: Why an audiobook's audio could not be converted by an export, whatever the technical reason, which goes to the debug log.
+            // Translators: Audio export conversion error (details in debug log).
             return InterfaceText.line("audioExportError.notConverted", "The audio couldn't be converted.")
         }
     }

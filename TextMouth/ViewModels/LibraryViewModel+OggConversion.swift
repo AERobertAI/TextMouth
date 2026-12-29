@@ -88,13 +88,13 @@ enum OggConversionWording {
     /// Said once the audio of the book titled `title`, which someone tried to
     /// open, has been converted.
     static func ready(title: String) -> String {
-        // Translators: What VoiceOver hears once a book's audio, which the person tried to play, has been converted to a format TextMouth plays. %@ is the book's title.
+        // Translators: Announced once audio conversion finishes for a book the user tried to play. %@: book title.
         InterfaceText.line("oggConversion.ready", "“\(title)” is ready to play.")
     }
 
     /// Said once the conversion of the book titled `title` was cancelled.
     static func cancelled(title: String) -> String {
-        // Translators: What VoiceOver hears once the person cancelled the conversion of a book's audio to a format TextMouth plays. %@ is the book's title.
+        // Translators: Announced after cancelling audio conversion. %@: book title.
         InterfaceText.line("oggConversion.cancelled", "Conversion cancelled. “\(title)” is unchanged.")
     }
 
@@ -102,7 +102,7 @@ enum OggConversionWording {
     /// outside TextMouth: by iOS, or by the listener's Cancel on the lock
     /// screen, which TextMouth can't tell apart, so it names neither (FU110).
     static func stoppedBySystem(title: String) -> String {
-        // Translators: What VoiceOver hears once the conversion of a book's audio to a format TextMouth plays was stopped from the lock screen, by the person or by the iPhone. %@ is the book's title.
+        // Translators: Announced when audio conversion was stopped from lock screen by user or iPhone. %@: book title.
         InterfaceText.line("oggConversion.stoppedBySystem", "The conversion of the audio of “\(title)” was stopped. The book is unchanged.")
     }
 
@@ -110,31 +110,31 @@ enum OggConversionWording {
     /// conversion of the book titled `title` stood still with it, as on a Mac
     /// asleep or an iPhone with another app in front.
     static func stoodStill(title: String) -> String {
-        // Translators: What VoiceOver hears when TextMouth runs again after the device had it pause, as on a Mac that slept or an iPhone that showed another app, while it converted a book's audio. The book, which the person had tried to play, won't start by itself any more. %@ is the book's title.
+        // Translators: Announced when audio conversion resumes after sleep or backgrounding; book won't start by itself. %@: book title.
         InterfaceText.line("oggConversion.stoodStill", "TextMouth was paused, and so was the conversion of “\(title)”. It goes on now, but the book won't start by itself.")
     }
 
     /// What a reader shows while its book waits for another's conversion.
     static var inLine: String {
-        // Translators: Shown in place of the percent done while a book waits for another book's audio to be converted to a format TextMouth plays.
+        // Translators: Shown instead of percent while a book waits in the audio conversion queue.
         InterfaceText.line("oggConversion.inLine", "Waiting for another conversion to finish")
     }
 
     /// The Library can be downloading and importing at the same time. Name what this Cancel stops, as those buttons do.
     static var cancelButtonLabel: String {
-        // Translators: VoiceOver name of Cancel on the Library's audio conversion progress, beside other Cancel buttons.
+        // Translators: VoiceOver label of Cancel on Library audio conversion progress.
         InterfaceText.line("oggConversion.cancelButtonLabel", "Cancel Audio Conversion")
     }
 
     /// Stop what's left. Only the result can say whether a track was already converted (FU107).
     static var cancelHint: String {
-        // Translators: VoiceOver hint of the Cancel button shown while a book's audio is converted to a format TextMouth plays.
+        // Translators: Hint of Cancel button during audio format conversion.
         InterfaceText.line("oggConversion.cancelHint", "Stops converting this book's audio.")
     }
 
     /// The alert's title.
     static var notEnoughSpaceTitle: String {
-        // Translators: Title of the alert that says a book's audio waits for disk space to be converted to a format TextMouth plays. Title case.
+        // Translators: Title of low-space audio conversion alert. Title case.
         InterfaceText.line("oggConversion.notEnoughSpaceTitle", "Not Enough Space to Convert Audio")
     }
 
@@ -143,14 +143,14 @@ enum OggConversionWording {
     /// some space, then play the book, and TextMouth converts it."
     static func notEnoughSpace(_ books: [(title: String, needed: Int64)]) -> String {
         let needs = books.map {
-            // Translators: A book's need for free disk space, inside the alert about audio that waits for space to be converted. %1$@ is the book's title and %2$@ the free space it needs, with its unit, such as "4.2 GB".
+            // Translators: Book's needed free space inside low-space conversion alert. %1$@: book title. %2$@: size with unit (like "4.2 GB").
             InterfaceText.line("oggConversion.notEnoughSpace.needs", "“\($0.title)” needs \(ImportProgressWording.size($0.needed)) free")
         }
         let listed = CountWording.list(needs)
         return books.count == 1
-            // Translators: Message of the alert about one book's audio that waits for disk space. %@ is what the book needs, such as "“Harbor Dramas” needs 4.2 GB free".
+            // Translators: Low-space alert for one book's audio conversion. %@: space needed (like "“Harbor Dramas” needs 4.2 GB free").
             ? InterfaceText.line("oggConversion.notEnoughSpace.converts", "\(listed) to convert its audio. Free some space, then play the book, and TextMouth converts it.")
-            // Translators: Message of the alert about several books' audio that waits for disk space. %@ is what each book needs, listed as a sentence lists them, such as "“A” needs 1 GB free and “B” needs 2 GB free".
+            // Translators: Low-space alert for several books' audio conversion. %@: joined list of needs.
             : InterfaceText.line("oggConversion.notEnoughSpace.their", "\(listed) to convert their audio. Free some space, then play each book, and TextMouth converts it.")
     }
 }

@@ -8,7 +8,7 @@ import TextMouthBase
 /// with a separate translation so each language can name the book naturally.
 private enum EPUBProtectionWording {
     static var copyProtected: String {
-        // Translators: Why an EPUB book could not be imported. Use the Kindle copy-protection refusal with EPUB as the format.
+        // Translators: EPUB import error. Match the Kindle copy-protection refusal, with EPUB.
         InterfaceText.line("epubParserError.copyProtected", "This EPUB book is copy-protected, and TextMouth can't read copy-protected books.")
     }
 }
@@ -44,27 +44,27 @@ package enum EPUBParserError: LocalizedError, LogDescribing {
     package var errorDescription: String? {
         switch self {
         case .invalidArchive:
-            // Translators: Why an EPUB book could not be imported: it could not be opened as a ZIP archive.
+            // Translators: EPUB import error.
             return InterfaceText.line("epubParserError.invalidArchive", "The EPUB file could not be opened as a ZIP archive.")
         case .copyProtected:
             return EPUBProtectionWording.copyProtected
         case .fileNotFound(let path):
-            // Translators: Why an EPUB book could not be imported: there is no file at its path. %@ is the path.
+            // Translators: EPUB import error. %@: file path.
             return InterfaceText.line("epubParserError.fileNotFound", "The EPUB file was not found at: \(path)")
         case .missingContainer:
-            // Translators: Why an EPUB book could not be imported: it lacks the file that names its package document. META-INF/container.xml is a file's path and stays as it is.
+            // Translators: EPUB import error. Keep META-INF/container.xml (file path) as is.
             return InterfaceText.line("epubParserError.missingContainer", "The EPUB is missing META-INF/container.xml.")
         case .missingOPF:
-            // Translators: Why an EPUB book could not be imported: the package document (an OPF file) that its container names is not in it.
+            // Translators: EPUB import error.
             return InterfaceText.line("epubParserError.missingOPF", "The EPUB is missing its package document (OPF file).")
         case .invalidOPF:
-            // Translators: Why an EPUB book could not be imported: its package document (an OPF file) could not be read.
+            // Translators: EPUB import error; package document is an OPF file.
             return InterfaceText.line("epubParserError.invalidOPF", "The EPUB package document could not be parsed.")
         case .missingSpine:
-            // Translators: Why an EPUB book could not be imported: its package document lists no reading order, which EPUB calls the spine.
+            // Translators: EPUB import error; "spine" is EPUB's term for reading order.
             return InterfaceText.line("epubParserError.missingSpine", "The EPUB has no reading order (spine).")
         case .writeFailed(let msg):
-            // Translators: Why a book's details could not be saved into its EPUB file. %@ is the reason, a phrase in English.
+            // Translators: EPUB metadata save error. %@: reason phrase in English.
             return InterfaceText.line("epubParserError.writeFailed", "Failed to write EPUB metadata: \(msg)")
         case .unsafeFile(let file, let problem):
             return XMLInputGuard.refusalSentence(for: problem, file: file, in: .epubBook)
@@ -73,19 +73,19 @@ package enum EPUBParserError: LocalizedError, LogDescribing {
         case .noReadableChapters(let report):
             // Blank pages alone are not damage, so there is nothing to replace.
             guard !report.isComplete else {
-                // Translators: Why an EPUB book could not be imported: every chapter in it is blank.
+                // Translators: EPUB import error: every chapter is blank.
                 return InterfaceText.line("epubParserError.noReadableChapters.read", "This EPUB book has no text to read.")
             }
             var sentences = [report.message]
             let blank = report.blankChapterCount
             if blank == 1 {
-                // Translators: Sentence in the warning after an EPUB book was imported with chapters left out: exactly one other chapter is blank.
+                // Translators: Warning sentence after partial EPUB import: one other blank chapter.
                 sentences.append(InterfaceText.line("epubParserError.noReadableChapters.chapter", "The other chapter has no text."))
             } else if blank > 1 {
-                // Translators: Sentence in the warning after an EPUB book was imported with chapters left out: several other chapters are blank. %lld is how many, two or more.
+                // Translators: Warning sentence after partial EPUB import. %lld: blank chapters, two or more.
                 sentences.append(InterfaceText.line("epubParserError.noReadableChapters.other", "The other \(number: blank) chapters have no text."))
             }
-            // Translators: Last sentence of why an EPUB book could not be imported because of damage: what to do.
+            // Translators: Last sentence of damaged-EPUB import error.
             sentences.append(InterfaceText.line("epubParserError.noReadableChapters.import", "Get a fresh copy of the book, then import it again."))
             return SentenceWording.joined(sentences)
         }
@@ -832,7 +832,7 @@ package enum EPUBParser {
         let termMetas = index.elements(named: "meta").filter {
             $0.attribute(forName: "property")?.stringValue == "dcterms:creator"
         }
-        if let named = termMetas.lazy.compactMap(name(of:)).first {
+        if let named = termMetas.firstResult(name(of:)) {
             return named
         }
         let contributors = index.elements(named: "contributor")

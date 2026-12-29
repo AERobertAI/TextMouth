@@ -6,32 +6,32 @@ import TextMouthBase
 enum AudioEditingSettingsWording {
     /// The group's heading.
     static var title: String {
-        // Translators: Heading of the Audio Editing group in Storage settings: what happens to originals of edited audio, ffmpeg, and the audio editor's behaviour.
+        // Translators: Heading of Audio Editing group in Storage settings.
         InterfaceText.line("audioEditingSettings.title", "Audio Editing")
     }
 
     /// The policy picker's label.
     static var policyLabel: String {
-        // Translators: Label of the picker in Storage settings (Audio Editing) that chooses what happens to the original audio of recordings and edited audiobooks.
+        // Translators: Picker label in Storage settings (Audio Editing) and Audio Info row label.
         InterfaceText.line("common.originalAudio", "Original audio")
     }
 
     /// The hint of the policy picker, here and in the audio editor's Audio
     /// Info: what an original is and what it costs.
     static var policyHint: String {
-        // Translators: Hint of the Original audio picker in Storage settings (Audio Editing) and in the audio editor's Audio Info: what an original is, what keeping it costs (345 MB is for an hour of a recording), and that a library in the cloud holds it too.
+        // Translators: Hint of Original audio picker in Storage settings and Audio Info.
         InterfaceText.line("audioEditingSettings.policyHint", "The original is the lossless take a recording is saved from, or a copy of an audiobook's file from before its first edit. Keeping it lets every edit be undone without loss; a recording's costs about 345 MB an hour. In a cloud library an original syncs with its book.")
     }
 
     /// The days stepper's label.
     static var daysLabel: String {
-        // Translators: Label of the stepper that sets how many days an original audio is kept, in Storage settings (Audio Editing) and the audio editor's Audio Info.
+        // Translators: Stepper label in Storage settings (Audio Editing) and Audio Info.
         InterfaceText.line("audioEditingSettings.daysLabel", "Days to keep an original")
     }
 
     /// The ffmpeg switch's label.
     static var ffmpegLabel: String {
-        // Translators: Label of the switch in Storage settings (Audio Editing) that lets the audio editor's filters run through an installed ffmpeg program. ffmpeg is the program's name.
+        // Translators: Switch label in Storage settings (Audio Editing). ffmpeg: program name.
         InterfaceText.line("audioEditingSettings.ffmpegLabel", "Use ffmpeg for filters")
     }
 
@@ -39,43 +39,43 @@ enum AudioEditingSettingsWording {
     /// does when the switch is on. MP3 needs no ffmpeg: TextMouth writes it
     /// with the LAME encoder built in (`MP3Route`).
     static func ffmpegHint(path: String) -> String {
-        // Translators: Hint of the Use ffmpeg for filters switch in Storage settings. %@ is the folder path where the ffmpeg program was found. ffmpeg is the program's name.
+        // Translators: Hint in Storage settings. %@: ffmpeg folder path. ffmpeg: program name.
         InterfaceText.line("audioEditingSettings.ffmpegHint", "Found at \(path). When on, the editor's filters run through ffmpeg, with every filter it has.")
     }
 
     /// The line shown when no ffmpeg is installed.
     static var noFFmpeg: String {
-        // Translators: Shown in Storage settings (Audio Editing) when no ffmpeg program is installed. ffmpeg is the program's name.
+        // Translators: Status in Storage settings (Audio Editing). ffmpeg: program name.
         InterfaceText.line("audioEditingSettings.noFFmpeg", "ffmpeg isn't installed; TextMouth's own filters are used.")
     }
 
     /// The preview switch's label.
     static var previewFiltersLabel: String {
-        // Translators: Label of the switch in Storage settings (Audio Editing) that makes the audio editor's Apply Filter play the filtered audio first.
+        // Translators: Switch label in Storage settings (Audio Editing) for Apply Filter.
         InterfaceText.line("audioEditingSettings.previewFiltersLabel", "Preview filters before applying")
     }
 
     /// What the preview switch does.
     static var previewFiltersHint: String {
-        // Translators: Hint of the Preview filters before applying switch in Storage settings. Apply Filter and Apply are the audio editor's command and button.
+        // Translators: Hint in Storage settings. Apply Filter and Apply: audio editor command and button.
         InterfaceText.line("audioEditingSettings.previewFiltersHint", "Apply Filter plays a preview first, and applies when you choose Apply again.")
     }
 
     /// The half-second switch's label.
     static var playAfterMovesLabel: String {
-        // Translators: Label of the switch in Storage settings (Audio Editing) that makes the audio editor play half a second at the cursor after each move.
+        // Translators: Switch label in Storage settings (Audio Editing) for the audio editor.
         InterfaceText.line("audioEditingSettings.playAfterMovesLabel", "Play half a second after each move")
     }
 
     /// What the half-second switch does.
     static var playAfterMovesHint: String {
-        // Translators: Hint of the Play half a second after each move switch in Storage settings.
+        // Translators: Hint of "Play half a second after each move" in Storage settings.
         InterfaceText.line("audioEditingSettings.playAfterMovesHint", "Plays half a second at the cursor after each move.")
     }
 
     /// The button that opens the filter presets.
     static var presetsButton: String {
-        // Translators: Button in Storage settings (Audio Editing) that opens the list of the audio editor's filter presets.
+        // Translators: Button in Storage settings (Audio Editing): opens filter presets.
         InterfaceText.line("audioEditingSettings.presetsButton", "Filter Presets…")
     }
 
@@ -89,20 +89,20 @@ enum AudioEditingSettingsWording {
     static func choiceTitle(_ choice: AudioOriginalPolicy.Choice) -> String {
         switch choice {
         case .keep:
-            // Translators: Choice of the Original audio picker: keep the original audio of a recording or edited audiobook until its book is removed.
+            // Translators: Button keeping unimported/original file; Original audio picker choice. Title case.
             return InterfaceText.line("common.keep", "Keep")
         case .delete:
-            // Translators: Choice of the Original audio picker: keep no original audio.
+            // Translators: Original audio picker choice.
             return InterfaceText.line("audioEditingSettings.choiceTitle.delete", "Don't keep")
         case .deleteAfterDays:
-            // Translators: Choice of the Original audio picker: keep the original audio for a number of days, set by a stepper beside it.
+            // Translators: Original audio picker choice (paired with a day stepper).
             return InterfaceText.line("audioEditingSettings.choiceTitle.deleteAfterDays", "Keep for a number of days")
         }
     }
 
     /// The days, in words: "1 day", "14 days".
     static func days(_ days: Int) -> String {
-        // Translators: A number of days, as the audio editor's original audio is kept for them. %lld is the number of days.
+        // Translators: Day count in Stats streak, audio backup retention, and auto-delete download settings. %lld: count.
         InterfaceText.line("common.countDays", "\(number: days) days")
     }
 
@@ -110,13 +110,13 @@ enum AudioEditingSettingsWording {
     static func explanation(_ policy: AudioOriginalPolicy) -> String {
         switch policy {
         case .keep:
-            // Translators: Explains Storage settings' Original audio choice Keep: originals are kept until their book is removed.
+            // Translators: Explains "Keep" under Original audio in Storage settings.
             return InterfaceText.line("audioEditingSettings.explanation.keep", "Originals are kept until the book is removed.")
         case .delete:
-            // Translators: Explains Storage settings' Original audio choice Don't keep: no original is kept, so saved edits can't be undone.
+            // Translators: Explains "Don't keep" under Original audio in Storage settings.
             return InterfaceText.line("audioEditingSettings.explanation.delete", "No original is kept: edits change the audio in place, and saved edits can't be undone.")
         case .deleteAfter(let count):
-            // Translators: Explains Storage settings' Original audio choice Keep for a number of days. %lld is the number of days.
+            // Translators: Explains "Keep for a number of days" in Storage settings. %lld: days.
             return InterfaceText.line("audioEditingSettings.explanation.deleteAfter", "Originals are kept for \(number: Int(count.rounded())) days after the book was saved or last edited, then deleted.")
         }
     }
@@ -128,7 +128,7 @@ enum AudioEditingSettingsWording {
     /// and not as a hint, since a listener who turns the setting down is
     /// asking just this.
     static var changesApply: String {
-        // Translators: Under Storage settings' Original audio choice: which books a change of it reaches. Originals are the audio from before any edit.
+        // Translators: Note under Original audio in Storage settings. Originals: pre-edit audio.
         InterfaceText.line("audioEditingSettings.changesApply", "A change applies to recordings and edits you save from now on. Originals already kept stay at least as long as before.")
     }
 

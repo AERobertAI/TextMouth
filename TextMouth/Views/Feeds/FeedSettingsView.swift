@@ -116,7 +116,7 @@ struct FeedSettingsView: View {
     private var notificationsHint: String {
         refusesNotifications
             ? SentenceWording.joined([
-                // Translators: Ends the notifications setting's hint with a full stop, before the sentence that says notifications are refused. %@ is the hint, without its full stop.
+                // Translators: Ends sentence or spoken clause with a period. %@: text without period. Use target language's period.
                 InterfaceText.line("common.valuePeriod", "\(FeedSettingsWording.notificationsHint)."),
                 FeedWording.notificationsRefused,
             ])
@@ -164,71 +164,71 @@ enum FeedSettingsWording {
     static var tabTitle: String { FeedWording.feedsSectionTitle }
     /// The first group's heading.
     static var refreshingHeading: String {
-        // Translators: Heading of the first group of the Feeds tab of Settings: how feeds are refreshed. Title case.
+        // Translators: Group heading in Settings, Feeds. Title case.
         InterfaceText.line("feedSettings.refreshingHeading", "Refreshing")
     }
     /// The second group's heading.
     static var itemsHeading: String {
-        // Translators: Heading of the second group of the Feeds tab of Settings: what is listed and downloaded. Title case.
+        // Translators: Group heading in Settings, Feeds. Title case.
         InterfaceText.line("feedSettings.itemsHeading", "Episodes and Articles")
     }
     /// The third group's heading.
     static var newItemsHeading: String {
-        // Translators: Heading of the third group of the Feeds tab of Settings: alerts and notifications. Title case.
+        // Translators: Group heading in Settings, Feeds. Title case.
         InterfaceText.line("feedSettings.newItemsHeading", "When New Episodes Arrive")
     }
 
     /// Refreshing at launch.
     static var refreshAtLaunch: String {
-        // Translators: Label of the switch in the Feeds tab of Settings that refreshes every feed at launch.
+        // Translators: Switch in Settings, Feeds.
         InterfaceText.line("feedSettings.refreshAtLaunch", "Refresh every feed when TextMouth opens")
     }
     /// Its hint: a feed the listener unsubscribed from is never checked
     /// (FR11, branch D).
     static var refreshAtLaunchHint: String {
-        // Translators: VoiceOver hint of the switch that refreshes every feed at launch.
+        // Translators: Hint of refresh-at-launch switch in Settings, Feeds.
         InterfaceText.line("feedSettings.refreshAtLaunchHint", "Checks every subscribed feed once the library has opened")
     }
     /// Refresh All Feeds Now.
     static var refreshAllNow: String {
-        // Translators: Title of the button in the Feeds tab of Settings that refreshes every feed at once. Title case.
+        // Translators: Button in Settings, Feeds. Title case.
         InterfaceText.line("feedSettings.refreshAllNow", "Refresh All Feeds Now")
     }
     /// Its hint, which leaves out the feeds unsubscribed from, as Refresh
     /// All does (board #1816).
     static var refreshAllNowHint: String {
-        // Translators: VoiceOver hint of the Refresh All Feeds Now button.
+        // Translators: Hint of Refresh All Feeds Now button.
         InterfaceText.line("feedSettings.refreshAllNowHint", "Checks every subscribed feed and says what came")
     }
     /// What shows, and VoiceOver hears, while every feed is refreshed.
     static var refreshing: String {
-        // Translators: What the Feeds tab of Settings shows and VoiceOver says while every feed is being refreshed.
+        // Translators: Shown and announced in Settings, Feeds while refreshing.
         InterfaceText.line("feedSettings.refreshing", "Refreshing all feeds…")
     }
     /// The note under the group's settings, naming the two a feed may have
     /// of its own.
     static var perFeedNote: String {
-        // Translators: The note under the Feeds tab's settings. The first %@ is the name of the List and download choice; the second is the name of the Feed Settings sheet.
+        // Translators: Note in Settings, Feeds. First %@: List and download label; second: Feed Settings sheet name.
         InterfaceText.line("feedSettings.perFeedNote", "A feed can have its own \(FeedWording.listAndDownloadLabel) choice and its own days before deleting played downloads, in its \(FeedWording.feedInfoName).")
     }
     /// The refresh alert.
     static var refreshAlert: String {
-        // Translators: Label of the switch that shows an alert after a refresh TextMouth made by itself brought new items.
+        // Translators: Switch in Settings, Feeds (automatic refresh).
         InterfaceText.line("feedSettings.refreshAlert", "Show an alert when a refresh brings new episodes")
     }
     /// Its hint.
     static var refreshAlertHint: String {
-        // Translators: VoiceOver hint of the switch that shows an alert after a refresh TextMouth made by itself.
+        // Translators: Hint of the refresh-alert switch in Settings, Feeds.
         InterfaceText.line("feedSettings.refreshAlertHint", "After an automatic refresh, an alert names the feeds with new episodes and articles")
     }
     /// Notifications.
     static var notifications: String {
-        // Translators: Label of the switch that posts a notification for each feed with new items after a refresh.
+        // Translators: Switch in Settings, Feeds.
         InterfaceText.line("feedSettings.notifications", "Post a notification for each feed with new episodes")
     }
     /// Its hint.
     static var notificationsHint: String {
-        // Translators: VoiceOver hint of the switch that posts notifications for new items.
+        // Translators: Hint of the notifications switch in Settings, Feeds.
         InterfaceText.line("feedSettings.notificationsHint", "After an automatic refresh, a notification names each feed with new episodes and articles")
     }
 }
@@ -249,10 +249,10 @@ extension FeedWording {
         }
         let noun = ItemNoun.of(newItems)
         let found = newItemsFound(summary.newItemCount, noun)
-        // Translators: What VoiceOver says once Refresh All Feeds has refreshed the feeds. The first %@ is how many feeds, such as "3 feeds"; the second is what the refresh found, such as "2 new episodes." or "nothing new.", with its full stop.
+        // Translators: Announced after Refresh All Feeds. First %@: feed count ("3 feeds"); second: result with full stop ("2 new episodes.", "nothing new.").
         var sentences = [InterfaceText.line("feed.refreshedAll.withCounts", "Refreshed \(CountWording.feeds(summary.reports.count)): \(found)")]
         if !summary.failedFeedTitles.isEmpty {
-            // Translators: The end of what VoiceOver says after Refresh All Feeds when some feeds could not be refreshed. %@ is a list of their titles.
+            // Translators: End of Refresh All Feeds announcement on partial failure. %@: feed titles.
             sentences.append(InterfaceText.line("feed.refreshedAll.couldnt", "Couldn't refresh \(CountWording.list(summary.failedFeedTitles))."))
         }
         return SentenceWording.joined(sentences)
@@ -263,28 +263,28 @@ extension FeedWording {
     /// `noun` names, as in "1 new episode." and "3 new articles.".
     static func newItemsFound(_ count: Int, _ noun: ItemNoun) -> String {
         guard count > 0 else {
-            // Translators: What Refresh All Feeds found when no feed has anything new, after "Refreshed 3 feeds:". Lower case, with its full stop.
+            // Translators: Follows "Refreshed 3 feeds:". Lowercase, keep full stop.
             return InterfaceText.line("feed.newItemsFound.nothing", "nothing new.")
         }
         return noun.choose(
-            // Translators: What Refresh All Feeds found, after "Refreshed 3 feeds:". %lld is how many new episodes. With its full stop.
+            // Translators: Follows "Refreshed 3 feeds:". %lld: new episodes. Keep full stop.
             episode: InterfaceText.line("feed.newItemsFound.episodes", "\(number: count) new episodes."),
-            // Translators: What Refresh All Feeds found, after "Refreshed 3 feeds:". %lld is how many new articles. With its full stop.
+            // Translators: Follows "Refreshed 3 feeds:". %lld: new articles. Keep full stop.
             article: InterfaceText.line("feed.newItemsFound.articles", "\(number: count) new articles."),
-            // Translators: What Refresh All Feeds found, after "Refreshed 3 feeds:". %lld is how many new items, episodes and articles. With its full stop.
+            // Translators: Follows "Refreshed 3 feeds:" (mixed). %lld: new items. Keep full stop.
             item: InterfaceText.line("feed.newItemsFound.anyKind", "\(number: count) new items."))
     }
 
     /// What Refresh All Feeds says with no feed in the library.
     static var noFeedsToRefresh: String {
-        // Translators: What VoiceOver says when Refresh All Feeds finds no feed in the library.
+        // Translators: Announced by Refresh All Feeds when library has no feeds.
         InterfaceText.line("feed.noFeedsToRefresh", "There are no feeds to refresh.")
     }
     /// What Refresh All Feeds says when every feed in the library is one
     /// the listener unsubscribed from, which no refresh checks (FR11,
     /// branch D; board #1816).
     static var everyFeedUnsubscribed: String {
-        // Translators: What VoiceOver says when Refresh All Feeds finds only unsubscribed feeds. The first %@ is the name of the Resubscribe command; the second is the name of the Feed Settings sheet.
+        // Translators: Announced by Refresh All Feeds. First %@: Resubscribe command; second: Feed Settings sheet name.
         InterfaceText.line("feed.everyFeedUnsubscribed", "Every feed is unsubscribed, so none was checked. Choose \(resubscribeTitle) on a feed's row, or in its \(feedInfoName), to check it again.")
     }
 }

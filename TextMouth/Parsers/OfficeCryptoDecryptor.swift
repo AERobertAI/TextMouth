@@ -97,7 +97,7 @@ package enum OfficeCryptoDecryptor {
 
     /// `bytes` of AES-`mode` decrypted with `key`, with `iv` for CBC. No padding: the
     /// input is a whole number of blocks.
-    private static func aesDecrypt(_ bytes: [UInt8], key: [UInt8], iv: [UInt8]?, ecb: Bool) throws -> [UInt8] {
+    package static func aesDecrypt(_ bytes: [UInt8], key: [UInt8], iv: [UInt8]?, ecb: Bool) throws -> [UInt8] {
         guard [16, 24, 32].contains(key.count), bytes.count % 16 == 0 else { throw Failure.damaged }
         var output = [UInt8](repeating: 0, count: bytes.count + kCCBlockSizeAES128)
         var produced = 0

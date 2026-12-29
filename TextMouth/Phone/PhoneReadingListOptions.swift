@@ -19,7 +19,7 @@ extension ReadingListWording {
     /// window, which an iPhone has not, so the iPhone's names its reader.
     static func removeFinishedHint(isPhone: Bool) -> String {
         guard isPhone else { return removeFinishedHint }
-        // Translators: VoiceOver hint of the iPhone Reading List's Remove books when finished switch. The reader is the screen that reads a book.
+        // Translators: Hint of iPhone Reading List Remove books when finished switch. Reader is the book screen.
         return InterfaceText.line("phoneReadingList.removeFinishedHint", "Takes each finished book off the list when its reader moves on or closes. Books finished before you turn it on stay.")
     }
 
@@ -29,7 +29,7 @@ extension ReadingListWording {
     /// iPhone.
     static func keepBooksLabel(isPhone: Bool) -> String {
         guard isPhone else { return keepBooksLabel }
-        // Translators: Switch of the iPhone's Sync settings, shown while sync is on: keep the reading list's books downloaded on this iPhone.
+        // Translators: Switch in iPhone Sync settings while sync is on.
         return InterfaceText.line("phoneReadingList.keepBooksLabel", "Keep the reading list's books on this iPhone")
     }
 
@@ -37,7 +37,7 @@ extension ReadingListWording {
     /// device's alone, which removes nothing when it is turned off.
     static func keepBooksHint(isPhone: Bool) -> String {
         guard isPhone else { return keepBooksHint }
-        // Translators: VoiceOver hint of the iPhone's switch that keeps the reading list's books downloaded: a choice of this iPhone's alone.
+        // Translators: Hint of iPhone switch keeping reading list books downloaded on this device only.
         return InterfaceText.line("phoneReadingList.keepBooksHint", "Keeps the reading list's books downloaded on this iPhone; each device chooses for itself. Turning it off removes no download.")
     }
 }
@@ -62,13 +62,13 @@ enum PhoneReadingListOptions {
 
     /// The row's label, and the sheet's title.
     static var title: String {
-        // Translators: Label of the iPhone Reading List's row that opens its options, and the title of the sheet it opens. Title case.
+        // Translators: iPhone Reading List row label and sheet title. Title case.
         InterfaceText.line("phoneReadingList.optionsTitle", "Reading List Options")
     }
 
     /// What the row does, as its VoiceOver hint.
     static var hint: String {
-        // Translators: VoiceOver hint of the iPhone Reading List's Reading List Options row.
+        // Translators: Hint of iPhone Reading List Options row.
         InterfaceText.line("phoneReadingList.optionsHint", "Chooses what a book opened from the list does when it ends, and whether finished books are skipped or removed.")
     }
 

@@ -16,82 +16,82 @@ enum BrailleExportWording {
     /// What the language pop-up does, spoken after its label and value
     /// (October 20, 2026).
     static var languageHint: String {
-        // Translators: The hint of the language pop-up in the Export dialog's braille options.
+        // Translators: Hint of language pop-up in Export braille options.
         InterfaceText.line("brailleExport.languageHint", "The language of the braille code the book is written in.")
     }
     /// What the braille code pop-up does, spoken after its label and value.
     static var codeHint: String {
-        // Translators: The hint of the braille code pop-up in the Export dialog's braille options.
+        // Translators: Hint of braille code pop-up in Export braille options.
         InterfaceText.line("brailleExport.codeHint", "The braille code the book is written in.")
     }
     /// What the contraction pop-up does, spoken after its label and value.
     static var contractionHint: String {
-        // Translators: The hint of the contraction pop-up in the Export dialog's braille options.
+        // Translators: Hint of contraction pop-up in Export braille options.
         InterfaceText.line("brailleExport.contractionHint", "Whether that code's braille is contracted.")
     }
 
     /// The label of the stepper that sets the cells in a line.
     static var cellsLabel: String {
-        // Translators: The label of the stepper in the Export dialog's braille options that sets how many braille cells each line holds.
+        // Translators: Label of Cells per line stepper in Export braille options.
         InterfaceText.line("brailleExport.cellsLabel", "Cells per line")
     }
     /// What the cells stepper does.
     static var cellsHint: String {
-        // Translators: The hint of the Cells per line stepper in the Export dialog's braille options.
+        // Translators: Hint of Cells per line stepper in Export braille options.
         InterfaceText.line("brailleExport.cellsHint", "How many braille cells each line holds, from 18 to 80.")
     }
     /// The cells stepper's spoken value, such as "40 cells".
     static func cellsValue(_ count: Int) -> String {
-        // Translators: The value of the Cells per line stepper in the Export dialog's braille options. %lld is the number of braille cells in a line.
+        // Translators: Value of Cells per line stepper in Export braille options. %lld: cell count.
         InterfaceText.line("brailleExport.cellsValue", "\(number: count) cells")
     }
 
     /// The label of the stepper that sets the lines on a page.
     static var linesLabel: String {
-        // Translators: The label of the stepper in the Export dialog's braille options that sets how many lines each braille page holds.
+        // Translators: Label of Lines per page stepper in Export braille options.
         InterfaceText.line("brailleExport.linesLabel", "Lines per page")
     }
     /// What the lines stepper does.
     static var linesHint: String {
-        // Translators: The hint of the Lines per page stepper in the Export dialog's braille options.
+        // Translators: Hint of Lines per page stepper in Export braille options.
         InterfaceText.line("brailleExport.linesHint", "How many lines each braille page holds, from 4 to 50.")
     }
     /// The lines stepper's spoken value, such as "25 lines".
     static func linesValue(_ count: Int) -> String {
-        // Translators: The value of the Lines per page stepper in the Export dialog's braille options. %lld is the number of lines on a page.
+        // Translators: Value of Lines per page stepper in Export braille options. %lld: line count.
         InterfaceText.line("brailleExport.linesValue", "\(number: count) lines")
     }
 
     /// The label of the switch that numbers the pages.
     static var numbersLabel: String {
-        // Translators: The label of the switch in the Export dialog's braille options that numbers the braille pages.
+        // Translators: Label of Braille page numbers switch in Export braille options.
         InterfaceText.line("brailleExport.numbersLabel", "Braille page numbers")
     }
     /// What the page numbers switch does.
     static var numbersHint: String {
-        // Translators: The hint of the Braille page numbers switch in the Export dialog's braille options.
+        // Translators: Hint of Braille page numbers switch in Export braille options.
         InterfaceText.line("brailleExport.numbersHint", "Whether each page's last line carries its braille page number.")
     }
 
     /// The label of the switch that shows print pages.
     static var printPagesLabel: String {
-        // Translators: The label of the switch in the Export dialog's braille options that shows the page numbers of the printed book in the braille.
+        // Translators: Label of Print page numbers switch in Export braille options.
         InterfaceText.line("brailleExport.printPagesLabel", "Print page numbers")
     }
     /// What the print page numbers switch does.
     static var printPagesHint: String {
-        // Translators: The hint of the Print page numbers switch in the Export dialog's braille options.
+        // Translators: Hint of Print page numbers switch in Export braille options.
         InterfaceText.line("brailleExport.printPagesHint", "Whether the braille shows where each page of the printed book begins, for a book that has page numbers.")
     }
 
     /// The label of the pop-up that chooses the line end (BRF only).
     static var lineEndsLabel: String {
-        // Translators: The label of the pop-up in the Export dialog's braille options that chooses how each line of a BRF file ends.
+        // Translators: Label of Line ends pop-up in Export braille options (BRF line endings).
         InterfaceText.line("brailleExport.lineEndsLabel", "Line ends")
     }
     /// What the line ends pop-up does.
     static var lineEndsHint: String {
-        // Translators: The hint of the Line ends pop-up in the Export dialog's braille options. CR LF is a technical name for a line end.
+        // Translators: Hint of Line ends pop-up in Export braille options. CR LF: technical line-end name.
         InterfaceText.line("brailleExport.lineEndsHint", "CR LF suits most braille displays and embossers.")
     }
     /// The line end of carriage return and line feed, as the pop-up lists it.
@@ -113,7 +113,7 @@ enum BrailleExportWording {
     /// needs no such choice, so the hint points there for sharing
     /// (BRAILLE-CODES-RESEARCH-2026-10-25.md, section 8.9).
     static var fileCodeHint: String {
-        // Translators: The hint of the braille file characters pop-up in the Export dialog's braille options. BRF and PEF are braille file formats, and North American Braille ASCII and Eurobraille are names of braille character codes.
+        // Translators: Export hint. BRF, PEF: file formats; North American Braille ASCII, Eurobraille: character codes.
         InterfaceText.line("brailleExport.fileCodeHint", "How the BRF writes each braille cell. Most braille displays and embossers read North American Braille ASCII; those set up for German read Eurobraille. To share with a reader elsewhere, export a PEF.")
     }
 
@@ -125,7 +125,7 @@ enum BrailleExportWording {
     static func startsFromDefault(replacing table: String) -> String {
         let name = BrailleTableCatalog.table(withID: table)?.displayName ?? BrailleTableSource.parse(table).fileName
         let defaultTable = BrailleTableCatalog.description(ofTableID: BrailleTableCatalog.defaultTableID)
-        // Translators: Shown in the Export dialog's braille options when the table chosen in Settings can't be used. %1$@ is that table's name as macOS gives it and %2$@ the table the export starts from, in words such as "Unified English Braille, uncontracted".
+        // Translators: Notice in Export braille options. %1$@: macOS table name from Settings. %2$@: fallback table, such as "Unified English Braille, uncontracted".
         return InterfaceText.line("brailleExport.startsFromDefault", "TextMouth can't use the braille table chosen in Settings, \u{201C}\(name)\u{201D}, so this export starts from \(defaultTable).")
     }
 }

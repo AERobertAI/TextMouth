@@ -10,16 +10,16 @@ extension AVSpeechSynthesisVoice {
     package var qualityLabel: String {
         switch quality {
         case .default:
-            // Translators: A voice's quality tier, the plainest, shown beside its name in the voice pickers and spoken by VoiceOver, such as "Samantha, Standard quality".
+            // Translators: Lowest voice quality tier in pickers and VoiceOver ("Samantha, Standard quality").
             return InterfaceText.line("avSpeechSynthesisVoice.qualityLabel.default", "Standard")
         case .enhanced:
-            // Translators: A voice's quality tier, better than Standard, shown beside its name in the voice pickers and spoken by VoiceOver, such as "Samantha, Enhanced quality".
+            // Translators: Mid voice quality tier in pickers and VoiceOver ("Samantha, Enhanced quality").
             return InterfaceText.line("avSpeechSynthesisVoice.qualityLabel.enhanced", "Enhanced")
         case .premium:
-            // Translators: A voice's quality tier, the best, shown beside its name in the voice pickers and spoken by VoiceOver, such as "Samantha, Premium quality".
+            // Translators: Best voice quality tier in pickers and VoiceOver ("Samantha, Premium quality").
             return InterfaceText.line("avSpeechSynthesisVoice.qualityLabel.premium", "Premium")
         @unknown default:
-            // Translators: A voice's quality tier when the system reports one TextMouth does not know, shown beside its name in the voice pickers.
+            // Translators: Unrecognized voice quality tier in voice pickers.
             return InterfaceText.line("avSpeechSynthesisVoice.unknownQuality", "Unknown")
         }
     }

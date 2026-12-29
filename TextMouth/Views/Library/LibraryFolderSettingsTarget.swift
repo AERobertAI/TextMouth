@@ -10,32 +10,32 @@ enum LibraryFolderSettingsWording {
 
     /// The button's title in a feed's folder.
     static var feedButtonTitle: String {
-        // Translators: Name of the sheet with a feed's information and its own settings, of the commands that open it, and of the Library toolbar button in the feed's folder; a sentence names the sheet by it too. Title case.
+        // Translators: Sheet name, command, Library toolbar button, and cited in text. Title case.
         InterfaceText.line("libraryFolderSettings.feedButtonTitle", "Feed Settings")
     }
 
     /// The button's title in a plain folder.
     static var folderButtonTitle: String {
-        // Translators: Title of the Library toolbar button, in a plain folder, that opens the folder's settings.
+        // Translators: Folder Settings sheet navigation title and Library toolbar button title.
         InterfaceText.line("common.folderSettings", "Folder Settings")
     }
 
     /// The button's title, and what VoiceOver calls it, in the Reading List;
     /// also the heading of the sheet it opens.
     static var readingListButtonTitle: String {
-        // Translators: Title of the Library toolbar button, in the Reading List, that opens the list's settings, and the heading of the sheet it opens. Title case.
+        // Translators: Library toolbar button (in Reading List) and its sheet heading. Title case.
         InterfaceText.line("libraryFolderSettings.readingListButtonTitle", "Reading List Settings")
     }
 
     /// What VoiceOver calls the button in the folder of the feed `title`.
     static func feedLabel(title: String) -> String {
-        // Translators: Spoken label of the Library toolbar button, in the folder of a feed, that opens the feed's settings. %@ is the feed's title.
+        // Translators: Spoken label of Library toolbar Feed Settings button. %@: feed title.
         InterfaceText.line("libraryFolderSettings.feedLabel", "Feed settings for \(title)")
     }
 
     /// What VoiceOver calls the button in the plain folder `name`.
     static func folderLabel(name: String) -> String {
-        // Translators: Spoken label of the Library toolbar button, in a plain folder, that opens the folder's settings. %@ is the folder's name.
+        // Translators: Spoken label of Library toolbar Folder Settings button. %@: folder name.
         InterfaceText.line("libraryFolderSettings.folderLabel", "Folder settings for \(name)")
     }
 
@@ -44,22 +44,22 @@ enum LibraryFolderSettingsWording {
     /// search results have replaced the list and its heading.
     static func feedHint(for noun: FeedWording.ItemNoun?) -> String {
         guard noun == .episode else {
-            // Translators: Hint of the Feed Settings button on the iPhone's Library screen, in the folder of a feed, that opens the feed's settings.
+            // Translators: Hint of iPhone Library Feed Settings button (in feed folder).
             return InterfaceText.line("libraryFolderSettings.feedHintPhone", "Opens the feed's settings: where its downloads go, and what it lists and downloads")
         }
-        // Translators: Hint of the Library toolbar button, in the folder of a feed, that opens the feed's settings.
+        // Translators: Hint of Library toolbar Feed Settings button (in feed folder).
         return InterfaceText.line("libraryFolderSettings.feedHint", "Opens the feed's settings: where its downloads go, what it lists and downloads, and what happens when an episode ends")
     }
 
     /// What VoiceOver says the button does, in a plain folder.
     static var folderHint: String {
-        // Translators: Hint of the Library toolbar button, in a plain folder, that opens the folder's settings.
+        // Translators: Hint of Library toolbar Folder Settings button (in plain folder).
         InterfaceText.line("libraryFolderSettings.folderHint", "Opens the folder's settings: what it holds, and what happens when one of its books ends")
     }
 
     /// What VoiceOver says the button does, in the Reading List.
     static var readingListHint: String {
-        // Translators: Hint of the Library toolbar button, in the Reading List, that opens the list's settings.
+        // Translators: Hint of Library toolbar Reading List Settings button.
         InterfaceText.line("libraryFolderSettings.readingListHint", "Opens the Reading List's settings: the voice, speed, and pitch of the books opened from it")
     }
 
@@ -70,7 +70,7 @@ enum LibraryFolderSettingsWording {
     /// window shows no folder: the top level, or a category but Folders and
     /// the Reading List.
     static var nothingToOpen: String {
-        // Translators: VoiceOver announcement when the Folder Settings shortcut is pressed where the window shows no folder, at the top level or in a view other than Folders.
+        // Translators: VoiceOver announcement when Folder Settings shortcut is pressed outside a folder.
         InterfaceText.line("libraryFolderSettings.nothingToOpen", "Open a folder first to see its settings")
     }
 }

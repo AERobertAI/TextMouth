@@ -6,7 +6,7 @@ import TextMouthBase
 /// subject.
 enum EmailWording {
     static var format: String {
-        // Translators: Book format for an email message or a mailbox containing several messages.
+        // Translators: Book format name for an email or mailbox.
         InterfaceText.line("email.format", "Email")
     }
 
@@ -17,13 +17,13 @@ enum EmailWording {
 
     /// The From field in a message heading.
     static func from(_ sender: String) -> String {
-        // Translators: Part of a message heading. %@ is the sender's name or email address.
+        // Translators: Email heading part. %@: sender name or address.
         InterfaceText.line("email.from", "From \(sender)")
     }
 
     /// The Date field in a message heading.
     static func date(_ date: String) -> String {
-        // Translators: Part of a message heading. %@ is the date and time as written in the message.
+        // Translators: Email heading part. %@: date and time from message.
         InterfaceText.line("email.date", "Date \(date)")
     }
 
@@ -40,13 +40,13 @@ enum EmailWording {
 
     /// A line of a mailbox past the limit, which it names.
     static var lineTooLong: String {
-        // Translators: Why a mailbox, a file with several email messages, could not be imported: a single line in it is too long. %@ is the longest line TextMouth reads, with its unit, such as "1 MB".
+        // Translators: Mailbox (multi-email file) import error. %@: line limit with unit, such as "1 MB".
         InterfaceText.line("email.lineTooLong", "This mailbox file has a line longer than \(ArchiveFigures.size(Int64(EmailMailbox.lineLimit))), the most TextMouth reads in one line.")
     }
 
     /// The headers of a message past the limit, which it names.
     static var headersTooLong: String {
-        // Translators: Why an email file could not be imported. Headers are the lines at the start of a message that give its subject, its sender and the way it came. %@ is the most TextMouth reads of them, with its unit, such as "262 KB".
+        // Translators: Email import error; headers give subject, sender, and route. %@: size limit with unit, such as "262 KB".
         InterfaceText.line("email.headersTooLong", "This email file has a message whose headers, such as its subject and sender, are longer than \(ArchiveFigures.size(Int64(EmailPart.headerLimit))), the most TextMouth reads.")
     }
 }

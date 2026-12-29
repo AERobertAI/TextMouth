@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// The series and the narrator that an audio file's tags name (FR110,
 /// FR114), by one rule for every container and every reader of tags.
@@ -44,7 +45,7 @@ package enum AudiobookTags {
             return value.isEmpty ? nil : (plain(tag.name), value)
         }, by: \.name).mapValues { $0.map(\.value) }
         /// The values of the first of `names` that the file has.
-        func first(_ names: [String]) -> [String] { names.lazy.compactMap { values[$0] }.first ?? [] }
+        func first(_ names: [String]) -> [String] { names.firstResult { values[$0] } ?? [] }
 
         var narrators = first(narratorNames)
         var series = values["series"]?.first, number = first(numberNames).first

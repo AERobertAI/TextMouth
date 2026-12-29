@@ -261,7 +261,7 @@ struct PhoneSentFiles {
         for volume in volumes {
             let name = names[volume] ?? volume.lastPathComponent
             let firstNames = RARVolumeNames.isLaterVolume(name) ? RARVolumeNames.firstNames(ofSetWith: name) : [name]
-            guard let first = firstNames.lazy.compactMap({ held[CompanionFiles.caseFolded($0)] }).first else { continue }
+            guard let first = firstNames.firstResult({ held[CompanionFiles.caseFolded($0)] }) else { continue }
             let later = RARVolumeNames.laterVolumes(after: names[first] ?? first.lastPathComponent, stoppingAtGap: true) {
                 held[CompanionFiles.caseFolded($0)]
             }
