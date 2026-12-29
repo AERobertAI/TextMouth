@@ -236,6 +236,40 @@ final class SpeechPreparationCacheTests: XCTestCase {
         }
     }
 
+    /// Folder and book changes converge on the same effective language as
+    /// Settings. A book override keeps its place when the folder changes.
+    func testAPlayingEquationFollowsTheBookThenFolderThenSettings() throws {
+        try TestMachine.skipUnlessGitHubRunner("Looks up the book and folder voices")
+        let english = try XCTUnwrap(AVSpeechSynthesisVoice(language: "en-US"))
+        let french = try XCTUnwrap(AVSpeechSynthesisVoice(language: "fr-FR"))
+        let square = Equation.token("x", "mi").scripts(lower: nil, upper: .token("2", "mn"))
+        let chapter = try MarkdownDocParser.parseChapter(markdown: "See \(square.markdown).")
+        try withReader(chapters: [chapter]) { reader, _ in
+            reader.settingsViewModel.selectedVoiceID = english.identifier
+            reader.speechService.currentVoice = english
+            reader.currentCharacterOffset = 5
+            XCTAssertTrue(reader.speakCurrentChapter())
+            XCTAssertEqual(reader.currentTransformation?.modifiedText, "See x squared.")
+            let folder = PlaybackLayer(place: .folder(UUID()), name: "Notes", choices: PlaybackChoices(voiceID: french.identifier))
+            reader.playbackLayers = [folder]
+            reader.applySpeechSettingsOfTheBook()
+            XCTAssertEqual(reader.currentTransformation?.modifiedText, "See x au carré.")
+            reader.book.localVoiceID = english.identifier
+            reader.applySpeechSettingsOfTheBook()
+            XCTAssertEqual(reader.currentTransformation?.modifiedText, "See x squared.")
+            let misses = reader.chapterSpeechCache.misses
+            reader.notificationCenter.post(name: .speechSettingsChanged, object: nil)
+            XCTAssertEqual(reader.chapterSpeechCache.misses, misses)
+            reader.dropOwnPlayback()
+            XCTAssertEqual(reader.currentTransformation?.modifiedText, "See x au carré.")
+            reader.playbackLayers = []
+            reader.applySpeechSettingsOfTheBook()
+            XCTAssertEqual(reader.currentTransformation?.modifiedText, "See x squared.")
+            XCTAssertEqual(reader.currentCharacterOffset, 5)
+            silence(reader)
+        }
+    }
+
     /// Changing the voice while the next chapter waits for its render
     /// changes only its equation words. The current prose stays loaded.
     func testAWaitingLookAheadChangesItsEquationWordsBeforeRendering() throws {
