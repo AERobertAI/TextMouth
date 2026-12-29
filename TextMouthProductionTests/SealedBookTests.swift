@@ -201,10 +201,24 @@ final class SealedBookTests: XCTestCase {
         let cache = package.appendingPathComponent(SealedText.name)
         let sealed = try Data(contentsOf: cache)
         let second = Secret("redrawn 57")
-        let changed = try BookProtection.apply(.change(XCTUnwrap(result.file), second), to: protected)
-        XCTAssertEqual(try Data(contentsOf: cache), sealed)
+        let previous = try XCTUnwrap(result.file)
+        let changed = try BookProtection.apply(.change(previous, second), to: protected)
+        XCTAssertNotEqual(try Data(contentsOf: cache), sealed)
         XCTAssertThrowsError(try SealedFile.unlock(book.bookFileURL, password: password))
         let current = try SealedFile.unlock(book.bookFileURL, password: second)
+        XCTAssertNotEqual(previous.readingKey, current.readingKey)
+        let privateNote = try XCTUnwrap(changed.book.bookmarks.first)
+        XCTAssertThrowsError(try privateNote.opened(using: previous.readingKey))
+        XCTAssertEqual(try privateNote.opened(using: current.readingKey).label, note)
+        UnlockedSources.holdReplacement(current, at: changed.book.bookFileURL)
+        do {
+            defer { UnlockedSources.release(changed.book.bookFileURL) }
+            let reading = SealedText.load(changed.book, regenerate: false) {
+                XCTFail("Changing the password lost a valid reading")
+                return content
+            }
+            XCTAssertEqual(reading.chapters.map(\.text), content.chapters.map(\.text))
+        }
         let restored = try BookProtection.apply(.remove(current), to: changed.book).book
         XCTAssertEqual(BookPasswordRequest(restored)?.button, ProtectionWording.protect)
         XCTAssertFalse(restored.isPasswordProtected)
@@ -887,6 +901,7 @@ final class SealedBookTests: XCTestCase {
             XCTAssertEqual(reading.marks.first?.label, "Use a spacer")
             XCTAssertEqual(reading.marks.last?.label, "")
         }
+        XCTAssertThrowsError(try BookProtection.apply(.change(held, Secret("box 29")), to: wrong))
         XCTAssertThrowsError(try BookProtection.apply(.remove(held), to: wrong))
         XCTAssertEqual(try ContentChecksum.contentChecksum(of: book.bookFileURL, format: .comic), result.book.md5Hash)
         XCTAssertEqual(try first.opened(using: held.readingKey).label, "Use a spacer")

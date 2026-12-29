@@ -133,16 +133,32 @@ enum SealedText {
         return try AES.GCM.seal(bytes, using: key, authenticating: aad).combined
     }
 
+    /// Keep a valid scan without decoding it or running recognition.
+    /// An obsolete or damaged cache is a miss, as on an ordinary opening.
+    static func changeKey(of book: Book, from old: SymmetricKey, to new: SymmetricKey, in folder: URL) throws {
+        guard preference.read(from: TextMouthRuntime.current.preferences), enabled(for: book) else { return }
+        let aad = context(book)
+        let source = book.tmbDirectory.appendingPathComponent(name)
+        guard let bytes = try? packed(source, key: old, aad: aad) else { return }
+        let target = folder.appendingPathComponent(name)
+        guard let sealed = try AES.GCM.seal(bytes, using: new, authenticating: aad).combined else { throw UnlockFailure.damaged }
+        try SavedFile.write(sealed, to: target)
+        guard try packed(target, key: new, aad: aad) == bytes else { throw UnlockFailure.damaged }
+    }
+
     /// Authenticate before trusting the length or decompressing anything.
-    /// Ask for one byte too many so a prefix can never pass as the whole.
-    private static func open(_ url: URL, key: SymmetricKey, aad: Data) throws -> DocumentContent? {
+    private static func packed(_ url: URL, key: SymmetricKey, aad: Data) throws -> Data? {
         guard !DatalessFiles.isDataless(url), let size = FileStamp(of: url)?.byteCount,
               size > 0, size <= maximum else { return nil }
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
         guard let sealed = try file.read(upToCount: Int(size) + 1), sealed.count == size else { return nil }
-        let bytes = try AES.GCM.open(AES.GCM.SealedBox(combined: sealed), using: key, authenticating: aad)
-        guard bytes.count > 4 else { return nil }
+        return try AES.GCM.open(AES.GCM.SealedBox(combined: sealed), using: key, authenticating: aad)
+    }
+
+    /// Ask for one byte too many so a prefix can never pass as the whole.
+    private static func open(_ url: URL, key: SymmetricKey, aad: Data) throws -> DocumentContent? {
+        guard let bytes = try packed(url, key: key, aad: aad), bytes.count > 4 else { return nil }
         let count = bytes.withUnsafeBytes { Int(UInt32(littleEndian: $0.loadUnaligned(as: UInt32.self))) }
         guard (1...maximum).contains(count) else { return nil }
         var result = Data(count: count + 1)

@@ -7,8 +7,8 @@ import TextMouthBase
 /// TextMouth's version 1 envelope (FR41). All integers are little endian.
 /// The immutable header identifies a fresh file. Its password slot authenticates
 /// that header and the derivation parameters. Each 64 KiB record authenticates
-/// the header, its ordinal and whether it ends the file. Changing the password
-/// can therefore replace the slot without ever sealing twice with a data nonce.
+/// the header, its ordinal and whether it ends the file. A password change
+/// writes an independent file with a new identity and new keys.
 package struct SealedFile: Sendable {
     package static let chunkSize = 65_536
     private static let tagSize = 16
@@ -167,27 +167,18 @@ package struct SealedFile: Sendable {
         }
     }
 
-    /// Consume authenticated chunks, checking the whole stream, including its
-    /// final tag and the exact compatibility marker, before reporting success.
-    /// Consumers that save data must keep it staged until this call returns.
-    @discardableResult
-    package func read(_ url: URL, consume: (Data) throws -> Void = { _ in }) throws -> SHA256.Digest {
-        try stream(url, copyingTo: nil, consume: consume)
-    }
-
-    /// Authenticate the old stream while copying its records unchanged to the
-    /// new file. Both paths must remain distinct until the caller publishes it.
+    /// Stream the authenticated book into the ordinary verified writer.
+    /// A historical copy and its password must not open later notes.
     package func changingPassword(of url: URL, to password: Secret, into destination: URL) throws -> Self {
-        let replacement = try Self.wrapped(key, prefix: header.prefix(Self.prefixSize), password: password)
-        return try Self.verified(destination, password: password) { file in
-            try file.write(contentsOf: replacement)
-            return try stream(url, copyingTo: file) { _ in }
+        try Self.create(at: destination, password: password) { append in
+            _ = try read(url, consume: append)
         }
     }
 
-    /// The file's length bounds every read. A short read, an extra byte, or
-    /// a changed header (including a concurrent replacement) ends the attempt.
-    private func stream(_ url: URL, copyingTo copy: FileHandle?, consume: (Data) throws -> Void) throws -> SHA256.Digest {
+    /// Consume authenticated chunks through the final tag and compatibility
+    /// marker. Keep any output staged until the whole stream succeeds.
+    @discardableResult
+    package func read(_ url: URL, consume: (Data) throws -> Void = { _ in }) throws -> SHA256.Digest {
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
         let size = try file.seekToEnd()
@@ -213,13 +204,11 @@ package struct SealedFile: Sendable {
                 guard let plain = try? AES.GCM.open(box, using: key, authenticating: part.aad) else { throw UnlockFailure.damaged }
                 hash.update(data: plain)
                 try consume(plain)
-                try copy?.write(contentsOf: bytes)
                 number += 1
             }
         }
         guard try file.read(upToCount: directory.count) == directory,
               try file.read(upToCount: 1)?.isEmpty != false else { throw UnlockFailure.damaged }
-        try copy?.write(contentsOf: directory)
         return hash.finalize()
     }
 

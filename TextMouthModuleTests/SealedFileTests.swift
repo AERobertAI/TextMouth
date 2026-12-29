@@ -110,8 +110,8 @@ final class SealedFileTests: XCTestCase {
         XCTAssertFalse(budget.refused, "An invalid count should never be charged")
     }
 
-    /// Rewrapping changes only the password slot. The old copy still opens
-    /// until the caller chooses to publish the replacement.
+    /// The previous edition opens independently until publication. The
+    /// replacement uses fresh keys even if all its words are identical.
     func testPasswordChangeAndFreshKeys() throws {
         let old = file(), new = file(), other = file()
         let input = Data(repeating: 7, count: chunk + 1)
@@ -120,10 +120,12 @@ final class SealedFileTests: XCTestCase {
         let changed = Secret("a different password")
         let result = try envelope.changingPassword(of: old, to: changed, into: new)
         XCTAssertEqual(try result.read(new), try envelope.read(old))
+        XCTAssertNotEqual(result.readingKey, envelope.readingKey)
+        XCTAssertEqual(try SealedFile.unlock(new, password: changed).read(new), try SealedFile.unlock(old, password: password).read(old))
         XCTAssertThrowsError(try SealedFile.unlock(new, password: password))
         let oldData = try Data(contentsOf: old)
         let body = oldData.dropFirst(SealedFile.headerSize)
-        XCTAssertEqual(body, try Data(contentsOf: new).dropFirst(SealedFile.headerSize))
+        XCTAssertNotEqual(body, try Data(contentsOf: new).dropFirst(SealedFile.headerSize))
         XCTAssertNotEqual(body, try Data(contentsOf: other).dropFirst(SealedFile.headerSize))
         XCTAssertThrowsError(try envelope.read(other))
     }

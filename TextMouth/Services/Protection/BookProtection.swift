@@ -100,25 +100,24 @@ enum BookProtection {
                 SealedText.seed(from: book, in: folder, key: wrapped.readingKey)
                 file = wrapped
                 next = try book.protectedRow(using: wrapped)
-            case .change(let held, let password) where companions.isEmpty:
-                let changed = try held.changingPassword(of: book.bookFileURL, to: password, into: destination)
-                file = changed
-                next = try book.protectedRow(using: changed, rewrapping: true)
-                // The reading and notes keep their key when the password changes.
-                try carryCompanions(readings, of: book, to: folder)
             case .change(let held, let password):
-                // A sync conflict or kept copy can arrive while locked.
-                // Put it inside the new envelope, never beside it in clear.
-                let unpacked = try ImportStaging.forProtection(of: package, reading: true)
-                defer { unpacked.discard() }
-                var plan = try SealedBook.unpack(held, at: book.bookFileURL, into: unpacked.directory)
-                try carryCompanions(companions, of: book, to: unpacked.directory)
-                try plan.includeAdditions(in: unpacked.directory)
-                let fresh = try plan.seal(unpacked.directory, to: destination, password: password)
+                let fresh: SealedFile
+                if companions.isEmpty {
+                    fresh = try held.changingPassword(of: book.bookFileURL, to: password, into: destination)
+                } else {
+                    // Only unpack if a new kept copy needs to go inside.
+                    let unpacked = try ImportStaging.forProtection(of: package, reading: true)
+                    defer { unpacked.discard() }
+                    var plan = try SealedBook.unpack(held, at: book.bookFileURL, into: unpacked.directory)
+                    try carryCompanions(companions, of: book, to: unpacked.directory)
+                    try plan.includeAdditions(in: unpacked.directory)
+                    fresh = try plan.seal(unpacked.directory, to: destination, password: password)
+                }
                 file = fresh
                 next = book.withoutPrivateDetails
                 next.bookmarks = try book.bookmarks.map { try $0.opened(using: held.readingKey).sealed(using: fresh.readingKey) }
                 try carryCompanions(readings.filter { $0.path == SealedText.optOut }, of: book, to: folder)
+                try SealedText.changeKey(of: book, from: held.readingKey, to: fresh.readingKey, in: folder)
             case .remove(let held):
                 let plan = try SealedBook.unpack(held, at: book.bookFileURL, into: folder)
                 destination = folder.appendingPathComponent(plan.source)
@@ -428,15 +427,12 @@ extension Book {
     /// Older versions recognize the encrypted archive marker under the
     /// comic archive type and stop at Locked. The real format is inside
     /// the envelope. The package record names the file through a stop.
-    fileprivate func protectedRow(using file: SealedFile, rewrapping: Bool = false) throws -> Book {
+    fileprivate func protectedRow(using file: SealedFile) throws -> Book {
         var row = withoutPrivateDetails
         row.format = .comic
         // Only an already protected row can contain ciphertext. A plain
         // book can contain any label, including the on-disk marker.
-        row.bookmarks = try bookmarks.map { mark in
-            if rewrapping, mark.hasSealedWords { return mark }
-            return try mark.sealed(using: file.readingKey)
-        }
+        row.bookmarks = try bookmarks.map { try $0.sealed(using: file.readingKey) }
         return row
     }
 
