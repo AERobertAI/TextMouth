@@ -513,6 +513,40 @@ final class TMouthTests: XCTestCase {
         XCTAssertTrue(result.text.contains("1. # Agenda"), result.text)
     }
 
+    /// The transcript can supply a search hit, never the recording's
+    /// headings or duration. Only a checked audio index can supply those.
+    func testAudioInfoUsesOnlyACurrentValidIndexForMissingDetails() throws {
+        let root = try TextPipelineFixtures.temporaryFolder(for: self)
+        let row = Book(title: "Briefing", format: .audio, filePath: "Briefing.m4b", md5Hash: "sample",
+                       tmbDirectoryName: "Briefing.tmb")
+        let package = row.packageDirectory(inDataDirectory: root)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        try writeIndex([row], in: root)
+        try Data("# Transcript only\n\nMinutes".utf8).write(to: TextMouthPaths.contentMarkdownPath(in: package))
+        let args = ["--data-dir", root.path, "info", row.id.uuidString, "--json"]
+        var record = row.makeBookInfo()
+        let chapter = Chapter(text: String(repeating: " ", count: 120), headings: [Heading(level: 1, text: "Reports")])
+        var index = BookContentIndex.build(fromChapters: [chapter], format: .audio)
+        record.contentIndex = index
+        try record.save(to: package)
+        let valid = try XCTUnwrap(try JSONSerialization.jsonObject(with: call(args).bytes) as? [String: Any])
+        XCTAssertEqual(valid["duration"] as? String, TimeFormatting.format(try XCTUnwrap(index.totalAudioDuration)))
+        XCTAssertEqual((valid["headings"] as? [[String: Any]])?.first?["text"] as? String, "Reports")
+
+        index.totalAudioDuration = 999
+        record.contentIndex = index
+        try record.save(to: package)
+        refused(call(args))
+        index.version = "unrecognized"
+        record.contentIndex = index
+        try record.save(to: package)
+        let stale = try XCTUnwrap(try JSONSerialization.jsonObject(with: call(args).bytes) as? [String: Any])
+        XCTAssertTrue(stale["duration"] is NSNull)
+        XCTAssertTrue(stale["pages"] is NSNull)
+        XCTAssertEqual((stale["headings"] as? [[String: Any]])?.count, 0)
+        XCTAssertTrue(call(["search", "Minutes", "--data-dir", root.path]).text.contains("Minutes"))
+    }
+
     /// No repair, no looking outside the selected folder, and no trap
     /// when a location held in an untrusted record cannot be numbered.
     func testRefusesEscapingPackagesMismatchedRecordsAndBrokenIndex() throws {

@@ -140,23 +140,29 @@ extension TMouth {
                 index = record.contentIndex
             }
             var info = Info(title: book.title, author: book.author, format: book.format, language: book.epubLanguage, headings: [])
-            if let folder, let reading = try reading(of: book, in: folder) { info = try reading.details() }
-            let needsIndex = info.pages == nil || book.format.isAudio
-            if let folder, index == nil, needsIndex,
-               let data = try bytes(TextMouthPaths.contentIndexPath(in: folder)) {
-                index = try LibraryPersistenceService.makeIndexDecoder().decode(BookContentIndex.self, from: data)
-            }
-            if needsIndex, let index, index.isCurrent, index.format == book.format {
-                guard index.chapters.enumerated().allSatisfy({ $0.offset == $0.element.chapterIndex }) else { throw Failure.failed }
-                info.headings = index.allHeadings
-                // Only audio pages live in the index. A text book whose
-                // reading text is unavailable has an unknown page count.
-                if book.format.isAudio { info.pages = index.chapters.reduce(0) { $0 + ($1.audio?.pages?.count ?? 0) } }
+            var duration = book.audioDuration
+            // An audiobook's content.md is its transcript. Its headings
+            // and page count describe the text, not the recording.
+            if !book.format.isAudio, let folder, let reading = try reading(of: book, in: folder) {
+                info = try reading.details()
+            } else if let folder {
+                if index == nil, let data = try bytes(TextMouthPaths.contentIndexPath(in: folder)) {
+                    index = try LibraryPersistenceService.makeIndexDecoder().decode(BookContentIndex.self, from: data)
+                }
+                if let index, index.isCurrent {
+                    // Use the reader's checks without touching any track.
+                    guard index.isValid(for: book.format, audioBaseURL: nil) else { throw Failure.failed }
+                    info.headings = index.allHeadings
+                    if book.format.isAudio {
+                        info.pages = index.chapters.reduce(0) { $0 + ($1.audio?.pages?.count ?? 0) }
+                        duration = duration ?? index.totalAudioDuration
+                    }
+                }
             }
             guard book.bookmarks.allSatisfy({ $0.chapterIndex >= 0 && $0.chapterIndex < Int.max }) else { throw Failure.failed }
             info.id = book.id
             info.bookmarks = book.bookmarks
-            info.duration = (book.audioDuration ?? index?.totalAudioDuration).map(TimeFormatting.format)
+            info.duration = duration.map(TimeFormatting.format)
             return info
         }
     }
