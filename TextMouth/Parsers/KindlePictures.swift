@@ -117,8 +117,7 @@ package struct KFXPictures: BookPictureSource {
     /// Kindle also uses .azw for a KFX container, which the MOBI reader
     /// recognizes by its bytes. The signature can be a Palm title.
     package static func isContainer(at url: URL) throws -> Bool {
-        guard try KFXSignature.kind(ofFileAt: url) == .container else { return false }
-        return try KFXSignature.isKFXOrProtected(Array(MOBIParser.mappedContents(of: url).prefix(68)))
+        try KFXSignature.kind(ofFileAt: url, checkingPalmType: true) == .container
     }
 
     /// Check the containers and their headers once per pass. Only a

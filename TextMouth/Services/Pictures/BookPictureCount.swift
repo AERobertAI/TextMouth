@@ -88,7 +88,15 @@ enum BookPictureCount {
             let markdown = String(decoding: bytes, as: UTF8.self)
             // Before a requested reading, KFX names only the pictures
             // with author text. A note or a caption identifies a later text.
-            if book.format == .kfx, !markdown.contains(MarkdownPictureMarker.prefix) { return nil }
+            if !markdown.contains(MarkdownPictureMarker.prefix) {
+                if book.format == .kfx { return nil }
+                // An AZW file can contain that same KFX text. Read only
+                // its local header when an author-only count is in doubt.
+                if book.format == .mobi, markdown.contains("](<>)") {
+                    let kfx = try? DatalessFiles.withoutDownloading { try KFXPictures.isContainer(at: book.bookFileURL) }
+                    guard kfx == false else { return nil }
+                }
+            }
             let count = PictureMarkdown.count(in: markdown, wordless: PictureDescriptionStore.wordlessPictures(in: package))
             // Nothing says how old the text of such a format is: one with silent
             // pictures and no note may be from before the notes.

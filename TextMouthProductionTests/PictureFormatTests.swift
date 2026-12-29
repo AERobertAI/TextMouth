@@ -46,7 +46,7 @@ final class PictureFormatTests: XCTestCase {
         var before = try String(contentsOf: cache, encoding: .utf8)
         // A standalone Markdown source can omit references, as can an
         // ordinary KFX extraction. Neither has a trustworthy total yet.
-        if book.format == .markdown || book.format == .kfx {
+        if book.format == .markdown || book.format == .kfx || (book.format == .mobi && namesOnRequest) {
             let count = await BookPictureCount.line(for: book)
             XCTAssertNil(count)
         }
