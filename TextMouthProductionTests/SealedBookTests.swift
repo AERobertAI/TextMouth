@@ -100,6 +100,9 @@ final class SealedBookTests: XCTestCase {
         note.audioPlace = audio
         note.unknownKeys = UnknownKeys(["futureNote": .string(secret)])
         book.unknownKeys = UnknownKeys(["futureWords": .string(secret)])
+        book.audioAlbum = secret
+        book.audioGenre = secret
+        book.audioYear = secret
         book.bookmarks = [note]
         book.readingPosition = ReadingPosition(characterOffset: 2, anchor: anchor)
         book.readingPosition?.audioPlace = audio
@@ -117,6 +120,7 @@ final class SealedBookTests: XCTestCase {
             XCTAssertEqual(reading.marks.first?.passage, passage)
         }
         // Even an outdated row on another device is unsafe to publish.
+        XCTAssertTrue(book.isProtectedForDisplay)
         let projection = SyncProjection.of(Library(books: [book]), contents: [:])
         let projected = try JSONEncoder().encode(Array(projection.values.values))
         for bytes in [encoded, record, projected] { XCTAssertNil(bytes.range(of: Data(secret.utf8))) }
@@ -125,6 +129,9 @@ final class SealedBookTests: XCTestCase {
         XCTAssertEqual(restored.bookmarks.first?.audioPlace, audio)
         XCTAssertEqual(restored.bookmarks.first?.unknownKeys, note.unknownKeys)
         XCTAssertEqual(restored.unknownKeys, book.unknownKeys)
+        XCTAssertEqual(restored.audioAlbum, secret)
+        XCTAssertEqual(restored.audioGenre, secret)
+        XCTAssertEqual(restored.audioYear, secret)
         XCTAssertEqual(restored.readingPosition?.audioPlace, audio)
     }
 
@@ -133,7 +140,8 @@ final class SealedBookTests: XCTestCase {
     @MainActor
     func testTheWebReloadIntervalWaitsForPasswordRemoval() async throws {
         var book = try makeBook()
-        var source = WebSource(address: try XCTUnwrap(URL(string: "https://example.invalid/parts.txt")))
+        var source = WebSource(address: try XCTUnwrap(URL(string: "https://example.invalid/parts.zip?q=privateItem")))
+        source.archiveMember = ["privatePath.txt"]
         source.reloadHours = 12
         source.lastProblem = "A passage copied from a reply."
         book.webSource = source
@@ -149,13 +157,21 @@ final class SealedBookTests: XCTestCase {
         let wrapped = try BookProtection.apply(.protect(password), to: book)
         XCTAssertFalse(wrapped.book.offersWebReload)
         XCTAssertFalse(wrapped.book.staysOffSyncBackup)
-        XCTAssertNil(wrapped.book.webSource?.lastProblem)
+        XCTAssertNil(wrapped.book.webSource)
         let values = SyncProjection.of(Library(books: [wrapped.book]), contents: [:]).values
         let shared = try XCTUnwrap(values[.book(book.id, .source)])
-        let received = try XCTUnwrap(SyncValueCoding.decode(SyncSourceValue.self, from: shared))
-        XCTAssertNil(received.reload)
+        XCTAssertEqual(shared, .null)
+        let record = try Data(contentsOf: TextMouthPaths.bookInfoPath(in: book.tmbDirectory))
+        XCTAssertNil(record.range(of: Data("privateItem".utf8)))
+        XCTAssertNil(record.range(of: Data("privatePath".utf8)))
+        var receiving = wrapped.book
+        let older = try XCTUnwrap(SyncBookValues.projectedValue(of: .source, in: book))
+        XCTAssertTrue(SyncBookValues.set(.source, to: older, in: &receiving))
+        XCTAssertNil(receiving.webSource)
         let plain = try BookProtection.apply(.remove(XCTUnwrap(wrapped.file)), to: wrapped.book).book
         XCTAssertTrue(plain.offersWebReload)
+        XCTAssertEqual(plain.webSource?.address, source.address)
+        XCTAssertEqual(plain.webSource?.archiveMember, source.archiveMember)
         XCTAssertEqual(plain.webSource?.reloadHours, source.reloadHours)
     }
 

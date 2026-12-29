@@ -100,6 +100,9 @@ enum SyncBookValues {
     /// address and the interval, keeping what its own server said of its copy; a book without a record
     /// gets one, with nothing fetched under it yet. False for a value that is no source.
     private static func setSource(_ value: JSONValue, in book: inout Book) -> Bool {
+        // A device that still holds the former address cannot make
+        // the wrapped book a scheduled download again.
+        if ProtectionDetector.keptScheme(ofFileAt: book.bookFileURL) == .sealed { return true }
         if value == .null { return true }
         guard let decoded = SyncValueCoding.decode(SyncSourceValue.self, from: value) else { return false }
         var source = book.webSource ?? WebSource(address: decoded.address)
@@ -582,7 +585,9 @@ extension SyncProjection {
             let folder = index.id(atPath: book.folderPath)
             if folder != nil || book.folderPath.isEmpty { values[.book(book.id, .folder)] = SyncValueCoding.id(folder) }
             for field in SyncBookValues.rowFields where SyncBookValues.canSync(field, in: book) {
-                values[.book(book.id, field)] = SyncBookValues.projectedValue(of: field, in: book)
+                // Retire the previous address instead of omitting its key.
+                values[.book(book.id, field)] = protected && field == .source
+                    ? .null : SyncBookValues.projectedValue(of: field, in: book)
                 // The details a person edited by hand outrank any other change to them.
                 if let edited = SyncBookValues.metadataField(of: field), book.handEdits?.contains(edited) == true {
                     byHand.insert(.book(book.id, field))

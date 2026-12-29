@@ -77,7 +77,14 @@ extension Book {
     /// the library's background look (`LibraryViewModel.lookForProtectedBooks()`)
     /// has made its pass and refreshed the list.
     var isProtectedForDisplay: Bool {
-        !format.isAudio && ProtectionDetector.keptScheme(ofFileAt: bookFileURL) != nil
+        guard !format.isAudio else { return false }
+        let source = bookFileURL
+        if ProtectionDetector.keptScheme(ofFileAt: source) != nil { return true }
+        // A queued save or sync can still hold the former plain row.
+        // Consult only the in-memory answer for the replacement name.
+        let name = SealedFile.libraryName(for: id, format: format)
+        let wrapped = source.deletingLastPathComponent().appendingPathComponent(name, isDirectory: false)
+        return ProtectionDetector.keptScheme(ofFileAt: wrapped) == .sealed
     }
 
     /// Whether a list should show the book as locked, by the same kept answer.

@@ -445,14 +445,12 @@ extension Book {
         row.epubIdentifier = nil
         row.epubVersion = nil
         row.sourceFilePath = nil
-        // Scheduled pages otherwise send just the address. Send a
-        // manual source so every device gets the sealed file instead,
-        // and leave any server response inside the original record.
-        if let source = webSource {
-            var manual = WebSource(address: source.address)
-            manual.archiveMember = source.archiveMember
-            row.webSource = manual
-        }
+        // An address can contain a search or a private archive path.
+        // The protected book travels as a file until removal.
+        row.webSource = nil
+        row.audioAlbum = nil
+        row.audioGenre = nil
+        row.audioYear = nil
         row.details = BookDetails()
         row.textCacheFingerprint = nil
         row.cacheFormatVersion = nil
@@ -481,6 +479,9 @@ extension Book {
         }
         row.setSkippedHeadings(original.skippedHeadings)
         row.waitingSkippedHeadings = original.waitingSkippedHeadings
+        row.audioAlbum = original.audioAlbum
+        row.audioGenre = original.audioGenre
+        row.audioYear = original.audioYear
         row.epubPublisher = original.epubPublisher
         row.epubPublicationDate = original.epubPublicationDate
         row.epubISBN = original.epubISBN
