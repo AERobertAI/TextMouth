@@ -39,7 +39,8 @@ struct SyncFeedAliases {
     /// Earlier copies may have received edits under either ID. Use the ordinary
     /// registers to choose each field, including bookmark removals. Offer each
     /// winner under the local ID so the recorder and the host see the same key.
-    /// It stands there whatever the copy itself says, which has had its word.
+    /// It replaces the copy's own entry, which it outranks or which spoke for
+    /// that copy alone (`isOfOneCopy`).
     func sharing(_ registers: SyncRegisters, with local: Set<UUID> = []) -> SyncRegisters {
         guard !owner.isEmpty else { return registers }
         // Keep the oldest ID for a possible new subscription, and only the
