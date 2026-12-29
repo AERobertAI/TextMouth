@@ -17,8 +17,8 @@ final class EquationTests: XCTestCase {
         XCTAssertFalse(EquationSource.hasEquation(in: Array(absent.utf8)))
         XCTAssertTrue(EquationSource.hasEquation(in: Array("<MATH><mi>x</mi></MATH>".utf8)))
         XCTAssertTrue(EquationSource.hasEquation(in: Array("<m:math><m:mi>x</m:mi></m:math>".utf8)))
-        XCTAssertFalse(EquationSource.hasEquation(in: Array("<w:rPr><w:oMath/></w:rPr><m:mathPr/>".utf8), office: true))
-        XCTAssertTrue(EquationSource.hasEquation(in: Array("<m:oMath><m:r/></m:oMath>".utf8), office: true))
+        XCTAssertFalse(EquationSource.hasEquation(in: Array("<w:rPr><w:oMath/></w:rPr><m:mathPr/>".utf8), as: .office))
+        XCTAssertTrue(EquationSource.hasEquation(in: Array("<m:oMath><m:r/></m:oMath>".utf8), as: .office))
         let utf16 = try XCTUnwrap("<p><math><mi>x</mi></math></p>".data(using: .utf16))
         let url = try makeSandboxDirectory("EquationSource").appendingPathComponent("part.html")
         try utf16.write(to: url)
@@ -43,6 +43,32 @@ final class EquationTests: XCTestCase {
             try Data("<dtbook><book><bodymatter><p>\(math)</p></bodymatter></book></dtbook>".utf8).write(to: dtbook)
             XCTAssertEqual(EquationSource.contains(in: dtbook, format: .daisy), contains)
         }
+    }
+
+    /// In a DTBook a title can contain markup. In a web page its
+    /// contents are raw text. A different book alongside the package
+    /// must never cause its neighbor to be read again.
+    func testEquationSearchUsesOnlyTheDAISYBooksOwnText() throws {
+        let directory = try makeSandboxDirectory("EquationDTBook")
+        let entry = directory.appendingPathComponent("book.opf")
+        let opf = """
+            <package><manifest><item id="one" href="one.xml" media-type="application/x-dtbook+xml"/>
+            </manifest><spine><itemref idref="one"/></spine></package>
+            """
+        try Data(opf.utf8).write(to: entry)
+        let title = "<title><math><msup><mi>x</mi><mn>2</mn></msup></math></title>"
+        XCTAssertFalse(EquationSource.hasEquation(in: Array(title.utf8)))
+        let source = directory.appendingPathComponent("one.xml")
+        let prefix = "<dtbook><book><bodymatter><level1><p><cite>"
+        let suffix = "</cite></p></level1></bodymatter></book></dtbook>"
+        let equation = Data((prefix + title + suffix).utf8)
+        try equation.write(to: source)
+        XCTAssertTrue(EquationSource.contains(in: source, format: .daisy))
+        XCTAssertTrue(EquationSource.contains(in: entry, format: .daisy))
+        XCTAssertTrue(try DAISYParser.extractMarkdown(from: entry).contains(Equation.markerPrefix))
+        try Data((prefix + "Plain" + suffix).utf8).write(to: source)
+        try Data((prefix + "<math><mi>x</mi></math>" + suffix).utf8).write(to: directory.appendingPathComponent("two.xml"))
+        XCTAssertFalse(EquationSource.contains(in: entry, format: .daisy))
     }
 
     /// The spine and the manifest decide which files are chapters. A

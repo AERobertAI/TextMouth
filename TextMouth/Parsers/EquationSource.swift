@@ -5,6 +5,9 @@ import TextMouthBase
 /// cannot identify these books. The page-reader version asks this question
 /// once, on the maintenance queue, only for an unchanged source and cache.
 package enum EquationSource {
+    /// Only HTML treats a title as raw text. A DTBook title can hold math.
+    enum Markup { case html, xml, office }
+
     /// Look in text-bearing parts, using the readers' own bounded openers.
     /// Never rebuild a book on the strength of a missing or unreadable part.
     package static func contains(in file: URL, format: BookFormat) -> Bool {
@@ -15,10 +18,10 @@ package enum EquationSource {
                 // Some KFX files have the older .azw name.
                 if try KFXSignature.kind(ofFileAt: file) == .container { return try KFXParser.hasMathML(in: file) }
                 return try MOBIBook.markup(in: MOBIParser.mappedContents(of: file)).contains { hasEquation(in: $0) }
-            case .html: return try check(DocumentByteLimit.contents(of: file), office: false)
+            case .html: return try check(DocumentByteLimit.contents(of: file), as: .html)
             case .odt, .slides, .docx:
                 if DocumentSourceCheck.beginsAsMarkup(file) {
-                    return try check(DocumentByteLimit.contents(of: file), office: format == .docx)
+                    return try check(DocumentByteLimit.contents(of: file), as: format == .docx ? .office : .xml)
                 }
             case .epub:
                 // The manifest identifies text even with an unfamiliar
@@ -30,9 +33,9 @@ package enum EquationSource {
                 return chapters.contains { chapter in
                     guard seen.insert(chapter.path).inserted, let entry = archive.file(at: chapter.path),
                           let data = try? EPUBParser.data(of: entry, in: archive.archive) else { return false }
-                    return check(data, office: false)
+                    return check(data, as: .html)
                 }
-            case .daisy: break
+            case .daisy: return try daisyContainsMath(file)
             default: return false
             }
 
@@ -42,38 +45,58 @@ package enum EquationSource {
                 let office = format == .docx || (format == .slides && name.hasPrefix("ppt/"))
                 if office {
                     guard name.hasSuffix(".xml"), name.hasPrefix(format == .docx ? "word/" : "ppt/") else { return false }
-                } else if format == .odt || format == .slides {
-                    guard name == "content.xml" || name.hasSuffix("/content.xml") else { return false }
                 } else {
-                    guard ["xhtml", "html", "htm", "xht", "xml", "dtbook", ""].contains((name as NSString).pathExtension) else {
-                        return false
-                    }
+                    guard name == "content.xml" || name.hasSuffix("/content.xml") else { return false }
                 }
                 guard let data = try? package.readFile(at: path) else { return false }
-                return check(data, office: office)
+                return check(data, as: office ? .office : .xml)
             }
         } catch { return false }
     }
 
+    /// A loose DAISY package can share a folder with another book. Use
+    /// its inventory to stay inside the package, then its own text list.
+    private static func daisyContainsMath(_ file: URL) throws -> Bool {
+        let provider: DAISYFileProvider
+        if DAISYParser.isPackageEntryFile(file) || (file.isFolder && !DAISYParser.packageEntryPoints(in: file).isEmpty) {
+            provider = ListedFileProvider(inventory: try DAISYPackageInventory.make(for: file))
+        } else {
+            provider = try DAISYParser.makeFileProvider(from: file)
+        }
+        let html = DAISYParser.nccPath(in: provider.listFiles()) != nil
+        let paths: [String]
+        if html {
+            let navigation = try DAISYParser.navigation202(from: provider, includesPages: false)
+            paths = navigation.references.map { ParserUtilities.splitFragment($0).path }
+        } else {
+            paths = try DAISYParser.dtbookPaths(in: provider, orderingBySMIL: false)
+        }
+        var seen = Set<String>()
+        return paths.contains { path in
+            guard seen.insert(path).inserted, let data = try? provider.readFile(at: path) else { return false }
+            return check(data, as: html ? .html : .xml)
+        }
+    }
+
     /// ASCII tag names agree in all single-byte encodings. Only UTF-16
     /// and UTF-32 require decoding before searching the markup.
-    private static func check(_ data: Data, office: Bool) -> Bool {
+    private static func check(_ data: Data, as markup: Markup) -> Bool {
         let bytes = data.prefix(1_000).contains(0) ? Array(TextFileDecoder.markupText(data).utf8) : Array(data)
-        return hasEquation(in: bytes, office: office)
+        return hasEquation(in: bytes, as: markup)
     }
 
     /// Skip comments, quoted attributes and raw text. In Office XML the
     /// mathematical run is m:oMath, while w:oMath is only a setting.
-    static func hasEquation(in bytes: [UInt8], office: Bool = false) -> Bool {
+    static func hasEquation(in bytes: [UInt8], as markup: Markup = .html) -> Bool {
         var scanner = MarkupScanner(bytes: bytes)
         while true {
             switch scanner.next() {
             case .startTag(let tag):
                 let name = scanner.lowercasedName(tag.name)
-                if office {
+                if markup == .office {
                     if name == "omath" || (name.hasSuffix(":omath") && name != "w:omath") { return true }
                 } else if Equation.isMath(name) { return true }
-                if tag.isSelfClosing { continue }
+                if markup != .html || tag.isSelfClosing { continue }
                 switch name {
                 case "script": _ = scanner.skipRawText(.script, name: name)
                 case "style": _ = scanner.skipRawText(.plain, name: name)
