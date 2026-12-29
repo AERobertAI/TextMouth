@@ -2470,12 +2470,12 @@ extension ReaderViewModel {
 
     /// Wire up audio playback service callbacks for position tracking and chapter advancement.
     func setupAudioCallbacks() {
+        audioPlaybackService.stopsAfterLastClip = { [weak self] in self?.stopsAtChapterEnd == true }
         // Pass a mark in one continuous file without pausing or seeking.
         audioPlaybackService.onChapterMark = { [weak self] in
             guard let self, !self.hasClosed, self.audioLayout == .chaptersInOneFile else { return false }
             let next = self.currentChapterIndex + 1
-            guard self.content?.chapters.indices.contains(next) == true, self.pauseAfterChapter(next - 1) == 0,
-                  !self.sleepTimerStopsPlaybackAtChapterEnd(beforeChapter: next),
+            guard self.content?.chapters.indices.contains(next) == true, !self.stopsAtChapterEnd,
                   !self.prefersNarrationText, !self.takesPassageTurns, !self.takesPassageTurns(inChapter: next) else { return false }
             self.savePosition()
             self.cursorPlace = TextPlace(chapter: next, offset: 0)
@@ -2678,14 +2678,18 @@ extension ReaderViewModel {
 
     // MARK: - The Next Chapter's File (PERF09)
 
+    /// Both continuous files and chains of clips can share a file across a heading.
+    private var stopsAtChapterEnd: Bool {
+        pauseAfterChapter(currentChapterIndex) > 0 || sleepTimerStopsPlaybackAtChapterEnd(beforeChapter: currentChapterIndex + 1)
+    }
+
     /// Stop the item itself before a passage or a pause so a late clock
     /// tick cannot let the next words through. Other marks only need a tick.
     func setRecordingBoundary() {
         audioPlaybackService.setClipEndTime(
             recordingGivesWayAt.map { chapterStartTime(currentChapterIndex) + $0 }
                 ?? audioLayout.clipEnd(ofChapter: currentChapterIndex, chapterUTF16Lengths: chapterUTF16Lengths),
-            beforePassage: recordingGivesWayAt != nil || pauseAfterChapter(currentChapterIndex) > 0
-                || sleepTimerStopsPlaybackAtChapterEnd(beforeChapter: currentChapterIndex + 1)
+            beforePassage: recordingGivesWayAt != nil || stopsAtChapterEnd
         )
     }
 
@@ -2704,8 +2708,9 @@ extension ReaderViewModel {
     /// is given a file to follow: audio that has stopped, or that still
     /// plays a file the library has moved since, is given none.
     func nameFileAfterCurrentChapter() {
-        guard isAudioBook, audioPlaybackService.isPlaying,
-              case .file(let chapterFile) = chapterAudioSource(forChapterAt: currentChapterIndex),
+        guard isAudioBook, audioPlaybackService.isPlaying else { return }
+        if audioLayout == .segmented { audioPlaybackService.refreshClipBoundary(); return }
+        guard case .file(let chapterFile) = chapterAudioSource(forChapterAt: currentChapterIndex),
               audioPlaybackService.loadedURL == chapterFile.standardizedFileURL else { return }
         if audioLayout == .chaptersInOneFile { setRecordingBoundary() }
         else { audioPlaybackService.setFileAfterCurrent(fileAfterCurrentChapter) }
@@ -2736,8 +2741,7 @@ extension ReaderViewModel {
         let nextIndex = currentChapterIndex + 1
         guard nextIndex < content.chapters.count, nextIndex < audioChapterFiles.count,
               !takesPassageTurns(inChapter: nextIndex),
-              pauseAfterChapter(currentChapterIndex) == 0,
-              !sleepTimerStopsPlaybackAtChapterEnd(beforeChapter: nextIndex),
+              !stopsAtChapterEnd,
               case .file(let nextFile) = chapterAudioSource(forChapterAt: nextIndex),
               !chapterHasFileOnlyInCloud(nextIndex) else { return nil }
         return nextFile

@@ -240,6 +240,33 @@ final class ReaderHeadingPauseTests: XCTestCase {
         XCTAssertFalse(cross(), "No mark after the final chapter")
     }
 
+    /// A DAISY chapter can end inside a file. Stop the item there, even if
+    /// the next clock tick comes late. Loading clips alone plays no audio.
+    func testTheLastClipStopsBeforeTheNextHeadingsWords() throws {
+        let reader = try reader()
+        let directory = try AudioTestFixtures.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("tickets.wav")
+        try AudioTestFixtures.writeSilence(to: file, duration: 4)
+        let service = reader.audioPlaybackService
+        defer { service.stop() }
+        let chain = try XCTUnwrap(AudioClipChain(clips: [
+            .init(url: file, start: 0, end: 1),
+            .init(url: file, start: 1, end: 2.05)
+        ]))
+        XCTAssertTrue(service.loadClip(0, of: chain))
+        let item = try XCTUnwrap(service._playerItemForTesting)
+        XCTAssertFalse(item.forwardPlaybackEndTime.isValid)
+        XCTAssertTrue(service.loadClip(1, of: chain))
+        XCTAssertTrue(service._playerItemForTesting === item)
+        XCTAssertEqual(item.forwardPlaybackEndTime.seconds, 2.05, accuracy: 0.001)
+        reader.book.localHeadingPause = 0
+        service.refreshClipBoundary()
+        XCTAssertFalse(item.forwardPlaybackEndTime.isValid)
+        XCTAssertTrue(service.loadClip(1, of: chain.cut(at: 1.75)))
+        XCTAssertEqual(item.forwardPlaybackEndTime.seconds, 1.75, accuracy: 0.001)
+    }
+
     /// Report a natural end with the speech service idle, as both paths do.
     private func finishSpeech(_ reader: ReaderViewModel) {
         reader.speechService.stop()
