@@ -50,6 +50,53 @@ final class OldOfficePasswordTests: XCTestCase {
             XCTAssertEqual(plain.count, encrypted.count, "streams are written over in place: \(name)")
             XCTAssertFalse(LegacyWordEncryption.isOpenable(plain), name)
             XCTAssertTrue(try WordDocumentReader.html(from: plain, includesPages: false).contains(words), name)
+            // Keep both summary streams and the application information. The
+            // unused table header must no longer contain the password verifier.
+            let original = try CompoundFile(encrypted)
+            let saved = try CompoundFile(plain)
+            let main = try XCTUnwrap(original.stream(named: "WordDocument"))
+            let length = try OLEBytes(main).u32(14)
+            let table = try XCTUnwrap(saved.stream(named: "1Table"))
+            XCTAssertEqual(table.prefix(length), Data(repeating: 0, count: length))
+            XCTAssertEqual(saved.rootEntries, original.rootEntries)
+            for stream in ["\u{5}SummaryInformation", "\u{5}DocumentSummaryInformation", "\u{1}CompObj"] {
+                XCTAssertEqual(try saved.stream(named: stream), try XCTUnwrap(original.stream(named: stream)))
+            }
+        }
+    }
+
+    /// Neither a flag alone nor a real verifier in front of a plain story
+    /// makes that story encrypted. Reject the result before a caller holds it.
+    func testAnEncryptionFlagCannotTurnAPlainStoryIntoAnUnlockedDocument() throws {
+        let input = try sample("poi-cryptoapi.doc")
+        let source = try CompoundFile(input)
+        let clear = try CompoundFile(LegacyWordEncryption.decrypt(input, password: Secret("password")))
+        let main = try XCTUnwrap(source.stream(named: "WordDocument"))
+        let plain = try XCTUnwrap(clear.stream(named: "WordDocument"))
+        let table = try XCTUnwrap(source.stream(named: "1Table"))
+        let flags = try OLEBytes(main).u16(10)
+        let claimed = plain.patched(at: 10, to: flags, width: 2)
+        for document in [claimed, main.prefix(68) + plain.dropFirst(68)] {
+            let file = CompoundFileBuilder(streams: [("WordDocument", Array(document)), ("1Table", Array(table))]).build().data
+            XCTAssertThrowsError(try LegacyWordEncryption.decrypt(file, password: Secret("password")))
+        }
+    }
+
+    /// A damaged header should not send the reader to the password panel.
+    func testOnlyACompleteWordHeaderCanAskForAPassword() throws {
+        let file = try CompoundFile(sample("poi-cryptoapi.doc"))
+        let main = try XCTUnwrap(file.stream(named: "WordDocument"))
+        let table = try XCTUnwrap(file.stream(named: "1Table"))
+        let size = try OLEBytes(main).u32(14)
+        let verifier = 12 + (try OLEBytes(table).u32(8))
+        for (document, header) in [
+            (main.patched(at: 0, to: 1, width: 2), table), (main.patched(at: 2, to: 1, width: 2), table),
+            (main.patched(at: 14, to: size + 1), table), (main, table.patched(at: 4, to: 0x20)),
+            (main, table.patched(at: 28, to: 0)), (main, table.patched(at: 28, to: 1_048_576)),
+            (main, table.patched(at: verifier, to: 0)), (main, table.patched(at: verifier, to: 1_048_576))
+        ] {
+            let damaged = CompoundFileBuilder(streams: [("WordDocument", Array(document)), ("1Table", Array(header))]).build().data
+            XCTAssertFalse(LegacyWordEncryption.isOpenable(damaged))
         }
     }
 

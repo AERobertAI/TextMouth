@@ -194,7 +194,10 @@ package enum ProtectionDetector {
             return PDFDocument(url: url)?.isLocked == true ? .pdf : nil
         }
         if format == .doc {
-            guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
+            // A document too large for the Word reader needs no password
+            // look. Check before mapping, including the target of a link.
+            guard (try? DocumentByteLimit.size(ofFileAt: url)) != nil,
+                  let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
             return LegacyWordEncryption.isOpenable(data) ? .wordBinary : nil
         }
         if !EncryptedArchiveGuard.encryptedNames(inFileAt: url).isEmpty { return .zip }

@@ -65,7 +65,6 @@ package enum LegacyWordEncryption {
     /// What `open(_:)` gathers from the compound file.
     private struct Parts {
         let file: CompoundFile
-        let flags: Int
         let tableName: String
         let headerLength: Int
         let scheme: Scheme
@@ -89,19 +88,26 @@ package enum LegacyWordEncryption {
     /// - Throws: `Failure.unsupported` for a document that is not encrypted
     ///   by a scheme read here, `.damaged` for bytes that do not hold together.
     private static func open(_ data: Data) throws -> Parts {
-        guard CompoundFile.hasSignature(data), let file = try? CompoundFile(data),
-              let document = (try? file.stream(named: "WordDocument")) ?? nil else { throw Failure.damaged }
+        guard data.count <= DocumentByteLimit.current, let file = try? CompoundFile(data),
+              let document = try? file.streamBytes(named: "WordDocument", upTo: plainMainBytes),
+              document.count == plainMainBytes else { throw Failure.damaged }
         let main = OLEBytes(document)
-        guard let identifier = try? main.u16(0), let version = try? main.u16(2), let flags = try? main.u16(flagsOffset),
-              let headerLength = try? main.u32(keyLengthOffset) else { throw Failure.damaged }
-        // Only Word 97 and later (0xA5EC, or a version of theirs) is read.
-        guard identifier == 0xA5EC || version >= 0x00C1, flags & encryptedFlag != 0, flags & obfuscatedFlag == 0 else {
+        // Use the same identifier, version and nFibBack checks as the reader.
+        // The legacy layout, XOR obfuscation and a plain FIB need no prompt.
+        let flags = try main.u16(flagsOffset)
+        guard DocumentSourceCheck.fibOffset(in: Data(document), from: 0) == 0, try main.u16(2) >= 0x00C1,
+              flags & encryptedFlag != 0, flags & obfuscatedFlag == 0 else {
             throw Failure.unsupported
         }
         let tableName = flags & oneTableFlag != 0 ? "1Table" : "0Table"
-        guard let table = (try? file.stream(named: tableName)) ?? nil, headerLength <= table.count else { throw Failure.damaged }
-        let scheme = try scheme(header: OLEBytes(table.prefix(headerLength)))
-        return Parts(file: file, flags: flags, tableName: tableName, headerLength: headerLength, scheme: scheme)
+        let headerLength = try main.u32(keyLengthOffset)
+        // Only the provider name varies in length. Never read an entire
+        // table on a library scan just because lKey claims it is a header.
+        guard (52...4096).contains(headerLength),
+              let header = try? file.streamBytes(named: tableName, upTo: headerLength),
+              header.count == headerLength else { throw Failure.damaged }
+        let scheme = try scheme(header: OLEBytes(header))
+        return Parts(file: file, tableName: tableName, headerLength: headerLength, scheme: scheme)
     }
 
     /// Reads the encryption header: its version says which scheme it is.
@@ -110,6 +116,7 @@ package enum LegacyWordEncryption {
             let major = try header.u16(0)
             let minor = try header.u16(2)
             if (major, minor) == (1, 1) {
+                guard header.count == 52 else { throw Failure.damaged }
                 let salt = Array(try header.slice(offset: 4, length: 16))
                 return Scheme(
                     verifier: Array(try header.slice(offset: 20, length: 16)),
@@ -132,17 +139,21 @@ package enum LegacyWordEncryption {
     /// `EncryptionHeader`, the header, and the verifier.
     private static func cryptoAPIScheme(_ header: OLEBytes) throws -> Scheme {
         let headerSize = try header.u32(8)
+        // The same flags occur twice. Require CryptoAPI without AES or
+        // an external provider and room for exactly one SHA-1 verifier.
+        let flags = try header.u32(4)
+        guard flags == 4 || flags == 12, try header.u32(12) == flags, try header.u32(16) == 0,
+              headerSize >= 32, headerSize.isMultiple(of: 2), 12 + headerSize + 60 == header.count else {
+            throw Failure.damaged
+        }
         // The header's own fields, past its flags and size: the algorithm, the
         // hash, and the key size.
         let algorithm = try header.u32(12 + 8)
         let hash = try header.u32(12 + 12)
-        let declaredBits = try header.u32(12 + 16)
-        // RC4 with SHA-1; a key size of 0 means 40 bits.
-        let bits = declaredBits == 0 ? 40 : declaredBits
+        let bits = try header.u32(12 + 16)
         guard algorithm == 0x6801 || algorithm == 0, hash == 0x8004 || hash == 0, bits % 8 == 0, (40...128).contains(bits) else {
             throw Failure.unsupported
         }
-        guard headerSize >= 32, headerSize <= header.count else { throw Failure.damaged }
         let verifier = 12 + headerSize
         guard try header.u32(verifier) == 16, try header.u32(verifier + 36) == 20 else { throw Failure.damaged }
         let salt = Array(try header.slice(offset: verifier + 4, length: 16))
@@ -190,43 +201,60 @@ package enum LegacyWordEncryption {
         throw Failure.wrongPassword
     }
 
-    /// Writes the decrypted streams over the encrypted ones.
+    /// Verify the story before publishing or saving a plain file. A correct
+    /// verifier alone says nothing about a damaged or mismatched stream.
     private static func plainDocument(_ data: Data, parts: Parts, cipher: (Int) -> RC4) throws -> Data {
         var output = [UInt8](data)
-        // Each stream, and the bytes at its start that stay as they are.
-        let dataStream = "Data"  // l10n: no (a stream's name in the file)
-        for (name, plainBytes) in [("WordDocument", plainMainBytes), (parts.tableName, parts.headerLength), (dataStream, 0)] {
-            guard let stream = try parts.file.stream(named: name) else {
-                if name == dataStream { continue }
-                throw OLEDamage(reason: "the file has no \(name) stream")
-            }
-            var decrypted = transform([UInt8](stream), cipher: cipher)
-            let kept = min(plainBytes, stream.count)
-            decrypted.replaceSubrange(0..<kept, with: stream.prefix(kept))
-            if name == "WordDocument" {
-                guard decrypted.count >= plainMainBytes else { throw OLEDamage(reason: "the WordDocument stream is too short") }
-                let flags = parts.flags & ~(encryptedFlag | obfuscatedFlag)
-                decrypted[flagsOffset] = UInt8(flags & 0xFF)
-                decrypted[flagsOffset + 1] = UInt8(flags >> 8)
-                decrypted.replaceSubrange(keyLengthOffset..<keyLengthOffset + 4, with: [0, 0, 0, 0])
-            }
-            try parts.file.overwrite(name, with: decrypted, in: &output)
+        try writeStory(parts, cipher: cipher, into: &output)
+        // The optional Data stream can be large. Release the two story
+        // buffers before allocating it, and never make a second full copy.
+        if var extra = try parts.file.streamBytes(named: "Data") {  // l10n: no (a stream's name)
+            transform(&extra, keeping: 0, cipher: cipher)
+            try parts.file.overwrite("Data", with: extra, in: &output)  // l10n: no (a stream's name)
         }
         return Data(output)
     }
 
-    /// `bytes` decrypted, block by block.
-    private static func transform(_ bytes: [UInt8], cipher: (Int) -> RC4) -> [UInt8] {
-        var output: [UInt8] = []
-        output.reserveCapacity(bytes.count)
-        var block = 0
-        while output.count < bytes.count {
-            var key = cipher(block)
-            let start = output.count
-            output += key.process(Array(bytes[start..<min(start + blockLength, bytes.count)]))
-            block += 1
+    /// The original table header is no longer needed. Clear its verifier
+    /// without shifting any table offsets, along with fEncrypted and lKey.
+    private static func writeStory(_ parts: Parts, cipher: (Int) -> RC4, into output: inout [UInt8]) throws {
+        let mainName = "WordDocument"  // l10n: no (a stream's name)
+        guard var main = try parts.file.streamBytes(named: mainName), main.count >= plainMainBytes else { throw Failure.damaged }
+        transform(&main, keeping: plainMainBytes, cipher: cipher)
+        main[flagsOffset + 1] &= ~UInt8(encryptedFlag >> 8)
+        main.replaceSubrange(keyLengthOffset..<keyLengthOffset + 4, with: [0, 0, 0, 0])
+        let document = OLEBytes(main)
+        let fib = try WordFileInformationBlock.read(from: document, as: .modern)
+        // Check all sector ownership before gathering the second stream:
+        // two names cannot each claim the same large part of the file.
+        try parts.file.overwrite(mainName, with: main, in: &output)
+        guard var table = try parts.file.streamBytes(named: parts.tableName), table.count >= parts.headerLength else {
+            throw Failure.damaged
         }
-        return output
+        transform(&table, keeping: parts.headerLength, cipher: cipher)
+        table.replaceSubrange(0..<parts.headerLength, with: repeatElement(0, count: parts.headerLength))
+        let values = OLEBytes(table)
+        // A CLX entry expands to several in-memory indexes. Bound that
+        // work separately while both streams and the original are held.
+        guard let clx = try fib.range(of: .complexInformation, in: values),
+              clx.lowerBound >= parts.headerLength, clx.count <= 1_048_576,
+              fib.mainTextLength <= document.count else { throw Failure.damaged }
+        let story = try WordPieceTable(clx: clx, table: values, document: document)
+        guard story.characterCount >= fib.mainTextLength else { throw Failure.damaged }
+        try parts.file.overwrite(parts.tableName, with: table, in: &output)
+    }
+
+    /// The bytes that stay plain still advance the block's cipher. Replace
+    /// only the encrypted tail of the first block and each block after it.
+    private static func transform(_ bytes: inout [UInt8], keeping prefix: Int, cipher: (Int) -> RC4) {
+        for start in stride(from: 0, to: bytes.count, by: blockLength) {
+            let end = min(start + blockLength, bytes.count)
+            guard end > prefix else { continue }
+            var key = cipher(start / blockLength)
+            let block = key.process(Array(bytes[start..<end]))
+            let first = max(start, prefix)
+            bytes.replaceSubrange(first..<end, with: block.dropFirst(first - start))
+        }
     }
 }
 
