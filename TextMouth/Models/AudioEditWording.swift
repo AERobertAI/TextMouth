@@ -6,6 +6,12 @@ import TextMouthBase
 /// display, so each says the same thing the same way. Times keep tenths of
 /// a second, which an edit needs and `TimeFormatting.spoken` leaves out.
 enum AudioEditWording {
+    /// Refuse an uncertain timing change before writing any sound.
+    static var sectionTiming: String {
+        // Translators: Audio edit refused to keep sections in sync.
+        InterfaceText.line("audioEdit.sectionTiming", "This edit could put the book’s sections out of sync with the recording.")
+    }
+
     /// `seconds` as spoken and brailled, to the tenth: "2.5 seconds",
     /// "1 second", "1 minute, 4.2 seconds". A length under a twentieth of a
     /// second keeps hundredths, so it never reads as nothing. With

@@ -30,6 +30,8 @@ struct AudioOriginal: Codable, Hashable, Sendable {
     /// time its edit list changes or is rendered. A deletion after some
     /// days counts from here.
     var lastEditedAt: Date
+    /// The original timings live and expire with the original audio.
+    var sections: AudioSectionHistory? = nil
 }
 
 // MARK: - A Marker
@@ -408,6 +410,20 @@ struct AudioEditList: Hashable, Sendable {
         if isSavedOnlyInFile { unfinishedSave = nil }
     }
 
+    /// In the private copy only, attach the measured timing to the same
+    /// save as the new audio. A policy without an original keeps no baseline.
+    mutating func keepSections(_ history: AudioSectionHistory, move: AudioEditPlaces.Move) throws {
+        guard isSavedOnlyInFile else { throw AudioEditError.sectionTiming }
+        if original != nil {
+            var timings = history
+            guard let checksum = original?.sections?.originalChecksum ?? unfinishedSave?.before.checksum
+            else { throw AudioEditError.sectionTiming }
+            timings.originalChecksum = checksum
+            original?.sections = timings
+        }
+        unfinishedSave?.move = move
+    }
+
     /// Forgets a save that failed before its file was in place.
     mutating func withdrawSave() {
         if !isSavedOnlyInFile { unfinishedSave = nil }
@@ -450,6 +466,10 @@ struct AudioEditList: Hashable, Sendable {
         } else {
             let editedAt = today.flatMap { $0.renderedCursor == 0 ? nil : $0.lastRenderedAt }
             list.file = AudioEditedFile(path: path, checksum: checksum, renderedAt: editedAt)
+        }
+        // The times of a book's sections are those of its last save.
+        if let today, let sections = today.original?.sections, today.original?.file == original?.file {
+            list.original?.sections = sections
         }
         list.entries = entries.map { AudioEditEntry(id: UUID(), madeAt: $0.madeAt, edit: $0.edit) }
         list.markers = markers.map { AudioEditMarker(id: UUID(), time: $0.time, name: $0.name) }

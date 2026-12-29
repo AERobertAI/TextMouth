@@ -106,6 +106,9 @@ final class AudioEditorModel: ObservableObject {
     var previewedFilter: AudioEditorFilterPreview?
     /// A save or an export under way, as its sheet shows it.
     @Published var progress: AudioEditorProgress?
+    /// While the section save can be stopped, the sheet and the phone's
+    /// background task share one request, even before the first sample.
+    @Published var sectionSave: ImportCancellation?
     /// Whether Revert to Original is asking to be confirmed.
     @Published var confirmingRevert = false
     /// The format a save writes the book's file in, by name, once read.

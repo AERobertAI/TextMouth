@@ -180,7 +180,7 @@ private struct PhoneAudioEditorStatusLines: View {
                 cursor: model.cursor,
                 selection: model.selection,
                 chapters: model.chapters.map(\.start),
-                markers: model.markers.map(\.time)
+                markers: model.markerTimes
             )
             .accessibilityHidden(true)
         }

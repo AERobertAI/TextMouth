@@ -1,5 +1,6 @@
 import AVFoundation
 import TextMouthBase
+import TextMouthParsers
 
 /// One audio file of a book open for editing (FR04): the model the editor
 /// window works through, and everything here works without it.
@@ -27,7 +28,11 @@ final class AudioEditSession: ObservableObject {
     /// The file's edit list, as edits.json holds it.
     @Published private(set) var list: AudioEditList
     /// The edited audio as the applied edits leave it.
-    @Published private(set) var timeline: AudioEditTimeline
+    @Published private(set) var timeline: AudioEditTimeline {
+        didSet { refreshSectionMarks() }
+    }
+    /// Recompute at an edit or undo, never on every player update.
+    private(set) var sectionMarks: [AudioEditMarker] = []
     /// The book's own original policy; nil follows the global setting.
     @Published private(set) var policyOverride: AudioOriginalPolicy?
     /// The setting the book's audio was last edited under, which the book
@@ -110,6 +115,7 @@ final class AudioEditSession: ObservableObject {
         processor = makeProcessor(AudioEditComposition.Sources(base: base, package: place.package, scratch: scratch))
         self.lease = lease
         timelines[Self.key(of: list)] = timeline
+        refreshSectionMarks()
     }
 
     // MARK: Opening
@@ -152,7 +158,7 @@ final class AudioEditSession: ObservableObject {
             let (list, policy, policyAtLastEdit) = try await Self.changeHistory(place: place, startingOver: startingOver) { history in
                 (history.listOrNew(for: file), history.policyOverride, history.policyAtLastEdit)
             }
-            let base = try await Self.loadBase(of: list, place: place)
+            let base = try await Self.loadEditorBase(of: list, place: place)
             let baseChecksum = try await Self.checksumOfBase(of: list, place: place)
             let scratch = try AudioEditScratch.folder(for: bookID)
             let makeProcessor = library.audioEditProcessorFactory()
@@ -206,6 +212,16 @@ final class AudioEditSession: ObservableObject {
     /// The chapter markers, as times in seconds with their titles.
     var chapters: [(start: TimeInterval, title: String)] {
         timeline.chapterTimes
+    }
+
+    /// The heading at each use of this file, including overlapping starts.
+    /// Their identities stay stable while the listener edits or undoes.
+    private func refreshSectionMarks() {
+        guard let clock = timeline.sectionClock, let marks = base.sectionMarks else {
+            sectionMarks = []
+            return
+        }
+        sectionMarks = marks.map { AudioEditMarker(id: $0.id, time: clock.time($0.time), name: $0.name) }
     }
 
     /// Whether an edit can be undone (`AudioEditList.canUndo`).
@@ -467,7 +483,9 @@ final class AudioEditSession: ObservableObject {
     /// history and the audio the edits start from again: without an
     /// original, that is the file just saved.
     @discardableResult
-    func save(progress: (@Sendable (Double) -> Void)? = nil) async throws -> AudioEditSaveOutcome {
+    func save(
+        cancellation: ImportCancellation = ImportCancellation(), progress: (@Sendable (Double) -> Void)? = nil
+    ) async throws -> AudioEditSaveOutcome {
         guard let library else { throw AudioEditError.bookNotInLibrary }
         // Markers asked to be kept before the save are written under the
         // file's name now, those waiting behind a write under way too; those
@@ -478,12 +496,22 @@ final class AudioEditSession: ObservableObject {
         // Save when the save returned. Nothing runs between the wait's end
         // and the mark, so every marker asked for meanwhile is written.
         await markersKept()
+        try Task.checkCancellation()
+        if cancellation.isCancelled { throw CancellationError() }
         isSaving = true
         defer {
             isSaving = false
             writeMarkersIfIdle()
         }
-        let outcome = try await library.saveAudioEdits(ofBook: bookID, audioFile: audioFile, timeRoute: savedFileRoute, progress: progress)
+        let outcome = try await withTaskCancellationHandler {
+            try await library.saveAudioEdits(
+                ofBook: bookID, audioFile: audioFile, timeRoute: savedFileRoute, cancellation: cancellation,
+                sectionClock: timeline.sectionClock, sectionManifest: base.sectionManifest, previewedEdits: list,
+                progress: progress
+            )
+        } onCancel: {
+            cancellation.cancel()
+        }
         // The file holds the audio as edited now, so the route starts here,
         // whatever reading the history back does.
         savedFileRoute = AudioEditorTimeMap.Route()
@@ -494,7 +522,7 @@ final class AudioEditSession: ObservableObject {
         }
         policyOverride = policy
         policyAtLastEdit = atLastEdit
-        base = try await Self.loadBase(of: list, place: place)
+        base = try await Self.loadEditorBase(of: list, place: place)
         baseChecksum = list.original == nil ? list.file.checksum : nil
         processor = makeProcessor(AudioEditComposition.Sources(base: base, package: place.package, scratch: scratch))
         timelines = [:]
@@ -757,6 +785,43 @@ final class AudioEditSession: ObservableObject {
         return try await AudioEditBase.load(url, name: file)
     }
 
+    /// The same audio with the section starts the editor shows, and the
+    /// manifest they come from.
+    private static func loadEditorBase(of list: AudioEditList, place: AudioBookPlace) async throws -> AudioEditBase {
+        var base = try await loadBase(of: list, place: place)
+        let duration = base.timeline.duration
+        (base.sectionMarks, base.sectionManifest) = try await OffMainWork.runThrowing {
+            try sectionMarks(of: list, lasting: duration, place: place)
+        }
+        return base
+    }
+
+    /// Where the sections start in the audio `list`'s edits begin with, and
+    /// the checksum of their manifest. Nil for a book without sections.
+    /// - Throws: `AudioEditError.editDoesNotFit` where the times kept for the
+    ///   original don't give the sections as they are now. The manifest was
+    ///   changed by hand, or another version wrote the list without them.
+    nonisolated private static func sectionMarks(
+        of list: AudioEditList, lasting duration: Double, place: AudioBookPlace
+    ) throws -> (marks: [AudioEditMarker]?, manifest: String?) {
+        let folder = place.package.appendingPathComponent(place.bookFile)
+        do {
+            guard list.audioFile.hasPrefix(place.bookFile + "/"),
+                  let found = try AudioEditorTracks.manifest(in: folder, package: place.package),
+                  let sections = found.manifest.segments, !sections.isEmpty else {
+                if list.original?.sections != nil { throw AudioEditError.sectionTiming }
+                return (nil, nil)
+            }
+            try list.checkSectionOriginal(in: place.package)
+            let path = String(list.audioFile.dropFirst(place.bookFile.count + 1))
+            var edit = AudioSectionEdit(previous: list.original?.sections, clock: AudioSectionClock(duration: duration))
+            _ = try edit.sections(sections, file: found.location.name(ofTrackAt: path))
+            return (edit.marks, FingerprintHasher.md5.digestOfData(found.bytes))
+        } catch let error as AudioEditError where list.original != nil && [.sectionTiming, .fileChanged].contains(error) {
+            throw AudioEditError.editDoesNotFit("The original's times don't give the sections of the manifest.") // l10n: no (for the debug log)
+        }
+    }
+
     /// The checksum of the book's file, when `list`'s edits start from it, no
     /// original being kept; otherwise nil. It is read whole for it, which
     /// takes about half a second for a gigabyte, the first time only
@@ -892,6 +957,9 @@ extension AudioEditSession {
                 throw AudioEditError.anotherFile
             }
             let back = list.goingOn(in: audio.path, holding: audio.checksum, over: today)
+            if let original = back.original {
+                _ = try Self.sectionMarks(of: back, lasting: original.sections?.clock.duration ?? 0, place: place)
+            }
             let same = today?.isSameState(as: back) == true
             let setsAside = !same && (today?.hasEdits == true || today?.original != nil || today?.lastRenderedAt != nil)
             // Don't strand an older list that has no proven way back.

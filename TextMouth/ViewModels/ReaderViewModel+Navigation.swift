@@ -514,7 +514,8 @@ extension ReaderViewModel {
                 in: headings,
                 chapterIndex: place.chapter,
                 characterOffset: offsetAmongHeadings(place),
-                graceZone: graceZone
+                graceZone: graceZone,
+                skipping: { isSilentSection($0) }
             )
         }
     }
@@ -522,7 +523,8 @@ extension ReaderViewModel {
     /// The one of `headings` that a move forward goes to from the cursor.
     private func headingToMoveOnTo(in headings: [Heading]) -> Heading? {
         Self.nextHeading(
-            in: headings, chapterIndex: currentChapterIndex, characterOffset: offsetAmongHeadings(cursorPlace)
+            in: headings, chapterIndex: currentChapterIndex, characterOffset: offsetAmongHeadings(cursorPlace),
+            skipping: { isSilentSection($0) }
         )
     }
 
@@ -990,21 +992,25 @@ extension ReaderViewModel {
         HeadingPosition(in: headings, chapterIndex: chapterIndex, characterOffset: characterOffset).heading
     }
 
-    /// The first heading after the cursor, where the heading the cursor is
-    /// in ends; nil after the last heading.
+    /// The timer and Next both pass over sections with nothing to play.
+    /// Their headings stay in the table of contents for a direct jump.
     var headingAfterCursor: Heading? {
-        Self.nextHeading(in: headings, chapterIndex: currentChapterIndex, characterOffset: currentCharacterOffset)
+        Self.nextHeading(
+            in: headings, chapterIndex: currentChapterIndex, characterOffset: currentCharacterOffset,
+            skipping: { isSilentSection($0) }
+        )
     }
 
     /// Return the first heading strictly after the current reading position.
     nonisolated static func nextHeading(
         in headings: [Heading],
         chapterIndex: Int,
-        characterOffset: Int
+        characterOffset: Int,
+        skipping: (Int) -> Bool = { _ in false }
     ) -> Heading? {
         headings.first(where: {
-            $0.chapterIndex > chapterIndex ||
-            ($0.chapterIndex == chapterIndex && $0.characterOffset > characterOffset)
+            ($0.chapterIndex > chapterIndex ||
+             ($0.chapterIndex == chapterIndex && $0.characterOffset > characterOffset)) && !skipping($0.chapterIndex)
         })
     }
 
@@ -1014,11 +1020,12 @@ extension ReaderViewModel {
         in headings: [Heading],
         chapterIndex: Int,
         characterOffset: Int,
-        graceZone: Int = moveBackGraceZone
+        graceZone: Int = moveBackGraceZone,
+        skipping: (Int) -> Bool = { _ in false }
     ) -> Heading? {
         headings.last(where: {
-            $0.chapterIndex < chapterIndex ||
-            ($0.chapterIndex == chapterIndex && $0.characterOffset < characterOffset - graceZone)
+            ($0.chapterIndex < chapterIndex ||
+             ($0.chapterIndex == chapterIndex && $0.characterOffset < characterOffset - graceZone)) && !skipping($0.chapterIndex)
         })
     }
 }
