@@ -57,9 +57,9 @@ extension TextMouthUITestCase {
         let make = choices.buttons["New Folder..."]
         let form = app.navigationBars["New Folder"]
         tap(make, until: form, in: app, what: "New Folder in \(title)")
-        // The sheet has one field. XCTest may identify it by the placeholder
-        // "Folder name" or the spoken label "New folder name".
-        try type(name, into: app.textFields.firstMatch, named: "New folder name", in: app)
+        // By its name: the first text field on the screen is Add Feed's
+        // address, in the sheet that lies beneath this one.
+        try type(name, intoFieldLabeled: "Folder name", in: app)
         form.buttons["Create"].tap()
         XCTAssertTrue(form.disappears(within: Self.patience), "Create did not close New Folder")
         XCTAssertTrue(choices.disappears(within: Self.patience), "The folder picker stayed open")
