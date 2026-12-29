@@ -192,11 +192,20 @@ package struct Equation: Equatable, Sendable {
     private static func script(_ text: String, raised: Bool) -> String {
         let table = raised ? Self.raised : lowered
         var result = ""
-        for character in text where !character.isWhitespace {
-            guard let small = table[character == "−" ? "-" : character] else {
+        var spaceAfterWord = false
+        for character in text {
+            // Spaces around a sign may go. Joining two words or two
+            // numbers would change the index, so keep that one in full.
+            if character.isWhitespace {
+                spaceAfterWord = result.last.map { $0.isLetter || $0.isNumber } ?? false
+                continue
+            }
+            guard !(spaceAfterWord && (character.isLetter || character.isNumber)),
+                  let small = table[character == "−" ? "-" : character] else {
                 return (raised ? "^(" : "_(") + text + ")"
             }
             result.append(small)
+            spaceAfterWord = false
         }
         return result
     }
