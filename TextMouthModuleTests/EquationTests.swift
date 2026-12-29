@@ -108,6 +108,8 @@ final class EquationTests: XCTestCase {
     /// The same reference can occur twice, in line or on its own.
     func testOpenDocumentMathPartWinsOverItsPreview() throws {
         let math = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE math:math PUBLIC "-//OpenOffice.org//DTD Modified W3C MathML 1.01//EN" "math.dtd">
             <math:math xmlns:math="http://www.w3.org/1998/Math/MathML"><math:semantics>
             <math:mfrac><math:mi>a</math:mi><math:mi>b</math:mi></math:mfrac>
             <math:annotation math:encoding="StarMath 5.0">a over b</math:annotation>
@@ -132,6 +134,35 @@ final class EquationTests: XCTestCase {
         let markdown = try HTMLToMarkdownConverter.convert(html)
         let text = try MarkdownDocParser.parseChapter(markdown: markdown).text
         XCTAssertTrue(text.hasPrefix("Ratio a/b.\n\na/b"), text)
+    }
+
+    /// LibreOffice's Object 1 in OASIS OpenDocument 1.3 part 4, and
+    /// the private-use parentheses its StarMath annotations call ( and ).
+    /// Only its fixed prologue is removed. A DTD must never be parsed.
+    func testLibreOfficeFormulaAndDeclaration() throws {
+        let header = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE math:math PUBLIC "-//OpenOffice.org//DTD Modified W3C MathML 1.01//EN" "math.dtd">
+            """
+        let root = """
+            <math:math xmlns:math="http://www.w3.org/1998/Math/MathML"><math:semantics>
+            <math:msqrt><math:mrow><math:mo math:stretchy="false">−</math:mo><math:mn>1</math:mn></math:mrow></math:msqrt>
+            <math:annotation math:encoding="StarMath 5.0">sqrt{-1}</math:annotation></math:semantics></math:math>
+            """
+        XCTAssertEqual(EquationXML.openDocument(Data((header + root).utf8))?.reading, "√(−1)")
+        let modified = header.replacingOccurrences(of: "math.dtd", with: "another.dtd")
+        let subset = String(header.dropLast()) + " [<!ENTITY x 'bad'>]>"
+        for declaration in [modified, subset, header + header] {
+            XCTAssertNil(EquationXML.openDocument(Data((declaration + root).utf8)))
+        }
+        XCTAssertNil(EquationXML.equation(in: Data((header + root).utf8), keepingReading: true))
+        for (left, right, expected) in [("\u{E09E}", "\u{E09F}", "(x)"), ("∣", "∣", "∣x∣")] {
+            let fence = """
+                <math:math xmlns:math="http://www.w3.org/1998/Math/MathML">
+                <math:mfenced math:open="\(left)" math:close="\(right)"><math:mi>x</math:mi></math:mfenced></math:math>
+                """
+            XCTAssertEqual(EquationXML.openDocument(Data(fence.utf8))?.reading, expected)
+        }
     }
 
     /// An inline ODF object in a flat document can hold the MathML

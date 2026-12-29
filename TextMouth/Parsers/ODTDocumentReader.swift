@@ -266,7 +266,7 @@ package enum ODTDocumentReader {
                 remaining -= max(1_024, Int64(entry.uncompressedSize))
                 guard remaining >= 0 else { break }
                 if let data = try? part(entry.path, limit: Int64(EquationReader.maximumBytes)),
-                   let formula = EquationXML.equation(in: data) {
+                   let formula = EquationXML.openDocument(data) {
                     // Compact input (a long run of signs, for example) can
                     // produce substantially more markup than it started with.
                     remaining -= Int64(formula.content.utf8.count + formula.reading.utf8.count)

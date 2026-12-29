@@ -215,14 +215,15 @@ package struct Equation: Equatable, Sendable {
     /// A missing separator repeats the last one, an empty list means none.
     static func fenced(_ parts: [Self], open: String, close: String, separators: String) -> Self {
         var row: [Self] = []
-        if !open.isEmpty { row.append(token(open)) }
+        // The legacy StarMath font has its own stretchy parentheses.
+        if !open.isEmpty { row.append(token(open == "\u{E09E}" ? "(" : open)) }
         let signs = separators.filter { !$0.isWhitespace }
         var next = signs.makeIterator()
         for (index, part) in parts.enumerated() {
             if index > 0, let sign = next.next() ?? signs.last { row.append(token(String(sign))) }
             row.append(part)
         }
-        if !close.isEmpty { row.append(token(close)) }
+        if !close.isEmpty { row.append(token(close == "\u{E09F}" ? ")" : close)) }
         return Self.row(row)
     }
 

@@ -24,7 +24,7 @@ final class EquationReader {
         if !isOpen {
             guard name == "oMath" || name == "math" else { return false }
             office = name == "oMath"
-            let alt = attributes["alttext"] ?? ""
+            let alt = attributes["alttext"] ?? attributes["math:alttext"] ?? ""
             alternative = alt.utf8.count <= Self.maximumText ? alt.whitespaceCollapsed : ""
             exceeded = false
             nodes = 0
@@ -55,7 +55,9 @@ final class EquationReader {
             var frame = Frame(name: name)
             if name == "mfenced" {
                 for key in ["open", "close", "separators"] {
-                    if let value = attributes[key], value.utf8.count <= 128 { frame.options[key] = value }
+                    if let value = attributes[key] ?? attributes["math:" + key], value.utf8.count <= 128 {
+                        frame.options[key] = value
+                    }
                 }
             }
             stack.append(frame)
@@ -220,6 +222,21 @@ final class EquationReader {
 final class EquationXML: OfficeXMLReader {
     private let reader = EquationReader()
     private var result: Equation?
+
+    /// Older LibreOffice objects (including those in OpenDocument 1.3
+    /// part 4) have this exact prefix. Discard it before parsing. A
+    /// different DTD or any internal subset still fails OfficeXMLReader's
+    /// normal check. Never apply the exception to a book's edited marker.
+    private static let legacyPrefix = Data("""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE math:math PUBLIC "-//OpenOffice.org//DTD Modified W3C MathML 1.01//EN" "math.dtd">
+        """.utf8)
+
+    /// One bounded content.xml of an OpenDocument formula.
+    static func openDocument(_ data: Data) -> Equation? {
+        guard data.count <= EquationReader.maximumBytes else { return nil }
+        return equation(in: data.starts(with: legacyPrefix) ? Data(data.dropFirst(legacyPrefix.count)) : data)
+    }
 
     /// Parse one bounded part. A broken XML document has no trusted result.
     static func equation(in data: Data, keepingReading: Bool = false) -> Equation? {
