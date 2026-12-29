@@ -32,11 +32,6 @@ The cases (see Scripts/test/quit-while-held/main.swift):
                 answered later too, and replied to as the work ends.
   no-work       Nothing to finish: the quit goes ahead at once.
 
-It also checks that no line of the app quits or ends it (terminate( in any
-form, a #selector naming terminate, exit(, _exit() except through
-QuitRequest.ask(). A line is exempt only by a `quit-ok: reason` comment on
-that line.
-
 Usage:
     python3 -I Scripts/test/quit-while-held.py                 # all cases
     python3 -I Scripts/test/quit-while-held.py ask-queue       # some cases
@@ -53,7 +48,6 @@ or compile problem.
 """
 
 import argparse
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -87,14 +81,6 @@ EXPECTED = {
 }
 # The cases that are controls.
 CONTROLS = {name for name, code in EXPECTED.items() if code != 0}
-
-# A line that ends the app or asks AppKit to: any terminate( call (also
-# NSRunningApplication.current.terminate()), a #selector naming terminate (for
-# perform or sendAction), and exit( or _exit(.
-QUIT_CALL = re.compile(r"terminate\(|#selector\([^)]*terminate|\b_?exit\(")
-# A line that may, said on the line itself with a reason after it: the helper's
-# own call, a Process being ended, the memory guard's emergency quits.
-LINE_MARK = "quit-ok:"
 
 
 def sources_with_overlay(paths, overlay):
@@ -144,25 +130,13 @@ def judge(name, code, verdict):
     return shown
 
 
-def check_ask_sites():
-    """Finds the lines of the app that quit or end the app other than through the
-    helper, each exempt only by a `quit-ok:` mark and its reason on the line itself."""
-    stray = []
-    for path in sorted((REPO / "TextMouth").rglob("*.swift")):
-        for number, line in enumerate(path.read_text(errors="replace").splitlines(), 1):
-            if QUIT_CALL.search(line) and LINE_MARK not in line and not line.lstrip().startswith("//"):
-                stray.append(f"{path.relative_to(REPO)}:{number}: {line.strip()}")
-    return stray
-
-
 def main():
-    """Builds the probe, runs the cases, checks the sites, prints a verdict per case."""
+    """Builds the probe, runs the cases, and prints a verdict per case."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("cases", nargs="*", help="cases to run (default: all)")
     parser.add_argument("--overlay", type=Path, help="a folder whose files replace the sources of the same names")
     parser.add_argument("--work", type=Path, default=REPO / "build" / "quit-while-held", help="where the probe is built")
     parser.add_argument("--log", action="store_true", help="show each probe's log")
-    parser.add_argument("--no-sites", action="store_true", help="skip the check of where quits are asked")
     args = parser.parse_args()
 
     unknown = [name for name in args.cases if name not in EXPECTED]
@@ -177,14 +151,6 @@ def main():
         code, verdict = run_case(binary, name, args.log)
         if not judge(name, code, verdict):
             failures += 1
-    if not args.no_sites and args.overlay is None and not args.cases:
-        stray = check_ask_sites()
-        for line in stray:
-            print("STRAY QUIT     ", line)
-        print(("FAIL" if stray else "PASS") + "           ask-sites     "
-              + (f"{len(stray)} line(s) quit or end the app other than through QuitRequest.ask()" if stray
-                 else "every quit is asked through QuitRequest.ask()"))
-        failures += bool(stray)
     print("every case showed what it should" if failures == 0 else f"{failures} case(s) did not")
     return 1 if failures else 0
 

@@ -695,27 +695,4 @@ final class BrailleFileCodeReplaceTests: CloudMaintenanceTestCase {
         XCTAssertNil(result.model.importDecisions.answering)
         XCTAssertTrue(result.model.booksBeingReadAgain.isEmpty)
     }
-
-    /// Both sheets that show the question, the Mac's through its presenter
-    /// and the iPhone's through its copier, give the answer through the form
-    /// that carries it out off the main actor, never the synchronous one,
-    /// which would freeze every window and VoiceOver's focus for as long as a
-    /// long braille book takes to be read again. The form's behavior is held
-    /// by the tests above; this holds the sheets to calling it. The one
-    /// synchronous answer the iPhone's copier gives is the automatic one, to
-    /// a question the phone never shows (`PhoneImportQuestion.automaticAnswer`).
-    func testBothSheetsAnswerOffTheMainActor() throws {
-        for path in ["Views/Library/ImportDecisionPresenter.swift", "Platform/iOS/Services/PhoneImportCopier.swift"] {
-            let source = try String(contentsOf: AppSourceFile.folder.appendingPathComponent(path), encoding: .utf8)
-            XCTAssertTrue(source.contains(".answerImportDecisionOffMain("), "\(path) does not answer off the main actor")
-            XCTAssertFalse(source.contains(".answerCurrentImportDecision("), "\(path) answers on the main actor")
-            // Every synchronous answer follows the automatic answer's lookup.
-            var rest = source[...]
-            while let hit = rest.range(of: ".answerImportDecision(") {
-                let head = source[..<hit.lowerBound].suffix(250)
-                XCTAssertTrue(head.contains("PhoneImportQuestion.automaticAnswer(for:"), "\(path) answers on the main actor")
-                rest = rest[hit.upperBound...]
-            }
-        }
-    }
 }

@@ -10,7 +10,7 @@ This page says how the code is divided between the two, and then how the iPhone 
 Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-feeds.md).
 
 ## One source folder, two apps
-<!-- id: one-source-folder-two-apps; keys: targets, XcodeGen, excludes, Swift 6, strict concurrency, shared code; src: project.yml, TextMouthModuleTests/UncheckedConcurrencyPolicyTests.swift -->
+<!-- id: one-source-folder-two-apps; keys: targets, XcodeGen, excludes, Swift 6, strict concurrency, shared code; src: project.yml, Scripts/test/source_rules.py -->
 
 - Both apps compile the TextMouth source folder. project.yml defines `TextMouth`, the Mac app, and `TextMouthiOS`, the iOS app (how they build is in [Building TextMouth](../developer/building.md)).
   It also defines static library targets for each app: the six libraries ([The libraries](libraries.md)), and the vendored SwiftSoup and cmark-gfm (see [Third-party code](../developer/third-party-code.md)).
@@ -21,7 +21,7 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
 - A file anywhere else is shared.
   A new file is shared by default, which is the point: write it for both apps, and put in a platform folder only what one app alone can compile.
 - Every Swift file under `TextMouth/` is in an app target or a library's, and all use the same Swift 6 language mode and complete concurrency checking.
-  `UncheckedConcurrencyPolicyTests` counts `@unchecked Sendable` and `nonisolated(unsafe)` across every Swift file, the platform folders included.
+  `Scripts/test/source_rules.py` counts `@unchecked Sendable` and `nonisolated(unsafe)` across every Swift file, the platform folders included.
 
 ## The platform folders
 <!-- id: platform-folders; keys: Info.plist, UIBackgroundModes, scene manifest, LSItemContentTypes, check-ios-plist, typealias, UTI; src: project.yml, Makefile, Scripts/ios/sync-info-plist.py, TextMouth/Platform/iOS/Info.plist, TextMouth/Resources/Info.plist, TextMouthProductionTests/IOSInfoPlistTests.swift, TextMouth/Platform/PlatformTypes.swift, TextMouth/Platform/PlatformApplication.swift, TextMouth/Platform/PlatformControlStyles.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Platform/iOS/Services/WatchedProcess+iOS.swift, TextMouth/Platform/macOS/App/FrontWindowKind.swift, TextMouth/Platform/macOS/App/TextMouthApp.swift, TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/Platform/macOS/Services/OrphanedConversionSweep.swift, TextMouth/Platform/macOS/Services/PackageFileEditing.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/Platform/macOS/Services/BookManifestEditor.swift, TextMouth/Platform/macOS/Services/MenuVisibilityManager.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/macOS/Views/ReadOnlyTextArea.swift, TextMouth/Platform/macOS/Views/SilentKeyEquivalent.swift, TextMouth/Platform/macOS/Views/SwitchedWindowFocus.swift, TextMouth/Platform/macOS/Views/LogsInFinder.swift, TextMouth/Platform/macOS/Views/Reader/WindowAccessor.swift, TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorEditMenu.swift, TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorLauncher.swift, TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorWindowController.swift, TextMouth/Platform/macOS/Views/Recording/RecordingWindowController.swift -->
