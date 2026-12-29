@@ -87,6 +87,13 @@ struct SealedBook: Codable {
         return try ContentChecksum.md5Hash(of: text) == fingerprint.cache.digest
     }
 
+    /// Only a companion deliberately kept in the sealed directory can
+    /// override the source. A later sync may leave other text alongside it.
+    var carriesEditedText: Bool {
+        let name = PackageFileNames.contentMarkdownFileName
+        return !PackageFileNames.isSource(name, of: source) && entries.contains { $0.path == name && $0.digest != nil }
+    }
+
     /// Even an authenticated book can have been supplied by someone else.
     /// No entry may reach outside the new directory or name a sync pointer.
     private func validate() throws {
@@ -108,7 +115,7 @@ struct SealedBook: Codable {
         plain.tmbDirectoryName = stage.name
         plain.filePath = stage.directory.appendingPathComponent(contents.source).path
         plain.format = contents.format
-        if contents.source != PackageFileNames.contentMarkdownFileName, MarkdownCacheService.cacheExists(for: plain) {
+        if contents.carriesEditedText {
             return try MarkdownCacheService.loadFromCache(for: plain)
         }
         guard let text = try MarkdownCacheService.extractedText(for: plain, includesPages: true) else {

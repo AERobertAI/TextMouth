@@ -216,6 +216,13 @@ final class SealedBookTests: XCTestCase {
         XCTAssertEqual(restored.epubPublisher, book.epubPublisher)
         XCTAssertFalse(FileManager.default.fileExists(atPath: cache.path))
         XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent("content.md")), edit)
+        // This old edit had no fingerprint. Exercise the first reader's
+        // normal cache decision as well as the bytes at removal time.
+        let loaded = try BookContentAnalysisService.load(
+            book: restored, regenerateTextCache: MarkdownCacheService.isCacheOutdated(stored: restored.cacheFormatVersion)
+        )
+        XCTAssertTrue(loaded.content.chapters.map(\.text).joined().contains("dovetail"))
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent("content.md")), edit)
         XCTAssertEqual(try Data(contentsOf: book.bookFileURL), words)
         XCTAssertEqual(try Data(contentsOf: original), words)
     }
@@ -298,6 +305,25 @@ final class SealedBookTests: XCTestCase {
         defer { UnlockedSources.release(file) }
         let read = try BookContentAnalysisService.load(book: wrapped)
         XCTAssertTrue(read.content.chapters.map(\.text).joined().contains(String(decoding: replacement, as: UTF8.self)))
+    }
+
+    /// An edit taken just before a stop can be in the package alone.
+    /// Its digest then matches the saved reading's exactly. Switching off
+    /// the optional reading must leave those bytes in the envelope.
+    func testAnEditRecordedOnlyInThePackageSurvivesWithoutAReadingCopy() throws {
+        let earlier = try scannedBook()
+        let text = MarkdownCacheService.cacheURL(for: earlier)
+        let digest = try ContentChecksum.md5Hash(of: text)
+        var info = earlier.makeBookInfo()
+        info.state.editedText = EditedText(cacheDigest: digest, takenAt: Date(timeIntervalSince1970: 1_700_000_000))
+        try info.save(to: earlier.tmbDirectory)
+        let wrapped = try BookProtection.apply(.protect(password), to: earlier)
+        try SealedText.setEnabled(false, for: wrapped.book)
+        let file = try XCTUnwrap(wrapped.file)
+        let plain = try BookProtection.apply(.remove(file), to: wrapped.book).book
+        XCTAssertEqual(plain.editedText, info.state.editedText)
+        XCTAssertEqual(try ContentChecksum.md5Hash(of: text), digest)
+        XCTAssertTrue(BookTextEditSessions.holdsTakenEdit(plain, access: .live))
     }
 
     /// A sync can replace the source while the previous device's local

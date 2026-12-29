@@ -83,6 +83,9 @@ enum BookProtection {
             switch edit {
             case .protect(let password):
                 guard !book.isPasswordProtected else { throw ProtectionRemoval.Failure.wouldChangeDocument }
+                // A just-saved edit may have reached the package alone.
+                // Its fingerprint then looks exactly like a generated cache.
+                if book.editedText == nil { book.editedText = record.info.state.editedText }
                 let plan = try SealedBook(book, inventory: before)
                 // A peer installs new files before removing old ones.
                 // Give a wrapped folder its own name so neither endpoint
@@ -152,10 +155,13 @@ enum BookProtection {
                 let original = try StoredBookRecord.read(from: folder)
                 prior = original.info.metadata.bookID == book.id ? original : nil
             } else { prior = nil }
-            let saved = try next.bookInfo(
+            var info = next.bookInfo(
                 replacing: prior, contentIndex: nil, revisionFloor: record.info.state.revision ?? 0,
                 takingStandingReadingState: false
-            ).saveRecord(to: folder)
+            )
+            // An older content index can predate a hand edit.
+            if case .remove = edit { info.state.editedText = next.editedText }
+            let saved = try info.saveRecord(to: folder)
             try SavedFile.flushAllToDisk(at: folder)
             try checkRecord(of: next, in: folder)
             guard try FileDigest.sha256(of: TextMouthPaths.bookInfoPath(in: folder)) == SHA256.hash(data: saved).lowercaseHex
@@ -426,7 +432,17 @@ extension Book {
             row.webSource = original.webSource
         }
         row.details = details.filled(from: original.details)
-        row.editedText = original.editedText
+        if plan.carriesEditedText {
+            row.contentAnalysisFields = original.contentAnalysisFields
+            // Older packages can hold the listener's only edit without a
+            // fingerprint. On the next open an automatic rebuild must
+            // respect the exact bytes we kept, just as Edit Text does.
+            let text = folder.appendingPathComponent(PackageFileNames.contentMarkdownFileName)
+            let digest = try ContentChecksum.md5Hash(of: text)
+            if row.editedText?.cacheDigest != digest {
+                row.editedText = EditedText(cacheDigest: digest, takenAt: Date(), writtenOver: original.editedText?.namedByTheNext)
+            }
+        }
         row.metadataReaderVersion = nil
         return row
     }
