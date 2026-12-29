@@ -49,6 +49,7 @@ The last chapter's end offset identifies a finished book even on a device receiv
 `AudioSectionSave` stages the entire package, verifies the recording and preview, and rebuilds the manifest, transcript, text and index together.
 A converted track's old name is removed only in the private copy, so a later recording under that name survives.
 The editor flushes the copy and exchanges it with the unchanged book under both package locks.
+Only APFS can exchange two folders (`SavedFile.canSwapItems`), so a save on exFAT or HFS+ is refused before anything is rendered.
 Cancellation or failure before the exchange leaves the pending edits in the old package.
 After the exchange the unfinished save tells the library which places still need moving.
 The editor checks both packages after the exchange.

@@ -258,6 +258,7 @@ You can still bookmark individual words in the text left by a cut.
 If you finished the book, it stays finished.
 
 Save needs room for a copy of the book and the new recording.
+If your library is on another disk, that disk must have the APFS format.
 It puts the sound, section times and timed text in the book together.
 Choose Cancel while the copy is being prepared to leave the book as it was and keep the edits in the editor.
 When you move a sentence, its words in the reading text move with it.

@@ -56,6 +56,9 @@ final class AudioSectionSave {
             return nil
         }
         try request.checkCancellation()
+        // Only APFS exchanges two folders in one step. Say so now, not once
+        // everything is rendered.
+        guard SavedFile.canSwapItems(at: request.package) else { throw POSIXError(.ENOTSUP) }
         before = try Self.snapshot(request.package)
         guard !AudioEditSetAside.isArriving(request.package) else { throw AudioEditError.fileChanged }
         let staging = try ImportStaging.makeEmpty(publishingTo: request.package)
