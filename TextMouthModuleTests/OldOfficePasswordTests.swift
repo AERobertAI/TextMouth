@@ -179,6 +179,46 @@ final class OldOfficePasswordTests: XCTestCase {
         XCTAssertTrue(try ODTDocumentReader.html(of: url, includesPages: false).contains("secret"))
     }
 
+    /// The public protected samples have no presentation. This one-page
+    /// slide contains one draw:text-box with one paragraph. Python's zlib,
+    /// hashlib and cryptography made its content.xml independently of Swift.
+    func testAnEncryptedSlideReadsFromMemoryAndFromThePlainPackage() throws {
+        let type = XCTestCase.odpMediaType
+        let xml = """
+        <m:manifest xmlns:m="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" m:version="1.2">
+          <m:file-entry m:full-path="/" m:media-type="\(type)"/>
+          <m:file-entry m:full-path="content.xml" m:media-type="text/xml" m:size="461">
+            <m:encryption-data m:checksum-type="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha256-1k"
+                m:checksum="3NoCNME24jCVvBg26vHkghseF88VxGOriW5c2BvK38g=">
+              <m:algorithm m:algorithm-name="http://www.w3.org/2001/04/xmlenc#aes256-cbc"
+                  m:initialisation-vector="AQIDBAUGBwgJCgsMDQ4PEA=="/>
+              <m:key-derivation m:key-derivation-name="PBKDF2" m:key-size="32" m:iteration-count="1024"
+                  m:salt="AgMEBQYHCAkKCwwNDg8QEQ=="/>
+              <m:start-key-generation m:start-key-generation-name="http://www.w3.org/2000/09/xmldsig#sha256" m:key-size="32"/>
+            </m:encryption-data>
+          </m:file-entry>
+        </m:manifest>
+        """
+        let part = try XCTUnwrap(Data(base64Encoded: """
+        JbYyCZeILNaIrEs4otgWX6uWSP/28malcxENwhjbX28jRjtQPMeXJPL7QPuoSoK1nIDDm/ZCKUVt9veUr/FH0jD1LIVEKRma\
+        yvyNbpVy1Ouwayrsi4Sy2l245Zdi/VlBf5lqO4HaFiUYbdUEFA1wdBcOn9ud4YULaKOrDwvUTU7paILMr5dp+7iSmKclxFq8\
+        X67w1d1W3k2EfAfPg+vIECNfVs0SfZy8oa8hsZQwRhOlk89Ay2N0Pzia+2AEo7pS2lmh1JTO5sjTlToI7RsjdA==
+        """))
+        let locked = try makeSlidePackage(parts: [
+            "mimetype": Data(type.utf8), "content.xml": part, "META-INF/manifest.xml": Data(xml.utf8)
+        ], named: "Meeting.odp")
+        let plain = locked.deletingLastPathComponent().appendingPathComponent("Plain.odp")
+        XCTAssertThrowsError(try SlideDeckReader.deck(at: locked)) { XCTAssertTrue($0 is PasswordProtectedDocument) }
+        try UnlockedSources.unlock(fileAt: locked, format: .slides, password: Secret("test"))
+        defer { UnlockedSources.release(locked) }
+        try XCTUnwrap(UnlockedSources.plainArchiveData(for: locked)).write(to: plain)
+        for url in [locked, plain] {
+            let deck = try SlideDeckReader.deck(at: url)
+            XCTAssertEqual(deck.slides.first?.blocks, [slideParagraph("Minutes from Tuesday")])
+        }
+    }
+
+    /// A password mismatch must remain distinct from damage for either cipher.
     func testAWrongOpenDocumentPasswordIsSaid() throws {
         for name in ["libreoffice-aes-sha256.odt", "libreoffice-blowfish.ods"] {
             XCTAssertThrowsError(try plainPackage(of: name, password: "wrong"), name) { error in
