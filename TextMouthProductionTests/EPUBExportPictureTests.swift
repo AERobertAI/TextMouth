@@ -264,38 +264,57 @@ extension EPUBExportWriterTests {
         XCTAssertEqual(try Data(contentsOf: url), try Data(contentsOf: try export(markdown)))
     }
 
-    /// Track the actual lifetime of each owned buffer. Five hundred small
-    /// files catch the same retained-bytes bug without filling a runner.
-    func testTheWriterReleasesEveryPictureBeforeReadingTheNext() throws {
+    /// Track each buffer until Data releases it. Stop allocating after
+    /// two retained buffers so even a broken writer cannot fill memory.
+    private func checkPictureLifetimes(minimumBytes: Int = 0, write: ([ExportRun]) throws -> Void) throws {
         let counts = OSAllocatedUnfairLock(initialState: (reads: 0, live: 0, peak: 0))
         let runs = (1...500).map { number -> ExportRun in
             let picture = ExportPicture(number: number, kind: .png) {
                 let png = ExportPictureFixtures.png
-                guard !png.isEmpty else { return nil }
-                let buffer = UnsafeMutableRawPointer.allocate(byteCount: png.count, alignment: 1)
-                png.copyBytes(to: buffer.bindMemory(to: UInt8.self, capacity: png.count), count: png.count)
+                let size = max(png.count, minimumBytes)
+                guard !png.isEmpty, counts.withLock({ $0.live < 2 }), let buffer = calloc(size, 1) else { return nil }
+                png.copyBytes(to: buffer.bindMemory(to: UInt8.self, capacity: size), count: png.count)
                 counts.withLock {
                     $0.reads += 1
                     $0.live += 1
                     $0.peak = max($0.live, $0.peak)
                 }
-                return Data(bytesNoCopy: buffer, count: png.count, deallocator: .custom { pointer, _ in
-                    pointer.deallocate()
+                return Data(bytesNoCopy: buffer, count: size, deallocator: .custom { pointer, _ in
+                    free(pointer)
                     counts.withLock { $0.live -= 1 }
                 })
             }
             return ExportRun("Stop \(number)", picture: picture)
         }
-        let url = try makeSandboxDirectory("EPUB picture lifetime").appendingPathComponent("book.epub")
-        try Self.writer().write(
-            ExportDocument(book: Self.book, blocks: [.paragraph(runs)]),
-            options: NoTextExportOptions(), to: url, cancellation: BookExportCancellation()
-        )
+        try write(runs)
         let measured = counts.withLock { $0 }
         XCTAssertEqual(measured.reads, runs.count)
         XCTAssertEqual(measured.peak, 1)
         XCTAssertEqual(measured.live, 0)
-        XCTAssertEqual(try paths(of: url).filter { $0.hasPrefix("OEBPS/images/") }.count, runs.count)
+    }
+
+    /// Pass 500 five-megabyte buffers through the writer's own loop.
+    /// Discard the padding here instead of making a multi-gigabyte ZIP.
+    func testFiveHundredLargePicturesUseOneBufferAtATime() throws {
+        let size = 5 * 1024 * 1024
+        try checkPictureLifetimes(minimumBytes: size) { runs in
+            try EPUBPackageBuilder.readPictures(in: runs, cancellation: BookExportCancellation()) { _, bytes in
+                let loaded = try XCTUnwrap(bytes)
+                XCTAssertEqual(loaded.count, size)
+            }
+        }
+    }
+
+    /// Check the lifetime through the ZIP writer too, with real PNGs.
+    func testTheWriterReleasesEveryPictureBeforeReadingTheNext() throws {
+        try checkPictureLifetimes { runs in
+            let url = try makeSandboxDirectory("EPUB picture lifetime").appendingPathComponent("book.epub")
+            try Self.writer().write(
+                ExportDocument(book: Self.book, blocks: [.paragraph(runs)]),
+                options: NoTextExportOptions(), to: url, cancellation: BookExportCancellation()
+            )
+            XCTAssertEqual(try paths(of: url).filter { $0.hasPrefix("OEBPS/images/") }.count, runs.count)
+        }
     }
 
     /// Stop pressed after one picture reads no other, and removes the file the writer had begun.
