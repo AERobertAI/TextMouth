@@ -2630,8 +2630,11 @@ final class ReaderViewModel: ObservableObject {
         cursorPlace = place
         guard rested else { return }
         lastSavedPlace = place
+        // A second reader may have saved a different word at this same
+        // recording time. Borrowing its date would let us undo that move.
         if let row = libraryViewModel.bookByID(book.id)?.readingPosition,
-           (row.chapterIndex, row.characterOffset) == (place.chapter, place.offset) {
+           (row.chapterIndex, row.characterOffset) == (place.chapter, place.offset),
+           row.passage == place.passageMark(in: content?.transcript) {
             lastSavedPlaceDate = row.lastUpdated
         }
     }

@@ -109,9 +109,10 @@ final class ChapterNamesModel: ObservableObject {
         }
         var ending: String?
         if case let .success((naming?, sections)) = outcome {
-            ending = ImportProgressWording.chapterNaming(naming)
             if naming.stopped == nil, naming.named > 0 {
-                ending = await save(sections, over: read) ?? ending
+                ending = await save(sections, over: read, naming: naming)
+            } else {
+                ending = ImportProgressWording.chapterNaming(naming)
             }
         }
         await load()
@@ -152,16 +153,27 @@ final class ChapterNamesModel: ObservableObject {
     }
 
     /// Writes `sections` into the manifest and shows the new names in the
-    /// library and its open readers; returns why it failed, or nil.
-    private func save(_ sections: [AudioSegment], over read: ChapterRenaming.Read) async -> String? {
+    /// library and its open readers. Returns the naming report or the
+    /// reason a save failed, and nil for a complete restoration.
+    private func save(
+        _ sections: [AudioSegment], over read: ChapterRenaming.Read, naming: ChapterNamingReport? = nil
+    ) async -> String? {
         let current = library.bookByID(book.id) ?? book
         let sessions = sessions
         let result = await OffMainWork.run(on: sessions.queue) {
             Result { try ChapterRenaming.write(sections, over: read, of: current, sessions: sessions) }
         }
         switch result {
-        case .success(let edit):
-            if let edit { library.publishConvertedTracks(edit) }
+        case .success(let saved):
+            if let saved { library.publishConvertedTracks(saved.edit) }
+            // A newer name wins. Count only the names actually written,
+            // and say the original names are back only if all were restored.
+            if var naming {
+                naming.named = saved?.count ?? 0
+                return ImportProgressWording.chapterNaming(naming)
+            }
+            let requested = zip(read.sections, sections).count { $0.title != $1.title }
+            guard saved?.count == requested else { return AudioExportWording.changed(current.title) }
             return nil
         case .failure(let error):
             DiagnosticLog.event(.storage, "CHAPTER_NAMING: not saved: \(error.localizedDescription)") // l10n: no (debug log)

@@ -120,7 +120,7 @@ final class VoiceOverLanding: NSObject {
         /// `view`, or the first view under it, that carries the identifier.
         func find(in view: UIView) -> UIView? {
             if view.accessibilityIdentifier == identifier, place.holds(view) { return view }
-            return view.subviews.lazy.compactMap(find).first
+            return view.subviews.firstResult(find)
         }
         // The window can contain another marked button behind a sheet.
         return place.window.flatMap(find)
@@ -142,7 +142,7 @@ final class VoiceOverLanding: NSObject {
         /// The last page of the stack that `controller` is or has inside it, if there is one.
         func lastPage(in controller: UIViewController) -> UIViewController? {
             let last = (controller as? UINavigationController)?.topViewController
-            return (last.map { [$0] } ?? controller.children).lazy.compactMap(lastPage).first ?? last
+            return (last.map { [$0] } ?? controller.children).firstResult(lastPage) ?? last
         }
         guard let front = keyWindow()?.frontController else { return .unknown }
         return isChanging(front) ? .changing : .atRest(ObjectIdentifier(lastPage(in: front) ?? front))

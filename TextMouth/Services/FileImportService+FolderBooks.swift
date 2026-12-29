@@ -7,8 +7,19 @@ import TextMouthParsers
 
 extension FileImportService {
 
+    /// The folder that supplied this batch. A file provider can move it
+    /// between any two books and put another folder at the same path.
+    struct FolderSource: Sendable {
+        let url: URL
+        let identity: FileIdentity
+
+        /// The listing still belongs to the folder at this name.
+        var isCurrent: Bool { FileIdentity(of: url) == identity }
+    }
+
     /// What a chosen folder holds, when it is not itself one book.
     struct FolderBooks {
+        let source: FolderSource
         /// The books kept as folders: unpacked books, DAISY and BARD books,
         /// a loose book's folder, and folders of tracks.
         var unpacked: [URL] = []
@@ -58,7 +69,8 @@ extension FileImportService {
         // A document that is a folder, and a mailbox, are one book each.
         guard FolderContents.isFolder(folder), !isOneDocument(folder), EmailMailbox.exportedFile(in: folder) == nil,
               !BardBraillePackage.isPackage(at: folder) else { return nil }
-        var found = FolderBooks()
+        guard let identity = FileIdentity(of: folder) else { throw CocoaError(.fileReadNoSuchFile) }
+        var found = FolderBooks(source: FolderSource(url: folder, identity: identity))
         if let publication = PublicationFolder.detect(at: folder) {
             guard let loose = PublicationIndexFile.looseBook(publication, at: folder) else { return nil }
             looking()
@@ -105,6 +117,7 @@ extension FileImportService {
         let imported = importSupportedFiles(
             books.books,
             companionFiles: books.books.isEmpty ? [] : books.companions,
+            sourceFolder: found.source,
             toFolder: folderPath,
             existingHashes: existingHashes,
             existingBookIDs: existingBookIDs,
@@ -117,14 +130,17 @@ extension FileImportService {
             },
             importer: { url, folderPath, hash, observer in
                 if let loose = found.loose[url] {
-                    return try importPublicationFolder(loose, at: url, toFolder: folderPath, observer: observer)
+                    return try importPublicationFolder(loose, at: url, checksum: hash, toFolder: folderPath, observer: observer)
                 }
                 return try importFolderItem(
                     from: url, checksum: hash, toFolder: folderPath, observer: observer, chapterNames: chapterNames
                 )
             }
         )
-        let result = batchResult(imported, of: books)
+        // Keep the source kind through publication. Another file can
+        // occupy this path by the time the library finishes the import.
+        var result = batchResult(imported, of: books)
+        result.isFolder = true
         DiagnosticLog.event(.import, result.logLine(archiveName: "folder"))
         return result
     }

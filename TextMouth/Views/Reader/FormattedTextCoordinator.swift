@@ -1531,6 +1531,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// changed, when the book has no such chapter.
     private func showChapter(_ index: Int, at anchor: String?, from origin: LinkReturn) -> Bool {
         guard let chapter = reader?.chapter(index) else { return false }
+        // A press can arrive while the book's chapter map is being read.
+        // Take its number before loading a new page clears the old one's messages.
+        let origin = numbered(origin)
         lastScroll = now()
         load(chapter, index: index, window: window(of: chapter, index: index, around: 0))
         setLinkReturn(origin)
@@ -1862,8 +1865,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             // Previous part (-1) or Next part (1).
             showPart(block < 0 ? .previous : .next)
         case "link": // l10n: no (a message's type)
-            // The number of the link that was pressed, for Go Back.
-            pressedLink = (block, now())
+            notePressedLink(block)
         case "note": // l10n: no (a message's type)
             // Only the generated page has chapter offsets for its marks.
             // Use the same page turn and link return as the book's own
@@ -1968,6 +1970,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
                 chapterIndex: $0.chapterIndex, offset: focusedBlockRange?.lowerBound ?? $0.window.lowerBound, link: pressed
             )
         }
+    }
+
+    /// Keep the number the page sent for a link, including a Markdown note.
+    func notePressedLink(_ number: Int) {
+        pressedLink = (number, now())
     }
 
     /// `origin` with its link's number, where that has come only since.
