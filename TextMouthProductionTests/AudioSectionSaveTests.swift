@@ -312,6 +312,68 @@ final class AudioSectionSaveTests: XCTestCase {
         XCTAssertEqual(index.transcript?.totalWordCount, 8)
     }
 
+    /// Two sandboxed devices use the real package store. One edits,
+    /// the other takes the update with a bookmark still on the old audio.
+    func testSyncSendsTheSectionRecordingOriginalAndBookmarkRouteTogether() async throws {
+        let (model, book, package) = try sectionBook()
+        let root = package.deletingLastPathComponent()
+        let storeID = UUID()
+        let drive = SyncTestDrive(root: root.appendingPathComponent("Drive", isDirectory: true))
+        let folder = SyncFolder(root: drive.root, access: drive)
+        let backup = StoreBackup(folder: folder, storeID: storeID, staging: root.appendingPathComponent("Sending"))
+        let fetch = StoreFetch(folder: folder, storeID: storeID, staging: root.appendingPathComponent("Receiving"))
+        let other = root.appendingPathComponent("Received.tmb", isDirectory: true)
+        let source = book.fileInPackage
+        let audio = other.appendingPathComponent(source)
+        let received = audio.appendingPathComponent("a.wav")
+        /// Write the same pointer as a completed upload.
+        func send() throws -> String {
+            let result = try backup.back(up: package, bookID: book.id, source: source)
+            try backup.markUploaded(package: package, bookID: book.id, result: result)
+            return result.manifestName
+        }
+
+        let index = try BookContentAnalysisService.analyzeAudio(book: book, url: book.bookFileURL).index
+        try book.saveBookInfoThrowing(contentIndex: index)
+        let first = try send()
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: other.appendingPathComponent(TextMouthPaths.bookInfoFileName))
+        try StoreFetch.write(StorePointer(formatVersion: 1, storeID: storeID, bookID: book.id, manifest: first, files: []), in: other)
+        try await fetch.fetch(package: other)
+        let original = try await measured(received)
+        var note = Bookmark(number: 7, chapterIndex: 0, characterOffset: 8, label: "Second device")
+        note.audioPlace = AudioEditPlaces.Edition(book: book.md5Hash, index: index).mark(at: note.place)
+        let file = source + "/a.wav"
+        try await withSession(of: book, audioFile: file, in: model) { session in
+            try await session.perform(.cut(.init(start: 0.25, end: 0.75)))
+            try await session.save()
+        }
+        let version = try send()
+        XCTAssertNotEqual(first, version)
+        _ = try await fetch.update(package: other, to: version, takesDerivedText: true, source: source)
+        let edited = try await measured(received)
+        XCTAssertTrue(edited.elementsEqual(original.prefix(2_000) + original.dropFirst(6_000)))
+        XCTAssertEqual(AudioManifest.read(inAudioFolder: audio)?.manifest.segments?.map(\.startTime), [0, 0.5, 1.5])
+        guard case .found(let history, _) = AudioEditHistoryStore.read(fromPackage: other, bookFile: source)
+        else { return XCTFail("The edit list did not reach the second device.") }
+        let retained = try XCTUnwrap(history.list(for: file)?.original)
+        let kept = try await measured(other.appendingPathComponent(retained.file))
+        XCTAssertTrue(kept.elementsEqual(original))
+        XCTAssertEqual(retained.sections?.clips.count, 3)
+
+        // The receiving row arrives separately. Only the fetched index
+        // and saved route can place a note from the earlier edition.
+        var row = try XCTUnwrap(model.bookByID(book.id))
+        row.filePath = audio.path
+        row.tmbDirectoryName = other.lastPathComponent
+        let downloaded = try BookContentAnalysisService.analyzeAudio(book: row, url: audio).index
+        let edition = try XCTUnwrap(AudioEditHistoryStore.edition(of: row, index: downloaded))
+        let moved = edition.opening(.init(bookmarks: [note]))
+        XCTAssertEqual(moved.bookmarks.first?.characterOffset, 3)
+        XCTAssertEqual(moved.bookmarks.first?.label, note.label)
+        XCTAssertEqual(edition.opening(moved), moved)
+    }
+
     // MARK: - Helpers
 
     /// Read the single channel without pitch adjustment.
