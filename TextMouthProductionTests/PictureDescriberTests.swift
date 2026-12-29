@@ -528,6 +528,13 @@ final class PictureDescriberTests: XCTestCase {
         let changed = noted.replacingOccurrences(of: "Still missing", with: "My own note")
         let kept = try PictureMarkdown.weavingIntoEdit(changed, references: [1: description.digest], record: record, words: words)
         XCTAssertTrue(kept.contains("My own note 3"))
+        XCTAssertEqual(Data(kept.utf8), Data(changed.utf8))
+        XCTAssertEqual(PictureMarkdown.count(in: kept, wordless: []).all, 3)
+        XCTAssertEqual(PictureMarkdown.candidates(in: changed + " ![](<d>)").map(\.destination), ["d"])
+        // An edit that puts words between the first and second pictures
+        // ends the group, even if its old marker still names three.
+        let divided = changed.replacingOccurrences(of: "![](<b>)", with: "Next ![](<b>)")
+        XCTAssertEqual(PictureMarkdown.candidates(in: divided).map(\.destination), ["b", "c"])
     }
 
     /// A run describes the pictures that have no description, keeps the

@@ -143,21 +143,41 @@ package enum PictureMarkdown {
     package static func candidates(in markdown: String) -> [(order: Int, destination: String)] {
         let images = images(in: markdown)
         guard !images.isEmpty else { return [] }
-        let bytes = Array(markdown.utf8)
-        return images.enumerated().compactMap { order, image in
-            guard mayDescribe(image, in: bytes) else { return nil }
-            return (order, image.destination)
+        var result: [(order: Int, destination: String)] = []
+        for group in describableGroups(images, in: Array(markdown.utf8)) {
+            for index in group { result.append((index, images[index].destination)) }
         }
+        return result
     }
 
-    /// An author or a listener always has the last word. Leave a damaged
-    /// marker in place too, even when the preceding image is silent.
-    private static func mayDescribe(_ image: Image, in bytes: [UInt8]) -> Bool {
-        let end = image.range.upperBound
-        guard let mark = marker(at: end, in: bytes) else {
-            return !image.hasAlternativeText && !bytes[end...].starts(with: MarkdownPictureMarker.prefix.utf8)
+    /// A listener who replaces a note describes every picture it still
+    /// covers. Stop at the first intervening words, page or other marker.
+    /// Use these same groups to list the pictures and to split a note.
+    private static func describableGroups(_ images: [Image], in bytes: [UInt8]) -> [Range<Int>] {
+        var groups: [Range<Int>] = []
+        var next = 0
+        while next < images.count {
+            let first = next, image = images[first]
+            next += 1
+            var end = image.range.upperBound
+            if let mark = marker(at: end, in: bytes) {
+                end += mark.markdown.utf8.count
+                while next < images.count, next - first < mark.undescribedCount {
+                    let member = images[next]
+                    guard !member.hasAlternativeText,
+                          !bytes[member.range.upperBound...].starts(with: MarkdownPictureMarker.prefix.utf8),
+                          readsAsNothing(bytes, in: end..<member.range.lowerBound) else { break }
+                    end = member.range.upperBound
+                    next += 1
+                }
+                if mark.readSource(ofText: unescaped(Array(image.alternativeText.utf8)[...])) == .edited { continue }
+            } else if image.hasAlternativeText || bytes[end...].starts(with: MarkdownPictureMarker.prefix.utf8) {
+                // Keep the author's words and even a damaged marker intact.
+                continue
+            }
+            groups.append(first..<next)
         }
-        return mark.readSource(ofText: unescaped(Array(image.alternativeText.utf8)[...])) != .edited
+        return groups
     }
 
     /// The image whose `!` is at `start`, or nil when what follows is not
@@ -577,41 +597,26 @@ package enum PictureMarkdown {
         try budget.add(markdown)
         let images = images(in: markdown), bytes = Array(markdown.utf8)
         let descriptions = record.descriptionsByDigest
-        var lines = try images.enumerated().map { number, image -> (words: String, marker: String)? in
-            guard let digest = references[number], let description = descriptions[digest],
-                  mayDescribe(image, in: bytes) else { return nil }
-            if let mark = marker(at: image.range.upperBound, in: bytes), mark.source == .machine {
-                // Replacing a source in the editor does not transfer the
-                // old description to the new picture.
-                guard digest.hasPrefix(mark.digest) else { return nil }
+        var lines = [(words: String, marker: String)?](repeating: nil, count: images.count)
+        for group in describableGroups(images, in: bytes) {
+            for number in group {
+                guard let digest = references[number], let description = descriptions[digest] else { continue }
+                if let mark = marker(at: images[number].range.upperBound, in: bytes), mark.source == .machine {
+                    // Replacing a source in the editor does not transfer the
+                    // old description to the new picture.
+                    guard digest.hasPrefix(mark.digest) else { continue }
+                }
+                try budget.add(description)
+                lines[number] = line(of: description)
             }
-            try budget.add(description)
-            return line(of: description)
-        }
-        // One note may have spoken for several consecutive pictures.
-        // Split that note around new descriptions, without changing the
-        // listener's own words or adding notes to unrelated silent images.
-        if let words {
-            for (first, image) in images.enumerated() {
-                guard let mark = marker(at: image.range.upperBound, in: bytes),
-                      mark.undescribedCount > 1, mayDescribe(image, in: bytes) else { continue }
-                var end = image.range.upperBound + mark.markdown.utf8.count
-                var next = first + 1
-                while next < images.count, next - first < mark.undescribedCount {
-                    let member = images[next]
-                    guard !member.hasAlternativeText, mayDescribe(member, in: bytes),
-                          readsAsNothing(bytes, in: end..<member.range.lowerBound) else { break }
-                    end = member.range.upperBound
-                    next += 1
-                }
-                guard lines[first..<next].contains(where: { $0 != nil }) else { continue }
-                var index = first
-                while index < next {
-                    guard lines[index] == nil else { index += 1; continue }
-                    let start = index
-                    repeat { index += 1 } while index < next && lines[index] == nil
-                    lines[start] = note(for: index - start, words: words)
-                }
+            // Keep a note on each remaining run of unresolved pictures.
+            guard let words, group.count > 1, lines[group].contains(where: { $0 != nil }) else { continue }
+            var index = group.lowerBound
+            while index < group.upperBound {
+                guard lines[index] == nil else { index += 1; continue }
+                let start = index
+                repeat { index += 1 } while index < group.upperBound && lines[index] == nil
+                lines[start] = note(for: index - start, words: words)
             }
         }
         return writing(lines, at: images, in: markdown, replacingMarkers: true)
