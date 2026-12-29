@@ -1,5 +1,5 @@
 # Audio edits in books of sections
-<!-- id: audio-edits-sections; keys: DAISY, Edit Audio, sections, DR30, manifest.json; src: TextMouth/Services/AudioEditing/AudioEditorTracks.swift, TextMouth/ViewModels/AudioEditSession.swift, TextMouth/ViewModels/AudioEditorModel+Selecting.swift, TextMouth/Views/AudioEditor/AudioEditorMarkersSheet.swift, TextMouth/Phone/PhoneAudioEditor.swift -->
+<!-- id: audio-edits-sections; keys: DAISY, Edit Audio, sections, DR30, manifest.json; src: TextMouth/Services/AudioEditing/AudioEditorTracks.swift, TextMouth/ViewModels/AudioEditSession.swift, TextMouth/ViewModels/AudioEditorModel+Selecting.swift, TextMouth/Views/AudioEditor/AudioEditorMarkersSheet.swift, TextMouth/Phone/PhoneAudioEditor.swift, TextMouthProductionTests/AudioEditorOpeningTests.swift -->
 
 Part of [Audio edits](audio-edits.md).
 
@@ -9,7 +9,7 @@ The session derives read-only markers from the start of each clip in the selecte
 Only markers the listener drops go in the edit list.
 
 ## Section times
-<!-- id: audio-section-times; keys: AudioSectionClock, silence removal, shared clip, empty clip, heading pause, pages, undo; src: TextMouth/Models/AudioEditTimeline.swift, TextMouth/Services/AudioEditing/AudioFilterProcessor.swift, TextMouth/Services/AudioEditing/AudioSectionClock.swift, TextMouth/Services/AudioEditing/AudioSectionEdit.swift, TextMouth/Parsers/AudioSegment.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/ViewModels/ReaderViewModel+Transcript.swift, TextMouthProductionTests/AudioEditTimelineTests.swift, TextMouthProductionTests/ReaderHeadingPauseTests.swift -->
+<!-- id: audio-section-times; keys: AudioSectionClock, silence removal, shared clip, empty clip, heading pause, pages, undo; src: TextMouth/Models/AudioEditTimeline.swift, TextMouth/Services/AudioEditing/AudioFilterProcessor.swift, TextMouth/Services/AudioEditing/AudioSectionClock.swift, TextMouth/Services/AudioEditing/AudioSectionEdit.swift, TextMouth/Parsers/AudioSegment.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/ViewModels/ReaderViewModel+Transcript.swift, TextMouthProductionTests/AudioEditTimelineTests.swift, TextMouthProductionTests/ReaderHeadingPauseTests.swift, TextMouthProductionTests/AudioClipChainReaderTests.swift -->
 
 `AudioSectionClock` follows sample splices and the gaps the filter actually removed.
 A paste belongs to every clip playing at that point, including a clip beginning there.
@@ -23,7 +23,7 @@ The reader omits empty clips from the playable chain.
 Playback, heading commands and the sleep timer pass over a silent section unless the voice has a turn there.
 
 ## Words and places
-<!-- id: audio-section-places; keys: transcript, SMIL, FR113, original, bookmark, places.json, sync; src: TextMouth/Models/AudioEditPlaces.swift, TextMouth/Services/AudioEditing/AudioSectionEdit.swift, TextMouth/Services/AudioEditing/AudioSectionSave.swift, TextMouth/Services/AudioEditing/AudioEditPackage.swift, TextMouth/Services/TranscriptTextBuilder.swift, TextMouth/Parsers/Transcript.swift, TextMouthProductionTests/AudioEditTimelineTests.swift -->
+<!-- id: audio-section-places; keys: transcript, SMIL, FR113, original, bookmark, places.json, sync; src: TextMouth/Models/AudioEditPlaces.swift, TextMouth/Services/AudioEditing/AudioSectionEdit.swift, TextMouth/Services/AudioEditing/AudioSectionSave.swift, TextMouth/Services/AudioEditing/AudioEditPackage.swift, TextMouth/Services/TranscriptTextBuilder.swift, TextMouth/Parsers/Transcript.swift, TextMouthProductionTests/AudioEditTimelineTests.swift, TextMouth/Parsers/TranscriptTextIndex.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift -->
 
 The original's record in `audioEdits/edits.json` keeps the timings needed to recover a whole cut and expires with the sound.
 A transcript added later starts with the edits already saved when it arrived.
@@ -34,7 +34,8 @@ A move that splits a phrase or hides its words in a gap stops the save.
 `audioEdits/places.json` identifies each edition by the book's checksum and each use of a file by its chapter, clip number and span.
 `AudioEditPlaces.Sections` follows a place from its origin and cancels inverse steps on each file independently.
 That recovers a place inside an undone cut while another file still has edits.
-A passage mark also identifies the words at its time.
+A passage mark distinguishes words sharing a time, including sentences left by a cut.
+The last chapter's end offset identifies a finished book even on a device receiving the edit later.
 Save refuses to reuse an earlier checksum for a different set of splices.
 
 ## Saving and recovering
@@ -45,5 +46,6 @@ A converted track's old name is removed only in the private copy, so a later rec
 The editor flushes the copy and exchanges it with the unchanged book under both package locks.
 Cancellation or failure before the exchange leaves the pending edits in the old package.
 After the exchange the unfinished save tells the library which places still need moving.
-If another writer changed the displaced book, the editor tries to exchange it back while its own copy is unchanged.
-It leaves an unverified copy under a quarantine name.
+The editor checks both packages after the exchange.
+If another writer changed the displaced book, the editor tries to exchange it back only over its own untouched copy.
+If the installed recording has changed, it leaves that recording alone and keeps the displaced book under a quarantine name.

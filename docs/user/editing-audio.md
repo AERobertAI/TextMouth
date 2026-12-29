@@ -254,6 +254,8 @@ Playback, Next Heading and Previous Heading pass over it unless the voice has wo
 You can still choose it in the list of headings.
 A bookmark in the cut stays at the join in that section.
 Undoing the cut and saving brings the bookmark back with the sound.
+You can still bookmark individual words in the text left by a cut.
+If you finished the book, it stays finished.
 
 Save needs room for a copy of the book and the new recording.
 It puts the sound, section times and timed text in the book together.

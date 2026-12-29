@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// The list of the editor's markers and the pauses found in the audio
-/// (FR04): a place to find without a waveform. Each marker can be gone to,
-/// named, or deleted; each pause gone to, or selected, as for cutting it.
+/// (FR04). Go To works for any marker or pause. Listeners can name or
+/// delete their own markers and select a pause to cut it. The book's
+/// section markers are read-only.
 ///
 /// Every row is one element VoiceOver reads whole, "Marker 3, Intro, at 1
 /// minute, 4 seconds", holding its buttons, which are also its VoiceOver
@@ -94,8 +95,8 @@ struct AudioEditorMarkersSheet: View {
 
     // MARK: - Markers
 
-    /// A marker's row: its name and place, then Go To, Rename, and Delete;
-    /// while it is being renamed, the name field, Save Name, and Cancel.
+    /// The marker's name and place followed by Go To. Only a marker
+    /// the listener dropped offers Rename and Delete.
     @ViewBuilder
     private func markerRow(_ marker: AudioEditMarker, number: Int) -> some View {
         let label = AudioEditorWording.marker(number, named: marker.name, at: marker.time)

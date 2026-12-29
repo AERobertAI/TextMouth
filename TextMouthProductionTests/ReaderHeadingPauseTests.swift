@@ -240,7 +240,7 @@ final class ReaderHeadingPauseTests: XCTestCase {
         XCTAssertFalse(cross(), "No mark after the final chapter")
     }
 
-    /// Three sections of a track after a cut removed the middle one.
+    /// A track with one or more silent sections after its opening.
     /// The recording need never be loaded to test what follows its end.
     private func readerWithCutSection(
         _ titles: [String] = ["Fares"], followedByRecording: Bool = true, initialPause: Double = 5
