@@ -31,6 +31,43 @@ final class BookTextEditTests: XCTestCase {
 
     // MARK: - Opening the Editor
 
+    /// Opening Edit Text can shorten punctuation. After an actual save,
+    /// the cache, index, search and formatted page must agree on the edit.
+    func testEditTextPreservesEquationNumbersAndSearchPlaces() async throws {
+        let world = try makeIntegrationWorld("Edit Text Equations")
+        let html = "<html><body><p>Use <math><mfrac><mi>a</mi><mi>b</mi></mfrac></math>.</p></body></html>"
+        let book = try world.importBook(from: writeSource(named: "Fractions.html", html))
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let fresh = try String(contentsOf: cache, encoding: .utf8)
+        let line = try XCTUnwrap(fresh.split(separator: "\n").last.map(String.init))
+        XCTAssertTrue(line.hasPrefix("<!-- math 1: PG1hdGg"))
+        let editor = makeEditor()
+        defer { editor.endAll() }
+        await editor.editor.edit(book, choosingApp: false, in: world.library, from: nil)
+        XCTAssertEqual(editor.recorder.opened.map(\.file), [cache])
+        let shorter = try String(contentsOf: cache, encoding: .utf8)
+        XCTAssertLessThan(shorter.utf8.count, fresh.utf8.count)
+        XCTAssertTrue(shorter.contains("a/b<!-- math: 1 -->."))
+        XCTAssertTrue(shorter.contains("\n\n" + line))
+        XCTAssertNil(world.library.bookByID(book.id)?.editedText)
+
+        let moved = line.replacingOccurrences(of: "math 1:", with: "math 19:")
+        let saved = "🧮 See a/b<!-- math: 19 -->. <!-- page: 22 -->After.\n\n\(moved)\nMore words."
+        try await saveEdit(saved, of: book, through: editor, in: world)
+        let row = try XCTUnwrap(world.library.bookByID(book.id))
+        XCTAssertEqual(try Data(contentsOf: cache), Data(saved.utf8))
+        XCTAssertEqual(row.editedText?.cacheDigest, try FileImportService.md5Hash(of: cache))
+        let read = try BookContentAnalysisService.load(book: row)
+        XCTAssertTrue(read.usedPersistedIndex)
+        let chapter = try XCTUnwrap(read.content.chapters.first)
+        XCTAssertEqual(chapter.text, "🧮 See a/b. After.\n\nMore words.")
+        XCTAssertEqual(chapter.pages.first?.characterOffset, "🧮 See a/b. ".utf16.count)
+        XCTAssertEqual(try searchTexts(of: row), [chapter.text])
+        let source = try XCTUnwrap(FormattedChapterStructure.Source(row))
+        let structure = try XCTUnwrap(FormattedChapterStructure.read(from: source, chapterIndex: 0, readingText: chapter.text))
+        XCTAssertEqual(structure.equations["🧮 See a/b".utf16.count]?.reading, "a/b")
+    }
+
     /// Edit Text opens the original spelling of the footnotes, including
     /// escapes that could be shortened. A save changes only content.md.
     func testMarkdownFootnotesStayAsWrittenThroughEditText() async throws {
@@ -897,14 +934,7 @@ final class BookTextEditTests: XCTestCase {
         let channel = try XCTUnwrap(texts[safe: 1], "the text has no second chapter")
         XCTAssertTrue(channel.contains("Berth, Depth\n\nNorth Quay, 4.2"), channel)
         // Search Library.
-        let store = LibrarySearchTextStore(folder: try makeSandboxDirectory("Edit Text Marker Search"))
-        let access = MaintenanceFileAccess.live
-        let searched = LibrarySearchBook(row)
-        guard case .unprepared(let key) = store.lookUp(searched, fileAccess: access),
-              case .prepared(let prepared) = store.prepare(
-                  searched, key: key, fileAccess: access, gate: LibrarySearchPreparingGate(budget: 1_000_000), isCancelled: { false }
-              ) else { return XCTFail("the search could not read the text") }
-        XCTAssertEqual(prepared.texts, texts)
+        XCTAssertEqual(try searchTexts(of: row), texts)
         // A plain text export, and a speech export.
         let exported = try BookExportService.readingContent(
             fromMarkdown: Data(contentsOf: cache), at: cache, title: row.title, tables: row.tableReading
@@ -915,6 +945,18 @@ final class BookTextEditTests: XCTestCase {
         XCTAssertNotNil(FormattedChapterStructure.read(from: formatted, chapterIndex: 1, readingText: channel))
         // The copy the next edit's places move from.
         XCTAssertEqual(try recordKept(in: XCTUnwrap(editCopies(of: book).first)).tableReading, .commas)
+    }
+
+    /// Prepare the search index from the saved file, without a cached answer.
+    private func searchTexts(of row: Book) throws -> [String] {
+        let store = LibrarySearchTextStore(folder: try makeSandboxDirectory("Edit Text Marker Search"))
+        let access = MaintenanceFileAccess.live
+        let searched = LibrarySearchBook(row)
+        guard case .unprepared(let key) = store.lookUp(searched, fileAccess: access),
+              case .prepared(let prepared) = store.prepare(
+                  searched, key: key, fileAccess: access, gate: LibrarySearchPreparingGate(budget: 1_000_000), isCancelled: { false }
+              ) else { throw CocoaError(.fileReadUnknown) }
+        return prepared.texts
     }
 
     /// A save the watcher hears is taken without TextMouth becoming active,

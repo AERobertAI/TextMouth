@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Text edited with Edit Text travels with its book (FU26, `EditedTextTravel`): the edit is written
 /// into the package as `.editedText.json`, which the changed-content path carries, and a device
@@ -151,7 +152,10 @@ final class EditedTextTravelTests: XCTestCase {
     @MainActor
     func testAnEditKeepsItsByteOrderMarkOnTheWay() async throws {
         let world = try makeIntegrationWorld("Edited Text Keeps Its Mark")
-        let marked = "\u{FEFF}" + Self.edited
+        // A copy on either side of the definition line keeps its number,
+        // even when the listener types after what used to end the book.
+        let payload = Data(Equation.token("x", "mi").mathML.utf8).base64EncodedString()
+        let marked = "\u{FEFF}" + Self.edited + "\n\nSee x<!-- math: 17 -->.\n\n<!-- math 17: \(payload) -->\nAgain x<!-- math: 17 -->."
         let first = try await takeEditSavedWhileClosed(of: try importMarkdown(Self.original, named: "Pilot Notes One.md", into: world), to: marked)
         guard case .published = await reconcile(first) else { return XCTFail("the edit was not written to travel") }
         let envelope = try XCTUnwrap(EditedTextTravel.read(in: first.tmbDirectory))
@@ -162,6 +166,13 @@ final class EditedTextTravelTests: XCTestCase {
 
         XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: second)), Data(marked.utf8))
         XCTAssertEqual(committed.editedText?.cacheDigest, envelope.digest, "the same bytes on both devices")
+        XCTAssertEqual(envelope.text.map { Data($0.utf8) }, Data(marked.utf8))
+        let opened = try MarkdownCacheService.loadFromCache(for: committed)
+        let chapter = try XCTUnwrap(opened.chapters.last)
+        XCTAssertTrue(chapter.text.hasSuffix("See x.\n\nAgain x."))
+        let source = try XCTUnwrap(FormattedChapterStructure.Source(committed))
+        let structure = FormattedChapterStructure.read(from: source, chapterIndex: 1, readingText: chapter.text)
+        XCTAssertEqual(structure?.equations.count, 2)
     }
 
     /// Both devices edited the book. The later edit wins: the device that holds the earlier one

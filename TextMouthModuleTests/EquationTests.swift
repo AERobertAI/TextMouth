@@ -99,6 +99,21 @@ final class EquationTests: XCTestCase {
         XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: book).text, "x x now.")
     }
 
+    /// Distinct numbers catch a search through the entire book per line.
+    /// Time only the two conversions, with UTF-8 decoding on the read.
+    func testFiveThousandEquationsOpenInOneBook() throws {
+        let source = (1...5_000).map { "See " + Equation.token(String($0), "mn").markdown + "." }
+            .joined(separator: "\n\n")
+        let (stored, writing) = ThreadCPUClock.measure { Equation.storedText(from: source) }
+        XCTAssertTrue(stored.contains("<!-- math: 5000 -->"))
+        let bytes = Data(stored.utf8)
+        let url = URL(fileURLWithPath: "/book.tmb/content.md")
+        let (reading, opening) = try ThreadCPUClock.measure { try ContentMarkdown.cacheText(from: bytes, at: url, tables: nil) }
+        XCTAssertTrue(reading.utf8.elementsEqual(source.utf8))
+        XCTAssertLessThan(writing, TestMachine.allowed(1))
+        XCTAssertLessThan(opening, TestMachine.allowed(1))
+    }
+
     /// A broken second equation keeps exactly its selected text. A
     /// truncated response cannot donate only part of a selection.
     func testReadingSelectedMathInThePublishersText() {
@@ -204,7 +219,9 @@ final class EquationTests: XCTestCase {
         try equation.write(to: source)
         XCTAssertTrue(EquationSource.contains(in: source, format: .daisy))
         XCTAssertTrue(EquationSource.contains(in: entry, format: .daisy))
-        XCTAssertTrue(try DAISYParser.extractMarkdown(from: entry).contains(Equation.markerPrefix))
+        let markdown = try DAISYParser.extractMarkdown(from: entry)
+        XCTAssertTrue(markdown.contains(Equation.markerPrefix))
+        assertRoundTrip(markdown)
         try Data((prefix + "Plain" + suffix).utf8).write(to: source)
         try Data((prefix + "<math><mi>x</mi></math>" + suffix).utf8).write(to: directory.appendingPathComponent("two.xml"))
         XCTAssertFalse(EquationSource.contains(in: entry, format: .daisy))
@@ -335,6 +352,7 @@ final class EquationTests: XCTestCase {
         XCTAssertEqual(html.components(separatedBy: "Preview").count, 2, html)
         XCTAssertFalse(html.contains("a over b"))
         let markdown = try HTMLToMarkdownConverter.convert(html)
+        assertRoundTrip(markdown)
         let text = try MarkdownDocParser.parseChapter(markdown: markdown).text
         XCTAssertTrue(text.hasPrefix("Ratio a/b.\n\na/b"), text)
     }
@@ -420,6 +438,7 @@ final class EquationTests: XCTestCase {
         XCTAssertTrue(html.contains("<msqrt>"), html)
         XCTAssertFalse(html.contains("Preview"))
         let markdown = try HTMLToMarkdownConverter.convert(html)
+        assertRoundTrip(markdown)
         XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown).text, "Before √(x) after.")
     }
 
@@ -483,6 +502,7 @@ final class EquationTests: XCTestCase {
         let body = docxParagraph(docxRun("The area is ") + formula + docxRun("."))
             + docxParagraph(display + docxRun(" (12)")) + display
         let markdown = try docxMarkdown(body: body, includesPages: true)
+        assertRoundTrip(markdown)
         XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown).text, "The area is x².\n\nx² (12)\n\nx²")
         XCTAssertEqual(occurrences(of: Equation.markerPrefix, in: markdown), 3)
     }
@@ -503,6 +523,7 @@ final class EquationTests: XCTestCase {
             <w:r><w:rPr><w:b/></w:rPr><w:t>, </w:t>\(formula)<w:t>!</w:t></w:r>
             """)
         let markdown = try docxMarkdown(body: body)
+        assertRoundTrip(markdown)
         XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown).text, "A 1/2, 1/2!")
         XCTAssertEqual(occurrences(of: Equation.markerPrefix, in: markdown), 2)
     }
@@ -632,6 +653,7 @@ final class EquationTests: XCTestCase {
             """
         XCTAssertEqual(EquationXML.equation(in: Data(formula.utf8))?.reading, "a ratio")
         let converted = try HTMLToMarkdownConverter.convert("<p>See \(formula).</p>")
+        assertRoundTrip(converted)
         XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: converted).text, "See a ratio.")
         XCTAssertTrue(converted.contains(Equation.markerPrefix))
     }
@@ -671,6 +693,7 @@ final class EquationTests: XCTestCase {
         for thickness in ["0", "0pt", "0.0em"] {
             let html = "<math><mfrac linethickness=\"\(thickness)\"><mi>n</mi><mi>k</mi></mfrac></math>"
             let markdown = try HTMLToMarkdownConverter.convert(html)
+            assertRoundTrip(markdown)
             let saved = try MarkdownDocParser.parseChapterWithStructure(markdown: markdown)
             XCTAssertEqual(saved.chapter.text, stack.reading, thickness)
             XCTAssertEqual(saved.structure.equations.values.first, stack, thickness)
@@ -695,6 +718,7 @@ final class EquationTests: XCTestCase {
         for term in [carbon, tensor] {
             XCTAssertTrue(term.mathML.contains("<mprescripts/>"))
             let markdown = try HTMLToMarkdownConverter.convert("<p>\(term.mathML)</p>")
+            assertRoundTrip(markdown)
             let saved = try MarkdownDocParser.parseChapterWithStructure(markdown: markdown)
             XCTAssertEqual(saved.chapter.text, term.reading)
             XCTAssertEqual(saved.structure.equations.values.first, term)
@@ -794,7 +818,9 @@ final class EquationTests: XCTestCase {
         XCTAssertEqual(try read("<merror><mtext>Missing exponent</mtext></merror>").reading, "Missing exponent")
         XCTAssertEqual(try read("<maction><mi>y</mi><mtext>tooltip</mtext></maction>").reading, "y")
         let html = "<p>Try <math>\(group)</math> or <math alttext=\"the author's formula\">\(group)</math>.</p>"
-        let stored = try MarkdownDocParser.parseChapter(markdown: HTMLToMarkdownConverter.convert(html))
+        let markdown = try HTMLToMarkdownConverter.convert(html)
+        assertRoundTrip(markdown)
+        let stored = try MarkdownDocParser.parseChapter(markdown: markdown)
         XCTAssertEqual(stored.text, "Try π² or the author's formula.")
         XCTAssertEqual(try HTMLParser.parse(html: html).chapters.first?.text, stored.text)
     }
@@ -847,6 +873,7 @@ final class EquationTests: XCTestCase {
         let long = "<p><math alttext=\"long\"><mi>" + String(repeating: "x", count: 1_048_576)
             + "</mi></math> and <math><mi>z</mi></math>.</p>"
         let markdown = try HTMLToMarkdownConverter.convert(long)
+        assertRoundTrip(markdown)
         XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown).text, "long and z.")
         XCTAssertLessThan(markdown.utf8.count, 1024)
     }
@@ -858,6 +885,7 @@ final class EquationTests: XCTestCase {
         let html = "<h2>About <em>\(formula)</em></h2><p>Area \(formula) (3).</p>"
             + "<math display=\"block\"><mfrac><mn>1</mn><mn>2</mn></mfrac></math><p>After.</p>"
         let markdown = try HTMLToMarkdownConverter.convert(html)
+        assertRoundTrip(markdown)
         let stored = try MarkdownDocParser.parseChapter(markdown: markdown, includeNavigationHeadings: true)
         let direct = try XCTUnwrap(HTMLParser.parse(html: html).chapters.first)
         XCTAssertEqual(direct.text, "About x² Area x² (3). 1/2 After.", markdown)
@@ -875,6 +903,7 @@ final class EquationTests: XCTestCase {
         let xml = "<dtbook><book><bodymatter><p>\(text)</p></bodymatter></book></dtbook>"
         let dtbook = try DTBookToMarkdownConverter(data: Data(xml.utf8), file: "block.xml").convert()
         for markdown in [try HTMLToMarkdownConverter.convert("<p>\(text)</p>"), dtbook.markdown] {
+            assertRoundTrip(markdown)
             let chapter = try MarkdownDocParser.parseChapter(markdown: markdown)
             XCTAssertEqual(chapter.text, "Start\n\nx\n\nEnd", markdown)
         }
@@ -890,6 +919,7 @@ final class EquationTests: XCTestCase {
         let xml = "<dtbook><book><bodymatter><p>\(contents)</p></bodymatter></book></dtbook>"
         let dtbook = try DTBookToMarkdownConverter(data: Data(xml.utf8), file: "root.xml").convert()
         for markdown in [try HTMLToMarkdownConverter.convert("<p>\(contents)</p>"), dtbook.markdown] {
+            assertRoundTrip(markdown)
             let page = try MarkdownDocParser.parseChapterWithStructure(markdown: markdown)
             XCTAssertEqual(page.chapter.text, "√(x) is the root.", markdown)
             XCTAssertEqual(page.structure.equations, [value.reading.utf16.count: value], markdown)
@@ -915,6 +945,7 @@ final class EquationTests: XCTestCase {
         <p><m:math alttext="a ratio"><m:mfrac><m:mn>1</m:mn></m:mfrac></m:math></p></level1></bodymatter></book></dtbook>
         """
         let stored = try DTBookToMarkdownConverter(data: Data(xml.utf8), file: "chapter.xml").convert()
+        assertRoundTrip(stored.markdown)
         XCTAssertNil(stored.diagnostic)
         let chapter = try MarkdownDocParser.parseChapter(markdown: stored.markdown, includeNavigationHeadings: true)
         XCTAssertEqual(chapter.text.split(whereSeparator: \.isNewline), ["Now x² (4).", "a ratio"])
