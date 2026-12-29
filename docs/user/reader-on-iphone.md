@@ -113,7 +113,7 @@ For an audiobook it holds the transcript, once there is one, from the sentence b
   Each opens the editor over the reader (see The editor, below), and when it closes, VoiceOver's focus returns to Book Actions.
 - [Search Library…](search-library.md#on-the-iphone) searches the text of all your books, or just the folder or view you came from.
 - [Release Media Controls](reader-media-and-sleep-timer.md#release-media-controls) stops the book and lets other apps take the controls, and appears only while this book holds them.
-- [Sync Now](syncing-your-library.md#sync-now) syncs without leaving the book when sync is on and no removals are held for you to check.
+- [Sync Now](syncing-on-iphone.md#sync-now) syncs without leaving the book when sync is on and no removals are held for you to check.
 - Just before Speak Info, [Speak Import Progress](import-progress-and-errors.md#cancel-and-speaking-the-overlay) appears while files are being copied or imported, and Speak Download Progress while a feed download runs.
   VoiceOver reads the latest progress after the menu closes.
 
