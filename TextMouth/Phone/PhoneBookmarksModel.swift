@@ -136,8 +136,7 @@ struct PhoneBookmarkRemoval {
     func remove(from reader: ReaderViewModel) -> Bool {
         guard !reader.hasClosed, reader.book.id == bookID,
               reader.libraryViewModel.bookmarksForBook(bookID).contains(bookmark) else { return false }
-        reader.removeBookmark(bookmark)
-        return true
+        return reader.removeBookmark(bookmark)
     }
 }
 
@@ -243,28 +242,16 @@ extension ReaderViewModel {
     /// and says which bookmark it made, or, a moment later, that it made
     /// none. It returns the bookmark added, for focus to land on.
     ///
-    /// It takes the steps of the Mac's own add (`addBookmark(atOffset:label:)`
-    /// in `ReaderViewModel+Bookmarks.swift`), which is private and adds in
-    /// the chapter being read now: a note written while the book plays may
-    /// outlast the chapter its place is in, and the phone's bookmark must
-    /// stay where Add Bookmark opened. The Mac never calls this.
+    /// A note written while the book plays may outlast its chapter. Save
+    /// at the place taken when Add Bookmark opened.
     @discardableResult
     func addBookmark(at place: PhoneBookmarkPlace, note: String) -> Bookmark? {
-        let existingIDs = Set(libraryViewModel.bookmarksForBook(book.id).map(\.id))
-        libraryViewModel.addBookmark(
-            bookID: book.id,
-            chapterIndex: place.chapterIndex,
-            characterOffset: place.characterOffset,
-            label: note,
-            anchor: anchorToSave(at: TextPlace(chapter: place.chapterIndex, offset: place.characterOffset)),
-            audioPlace: audioEdition?.mark(at: .init(chapter: place.chapterIndex, offset: place.characterOffset)),
-            passage: place.passage
+        let added = storeBookmark(
+            at: TextPlace(chapter: place.chapterIndex, offset: place.characterOffset), label: note, passage: place.passage
         )
-        bookmarks = libraryViewModel.bookmarksForBook(book.id)
-        let added = bookmarks.first { !existingIDs.contains($0.id) }
         if let added {
             announceToVoiceOver(Self.bookmarkAddedAnnouncement(number: added.number))
-        } else {
+        } else if libraryViewModel.bookByID(book.id) == nil {
             // The Mac's sentence for a book the library no longer holds,
             // said once focus has settled, as the Mac says it.
             let sentence = Self.bookmarkNotAddedAnnouncement(bookTitle: book.title)

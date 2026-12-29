@@ -119,7 +119,7 @@ extension ReaderViewModel {
             }
             // Remove the nearby bookmark
             let number = existing.number
-            removeBookmark(existing)
+            guard removeBookmark(existing) else { return }
             announceToVoiceOver(Self.bookmarkRemovedAnnouncement(number: number))
         } else {
             // Add a new bookmark, adjusting position if it would overlap with an existing one
@@ -186,8 +186,7 @@ extension ReaderViewModel {
     /// keeping the words around it (T06, `anchorToSave(at:)`).
     ///
     /// - Returns: The bookmark added, so the bookmarks panel can move focus
-    ///   to its row; nil when the library holds no record of this book and
-    ///   so added nothing.
+    ///   to its row. A missing book or a refused save returns nil.
     @discardableResult
     func addBookmarkAtCurrentPosition(label: String = "") -> Bookmark? {
         addBookmark(atOffset: currentCharacterOffset, label: label)
@@ -198,26 +197,28 @@ extension ReaderViewModel {
     /// it made or that it made none, and returns it. The toggle and the
     /// panel's Add share it.
     ///
-    /// - Returns: The bookmark added; nil when the library holds no record
-    ///   of this book and so added nothing.
+    /// - Returns: The added bookmark, or nil if the save was refused.
     @discardableResult
     private func addBookmark(atOffset offset: Int, label: String) -> Bookmark? {
-        // The bookmarks saved before this one. Whichever bookmark is new
-        // afterwards is the one added here, wherever the library placed it.
-        let existingIDs = Set(libraryViewModel.bookmarksForBook(book.id).map(\.id))
-        libraryViewModel.addBookmark(
-            bookID: book.id,
-            chapterIndex: currentChapterIndex,
-            characterOffset: offset,
-            label: label,
-            anchor: anchorToSave(at: TextPlace(chapter: currentChapterIndex, offset: offset)),
-            audioPlace: audioEdition?.mark(at: .init(chapter: currentChapterIndex, offset: offset)),
+        let added = storeBookmark(
+            at: TextPlace(chapter: currentChapterIndex, offset: offset), label: label,
             passage: offset == currentCharacterOffset ? cursorPlace.passageMark(in: content?.transcript) : nil
         )
-        bookmarks = libraryViewModel.bookmarksForBook(book.id)
-        let added = bookmarks.first { !existingIDs.contains($0.id) }
-        announceBookmarkAdded(added)
+        if added != nil || libraryViewModel.bookByID(book.id) == nil { announceBookmarkAdded(added) }
         return added
+    }
+
+    /// The phone may still be adding at a place in an earlier chapter.
+    /// Library.addBookmark appends in stored order. Read that order once,
+    /// after the write, so we never have to decrypt the old list twice.
+    func storeBookmark(at place: TextPlace, label: String, passage: TranscriptPassageMark?) -> Bookmark? {
+        let saved = libraryViewModel.addBookmark(
+            bookID: book.id, chapterIndex: place.chapter, characterOffset: place.offset,
+            label: label, anchor: anchorToSave(at: place),
+            audioPlace: audioEdition?.mark(at: .init(chapter: place.chapter, offset: place.offset)), passage: passage
+        )
+        bookmarks = libraryViewModel.bookmarksForBook(book.id)
+        return saved ? bookmarks.last : nil
     }
 
     /// What VoiceOver says when no bookmark could be added because the
@@ -278,9 +279,11 @@ extension ReaderViewModel {
 
     /// Gives `bookmark` the note `label`. One that a sync took out of the list while its note was being written is kept
     /// (`Library.updateBookmarkLabel`).
-    func updateBookmarkLabel(_ bookmark: Bookmark, label: String) {
-        libraryViewModel.updateBookmarkLabel(bookID: book.id, bookmark: bookmark, label: label)
+    @discardableResult
+    func updateBookmarkLabel(_ bookmark: Bookmark, label: String) -> Bool {
+        let saved = libraryViewModel.updateBookmarkLabel(bookID: book.id, bookmark: bookmark, label: label)
         bookmarks = libraryViewModel.bookmarksForBook(book.id)
+        return saved
     }
 
     /// This book's bookmarks in the order they lie in the book
@@ -342,9 +345,11 @@ extension ReaderViewModel {
     }
 
     /// Delete a bookmark
-    func removeBookmark(_ bookmark: Bookmark) {
-        libraryViewModel.removeBookmark(bookID: book.id, bookmarkID: bookmark.id)
+    @discardableResult
+    func removeBookmark(_ bookmark: Bookmark) -> Bool {
+        let removed = libraryViewModel.removeBookmark(bookID: book.id, bookmarkID: bookmark.id)
         bookmarks = libraryViewModel.bookmarksForBook(book.id)
+        return removed
     }
 
     /// Navigate to a bookmark (from the bookmarks list), saving current position for return

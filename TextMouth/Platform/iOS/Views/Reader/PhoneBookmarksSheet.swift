@@ -158,7 +158,7 @@ struct PhoneBookmarksSheet: View {
     private func shortcuts(proxy: ScrollViewProxy) -> PhoneShortcuts {
         PhoneShortcuts(kind: .reader, actions: [.addBookmark], available: { model.isEmpty && noteSheet == nil }) { _ in
             return {
-                add(note: "", at: PhoneBookmarkPlace(readingIn: reader))
+                guard add(note: "", at: PhoneBookmarkPlace(readingIn: reader)) else { return }
                 settle(proxy: proxy)
             }
         }
@@ -286,21 +286,29 @@ struct PhoneBookmarksSheet: View {
     /// Adds a bookmark with `note` at `place`, the place taken as Add opened,
     /// and has focus go to it, with the Mac's "Bookmark 3 added" said once
     /// the Add sheet has closed.
-    private func add(note: String, at place: PhoneBookmarkPlace) {
+    private func add(note: String, at place: PhoneBookmarkPlace) -> Bool {
         var added: Bookmark?
         let said = VoiceOverAnnouncer.collectingAnnouncements {
             added = reader.addBookmark(at: place, note: note)
         }
+        // A refusal keeps this sheet open. Say it here instead of
+        // waiting for a dismissal that will not come.
+        guard let added else {
+            if let refusal = said.first { VoiceOverAnnouncer.announce(refusal.message) }
+            return false
+        }
         noteFarewell.keep(said.map(\.message))
         model = PhoneBookmarksModel(reader: reader)
-        focusAfterNoteSheet = Focus(model.focus(after: .add(added?.id)))
+        focusAfterNoteSheet = Focus(model.focus(after: .add(added.id)))
+        return true
     }
 
     /// Saves `note` as `bookmark`'s note, and has focus go back to it.
-    private func save(note: String, for bookmark: Bookmark) {
-        reader.updateBookmarkLabel(bookmark, label: note)
+    private func save(note: String, for bookmark: Bookmark) -> Bool {
+        guard reader.updateBookmarkLabel(bookmark, label: note) else { return false }
         model = PhoneBookmarksModel(reader: reader)
         focusAfterNoteSheet = Focus(model.focus(after: .edit(bookmark.id)))
+        return true
     }
 
     /// The Add or Edit sheet has closed, or the key has added a bookmark
@@ -350,7 +358,7 @@ private struct PhoneBookmarkNoteSheet: View {
     /// Runs as Cancel closes the sheet.
     let onCancel: () -> Void
     /// Runs with the note as the done button closes the sheet.
-    let onDone: (String) -> Void
+    let onDone: (String) -> Bool
 
     /// What the field holds.
     @State private var note = ""
@@ -389,10 +397,9 @@ private struct PhoneBookmarkNoteSheet: View {
         dismiss()
     }
 
-    /// Keeps the note and closes the sheet.
+    /// Leave the draft available for another try if the save failed.
     private func finish() {
-        onDone(note)
-        dismiss()
+        if onDone(note) { dismiss() }
     }
 }
 

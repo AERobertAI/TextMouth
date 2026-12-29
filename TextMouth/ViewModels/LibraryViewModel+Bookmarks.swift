@@ -7,6 +7,7 @@ extension LibraryViewModel {
     /// Adds a bookmark to the book `bookID` with `label` and `anchor`, the
     /// words around its place (T06), and saves it in the book's row and its
     /// record (`Library.addBookmark`).
+    @discardableResult
     func addBookmark(
         bookID: UUID,
         chapterIndex: Int,
@@ -15,7 +16,7 @@ extension LibraryViewModel {
         anchor: TextAnchor? = nil,
         audioPlace: AudioEditPlaces.Mark? = nil,
         passage: TranscriptPassageMark? = nil
-    ) {
+    ) -> Bool {
         editBookmarks(of: bookID) { copy in
             copy.addBookmark(
                 bookID: bookID, chapterIndex: chapterIndex, characterOffset: characterOffset,
@@ -26,7 +27,8 @@ extension LibraryViewModel {
 
     /// Gives `bookmark` of the book `bookID` the note `label`, and saves it in the book's row and its record. A bookmark
     /// that was deleted on another device meanwhile is kept with the note (`Library.updateBookmarkLabel`).
-    func updateBookmarkLabel(bookID: UUID, bookmark: Bookmark, label: String) {
+    @discardableResult
+    func updateBookmarkLabel(bookID: UUID, bookmark: Bookmark, label: String) -> Bool {
         editBookmarks(of: bookID, updating: bookmark.id) { copy in
             copy.updateBookmarkLabel(bookID: bookID, bookmark: bookmark, label: label)
         }
@@ -34,7 +36,8 @@ extension LibraryViewModel {
 
     /// Open the target before removing it. A PDF's other password can
     /// make a note look empty while its words are still in the record.
-    func removeBookmark(bookID: UUID, bookmarkID: UUID) {
+    @discardableResult
+    func removeBookmark(bookID: UUID, bookmarkID: UUID) -> Bool {
         editBookmarks(of: bookID, updating: bookmarkID) { $0.removeBookmark(bookID: bookID, bookmarkID: bookmarkID) }
     }
 
@@ -52,21 +55,24 @@ extension LibraryViewModel {
     /// Publishing even a transient plain note would let a save or a sync
     /// take it. Open only the note being edited, preserving its anchor and
     /// leaving unrelated encrypted notes byte for byte as they were.
-    private func editBookmarks(of id: UUID, updating note: UUID? = nil, _ edit: (inout Library) -> Void) {
-        guard var book = bookByID(id) else { return }
+    /// Return false on refusal so editors keep the draft and readers
+    /// never follow a refusal with a successful save announcement.
+    @discardableResult
+    private func editBookmarks(of id: UUID, updating note: UUID? = nil, _ edit: (inout Library) -> Void) -> Bool {
+        guard var book = bookByID(id) else { return false }
         if let work = textRereads.works[id], work == .passwordChange || work == .passwordRemoval {
             VoiceOverAnnouncer.announce(ProtectionWording.changing)
-            return
+            return false
         }
         if !book.isPasswordProtected && !book.isProtectedForDisplay {
             edit(&library)
             save()
             if let changed = bookByID(id) { LibraryPersistenceService.saveBookInfo(for: changed) }
-            return
+            return true
         }
         guard let key = UnlockedSources.readingKey(for: book.bookFileURL) else {
             VoiceOverAnnouncer.announce(ProtectionWording.lockedRefusal)
-            return
+            return false
         }
         do {
             let unchanged = Set(book.bookmarks.filter { $0.hasSealedWords && $0.id != note }.map(\.id))
@@ -75,7 +81,7 @@ extension LibraryViewModel {
             }
             var copy = Library(books: [book])
             edit(&copy)
-            guard let changed = copy.books.first else { return }
+            guard let changed = copy.books.first else { return false }
             // A PDF can open with either of two passwords. Before
             // committing new words, check that this key can also read
             // every note we keep. Removal must work with one password.
@@ -88,8 +94,10 @@ extension LibraryViewModel {
                 unchanged.contains(mark.id) ? mark : try mark.sealed(using: key)
             }
             updateBook(id: id) { $0.bookmarks = stored }
+            return true
         } catch {
             VoiceOverAnnouncer.announce(ProtectionWording.notesFailed)
+            return false
         }
     }
 

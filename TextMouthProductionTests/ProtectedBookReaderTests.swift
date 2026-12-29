@@ -129,6 +129,30 @@ final class ProtectedBookReaderTests: XCTestCase {
 
     // MARK: - The Prompt
 
+    /// Both editors keep a refused draft open. Neither the toggle nor a
+    /// phone confirmation may announce that the existing note was removed.
+    func testChangingAPasswordRefusesNoteEditsWithoutReportingSuccess() throws {
+        try prepare(hasPackage: true, initiallyLocked: false)
+        let mark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 0, label: "Keep this")
+        book.bookmarks = [mark]
+        let library = makeLibrary()
+        let reader = makeReader(in: library)
+        reader.bookmarks = [mark]
+        library.textRereads.begin(book.id, for: .passwordChange)
+        defer { library.textRereads.end(book.id) }
+        let question = PhoneBookmarkRemoval(bookID: book.id, bookmark: mark)
+        let said = VoiceOverAnnouncer.collectingAnnouncements {
+            XCTAssertNil(BookmarkPanelView.add(note: "New note", to: reader))
+            XCTAssertNil(BookmarkPanelView.saveNote("Edited", for: mark, in: reader))
+            XCTAssertNil(reader.addBookmark(at: PhoneBookmarkPlace(readingIn: reader), note: "From phone"))
+            reader.toggleBookmarkAtCurrentPosition()
+            XCTAssertFalse(question.remove(from: reader))
+        }
+        XCTAssertEqual(said.map(\.message), Array(repeating: ProtectionWording.changing, count: 5))
+        XCTAssertEqual(reader.bookmarks, [mark])
+        XCTAssertEqual(library.bookByID(book.id)?.bookmarks, [mark])
+    }
+
     /// A native PDF can already have notes made by an older TextMouth.
     /// The key is available on first unlock even with text copies off.
     func testAnOldNoteAndAnEditRemainReadableOnlyWhileOpen() throws {
