@@ -1372,8 +1372,8 @@ final class EquationTests: XCTestCase {
         let stored = Equation.storedText(from: raw)
         XCTAssertTrue(stored.contains("<!-- math: 1 -->[^1]"))
         XCTAssertTrue(stored.contains("Continued with x²<!-- math: 1 -->."))
-        XCTAssertTrue(stored.contains("\tTab paragraph with a/b<!-- math: 2 -->."))
-        XCTAssertTrue(stored.contains("Only continuation a/b<!-- math: 2 -->."))
+        XCTAssertTrue(stored.contains("\tTab paragraph with a\\/b<!-- math: 2 -->."), stored)
+        XCTAssertTrue(stored.contains("Only continuation a\\/b<!-- math: 2 -->."), stored)
         // Code blocks (8 spaces inside the footnote, 4 spaces outside) stay untouched.
         XCTAssertTrue(stored.contains("        \(square.markdown)"))
         XCTAssertTrue(stored.contains("\n    \(square.markdown)"))
