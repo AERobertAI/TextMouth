@@ -63,6 +63,55 @@ final class AudioSectionSaveTests: XCTestCase {
         XCTAssertEqual(samples.count, 20_000)
     }
 
+    /// A stop on the other side of the exchange leaves a complete
+    /// edited package. Only the library's earlier row needs to catch up.
+    func testReopeningAfterTheExchangeFinishesOnceEvenWithoutAnOriginal() async throws {
+        let (model, book, package) = try sectionBook()
+        let file = "audio/a.wav"
+        let note = package.deletingLastPathComponent().appendingPathComponent("stopped-save.json")
+        let row = try XCTUnwrap(model.library.books.firstIndex { $0.id == book.id })
+        let mark = Bookmark(number: 2, chapterIndex: 0, characterOffset: 8, label: "Later")
+        model.library.books[row].bookmarks = [mark]
+        let before = try XCTUnwrap(model.bookByID(book.id))
+        try await withSession(of: book, audioFile: file, in: model) { session in
+            try await session.setPolicyOverride(.delete)
+            try await session.perform(.cut(.init(start: 0.25, end: 0.75)))
+            // Capture the exact note that would survive a power loss.
+            _ = try await model.saveAudioEdits(
+                ofBook: book.id, audioFile: file, timeRoute: session.savedFileRoute,
+                sectionClock: session.timeline.sectionClock, exchange: { staged, live in
+                    do {
+                        let pending = try Data(contentsOf: AudioEditPackage.historyURL(in: staged))
+                        try pending.write(to: note)
+                    } catch { return EIO }
+                    return SavedFile.swapItems(staged, live)
+                }
+            )
+        }
+        let track = package.appendingPathComponent(file)
+        let rendered = try Data(contentsOf: track)
+        let after = try XCTUnwrap(model.bookByID(book.id))
+        let pending = try Data(contentsOf: note)
+        for rowAtStop in [before, after] {
+            // Stop before writing the row, then just before clearing
+            // the note. Only the former still needs its bookmark moved.
+            let index = try XCTUnwrap(model.library.books.firstIndex { $0.id == book.id })
+            model.library.books[index] = rowAtStop
+            try pending.write(to: AudioEditPackage.historyURL(in: package))
+            try await withSession(of: book, audioFile: file, in: model) { session in
+                XCTAssertNil(session.list.unfinishedSave)
+                XCTAssertNil(session.list.original)
+                XCTAssertFalse(session.hasUnsavedEdits)
+                XCTAssertEqual(session.sectionMarks.map(\.time), [0, 0.5, 1.5])
+            }
+            XCTAssertEqual(try Data(contentsOf: track), rendered)
+            XCTAssertEqual(model.bookByID(book.id)?.md5Hash, after.md5Hash)
+            XCTAssertEqual(model.bookByID(book.id)?.audioDuration, 2.5)
+            XCTAssertEqual(model.bookByID(book.id)?.bookmarks.first?.characterOffset, 3)
+            XCTAssertEqual(try AudioEditHistoryStore.routes(in: package).count, 1)
+        }
+    }
+
     /// A new manifest, a changed render or a replaced original may
     /// still have exactly the same duration as the editor's preview.
     func testSaveRejectsChangedMarksCurrentSoundAndOriginal() async throws {
