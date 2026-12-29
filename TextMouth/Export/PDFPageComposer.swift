@@ -300,7 +300,7 @@ final class PDFPageComposer {
         }
         let composer = PDFPageComposer(
             context: context, file: file, cancellation: cancellation,
-            isRightToLeft: ExportTextDirection.isRightToLeft(document: document)
+            isRightToLeft: ExportTextDirection.isRightToLeft(document)
         )
         do {
             // The PDF is ended however the drawing ends, so nothing is left open.

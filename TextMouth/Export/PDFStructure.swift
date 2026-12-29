@@ -36,24 +36,18 @@ enum PDFStructureAttribute: Equatable, Sendable {
     /// A picture that stands as a block of its own in this rectangle of its page.
     case figure(box: CGRect)
 
+    /// PDF's names for the numbers that aren't decimal (ISO 32000-1, table 347).
+    private static let numberings: [NumberedListParts.Style: String] = [
+        .lowerLetter: "LowerAlpha", .upperLetter: "UpperAlpha", .lowerRoman: "LowerRoman", .upperRoman: "UpperRoman",
+    ]
+
     /// The attribute as the bytes of a PDF file.
     var serialized: String {
         switch self {
         case .columnHeader:
             return "<< /O /Table /Scope /Column >>" // l10n: no (PDF syntax)
         case .list(let isOrdered, let style):
-            let numbering: String
-            if !isOrdered {
-                numbering = "Disc" // l10n: no (PDF syntax)
-            } else {
-                switch style {
-                case .lowerLetter: numbering = "LowerAlpha" // l10n: no (PDF syntax)
-                case .upperLetter: numbering = "UpperAlpha" // l10n: no (PDF syntax)
-                case .lowerRoman: numbering = "LowerRoman" // l10n: no (PDF syntax)
-                case .upperRoman: numbering = "UpperRoman" // l10n: no (PDF syntax)
-                case nil: numbering = "Decimal" // l10n: no (PDF syntax)
-                }
-            }
+            let numbering = isOrdered ? style.flatMap { Self.numberings[$0] } ?? "Decimal" : "Disc" // l10n: no (PDF syntax)
             return "<< /O /List /ListNumbering /\(numbering) >>" // l10n: no (PDF syntax)
         case .figure(let box):
             let corners = [box.minX, box.minY, box.maxX, box.maxY].map(PDFSyntax.number).joined(separator: " ")

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 import TextMouthParsers
 
 // MARK: - A Book's Language and Direction
@@ -54,7 +55,7 @@ package enum ExportTextDirection {
     /// to left: how a paragraph in no known language takes its direction, as
     /// HTML's `dir="auto"` does.
     package static func opensFromTheRight(_ text: String) -> Bool {
-        text.unicodeScalars.first(where: \.properties.isAlphabetic)?.isWrittenFromTheRight ?? false
+        firstLetter(of: text)?.isWrittenFromTheRight ?? false
     }
 
     /// Whether a chapter in `language` (nil when the book names none) is
@@ -66,42 +67,16 @@ package enum ExportTextDirection {
         language.map(isRightToLeft(language:)) ?? opensFromTheRight(chapterText)
     }
 
-    /// Whether `document` is written from right to left: by its known language
-    /// tag when set, else by whether its first letter in reading order is
-    /// right-to-left (as for an untagged Arabic or Hebrew `.doc`).
-    package static func isRightToLeft(document: ExportDocument) -> Bool {
+    /// Whether `document` is written from right to left: by its language when
+    /// the book names one, else by its first letter, as Formatted Text decides
+    /// for a chapter.
+    package static func isRightToLeft(_ document: ExportDocument) -> Bool {
         if let language = document.book.knownLanguage { return isRightToLeft(language: language) }
-        return firstLetterIsRightToLeft(in: document.blocks) ?? false
+        return document.blocks.firstResult { firstLetter(of: $0.plainText) }?.isWrittenFromTheRight ?? false
     }
 
-    /// Direction of the first alphabetic scalar in `blocks`, or nil when none.
-    private static func firstLetterIsRightToLeft(in blocks: [ExportBlock]) -> Bool? {
-        func check(_ text: String) -> Bool? {
-            text.unicodeScalars.first(where: \.properties.isAlphabetic)?.isWrittenFromTheRight
-        }
-        for block in blocks {
-            switch block {
-            case .heading(let heading):
-                if let dir = check(heading.plainText) { return dir }
-            case .paragraph(let runs):
-                for run in runs { if let dir = check(run.text) { return dir } }
-            case .list(let list):
-                for item in list.items {
-                    if let dir = firstLetterIsRightToLeft(in: item.blocks) { return dir }
-                }
-            case .blockQuote(let quoted):
-                if let dir = firstLetterIsRightToLeft(in: quoted) { return dir }
-            case .codeBlock(let code):
-                if let dir = check(code) { return dir }
-            case .table(let table):
-                for row in table.rows {
-                    for cell in row { if let dir = check(cell) { return dir } }
-                }
-            case .thematicBreak, .pageBreak, .navigationTarget:
-                break
-            }
-        }
-        return nil
+    private static func firstLetter(of text: String) -> Unicode.Scalar? {
+        text.unicodeScalars.first(where: \.properties.isAlphabetic)
     }
 
     /// The stretches of a paragraph's text that are set from right to left
