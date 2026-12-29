@@ -159,6 +159,15 @@ final class MarkdownFootnoteTests: XCTestCase {
         XCTAssertEqual(page.blocks.count, 2)
     }
 
+    /// No page turn is needed when the note follows on the same page.
+    /// Focus goes to the words of the note and back to the second mark.
+    @MainActor
+    func testGoBackReturnsToTheExactMarkOnTheSamePage() async throws {
+        let source = "First[^s] and second[^s].\n\n[^s]: Stamp the ticket."
+        let read = try MarkdownDocParser.parseChapterWithStructure(markdown: source)
+        try await checkLinkReturn(in: [read], to: 0, nextPageAt: nil)
+    }
+
     /// WebKit must accept the real speech map. The second mark opens the
     /// note on the next page, then Go Back returns to that exact link.
     /// The reader never gets a request to play or to open a browser.
@@ -166,7 +175,7 @@ final class MarkdownFootnoteTests: XCTestCase {
     func testGoBackReturnsToTheExactMarkAcrossPages() async throws {
         let source = "First[^s] and second[^s].\n\n[^s]: Stamp the ticket."
         let read = try MarkdownDocParser.parseChapterWithStructure(markdown: source)
-        try await checkLinkReturn(in: [read], to: 0, at: "First and second.\n\n".utf16.count)
+        try await checkLinkReturn(in: [read], to: 0, nextPageAt: "First and second.\n\n".utf16.count)
     }
 
     /// Chapter lines in a Markdown file do not restart its numbering or
@@ -200,19 +209,21 @@ final class MarkdownFootnoteTests: XCTestCase {
         XCTAssertFalse(words.contains("[^"), words)
         XCTAssertTrue(words.contains("Stamp the ticket."), words)
         XCTAssertTrue(words.contains("2. Two pounds."), words)
-        try await checkLinkReturn(in: readings, to: 1, at: 0)
+        try await checkLinkReturn(in: readings, to: 1, nextPageAt: 0)
     }
 
     /// Follow the second of two marks and return to the exact link that
     /// was pressed. A page change keeps speech where it was.
     @MainActor
     private func checkLinkReturn(
-        in readings: [(chapter: Chapter, structure: MarkdownStructure)], to destination: Int, at target: Int
+        in readings: [(chapter: Chapter, structure: MarkdownStructure)], to destination: Int, nextPageAt target: Int?
     ) async throws {
-        let pages = BookPages(breaks: [
-            PageBreak(label: "1", chapterIndex: 0, characterOffset: 0),
-            PageBreak(label: "2", chapterIndex: destination, characterOffset: target),
-        ])
+        let pages = target.map { start in
+            BookPages(breaks: [
+                PageBreak(label: "1", chapterIndex: 0, characterOffset: 0),
+                PageBreak(label: "2", chapterIndex: destination, characterOffset: start),
+            ])
+        }
         #if os(macOS)
         let host = FormattedTextHost(chapters: readings.map { $0.chapter })
         defer { host.takeDown() }
@@ -251,8 +262,8 @@ final class MarkdownFootnoteTests: XCTestCase {
             """, arguments: [:], in: nil, contentWorld: FormattedTextLockdown.world)
         XCTAssertEqual(link as? String, BookContentWording.footnoteLink("1"))
         let reached = await eventually(timeout: 30) {
-            coordinator.shown?.chapterIndex == destination && coordinator.shown?.window.lowerBound == target
-                && coordinator.isReady && coordinator.focusedBlock == 0
+            coordinator.shown?.chapterIndex == destination && coordinator.shown?.window.lowerBound == (target ?? 0)
+                && coordinator.isReady && coordinator.focusedBlock == (target == nil ? 1 : 0)
         }
         XCTAssertTrue(reached, "The note did not take focus")
         XCTAssertNil(coordinator.linkQuestion)
