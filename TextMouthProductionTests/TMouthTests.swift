@@ -6,6 +6,7 @@ import XCTest
 @testable import TextMouthParsers
 
 /// Exercise the same dispatcher and streams as Terminal, entirely in process.
+@MainActor
 final class TMouthTests: XCTestCase {
     /// The captured bytes and exit status of one invocation.
     private struct Result {
@@ -165,5 +166,81 @@ final class TMouthTests: XCTestCase {
             refused(result)
             XCTAssertTrue(result.error.contains("12"), result.error)
         }
+    }
+
+    /// Exercise every advertised text writer. An EPUB written in Terminal
+    /// comes back through the reader with the words and headings intact.
+    func testConvertsWithTheAppsWritersWithoutPrintingTheFile() throws {
+        let file = try TextPipelineFixtures.writeText("# Telephone exchange\n\nConnect line eight.", named: "Calls.md", for: self)
+        let folder = try TextPipelineFixtures.temporaryFolder(for: self)
+        XCTAssertEqual(Set(TMouth.formats), ["txt", "md", "html", "doc", "docx", "odt", "rtf", "epub", "pdf", "brf", "pef"])
+        for format in TMouth.formats {
+            let target = folder.appendingPathComponent("Output." + format)
+            let result = call(["convert", file.path, "--to", format, "--out", target.path])
+            XCTAssertEqual(result.status, 0, "\(format) \(result.error)")
+            XCTAssertEqual(result.text, folder.resolvingSymlinksInPath().appendingPathComponent(target.lastPathComponent).path + "\n")
+            XCTAssertGreaterThan(try Data(contentsOf: target).count, 0)
+            if ["md", "txt", "epub"].contains(format) {
+                let text = call(["read", target.path])
+                XCTAssertTrue(text.text.contains("Connect line eight."), text.error)
+                if format == "epub" { XCTAssertTrue(text.text.contains("Telephone exchange"), text.text) }
+            }
+        }
+        let sibling = call(["convert", file.path, "--to", "text"])
+        XCTAssertTrue(sibling.text.hasSuffix("/Calls.txt\n"), sibling.error)
+        for name in ["speech", "mp3", "other"] { refused(call(["convert", file.path, "--to", name])) }
+    }
+
+    /// A force request never replaces the source through another name,
+    /// follows a link, or touches a package. A separate output is replaceable.
+    func testConvertNeedsForceAndNeverReplacesItsInputOrALink() throws {
+        let file = try TextPipelineFixtures.writeText("The service starts at nine.", named: "Timetable.txt", for: self)
+        let original = try Data(contentsOf: file)
+        let folder = try TextPipelineFixtures.temporaryFolder(for: self)
+        let saved = folder.appendingPathComponent("Other.txt")
+        let hard = folder.appendingPathComponent("Hard link")
+        let link = folder.appendingPathComponent("Symbolic link")
+        let package = folder.appendingPathComponent("Book.tmb")
+        let manager = FileManager.default
+        try manager.createDirectory(at: package, withIntermediateDirectories: false)
+        try manager.linkItem(at: file, to: hard)
+        try manager.createSymbolicLink(at: link, withDestinationURL: saved)
+        let previous = Data("Other words".utf8)
+        try previous.write(to: saved)
+        let args = ["convert", file.path, "--to", "txt", "--out"]
+        for target in [file, hard, link, package, package.appendingPathComponent("content.md")] {
+            refused(call(args + [target.path, "--force"]))
+        }
+        refused(call(args + [saved.path]))
+        XCTAssertEqual(try Data(contentsOf: saved), previous)
+        XCTAssertEqual(try Data(contentsOf: hard), original)
+        XCTAssertEqual(try Data(contentsOf: file), original)
+        XCTAssertEqual(try manager.contentsOfDirectory(atPath: package.path), [])
+        let success = call(args + [saved.path, "--force"])
+        XCTAssertEqual(success.status, 0, success.error)
+        XCTAssertTrue(try String(contentsOf: saved, encoding: .utf8).contains("starts at nine"))
+    }
+
+    /// A new or changed file is someone else's, even if its name was
+    /// free or --force referred to an earlier file at the same name.
+    func testWriterFailureAndChangedDestinationKeepTheOtherFile() throws {
+        let input = try TextPipelineFixtures.writeText("Source", named: "Source.txt", for: self)
+        let target = input.deletingLastPathComponent().appendingPathComponent("New.txt")
+        let command = TMouth(output: { _ in XCTFail("Unexpected success") })
+        let other = Data("New document".utf8)
+        for force in [false, true] {
+            let replacement = other + Data([force ? 1 : 0])
+            XCTAssertThrowsError(try command.publish(target, replacing: force, source: input) { scratch, _ in
+                try Data("Finished".utf8).write(to: scratch)
+                try replacement.write(to: target, options: .atomic)
+            })
+            XCTAssertEqual(try Data(contentsOf: target), replacement)
+        }
+        let before = try Data(contentsOf: target)
+        XCTAssertThrowsError(try command.publish(target, replacing: true, source: input) { scratch, _ in
+            try Data("Half".utf8).write(to: scratch)
+            throw TMouth.Failure.failed
+        })
+        XCTAssertEqual(try Data(contentsOf: target), before)
     }
 }

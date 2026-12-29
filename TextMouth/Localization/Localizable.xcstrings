@@ -882373,6 +882373,318 @@
         }
       }
     },
+    "tmouth.convert" : {
+      "comment" : "Terminal help for convert. Keep --force.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "حوّل ملفًا، ولا تستبدل ملف الإخراج الموجود إلا باستخدام --force."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ফাইল রূপান্তর করুন এবং কেবল --force ব্যবহার করলেই আগের আউটপুট ফাইল প্রতিস্থাপন করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Konvertiere eine Datei und ersetze die vorhandene Ausgabedatei nur mit --force."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Convert a file, replacing an existing output only with --force."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Convierte un archivo y reemplaza la salida existente solo si usas --force."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فایل را تبدیل کنید و فقط با --force فایل خروجی موجود را جایگزین کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Convertissez un fichier en ne remplaçant le fichier de sortie existant qu’avec --force."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "המרת קובץ והחלפת קובץ פלט קיים רק באמצעות --force."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "फ़ाइल बदलें और मौजूदा आउटपुट फ़ाइल को केवल --force के साथ बदलें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Konversi file dan ganti file keluaran yang ada hanya dengan --force."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Converti un file e sostituisci il file di destinazione esistente solo con --force."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ファイルを変換します。既存の出力ファイルを置き換えるには --force を指定します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "파일을 변환합니다. 기존 출력 파일은 --force를 사용할 때만 대치합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Converteer een bestand en vervang het bestaande uitvoerbestand alleen met --force."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Przekonwertuj plik, zastępując istniejący plik wyjściowy tylko z opcją --force."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Converta um arquivo e substitua o arquivo de saída existente somente com --force."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Преобразуйте файл, заменяя существующий выходной файл только с параметром --force."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Konvertera en fil och ersätt en befintlig utdatafil endast med --force."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "แปลงไฟล์และแทนที่ไฟล์ผลลัพธ์เดิมเมื่อใช้ --force เท่านั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dosyayı dönüştürün ve mevcut çıktı dosyasını yalnızca --force ile değiştirin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Перетворіть файл, замінюючи наявний вихідний файл лише з параметром --force."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فائل تبدیل کریں اور موجودہ آؤٹ پٹ فائل کو صرف --force کے ساتھ بدلیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chuyển đổi tệp, chỉ thay thế tệp đầu ra hiện có khi dùng --force."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "转换文件，仅在使用 --force 时才替换现有输出文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "轉換檔案，只有使用 --force 時才會取代現有的輸出檔案。"
+          }
+        }
+      }
+    },
+    "tmouth.destination" : {
+      "comment" : "Unsafe or occupied Terminal output path.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اختر اسمًا جديدًا خارج المكتبة وحزم الكتب."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "লাইব্রেরি ও বইয়ের প্যাকেজগুলোর বাইরে একটি নতুন নাম বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wähle einen neuen Namen außerhalb der Bibliothek und der Buchpakete."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a new name outside the library and book packages."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Elige un nombre nuevo fuera de la biblioteca y de los paquetes de libros."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نامی تازه بیرون از کتابخانه و بسته‌های کتاب انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Choisissez un nouveau nom en dehors de la bibliothèque et des paquets de livres."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "יש לבחור שם חדש מחוץ לספרייה ולחבילות הספרים."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "लाइब्रेरी और किताब के पैकेज से बाहर नया नाम चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pilih nama baru di luar perpustakaan dan paket buku."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Scegli un nuovo nome fuori dalla libreria e dai pacchetti dei libri."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ライブラリとブックパッケージの外で新しい名前を選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "보관함과 책 패키지 밖에서 새 이름을 선택하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kies een nieuwe naam buiten de bibliotheek en de boekpakketten."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wybierz nową nazwę poza biblioteką i pakietami książek."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Escolha um novo nome fora da biblioteca e dos pacotes de livros."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Выберите новое имя вне библиотеки и пакетов книг."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Välj ett nytt namn utanför biblioteket och bokpaketen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เลือกชื่อใหม่นอกคลังและแพ็กเกจหนังสือ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitaplığın ve kitap paketlerinin dışında yeni bir ad seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Виберіть нове ім’я поза бібліотекою та пакетами книг."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لائبریری اور کتابوں کے پیکیج سے باہر نیا نام منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chọn tên mới bên ngoài thư viện và các gói sách."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "请在书库和图书包之外选择一个新名称。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "請在書庫和書籍套件之外選擇新名稱。"
+          }
+        }
+      }
+    },
     "tmouth.failed" : {
       "comment" : "Terminal failure without a more specific cause.",
       "extractionState" : "manual",

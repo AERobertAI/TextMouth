@@ -11,7 +11,7 @@ struct TMouth {
     var password: () -> Secret? = { terminalPassword() }
 
     /// Only a complete, checked request reaches a reader or writer.
-    func run(_ arguments: [String]) -> Int32 {
+    @MainActor func run(_ arguments: [String]) -> Int32 {
         do {
             let request = try Request(arguments)
             switch request.command {
@@ -22,11 +22,16 @@ struct TMouth {
                 try line("tmouth read FILE [--chapter N] [--headings]") // l10n: no (shell syntax)
                 try line(TMouthWording.info)
                 try line("tmouth info FILE [--json]") // l10n: no (shell syntax)
+                try line(TMouthWording.convert)
+                try line("tmouth convert FILE --to FORMAT [--out FILE] [--force]") // l10n: no (shell syntax)
+                try line(Self.formats.joined(separator: ", "))
             case "read":
                 try read(request)
             case "info":
                 let file = try request.single(["--json"])
                 try show(try book(at: URL(fileURLWithPath: file)).info, json: request.json)
+            case "convert":
+                try convert(request)
             default: throw Failure.usage
             }
             return 0

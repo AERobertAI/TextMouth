@@ -132,7 +132,7 @@ enum TextMouthPaths {
     /// and the background saves and logs that follow the root never leave
     /// the sandbox. Only a move a test publishes, into a folder of its own,
     /// takes the root elsewhere, until the test puts it back.
-    private static func customRootPath(for runtime: TextMouthRuntime) -> String? {
+    static func customRootPath(for runtime: TextMouthRuntime) -> String? {
         guard !runtime.isHostedTest,
               let path = DataDirectoryPreferences.customPath.read(from: runtime.preferences),
               !path.isEmpty else {
