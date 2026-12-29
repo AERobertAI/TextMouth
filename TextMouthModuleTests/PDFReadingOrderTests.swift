@@ -242,4 +242,66 @@ final class PDFReadingOrderTests: XCTestCase {
         XCTAssertEqual(text.components(separatedBy: "37 Market Street").count - 1, 3)
         XCTAssertEqual(text.components(separatedBy: "Room 120").count - 1, 3)
     }
+
+    /// The first column stops in mid-sentence. A small note physically
+    /// below it comes before the top of the right column in PDFKit's text.
+    func testFootnoteWaitsUntilTheSentenceHasContinuedInTheNextColumn() throws {
+        let text = try twoColumns(leftTop: 175)
+        XCTAssertTrue(text.contains("The committee will meet on the first Sunday in May."), text)
+        let body = try XCTUnwrap(text.range(of: "The office is open from ten to four."))
+        let note = try XCTUnwrap(text.range(of: "1 The date appears on the notice."))
+        XCTAssertLessThan(body.lowerBound, note.lowerBound)
+        XCTAssertEqual(text.components(separatedBy: "Each district has its own number.").count - 1, 1)
+    }
+
+    /// The same type change halfway down a page can be a quotation or
+    /// another paragraph. There isn't enough evidence to move it.
+    func testSmallTextInsideAColumnStaysInPrintOrder() throws {
+        let text = try twoColumns(leftTop: 410)
+        let body = try XCTUnwrap(text.range(of: "The committee will meet"))
+        let inset = try XCTUnwrap(text.range(of: "1 The date appears on the notice."))
+        let continuation = try XCTUnwrap(text.range(of: "on the first Sunday in May."))
+        XCTAssertLessThan(body.lowerBound, inset.lowerBound)
+        XCTAssertLessThan(inset.lowerBound, continuation.lowerBound)
+    }
+
+    /// Read the interrupted sentence all the way through, then keep the
+    /// caption and note together before the next full sentence.
+    func testACaptionOverTheSecondColumnAlsoWaits() throws {
+        let text = try twoColumns(leftTop: 175, withCaption: true)
+        let continuation = try XCTUnwrap(text.range(of: "will meet on the first Sunday in May."))
+        let caption = try XCTUnwrap(text.range(of: "Diagram 2. Public meeting rooms."))
+        let note = try XCTUnwrap(text.range(of: "1 The date appears on the notice."))
+        let next = try XCTUnwrap(text.range(of: "Enquiries can be sent to the office."))
+        XCTAssertLessThan(continuation.lowerBound, caption.lowerBound)
+        XCTAssertLessThan(caption.lowerBound, note.lowerBound)
+        XCTAssertLessThan(note.lowerBound, next.lowerBound)
+    }
+
+    /// Use the same text operators, gutter and line spacing at either height.
+    private func twoColumns(leftTop: Int, withCaption: Bool = false) throws -> String {
+        var pdf = RawPDF()
+        let font = pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+        let left = [
+            "The book lists two towns in each district.", "Each town has a number and a separate",
+            "entry for the date of the next meeting.", "The committee can change that date if",
+            "a member asks. The committee will meet"
+        ]
+        let inset = ["1 The date appears on the notice.", "Each district has its own number."]
+        let right = [
+            "on the first Sunday in May.", "Enquiries can be sent to the office.",
+            "The committee meets in the public hall.", "The office is open from ten to four."
+        ]
+        var rows: [String] = []
+        var groups = [(left, 50, leftTop, 12, 16), (inset, 50, leftTop - 86, 9, 10)]
+        if withCaption { groups.append((["Diagram 2. Public meeting rooms."], 330, leftTop + 42, 9, 10)) }
+        groups.append((right, 330, leftTop, 12, 16))
+        for (lines, x, y, size, spacing) in groups {
+            for (index, words) in lines.enumerated() {
+                rows.append("BT /F \(size) Tf \(x) \(y - spacing * index) Td (\(words)) Tj ET")
+            }
+        }
+        pdf.addPage(rows.joined(separator: "\n"), entries: "/Resources << /Font << /F \(font) 0 R >> >>")
+        return try PDFTextParser.extract(from: PDFFixtures.write(pdf, for: self), recognizer: nil).markdown
+    }
 }

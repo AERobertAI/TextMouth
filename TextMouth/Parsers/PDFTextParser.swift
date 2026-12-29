@@ -322,8 +322,11 @@ package enum PDFTextParser {
         let recognition = regions.isEmpty ? nil : ocr.recognize(regions, on: page)
         guard let recognition, !recognition.lines.isEmpty else {
             let diagnosis = PDFPageDiagnosis(pageNumber: number, source: .embedded, recognition: recognition?.outcome ?? .notNeeded)
-            let text = joinLinesIntoParagraphs(lines, keepingDivisions: true)
+            // Use the original line numbers for bounds before moving any
+            // note. A page with recognized lines keeps the merger's order.
             let margins = marginLines(of: lines, number: number, detectsHeadings: detectsHeadings, layout: &layout)
+            finishColumn(in: &lines, layout: &layout)
+            let text = joinLinesIntoParagraphs(lines, keepingDivisions: true)
             return PageReading(markdown: text, diagnosis: diagnosis, margins: margins)
         }
 
@@ -591,6 +594,61 @@ package enum PDFTextParser {
         }
     }
 
+    /// A footnote below the left column sometimes comes between two halves
+    /// of a sentence. Only cross a clear gutter when the type gets smaller
+    /// and then resumes higher up in the same size, with a lower-case word.
+    /// Stay in PDFKit's order whenever a single rectangle fails this test.
+    private static func finishColumn(in lines: inout [TextLine], layout: inout Layout) {
+        guard lines.count >= 3 else { return }
+        for start in 1..<(lines.count - 1) {
+            let prior = lines[start - 1]
+            let size = prior.fontSize
+            guard size > 0, lines[start].fontSize < size * 0.93, !prior.isHeading,
+                  prior.text.last?.isLetter == true else { continue }
+            var end = start
+            while end < lines.count && end - start < 32 && !lines[end].isHeading && lines[end].fontSize < size * 0.93 {
+                end += 1
+            }
+            guard end > start, end < lines.count, !lines[end].isHeading,
+                  abs(lines[end].fontSize - size) < 0.5, lines[end].text.first?.isLowercase == true,
+                  let left = layout.box(start - 1), let right = layout.box(end) else { continue }
+            let page = layout.visible
+            guard left.width > page.width * 0.25, left.maxX < page.midX,
+                  left.midY < page.minY + page.height * 0.23, right.minX > page.midX,
+                  right.midY > left.midY + 4 * size else { continue }
+
+            // Some files interleave labels and a caption above the second
+            // column with the note below the first. Keep each group in order.
+            var note: [TextLine] = []
+            var figure: [TextLine] = []
+            for index in start..<end {
+                guard let box = layout.box(index) else { return }
+                if box.maxX < page.midX && box.midY < left.minY {
+                    note.append(lines[index])
+                } else if box.minX > page.midX && box.midY > right.maxY {
+                    figure.append(lines[index])
+                } else {
+                    return
+                }
+            }
+            guard !note.isEmpty else { continue }
+
+            // Read a note at the last complete sentence, or a figure and
+            // its note just after the sentence spanning its two columns.
+            // A page can itself end in the middle of the next sentence.
+            let complete: (TextLine) -> Bool = { line in
+                !line.isHeading && abs(line.fontSize - size) < 0.5 && line.text.last.map { ".!?".contains($0) } == true
+            }
+            let rest = lines[end...]
+            guard let stop = figure.isEmpty ? rest.lastIndex(where: complete) : rest.firstIndex(where: complete) else { return }
+            note[0].startsParagraph = true
+            if !figure.isEmpty { figure[0].startsParagraph = true }
+            if stop + 1 < lines.count { lines[stop + 1].startsParagraph = true }
+            lines.replaceSubrange(start...stop, with: Array(lines[end...stop]) + figure + note)
+            return
+        }
+    }
+
     // MARK: - Running heads and folios
 
     /// Count pages, not occurrences on one page. A folio can share its line
@@ -692,6 +750,8 @@ package enum PDFTextParser {
         var followingLines = 0
         /// Outline entries after this title with no printed line of their own.
         var followingHeadings = ""
+        /// A moved note or figure and the text after it stand apart.
+        var startsParagraph = false
 
         /// The Markdown written when the printed line starts a heading.
         var heading: String {
@@ -935,8 +995,8 @@ package enum PDFTextParser {
             while i + 1 < lines.count {
                 let nextLine = lines[i + 1]
 
-                // Stop joining if the next line is a heading
-                if nextLine.isHeading { break }
+                // Keep headings and moves across columns separate.
+                if nextLine.isHeading || nextLine.startsParagraph { break }
 
                 // Stop joining if there's a significant font size change
                 // (suggests a different text block)
