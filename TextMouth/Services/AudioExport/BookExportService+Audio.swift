@@ -65,7 +65,7 @@ extension BookExportService {
             if conversion.joinsTracks {
                 return [planned(folder, from: source.folder, bytes: item.byteCount, source: source)]
             }
-            return zip(source.tracks, source.separateTracks()).map { track, one in
+            return source.tracks.mapPairs(with: source.separateTracks()) { track, one in
                 planned((track.name as NSString).deletingPathExtension, from: source.url(of: track), bytes: track.byteCount, source: one)
             }
         }
@@ -198,7 +198,7 @@ extension BookExportService {
         return AudioExportSource(
             folder: package,
             tracks: [offered],
-            headings: zip(index?.chapters ?? [], starts).map { AudioExportSource.Heading(title: $0.title, track: 0, start: $1) },
+            headings: (index?.chapters ?? []).mapPairs(with: starts) { AudioExportSource.Heading(title: $0.title, track: 0, start: $1) },
             title: title,
             details: record?.metadata.details?.over(NamedDetails()) ?? NamedDetails()
         )

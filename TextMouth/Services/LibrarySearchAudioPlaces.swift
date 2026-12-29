@@ -148,7 +148,7 @@ struct LibrarySearchAudioPlaces: Sendable {
             chapterTitles: chapterTitles,
             bookTitle: bookTitle
         )
-        return zip(matches, titles).map { match, title in
+        return matches.mapPairs(with: titles) { match, title in
             guard chapterLengths.indices.contains(match.chapterIndex),
                   match.characterOffset >= 0,
                   match.characterOffset <= chapterLengths[match.chapterIndex] else { return match }

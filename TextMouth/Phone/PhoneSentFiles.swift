@@ -126,7 +126,7 @@ struct PhoneSentFiles {
     mutating func handOver(_ files: [URL], copiedTo copies: [URL], books: [URL], cancellation: ImportCancellation) {
         guard files.contains(where: isSent) else { return }
         let bookSet = Set(books)
-        let items = zip(files, copies).map { file, copy in
+        let items = files.mapPairs(with: copies) { file, copy in
             Item(file: file, copyPath: copy.standardizedFileURL.path, isBook: bookSet.contains(copy))
         }
         batches.append(Batch(items: items, cancellation: cancellation))

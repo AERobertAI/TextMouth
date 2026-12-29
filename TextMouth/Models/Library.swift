@@ -3,6 +3,17 @@ import TextMouthBase
 import TextMouthParsers
 
 extension Sequence {
+    /// Apply one change to each pair, in order, stopping with the shorter
+    /// sequence. Share the zip and map across the different kinds of saved
+    /// places and their findings, chapters and their sentences, and tracks.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
+    func mapPairs<Other: Sequence, Value>(
+        with other: Other, _ transform: ((Element, Other.Element)) throws -> Value
+    ) rethrows -> [Value] {
+        try zip(self, other).map(transform)
+    }
+
     /// Index the rows in their given order. A repeated ID or path in a
     /// saved library or a sync file must resolve to its first occurrence,
     /// just as a search from the start of the rows would.

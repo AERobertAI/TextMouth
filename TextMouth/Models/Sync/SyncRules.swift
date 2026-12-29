@@ -70,7 +70,7 @@ struct SyncRules: Equatable, Sendable {
         guard let set = try? TranscriptCleanupRuleSet.decoded(bytes),
               let file = try? JSONDecoder().decode(JSONValue.self, from: bytes),
               case .array(let written)? = file["rules"], written.count == set.rules.count else { return nil }
-        let rules = zip(set.rules, written).map { rule, value in
+        let rules = set.rules.mapPairs(with: written) { rule, value in
             // The fields TextMouth reads, as it reads them; any other field the user wrote stays with the rule.
             var fields: [String: JSONValue] = [:]
             if case .object(let members) = value { fields = members }
