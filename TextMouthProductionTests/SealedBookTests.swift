@@ -265,18 +265,47 @@ final class SealedBookTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: peer.appendingPathComponent(SealedText.optOut).path))
     }
 
-    /// A sync can replace the source while the previous device's local
-    /// cache and index remain. Only text known to be replaceable may go.
-    func testArrivingWrapperRetiresThePreviousReadingButPreservesALocalEdit() throws {
+    /// A scan recognized by this reader with both file digests in place.
+    private func scannedBook() throws -> Book {
         var earlier = try makeBook()
         let file = earlier.bookFileURL
         let markdown = MarkdownCacheService.cacheURL(for: earlier)
-        let index = TextMouthPaths.contentIndexPath(in: earlier.tmbDirectory)
         try SavedFile.write(words, to: markdown)
         let original = FileFingerprint(stamp: try XCTUnwrap(FileStamp(of: file)), digest: earlier.md5Hash)
         let cache = FileFingerprint(stamp: try XCTUnwrap(FileStamp(of: markdown)), digest: try ContentChecksum.md5Hash(of: markdown))
         earlier.textCacheFingerprint = TextCacheFingerprint(source: original, cache: cache)
+        earlier.cacheFormatVersion = MarkdownCacheService.currentCacheVersion
+        earlier.pageReaderVersion = PageReaderVersions.current(for: earlier.format)
         try earlier.makeBookInfo().save(to: earlier.tmbDirectory)
+        return earlier
+    }
+
+    /// Same file name, reader version, length and date, but a different
+    /// source underneath a scan. The first reading must show the new text.
+    func testOnlyTheScanOfTheCurrentSourceSeedsTheSealedReading() throws {
+        let current = try scannedBook()
+        let kept = try BookProtection.apply(.protect(password), to: current).book
+        XCTAssertTrue(FileManager.default.fileExists(atPath: kept.tmbDirectory.appendingPathComponent(SealedText.name).path))
+        let earlier = try scannedBook()
+        let file = earlier.bookFileURL
+        let date = try XCTUnwrap(file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+        let replacement = Data(repeating: 65, count: words.count)
+        try SavedFile.write(replacement, to: file)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+        let wrapped = try BookProtection.apply(.protect(password), to: earlier).book
+        XCTAssertFalse(FileManager.default.fileExists(atPath: wrapped.tmbDirectory.appendingPathComponent(SealedText.name).path))
+        try UnlockedSources.unlock(fileAt: file, format: wrapped.format, password: password)
+        defer { UnlockedSources.release(file) }
+        let read = try BookContentAnalysisService.load(book: wrapped)
+        XCTAssertTrue(read.content.chapters.map(\.text).joined().contains(String(decoding: replacement, as: UTF8.self)))
+    }
+
+    /// A sync can replace the source while the previous device's local
+    /// cache and index remain. Only text known to be replaceable may go.
+    func testArrivingWrapperRetiresThePreviousReadingButPreservesALocalEdit() throws {
+        let earlier = try scannedBook()
+        let markdown = MarkdownCacheService.cacheURL(for: earlier)
+        let index = TextMouthPaths.contentIndexPath(in: earlier.tmbDirectory)
         _ = try BookProtection.apply(.protect(password), to: earlier)
         try SavedFile.write(words, to: markdown)
         try SavedFile.write(words, to: index)

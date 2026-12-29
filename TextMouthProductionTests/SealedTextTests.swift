@@ -123,6 +123,11 @@ final class SealedTextTests: XCTestCase {
         _ = SealedText.load(book, regenerate: false, read: read)
         _ = SealedText.load(book, regenerate: true, read: read)
         XCTAssertEqual(reads, 5)
+        book.htmlReading = .article
+        _ = SealedText.load(book, regenerate: false, read: read)
+        book.brailleTableVersion = "updated"
+        _ = SealedText.load(book, regenerate: false, read: read)
+        XCTAssertEqual(reads, 7)
     }
 
     /// Neither switch can leave a copy behind, including when recognition

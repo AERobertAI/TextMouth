@@ -74,21 +74,29 @@ enum SealedText {
     /// of how this book reads tables, margins, text or braille characters.
     private static func context(_ book: Book) -> Data {
         let format = book.originalReadingFormat
-        let fields = ["TextMouth.Reading.1", String(ReadingTextCache.formatVersion),
-                      MarkdownCacheService.currentCacheVersion, BookContentIndex.currentVersion,
-                      format.rawValue, PageReaderVersions.current(for: format) ?? "",
-                      book.tableReading?.rawValue ?? "", book.marginReading?.rawValue ?? "",
-                      book.textEncoding ?? "", book.brailleFileCode ?? ""]
-        return Data(fields.joined(separator: "\0").utf8)
+        let fields: [String?] = [
+            "TextMouth.Reading.1", String(ReadingTextCache.formatVersion), MarkdownCacheService.currentCacheVersion,
+            BookContentIndex.currentVersion, format.rawValue, PageReaderVersions.current(for: format),
+            book.tableReading?.rawValue, book.marginReading?.rawValue, book.htmlReading?.rawValue,
+            book.textEncoding, book.textEncodingSource?.rawValue, book.brailleTable, book.brailleTableVersion,
+            book.brailleFileCode
+        ]
+        return Data(fields.map { $0 ?? "" }.joined(separator: "\0").utf8)
     }
 
     /// Protecting a scanned book can keep its existing reading straight
     /// away, without a second recognition just to seed the cache.
     static func seed(from book: Book, in folder: URL, key: SymmetricKey) {
-        guard preference.read(from: TextMouthRuntime.current.preferences), enabled(for: book),
-              book.editedText != nil || (book.cacheFormatVersion == MarkdownCacheService.currentCacheVersion
-                  && book.pageReaderVersion == PageReaderVersions.current(for: book.format)),
-              let content = try? MarkdownCacheService.loadFromCache(for: book),
+        guard preference.read(from: TextMouthRuntime.current.preferences), enabled(for: book) else { return }
+        if book.editedText == nil {
+            // A replacement can have the same length and date. Never give
+            // the new file its predecessor's scan under the new key.
+            guard book.cacheFormatVersion == MarkdownCacheService.currentCacheVersion,
+                  book.pageReaderVersion == PageReaderVersions.current(for: book.format),
+                  let expected = book.textCacheFingerprint?.source.digest,
+                  FileFingerprint(of: book.bookFileURL, hasher: .md5)?.digest == expected else { return }
+        }
+        guard let content = try? MarkdownCacheService.loadFromCache(for: book),
               let data = try? seal(content, key: key, aad: context(book)) else { return }
         try? SavedFile.write(data, to: folder.appendingPathComponent(name))
     }
