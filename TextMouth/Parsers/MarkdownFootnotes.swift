@@ -14,6 +14,9 @@ package struct MarkdownFootnotes {
     package let markdown: String
     /// Only links made by this pass can give Formatted Text a note.
     private let prefix: String
+    /// Which notes begin here. A mark elsewhere can find the chapter
+    /// to ask for the exact offset without walking every chapter again.
+    private(set) var definitions: Set<Int> = []
 
     /// Recover the two ends of a pair from this chapter's empty links.
     /// No temporary label or destination belongs in the recorded structure.
@@ -41,45 +44,82 @@ package struct MarkdownFootnotes {
         source.containsUTF8Byte(UInt8(ascii: "^")) && source.contains("[^") && source.contains("]:")
     }
 
-    /// Make the reading copy on the walk's stack, before the walk begins.
-    /// Only the launch comparison needs the former reading of these bytes.
-    package init(_ source: String, limits: MarkupGuard.Limits, enabled: Bool = true) throws {
-        guard enabled, Self.mayHaveDefinition(source) else {
-            markdown = source
-            prefix = ""
-            return
+    /// The ordinary reading of a chapter without notes, also used at
+    /// launch to recover the words a place counted before notes.
+    init(unchanged source: String) {
+        markdown = source
+        prefix = ""
+    }
+
+    /// Make the reading copy of a single chapter on the walk's stack.
+    package init(_ source: String, limits: MarkupGuard.Limits) throws {
+        guard Self.mayHaveDefinition(source) else { self.init(unchanged: source); return }
+        self = try Self.resolved([(title: "", content: source)], limits: limits)[0] ?? Self(unchanged: source)
+    }
+
+    /// One Markdown file can have TextMouth chapter lines. Links and code
+    /// end at a chapter, but a note can be cited anywhere in the file.
+    /// Ordinary books, and those read as one chapter, need no work here.
+    package static func byChapter(_ sections: [(title: String, content: String)]) -> [Int: Self] {
+        guard sections.count > 1, sections.contains(where: { mayHaveDefinition($0.content) }) else { return [:] }
+        let limits = MarkupGuard.limits
+        do {
+            return try MarkupGuard.onLargeStack { try resolved(sections, limits: limits) }
+        } catch {
+            // Let each chapter's own walk report a nesting refusal and
+            // apply the reader's or the exporter's rule for that chapter.
+            return [:]
         }
-        let bytes = Array(source.utf8)
-        let candidates = Self.candidates(in: bytes)
-        guard candidates.contains(where: \.isDefinition) else {
-            markdown = source
-            prefix = ""
-            return
-        }
+    }
+
+    /// Find definitions first, then number only the marks they answer, in
+    /// chapter and source order. Never pair an example inside code or a link.
+    private static func resolved(
+        _ sections: [(title: String, content: String)], limits: MarkupGuard.Limits
+    ) throws -> [Int: Self] {
         // A private spelling also keeps a link the author wrote, even an
         // empty one, from ever being mistaken for a generated destination.
         let name = "tmfn\(UUID().uuidString.prefix(8))" // l10n: no (temporary Markdown label)
-        let prose = try Self.inProse(candidates, in: bytes, name: name, limits: limits)
-        var definitions: [String: Int] = [:]
-        for (index, candidate) in candidates.enumerated() where prose.contains(index) && candidate.body != nil {
-            if definitions[candidate.label] == nil { definitions[candidate.label] = index }
+        var parts: [(index: Int, marks: [Candidate])] = []
+        var labels: Set<String> = []
+        for (index, section) in sections.enumerated() where section.content.containsUTF8Byte(UInt8(ascii: "^")) {
+            let bytes = Array(section.content.utf8)
+            let possible = candidates(in: bytes)
+            guard !possible.isEmpty else { continue }
+            let prose = try inProse(possible, in: bytes, name: name, limits: limits)
+            let marks = possible.indices.compactMap { prose.contains($0) ? possible[$0] : nil }
+            for mark in marks where mark.body != nil { labels.insert(mark.label) }
+            if !marks.isEmpty { parts.append((index, marks)) }
         }
         var numbers: [String: Int] = [:]
-        for (index, candidate) in candidates.enumerated() where prose.contains(index) && !candidate.isDefinition {
-            if definitions[candidate.label] != nil, numbers[candidate.label] == nil {
-                numbers[candidate.label] = numbers.count + 1
+        for part in parts {
+            for mark in part.marks where !mark.isDefinition && labels.contains(mark.label) && numbers[mark.label] == nil {
+                numbers[mark.label] = numbers.count + 1
             }
         }
+        var result: [Int: Self] = [:]
+        for part in parts {
+            result[part.index] = Self(
+                sections[part.index].content, marks: part.marks, name: name, numbers: numbers, remaining: &labels
+            )
+        }
+        return result
+    }
 
+    /// Replace only matched marks and the first nonempty definition for
+    /// each. Keep all other words in place, even in a duplicate definition.
+    private init(_ source: String, marks: [Candidate], name: String, numbers: [String: Int], remaining: inout Set<String>) {
+        let bytes = Array(source.utf8)
         var result: [UInt8] = []
         var next = 0
-        for (index, candidate) in candidates.enumerated() where prose.contains(index) {
+        for candidate in marks {
             let start = candidate.range.lowerBound
             guard start >= next else { continue }
             result += bytes[next..<start]
             next = candidate.range.upperBound
             let number = numbers[candidate.label]
-            if candidate.isDefinition, let number, definitions[candidate.label] == index, let body = candidate.body {
+            if let number, let body = candidate.body, remaining.remove(candidate.label) != nil {
+                definitions.insert(number)
                 // A fresh list takes this number even after another list.
                 // The writers join adjoining numbered parts again.
                 result += "\n\n<!-- -->\n\n\(number). [](#\(name)-d\(number))".utf8

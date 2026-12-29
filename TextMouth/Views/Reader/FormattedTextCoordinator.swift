@@ -1610,19 +1610,24 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         VoiceOverAnnouncer.announce(BookContentWording.linkLeadsNowhere, from: webView.window)
     }
 
-    /// Shows the page of the chapter shown that holds `offset`, where a link
+    /// Shows the page of the chosen chapter that holds `offset`, where a link
     /// within the book goes, and puts focus on `target` there. When the page
     /// shown is that one already, focus goes to the block at `offset`.
-    private func turnPage(to offset: Int, focusing target: FocusTarget) {
-        guard let shown, let chapter = reader?.chapter(shown.chapterIndex) else { return }
-        let window = window(of: chapter, index: shown.chapterIndex, around: offset)
-        guard window != shown.window else {
-            if let block = self.chapter?.blockIndex(at: offset) { focusBlock(block) }
-            return
+    @discardableResult
+    private func turnPage(to offset: Int, in chapterIndex: Int? = nil, focusing target: FocusTarget) -> Bool {
+        guard let shown else { return false }
+        let index = chapterIndex ?? shown.chapterIndex
+        guard let chapter = reader?.chapter(index) else { return false }
+        let window = window(of: chapter, index: index, around: offset)
+        guard index != shown.chapterIndex || window != shown.window else {
+            guard let block = self.chapter?.blockIndex(at: offset) else { return false }
+            focusBlock(block)
+            return true
         }
         lastScroll = now()
-        load(chapter, index: shown.chapterIndex, window: window)
+        load(chapter, index: index, window: window)
         focus(target)
+        return true
     }
 
     /// Go Back after a link within the book: brings the view back to the
@@ -1867,14 +1872,15 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         case "link": // l10n: no (a message's type)
             notePressedLink(block)
         case "note": // l10n: no (a message's type)
-            // Only the generated page has chapter offsets for its marks.
+            // Only the generated page has destinations for its marks.
             // Use the same page turn and link return as the book's own
             // document, leaving the spoken place alone.
-            guard isReady, ownPage == nil, let shown, (0..<shown.textLength).contains(block),
+            guard isReady, ownPage == nil, let note = chapter?.notes[block],
                   let origin = takePressedLink(), origin.link != nil else { return }
             lastScroll = now()
-            turnPage(to: block, focusing: .link(nil, offset: block))
-            setLinkReturn(origin)
+            if turnPage(to: note.offset, in: note.chapter, focusing: .link(nil, offset: note.offset)) {
+                setLinkReturn(origin)
+            }
         default:
             break
         }

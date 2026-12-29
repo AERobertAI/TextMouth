@@ -40,15 +40,15 @@ package enum MarkdownDocParser {
     ///   headings, and page markers (PG01), which add pages. Everywhere else
     ///   they are ordinary comments, unseen. The marks of columns' names are
     ///   read as `tables` says, since the reading text depends on them.
-    /// - Parameter readsFootnotes: False only to recover a book's former
-    ///   reading for its saved places on the first launch with notes.
+    /// - Parameter prepared: Notes numbered across a book's chapters, or
+    ///   the original bytes when recovering places from before notes.
     /// - Throws: `MarkupRefusal.nestedTooDeeply` when the Markdown nests past the limit.
     package static func parseChapter(
         markdown: String,
         title: String = "Untitled", // l10n: no (stored id: the placeholder title a book is saved with, question 9)
         includeNavigationHeadings: Bool = false,
         tables: ContentMarkdown.TableLines? = nil,
-        readsFootnotes: Bool = true
+        prepared: MarkdownFootnotes? = nil
     ) throws -> Chapter {
         // The limits in force are task-local, which a thread of its own does not
         // inherit, so they are read here and handed on.
@@ -60,7 +60,7 @@ package enum MarkdownDocParser {
         return try MarkupGuard.onLargeStack {
             try readChapter(
                 markdown: markdown, title: title, includeNavigationHeadings: includeNavigationHeadings,
-                tables: tables, limits: limits, cancellation: cancellation, readsFootnotes: readsFootnotes
+                tables: tables, limits: limits, cancellation: cancellation, prepared: prepared
             ).chapter
         }
     }
@@ -78,7 +78,8 @@ package enum MarkdownDocParser {
         markdown: String,
         title: String = "Untitled", // l10n: no (stored id: the placeholder title a book is saved with, question 9)
         includeNavigationHeadings: Bool = false,
-        tables: ContentMarkdown.TableLines? = nil
+        tables: ContentMarkdown.TableLines? = nil,
+        prepared: MarkdownFootnotes? = nil
     ) throws -> (chapter: Chapter, structure: MarkdownStructure) {
         let limits = MarkupGuard.limits
         let cancellation = ImportCancellation.current
@@ -89,7 +90,7 @@ package enum MarkdownDocParser {
             let recorder = MarkdownStructureRecorder()
             let read = try readChapter(
                 markdown: markdown, title: title, includeNavigationHeadings: includeNavigationHeadings,
-                tables: tables, limits: limits, cancellation: cancellation,
+                tables: tables, limits: limits, cancellation: cancellation, prepared: prepared,
                 observer: recorder
             )
             let structure = recorder.structure(
@@ -116,12 +117,12 @@ package enum MarkdownDocParser {
         tables: ContentMarkdown.TableLines?,
         limits: MarkupGuard.Limits,
         cancellation: ImportCancellation?,
-        readsFootnotes: Bool = true,
+        prepared: MarkdownFootnotes?,
         observer: (any MarkdownWalkObserver)? = nil
     ) throws -> (chapter: Chapter, trimmedPrefixLength: Int) {
         // Capture headings while emitting their text. Searching for their
         // labels afterwards can bind a heading to an earlier body paragraph.
-        let notes = try MarkdownFootnotes(markdown, limits: limits, enabled: readsFootnotes)
+        let notes = try prepared ?? MarkdownFootnotes(markdown, limits: limits)
         var textExtractor = PlainTextExtractor(
             includeNavigationHeadings: includeNavigationHeadings,
             tables: tables, limits: limits, observer: observer, notes: notes

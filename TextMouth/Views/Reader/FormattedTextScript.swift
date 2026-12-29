@@ -272,7 +272,7 @@ enum FormattedTextScript {
     ///   link's number in `block`; the navigation it asks for follows, and
     ///   Go Back returns to that link.
     /// - `note`: the preceding link is a generated Markdown footnote.
-    ///   Its destination is a chapter offset, even outside this window.
+    ///   Its number names a destination, even in another chapter.
     ///
     /// A right click (or Control-click) on a link shows no menu: the script
     /// cancels the link's `contextmenu`, so no menu offers to open or
@@ -1096,7 +1096,7 @@ enum FormattedTextScript {
         const link = linkOf(event.target);
         if (!link) { return; }
         post('link', allLinks().indexOf(link));
-        // The generated page already knows the note's reading offset.
+        // The generated page already knows where this numbered note is.
         // The publisher's own page uses the usual book navigation instead.
         if (!aligned && link.hasAttribute('data-tm-note')) {
           event.preventDefault();

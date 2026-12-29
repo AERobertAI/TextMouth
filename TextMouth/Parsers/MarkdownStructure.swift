@@ -130,6 +130,22 @@ package struct MarkdownStructure: Equatable, Sendable {
     /// The walk's steps, in reading order.
     package var events: [Event]
 
+    /// A mark's destination in reading coordinates. A chapter that has no
+    /// need to know its own index leaves it nil for a note on its own page.
+    package struct Note: Equatable, Sendable {
+        package let chapter: Int?
+        package let offset: Int
+
+        /// A note in the current chapter unless given another one.
+        package init(chapter: Int? = nil, offset: Int) {
+            self.chapter = chapter
+            self.offset = offset
+        }
+    }
+
+    /// Destinations that the events of this chapter alone cannot give.
+    package var otherNotes: [Int: Note] = [:]
+
     /// A structure of `events`.
     package init(events: [Event]) {
         self.events = events

@@ -90,7 +90,8 @@ final class MarkdownFootnoteTests: XCTestCase {
         XCTAssertTrue(all.html.contains("id=\"fn1\""), all.html)
         XCTAssertEqual(all.blocks.map(\.range.count), ["📖 Read now again.", "Nine.", "Smith."].map { $0.utf16.count })
         let first = try page(0..<cut)
-        XCTAssertTrue(first.html.contains("data-tm-note=\"\(smith)\""), first.html)
+        XCTAssertTrue(first.html.contains("data-tm-note=\"1\""), first.html)
+        XCTAssertEqual(first.notes[1], MarkdownStructure.Note(offset: smith))
         XCTAssertFalse(first.html.contains("id=\"fn1\""), first.html)
         let rest = try page(cut..<text.utf16.count)
         XCTAssertEqual(rest.html.components(separatedBy: "aria-label=\"\(one)\"").count, 2, rest.html)
@@ -116,13 +117,55 @@ final class MarkdownFootnoteTests: XCTestCase {
     func testGoBackReturnsToTheExactMarkAcrossPages() async throws {
         let source = "First[^s] and second[^s].\n\n[^s]: Stamp the ticket."
         let read = try MarkdownDocParser.parseChapterWithStructure(markdown: source)
-        let target = "First and second.\n\n".utf16.count
+        try await checkLinkReturn(in: [read], to: 0, at: "First and second.\n\n".utf16.count)
+    }
+
+    /// Chapter lines in a Markdown file do not restart its numbering or
+    /// leave a note unreachable. Go Back must change chapters too.
+    @MainActor
+    func testAReferenceAndItsNoteCanBeInDifferentChapters() async throws {
+        let source = """
+        <!-- chapter: Tickets -->
+        First[^s] and second[^s].
+
+        <!-- chapter: Fares -->
+        [^s]: Stamp the ticket.
+
+        Next fare[^price].
+
+        [^price]: Two pounds.
+        """
+        let book = ContentMarkdown.parseMultiChapterMarkdown(source, bookTitle: "Fares", bookAuthor: "")
+        XCTAssertEqual(book.chapters.map(\.text), ["First and second.", "Stamp the ticket.\n\nNext fare.\n\nTwo pounds."])
+        let readings = try book.chapters.indices.map { index in
+            try XCTUnwrap(ContentMarkdown.chapterWithStructure(in: source, at: index, bookTitle: "Fares"))
+        }
+        XCTAssertEqual(readings.map { $0.chapter.text }, book.chapters.map(\.text))
+        let first = try XCTUnwrap(readings.first)
+        XCTAssertEqual(first.structure.otherNotes[1], MarkdownStructure.Note(chapter: 1, offset: 0))
+        let end = try XCTUnwrap(readings.last)
+        let page = try XCTUnwrap(FormattedMarkdownWriter.write(end.chapter, structure: end.structure))
+        XCTAssertTrue(page.html.contains("aria-label=\"\(BookContentWording.footnoteLink("2"))\""), page.html)
+        let export = try ExportDocumentWalker.document(fromMarkdown: source, book: ExportBookDetails(title: "Fares"))
+        let words = try MarkdownExportWriter.markdown(of: export)
+        XCTAssertFalse(words.contains("[^"), words)
+        XCTAssertTrue(words.contains("Stamp the ticket."), words)
+        XCTAssertTrue(words.contains("2. Two pounds."), words)
+        try await checkLinkReturn(in: readings, to: 1, at: 0)
+    }
+
+    /// Follow the second of two marks and return to the exact link that
+    /// was pressed. A page change keeps speech where it was.
+    @MainActor
+    private func checkLinkReturn(
+        in readings: [(chapter: Chapter, structure: MarkdownStructure)], to destination: Int, at target: Int
+    ) async throws {
         let pages = BookPages(breaks: [
             PageBreak(label: "1", chapterIndex: 0, characterOffset: 0),
-            PageBreak(label: "2", chapterIndex: 0, characterOffset: target),
+            PageBreak(label: "2", chapterIndex: destination, characterOffset: target),
         ])
         #if os(macOS)
-        let host = FormattedTextHost(chapters: [read.chapter])
+        let host = FormattedTextHost(chapters: readings.map { $0.chapter })
         defer { host.takeDown() }
         let coordinator = host.coordinator
         #else
@@ -131,8 +174,9 @@ final class MarkdownFootnoteTests: XCTestCase {
         defer { coordinator.webView.stopLoading() }
         #endif
         coordinator.reader = FormattedTextCoordinator.Reader(
-            chapter: { $0 == 0 ? read.chapter : nil }, isPaused: { true },
-            play: { _ in XCTFail("A note started speech") }, pages: { pages }, structure: { _, _ in read.structure }
+            chapter: { index in readings.indices.contains(index) ? readings[index].chapter : nil }, isPaused: { true },
+            play: { _ in XCTFail("A note started speech") }, pages: { pages },
+            structure: { index, _ in readings.indices.contains(index) ? readings[index].structure : nil }
         )
         coordinator.links.open = { _ in XCTFail("A note left the book") }
         coordinator.show(ReaderSpokenPlace(chapterIndex: 0, offset: 0))
@@ -148,14 +192,16 @@ final class MarkdownFootnoteTests: XCTestCase {
             """, arguments: [:], in: nil, contentWorld: FormattedTextLockdown.world)
         XCTAssertEqual(link as? String, BookContentWording.footnoteLink("1"))
         let reached = await eventually(timeout: 30) {
-            coordinator.shown?.window.lowerBound == target && coordinator.isReady && coordinator.focusedBlock == 0
+            coordinator.shown?.chapterIndex == destination && coordinator.shown?.window.lowerBound == target
+                && coordinator.isReady && coordinator.focusedBlock == 0
         }
         XCTAssertTrue(reached, "The note did not take focus")
         XCTAssertNil(coordinator.linkQuestion)
         XCTAssertEqual(coordinator.linkReturn?.link, 1)
         XCTAssertTrue(coordinator.returnToLink())
         let back = await eventually(timeout: 30) {
-            coordinator.shown?.window.lowerBound == 0 && coordinator.isReady && coordinator.linkHasFocus
+            coordinator.shown?.chapterIndex == 0 && coordinator.shown?.window.lowerBound == 0
+                && coordinator.isReady && coordinator.linkHasFocus
         }
         XCTAssertTrue(back)
         let focused = try await coordinator.webView.callAsyncJavaScript(

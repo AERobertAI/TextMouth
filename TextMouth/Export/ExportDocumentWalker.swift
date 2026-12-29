@@ -99,9 +99,11 @@ package enum ExportDocumentWalker {
         // not inherit, so they are read here and handed on.
         let limits = MarkupGuard.limits
         let chapters = sections
+        let notes = MarkdownFootnotes.byChapter(sections)
         return try MarkupGuard.onLargeStack {
             try walk(
                 chapters,
+                notes: notes,
                 namingThem: hasChapters,
                 book: book,
                 options: options,
@@ -121,6 +123,7 @@ package enum ExportDocumentWalker {
     /// whole text.
     private static func walk(
         _ sections: [(title: String, content: String)],
+        notes: [Int: MarkdownFootnotes],
         namingThem: Bool,
         book: ExportBookDetails,
         options: ExportWalkOptions,
@@ -143,7 +146,8 @@ package enum ExportDocumentWalker {
                 ofSectionTitled: section.title,
                 number: namingThem ? index + 1 : nil,
                 chaptersAfter: sections.count - index - 1,
-                content: section.content
+                content: section.content,
+                prepared: notes[index]
             )
         }
 
@@ -394,7 +398,8 @@ private struct Walk {
         ofSectionTitled title: String,
         number: Int?,
         chaptersAfter: Int,
-        content: String
+        content: String,
+        prepared: MarkdownFootnotes?
     ) throws -> [ExportBlock] {
         // A text with no chapter markers is one chapter.
         chapter = (number ?? 1) - 1
@@ -407,7 +412,7 @@ private struct Walk {
         do {
             // Every writer can keep the note's words as a numbered item.
             // The reader's empty links add neither a run nor a web address.
-            let notes = try MarkdownFootnotes(content, limits: limits)
+            let notes = try prepared ?? MarkdownFootnotes(content, limits: limits)
             walked = try MarkdownTree.read(notes.markdown, within: limits) { document in
                 try self.blocks(in: document, nesting: 0, listDepth: 0)
             }

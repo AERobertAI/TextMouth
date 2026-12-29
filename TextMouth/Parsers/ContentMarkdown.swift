@@ -863,6 +863,7 @@ package enum ContentMarkdown {
     ) -> ParsedChapters {
         let tables = TableLines(of: markdown)
         let sections = splitChapters(markdown)
+        let notes = readsFootnotes ? MarkdownFootnotes.byChapter(sections) : [:]
         var refusedCount = 0
         var firstRefusal: RefusedChapter?
 
@@ -873,7 +874,8 @@ package enum ContentMarkdown {
         func chapter(of text: String, titled title: String, number: Int?) -> Chapter {
             do {
                 return try MarkdownDocParser.parseChapter(
-                    markdown: text, title: title, includeNavigationHeadings: true, tables: tables, readsFootnotes: readsFootnotes
+                    markdown: text, title: title, includeNavigationHeadings: true, tables: tables,
+                    prepared: readsFootnotes ? number.flatMap { notes[$0 - 1] } : MarkdownFootnotes(unchanged: text)
                 )
             } catch {
                 // The parser refuses only what nests too deeply, but whatever it
@@ -931,7 +933,8 @@ package enum ContentMarkdown {
     /// structure (FR78's phase 3): the chapter `parseMultiChapterMarkdown`
     /// numbers `index`, from the same split and the same parse, with where
     /// its lists, tables, emphasis, code, and quotations stand in its
-    /// reading text. Only that chapter is parsed.
+    /// reading text. A mark that points to another chapter also needs
+    /// the words of that chapter to locate the note there.
     ///
     /// The chapter's title and its headings are the parser's own here: the
     /// marker's title and the heading a chapter without headings is given
@@ -952,9 +955,27 @@ package enum ContentMarkdown {
         // A file without chapter markers is one chapter, the whole of it.
         let chapters = sections.isEmpty ? [(title: bookTitle, content: markdown)] : sections
         guard chapters.indices.contains(index) else { return nil }
-        return try MarkdownDocParser.parseChapterWithStructure(
-            markdown: chapters[index].content, title: chapters[index].title, includeNavigationHeadings: true, tables: tables
-        )
+        let notes = MarkdownFootnotes.byChapter(chapters)
+        /// Each end of a link uses the offsets of the same reading as speech.
+        func read(_ part: Int) throws -> (chapter: Chapter, structure: MarkdownStructure) {
+            try MarkdownDocParser.parseChapterWithStructure(
+                markdown: chapters[part].content, title: chapters[part].title, includeNavigationHeadings: true,
+                tables: tables, prepared: notes[part]
+            )
+        }
+        var page = try read(index)
+        guard notes[index] != nil else { return page }
+        let references = Set(page.structure.events.compactMap { event -> Int? in
+            if case let .note(number, _, false) = event { return number }
+            return nil
+        })
+        for (part, prepared) in notes where part != index && !prepared.definitions.isDisjoint(with: references) {
+            let other = try read(part)
+            for case let .note(number, offset, true) in other.structure.events where references.contains(number) {
+                page.structure.otherNotes[number] = MarkdownStructure.Note(chapter: part, offset: offset)
+            }
+        }
+        return page
     }
 
     /// The tag of the line that says a parse kept chapters as written.

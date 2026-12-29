@@ -71,11 +71,14 @@ enum FormattedMarkdownWriter {
         styleSheet: String = FormattedTextScript.styleSheet
     ) -> FormattedChapter? {
         let frame = FormattedChapterWriter.Frame(chapter, range: range, language: language, labels: labels)
-        guard let plan = Plan(structure.events, frame: frame) else { return nil }
+        guard var plan = Plan(structure.events, frame: frame) else { return nil }
+        plan.notes.merge(structure.otherNotes) { local, _ in local }
         let breaks = FormattedChapterWriter.pageBreaks(of: chapter, in: frame.window, blocks: plan.blocks)
         var body = Body(frame: frame, plan: plan, breaks: breaks)
         body.write(structure.events)
-        return frame.document(body: body.html, blocks: plan.blocks, styleSheet: styleSheet)
+        var page = frame.document(body: body.html, blocks: plan.blocks, styleSheet: styleSheet)
+        page.notes = plan.notes
+        return page
     }
 
     // MARK: The Plan
@@ -101,7 +104,7 @@ enum FormattedMarkdownWriter {
         var isWritten: [Bool]
         /// Where each note starts in the whole chapter, including notes
         /// outside this window, and which list item carries its anchor.
-        var notes: [Int: Int] = [:]
+        var notes: [Int: MarkdownStructure.Note] = [:]
         var noteItems: [Int: Int] = [:]
 
         /// The plan of `events` for `frame`'s window, or nil when the
@@ -145,15 +148,15 @@ enum FormattedMarkdownWriter {
                     guard textBlock != nil, let inner = open.last, offset >= 0,
                           offset <= frame.whole.upperBound else { return nil }
                     if definition {
-                        notes[number] = offset
+                        notes[number] = MarkdownStructure.Note(offset: offset)
                         if let item = open.dropLast().last, case .open(.listItem) = events[item] {
                             noteItems[item] = number
                         }
                     } else {
                         // A mark at a cut goes with the words before it,
                         // except where it opens its own paragraph.
-                        let place = textRange == nil ? offset : offset - 1
-                        if frame.window.contains(place) {
+                        let place = textRange == nil && offset < frame.whole.upperBound ? offset : max(0, offset - 1)
+                        if frame.window.contains(place) || frame.whole.isEmpty {
                             hasMark = true
                             isWritten[index] = true
                             isWritten[inner] = true
@@ -338,11 +341,11 @@ enum FormattedMarkdownWriter {
                     }
                     begin(element, at: index)
                 case let .note(number, _, definition):
-                    if !definition, plan.isWritten[index], let offset = plan.notes[number] {
+                    if !definition, plan.isWritten[index], plan.notes[number] != nil {
                         // The hidden numeral never counts as chapter text
                         // in the script. The link itself has the EPUB name.
                         let label = XMLEscaping.attribute(BookContentWording.footnoteLink(String(number)))
-                        html += "<a href=\"#fn\(number)\" role=\"doc-noteref\" data-tm-note=\"\(offset)\"\(frame.appLang) aria-label=\"\(label)\"><sup aria-hidden=\"true\">\(number)</sup></a>" // l10n: no (markup)
+                        html += "<a href=\"#fn\(number)\" role=\"doc-noteref\" data-tm-note=\"\(number)\"\(frame.appLang) aria-label=\"\(label)\"><sup aria-hidden=\"true\">\(number)</sup></a>" // l10n: no (markup)
                     }
                 case .text(let range):
                     // The run's part in the block, after any text the walk
