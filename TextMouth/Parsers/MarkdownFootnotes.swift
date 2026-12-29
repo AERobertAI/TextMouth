@@ -34,8 +34,8 @@ package struct MarkdownFootnotes {
         let range: Range<Int>
         let label: String
         let isDefinition: Bool
-        /// The first byte of the note's words, nil for an empty definition.
-        let body: Int?
+        /// The words and indented continuations, nil for an empty definition.
+        let body: Range<Int>?
     }
 
     /// A quick way to leave an ordinary book out of the launch comparison
@@ -112,18 +112,33 @@ package struct MarkdownFootnotes {
         let bytes = Array(source.utf8)
         var result: [UInt8] = []
         var next = 0
+        let divider = "\n\n<!-- -->\n\n" // l10n: no (Markdown block boundary)
+        var endOfItem: Int?
+        /// Keep the surrounding Markdown outside the generated list. A
+        /// blank line alone lets cmark count on into a list of the author's.
+        func copy(to stop: Int) {
+            if let end = endOfItem, end <= stop {
+                result += bytes[next..<end]
+                result += divider.utf8
+                next = end
+                endOfItem = nil
+            }
+            result += bytes[next..<stop]
+        }
         for candidate in marks {
             let start = candidate.range.lowerBound
             guard start >= next else { continue }
-            result += bytes[next..<start]
+            copy(to: start)
             next = candidate.range.upperBound
             let number = numbers[candidate.label]
             if let number, let body = candidate.body, remaining.remove(candidate.label) != nil {
                 definitions.insert(number)
                 // A fresh list takes this number even after another list.
                 // The writers join adjoining numbered parts again.
-                result += "\n\n<!-- -->\n\n\(number). [](#\(name)-d\(number))".utf8
-                next = body
+                result += divider.utf8
+                result += "\(number). [](#\(name)-d\(number))".utf8
+                next = body.lowerBound
+                if body.upperBound < bytes.count { endOfItem = body.upperBound }
             } else if !candidate.isDefinition, let number {
                 // Keep the empty brackets separate from a picture, an
                 // attribute or the second half of a reference like [Guide][].
@@ -137,7 +152,7 @@ package struct MarkdownFootnotes {
                 result += bytes[candidate.range]
             }
         }
-        result += bytes[next...]
+        copy(to: bytes.count)
         markdown = String(decoding: result, as: UTF8.self)
         prefix = "#\(name)-"
     }
@@ -165,24 +180,31 @@ package struct MarkdownFootnotes {
                 && (line == 0 || bytes[line - 1] == 10 || bytes[line - 1] == 13)
             if definition { i += 1 }
             found.append(Candidate(range: start..<i, label: label.lowercased(), isDefinition: definition,
-                                   body: definition ? bodyStart(in: bytes, after: i) : nil))
+                                   body: definition ? body(in: bytes, after: i) : nil))
         }
         return found
     }
 
-    /// A definition can begin on the next line if it is indented. Leave
-    /// the next paragraph alone when the definition has no words.
-    private static func bodyStart(in bytes: [UInt8], after colon: Int) -> Int? {
+    /// As in cmark's footnote blocks, four columns or a tab continue a
+    /// note across a line or paragraph break. Up to three spaces can
+    /// begin another definition, even after a colon with no words.
+    private static func body(in bytes: [UInt8], after colon: Int) -> Range<Int>? {
         var i = colon
-        while i < bytes.count, bytes[i] == 32 || bytes[i] == 9 { i += 1 }
-        if i < bytes.count, bytes[i] == 13 || bytes[i] == 10 {
-            if bytes[i] == 13 { i += 1 }
-            if i < bytes.count, bytes[i] == 10 { i += 1 }
-            let start = i
+        var start: Int?
+        while i < bytes.count {
+            let line = i
             while i < bytes.count, bytes[i] == 32 || bytes[i] == 9 { i += 1 }
-            guard i > start else { return nil }
+            if i < bytes.count, bytes[i] != 13, bytes[i] != 10 {
+                if line != colon, i - line < 4, !bytes[line..<i].contains(9) {
+                    return start.map { $0..<line }
+                }
+                if start == nil { start = i }
+                while i < bytes.count, bytes[i] != 13, bytes[i] != 10 { i += 1 }
+            }
+            if i < bytes.count, bytes[i] == 13 { i += 1 }
+            if i < bytes.count, bytes[i] == 10 { i += 1 }
         }
-        return i < bytes.count && bytes[i] != 13 && bytes[i] != 10 ? i : nil
+        return start.map { $0..<i }
     }
 
     /// Give each candidate a distinct plain label, escaping only a

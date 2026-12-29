@@ -66,6 +66,41 @@ final class MarkdownFootnoteTests: XCTestCase {
         XCTAssertEqual(try reading("No body[^n].\n\n[^n]:"), "No body[^n].\n\n[^n]:")
     }
 
+    /// A second definition at a paragraph's normal indentation cannot
+    /// supply the missing words of the first one. Only a real note counts.
+    @MainActor
+    func testAnEmptyDefinitionBeforeAnotherNote() throws {
+        let source = "Here[^a] and here[^b].\r\n\r\n[^a]:\r\n  [^b]: The other note."
+        let read = try MarkdownDocParser.parseChapterWithStructure(markdown: source)
+        XCTAssertEqual(read.chapter.text, "Here[^a] and here.\n\n[^a]:\n\nThe other note.")
+        let page = try XCTUnwrap(FormattedMarkdownWriter.write(read.chapter, structure: read.structure))
+        XCTAssertEqual(page.notes.keys.sorted(), [1])
+        XCTAssertTrue(page.html.contains("id=\"fn1\""), page.html)
+        XCTAssertEqual(try reading("Here[^n].\n\n[^n]:\n\tOn the next line."), "Here.\n\nOn the next line.")
+    }
+
+    /// A note ends before the next unindented block. It must neither
+    /// swallow a reference definition nor renumber the author's own list.
+    @MainActor
+    func testTheBlocksFollowingANoteKeepTheirLinksAndNumbers() throws {
+        let source = "Read [more] here[^n].\n\n[^n]: Tickets\n[more]: https://example.org"
+        let read = try MarkdownDocParser.parseChapterWithStructure(markdown: source)
+        XCTAssertEqual(read.chapter.text, "Read more here.\n\nTickets")
+        let page = try XCTUnwrap(FormattedMarkdownWriter.write(read.chapter, structure: read.structure))
+        XCTAssertTrue(page.html.contains("href=\"https://example.org"), page.html)
+        let book = ExportBookDetails(title: "Tickets")
+        let linked = try ExportDocumentWalker.document(fromMarkdown: source, book: book)
+        XCTAssertTrue(try HTMLExportWriter.page(of: linked).contains("href=\"https://example.org"))
+
+        let list = "See[^n].\n\n[^n]: Receipt enclosed.\n\n1. Name.\n2. Date."
+        let written = try ExportDocumentWalker.document(fromMarkdown: list, book: book)
+        let numbers = written.blocks.flatMap { block -> [Int] in
+            guard case .list(let items) = block else { return [] }
+            return items.numbers
+        }
+        XCTAssertEqual(numbers, [1, 1, 2])
+    }
+
     /// Both fenced and indented code, escaped brackets, and link or
     /// picture text stay literal even when the label also has a real use.
     func testOnlyProseMakesAMark() throws {
