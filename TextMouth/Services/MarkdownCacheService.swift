@@ -138,7 +138,7 @@ enum MarkdownCacheService {
         }
 
         /// Back up the text at the point of replacement, with the digest the index will use.
-        fileprivate func begin(_ book: Book, cache: URL, digest: String) throws {
+        fileprivate func begin(_ book: Book, cache: URL, digest: String, unrecordedDigest: String? = nil) throws {
             if access.isInCloud(cache) {
                 if requiresJournal { throw RereadJournal.NotBegun() }
                 return
@@ -153,7 +153,8 @@ enum MarkdownCacheService {
                 }
                 if let bytes = text.keptBytes {
                     let written = BookTextEditSessions.recordedTextCacheFingerprint(of: book, access: access) ?? book.textCacheFingerprint
-                    guard let wanted = expectedEdit ?? written?.cache.digest, wanted == access.hasher.digestOfData(bytes) else {
+                    guard let wanted = expectedEdit ?? written?.cache.digest ?? unrecordedDigest,
+                          wanted == access.hasher.digestOfData(bytes) else {
                         throw EditedTextKept(bookTitle: book.title)
                     }
                 }
@@ -411,8 +412,9 @@ enum MarkdownCacheService {
         case fileAskingFirst
         /// One text of a reading made before, whose pages `report` tells of.
         case reading(HeldTextReading, HeldTextReading.Text, report: ExtractionReport)
-        /// Describe Pictures keeps the transcript of an earlier recognition.
-        case picturePages
+        /// A one-book re-read for Describe Pictures. On recognized pages
+        /// it keeps the transcript, on every book it defers to a late edit.
+        case pictureFile
         /// Only these numbered references survived in the text with this digest.
         case pictureEdit(digest: String, references: [Int: String])
 
@@ -422,10 +424,10 @@ enum MarkdownCacheService {
             return nil
         }
 
-        /// A projection of an existing text needs that exact text to survive
-        /// until the journal can check it, including during a late save.
-        var keepsText: Bool {
-            if case .picturePages = self { return true }
+        /// Describe Pictures never grants the permission to replace an
+        /// edit that the listener gives with Redo Text Extraction.
+        var isAddingPictures: Bool {
+            if case .pictureFile = self { return true }
             return expectedEdit != nil
         }
     }
@@ -477,6 +479,14 @@ enum MarkdownCacheService {
             throw EditedTextKept(bookTitle: book.title)
         }
         let cachePath = cacheURL(for: book)
+        // For a cache older than fingerprints, remember the bytes before
+        // extraction. The journal still prefers a recorded fingerprint.
+        let unrecordedDigest: String?
+        if source.isAddingPictures, book.textCacheFingerprint == nil {
+            unrecordedDigest = try? DatalessFiles.withoutDownloading { try FingerprintHasher.md5.digestOfFile(cachePath) }
+        } else {
+            unrecordedDigest = nil
+        }
         extractionObserver?(book)
         let fileURL = URL(fileURLWithPath: book.filePath)
         let sourceFingerprint = FileFingerprint(of: fileURL, hasher: .md5)
@@ -497,7 +507,7 @@ enum MarkdownCacheService {
             guard !old.utf8.elementsEqual(woven.utf8) else { throw NoPictureChanges() }
             try DocumentByteLimit.check(byteCount: Int64(woven.utf8.count))
             extracted = ExtractedCache(markdown: woven, tableReading: book.tableReading)
-        } else if case .picturePages = source {
+        } else if case .pictureFile = source, HeldTextReading.formats.contains(book.format) {
             // The reader already recognized these pages. Weave at the
             // saved page markers and retain every other character.
             guard let previous = earlierRecognizedText(of: book, readFrom: sourceFingerprint),
@@ -588,7 +598,7 @@ enum MarkdownCacheService {
         let dropsEdit = followsSwitch ? false : try edits.permitTextRebuild(of: book, writing: bytes)
         // Recovery and the committed index must describe exactly the same bytes.
         let digest = FingerprintHasher.md5.digestOfData(bytes)
-        try batch?.begin(book, cache: cachePath, digest: digest)
+        try batch?.begin(book, cache: cachePath, digest: digest, unrecordedDigest: unrecordedDigest)
         // The book's places are copied aside with the old text, so they can
         // be moved to the new one; a failed write leaves no copy behind.
         let snapshot = keptPlaceSnapshot(of: book, replacing: cachePath, with: bytes, verifiedText: followsSwitch)
@@ -635,7 +645,7 @@ enum MarkdownCacheService {
         // text (B56, B225), nor a reading that recognition stopped in (B252).
         let stop = extracted.report.pdf?.recognitionStop
         let pageRunFailed = extracted.pageRunFailed || stop != nil
-        let pageReaderVersion = source.keepsText ? book.pageReaderVersion : PageReaderVersions.stamp(
+        let pageReaderVersion = source.isAddingPictures ? book.pageReaderVersion : PageReaderVersions.stamp(
             for: book.format, pageRunFailed: pageRunFailed, previous: book.pageReaderVersion, stop: stop,
             leavesPagesUnread: extracted.report.pdf?.isComplete == false
         )

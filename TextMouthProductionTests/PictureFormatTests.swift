@@ -413,6 +413,42 @@ final class PictureFormatTests: XCTestCase {
         }
     }
 
+    /// A text from before the reader kept picture references has no
+    /// fingerprint either. Refresh just this book and move both places
+    /// with the words beyond the picture, through both writes.
+    @MainActor
+    func testOldTextIsRefreshedOnlyForTheChosenBook() async throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let words = "At the far end of the platform there is a second entrance to the station. "
+            + "Walk down the stairs and turn left at the ticket office. The tram stops just outside."
+        let file = try makeSandboxDirectory("Earlier").appendingPathComponent("Test.html")
+        let source = "<html><body><p><img src=\"data:image/png;base64,\(try chart().base64EncodedString())\"/></p>"
+            + "<p>\(words)</p></body></html>"
+        try Data(source.utf8).write(to: file)
+        var chosen = try makePictureBook(holding: file, format: .html, suffix: "html")
+        let other = try makePictureBook(holding: file, format: .html, suffix: "html")
+        for book in [chosen, other] {
+            try SavedFile.write(Data(words.utf8), to: MarkdownCacheService.cacheURL(for: book))
+        }
+        let oldPosition = try XCTUnwrap(words.range(of: "stairs")).lowerBound.utf16Offset(in: words)
+        let oldBookmark = try XCTUnwrap(words.range(of: "ticket")).lowerBound.utf16Offset(in: words)
+        chosen.readingPosition = ReadingPosition(characterOffset: oldPosition)
+        chosen.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: oldBookmark)]
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [chosen, other])
+        let reader = ScriptedEvidenceReader.finding(PictureFixtures.chart)
+        let message = await library.describePictures(of: chosen, describer: PictureFixtures.describer(reader: reader))
+        XCTAssertEqual(message, PictureWording.finished(described: 1, left: 0))
+        let changed = try XCTUnwrap(library.bookByID(chosen.id))
+        let text = try XCTUnwrap(MarkdownCacheService.loadFromCache(for: changed).chapters.first?.text)
+        XCTAssertTrue(text.contains("Quarterly sales"))
+        XCTAssertEqual(changed.readingPosition?.characterOffset, try XCTUnwrap(text.range(of: "stairs")).lowerBound.utf16Offset(in: text))
+        XCTAssertEqual(changed.bookmarks.first?.characterOffset, try XCTUnwrap(text.range(of: "ticket")).lowerBound.utf16Offset(in: text))
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: other)), Data(words.utf8))
+        XCTAssertNil(library.bookByID(other.id)?.textCacheFingerprint)
+    }
+
     // MARK: - A saved edit
 
     /// Mark this exact text as one the user saved and sync already carries.
@@ -522,6 +558,31 @@ final class PictureFormatTests: XCTestCase {
             }
             if !started { continuation.resume(returning: false) }
         }
+    }
+
+    /// The command queued a regular re-read, but the user saved and
+    /// closed Edit Text before that request reached the writer.
+    @MainActor
+    func testOrdinaryPictureRewriteCannotDropANewEdit() async throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let file = try makeSandboxDirectory("InFlight").appendingPathComponent("Test.html")
+        try Data("<p>Original words.</p>".utf8).write(to: file)
+        var book = try makePictureBook(holding: file, format: .html, suffix: "html")
+        let text = "A new paragraph the reader saved."
+        let copy = try setEdit(text, of: &book)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let kept = await withCheckedContinuation { continuation in
+            let started = library.rewriteText(afterDescribingPicturesOf: book) { left in
+                continuation.resume(returning: left)
+            }
+            if !started { continuation.resume(returning: false) }
+        }
+        XCTAssertTrue(kept)
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: book)), Data(text.utf8))
+        XCTAssertEqual(EditedTextTravel.read(in: book.tmbDirectory), copy)
+        XCTAssertEqual(library.bookByID(book.id)?.editedText, book.editedText)
     }
 
     /// A failed record write or a listener saving newer words must leave

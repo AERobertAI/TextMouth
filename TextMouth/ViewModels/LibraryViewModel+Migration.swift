@@ -1091,7 +1091,7 @@ extension LibraryViewModel {
         completion: @escaping @MainActor @Sendable (_ wasLeft: Bool) -> Void
     ) -> Bool {
         guard !isExtracting, readingAgainRefusal() == nil else { return false }
-        let source = text ?? (HeldTextReading.formats.contains(book.format) ? .picturePages : .file)
+        let source = text ?? .pictureFile
         rebuildTextCaches(books: [book], force: true, from: source, access: access) { left in
             completion(!left.isEmpty)
         }
@@ -1369,7 +1369,7 @@ extension LibraryViewModel {
         } catch is EditedTextKept {
             // The user's edit stands (B12); its TEXT_EDIT_KEPT line was
             // logged where it was met, and this is no failure.
-            if source.keepsText { held.record(book.id) }
+            if source.isAddingPictures { held.record(book.id) }
             pages?.record(.keptChanged)
             return .summaryOnly(nil)
         } catch {
@@ -1545,7 +1545,7 @@ extension LibraryViewModel {
         }
         var updatedBook = book
         let batch = MarkdownCacheService.BatchWrite(
-            access: access, leavesEditedText: source.keepsText, expectedEdit: source.expectedEdit
+            access: access, leavesEditedText: source.isAddingPictures, expectedEdit: source.expectedEdit
         )
         var saved = false
         defer { batch.finish(book, committed: saved) }
@@ -1564,8 +1564,7 @@ extension LibraryViewModel {
         var edit: EditedText?
         if let expected = source.expectedEdit {
             guard let digest = generated.content.contentIndex.textCacheFingerprint?.cache.digest,
-                  BookTextEditSessions.recordedEditDigest(of: book, access: access) == expected,
-                  try access.hasher.digestOfFile(MarkdownCacheService.cacheURL(for: book)) == digest
+                  BookTextEditSessions.recordedEditDigest(of: book, access: access) == expected
             else { throw EditedTextKept(bookTitle: book.title) }
             edit = BookTextEditSessions.record(ofEditWith: digest, in: book, from: nil, access: access)
         }
@@ -1579,6 +1578,7 @@ extension LibraryViewModel {
             cacheFormatVersion: currentVersion,
             movedPlaces: generated.movedPlaces,
             editedText: edit,
+            addingPictures: source.isAddingPictures,
             // The content.md just written has its format's pages (PG09).
             pageReaderVersion: .some(generated.pageReaderVersion),
             // How it read its tables (B26), which Redo Text Extraction
@@ -1587,7 +1587,7 @@ extension LibraryViewModel {
         ) else {
             // The package was retired, changed or moved to the cloud. Roll back
             // our write quietly. Tell a waiting picture command to retry.
-            if source.keepsText { throw EditedTextKept(bookTitle: book.title) }
+            if source.isAddingPictures { throw EditedTextKept(bookTitle: book.title) }
             return .summaryOnly(nil)
         }
         saved = true
