@@ -149,6 +149,26 @@ final class ProtectedBookReaderTests: XCTestCase {
         XCTAssertEqual(another.bookmarks.first?.label, replacement)
     }
 
+    /// A Reading List handoff goes through the same password panel as
+    /// opening the book itself, without starting playback or reading text.
+    func testReadingListCannotReadThroughThePassword() throws {
+        try prepare()
+        let library = makeLibrary()
+        _ = library.addToReadingList([book.id])
+        let requests = ReadingListOpenRequests()
+        requests.request(for: book.id)
+        let reader = ReaderViewModel(
+            book: book, libraryViewModel: library,
+            settingsViewModel: SettingsViewModel(notificationCenter: NotificationCenter(), initializeServices: false),
+            readingListRequests: requests
+        )
+        defer { reader.close() }
+        wait(for: reader, "the password on a reading list book") { $0.unlockPrompt != nil }
+        XCTAssertTrue(reader.isOpenedFromReadingList)
+        XCTAssertNil(reader.content)
+        XCTAssertFalse(reader.isPlaying)
+    }
+
     /// A locked book shows the password panel, not the book, and reads nothing.
     func testALockedBookAsksForItsPassword() {
         XCTAssertNoThrow(try prepare())

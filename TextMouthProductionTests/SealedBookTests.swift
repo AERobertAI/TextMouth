@@ -348,6 +348,35 @@ final class SealedBookTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: search.path))
     }
 
+    /// All conversion writers, including braille and spoken audio, start
+    /// from these offers. Stale files and an older offer must do no harm.
+    @MainActor
+    func testOnlyTheProtectedOriginalCanBeExported() async throws {
+        let original = try makeBook()
+        let markdown = MarkdownCacheService.cacheURL(for: original)
+        try SavedFile.write(words, to: markdown)
+        let oldOffer = BookExportService.offer(for: original)
+        XCTAssertTrue(oldOffer.items.contains { $0.kind == .markdown })
+        let book = try BookProtection.apply(.protect(password), to: original).book
+        try SavedFile.write(words, to: markdown)
+        try SavedFile.write(words, to: TextMouthPaths.transcriptPath(in: book.tmbDirectory))
+        let item = BookExportService.offer(for: book)
+        XCTAssertEqual(item.items.map(\.kind), [.originalFile])
+        XCTAssertEqual(item.items.first?.files.first?.source, .copy(book.bookFileURL))
+        let folder = try makeSandboxDirectory("Export")
+        let conversions: Set<BookExportKind> = [.markdown, .plainText, .spokenAudio, .transcript]
+        ProtectionDetector.forget(book.bookFileURL)
+        XCTAssertTrue(BookExportService.plan([oldOffer], kinds: conversions, in: folder).files.isEmpty)
+        XCTAssertFalse(BookTextEditSessions.canEditText(of: book, isTranscribed: false))
+        ProtectionDetector.forget(book.bookFileURL)
+        let editable = await BookTextEditSessions.hasText(book)
+        XCTAssertFalse(editable, "An action from a stale row cannot start an edit")
+        try UnlockedSources.unlock(fileAt: book.bookFileURL, format: book.format, password: password)
+        defer { UnlockedSources.release(book.bookFileURL) }
+        XCTAssertEqual(BookExportService.offer(for: book).items.map(\.kind), [.originalFile])
+        XCTAssertThrowsError(try BookTextEditSessions.baseline(of: book, access: .live).get())
+    }
+
     /// A scan kept for the listener's choice is not a disposable cache.
     @MainActor
     func testPendingPageChoicePreventsProtection() async throws {

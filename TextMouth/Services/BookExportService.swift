@@ -462,6 +462,12 @@ enum BookExportService {
                 items += chapterListItems(of: book, stem: stem, audioInCloud: own.fileInCloud, access: access)
             }
         }
+        // Exporting the original leaves its password intact. Never offer
+        // conversions, speech, braille, a transcript or a kept copy from
+        // stale files beside it, even while another reader has the key.
+        if book.isProtectedForDisplay || book.isPasswordProtected {
+            return BookExportOffer(book: book, items: items, isPackageInCloud: false)
+        }
         let take = package.appendingPathComponent(BookOrigin.originalTakeFileName)
         if access.presence(of: take) == .present {
             let name = BookExportWording.originalRecordingFileName(stem: stem, fileExtension: take.pathExtension)
@@ -529,7 +535,7 @@ enum BookExportService {
             return audioItem(at: file, of: book, stem: stem, isHere: isHere, access: access)
         }
         guard isHere else { return nil }
-        if isLooseDAISYEntry(file, of: book) {
+        if isLooseDAISYEntry(file, of: book), !book.isPasswordProtected {
             return looseDAISYItem(entry: file, of: book, stem: stem, access: access)
         }
         return standaloneItem(.originalFile, files: [copy(file, as: file.lastPathComponent)], access: access)
@@ -1168,7 +1174,16 @@ enum BookExportService {
         // Each book with something on this Mac to export, with those items.
         var exporting: [(book: Book, items: [BookExportItem])] = []
         for offer in offers where !kinds.isEmpty {
-            let chosen = offer.items.filter { kinds.contains($0.kind) }
+            // An offer may have been open before another window protected
+            // this book. Only the source itself may still be copied.
+            let protected = offer.book.isProtectedForDisplay
+                || (!offer.isPackageInCloud && offer.book.isPasswordProtected)
+            let chosen = offer.items.filter { item in
+                guard kinds.contains(item.kind) else { return false }
+                return !protected || (item.kind == .originalFile && item.files.allSatisfy {
+                    $0.source == .copy(offer.book.bookFileURL)
+                })
+            }
             // Captions are made of a transcript.json, so one only in the
             // cloud leaves the book in the cloud for them (FMT23, S4).
             let captionsInCloud = chosen.contains { item in
