@@ -5,6 +5,55 @@ import XCTest
 /// element mapping and MathML 3 chapter 3. Check the text and the rewritten
 /// MathML independently so an accidental flattening cannot pass unnoticed.
 final class EquationTests: XCTestCase {
+    /// ODF 1.3 §10.4.6.2 allows draw:object to name the directory of a
+    /// formula in the package. LibreOffice also writes a preview image.
+    /// The same reference can occur twice, in line or on its own.
+    func testOpenDocumentMathPartWinsOverItsPreview() throws {
+        let math = """
+            <math:math xmlns:math="http://www.w3.org/1998/Math/MathML"><math:semantics>
+            <math:mfrac><math:mi>a</math:mi><math:mi>b</math:mi></math:mfrac>
+            <math:annotation math:encoding="StarMath 5.0">a over b</math:annotation>
+            </math:semantics></math:math>
+            """
+        let frame = """
+            <draw:frame xmlns:xlink="http://www.w3.org/1999/xlink" text:anchor-type="as-char">
+            <draw:object xlink:href="./Object%201" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>
+            <draw:image xlink:href="./ObjectReplacements/Object 1"/><svg:desc>Preview</svg:desc></draw:frame>
+            """
+        let missing = frame.replacingOccurrences(of: "./Object%201", with: "../Object%201")
+        let body = "<text:p>Ratio \(frame).</text:p><text:p>\(frame)</text:p><text:p>\(missing)</text:p>"
+        let document = try makeODT(entries: [
+            TestZIPEntry("content.xml", Data(odfContent(body: body).utf8)),
+            TestZIPEntry("Object 1/content.xml", Data(math.utf8)),
+        ])
+        let html = try ODTDocumentReader.html(of: document, includesPages: false)
+        XCTAssertEqual(html.components(separatedBy: "<mfrac>").count, 3, html)
+        XCTAssertEqual(html.components(separatedBy: "Preview").count, 2, html)
+        XCTAssertFalse(html.contains("a over b"))
+        let markdown = try HTMLToMarkdownConverter.convert(html)
+        let text = try MarkdownDocParser.parseChapter(markdown: markdown).text
+        XCTAssertTrue(text.hasPrefix("Ratio a/b.\n\na/b"), text)
+    }
+
+    /// An inline ODF object in a flat document can hold the MathML
+    /// directly. Neither its preview nor text inside other objects leaks.
+    func testEmbeddedMathInFlatOpenDocument() throws {
+        let frame = """
+            <draw:frame text:anchor-type="as-char"><draw:object>
+            <math xmlns="http://www.w3.org/1998/Math/MathML"><msqrt><mi>x</mi></msqrt></math>
+            </draw:object><svg:desc>Preview</svg:desc></draw:frame>
+            """
+        let body = "<text:p>Before \(frame) after.</text:p>"
+        let flat = odfContent(body: body).replacingOccurrences(of: "office:document-content", with: "office:document")
+        let url = try makeSandboxDirectory("FlatEquation").appendingPathComponent("example.fodt")
+        try Data(flat.utf8).write(to: url)
+        let html = try ODTDocumentReader.html(of: url, includesPages: false)
+        XCTAssertTrue(html.contains("<msqrt>"), html)
+        XCTAssertFalse(html.contains("Preview"))
+        let markdown = try HTMLToMarkdownConverter.convert(html)
+        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown).text, "Before √(x) after.")
+    }
+
     /// A string from a document can neither introduce a new element nor
     /// make a generated equation of another document's marked words.
     func testOnlyThisDocumentsGeneratedFormulaBecomesMarkup() throws {
