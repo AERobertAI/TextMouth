@@ -340,6 +340,9 @@ final class PictureFormatTests: XCTestCase {
         let named = try source.namingPictures(in: "<!-- page: 1 -->\n\nPlatform plan")
         let place = try XCTUnwrap(source.pictures(in: [(named, "")]).places.first)
         XCTAssertEqual(place.path, "#page-1-1")
+        let earlier = try source.namingPictures(in: "Platform plan")
+        XCTAssertEqual(PictureMarkdown.images(in: earlier).map(\.destination), [place.path])
+        XCTAssertTrue(earlier.hasSuffix("Platform plan"))
         let reopened = try RenderedPictures(at: url, format: .pdf)
         let picture = try XCTUnwrap(reopened.picture(at: place))
         let image = try PageImageSource(data: picture.bytes).decodedPage(at: 0).image
@@ -359,12 +362,26 @@ final class PictureFormatTests: XCTestCase {
         let image = pdf.addStream(
             RawPDF.tinyImage.replacingOccurrences(of: " 2 ", with: " 60000 "), RawPDF.tinyImageData
         )
+        let masked = pdf.addStream(RawPDF.tinyImage + " /SMask \(image) 0 R", RawPDF.tinyImageData)
+        let loop = pdf.nextObjectNumber
+        pdf.addStream(
+            "/Type /XObject /Subtype /Form /BBox [0 0 100 100] /Resources << /XObject << /Self \(loop) 0 R >> >>",
+            "/Self Do"
+        )
+        pdf.addPage("q 120 0 0 90 72 320 cm /Map Do Q", entries: "/Resources << /XObject << /Map \(masked) 0 R >> >>")
+        pdf.addPage("/Loop Do", entries: "/Resources << /XObject << /Loop \(loop) 0 R >> >>")
         pdf.addPage("q 120 0 0 90 72 320 cm /Map Do Q", entries: "/Resources << /XObject << /Map \(image) 0 R >> >>")
         let url = try PDFFixtures.write(pdf, for: self)
         let source = try RenderedPictures(at: url, format: .pdf)
-        let named = try source.namingPictures(in: "<!-- page: 1 -->")
-        let place = try XCTUnwrap(source.pictures(in: [(named, "")]).places.first)
-        XCTAssertNil(source.picture(at: place))
+        let markers = (1...3).map { "<!-- page: \($0) -->" }.joined(separator: "\n\n")
+        let named = try source.namingPictures(in: markers)
+        let places = source.pictures(in: [(named, "")]).places
+        XCTAssertEqual(places.map(\.path), ["#page-1", "#page-2", "#page-3"])
+        // Only a refused page has no region number. Never ask for pixels
+        // when a regression let an unsafe region pass the first check.
+        for place in places where place.path.split(separator: "-").count == 2 {
+            XCTAssertNil(source.picture(at: place))
+        }
     }
     #endif
 

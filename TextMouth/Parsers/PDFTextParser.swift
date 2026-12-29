@@ -1075,16 +1075,16 @@ package struct RenderedPictures: PagePictureSource {
     }
 
     /// A name for a refused page lets the command report it too.
-    package func names(onPage number: Int, text: String) -> [String] {
+    package func names(onPage number: Int, hasText: Bool) -> [String] {
         guard number > 0, number <= pageCount else { return [] }
         let name = "#page-\(number)"
         switch pages {
-        case .image: return text.isEmpty ? [name] : []
+        case .image: return hasText ? [] : [name]
         case .pdf(let pdf):
             guard let page = pdf.page(at: number - 1), let regions = PDFTextParser.pictureRegions(on: page)
             else { return [name] }
             return regions.enumerated().compactMap { index, region in
-                !text.isEmpty && PDFTextParser.isScan(region, on: page) ? nil : "\(name)-\(index + 1)"
+                hasText && PDFTextParser.isScan(region, on: page) ? nil : "\(name)-\(index + 1)"
             }
         }
     }

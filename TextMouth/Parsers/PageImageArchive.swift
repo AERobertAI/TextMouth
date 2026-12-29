@@ -271,8 +271,8 @@ package struct ComicPictures: PagePictureSource {
     }
 
     /// A page that recognition read already is left alone.
-    package func names(onPage number: Int, text: String) -> [String] {
-        text.isEmpty ? ["#page-\(number)"] : []
+    package func names(onPage number: Int, hasText: Bool) -> [String] {
+        hasText ? [] : ["#page-\(number)"]
     }
 
     /// Page numbers in the text begin at one. An edit may name no page.

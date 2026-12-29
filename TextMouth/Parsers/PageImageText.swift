@@ -263,7 +263,7 @@ package protocol PagePictureSource: BookPictureSource {
     var pageCount: Int { get }
 
     /// The picture keys in reading order on one page, numbered from one.
-    func names(onPage number: Int, text: String) -> [String]
+    func names(onPage number: Int, hasText: Bool) -> [String]
 }
 
 extension PagePictureSource {
@@ -277,28 +277,57 @@ extension PagePictureSource {
     package func namingPictures(in markdown: String) throws -> String {
         guard pageCount <= MarkdownPageMarker.maximumPagesPerBook else { throw PageImageError.tooManyPages(pageCount) }
         try DocumentByteLimit.check(byteCount: Int64(markdown.utf8.count))
-        let texts = PageImageText.pageTexts(in: markdown)
-        guard texts.count == pageCount else { throw PageImageError.cannotDecode }
-        var result = "", copied = markdown.startIndex, start = copied, page = 0
-        while start < markdown.endIndex {
-            let end = markdown[start...].firstIndex(of: "\n") ?? markdown.endIndex
-            defer { start = end == markdown.endIndex ? end : markdown.index(after: end) }
-            let line = markdown[start..<end]
-            guard line.hasPrefix(MarkdownPageMarker.prefix), MarkdownPageMarker.decode(String(line)) != nil else { continue }
+        // Hold one position and two flags per current page. A long run
+        // of blank lines must not allocate an array of substrings.
+        var result = "", copied = markdown.startIndex, insertion = copied, start = copied
+        var page = 0, count = 0
+        var hasText = false, named = false
+
+        /// Copy up to this page's marker only if a picture belongs here.
+        func finishPage() throws {
+            guard page > 0, !named else { return }
             try ImportCancellation.throwIfCancelled()
-            guard texts.indices.contains(page) else { throw PageImageError.cannotDecode }
-            let text = texts[page]
-            page += 1
-            // A second run already has the references from the first.
-            guard !text.contains("](<#page-") else { continue }
-            let names = autoreleasepool { self.names(onPage: page, text: text) }
-            guard !names.isEmpty else { continue }
-            result += markdown[copied..<end]
-            copied = end
+            let names = autoreleasepool { self.names(onPage: page, hasText: hasText) }
+            guard !names.isEmpty else { return }
+            count += names.count
+            guard count <= PictureDescriptionRecord.maximumPictures else { throw PageImageError.tooManyPictures }
+            result += markdown[copied..<insertion]
+            copied = insertion
             for name in names { result += "\n\n" + PictureMarkdown.image("", source: name) }
             try DocumentByteLimit.check(byteCount: Int64(result.utf8.count))
         }
+
+        while start < markdown.endIndex {
+            let end = markdown[start...].firstIndex(of: "\n") ?? markdown.endIndex
+            let line = markdown[start..<end]
+            start = end == markdown.endIndex ? end : markdown.index(after: end)
+            if line.hasPrefix(MarkdownPageMarker.prefix), MarkdownPageMarker.decode(String(line)) != nil {
+                try finishPage()
+                page += 1
+                guard page <= pageCount else { throw PageImageError.cannotDecode }
+                insertion = end
+                hasText = false
+                named = false
+            } else if ContentMarkdown.isChapterMarker(line) {
+                // A one-page transcript can begin with a chapter title.
+                if page == 0, !hasText { insertion = start }
+            } else {
+                if !hasText { hasText = line.contains { !$0.isWhitespace } }
+                if !named { named = line.contains("](<#page-") }
+            }
+        }
+        // An older single sheet has exactly one possible location. A
+        // book with several sheets must have all its page markers.
+        let unmarked = page == 0
+        if unmarked, pageCount == 1, !named {
+            copied = insertion
+            result = String(markdown[..<insertion]) + MarkdownPageMarker(label: "1", ordinal: 1).markdown
+            page = 1
+        }
         guard page == pageCount else { throw PageImageError.cannotDecode }
+        try finishPage()
+        if count == 0 { return markdown }
+        if unmarked { result += "\n\n" }
         result += markdown[copied...]
         try DocumentByteLimit.check(byteCount: Int64(result.utf8.count))
         return result

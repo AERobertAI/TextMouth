@@ -66,7 +66,7 @@ package enum PDFPageImageScanner {
         let info = Unmanaged.passUnretained(state).toOpaque()
         let scanner = CGPDFScannerCreate(contentStream, state.operators, info)
         defer { CGPDFScannerRelease(scanner) }
-        CGPDFScannerScan(scanner)
+        if !CGPDFScannerScan(scanner), state.forDescription { state.refused = true }
     }
 
     /// The operators that matter for finding images. Every other operator
@@ -134,10 +134,16 @@ package enum PDFPageImageScanner {
         var namePointer: UnsafePointer<CChar>?
         guard CGPDFScannerPopName(scanner, &namePointer), let namePointer else { return }
         let contentStream = state.resourceStreams.last ?? CGPDFScannerGetContentStream(scanner)
-        guard let object = CGPDFContentStreamGetResource(contentStream, "XObject", namePointer) else { return } // l10n: no (a PDF dictionary key, not interface text)
+        guard let object = CGPDFContentStreamGetResource(contentStream, "XObject", namePointer) else { // l10n: no (a PDF dictionary key)
+            if state.forDescription { state.refused = true }
+            return
+        }
         var stream: CGPDFStreamRef?
         guard CGPDFObjectGetValue(object, .stream, &stream), let stream,
-              let dictionary = CGPDFStreamGetDictionary(stream) else { return }
+              let dictionary = CGPDFStreamGetDictionary(stream) else {
+            if state.forDescription { state.refused = true }
+            return
+        }
 
         switch name(for: "Subtype", in: dictionary) { // l10n: no (a PDF dictionary key, not interface text)
         case "Image": // l10n: no (a PDF dictionary key, not interface text)
@@ -262,21 +268,32 @@ package enum PDFPageImageScanner {
             matrix = transform.concatenating(matrix)
         }
 
+        /// A mask is another bitmap, even when only its parent image
+        /// has a drawing operator. Bound nested and cyclic masks too.
+        private func admit(_ dictionary: CGPDFDictionaryRef, depth: Int = 0) -> Bool {
+            var width = 0, height = 0
+            guard depth < 4,
+                  CGPDFDictionaryGetInteger(dictionary, "Width", &width) || CGPDFDictionaryGetInteger(dictionary, "W", &width), // l10n: no (PDF keys)
+                  CGPDFDictionaryGetInteger(dictionary, "Height", &height) || CGPDFDictionaryGetInteger(dictionary, "H", &height), // l10n: no (PDF keys)
+                  width > 0, height > 0, max(width, height) <= 65_535, width <= pixelsLeft / height else { return false }
+            pixelsLeft -= width * height
+            for key in ["SMask", "Mask"] { // l10n: no (PDF keys)
+                var mask: CGPDFStreamRef?
+                guard CGPDFDictionaryGetStream(dictionary, key, &mask) else { continue }
+                guard let mask, let child = CGPDFStreamGetDictionary(mask), admit(child, depth: depth + 1) else { return false }
+            }
+            return true
+        }
+
         /// Records an image, which always fills the unit square of image
         /// space. An image squeezed to no area (a degenerate matrix) shows
         /// nothing and is not recorded.
         func recordImage(_ dictionary: CGPDFDictionaryRef?) {
             if forDescription {
-                // Inline images may use abbreviated dimension names.
-                var width = 0, height = 0
-                guard !refused, imageRects.count < 4_096, let dictionary,
-                      CGPDFDictionaryGetInteger(dictionary, "Width", &width) || CGPDFDictionaryGetInteger(dictionary, "W", &width), // l10n: no (PDF keys)
-                      CGPDFDictionaryGetInteger(dictionary, "Height", &height) || CGPDFDictionaryGetInteger(dictionary, "H", &height), // l10n: no (PDF keys)
-                      width > 0, height > 0, max(width, height) <= 65_535, width <= pixelsLeft / height else {
+                guard !refused, imageRects.count < 4_096, let dictionary, admit(dictionary) else {
                     refused = true
                     return
                 }
-                pixelsLeft -= width * height
             }
             let rect = CGRect(x: 0, y: 0, width: 1, height: 1).applying(matrix).standardized
             guard rect.width > 0, rect.height > 0, rect.isFinite else { return }
