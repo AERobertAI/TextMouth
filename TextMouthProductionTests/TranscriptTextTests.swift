@@ -2199,6 +2199,34 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(without.saved?.passage, saved.passage)
     }
 
+    /// A resting reader refreshes the transcript after another window saved
+    /// a different word at the same time. Its checkpoint must leave that
+    /// more recent word and date alone.
+    func testRefreshingAPassageKeepsAnotherReadersLaterWord() throws {
+        let world = try makeIntegrationWorld("Two places at one time")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        let text = try TranscriptStore.install(transcript, for: book).text
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.close() }
+        let here = TextPlace(chapter: 0, offset: 24, passage: TranscriptPassagePlace(entry: 3, offset: 4))
+        reader.navigateTo(chapterIndex: here.chapter, characterOffset: here.offset, passage: here.passage)
+        reader.savePosition()
+        var row = try XCTUnwrap(world.library.bookByID(book.id))
+        var later = try XCTUnwrap(row.readingPosition)
+        let there = TextPlace(chapter: 0, offset: 24, passage: TranscriptPassagePlace(entry: 3, offset: 8))
+        later.passage = try XCTUnwrap(there.passageMark(in: text))
+        later.lastUpdated += 60
+        row.readingPosition = later
+        XCTAssertTrue(world.replaceRow(with: row))
+
+        reader.showTranscript(text)
+        reader.savePosition()
+
+        XCTAssertEqual(reader.cursorPlace, here)
+        XCTAssertEqual(world.library.bookByID(book.id)?.readingPosition, later)
+    }
+
     /// A reader at rest goes to the passage that another device stopped in,
     /// and says so. The same place in it, saved again later, moves nothing.
     func testAReaderAtRestTakesAnotherDevicesPlaceInAPassage() throws {
