@@ -326,6 +326,14 @@ final class BookExportPictureTests: XCTestCase {
         let inline = "data:image/bmp;base64," + ExportPictureFixtures.png.base64EncodedString()
         XCTAssertEqual(pictures.picture(at: place(inline))?.kind, .png)
         XCTAssertEqual(pictures.picture(at: place("../near.png"))?.number, 1)
+        let reader = try EPUBPictures(url: source.file)
+        let text = "![](<../../near.png>) ![](<%2e%2e/%2e%2e/near.png>) ![](<//near.png>) ![](<../near.png>)"
+        let places = reader.pictures(in: [(text, "text/chapter.xhtml")]).places
+        XCTAssertEqual(places.count, 1)
+        XCTAssertEqual(places.first?.order, 3)
+        for outside in ["../../near.png", "%2e%2e/%2e%2e/near.png", "//near.png"] {
+            XCTAssertNil(EPUBPictures.path(ofPictureAt: outside, inDocument: "text/chapter.xhtml"))
+        }
         for address in [
             "https://example.org/far.png?query=private", "file:///near.png", "//near.png",
             "../../near.png", "%2e%2e/%2e%2e/near.png", "data:image/png;base64,AAAA"

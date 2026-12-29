@@ -106,11 +106,14 @@ package struct EPUBPictures: BookPictureSource {
 
     /// The path, inside the archive, of the picture that the document at
     /// `documentPath` names as `source`, or nil when the source names
-    /// nothing inside the book: it is empty, or has a scheme.
+    /// nothing inside the book. In particular a reference climbing past
+    /// the root must never pick a different file at the root, even when
+    /// its name happens to match.
     package static func path(ofPictureAt source: String, inDocument documentPath: String) -> String? {
-        let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !hasScheme(trimmed) else { return nil }
-        return ParserUtilities.resolvedPackagePath(trimmed, relativeTo: documentPath, preserveFragment: false)
+        guard !source.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("//") else { return nil }
+        return try? ParserUtilities.packagePath(of: source, in: documentPath) { _, _ in
+            CocoaError(.fileReadInvalidFileName)
+        }
     }
 
     /// The bytes of the picture at `path` in the archive, or nil when the
@@ -159,12 +162,7 @@ package struct EPUBPictures: BookPictureSource {
     /// inside the book (`path(ofPictureAt:inDocument:)`) or the archive holds
     /// no such file.
     package func file(ofPictureAt source: String, inDocument documentPath: String) -> String? {
-        // An edited reference that climbs past the root must never pick a
-        // different file at the root, even when its name happens to match.
-        guard !source.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("//"),
-              let path = try? ParserUtilities.packagePath(of: source, in: documentPath, outside: { _, _ in
-                  CocoaError(.fileReadInvalidFileName)
-              }),
+        guard let path = Self.path(ofPictureAt: source, inDocument: documentPath),
               let entry = archive.file(at: path), entry.type == .file else { return nil }
         return entry.path
     }
