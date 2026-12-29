@@ -414,4 +414,19 @@ final class PDFReadingOrderTests: XCTestCase {
             XCTAssertNil(try PDFTextParser.revisedPrint(at: url, replacing: old))
         }
     }
+
+    /// Checking the start of a line can be enough to keep the whole
+    /// paragraph together. An amount is prose, a numbered item is a break.
+    func testAmountsStayInParagraphsAndNumberedItemsStartANewOne() throws {
+        let url = try PDFFixtures.makePDF(for: self) { context, _ in
+            for (index, text) in [
+                "We packed", "125 cases. Each case holds four trays.", "Return the slips.",
+                "12. Sort the slips", "by date.", "13. Post the totals."
+            ].enumerated() {
+                PDFFixtures.drawText(text, size: 12, at: CGPoint(x: 60, y: 735 - index * 16), in: context)
+            }
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+        XCTAssertEqual(text, "We packed 125 cases. Each case holds four trays.\n\nReturn the slips.\n\n12. Sort the slips by date.\n\n13. Post the totals.")
+    }
 }

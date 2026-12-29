@@ -734,7 +734,7 @@ package enum PDFTextParser {
             while start > 0 {
                 let line = lines[start - 1]
                 guard !line.isHeading, !line.startsParagraph else { break }
-                if line.text.contains(". . . .") {
+                if line.text.utf8.contains(UInt8(ascii: ".")), line.text.contains(". . . .") {
                     leaders = true
                 } else if line.text.utf8.count > 12 || !line.text.allSatisfy({ $0.isNumber || $0 == "." }) {
                     break
@@ -930,7 +930,6 @@ package enum PDFTextParser {
         var line = empty
         var emphasis = ""
         var space = false
-        var lastGlyph: Character?
         var lastFont: PlatformFont?
         var previousRunHasSpace = false
 
@@ -951,8 +950,30 @@ package enum PDFTextParser {
             line = empty
             emphasis = ""
             space = false
-            lastGlyph = nil
             lastFont = nil
+        }
+
+        /// Called only for adjacent runs without a printed space. A change
+        /// of family or a new capital can mark the start of another label.
+        func continuesWord(_ words: String, font: PlatformFont?, size: CGFloat, hasSpace: Bool) -> Bool {
+            guard let previous = line.text.last, previous.isLetter, let first = words.first, first.isLetter,
+                  !previous.isLowercase || !first.isUppercase,
+                  lastFont?.familyName == font?.familyName else { return false }
+            let before = line.text.dropLast().last
+            if size == line.fontSize {
+                // A lone letter can be a variable. A hyphen can belong to a word.
+                return !previous.isLowercase || before?.isLetter == true || before == "-"
+            }
+            if abs(size - line.fontSize) <= 1 {
+                // A formula can be fractionally smaller than prose. Require
+                // a word across two runs that both include spacing.
+                return previous.isLowercase && before?.isLetter == true && previousRunHasSpace && hasSpace
+            }
+            // Small capitals follow a full-size initial. A lone smaller
+            // symbol might be a subscript.
+            return previous.isUppercase && before?.isLetter != true
+                && size < line.fontSize && size >= line.fontSize * 0.7
+                && words.dropFirst().first?.isLetter == true
         }
 
         let range = NSRange(location: 0, length: attributed.length)
@@ -973,35 +994,11 @@ package enum PDFTextParser {
                     space = true
                     continue
                 }
-                // Labels can abut even without a printed space. A new capital
-                // or a change of family (e.g. code followed by its meaning)
-                // is a reason to keep the boundary. Small capitals follow a
-                // full-size initial. A lone smaller symbol can be a subscript.
-                let together = lastGlyph.map { previous in
-                    guard previous.isLetter, let first = words.first, first.isLetter,
-                          !previous.isLowercase || !first.isUppercase,
-                          lastFont?.familyName == font?.familyName else { return false }
-                    let before = line.text.dropLast().last
-                    if size == line.fontSize {
-                        // A lone lower-case letter can be a variable, as in
-                        // "1/k log". In "in-class" the hyphen belongs to it.
-                        return !previous.isLowercase || before?.isLetter == true || before == "-"
-                    }
-                    if abs(size - line.fontSize) <= 1 {
-                        // A formula can be set in its own font, fractionally
-                        // different from the prose. Require a break within a
-                        // word between two runs that both include spacing.
-                        return previous.isLowercase && before?.isLetter == true
-                            && previousRunHasSpace && part.contains(" ")
-                    }
-                    return previous.isUppercase && before?.isLetter != true
-                        && size < line.fontSize && size >= line.fontSize * 0.7
-                        && words.dropFirst().first?.isLetter == true
-                } ?? false
-                let separated = !line.text.isEmpty && (space || part.first?.isWhitespace == true || !together)
-                lastGlyph = words.last
+                let hasSpace = part.utf8.contains(UInt8(ascii: " "))
+                let separated = !line.text.isEmpty && (space || part.first?.isWhitespace == true
+                    || !continuesWord(words, font: font, size: size, hasSpace: hasSpace))
                 lastFont = font
-                previousRunHasSpace = part.contains(" ")
+                previousRunHasSpace = hasSpace
                 if separated || emphasis != mark {
                     line.text += emphasis
                     if separated { line.text += " " }
@@ -1162,34 +1159,14 @@ package enum PDFTextParser {
                 // (suggests a different text block)
                 if abs(nextLine.fontSize - line.fontSize) > 1.0 { break }
 
-                // Stop joining if the current paragraph ends with sentence-ending
-                // punctuation followed by a blank-ish next line, or looks like a
-                // list item / standalone short line
-                let endsWithTerminator = paragraph.hasSuffix(".")
-                    || paragraph.hasSuffix("!")
-                    || paragraph.hasSuffix("?")
-                    || paragraph.hasSuffix(":")
-                    || paragraph.hasSuffix(";")
-
-                let nextIsShort = nextLine.text.count < 40
-                let nextStartsCapital = nextLine.text.first?.isUppercase ?? false
-
-                // If current ends with a period and next starts with a capital,
-                // it's likely a new paragraph
-                if endsWithTerminator && nextStartsCapital && nextIsShort { break }
-
-                // If the next line looks like a list item, keep it separate
-                if nextLine.text.hasPrefix("•") || nextLine.text.hasPrefix("-")
-                    || nextLine.text.hasPrefix("–") {
-                    break
-                }
-
-                // Numbered list item detection (e.g. "1.", "2.", "3.")
-                let nextTrimmed = nextLine.text.trimmingCharacters(in: .whitespaces)
-                if let firstChar = nextTrimmed.first, firstChar.isNumber {
-                    let prefix = nextTrimmed.prefix(while: { $0.isNumber })
-                    if nextTrimmed.dropFirst(prefix.count).hasPrefix(".") { break }
-                }
+                // Count characters only for a possible new sentence. A list
+                // marker always starts a paragraph, including a number and dot.
+                let next = nextLine.text
+                if let last = paragraph.last, ".!?:;".contains(last),
+                   next.first?.isUppercase == true, next.count < 40 { break }
+                if let first = next.first, "•-–".contains(first) { break }
+                let item = next.drop(while: \.isWhitespace)
+                if item.first?.isNumber == true, item.drop(while: \.isNumber).first == "." { break }
 
                 if keepingDivisions, let mark = paragraph.last, isHyphen(mark),
                    paragraph.dropLast().last?.isLetter == true, nextLine.text.first?.isLetter == true {
