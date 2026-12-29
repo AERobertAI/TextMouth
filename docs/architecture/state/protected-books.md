@@ -145,7 +145,7 @@ Change Password writes a fresh file with a new identity, salt and file key, and 
 An earlier copy still belongs to its earlier password.
 
 ## Replacing a package
-<!-- id: protected-books-exchange; keys: BookProtection, SealedBook, PasswordChangeJournal, stopped save, swap, edited text, unknown fields; src: TextMouth/Services/Protection/BookProtection.swift, TextMouth/Services/Protection/SealedBook.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift, TextMouthProductionTests/SealedBookTests.swift, TextMouth/Services/LibraryIndexQuarantine.swift -->
+<!-- id: protected-books-exchange; keys: BookProtection, SealedBook, PasswordChangeJournal, stopped save, swap, edited text, unknown fields; src: TextMouth/Services/Protection/BookProtection.swift, TextMouth/Services/Protection/SealedBook.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift, TextMouthProductionTests/SealedBookTests.swift, TextMouth/Services/LibraryIndexQuarantine.swift, TextMouth/Models/BookInfo.swift -->
 
 1. Flush deferred record writes and check the book, package, source and record agree.
    `SealedBook.inventory` includes hidden files and empty directories and refuses links, special files and missing downloads.
@@ -166,6 +166,8 @@ An earlier copy still belongs to its earlier password.
    If that fails, keep both packages for recovery.
 4. Flush confirmation before deleting the displaced package, so an interrupted deletion cannot look like a later edit.
    Write the replacement row to the index before retiring the journal.
+   On removal the new plain record keeps any fields known only to the row in `BookInfo.passwordChangeRow`.
+   A checkpoint preserves them while the index is pending and drops this copy on its next save after confirmation.
    `PasswordChangeJournal.recover` checks the installed record and source at launch and can return an unconfirmed swap.
    Ordinary staging cleanup skips unresolved exchanges.
    `supersedes` also checks late record retries after the journal has gone.
