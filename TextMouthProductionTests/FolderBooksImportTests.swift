@@ -117,6 +117,35 @@ final class FolderBooksImportTests: XCTestCase {
         XCTAssertEqual(text.md5Hash, try FileImportService.md5Hash(of: text.bookFileURL))
     }
 
+    /// A changed chapter of an unpacked book must not give a package a
+    /// checksum that it cannot pass, or hide a second, unchanged copy.
+    func testAChapterChangedDuringPackingLeavesTheOtherCopyToImport() throws {
+        let files = Publications.epub()
+        let shelf = try writeFolder(
+            DAISY.entries(files, inFolder: "First").merging(DAISY.entries(files, inFolder: "Second")) { a, _ in a },
+            named: "Two copies"
+        )
+        let found = try XCTUnwrap(look(through: shelf))
+        let chapter = shelf.appendingPathComponent("First/OEBPS/ch1.xhtml")
+        let later = Data(Publications.epubChapter.replacingOccurrences(of: "Moorings", with: "Departure").utf8)
+        // The packer checks free space after hashing and before reading
+        // the first entry. Let the source change during that check.
+        let limits = ArchiveBudgetTests.limits(audio: .max, other: .max) { _ in
+            if (try? Data(contentsOf: chapter)) != later {
+                do { try later.write(to: chapter, options: .atomic) }
+                catch { XCTFail(error.localizedDescription) }
+            }
+            return .max
+        }
+        let result = ArchiveLimits.$current.withValue(limits) { importAll(found) }
+        XCTAssertEqual(try Data(contentsOf: chapter), later)
+        XCTAssertEqual(result.failures.map(\.fileName), ["First"])
+        XCTAssertEqual(result.skippedDuplicates, 0)
+        let book = try XCTUnwrap(result.books.first)
+        XCTAssertEqual(book.sourceFilePath, shelf.appendingPathComponent("Second").path)
+        XCTAssertEqual(try PublicationFolder.contentHash(ofPackedFileAt: book.bookFileURL), book.md5Hash)
+    }
+
     /// Writes a silent WAVE file at each of `paths` in `folder`.
     private func writeTracks(_ paths: [String], in folder: URL) throws {
         for path in paths {

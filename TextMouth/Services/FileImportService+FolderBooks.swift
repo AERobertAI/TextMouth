@@ -117,7 +117,7 @@ extension FileImportService {
             },
             importer: { url, folderPath, hash, observer in
                 if let loose = found.loose[url] {
-                    return try importPublicationFolder(loose, at: url, toFolder: folderPath, observer: observer)
+                    return try importPublicationFolder(loose, at: url, checksum: hash, toFolder: folderPath, observer: observer)
                 }
                 return try importFolderItem(
                     from: url, checksum: hash, toFolder: folderPath, observer: observer, chapterNames: chapterNames

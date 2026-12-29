@@ -1647,7 +1647,9 @@ enum FileImportService {
         // It comes before the tracks: such a folder may hold audio, which is
         // the book's own.
         if let publication = PublicationFolder.detect(at: sourceURL), publication.bookFormat != nil {
-            return try importPublicationFolder(publication, at: sourceURL, toFolder: folderPath, observer: observer)
+            return try importPublicationFolder(
+                publication, at: sourceURL, checksum: checksum, toFolder: folderPath, observer: observer
+            )
         }
         // A folder of audio tracks that is no DAISY book imports as one
         // audiobook, as a ZIP of the same tracks does (FR17, Part B).
@@ -1872,13 +1874,14 @@ enum FileImportService {
     ///   file's import throws, such as the format's own sentence about a
     ///   damaged book. `ImportCancelled` when the import is cancelled.
     static func importPublicationFolder(
-        _ publication: PublicationFolder, at folder: URL, toFolder folderPath: String, observer: ImportStepObserver?
+        _ publication: PublicationFolder, at folder: URL, checksum expected: String? = nil,
+        toFolder folderPath: String, observer: ImportStepObserver?
     ) throws -> ImportedBook {
         var extraction: ArchiveExtractionDirectory?
         defer { extraction?.remove() }
         let (packed, checksum): (URL, String) = try ImportRun.perform(importing: folder.lastPathComponent, observer: observer) { run in
             try run.begin(.readingSource)
-            let checksum = try PublicationFolder.contentHash(of: folder, only: publication.members)
+            let checksum = try expected ?? PublicationFolder.contentHash(of: folder, only: publication.members)
             // Packing writes the book's file, which a failure names as copying
             // it into the library.
             try run.begin(.copying)
@@ -1892,6 +1895,12 @@ enum FileImportService {
             let packed = directory.directory.appendingPathComponent(publication.packedFileName(for: folder))
             try publication.pack(folder, into: packed) { bytes in
                 try requireRoom(forWriting: bytes, onVolumeOf: directory.directory)
+            }
+            // A chapter can change without changing the folder's date.
+            // Check the packed pages against the duplicate check, just as
+            // opening this book's package elsewhere will check them.
+            guard try PublicationFolder.contentHash(ofPackedFileAt: packed) == checksum else {
+                throw OriginalFileChanged()
             }
             return (packed, checksum)
         }
