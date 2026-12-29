@@ -1,3 +1,5 @@
+import ImageIO
+import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -235,6 +237,75 @@ final class PictureFormatTests: XCTestCase {
     }
 
     // MARK: - Page pictures
+
+    /// Install a previous text as if the first import had recognized
+    /// these exact words. An extraction from the fixture cannot repeat it.
+    private func setText(_ text: String, of book: inout Book) throws {
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        try SavedFile.write(Data(text.utf8), to: cache)
+        book.textCacheFingerprint = try TextCacheFingerprint(
+            source: XCTUnwrap(FileFingerprint(of: book.bookFileURL, hasher: .md5)),
+            cache: XCTUnwrap(FileFingerprint(of: cache, hasher: .md5))
+        )
+        book.cacheFormatVersion = MarkdownCacheService.currentCacheVersion
+        book.pageReaderVersion = PageReaderVersions.current(for: book.format)
+    }
+
+    /// A multi-page image gives the page reader separate pages like a
+    /// comic, though all the frames live inside one file.
+    private func twoSheets() throws -> URL {
+        let url = try makeSandboxDirectory("PagePictures").appendingPathComponent("Plan.tiff")
+        let output = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, UTType.tiff.identifier as CFString, 2, nil))
+        let image = try XCTUnwrap(DrawnPictures.canvas(width: 120, height: 90))
+        CGImageDestinationAddImage(output, image, nil)
+        CGImageDestinationAddImage(output, image, nil)
+        guard CGImageDestinationFinalize(output) else { throw CocoaError(.fileWriteUnknown) }
+        return url
+    }
+
+    /// Disable both recognition engines. Rebuilding an entire transcript
+    /// would lose the first page or return no text for the comic and TIFF.
+    @MainActor
+    func testDescribePagesKeepsTheTranscriptWithoutRecognition() async throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        let pdfReader = PDFTextParser.defaultRecognizer, imageReader = PageImageReader.defaultRecognizer
+        defer {
+            PDFTextParser.defaultRecognizer = pdfReader
+            PageImageReader.defaultRecognizer = imageReader
+            sandbox.restore()
+        }
+        PDFTextParser.defaultRecognizer = nil
+        PageImageReader.defaultRecognizer = nil
+        let first = "<!-- page: 1 -->\n\nA  previously recognized  sentence."
+        let twoPages = first + "\n\n<!-- page: 2 -->"
+        let comic = try makeTemporaryZip(prefix: "Pages", entries: ["1.png": Data([1]), "2.png": try chart()])
+        defer { try? FileManager.default.removeItem(at: comic) }
+        for (url, format, suffix, text) in [
+            (try illustratedPDF(), BookFormat.pdf, "pdf", first), (comic, .comic, "cbz", twoPages),
+            (try twoSheets(), .picture, "tiff", twoPages)
+        ] {
+            var book = try makePictureBook(holding: url, format: format, suffix: suffix)
+            try setText(text, of: &book)
+            let library = LibraryViewModel(initializeServices: false)
+            library.library = Library(books: [book])
+            let reader = ScriptedEvidenceReader.finding(PictureFixtures.chart)
+            let describer = PictureFixtures.describer(reader: reader)
+            let report = await library.describePictures(of: book, describer: describer)
+            XCTAssertEqual(report, PictureWording.finished(described: 1, left: 0))
+            let cache = MarkdownCacheService.cacheURL(for: book)
+            let after = try String(contentsOf: cache, encoding: .utf8)
+            let pages = PageImageText.pageTexts(in: after)
+            XCTAssertEqual(pages.count, format == .pdf ? 1 : 2)
+            XCTAssertTrue(pages.first?.contains("A  previously recognized  sentence.") == true, after)
+            XCTAssertTrue(pages.last?.contains("Quarterly sales") == true, after)
+            XCTAssertEqual(PictureMarkdown.images(in: after).count, 1)
+            let updated = try XCTUnwrap(library.library.books.first)
+            XCTAssertEqual(updated.pageReaderVersion, book.pageReaderVersion)
+            _ = await library.describePictures(of: updated, describer: describer)
+            XCTAssertEqual(reader.askedCount, 1)
+            XCTAssertEqual(try String(contentsOf: cache, encoding: .utf8), after)
+        }
+    }
 
     /// A caption and one image on a larger sheet. Its region is
     /// distinguishable from an accidental rendering of the whole page.

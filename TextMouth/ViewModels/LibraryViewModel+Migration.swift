@@ -1090,7 +1090,8 @@ extension LibraryViewModel {
         completion: @escaping @MainActor @Sendable (_ wasLeft: Bool) -> Void
     ) -> Bool {
         guard !isExtracting, readingAgainRefusal() == nil else { return false }
-        rebuildTextCaches(books: [book], force: true, access: access) { left in
+        let source: MarkdownCacheService.TextSource = HeldTextReading.formats.contains(book.format) ? .picturePages : .file
+        rebuildTextCaches(books: [book], force: true, from: source, access: access) { left in
             completion(!left.isEmpty)
         }
         return true
@@ -1365,6 +1366,7 @@ extension LibraryViewModel {
         } catch is EditedTextKept {
             // The user's edit stands (B12); its TEXT_EDIT_KEPT line was
             // logged where it was met, and this is no failure.
+            if source.keepsText { held.record(book.id) }
             pages?.record(.keptChanged)
             return .summaryOnly(nil)
         } catch {
@@ -1539,7 +1541,7 @@ extension LibraryViewModel {
             }
         }
         var updatedBook = book
-        let batch = MarkdownCacheService.BatchWrite(access: access)
+        let batch = MarkdownCacheService.BatchWrite(access: access, leavesEditedText: source.keepsText)
         var saved = false
         defer { batch.finish(book, committed: saved) }
         // Redo Text Extraction reads the book's file over an edit too (B12);

@@ -343,7 +343,12 @@ extension LibraryViewModel {
             guard let open = book.format.pictureReader else { return .failed(PictureWording.unsupportedFormat) }
             let access = MaintenanceFileAccess.live
             let cache = MarkdownCacheService.cacheURL(for: book)
-            if mayRefresh, access.isGone(cache) { return .refresh }
+            // A scan cannot recover page boundaries without another
+            // recognition run. Only the listener's Redo can request one.
+            let pagePictures = HeldTextReading.formats.contains(book.format)
+            if mayRefresh, access.isGone(cache) {
+                return pagePictures ? .failed(PictureWording.tryAgain) : .refresh
+            }
             var markdown = try access.read(cache) {
                 guard let text = try String(data: DocumentByteLimit.contents(of: cache), encoding: .utf8)
                 else { throw CocoaError(.fileReadInapplicableStringEncoding) }
@@ -361,7 +366,7 @@ extension LibraryViewModel {
                     }
                 }
                 markdown = latest?.markdown ?? markdown
-            } else if mayRefresh, PictureMarkdown.images(in: markdown).isEmpty {
+            } else if mayRefresh, !pagePictures, PictureMarkdown.images(in: markdown).isEmpty {
                 // An old text with no references looks like a book
                 // without pictures. Only rewrite if the reader now
                 // finds references. A book with none stays untouched.
@@ -372,8 +377,9 @@ extension LibraryViewModel {
                 return .ready(list: BookPictureList(), existing: nil)
             }
             let list = try access.read(book.bookFileURL) {
-                let texts = try book.pictureTexts(in: markdown)
-                return try open(book.bookFileURL).pictures(in: texts)
+                let source = try open(book.bookFileURL)
+                let named = try (source as? any PagePictureSource)?.namingPictures(in: markdown) ?? markdown
+                return try source.pictures(in: book.pictureTexts(in: named))
             }
             switch PictureDescriptionStore.read(from: book.tmbDirectory) {
             case .found(let record): return .ready(list: list, existing: record)

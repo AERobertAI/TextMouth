@@ -405,6 +405,15 @@ enum MarkdownCacheService {
         case fileAskingFirst
         /// One text of a reading made before, whose pages `report` tells of.
         case reading(HeldTextReading, HeldTextReading.Text, report: ExtractionReport)
+        /// Describe Pictures keeps the transcript of an earlier recognition.
+        case picturePages
+
+        /// A projection of an existing text needs that exact text to survive
+        /// until the journal can check it, including during a late save.
+        var keepsText: Bool {
+            if case .picturePages = self { return true }
+            return false
+        }
     }
 
     /// How a text file in `book` is read: for a read `decidingEncoding`, as
@@ -459,7 +468,17 @@ enum MarkdownCacheService {
         let sourceFingerprint = FileFingerprint(of: fileURL, hasher: .md5)
 
         let extracted: ExtractedCache
-        if case .reading(let reading, let text, let report) = source {
+        if case .picturePages = source {
+            // The reader already recognized these pages. Weave at the
+            // saved page markers and retain every other character.
+            guard let previous = earlierRecognizedText(of: book, readFrom: sourceFingerprint),
+                  let open = book.format.pictureReader, let pages = try open(fileURL) as? any PagePictureSource,
+                  let record = try pictureDescriptions(of: book) else { throw HeldTextReading.Outdated() }
+            let named = try pages.namingPictures(in: PictureMarkdown.unweaving(previous.markdown))
+            let woven = pages.weaving(record, into: [(named, "")]).markdown.first ?? named
+            let text = PictureMarkdown.notingUndescribed(woven, words: pictureNotes(includesPages: true))
+            extracted = ExtractedCache(markdown: text.markdown, tableReading: book.tableReading)
+        } else if case .reading(let reading, let text, let report) = source {
             // Only over the very text it was compared with, and for the file it was read from.
             guard reading.sourceDigest == sourceFingerprint?.digest, reading.textDigest == presentText(of: book)?.digest else {
                 throw HeldTextReading.Outdated()
@@ -587,7 +606,7 @@ enum MarkdownCacheService {
         // text (B56, B225), nor a reading that recognition stopped in (B252).
         let stop = extracted.report.pdf?.recognitionStop
         let pageRunFailed = extracted.pageRunFailed || stop != nil
-        let pageReaderVersion = PageReaderVersions.stamp(
+        let pageReaderVersion = source.keepsText ? book.pageReaderVersion : PageReaderVersions.stamp(
             for: book.format, pageRunFailed: pageRunFailed, previous: book.pageReaderVersion, stop: stop,
             leavesPagesUnread: extracted.report.pdf?.isComplete == false
         )
@@ -670,7 +689,11 @@ enum MarkdownCacheService {
         if let descriptions, !descriptions.pictures.isEmpty, book.format != .epub, book.format != .fictionBook,
            let open = book.format.pictureReader {
             let source = try open(book.bookFileURL)
-            let woven = source.weaving(descriptions, into: [(result.markdown, "")])
+            // An explicit later Redo or a first reading of a synced book
+            // has new page markers. Match descriptions to those pages too.
+            let pages = includesPages ? source as? any PagePictureSource : nil
+            let named = try pages?.namingPictures(in: result.markdown) ?? result.markdown
+            let woven = source.weaving(descriptions, into: [(named, "")])
             if woven.wroteAny, let text = woven.markdown.first {
                 result.markdown = text
                 result.chapters = nil

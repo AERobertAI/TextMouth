@@ -8,6 +8,8 @@ extension BookFormat {
     var pictureReader: ((URL) throws -> any BookPictureSource)? {
         switch self {
         case .epub: return { try EPUBPictures(url: $0) }
+        case .pdf, .picture: return { try RenderedPictures(at: $0, format: self) }
+        case .comic: return { try ComicPictures(at: $0) }
         case .fictionBook: return { try FictionBookParser.pictures(at: $0) }
         case .mobi:
             return { url in
@@ -67,7 +69,7 @@ enum BookPictureCount {
     /// how many there are.
     static let formats: Set<BookFormat> = [
         .epub, .html, .webarchive, .daisy, .mobi, .kfx, .fictionBook, .docx, .rtf, .rtfd, .doc, .odt, .wordml,
-        .slides, .iworkKeynote, .iworkPages, .iworkNumbers,
+        .slides, .iworkKeynote, .iworkPages, .iworkNumbers, .pdf, .picture, .comic,
     ]
 
     /// The line's value for `book`, "12, 3 without a description"; nil when the
