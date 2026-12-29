@@ -633,6 +633,36 @@ final class PagesUpgradeTests: XCTestCase {
         assertPlaces(of: row, areAt: places, in: content)
     }
 
+    /// A listener may have chosen to mark the repeated line itself.
+    /// Keep the old text in that case, even when other lines would improve.
+    func testPrintedPDFUpgradeKeepsABookmarkOnARunningHead() async throws {
+        let world = try makeIntegrationWorld("Marked header")
+        let file = try PDFFixtures.makePDF(for: self, pages: 3, named: "Ledger.pdf") { context, index in
+            PDFFixtures.drawText("Dispatch ledger", size: 9, at: CGPoint(x: 70, y: 765), in: context)
+            PDFFixtures.drawText("Close the door of van \(index + 1).", size: 12, at: CGPoint(x: 70, y: 680), in: context)
+            PDFFixtures.drawText("File the docket.", size: 12, at: CGPoint(x: 70, y: 660), in: context)
+        }
+        let places = FixturePlaces(position: "van 2", bookmark: "ledger", skippedHeading: nil)
+        let fixture = try makeBookBeforePages(
+            file: file, places: places, withPages: true,
+            changingText: { $0.replacingOccurrences(of: "Close the door", with: "Dispatch ledger\n\nClose the door") },
+            stamp: "1.1.0", in: world
+        )
+        guard case .printedPDF(let reading, _) = try LibraryViewModel.pageUpgradeCheck(of: fixture.book, access: .live) else {
+            return XCTFail("no new reading to check")
+        }
+        XCTAssertFalse(reading.whole.contains("Dispatch ledger"))
+        await runBatch(in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes)
+        XCTAssertTrue(Book.isAsStored(row.bookmarks, fixture.book.bookmarks))
+        XCTAssertTrue(Book.isAsStored(row.readingPosition, fixture.book.readingPosition))
+        XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .pdf))
+        XCTAssertNil(row.editedText)
+        assertPlaces(of: row, areAt: places, in: try MarkdownCacheService.loadFromCache(for: row))
+    }
+
     /// A recognized page rules out a change to a different, printed page.
     /// Plain text with nothing to repair is also left byte for byte in place.
     func testPrintedPDFUpgradeLeavesScansAndUnchangedTextInPlace() async throws {

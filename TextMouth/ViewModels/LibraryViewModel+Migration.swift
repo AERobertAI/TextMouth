@@ -1360,6 +1360,11 @@ extension LibraryViewModel {
             skips.record(book)
             pages?.record(.skippedInCloud)
             return .summaryOnly(nil)
+        } catch is MarkdownCacheService.MarkedPDFWordRemoved {
+            // A marked folio or running head takes precedence. No text
+            // was written. Settle the reader so the next launch is idle.
+            pages?.record(.keptChanged)
+            return .summaryOnly(stampedText(of: book, access: access))
         } catch is MarkdownCacheService.NoPictureChanges {
             return .summaryOnly(nil)
         } catch is BookTextEditPending {
@@ -1469,6 +1474,7 @@ extension LibraryViewModel {
         var replacedTextCopy: URL?
         // A PDF comparison may already have the reading to commit.
         var source = input
+        var checksPDFPlaces = false
         if !force {
             if let saved = try BookContentAnalysisService.recoveredTextCache(
                 for: book,
@@ -1522,6 +1528,7 @@ extension LibraryViewModel {
                     break
                 case .printedPDF(let reading, let report):
                     source = .reading(reading, .whole, report: report)
+                    checksPDFPlaces = true
                 case .writtenWithPages:
                     pages?.record(.gainedPages)
                     return .summaryOnly(stampedText(of: book, access: access))
@@ -1561,7 +1568,8 @@ extension LibraryViewModel {
         }
         var updatedBook = book
         let batch = MarkdownCacheService.BatchWrite(
-            access: access, leavesEditedText: source.isAddingPictures, expectedEdit: source.expectedEdit
+            access: access, leavesEditedText: source.isAddingPictures, expectedEdit: source.expectedEdit,
+            checksPDFPlaces: checksPDFPlaces
         )
         var saved = false
         defer { batch.finish(book, committed: saved) }

@@ -1160,6 +1160,27 @@ extension PlaceRelocator {
         /// skip. A later move gives a waiting skip a heading again only where
         /// its heading stands exactly as it was skipped.
         var waitingSkippedHeadings: [SkippedHeading] = []
+
+        /// An automatic print upgrade may suppress a running head or
+        /// folio that the listener marked. Decline the whole change when
+        /// any such place would lose its word. The start stays the start.
+        func keepsPrintedWords(of saved: Places) -> Bool {
+            /// The quote begins at the place, possibly inside a word.
+            /// A divided word may now contain the two pieces together.
+            func kept(_ old: TextAnchor?, _ new: TextAnchor?) -> Bool {
+                guard let old, let new else { return false }
+                if old.marksEndOfBook { return new.marksEndOfBook }
+                let separator: (Character) -> Bool = { !$0.isLetter && !$0.isNumber }
+                guard let first = old.after.split(whereSeparator: separator).first?.lowercased(),
+                      let now = new.after.split(whereSeparator: separator).first?.lowercased()
+                else { return old.after == new.after }
+                return first == now || (first.allSatisfy(\.isLetter) && now.contains(first))
+            }
+            if let old = saved.position, old.chapterIndex != 0 || old.characterOffset != 0,
+               !kept(old.anchor, position?.anchor) { return false }
+            return bookmarks.count == saved.bookmarks.count
+                && zip(saved.bookmarks, bookmarks).allSatisfy { kept($0.anchor, $1.anchor) }
+        }
     }
 
     /// What moving a book's places came to.
