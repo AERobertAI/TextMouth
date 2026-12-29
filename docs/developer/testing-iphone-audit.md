@@ -82,7 +82,7 @@ Part of [TextMouth's documentation](../../README.md).
   A finding is matched by `findingKey` (its kind, its element's type and label, and Apple's short description), not by its frame, so a real clip whose row moves still fails.
 
 ## The text fields' accepted finding
-<!-- id: text-field-accepted-finding; keys: swiftUITextField, partially unsupported, adjustsFontForContentSizeCategory, A11Y-GOTO, canary, fixed font; src: TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouthiOSTests/PhoneTextFieldScalingTests.swift, TextMouthProductionTests/PhoneFontPolicyTests.swift -->
+<!-- id: text-field-accepted-finding; keys: swiftUITextField, partially unsupported, adjustsFontForContentSizeCategory, A11Y-GOTO, canary, fixed font; src: TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouthiOSTests/PhoneTextFieldScalingTests.swift, Scripts/test/source_rules.py -->
 
 - `Accepted.swiftUITextField(label)` is the Dynamic Type finding "partially unsupported" on a phone `TextField`.
   It is used for Go To's Page, Percent, and Time, Sleep Timer's custom minutes, Edit Details' fields, and Search's field.
@@ -95,7 +95,7 @@ Part of [TextMouth's documentation](../../README.md).
   - An Apple DTS engineer says SwiftUI "does not always pass along that specific UIKit-level flag", and that with system fonts "you are doing everything right" (developer.apple.com/forums/thread/828525).
 - **What still fails.**
   The value matches the kind, the exact label (a start, for Time and for Edit Details' hand-edited labels), and the words "partially unsupported".
-  A fixed font, which the audit words "unsupported", fails the audit, and `PhoneFontPolicyTests` refuses `.system(size:` and `.custom(_:fixedSize:` in the phone's source.
+  A fixed font, which the audit words "unsupported", fails the audit, and `Scripts/test/source_rules.py` refuses `.system(size:` and `.custom(_:fixedSize:` in the phone's source.
 - **When to remove it.**
   `PhoneTextFieldScalingTests.testSwiftUIStillLeavesTheDynamicTypeSwitchOff` fails once SwiftUI turns the switch on.
   Then delete the `Accepted` values, their uses in `ScreenOrderUITests`, `BookSettingsUITests` and `SearchUITests`, and the canary.
