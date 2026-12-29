@@ -188,7 +188,7 @@ struct PhoneShortcuts {
 
     /// `entries(_:)` by action, each action's keys in their own order.
     func keys(_ manager: KeyboardShortcutManager) -> [ShortcutAction: [KeyBinding]] {
-        Dictionary(grouping: entries(manager), by: \.0).mapValues { $0.map(\.1) }
+        entries(manager).grouped(by: \.0).mapValues { $0.map(\.1) }
     }
 
     /// Preserve the Mac's category and action order, including both press counts.

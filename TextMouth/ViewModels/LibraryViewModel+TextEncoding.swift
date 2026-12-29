@@ -990,7 +990,7 @@ final class TextRereads {
             holdWhileReadingAgain()
             // The work of a book that is no longer being read again is forgotten.
             if works.keys.contains(where: { !bookIDs.contains($0) }) {
-                works = works.filter { bookIDs.contains($0.key) }
+                works = works.keepingEntries { bookIDs.contains($0.key) }
             }
             resumeWaitersWhoMayGoOn()
         }

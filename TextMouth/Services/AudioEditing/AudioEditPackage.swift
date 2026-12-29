@@ -247,7 +247,7 @@ enum AudioEditPackage {
             copies.append((directory.appendingPathComponent(name), date, track))
         }
         // Names made in one second have numeric suffixes through 100.
-        return copies.sorted {
+        return copies.sortedStably {
             if $0.date != $1.date { return ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }
             return $0.file.lastPathComponent.compare($1.file.lastPathComponent, options: .numeric) == .orderedAscending
         }

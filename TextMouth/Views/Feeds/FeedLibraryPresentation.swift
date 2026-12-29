@@ -544,7 +544,7 @@ struct FeedFolderListing: Equatable {
         // With no search, every item listed has its row, as its book's or
         // its own, so the rows are the entries listed, of the feed's size.
         var listing = FeedFolderListing(noun: .of(items), total: search.isEmpty ? record.feed.entryTotal : nil)
-        let shownByID = Dictionary(shownBooks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let shownByID = shownBooks.firstByID
         let folderBookIDs = Set(folderBooks.map(\.id))
         let query = search.lowercased()
         var itemBookIDs = Set<UUID>()

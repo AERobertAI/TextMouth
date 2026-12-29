@@ -403,7 +403,7 @@ enum DuplicateReplacement {
                 moved.position?.audioPlace = carried(before.audioPlace, from: before.place, to: after.place)
             }
             // Both kinds of layout change keep the bookmarks in order.
-            moved.bookmarks = zip(saved.bookmarks, moved.bookmarks).map { before, after in
+            moved.bookmarks = saved.bookmarks.mapPairs(with: moved.bookmarks) { before, after in
                 var bookmark = after
                 bookmark.audioPlace = carried(before.audioPlace, from: before.place, to: after.place)
                 return bookmark

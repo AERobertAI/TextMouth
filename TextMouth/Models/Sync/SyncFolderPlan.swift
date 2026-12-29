@@ -12,7 +12,7 @@ struct FolderSortPaths: Sendable {
 
     /// Move all paths together so a swap never overwrites either choice.
     func applying(to settings: [String: FolderSortSetting]) -> [String: FolderSortSetting] {
-        var result = settings.filter { removed[$0.key] == nil && renamed[$0.key] == nil }
+        var result = settings.keepingEntries { removed[$0.key] == nil && renamed[$0.key] == nil }
         for (old, new) in renamed { result[new] = settings[old] }
         return result
     }
@@ -222,7 +222,7 @@ struct SyncFolderPlan {
 
     /// The IDs of the live folders in a fixed order.
     private func sortedLiveIDs() -> [UUID] {
-        nodes.values.filter(\.isLive).map(\.id).sorted { $0.uuidString < $1.uuidString }
+        nodes.values.filter(\.isLive).map(\.id).sortedStably { $0.uuidString < $1.uuidString }
     }
 
     /// The nearest live ancestor of `id`: its parent if that lives, else the
@@ -337,7 +337,7 @@ struct SyncFolderPlan {
                 continue
             }
             // The oldest keeps the name; the others go into it.
-            let ordered = group.sorted { left, right in
+            let ordered = group.sortedStably { left, right in
                 let a = nodes[left]?.created ?? SyncStamp(wall: 0, counter: 0, device: "")
                 let b = nodes[right]?.created ?? SyncStamp(wall: 0, counter: 0, device: "")
                 return (a, left.uuidString) < (b, right.uuidString)
@@ -390,7 +390,7 @@ struct SyncFolderPlan {
             result.append(folder)
         }
         // Folders another device made, oldest first.
-        let added = sortedLiveIDs().filter { !known.contains($0) }.sorted { left, right in
+        let added = sortedLiveIDs().filter { !known.contains($0) }.sortedStably { left, right in
             let a = nodes[left]!.created, b = nodes[right]!.created
             return (a, left.uuidString) < (b, right.uuidString)
         }

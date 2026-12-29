@@ -429,7 +429,7 @@ final class LibraryFetchPass: Sendable {
 
     /// A pass over `files`.
     init(files: [URL]) {
-        let outstanding = Dictionary(files.map { ($0.standardizedFileURL.path, $0) }, uniquingKeysWith: { first, _ in first })
+        let outstanding = files.dictionaryKeepingFirst { ($0.standardizedFileURL.path, $0) }
         state = OSAllocatedUnfairLock(initialState: State(outstanding: outstanding))
     }
 

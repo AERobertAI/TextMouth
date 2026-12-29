@@ -86,8 +86,10 @@ enum BookTextEditRefusal: Equatable, Sendable {
 struct BookTextEdit: Sendable {
     /// What readers show of an edit.
     enum Text: Sendable {
-        /// A text book's edited text, parsed and indexed.
-        case document(DocumentContent)
+        /// A text book's edited text, parsed and indexed. Share the immutable
+        /// payload so the edit, its check and its settlement each copy just
+        /// a reference for the text, as they do for a transcript (TL125).
+        indirect case document(DocumentContent)
         /// A transcribed audiobook's edited transcript text (FR05), laid
         /// over the audio it plays on.
         case transcript(TranscriptText)

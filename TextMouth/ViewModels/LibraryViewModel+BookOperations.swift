@@ -50,9 +50,10 @@ extension LibraryViewModel {
         of book: Book, sharing: RemovalSharing? = nil, syncWhenAsked: Bool, syncIsOn: @escaping @MainActor () -> Bool,
         changed: @escaping @MainActor () -> Void, remove: @escaping @MainActor () -> Void
     ) {
-        let promised = sharing ?? removalSharing([book])
-        whenReadyForRemoval(of: [book], checking: { [self] in
-            guard book.isFeedItem || (syncWhenAsked == syncIsOn() && promised.stillHolds(for: [book], in: self)) else {
+        let selection = CollectionOfOne(book)
+        let promised = sharing ?? removalSharing(selection)
+        whenReadyForRemoval(of: selection, checking: { [self] in
+            guard book.isFeedItem || (syncWhenAsked == syncIsOn() && promised.stillHolds(for: selection, in: self)) else {
                 changed()
                 return false
             }
@@ -323,12 +324,9 @@ extension LibraryViewModel {
         // from its row on its feed's shelf and its package, so the report
         // names only that.
         let removedIDs = Set(removed.map(\.id))
-        let kept = Dictionary(
-            library.feedShelf.rows.filter { removedIDs.contains($0.id) }.map { row in
-                (row.id, FeedWording.KeptParts.of(row, package: row.tmbDirectory))
-            },
-            uniquingKeysWith: { first, _ in first }
-        )
+        let kept = library.feedShelf.rows.filter { removedIDs.contains($0.id) }.dictionaryKeepingFirst { row in
+            (row.id, FeedWording.KeptParts.of(row, package: row.tmbDirectory))
+        }
         // Only the last row accompanies a package to the Trash or Recently
         // Deleted. Earlier owners lost their rows, but the files did go.
         let earlier = removed.filter { leaving.contains($0.id) && shared.key($0).map(takenPackages.contains) == true }
@@ -695,10 +693,7 @@ extension LibraryViewModel {
         guard current != original else { return plan.proposed }
 
         var merged = current
-        let places = Dictionary(
-            plan.moves.map { ($0.original.id, $0.updated.fileLocation) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        let places = plan.moves.dictionaryKeepingFirst { ($0.original.id, $0.updated.fileLocation) }
         for index in merged.books.indices {
             if let place = places[merged.books[index].id] {
                 merged.books[index].fileLocation = place
@@ -728,8 +723,8 @@ extension LibraryViewModel {
         into current: [Item],
         key: (Item) -> Key
     ) -> [Item] {
-        let beforeByKey = Dictionary(before.map { (key($0), $0) }, uniquingKeysWith: { first, _ in first })
-        let afterByKey = Dictionary(after.map { (key($0), $0) }, uniquingKeysWith: { first, _ in first })
+        let beforeByKey = before.dictionaryKeepingFirst { (key($0), $0) }
+        let afterByKey = after.dictionaryKeepingFirst { (key($0), $0) }
         var merged = current.filter { item in
             beforeByKey[key(item)] == nil || afterByKey[key(item)] != nil
         }
@@ -1100,7 +1095,7 @@ extension LibraryViewModel {
         index: BookContentIndex,
         cacheFormatVersion: String? = nil
     ) {
-        guard let bookIndex = library.books.firstIndex(where: { $0.id == bookID }) else { return }
+        guard let bookIndex = libraryBookIndex(bookID) else { return }
         // A protected book's headings are never saved (FR41).
         guard !library.books[bookIndex].isPasswordProtected else { return }
         library.books[bookIndex].applyContentAnalysis(index, cacheFormatVersion: cacheFormatVersion)

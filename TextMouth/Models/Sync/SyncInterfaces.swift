@@ -392,8 +392,13 @@ extension SyncOwnList: Codable {
 extension Sequence {
     /// The elements in the order of their keys' texts, each text made once: the order in which changes are sent, and in
     /// which entries of one stamp stand in a file, so that the same changes always make the same bytes.
+    /// One copy for registers, baselines and pending changes. It sorts the places of the texts, which are the same type for
+    /// all of them, so a file of 20,000 values is not slowed.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     func sorted(byKey key: (Element) -> SyncKey) -> [Element] {
-        map { (text: key($0).text, element: $0) }.sorted { $0.text < $1.text }.map(\.element)
+        let elements = Array(self), texts = elements.map { key($0).text }
+        return texts.indices.sorted { texts[$0] < texts[$1] }.map { elements[$0] }
     }
 }
 
@@ -412,7 +417,7 @@ extension SyncKey {
             let endsInAField = ["book", "folder", "feed", "readingListOption"].contains(first)
             counts[endsInAField ? "\(first)/\(last)" : String(first), default: 0] += 1
         }
-        return counts.sorted { $0.key < $1.key }.map { "\($0.value) \($0.key)" }.joined(separator: ", ")
+        return counts.sortedStably { $0.key < $1.key }.map { "\($0.value) \($0.key)" }.joined(separator: ", ")
     }
 }
 
@@ -447,7 +452,7 @@ struct SyncRegisters: Codable, Equatable, Sendable {
 
     /// The entries in the order in which a file holds them: by their stamps, and those of one stamp by their keys.
     var inOrder: [SyncEntry] {
-        entries.values.sorted(byKey: \.key).sorted { $0.stamp < $1.stamp }
+        entries.values.sorted(byKey: \.key).sortedStably { $0.stamp < $1.stamp }
     }
 
     // A dictionary keyed by an enum with payloads does not encode as a JSON
@@ -458,7 +463,7 @@ struct SyncRegisters: Codable, Equatable, Sendable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let list = try container.decode(SyncOwnList<SyncEntry>.self, forKey: .entries)
-        entries = Dictionary(list.known.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+        entries = list.known.dictionaryKeepingFirst { ($0.key, $0) }
         laterEntries = list.later
         throughSeq = try container.decode(Int.self, forKey: .throughSeq)
     }

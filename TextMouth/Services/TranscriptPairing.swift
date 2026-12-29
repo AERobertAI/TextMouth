@@ -309,7 +309,7 @@ enum TranscriptPairing: Sendable, Equatable {
         }
         // The plan lists the same tracks the files were found beside, each
         // once, in the same order.
-        let foundByTrack = Dictionary(found.map { ($0.trackPath, $0) }, uniquingKeysWith: { earlier, _ in earlier })
+        let foundByTrack = found.dictionaryKeepingFirst { ($0.trackPath, $0) }
         var outcomes = plan.files.compactMap { track in
             foundByTrack[track.path].map { read($0, fitting: track) }
         }
@@ -317,10 +317,7 @@ enum TranscriptPairing: Sendable, Equatable {
         guard let first = kept.first else { return outcomes }
         do {
             let transcript = try OutsideTranscript.transcript(
-                sentencesByFile: Dictionary(
-                    kept.map { ($0.file.trackPath, $0.sentences) },
-                    uniquingKeysWith: { earlier, _ in earlier }
-                ),
+                sentencesByFile: kept.dictionaryKeepingFirst { ($0.file.trackPath, $0.sentences) },
                 plan: plan,
                 source: TranscriptSource(
                     origin: .imported,

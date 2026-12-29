@@ -500,7 +500,7 @@ final class FeedStore: ObservableObject {
 
     /// A read cannot reinstate a removal or overwrite a newer local edit.
     private func merge(_ read: ReadResult) {
-        records = read.records.filter { !isRemoving($0.key) }.merging(records) { _, kept in kept }
+        records = read.records.keepingEntries { !isRemoving($0.key) }.merging(records) { _, kept in kept }
         lookup = nil
     }
 
@@ -570,10 +570,25 @@ final class FeedStore: ObservableObject {
     /// Publish only a changed item. Its feed's address and folder stay the same,
     /// so neither the subscription lookup nor the other items need comparing.
     func updateItem(_ itemID: FeedItem.ID, of feedID: UUID, _ change: (inout FeedItem) -> Void) {
-        guard let index = records[feedID]?.index(of: itemID),
-              let before = records[feedID]?.items[index] else { return }
+        guard let (index, before) = itemForChange(itemID, of: feedID) else { return }
         var item = before
         change(&item)
+        publishItem(item, replacing: before, at: index, id: itemID, of: feedID)
+    }
+
+    /// Look up the item and position together, without retaining the whole
+    /// record across the edit. Share the lookup across all change closures.
+    @inline(never)
+    private func itemForChange(_ itemID: FeedItem.ID, of feedID: UUID) -> (Int, FeedItem)? {
+        guard let record = records[feedID], let index = record.index(of: itemID) else { return nil }
+        return (index, record.items[index])
+    }
+
+    /// Every item edit uses the same checks before publication and writing.
+    @inline(never)
+    private func publishItem(
+        _ item: FeedItem, replacing before: FeedItem, at index: Int, id itemID: FeedItem.ID, of feedID: UUID
+    ) {
         // The closure can call back into the store. Never replace a different row.
         guard item != before, records[feedID]?.items.indices.contains(index) == true,
               records[feedID]?.items[index].id == itemID else { return }
@@ -601,14 +616,24 @@ final class FeedStore: ObservableObject {
 
     /// Both the first attempt and every retry use the same operation.
     /// Only a pending Delete Feed has no record. Unsubscribe writes one.
-    private struct Change: Sendable {
-        let feed: Feed
+    private final class Change: Sendable {
+        let feedID: UUID
+        let title: String
         let record: FeedRecord?
+
+        /// Both queues can share the same immutable snapshot. A write
+        /// already holds its feed in the record, and a deletion needs
+        /// only the ID for the file and the title for a failure.
+        init(feed: Feed, record: FeedRecord?) {
+            feedID = feed.id
+            title = feed.title
+            self.record = record
+        }
 
         /// Never recursively delete a directory mistaken for a record file.
         func perform(in folder: URL) -> WriteFailure? {
             if let record { return FeedStore.writeRecord(record, in: folder) }
-            let file = FeedPaths.recordFile(of: feed.id, in: folder)
+            let file = FeedPaths.recordFile(of: feedID, in: folder)
             guard unlink(file.path) != 0, errno != ENOENT else { return nil }
             let error = POSIXError(errno: errno)
             DiagnosticLog.event(.feeds, "FEED_RECORD_SAVE_FAILED: could not delete \(file.lastPathComponent): \(error.localizedDescription)")
@@ -635,7 +660,7 @@ final class FeedStore: ObservableObject {
             return
         }
         let location = location
-        noteChangeQueued(of: feedID, title: change.feed.title)
+        noteChangeQueued(of: feedID, title: change.title)
         // The store is kept until the write ends, which reports back to it
         // on the main queue.
         writeQueue.async {
@@ -654,8 +679,8 @@ final class FeedStore: ObservableObject {
     /// waited for the storage work, that its wait is over
     /// (`noteEndOfWaitingRetry(of:)`).
     private func noteWrite(_ change: Change, failure: WriteFailure?) {
-        let feedID = change.feed.id
-        let title = change.feed.title
+        let feedID = change.feedID
+        let title = change.title
         // A queued write may report after Delete Feed. Its success must
         // not settle the deletion, nor can its failure retry the old write.
         guard isRemoving(feedID) == (change.record == nil) else { return }
@@ -741,7 +766,7 @@ final class FeedStore: ObservableObject {
             // Recorded as an outcome only: the wait has just begun.
             recordOutcome(
                 of: feedID,
-                title: change.feed.title,
+                title: change.title,
                 failure: WriteFailure(error: RetryWaitsForStorageWork(operation: operation, action: .save), path: file.path)
             )
             retriesWaiting.insert(feedID)

@@ -11,6 +11,8 @@ enum PhoneListFocus {
     /// A returning row has no permanent identifier. Leave its binding untouched while listening:
     /// SwiftUI dismisses accessibility focus when set to nil. After our own write the binding can
     /// be stale, so the element we asked from cannot prove that VoiceOver moved.
+    /// Keep the checks and requests generic, as StableSort does. Every screen
+    /// has its own row type but the same rule for waiting and asking again.
     @MainActor
     final class Row<Value: Equatable> {
         let wanted: @MainActor () -> Value?
@@ -30,12 +32,16 @@ enum PhoneListFocus {
         }
 
         /// UIKit can return to a row unaided, including a different row after a deletion.
+        @inline(never)
+        @_semantics("optimize.sil.specialize.generic.never")
         func holds(_ element: ObjectIdentifier) -> Bool {
             guard element != askedFrom, let value = wanted() else { return false }
             return read() == value
         }
 
         /// A request needs a distinct state change, even on the retry.
+        @inline(never)
+        @_semantics("optimize.sil.specialize.generic.never")
         func ask(from element: ObjectIdentifier?, afterATurn: (@escaping @MainActor () -> Void) -> Void) {
             guard let value = wanted() else { return }
             askedFrom = element
@@ -65,6 +71,8 @@ enum PhoneListFocus {
     /// first of the rows after it in the old list that the new one still
     /// holds, else the nearest before it, else `otherwise`, such as the
     /// Continue row.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     static func fallback<ID: Hashable>(forGone gone: ID, oldRows: [ID], newRows: [ID], otherwise: ID?) -> ID? {
         let remaining = Set(newRows)
         guard let index = oldRows.firstIndex(of: gone) else { return otherwise }

@@ -76,6 +76,22 @@ final class BookSettingsModelTests: XCTestCase {
 
     // MARK: - Before the Book Is Opened
 
+    /// Two rows with the same title still have independent settings.
+    /// A delayed command for a row no longer present must do nothing.
+    func testAnUpdateFindsOnlyTheRequestedIDInTheCurrentOrder() throws {
+        let shelf = try makeShelf()
+        let other = shelf.book.withID(UUID())
+        shelf.library.library.books = [other, shelf.book]
+        shelf.library.updateBook(id: shelf.book.id) { $0.localHeadingPause = 3 }
+        XCTAssertEqual(shelf.row?.localHeadingPause, 3)
+        let unchanged = try XCTUnwrap(shelf.library.bookByID(other.id))
+        XCTAssertEqual(unchanged.localHeadingPause, other.localHeadingPause)
+
+        shelf.library.library.books = [other]
+        shelf.library.updateBook(id: shelf.book.id) { _ in XCTFail("The removed book was edited") }
+        XCTAssertEqual(shelf.library.library.books, [other])
+    }
+
     /// Zero overrides a longer global pause. The first stop follows Settings again,
     /// even if a reader opened after the sheet did.
     func testTheBookCanTurnOffTheGlobalHeadingPauseAndReturnToIt() throws {

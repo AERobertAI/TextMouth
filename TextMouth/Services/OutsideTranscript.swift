@@ -257,7 +257,7 @@ enum OutsideTranscript {
         }
         guard sentencesInOrder.contains(where: { !$0.isEmpty })
             || (source.knownOrigin == .narration && !passages.isEmpty) else { throw OutsideTranscriptError.noText }
-        let files = try zip(plan.files, sentencesInOrder).map { file, fileSentences in
+        let files = try plan.files.mapPairs(with: sentencesInOrder) { file, fileSentences in
             guard let fingerprint = FileFingerprint(of: file.url, hasher: hasher, forTranscript: true) else {
                 throw TranscriptionError.unreadableFile(file: file.path, reason: TranscriptionError.unreadableAudioReason)
             }

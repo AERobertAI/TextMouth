@@ -393,7 +393,7 @@ struct SyncProjection: Equatable, Sendable {
     mutating func leaveOut(placesOf replaced: Set<UUID>, settingsOf awaited: Set<UUID>) {
         guard !replaced.isEmpty || !awaited.isEmpty else { return }
         booksWithoutPlaces = replaced
-        values = values.filter { key, value in
+        values = values.keepingEntries { key, value in
             guard key.isSavedPlace || key.isVoiceSetting, let book = key.bookID else { return true }
             if replaced.contains(book) { return false }
             guard awaited.contains(book) else { return true }
@@ -426,7 +426,7 @@ struct SyncProjection: Equatable, Sendable {
     /// Forgets which books the reading list held, for a list that says
     /// nothing of them (`SyncEngine.record`).
     mutating func forgetReadingList() {
-        values = values.filter { key, _ in
+        values = values.keepingEntries { key, _ in
             if case .readingList = key { return false }
             return true
         }
@@ -434,13 +434,13 @@ struct SyncProjection: Equatable, Sendable {
 
     /// Forgets what the list of rules `list` held, for a list that says nothing of it (`SyncEngine.record`).
     mutating func forgetRules(of list: SyncRuleList) {
-        values = values.filter { key, _ in key.ruleList != list }
+        values = values.keepingEntries { key, _ in key.ruleList != list }
     }
 
     /// A book backup can save its manifest independently of a library
     /// record. Keep those versions when rebuilding an incomplete baseline.
     mutating func keepOnlyContent() {
-        values = values.filter { key, _ in
+        values = values.keepingEntries { key, _ in
             if case .book(_, .content) = key { return true }
             return false
         }
@@ -552,7 +552,7 @@ extension SyncProjection: Codable {
         let pairs = values.sorted(byKey: \.key).map { Stored.Pair(key: $0.key, value: $0.key.wireValue($0.value)) }
         let stored = Stored(
             values: SyncOwnList(known: pairs, later: laterValues),
-            byHand: SyncOwnList(known: byHand.sorted { $0.text < $1.text }, later: laterByHand),
+            byHand: SyncOwnList(known: byHand.sorted(byKey: { $0 }), later: laterByHand),
             indexNumber: indexNumber
         )
         try stored.encode(to: encoder)
@@ -833,7 +833,7 @@ extension SyncProjection {
         var restored = library
         // The folders' paths by the merge's own rules, which leave no two folders at one path.
         let pathByID = SyncFolderPlan(library: Library(), entries: entries { $0.folderID != nil }).pathByID
-        let idByPath = Dictionary(pathByID.map { ($0.value, $0.key) }, uniquingKeysWith: { first, _ in first })
+        let idByPath = pathByID.dictionaryKeepingFirst { ($0.value, $0.key) }
         // An ID that a row has already is never given to a second one.
         var used = Set(library.folders.map(\.id))
         restored.folders = library.folders.map { folder in
@@ -898,7 +898,7 @@ extension SyncValueCoding {
         switch key {
         case .book(_, .position), .feedItem(_, .position):
             guard case .object(let members) = value else { return value }
-            return .object(members.filter { ["chapterIndex", "characterOffset", "lastUpdated"].contains($0.key) })
+            return .object(members.keepingEntries { ["chapterIndex", "characterOffset", "lastUpdated"].contains($0.key) })
         case .bookmark, .feedBookmark:
             guard case .object(var members) = key.wireValue(value) else { return value }
             members["anchor"] = nil
@@ -1258,7 +1258,7 @@ extension SyncMerge {
             if case .readingList(let book) = key, case .integer(let place) = value { return (book, place) }
             return nil
         }
-        .sorted { ($0.1, $0.0.uuidString) < ($1.1, $1.0.uuidString) }
+        .sortedStably { ($0.1, $0.0.uuidString) < ($1.1, $1.0.uuidString) }
         .map(\.0)
 
         for (book, key) in SyncOrderKey.assign(order: order, existing: baselineKeys) {

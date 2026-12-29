@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - Reading Other Devices' Files (FR43, section 7)
 
@@ -105,7 +106,7 @@ struct SyncReader: Sendable {
         // Every seq up to this one is expected: the listing may lack files that are on their way.
         let expectedLast = max(listed.keys.max() ?? 0, published?.lastSeq ?? 0)
         guard expectedLast > cursor else { return }
-        let snapshots = listed.filter { $0.value.kind == .snapshot }.keys.sorted(by: >)
+        let snapshots = listed.keepingEntries { $0.value.kind == .snapshot }.keys.sortedStably(by: >)
 
         // A device read for the first time starts at its newest snapshot that reads.
         if cursor == 0 {

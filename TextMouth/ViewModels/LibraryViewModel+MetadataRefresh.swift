@@ -199,7 +199,7 @@ extension LibraryViewModel {
                 if isFolder.boolValue {
                     guard book.format.isAudio else { return MetadataReading(bookID: book.id) }
                     let tracks = ImportedFileMetadata.details(ofTracksIn: file, scan: .package)
-                    let lacking = book.details.over(tracks).values.filter { book.details[$0.key] == nil }
+                    let lacking = book.details.over(tracks).values.keepingEntries { book.details[$0.key] == nil }
                     return MetadataReading(bookID: book.id, named: lacking)
                 }
                 // With an empty fallback title, a file that names no title

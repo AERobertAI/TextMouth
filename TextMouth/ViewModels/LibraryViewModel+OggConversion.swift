@@ -939,7 +939,7 @@ extension LibraryViewModel {
             return .waiting(.failed(Self.loggable(error)))
         }
         // The book may have moved or left the library while it converted.
-        guard let row = library.books.firstIndex(where: { $0.id == book.id }),
+        guard let row = libraryBookIndex(book.id),
               library.books[row].filePath == book.filePath else {
             ImportAudioConverter.discard([analyzed.named])
             return .waiting(.bookChanged)

@@ -1647,18 +1647,49 @@ final class ReaderViewModel: ObservableObject {
     // MARK: - Content Loading
 
     /// What reading a book's files produced, handed from the background read
-    /// to the reader on the main actor.
-    struct LoadedContent {
+    /// to the reader on the main actor. A partial download can change the
+    /// decision to save and the note to show, but never the reading itself.
+    struct LoadedContent: Sendable {
+        /// The large values travel together through Result and DownloadedBookRead.
+        /// One immutable reference keeps both from copying every field of the
+        /// document, several indexes and the saved reading state (TL125).
+        private final class Reading: Sendable {
+            let content: DocumentContent
+            let index: BookContentIndex
+            let audioTags: AudioMetadata?
+            let transcriptWithheld: TranscriptTextWithheld?
+            let manifestLook: BookManifestEditCheck?
+            let recordedState: Book.ReadingState?
+            let audioEdition: AudioEditPlaces.Edition?
+
+            /// Keep the index for the record separate from the reader's index.
+            /// A reader can show recovered audio pages before they can be saved.
+            init(
+                content: DocumentContent, index: BookContentIndex, audioTags: AudioMetadata?,
+                transcriptWithheld: TranscriptTextWithheld?, manifestLook: BookManifestEditCheck?,
+                recordedState: Book.ReadingState?, audioEdition: AudioEditPlaces.Edition?
+            ) {
+                self.content = content
+                self.index = index
+                self.audioTags = audioTags
+                self.transcriptWithheld = transcriptWithheld
+                self.manifestLook = manifestLook
+                self.recordedState = recordedState
+                self.audioEdition = audioEdition
+            }
+        }
+
+        private let reading: Reading
         /// The book's chapters, with their index.
-        let content: DocumentContent
+        var content: DocumentContent { reading.content }
         /// The index to save with the book when `shouldPersistContentIndex`.
-        let index: BookContentIndex
+        var index: BookContentIndex { reading.index }
         /// A multi-file audiobook's chapter files, where the book was read.
         let audioFiles: [String]?
         /// A segmented audiobook's clips, chapter by chapter.
         let audioSegments: [AudioSegment]?
         /// An audiobook's tags.
-        let audioTags: AudioMetadata?
+        var audioTags: AudioMetadata? { reading.audioTags }
         /// Whether the index, or the version of the cache it was measured
         /// from, is new and must be saved with the book.
         var shouldPersistContentIndex: Bool
@@ -1671,31 +1702,55 @@ final class ReaderViewModel: ObservableObject {
         /// the book's record; then the check at load's (branch E), whose
         /// places the reader saves as any change is, each move starting from
         /// where the one before it ended. Empty when nothing moved.
-        var movedPlaces: [MovedPlaces] = []
+        let movedPlaces: [MovedPlaces]
         /// The pauses the book keeps between its chapters, from its
         /// manifest, read afresh at every load, from the index or not
         /// (`ChapterPauses.betweenTracks(of:inAudioFolder:)`).
-        var chapterPauses = ChapterPauses.none
+        let chapterPauses: ChapterPauses
         /// Why an audiobook with a transcript shows none of its text, when
         /// the load knows (`TranscriptTextWithheld`); nil otherwise.
-        var transcriptWithheld: TranscriptTextWithheld? = nil
+        var transcriptWithheld: TranscriptTextWithheld? { reading.transcriptWithheld }
         /// What the look at an audiobook of tracks' manifest found before
         /// the book was read (FR18): an edit made outside Edit Manifest,
         /// taken or refused, for the manifest editor once the book shows;
         /// nil for every other book.
-        var manifestLook: BookManifestEditCheck? = nil
+        var manifestLook: BookManifestEditCheck? { reading.manifestLook }
         /// The reading state that stood between the reader's copy of the
         /// book and its record, when the record held the later place, as
         /// another Mac sharing the library writes one while this Mac's row
         /// lags behind (risk 2; `Book.readingState(standingAgainst:)`): the
         /// load read the book from it, and the reader takes it first of all
         /// (`takeNewerRecordedState(_:)`). Nil when the row's stood.
-        var recordedState: Book.ReadingState? = nil
+        var recordedState: Book.ReadingState? { reading.recordedState }
         /// The saved routes, loaded with the recording on the background queue.
-        var audioEdition: AudioEditPlaces.Edition?
+        var audioEdition: AudioEditPlaces.Edition? { reading.audioEdition }
         /// What a text book was read without, from the text TextMouth saved
         /// from its file (FR115); nil when its files are here.
-        var missingFiles: MissingBookFiles? = nil
+        var missingFiles: MissingBookFiles?
+
+        /// Each copy keeps its own answer about a partial download. Updating
+        /// either answer costs no copy of the chapters or the book's places.
+        init(
+            content: DocumentContent, index: BookContentIndex, audioFiles: [String]?,
+            audioSegments: [AudioSegment]?, audioTags: AudioMetadata?,
+            shouldPersistContentIndex: Bool, cacheFormatVersion: String?,
+            movedPlaces: [MovedPlaces] = [], chapterPauses: ChapterPauses = .none,
+            transcriptWithheld: TranscriptTextWithheld? = nil, manifestLook: BookManifestEditCheck? = nil,
+            recordedState: Book.ReadingState? = nil, audioEdition: AudioEditPlaces.Edition? = nil,
+            missingFiles: MissingBookFiles? = nil
+        ) {
+            reading = Reading(
+                content: content, index: index, audioTags: audioTags, transcriptWithheld: transcriptWithheld,
+                manifestLook: manifestLook, recordedState: recordedState, audioEdition: audioEdition
+            )
+            self.audioFiles = audioFiles
+            self.audioSegments = audioSegments
+            self.shouldPersistContentIndex = shouldPersistContentIndex
+            self.cacheFormatVersion = cacheFormatVersion
+            self.movedPlaces = movedPlaces
+            self.chapterPauses = chapterPauses
+            self.missingFiles = missingFiles
+        }
     }
 
     /// Start getting the book ready to read, showing Loading meanwhile.

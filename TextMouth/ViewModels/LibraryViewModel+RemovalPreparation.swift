@@ -20,8 +20,12 @@ extension LibraryViewModel {
     /// plays and those that are open, which close (`readerCloser`), and the
     /// conversions of the books' audio. A book that stays, as the refusal
     /// then says, stops and closes nothing, so nothing is said of it.
+    /// One copy, as in StableSort, serves a selection's list and a feed's
+    /// dictionary of downloads; so do the other checks here.
     /// - Parameter downloadsWith: When Remove from Library Only is also
     ///   offered, the button that actually removes the downloads.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     func deletionMessage(
         _ message: String, deleting books: some Collection<Book>, sharing: RemovalSharing? = nil,
         syncIsOn: Bool = false, folderName: String? = nil, downloadsWith button: String? = nil
@@ -114,6 +118,8 @@ extension LibraryViewModel {
     /// What the removal of `books` stops: the one that plays, the others that
     /// are open, in a reader or the audio editor, and the conversions of the
     /// audio of any. None is of a book that stays for the work on it.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     private func whatStops(with books: some Collection<Book>) -> (playing: Book?, open: [Book], converting: Set<UUID>) {
         let player = playingBookID()
         let openInReaders = openBookIDsNow
@@ -148,8 +154,11 @@ extension LibraryViewModel {
     /// stopped first, and never when the listener keeps the books.
     /// - Parameter checking: Refuses a stale request before asking about edits
     ///   or stopping work, and again if anything could change during the wait.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     func whenReadyForRemoval(
-        of books: [Book], checking: @escaping @MainActor () -> Bool = { true }, _ remove: @escaping @MainActor () -> Void
+        of books: some Collection<Book> & Sendable, checking: @escaping @MainActor () -> Bool = { true },
+        _ remove: @escaping @MainActor () -> Void
     ) {
         guard unsavedEditsReview(Set(books.map(\.id))) != nil || books.contains(where: { oggConversion.holds($0.id) }) else {
             if checking() { remove() }
@@ -170,7 +179,9 @@ extension LibraryViewModel {
     /// and VoiceOver hears of none of it: the question said so. A book whose
     /// removal is refused is asked about nothing, and goes on being converted.
     /// - Returns: Whether the removal goes ahead.
-    func readyForRemoval(_ books: [Book]) async -> Bool {
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
+    func readyForRemoval(_ books: some Collection<Book>) async -> Bool {
         // Use the same row Remove will check. A download moved to the library keeps its ID.
         let going = Set(books.compactMap { removalCandidate($0)?.id })
         if let review = unsavedEditsReview(going), await !review() { return false }

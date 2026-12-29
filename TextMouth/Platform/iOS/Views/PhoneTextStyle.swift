@@ -48,6 +48,15 @@ private struct PhoneTextColored: ViewModifier {
     }
 }
 
+/// Keep the two layout operations in one body. Otherwise every enclosing form,
+/// list and sheet repeats both their types for each kind of wrapped label.
+private struct PhoneWholeWords: ViewModifier {
+    /// Leave the width to the row and take the full height of the spaced lines.
+    func body(content: Content) -> some View {
+        content.lineSpacing(1).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 extension View {
     /// Draws secondary words (a caption, a detail, a value, a section
     /// heading) in `PhoneTextColor.secondary`. Named as a color, not as a
@@ -69,7 +78,7 @@ extension View {
     /// leaves the frame a few points taller than the words, so no rounding can cut them. Every row of the phone's Settings
     /// whose words wrap takes it (`PhoneReadableCaption`, the switch labels).
     func phoneWholeWords() -> some View {
-        lineSpacing(1).fixedSize(horizontal: false, vertical: true)
+        modifier(PhoneWholeWords())
     }
 }
 

@@ -76,13 +76,62 @@ enum AudioEditPlaces {
     /// field when editing the numbers, in which case it no longer describes them.
     /// In a file with chapters, start + offset is time on the whole file.
     struct Mark: Codable, Hashable, Sendable {
-        let file: File
-        var at: Place
-        var start: Int?
-        var text: TextSource?
+        /// The record on disk. A property stored in the mark beside this
+        /// record would compile, and be lost at the next save.
+        private struct Fields: Codable, Hashable, Sendable {
+            let file: File
+            var at: Place
+            var start: Int?
+            var text: TextSource?
+            var origin: SectionOrigin?
+        }
+
+        /// Copy one reference through the library, sync and the bookmarks
+        /// sheet. A text place without an audio mark needs no box at all.
+        @Boxed private var fields: Fields
+
+        /// The file these coordinates describe.
+        var file: File { fields.file }
+
+        /// The coordinates in the current layout of tracks.
+        var at: Place {
+            get { fields.at }
+            _modify { yield &fields.at }
+        }
+
+        /// The chapter's start in a file of several chapters.
+        var start: Int? {
+            get { fields.start }
+            _modify { yield &fields.start }
+        }
+
+        /// The way back to the text, when the place came from one.
+        var text: TextSource? {
+            get { fields.text }
+            _modify { yield &fields.text }
+        }
+
         /// Restore a position inside a cut exactly when the listener
         /// later puts back the same edition, even after a sync.
-        var origin: SectionOrigin? = nil
+        var origin: SectionOrigin? {
+            get { fields.origin }
+            _modify { yield &fields.origin }
+        }
+
+        /// A new mark has no place from before a cut: only a save gives it one.
+        init(file: File, at: Place, start: Int? = nil, text: TextSource? = nil) {
+            fields = Fields(file: file, at: at, start: start, text: text)
+        }
+
+        /// Read the original flat record at the mark's own coding path.
+        init(from decoder: Decoder) throws {
+            fields = try Fields(from: decoder)
+        }
+
+        /// The box adds no key to either a book or a sync entry.
+        func encode(to encoder: Encoder) throws {
+            try fields.encode(to: encoder)
+        }
 
         /// A text anchor nested in a time may have keys of a newer app.
         static let keySchema = StoredKeySchema(
@@ -436,7 +485,7 @@ enum AudioEditPlaces {
         init(of book: Book, along route: AudioEditorTimeMap.Route) {
             bookHash = book.md5Hash
             self.route = route
-            bookmarks = Dictionary(book.bookmarks.map { ($0.id.uuidString, $0.place) }, uniquingKeysWith: { first, _ in first })
+            bookmarks = book.bookmarks.dictionaryKeepingFirst { ($0.id.uuidString, $0.place) }
             position = book.readingPosition?.place
         }
     }

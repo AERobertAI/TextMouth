@@ -94,7 +94,7 @@ enum TranscriptTextBuilder {
     /// transcript does.
     static func chapters(of transcript: Transcript, over audio: BookContentIndex, bookFileName: String) -> [ChapterTranscript] {
         let placed = placedSentences(of: transcript, over: audio, bookFileName: bookFileName)
-        return zip(audio.chapters, placed).map { chapter, sentences in
+        return audio.chapters.mapPairs(with: placed) { chapter, sentences in
             ChapterTranscript(
                 title: chapter.title,
                 sentences: sentences.map(\.sentence),
@@ -396,7 +396,7 @@ enum TranscriptTextBuilder {
         let parsed = MarkdownCacheService.parseMultiChapterMarkdown(markdown, bookTitle: bookTitle, bookAuthor: bookAuthor)
         guard parsed.chapters.count == chapters.count else { return nil }
         let readingIndex = BookContentIndex.build(fromChapters: parsed.chapters, format: .markdown)
-        let sentences = zip(chapters, parsed.chapters).map { chapter, parsedChapter in
+        let sentences = chapters.mapPairs(with: parsed.chapters) { chapter, parsedChapter in
             locate(chapter.sentences, in: parsedChapter)
         }
         return Text(markdown: markdown, chapters: parsed.chapters, readingIndex: readingIndex, sentences: sentences)
@@ -461,7 +461,7 @@ enum TranscriptTextBuilder {
             audioFiles: transcript.audioFiles,
             totalWordCount: text.readingIndex.totalWordCount,
             totalCharacterCount: text.readingIndex.totalCharacterCount,
-            chapters: zip(text.readingIndex.chapters, text.sentences).map {
+            chapters: text.readingIndex.chapters.mapPairs(with: text.sentences) {
                 BookContentTranscriptChapterIndex(text: $0, sentences: $1)
             }
         )

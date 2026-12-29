@@ -120,7 +120,7 @@ struct LibrarySearchAudioPlaces: Sendable {
         let locations = TranscriptionPlan.audioFileLocations(ofBookFileAt: audioURL, paths: audioPaths)
         // Every distinct playing path needs exactly one fingerprint.
         guard !locations.isEmpty, locations.count == audioFiles.count else { return .audioChanged }
-        var urls = Dictionary(locations.map { ($0.path, $0.url) }) { first, _ in first }
+        var urls = locations.dictionaryKeepingFirst { ($0.path, $0.url) }
         for file in audioFiles {
             guard let url = urls.removeValue(forKey: file.path) else { return .audioChanged }
             let now = audioStamp(url)
@@ -148,7 +148,7 @@ struct LibrarySearchAudioPlaces: Sendable {
             chapterTitles: chapterTitles,
             bookTitle: bookTitle
         )
-        return zip(matches, titles).map { match, title in
+        return matches.mapPairs(with: titles) { match, title in
             guard chapterLengths.indices.contains(match.chapterIndex),
                   match.characterOffset >= 0,
                   match.characterOffset <= chapterLengths[match.chapterIndex] else { return match }

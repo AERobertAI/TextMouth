@@ -172,8 +172,8 @@ struct SyncRowMerge: Equatable {
         // changes, each only where this row's bookmark is as it was.
         if merged.bookmarks != start.bookmarks {
             var bookmarks = row.bookmarks
-            let startByID = Dictionary(start.bookmarks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            let mergedByID = Dictionary(merged.bookmarks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let startByID = start.bookmarks.firstByID
+            let mergedByID = merged.bookmarks.firstByID
             for (id, mark) in mergedByID where startByID[id] != mark {
                 if let place = bookmarks.firstIndex(where: { $0.id == id }) {
                     if bookmarks[place] == startByID[id] { bookmarks[place] = mark } else if bookmarks[place] != mark { stale = true }
@@ -187,8 +187,7 @@ struct SyncRowMerge: Equatable {
                 }
             }
             if bookmarks != row.bookmarks {
-                bookmarks.sort { ($0.dateCreated, $0.id.uuidString) < ($1.dateCreated, $1.id.uuidString) }
-                for number in bookmarks.indices { bookmarks[number].number = number + 1 }
+                bookmarks.numberByDate()
                 row.bookmarks = bookmarks
                 changed = true
             }
@@ -244,7 +243,7 @@ struct SyncRowMerge: Equatable {
             moves.library.folderSortSettings = application.sortPaths.applying(to: current.folderSortSettings)
             moves.sortPaths = application.sortPaths
         }
-        let merged = Dictionary(application.library.folders.map { ($0.fullPath, $0) }, uniquingKeysWith: { first, _ in first })
+        let merged = application.library.folders.dictionaryKeepingFirst { ($0.fullPath, $0) }
         var held = Set(moves.library.folders.map(\.fullPath))
         // Puts the folder at a path in the library, and the ones above it, where it lacks them; false if the merge does too.
         func hold(_ path: String) -> Bool {
@@ -481,7 +480,7 @@ extension LibraryViewModel: SyncLibraryHost {
 
         // The readers of the books whose place changed hear of it, after the
         // records are queued, so a reader at rest moves to it.
-        let startRows = Dictionary(start.books.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let startRows = start.books.firstByID
         for id in merge.changedBookIDs where isBookOpenNow(id) {
             guard let row = bookByID(id), let before = startRows[id],
                   row.readingState != before.readingState else { continue }
@@ -836,7 +835,7 @@ extension LibraryViewModel: SyncLibraryHost {
         if unopened {
             var changed = book
             guard shared.set(update.value, &changed) else { return .left }
-            guard let index = library.books.firstIndex(where: { $0.id == update.bookID }) else { return .left }
+            guard let index = libraryBookIndex(update.bookID) else { return .left }
             library.books[index] = changed
             save()
             LibraryPersistenceService.saveBookInfo(for: changed, decidingReadingChoices: true)

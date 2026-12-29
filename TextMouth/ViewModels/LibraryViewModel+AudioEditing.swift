@@ -227,7 +227,7 @@ extension LibraryViewModel {
         }
 
         guard let analysis = saved.analysis,
-              let row = library.books.firstIndex(where: { $0.id == bookID }) else {
+              let row = libraryBookIndex(bookID) else {
             return AudioEditSaveOutcome(
                 book: bookByID(bookID) ?? book,
                 audioFile: saved.render.audioFile,

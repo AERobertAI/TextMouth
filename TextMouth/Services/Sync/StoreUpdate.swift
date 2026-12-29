@@ -194,7 +194,7 @@ struct StoreUpdatePlan: Equatable, Sendable {
             plan.keepsSource = true
         }
         plan.changedContent = manifest.files.contains { $0.isBookFile && plan.respelled.values.contains($0.path) }
-        let old = Dictionary(pointer.files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        let old = pointer.files.dictionaryKeepingFirst { ($0.path, $0) }
         let named = Set(manifest.files.map(\.path))
         // A missing entry for a protected source need not mean Remove
         // Download. Its presence on disk calls for the replacement here,
@@ -491,7 +491,7 @@ extension StorePointer {
     /// was stopped can have taken out already. A book with a content.md.* source is left to the other rules.
     func countingAsUnsent(since base: StoreManifest, wonBy manifest: StoreManifest) -> StorePointer {
         func byPath(_ files: [StoreManifest.File]) -> [String: StoreManifest.File] {
-            Dictionary(files.filter(\.travels).map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+            files.filter(\.travels).dictionaryKeepingFirst { ($0.path, $0) }
         }
         let before = byPath(base.files), theirs = byPath(manifest.files), here = Set(files.map(\.path))
         guard !here.union(before.keys).union(theirs.keys).contains(where: StoreBackup.couldBeCacheNamedSource) else { return self }
@@ -512,7 +512,7 @@ extension StorePointer {
             pointer.files.append(file.pointerEntry(here: true))
             pointer.deleted = (pointer.deleted ?? [:]).merging([file.path: ""]) { noted, _ in noted }
         }
-        pointer.files.sort { $0.path < $1.path }
+        pointer.files.sortStably { $0.path < $1.path }
         return pointer
     }
 
@@ -950,11 +950,11 @@ extension StoreFetch {
         // Only the former book's copy can tell what a power cut left of a file from a change (B174).
         try await restoreRemnants(in: package, mayFetch: mayFetch, mayReplace: mayReplace)
         guard let former = Self.pointer(in: package) else { throw PackageGone() }
-        let known = Dictionary(former.files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        let known = former.files.dictionaryKeepingFirst { ($0.path, $0) }
         let version = try await held == newest ? newest
             : versionHere(of: bookID, newest: newest, holding: Self.marksHere(in: package, listed: known), isListed: true)
         let (manifest, unheld) = try await storedManifest(named: version, of: bookID).split(forVolumeOf: package, holding: former)
-        let digests = Dictionary(manifest.files.map { ($0.path, $0.sha256) }, uniquingKeysWith: { first, _ in first })
+        let digests = manifest.files.dictionaryKeepingFirst { ($0.path, $0.sha256) }
         guard former.files.allSatisfy({ $0.onThisDevice || !$0.travels || $0.sha256 == digests[$0.path] }) else { throw UpdateDeferred() }
 
         /// What an edited or converted track keeps of its path; nil for a file that is no audio.
@@ -1021,7 +1021,7 @@ extension StoreFetch {
         // While this can't be read, nothing can be mended, and no sync is to read the whole book in vain.
         let latest = try await storedManifest(named: newest, of: bookID), line = [newest] + (latest.madeFrom ?? [])
         // From before the files are read, so that a save made meanwhile is found.
-        let dates = try Dictionary(StoreBackup.files(of: package).map { ($0.path, Self.modified($0.url)) }, uniquingKeysWith: { first, _ in first })
+        let dates = try StoreBackup.files(of: package).dictionaryKeepingFirst { ($0.path, Self.modified($0.url)) }
         let here = try Self.marksHere(in: package, listed: [:]), all = here.own.union(here.others)
         let version = try await versionHere(of: bookID, newest: newest, holding: here, isListed: false)
         let whole = try await storedManifest(named: version, of: bookID)
@@ -1579,7 +1579,7 @@ extension StoreFetch {
         // No words of this device wait where others have just come in: somebody had put back the ones they went on from.
         for path in arriving.map(\.file.path) + plan.present.map(\.path) { pointer.carriedFrom?[path] = nil }
         pointer.carriedFrom = pointer.carryingFiles(into: manifest, writtenBeforeTaking: plan.writtenBeforeTaking)
-        pointer.files = (plan.entries + here).sorted { $0.path < $1.path }
+        pointer.files = (plan.entries + here).sortedStably { $0.path < $1.path }
         if let retired { pointer.files.removeAll { $0.path == retired } }
         // Where a file made here stays in the place of one of this version's, the next version says so (FU104). So it does
         // where one stays that an earlier version was made without, though this one brought no other.

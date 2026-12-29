@@ -296,6 +296,69 @@ final class SyncApplyTests: XCTestCase {
         XCTAssertTrue(landed.appliedKeys.contains(position))
     }
 
+    /// A track move and a change inside a text source must each leave
+    /// the original bookmark and its sync record alone.
+    func testCopiesOfAnAudioPlaceKeepIndependentCoordinatesAndText() throws {
+        let saved: JSONValue = .object([
+            "file": .object(["book": .string("copy"), "track": .string("part.m4a")]),
+            "at": .object(["chapter": .integer(2), "offset": .integer(37)]),
+            "start": .integer(80),
+            "text": .object([
+                "at": .object(["chapter": .integer(1), "offset": .integer(12)]),
+                "global": .integer(235)
+            ])
+        ])
+        let original = try XCTUnwrap(SyncValueCoding.decode(AudioEditPlaces.Mark.self, from: saved))
+        var moved = original
+        moved.at = .init(chapter: 3, offset: 37)
+        moved.start = nil
+        var reindexed = original
+        reindexed.text?.global = 256
+        XCTAssertEqual(moved.at.chapter, 3)
+        XCTAssertNil(moved.start)
+        XCTAssertEqual(moved.text?.global, 235)
+        XCTAssertEqual(reindexed.at, original.at)
+        XCTAssertEqual(reindexed.text?.global, 256)
+        XCTAssertEqual(SyncValueCoding.json(original), saved)
+        let restored = try XCTUnwrap(SyncValueCoding.decode(AudioEditPlaces.Mark.self, from: saved))
+        XCTAssertEqual(Set([original, restored, moved, reindexed]).count, 3)
+    }
+
+    /// The place from before a cut goes with the copy that the save moved,
+    /// to disk and to another device, so that putting the passage back finds
+    /// the very word again (DR30). A mark without one is written as before.
+    func testThePlaceFromBeforeACutGoesWithItsOwnMark() throws {
+        let older: JSONValue = .object([
+            "file": .object(["book": .string("talk")]),
+            "at": .object(["chapter": .integer(1), "offset": .integer(70)]),
+            "start": .integer(80),
+            "text": .object(["at": .object(["chapter": .integer(1), "offset": .integer(12)])])
+        ])
+        let before = try XCTUnwrap(SyncValueCoding.decode(AudioEditPlaces.Mark.self, from: older))
+        XCTAssertNil(before.origin)
+        var moved = before
+        moved.origin = .init(
+            book: before.file.book, at: before.at,
+            passage: TranscriptPassageMark(chapter: 1, cursor: 70, entry: 3, offset: 4, words: "digest")
+        )
+        XCTAssertNotEqual(moved, before)
+        XCTAssertEqual(SyncValueCoding.json(before), older)
+
+        var book = Fixtures.book(format: .audio, md5: "cut")
+        book.bookmarks = [before, moved].map { mark in
+            var bookmark = Bookmark(number: 1, chapterIndex: mark.at.chapter, characterOffset: mark.at.offset)
+            bookmark.audioPlace = mark
+            return bookmark
+        }
+        let index = try LibraryPersistenceService.encodedIndex(Fixtures.library(books: [book]))
+        XCTAssertFalse(StoredKeyScan.mayHoldUnknownKeys(index, schema: Library.keySchema))
+        let read = try XCTUnwrap(LibraryPersistenceService.decodeIndex(from: index).books.first)
+        XCTAssertEqual(read.bookmarks.map(\.audioPlace), [before, moved])
+        XCTAssertEqual(SyncValueCoding.decode(AudioEditPlaces.Mark.self, from: SyncValueCoding.json(moved)), moved)
+        // The coders are the record's: a value kept beside it would be lost.
+        XCTAssertEqual(Mirror(reflecting: moved).children.count, 1)
+    }
+
     /// A 0.6.11–14 rename leaves the companion alone. A different number
     /// no longer belongs to it, and neither does a deletion (B213).
     func testLegacyBookmarkRenameMoveAndRemovalWithAMark() throws {

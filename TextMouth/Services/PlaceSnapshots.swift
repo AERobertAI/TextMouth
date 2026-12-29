@@ -341,8 +341,8 @@ final class MovedPlaces: Equatable, Sendable {
 
         // Each bookmark, back to its original unless the record took it. The
         // first of any bookmarks sharing an ID answers for it.
-        let originalBookmarks = Dictionary(original.bookmarks.map { ($0.id, $0) }) { first, _ in first }
-        let committedBookmarks = Dictionary(committed.bookmarks.map { ($0.id, $0) }) { first, _ in first }
+        let originalBookmarks = original.bookmarks.firstByID
+        let committedBookmarks = committed.bookmarks.firstByID
         narrowed.bookmarks = moved.bookmarks.map { now in
             guard !Book.isAsStored(committedBookmarks[now.id], now), let before = originalBookmarks[now.id] else { return now }
             return before

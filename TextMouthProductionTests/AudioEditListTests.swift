@@ -602,6 +602,32 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: AudioEditPackage.folder(in: package).path))
     }
 
+    /// An edit can return both the list and its policy. A later writer
+    /// returning a different type can throw without changing either on disk.
+    func testTheLockedUpdateReturnsItsResultAndLeavesAThrownChangeOut() throws {
+        enum Stop: Error { case refused }
+        let package = try makePackage(), file = "Ferry.m4b"
+        let (list, policy) = try AudioEditHistoryStore.update(package: package, bookFile: file) { history in
+            var edits = history.listOrNew(for: file)
+            edits.record(.trimStart(to: 1), at: self.moment(1))
+            history.setList(edits)
+            history.policyOverride = .keep
+            return (edits, history.policyOverride)
+        }
+        XCTAssertThrowsError(try AudioEditHistoryStore.update(package: package, bookFile: file) { history -> Int in
+            history.policyOverride = .delete
+            throw Stop.refused
+        }) { error in
+            guard case Stop.refused = error else { return XCTFail("Unexpected error \(error)") }
+        }
+        guard case .found(let stored, .editsFile) = AudioEditHistoryStore.read(fromPackage: package, bookFile: file) else {
+            return XCTFail("The saved history could not be read")
+        }
+        XCTAssertEqual(policy, .keep)
+        XCTAssertEqual(stored.policyOverride, policy)
+        XCTAssertEqual(stored.list(for: file), list)
+    }
+
     /// A damaged history is preserved beside itself and reported unusable,
     /// and a change refuses to replace it unless asked to start over.
     func testADamagedHistoryIsPreservedAndReportedUnusable() throws {

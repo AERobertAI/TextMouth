@@ -47,11 +47,52 @@ final class BookContentIndexTests: XCTestCase {
         XCTAssertEqual(content.totalCharacterCount, 456)
     }
 
+    /// The committed counts survive a later change to the source row or
+    /// a row that took the summary. Only the interrupted copy says it stopped.
+    func testCopiesOfAnUpdateShareOnlyTheCommittedAnalysis() throws {
+        var book = Book(title: "Tickets", format: .txt, filePath: "/tickets.txt", md5Hash: "tickets")
+        book.totalWordCount = 14
+        let original = TextCacheUpdate.summaryOnly(ContentAnalysisSummary(committed: book))
+        var copy = original
+        copy.recognitionStopped = true
+        book.totalWordCount = 42
+
+        let summary = try XCTUnwrap(copy.summary)
+        XCTAssertTrue(summary === original.summary)
+        XCTAssertFalse(original.recognitionStopped)
+        XCTAssertTrue(copy.recognitionStopped)
+        summary.apply(to: &book)
+        XCTAssertEqual(book.totalWordCount, 14)
+        book.totalWordCount = 35
+        XCTAssertEqual(original.summary?.fields.totalWordCount, 14)
+    }
+
+    /// A reader taking an edit can change its own chapter and keep the
+    /// committed text and its index intact for a second reader.
+    func testAnAdoptedEditKeepsItsOwnChaptersAndIndex() {
+        let book = Book(title: "Train times", format: .txt, filePath: "/times.txt", md5Hash: "times")
+        var content = DocumentContent(
+            title: book.title, author: "", chapters: [Chapter(title: "Weekdays", text: "five past", headings: [])]
+        )
+        let edit = BookTextEdit(committed: book, text: .document(content))
+        let adopted = BookTextEditCheck.adopted(edit)
+        let settlement = BookTextEditSettlement.readTaken(edit)
+        content.chapters.removeAll()
+        guard case .adopted(let first) = adopted, case .document(var changed) = first.text,
+              case .readTaken(let second) = settlement, case .document(let kept) = second.text else {
+            return XCTFail("Both readers should get the adopted document")
+        }
+        changed.chapters.removeAll()
+        XCTAssertTrue(changed.chapters.isEmpty)
+        XCTAssertEqual(kept.chapters.first?.text, "five past")
+        XCTAssertEqual(kept.contentIndex.totalWordCount, 2)
+    }
+
     /// An index keeps its fingerprints and its transcript boxed (R08).
     /// Changing a copy's, one field deep inside, by a call that is handed
     /// them, or whole, leaves the original's as they were.
     func testChangingACopyOfAnIndexLeavesTheOriginalAsItWas() {
-        let original = Self.indexWithATranscript()
+        let original = TranscriptFixtures.indexWithATranscript()
         let changes: [(name: String, apply: (inout BookContentIndex) -> Void)] = [
             ("a fingerprint's field", { $0.textCacheFingerprint?.cache = TranscriptFixtures.fingerprint(byteCount: 1) }),
             ("the transcript's fingerprint", { $0.transcript?.textCacheFingerprint.cache = TranscriptFixtures.fingerprint(byteCount: 1) }),
@@ -65,28 +106,8 @@ final class BookContentIndexTests: XCTestCase {
             change.apply(&copy)
             XCTAssertNotEqual(copy, original, change.name)
             // Built apart, so a write into a box the two still shared shows.
-            XCTAssertEqual(original, Self.indexWithATranscript(), change.name)
+            XCTAssertEqual(original, TranscriptFixtures.indexWithATranscript(), change.name)
         }
-    }
-
-    /// An audiobook's index with fingerprints and a transcript, equal each
-    /// time it is built.
-    private static func indexWithATranscript() -> BookContentIndex {
-        let fingerprint = TranscriptFixtures.fingerprint()
-        let fingerprints = TextCacheFingerprint(source: fingerprint, cache: fingerprint)
-        var index = BookContentIndex.build(fromChapters: [Chapter(title: "One", text: "one two", headings: [])], format: .audio)
-        index.generatedAt = TranscriptFixtures.date
-        index.textCacheFingerprint = fingerprints
-        index.transcript = BookContentTranscriptIndex(
-            version: BookContentTranscriptIndex.currentVersion,
-            transcript: TranscriptFixtures.twoFiles.note,
-            textCacheFingerprint: fingerprints,
-            audioFiles: TranscriptFixtures.twoFiles.audioFiles,
-            totalWordCount: 2,
-            totalCharacterCount: 7,
-            chapters: []
-        )
-        return index
     }
 
     /// Changes a transcript's index where it is, as a mutating method would.

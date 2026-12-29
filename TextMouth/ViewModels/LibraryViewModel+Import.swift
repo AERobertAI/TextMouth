@@ -423,7 +423,7 @@ extension LibraryViewModel {
     /// repairing its listing toward the retired one would point it at a
     /// package the next launch takes out of the library.
     func listedBookID(for source: TMBImportSource) -> UUID? {
-        if let existingIndex = library.books.firstIndex(where: { $0.id == source.bookID }) {
+        if let existingIndex = libraryBookIndex(source.bookID) {
             let existing = library.books[existingIndex]
             if let inspection = source.inspection,
                !RemovedFromLibraryMarker.retires(source.bookID, in: source.packageURL),

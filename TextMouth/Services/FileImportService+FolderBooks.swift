@@ -197,7 +197,7 @@ extension FileImportService {
     private static func gather(_ folder: URL, prefix: String, taken: Set<String>, into found: inout FolderBooks) throws {
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
         let lowercased = Set(names.map { $0.lowercased() })
-        for name in names.sorted(by: { $0.localizedStandardCompare($1) == .orderedAscending })
+        for name in names.sortedStably(by: { $0.localizedStandardCompare($1) == .orderedAscending })
         where !name.hasPrefix(".") && name != "__MACOSX" && !taken.contains((prefix + name).lowercased()) {
             try ImportCancellation.throwIfCancelled()
             let url = folder.appendingPathComponent(name)

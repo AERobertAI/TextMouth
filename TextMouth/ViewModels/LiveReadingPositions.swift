@@ -91,7 +91,7 @@ final class LiveReadingPositions: ObservableObject {
     /// readers have open: a book's last reader saved its position to the
     /// library as it closed, so its row shows the library's position again.
     func keepOnly(_ bookIDs: Set<UUID>) {
-        let closed = entries.filter { !bookIDs.contains($0.key) && $0.value.position != nil }
+        let closed = entries.keepingEntries { !bookIDs.contains($0.key) && $0.value.position != nil }
         guard !closed.isEmpty else { return }
         objectWillChange.send()
         for (bookID, entry) in closed {

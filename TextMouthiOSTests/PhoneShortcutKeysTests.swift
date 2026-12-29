@@ -524,7 +524,9 @@ final class PhoneShortcutKeysTests: XCTestCase {
         try press(save, in: window)
         XCTAssertEqual([saves, cancels], [1, 0])
 
-        let question = UIHostingController(rootView: Color.clear.phoneSheetEscape {})
+        // The same Escape bridge serves different concrete sheet types.
+        // The second sheet must never inherit the first sheet's Save.
+        let question = UIHostingController(rootView: Text("Discard changes?").phoneSheetEscape {})
         editor.present(question, animated: false)
         XCTAssertTrue(waitUntil(within: 20) { question.view.belongsToFrontScreen }, "The second sheet didn't open")
         XCTAssertNil(menuCommand("\r", of: window), "The covered sheet kept the key")

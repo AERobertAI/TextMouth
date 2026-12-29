@@ -1160,7 +1160,7 @@ struct SyncCenterEnvironment {
         }
         if result.changedKeys.isEmpty { return SyncWording.announceNothingNew }
         // The device the changes came from is the one that wrote them, never an old identity of this one.
-        let device = result.read.names.sorted { $0.key < $1.key }.first?.value ?? ""
+        let device = result.read.names.min { $0.key < $1.key }?.value ?? ""
         return SyncWording.announceSynced(changes: result.changedKeys.count, from: device)
     }
 
@@ -1523,7 +1523,7 @@ struct SyncCenterEnvironment {
         status.booksToBackUp = contents.count + found.filter { $0.0.recorded == nil }.count
         status.booksBackedUp = contents.count
         let ordered = StoreBackup.order(found.map { StoreBackupCandidate(bookID: $0.0.bookID, isText: !$0.0.book.format.isAudio, bytes: $0.1) })
-        let byID = Dictionary(found.map { ($0.0.bookID, $0) }, uniquingKeysWith: { first, _ in first })
+        let byID = found.dictionaryKeepingFirst { ($0.0.bookID, $0) }
         scan.candidates = ordered.compactMap { candidate -> BackupCandidate? in
             guard let (row, bytes, tracked) = byID[candidate.bookID] else { return nil }
             return BackupCandidate(

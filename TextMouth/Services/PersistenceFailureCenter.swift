@@ -458,7 +458,7 @@ struct PersistenceBannerRow: Identifiable, Equatable {
     /// The rows for `failures`, one for each subsystem among them, in
     /// subsystem order. Each row leads with its subsystem's latest failure.
     static func rows(for failures: [PersistenceFailure]) -> [PersistenceBannerRow] {
-        let bySubsystem = Dictionary(grouping: failures, by: \.subsystem)
+        let bySubsystem = failures.grouped(by: \.subsystem)
         return bySubsystem.keys.sortedStably().compactMap { subsystem in
             guard let group = bySubsystem[subsystem],
                   let latest = group.max(by: { $0.id < $1.id }) else { return nil }
