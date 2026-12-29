@@ -56,6 +56,15 @@ The Mac gives each Library window a `LibraryFeedsPresenter`; the phone has one w
   `readerMoveClosings` returns focus to Book Actions after a reader move.
   `PhoneFeedFocusRequest.returning` keeps the episode row as a possible successor for Back.
 
+### Making a folder in a feed picker
+<!-- id: phone-feed-folder-choice; keys: New Folder, Add Feed, Import Subscriptions, Feed Settings, OPML; src: TextMouth/Platform/iOS/Views/Feeds/PhoneAddFeedSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneOPMLImportSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift, TextMouth/Phone/PhoneFolderSheetModel.swift, TextMouth/Views/Feeds/AddFeedSheet.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift, TextMouthProductionTests/PhoneFeedInfoTests.swift -->
+
+`PhoneFeedFolderChoices` opens New Folder over the list so Cancel keeps the old selection.
+Add Feed and Import Subscriptions use `AddFeedPlaces.newFolderParents` to leave room for the subscription's own folder.
+Feed Settings can use the new folder directly and calls `FeedInfoModel.chooseFolder(atPath:)` at once.
+`PhoneFolderSheetModel` checks the parent's identity and the current choices again at Create, since a feed can take the same folder while the sheet is open.
+`PhoneFeedFolderReply` holds the confirmation until both sheets have closed and retires it when the listener leaves the feed screen.
+
 ## Automatic feed alerts and notification taps
 <!-- id: phone-news-delivery; keys: permission, receipts, opening a notification; src: TextMouth/Phone/PhoneFeedRefresh.swift, TextMouth/Phone/PhoneFeedAnnouncements.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Services/PhoneFeedsHub.swift -->
 

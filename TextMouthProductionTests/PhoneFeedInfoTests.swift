@@ -54,7 +54,9 @@ final class PhoneFeedInfoTests: XCTestCase {
         let library = world.library
         let feeds = LibraryFeedFolders(center: world.center)
         var parent = ""
-        var allowed = ["", world.folder.path]
+        // The fixture subscribes directly into its only starting folder.
+        XCTAssertEqual(info.folderPath, world.folder.path)
+        var allowed = [""]
         for depth in 1...BookFolder.maxDepth {
             // Only the rows are needed to ask for choices.
             let folder = BookFolder(name: "Étage \(depth)", parentPath: parent)

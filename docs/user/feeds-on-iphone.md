@@ -15,7 +15,7 @@ Its order is its heading, Cancel, the address, Subscribe, the row naming the fol
 It is the Mac's sheet, and the feed's folder goes in the folder the Library was showing when it can.
 Open the folder row to choose another place or use New Folder... after Cancel in the list of places.
 Give the folder a name and choose where to put it, leaving room for the feed's own folder inside.
-Create selects the new folder and returns you to Add Feed.
+Create returns you to Add Feed, where VoiceOver tells you which folder is selected.
 Cancel New Folder leaves you in the list with your previous choice.
 Once you create a folder it stays in the Library even if you cancel Add Feed.
 
