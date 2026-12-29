@@ -25,26 +25,6 @@ struct LibraryPasswordSupport: ViewModifier {
     }
 }
 
-/// One selection and one action, even if the selection changes under the
-/// sheet. The library checks the actual file off the main thread before
-/// showing any fields. A native password must first be removed as usual.
-struct BookPasswordRequest: Identifiable {
-    let book: Book
-    let changing: Bool
-    var id: UUID { book.id }
-    var button: String { changing ? ProtectionWording.change : ProtectionWording.protect }
-    var title: String { RemovalText.withEllipsis(button) }
-
-    /// Making a menu must never fetch the book. Keep the command for
-    /// audiobooks and cloud-only books so it can explain the restriction.
-    init?(_ book: Book) {
-        let scheme = book.format.isAudio ? nil : ProtectionDetector.keptScheme(ofFileAt: book.bookFileURL)
-        guard scheme == nil || scheme == .sealed else { return nil }
-        self.book = book
-        changing = scheme == .sealed
-    }
-}
-
 /// Protect with Password and Change Password in both apps (FR41).
 /// No field takes focus over the warning. A refusal has only Close.
 struct BookPasswordPanel: View {

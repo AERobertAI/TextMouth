@@ -34,6 +34,8 @@ enum PhoneLibraryOffer {
         case stopKeepingOnAllDevices
         /// Opens the Export sheet for the book.
         case export
+        /// Protect or change the password of this library copy.
+        case setPassword
         /// Opens the audio editor on the book, an audiobook whose audio can be edited (FR53, phase E1).
         case editAudio
         /// Opens the book's text or its manifest in the editor (FR84): the Mac's Edit Text and Edit Manifest commands.
@@ -237,6 +239,10 @@ enum PhoneLibraryOffer {
         // (Experimental)…, and Delete Transcript… (DR27). Nothing for a text book.
         commands += LibraryAudioCommand.commands(for: [book], isTranscribed: { _ in isTranscribed })
             .map { Command(action: action(for: $0), title: $0.title) }
+        // A row can explain cloud-only files without opening a reader.
+        if let request = BookPasswordRequest(book) {
+            commands.append(Command(action: .setPassword, title: request.title))
+        }
         // Reload from Web for a book added from a web address, by the Mac's own rule and under its name (FR69).
         if book.offersWebReload {
             commands.append(Command(action: .reloadFromWeb, title: ShortcutAction.reloadFromWeb.title))

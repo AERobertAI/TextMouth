@@ -693,6 +693,8 @@ struct PhoneLibraryView: View {
         case .readingListOptions:
             // Each choice is saved as it is made; Done closes the sheet.
             PhoneReadingListOptionsSheet(library: library)
+        case .setPassword(let request):
+            BookPasswordPanel(request: request, library: library, window: nil)
         case .bookInfo(let bookID):
             if let book = library.bookByID(bookID) {
                 BookSettingsSheet(BookSettingsModel(
@@ -1435,6 +1437,12 @@ struct PhoneLibraryView: View {
             open(.folder(.moveBook(bookID)), from: .row(.book(bookID)))
         case .export:
             open(.export(bookID), from: .row(.book(bookID)))
+        case .setPassword:
+            if let request = BookPasswordRequest(book) {
+                open(.setPassword(request), from: .row(.book(bookID)))
+            } else {
+                PhoneAnnouncer.say(ProtectionWording.unavailable)
+            }
         case .editAudio:
             // The editor's screen covers everything, presented by the root (`PhoneAudioEditorHub`); focus returns to
             // this row as it closes.

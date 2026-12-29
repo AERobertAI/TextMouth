@@ -29,6 +29,8 @@ enum PhoneLibrarySheet: Identifiable {
     case recentlyDeleted
     /// Book Settings of the book with this ID.
     case bookInfo(UUID)
+    /// Hold the choice made in the row even when the library changes.
+    case setPassword(BookPasswordRequest)
     /// One of the folder sheets.
     case folder(PhoneLibraryFolderSheet)
     /// Edit Mode keeps the original request while sync changes the list.
@@ -50,6 +52,7 @@ enum PhoneLibrarySheet: Identifiable {
         case .readingListOptions: "readingListOptions"
         case .recentlyDeleted: "recentlyDeleted"
         case .bookInfo(let bookID): "bookInfo-\(bookID.uuidString)"
+        case .setPassword(let request): "setPassword-\(request.id.uuidString)"
         case .folder(let sheet): "folder-\(sheet.hashValue)"
         case .export(let bookID): "export-\(bookID.uuidString)"
         case .exportFolder(let path): "exportFolder-\(path)"

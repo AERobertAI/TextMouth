@@ -50,6 +50,14 @@ final class ProtectBookUITests: TextMouthUITestCase {
         let row = button(beginning: Self.bookTitle, in: app)
         XCTAssertTrue(row.appears(within: Self.patience))
         XCTAssertTrue(row.label.contains("Locked"), row.label)
+        // The same command on the closed book needs its current password.
+        row.press(forDuration: 1.5)
+        let check = app.secureTextFields["protect.current"]
+        tap(app.buttons["Change Password…"], until: check, in: app, what: "Change Password in the Library")
+        let close = app.buttons["protect.cancel"]
+        try swipeThroughTheList(of: app, towardTheEnd: true) { close.exists && close.isHittable }
+        close.tap()
+        XCTAssertTrue(check.disappears(within: Self.patience))
         let prompt = app.secureTextFields["Password"]
         tap(row, until: prompt, in: app, what: "the protected book")
         press(switch: app.switches["Remember this password"], expecting: false, in: app)

@@ -366,9 +366,9 @@ final class PhoneSyncSettingsTests: XCTestCase {
                 isKeptOnAllDevices: isKept
             ).map(\.title)
         }
-        XCTAssertEqual(titles(isKept: nil), ["Book Settings", "Add to Reading List", "Move to Folder...", "Export…", "Remove from Library..."])
-        XCTAssertEqual(titles(isKept: false), ["Book Settings", "Add to Reading List", "Keep on All Devices", "Move to Folder...", "Export…", "Remove from Library..."])
-        XCTAssertEqual(titles(isKept: true), ["Book Settings", "Add to Reading List", "Stop Keeping on All Devices", "Move to Folder...", "Export…", "Remove from Library..."])
+        XCTAssertEqual(titles(isKept: nil), ["Book Settings", "Add to Reading List", "Move to Folder...", "Export…", "Protect with Password…", "Remove from Library..."])
+        XCTAssertEqual(titles(isKept: false), ["Book Settings", "Add to Reading List", "Keep on All Devices", "Move to Folder...", "Export…", "Protect with Password…", "Remove from Library..."])
+        XCTAssertEqual(titles(isKept: true), ["Book Settings", "Add to Reading List", "Stop Keeping on All Devices", "Move to Folder...", "Export…", "Protect with Password…", "Remove from Library..."])
     }
 
     /// A book only in the cloud offers Download Now, as the Mac does, before the keep commands; one on the phone offers none.
@@ -383,8 +383,8 @@ final class PhoneSyncSettingsTests: XCTestCase {
                 canDownload: canDownload
             ).map(\.title)
         }
-        XCTAssertEqual(titles(canDownload: true), ["Book Settings", "Add to Reading List", "Download Now", "Keep on All Devices", "Move to Folder...", "Export…", "Remove from Library..."])
-        XCTAssertEqual(titles(canDownload: false), ["Book Settings", "Add to Reading List", "Keep on All Devices", "Move to Folder...", "Export…", "Remove from Library..."])
+        XCTAssertEqual(titles(canDownload: true), ["Book Settings", "Add to Reading List", "Download Now", "Keep on All Devices", "Move to Folder...", "Export…", "Protect with Password…", "Remove from Library..."])
+        XCTAssertEqual(titles(canDownload: false), ["Book Settings", "Add to Reading List", "Keep on All Devices", "Move to Folder...", "Export…", "Protect with Password…", "Remove from Library..."])
     }
 
     /// The choice follows at once, so the switch and the row read the new value as VoiceOver asks; one that is already so

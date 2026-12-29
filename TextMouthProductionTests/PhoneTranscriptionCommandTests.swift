@@ -52,13 +52,13 @@ final class PhoneTranscriptionCommandTests: XCTestCase {
         let book = audiobook()
 
         let plain = rowCommands(for: book, isTranscribed: false)
-        XCTAssertEqual(plain.map(\.action), [.bookInfo, .addToReadingList, .moveToFolder, .export, .editAudio, .transcribe, .remove])
+        XCTAssertEqual(plain.map(\.action), [.bookInfo, .addToReadingList, .moveToFolder, .export, .editAudio, .transcribe, .setPassword, .remove])
         XCTAssertEqual(plain.first { $0.action == .transcribe }?.title, "Transcribe Audio…")
 
         let transcribed = rowCommands(for: book, isTranscribed: true)
         XCTAssertEqual(
             transcribed.map(\.action),
-            [.bookInfo, .addToReadingList, .moveToFolder, .export, .editAudio, .retranscribe, .cleanUpTranscript, .deleteTranscript, .remove]
+            [.bookInfo, .addToReadingList, .moveToFolder, .export, .editAudio, .retranscribe, .cleanUpTranscript, .deleteTranscript, .setPassword, .remove]
         )
         XCTAssertEqual(transcribed.first { $0.action == .retranscribe }?.title, "Retranscribe Audio…")
         XCTAssertEqual(transcribed.first { $0.action == .cleanUpTranscript }?.title, "Clean Up Transcript (Experimental)…")
