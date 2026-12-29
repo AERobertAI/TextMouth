@@ -115,6 +115,24 @@ package enum ZipDecryptor {
         throw Failure.wrongPassword
     }
 
+    /// PBKDF2-HMAC-SHA1 is shared by WinZip AES and OpenDocument. Check
+    /// all sizes before allocating the key or narrowing the round count.
+    /// Two AES-256 keys and a two-byte verifier are the longest result.
+    package static func derivedKey(_ password: [UInt8], salt: [UInt8], rounds: Int, length: Int) throws -> [UInt8] {
+        guard (1...66).contains(length), (1...1_000_000).contains(rounds), (1...1024).contains(salt.count) else {
+            throw Failure.unsupported
+        }
+        var key = [UInt8](repeating: 0, count: length)
+        let status = key.withUnsafeMutableBufferPointer { out in
+            CCKeyDerivationPBKDF(
+                CCPBKDFAlgorithm(kCCPBKDF2), password.map { Int8(bitPattern: $0) }, password.count,
+                salt, salt.count, CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA1), UInt32(rounds), out.baseAddress, out.count
+            )
+        }
+        guard status == kCCSuccess else { throw Failure.damaged }
+        return key
+    }
+
     /// The ZIP archive at `url` written anew, entry by entry, as `entry` makes
     /// each one from its record and stored bytes: for a format whose entries
     /// are encrypted by its own means and not the ZIP's (OpenDocument).
@@ -376,14 +394,7 @@ package enum ZipDecryptor {
         let authentication = Array(bytes[(bytes.count - 10)...])
 
         // Two keys and the two verifier bytes, in one derivation.
-        var derived = [UInt8](repeating: 0, count: 2 * keyLength + 2)
-        let status = derived.withUnsafeMutableBufferPointer { out in
-            CCKeyDerivationPBKDF(
-                CCPBKDFAlgorithm(kCCPBKDF2), password.map { Int8(bitPattern: $0) }, password.count,
-                salt, salt.count, CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA1), 1000, out.baseAddress, out.count
-            )
-        }
-        guard status == kCCSuccess else { throw Failure.damaged }
+        var derived = try derivedKey(password, salt: salt, rounds: 1000, length: 2 * keyLength + 2)
         let encryptionKey = Array(derived[0..<keyLength])
         let authenticationKey = Array(derived[keyLength..<(2 * keyLength)])
         guard Array(derived[(2 * keyLength)...]) == verifier else { return nil }
@@ -459,14 +470,25 @@ package enum ZipDecryptor {
         case unchecked
     }
 
+    /// Before rewriting a document, verify even the plain parts, including
+    /// those its reader never opens. They must inflate to the exact size.
+    package static func checkedChecksum(of body: Data, method: UInt16, size: UInt64) throws -> UInt32 {
+        guard case .value(let crc) = checksum(of: body, method: method, expectedSize: size, exact: true) else {
+            throw Failure.damaged
+        }
+        return crc
+    }
+
     /// The CRC-32 of `body` once it is plain: of the bytes themselves for a
     /// stored entry, of the inflated bytes for a deflated one (held to
     /// `expectedSize`, so a lying entry cannot swell).
-    private static func checksum(of body: Data, method: UInt16, expectedSize: UInt64) -> PlainChecksum {
+    private static func checksum(of body: Data, method: UInt16, expectedSize: UInt64, exact: Bool = false) -> PlainChecksum {
         switch method {
         case 0:
+            if exact && body.count != expectedSize { return .undecodable }
             return .value(body.crc32(checksum: 0))
         case 8:
+            if exact && body.isEmpty { return .undecodable }
             var produced: UInt64 = 0
             do {
                 let crc = try Data.decompress(
@@ -479,6 +501,7 @@ package enum ZipDecryptor {
                         guard produced <= expectedSize else { throw Failure.damaged }
                     }
                 )
+                if exact && produced != expectedSize { return .undecodable }
                 return .value(crc)
             } catch {
                 return .undecodable

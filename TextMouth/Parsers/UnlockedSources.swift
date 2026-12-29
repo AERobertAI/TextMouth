@@ -329,26 +329,18 @@ package enum UnlockedSources {
                 case .damaged: throw UnlockFailure.damaged
                 }
             }
-        case .officeOpenXML:
+        case .officeOpenXML, .wordBinary, .openDocument:
             do {
-                // Held to the document limit every reader takes (64 MB).
-                let file = try DocumentByteLimit.contents(of: url)
-                held = .archive(try OfficeCryptoDecryptor.decrypt(file, password: password))
-            } catch let failure as OfficeCryptoDecryptor.Failure {
-                switch failure {
-                case .wrongPassword: throw UnlockFailure.wrongPassword
-                case .unsupported: throw UnlockFailure.unsupported
-                case .damaged: throw UnlockFailure.damaged
+                if scheme == .openDocument {
+                    held = .archive(try OpenDocumentDecryptor.decrypt(archiveAt: url, password: password))
+                } else {
+                    let file = try DocumentByteLimit.contents(of: url)
+                    let plain = try scheme == .wordBinary
+                        ? LegacyWordEncryption.decrypt(file, password: password)
+                        : OfficeCryptoDecryptor.decrypt(file, password: password)
+                    held = .archive(plain)
                 }
-            } catch is DocumentTooLargeError {
-                throw UnlockFailure.unsupported
-            } catch {
-                throw UnlockFailure.damaged
-            }
-        case .openDocument:
-            do {
-                held = .archive(try OpenDocumentDecryptor.decrypt(archiveAt: url, password: password))
-            } catch let failure as OpenDocumentDecryptor.Failure {
+            } catch let failure as OfficeCryptoDecryptor.Failure {
                 switch failure {
                 case .wrongPassword: throw UnlockFailure.wrongPassword
                 case .unsupported: throw UnlockFailure.unsupported
@@ -356,19 +348,6 @@ package enum UnlockedSources {
                 }
             } catch ZipDecryptor.Failure.tooLarge {
                 throw UnlockFailure.tooLarge
-            } catch {
-                throw UnlockFailure.damaged
-            }
-        case .wordBinary:
-            do {
-                let file = try DocumentByteLimit.contents(of: url)
-                held = .archive(try LegacyWordEncryption.decrypt(file, password: password))
-            } catch let failure as LegacyWordEncryption.Failure {
-                switch failure {
-                case .wrongPassword: throw UnlockFailure.wrongPassword
-                case .unsupported: throw UnlockFailure.unsupported
-                case .damaged: throw UnlockFailure.damaged
-                }
             } catch is DocumentTooLargeError {
                 throw UnlockFailure.unsupported
             } catch {

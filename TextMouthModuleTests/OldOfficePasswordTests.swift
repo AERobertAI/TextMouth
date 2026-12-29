@@ -119,8 +119,19 @@ final class OldOfficePasswordTests: XCTestCase {
 
     /// The PBKDF2-HMAC-SHA1 of RFC 6070 (two rounds), which OpenDocument's keys are made with.
     func testTheKeyDerivationMatchesRFC6070() throws {
-        let key = try OpenDocumentDecryptor.derivedKey(Array("password".utf8), salt: Array("salt".utf8), rounds: 2, length: 20)
+        let key = try ZipDecryptor.derivedKey(Array("password".utf8), salt: Array("salt".utf8), rounds: 2, length: 20)
         XCTAssertEqual(key.map { String(format: "%02x", $0) }.joined(), "ea6c014dc72d6f8ccd1ed92ace1d41f0d8de8957")
+    }
+
+    /// Both formats reach the same bounded derivation, even when called
+    /// without a manifest. Reject bad lengths before allocating or casting.
+    func testKeySizesSaltAndWorkAreBounded() {
+        for (salt, rounds, length) in [(0, 2, 16), (1_048_576, 2, 16), (16, 2_000_000_000, 16), (16, 2, 0), (16, 2, 1_048_576)] {
+            let bytes = [UInt8](repeating: 1, count: salt)
+            XCTAssertThrowsError(try ZipDecryptor.derivedKey([1], salt: bytes, rounds: rounds, length: length)) {
+                XCTAssertEqual($0 as? ZipDecryptor.Failure, .unsupported)
+            }
+        }
     }
 
     /// AES with a SHA-256 checksum, AES with many stored and deflated entries,

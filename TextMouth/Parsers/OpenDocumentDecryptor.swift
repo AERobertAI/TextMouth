@@ -23,15 +23,8 @@ import ZIPFoundation
 /// with AES-GCM and a key from Argon2id, which nothing of the system's makes.
 package enum OpenDocumentDecryptor {
 
-    /// Why a file could not be decrypted.
-    package enum Failure: Error, Equatable, SelfDescribingCase {
-        /// No encoding of the password opens it.
-        case wrongPassword
-        /// A scheme this reader does not open.
-        case unsupported
-        /// The file's bytes do not hold together.
-        case damaged
-    }
+    /// All three Office readers report the same failures to the password panel.
+    package typealias Failure = OfficeCryptoDecryptor.Failure
 
     /// How a package is protected.
     package enum Protection: Equatable, Sendable {
@@ -61,7 +54,7 @@ package enum OpenDocumentDecryptor {
     /// file itself even while the book is unlocked for now. A file that is no
     /// ZIP, or has no readable manifest, is not protected.
     package static func protection(ofFileAt url: URL) -> Protection {
-        guard let archive = try? Archive(url: url, accessMode: .read),
+        guard let archive = try? Archive(url: url, accessMode: .read, pathEncoding: nil),
               let entry = archive.file(at: manifestPath),
               let manifest = try? ArchiveEntryReader.read(entry, in: archive, limit: DocumentByteLimit.current).data,
               let entries = try? entries(of: manifest) else { return .none }
@@ -154,7 +147,7 @@ package enum OpenDocumentDecryptor {
     /// - Throws: `Failure`, and `ZipDecryptor.Failure` for the archive's limits.
     package static func decrypt(archiveAt url: URL, password: Secret) throws -> Data {
         // A second window must verify its password against the original too.
-        guard let archive = try? Archive(url: url, accessMode: .read),
+        guard let archive = try? Archive(url: url, accessMode: .read, pathEncoding: nil),
               let entry = archive.file(at: manifestPath),
               let manifest = try? ArchiveEntryReader.read(entry, in: archive, limit: DocumentByteLimit.current).data
         else { throw Failure.damaged }
@@ -190,13 +183,10 @@ package enum OpenDocumentDecryptor {
                 chosen = candidate
                 opened += 1
                 record.uncompressedSize = UInt64(settings.size)
-                // An empty entry's deflate stream holds nothing to check.
-                if settings.size == 0 {
-                    return ZipDecryptor.PlainEntry(record: record, method: 0, checksum: 0, data: Data())
-                }
-                return ZipDecryptor.PlainEntry(
-                    record: record, method: 8, checksum: try checksum(of: deflated, inflatingTo: settings.size), data: deflated
-                )
+                // Even a declared size of zero must match the bytes. An
+                // incorrect zero would silently erase the part on removal.
+                let crc = try ZipDecryptor.checkedChecksum(of: deflated, method: 8, size: record.uncompressedSize)
+                return ZipDecryptor.PlainEntry(record: record, method: 8, checksum: crc, data: deflated)
             }
             // A wrong password fails the first entry; a later one is damaged.
             throw chosen == nil ? Failure.wrongPassword : Failure.damaged
@@ -209,7 +199,7 @@ package enum OpenDocumentDecryptor {
     /// the checksum says the password is not this file's.
     private static func open(_ stored: [UInt8], settings: Settings, password: [UInt8]) throws -> Data? {
         let startKey = settings.startKeyIsSHA256 ? Array(SHA256.hash(data: password)) : Array(Insecure.SHA1.hash(data: password))
-        let key = try derivedKey(startKey, salt: settings.salt, rounds: settings.rounds, length: settings.keyLength)
+        let key = try ZipDecryptor.derivedKey(startKey, salt: settings.salt, rounds: settings.rounds, length: settings.keyLength)
         var plain: [UInt8]
         switch settings.cipher {
         case .aesCBC:
@@ -226,19 +216,6 @@ package enum OpenDocumentDecryptor {
         return digest == settings.checksum ? Data(plain) : nil
     }
 
-    /// PBKDF2-HMAC-SHA1 of the start key.
-    package static func derivedKey(_ startKey: [UInt8], salt: [UInt8], rounds: Int, length: Int) throws -> [UInt8] {
-        var key = [UInt8](repeating: 0, count: length)
-        let status = key.withUnsafeMutableBufferPointer { out in
-            CCKeyDerivationPBKDF(
-                CCPBKDFAlgorithm(kCCPBKDF2), startKey.map { Int8(bitPattern: $0) }, startKey.count,
-                salt, salt.count, CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA1), UInt32(rounds), out.baseAddress, out.count
-            )
-        }
-        guard status == kCCSuccess else { throw Failure.damaged }
-        return key
-    }
-
     /// `bytes` decrypted with Blowfish in 8-byte cipher feedback, which
     /// `CCCrypt` has no option for.
     private static func blowfishDecrypt(_ bytes: [UInt8], key: [UInt8], iv: [UInt8]) throws -> [UInt8] {
@@ -253,27 +230,6 @@ package enum OpenDocumentDecryptor {
         guard CCCryptorUpdate(cryptor, bytes, bytes.count, &output, output.count, &produced) == kCCSuccess,
               produced == bytes.count else { throw Failure.damaged }
         return output
-    }
-
-    /// The CRC-32 of what `deflated` inflates to, which must be `size` bytes.
-    private static func checksum(of deflated: Data, inflatingTo size: Int) throws -> UInt32 {
-        var produced = 0
-        do {
-            let crc = try Data.decompress(
-                size: Int64(deflated.count), bufferSize: 65_536, skipCRC32: false,
-                provider: { position, count in
-                    deflated.subdata(in: Int(position)..<min(Int(position) + count, deflated.count))
-                },
-                consumer: { chunk in
-                    produced += chunk.count
-                    guard produced <= size else { throw Failure.damaged }
-                }
-            )
-            guard produced == size else { throw Failure.damaged }
-            return crc
-        } catch {
-            throw Failure.damaged
-        }
     }
 
     /// The manifest without its `encryption-data` elements.
@@ -329,19 +285,5 @@ private final class ManifestCollector: NSObject, XMLParserDelegate {
     /// A name without its namespace prefix.
     private static func local(_ name: String) -> String {
         name.split(separator: ":").last.map(String.init) ?? name
-    }
-}
-
-// MARK: - The Error's Own Text
-
-/// The text Swift's reflection printed for each case (`SelfDescribingCase`):
-/// what a log line and a test's failure print, never what a reader is told.
-extension OpenDocumentDecryptor.Failure {
-    package var description: String {
-        switch self {
-        case .wrongPassword: return "wrongPassword"  // l10n: no (log text)
-        case .unsupported: return "unsupported"  // l10n: no (log text)
-        case .damaged: return "damaged"  // l10n: no (log text)
-        }
     }
 }

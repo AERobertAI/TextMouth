@@ -23,15 +23,8 @@ import TextMouthBase
 /// is older still: both are refused with the other password words.
 package enum LegacyWordEncryption {
 
-    /// Why a document could not be decrypted.
-    package enum Failure: Error, Equatable, SelfDescribingCase {
-        /// No encoding of the password opens it.
-        case wrongPassword
-        /// A scheme this reader does not open.
-        case unsupported
-        /// The file's bytes do not hold together.
-        case damaged
-    }
+    /// All three Office readers report the same failures to the password panel.
+    package typealias Failure = OfficeCryptoDecryptor.Failure
 
     /// The bytes at the start of `WordDocument` that are never encrypted.
     private static let plainMainBytes = 68
@@ -254,20 +247,6 @@ package enum LegacyWordEncryption {
             let block = key.process(Array(bytes[start..<end]))
             let first = max(start, prefix)
             bytes.replaceSubrange(first..<end, with: block.dropFirst(first - start))
-        }
-    }
-}
-
-// MARK: - The Error's Own Text
-
-/// The text Swift's reflection printed for each case (`SelfDescribingCase`):
-/// what a log line and a test's failure print, never what a reader is told.
-extension LegacyWordEncryption.Failure {
-    package var description: String {
-        switch self {
-        case .wrongPassword: return "wrongPassword"  // l10n: no (log text)
-        case .unsupported: return "unsupported"  // l10n: no (log text)
-        case .damaged: return "damaged"  // l10n: no (log text)
         }
     }
 }
