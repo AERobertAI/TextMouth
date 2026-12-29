@@ -391,10 +391,15 @@ final class FormattedTextFollowingTests: XCTestCase {
         await host.script("""
         const mark = document.createElement('i');
         mark.setAttributeNS('http://www.idpf.org/2007/ops', 'epub:type', 'pagebreak');
+        mark.setAttribute('style', '-webkit-user-select: text !important;');
         mark.textContent = '7';
         document.body.append(mark);
         window.getSelection().selectAllChildren(document.body);
         """)
+        // Empty attributes also matter to the book's own style sheet.
+        let styles = "return Array.from(document.querySelectorAll('[style]'), (element) => element.getAttribute('style'))"
+        let before = await host.script(styles) as? [String]
+        XCTAssertEqual(before?.last, "-webkit-user-select: text !important;")
         var replies: [String?] = []
         host.coordinator.selectedTextForExport { replies.append($0) }
         let received = await host.wait { replies.count == 1 }
@@ -405,10 +410,8 @@ final class FormattedTextFollowingTests: XCTestCase {
         let words = await shownWords(in: host)
         XCTAssertEqual(buttons, [true, true])
         XCTAssertEqual(words, ["Page 2", "The others stood at the rail."])
-        let styles = await host.script(
-            "return Array.from(document.querySelectorAll('[style]'), (element) => element.getAttribute('style')).join('')"
-        ) as? String
-        XCTAssertEqual(styles, "", "the page keeps a style of the export's")
+        let after = await host.script(styles) as? [String]
+        XCTAssertEqual(after, before, "Export changed the book's own rules for Copy")
     }
 
     /// The page turns as speech crosses into it, and holds still while
