@@ -317,6 +317,17 @@ enum AudioEditPackage {
         return true
     }
 
+    /// Neither file may change while the other is being read. A hard
+    /// link has the same bytes but would change with its source.
+    private static func independentCopy(_ copy: URL, of source: URL) throws -> Bool {
+        guard let a = OriginalFileStamp(of: source), let b = OriginalFileStamp(of: copy),
+              a.identity != b.identity, a.stamp.byteCount == b.stamp.byteCount,
+              try FileDigest.sha256(of: copy) == FileDigest.sha256(of: source) else { return false }
+        return !FileImportService.isSymbolicLink(source) && !FileImportService.isSymbolicLink(copy)
+            && OriginalFileStamp(of: source).map(a.stillHoldsArchive) == true
+            && OriginalFileStamp(of: copy).map(b.stillHoldsArchive) == true
+    }
+
     /// Sync can drop one name of a sound when every edit uses the other
     /// name and that file has the very same bytes, here on this device.
     static func hasBothCopies(of take: String, in package: URL) -> Bool {
@@ -324,7 +335,7 @@ enum AudioEditPackage {
         let live = package.appendingPathComponent(take), kept = package.appendingPathComponent(setAsideCopy(ofTake: take))
         return DatalessFiles.withoutDownloading {
             do {
-                return try hasSound(at: live) && hasSound(at: kept) && FileDigest.sha256(of: live) == FileDigest.sha256(of: kept)
+                return try hasSound(at: live) && hasSound(at: kept) && independentCopy(kept, of: live)
             } catch { return false }
         }
     }
@@ -343,7 +354,7 @@ enum AudioEditPackage {
             let hasCopy = try hasSound(at: kept)
             guard hasLive || hasCopy else { throw AudioEditError.missingAudio(take) }
             if hasLive && hasCopy {
-                guard try FileDigest.sha256(of: live) == FileDigest.sha256(of: kept) else { throw AudioEditError.unreadableAudio }
+                guard try independentCopy(kept, of: live) else { throw AudioEditError.unreadableAudio }
                 return nil
             }
             let (from, to) = hasLive ? (live, kept) : (kept, live)
@@ -395,12 +406,11 @@ enum AudioEditPackage {
     private static func copyWhole(
         _ source: URL, to destination: URL, staged: URL, copyingBy copy: (URL, URL) throws -> Void
     ) throws {
-        guard let before = OriginalFileStamp(of: source) else { throw AudioEditError.unreadableAudio }
+        guard try hasSound(at: source), let before = OriginalFileStamp(of: source) else { throw AudioEditError.unreadableAudio }
         defer { unlink(staged.path) }
         try copy(source, staged)
         // The copy can finish after another writer replaced its source.
-        guard !FileImportService.isSymbolicLink(staged), OriginalFileStamp(of: staged)?.stamp.byteCount == before.stamp.byteCount,
-              try FileDigest.sha256(of: staged) == FileDigest.sha256(of: source),
+        guard try hasSound(at: staged), try independentCopy(staged, of: source),
               let after = OriginalFileStamp(of: source), before.stillHoldsArchive(after) else { throw AudioEditError.unreadableAudio }
         SavedFile.prepareCopy(at: staged)
         try SavedFile.flushAllToDisk(at: staged)
@@ -533,12 +543,13 @@ enum AudioEditPackage {
         let retiring = present.filter { takes.contains($0) && isTake($0) }
         guard !retiring.isEmpty, let references = try? AudioEditSetAside.References(in: package) else { return 0 }
         let removed = retiring.filter { take in
-            guard !references.currentNeeds(take) else { return false }
+            let file = package.appendingPathComponent(take)
+            guard !references.currentNeeds(take), let before = OriginalFileStamp(of: file) else { return false }
             // A kept history may have arrived without its sound. Even
             // when a save or a new edit drops redo, keep the only copy.
             if references.keptNeeds(take), (try? keepTakes([take], inPackage: package)) == nil { return false }
-            let file = package.appendingPathComponent(take)
-            return (try? hasSound(at: file)) == true && unlink(file.path) == 0
+            return (try? hasSound(at: file)) == true && OriginalFileStamp(of: file).map(before.stillHoldsArchive) == true
+                && unlink(file.path) == 0
         }
         StoreFetch.noteDeleted(removed, in: package)
         return removed.count

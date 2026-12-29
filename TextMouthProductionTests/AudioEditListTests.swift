@@ -981,6 +981,12 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: live), audio)
         XCTAssertEqual(try Data(contentsOf: copy), other)
 
+        // Two names for the same inode would both change on a write.
+        try FileManager.default.removeItem(at: copy)
+        try FileManager.default.linkItem(at: live, to: copy)
+        XCTAssertFalse(AudioEditPackage.hasBothCopies(of: take, in: package))
+        XCTAssertThrowsError(try AudioEditPackage.keepTakes([take], inPackage: package))
+        XCTAssertThrowsError(try AudioEditPackage.bringBackTakes([take], inPackage: package) { XCTFail("shared storage") })
         try FileManager.default.removeItem(at: copy)
         try FileManager.default.createSymbolicLink(at: copy, withDestinationURL: live)
         XCTAssertThrowsError(try AudioEditPackage.keepTakes([take], inPackage: package))
