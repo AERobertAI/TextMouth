@@ -733,11 +733,11 @@ final class AudioEditTimelineTests: XCTestCase {
             TranscriptFixtures.sentence("Coil of rope", from: 4300, to: 6600),
             TranscriptFixtures.sentence("Two spare anchors", from: 6600, to: 9500)
         ])])
-        for (words, times) in [(moved, input.files[0].sentences.map { [$0.startMilliseconds, $0.endMilliseconds] }),
+        for (words, times) in [(moved, input.files.flatMap(\.sentences).map { [$0.startMilliseconds, $0.endMilliseconds] }),
                                (again, [[2000, 3800], [4200, 6500], [7000, 9500]])] {
             var undo = AudioSectionEdit(previous: edit.next, clock: .init(duration: 10))
             let back = try undo.transcript(words, over: audio, file: "a", renamed: "a", duration: 10, fingerprint: .ofNoFile)
-            XCTAssertEqual(back.files[0].sentences.map { [$0.startMilliseconds, $0.endMilliseconds] }, times)
+            XCTAssertEqual(back.files.flatMap(\.sentences).map { [$0.startMilliseconds, $0.endMilliseconds] }, times)
         }
     }
 
@@ -762,7 +762,7 @@ final class AudioEditTimelineTests: XCTestCase {
         }
         /// The start and end of every sentence.
         func times(_ transcript: Transcript) -> [[Int]] {
-            transcript.files[0].sentences.map { [$0.startMilliseconds, $0.endMilliseconds] }
+            transcript.files.flatMap(\.sentences).map { [$0.startMilliseconds, $0.endMilliseconds] }
         }
         var timeline = makeTimeline(seconds: 10)
         timeline.sectionClock = .init(duration: 10)
@@ -774,15 +774,19 @@ final class AudioEditTimelineTests: XCTestCase {
 
         // One deleted and one corrected: the others still know their times.
         var changed = first.words
-        changed.files[0].sentences.remove(at: 0)
-        changed.files[0].sentences[1].text = "Tar, pitch"
-        changed.files[0].sentences[1].words = []
+        for f in changed.files.indices {
+            changed.files[f].sentences.removeAll { $0.text == "Barnacles" }
+            for i in changed.files[f].sentences.indices where changed.files[f].sentences[i].text == "Tar and pitch" {
+                changed.files[f].sentences[i].text = "Tar, pitch"
+                changed.files[f].sentences[i].words = []
+            }
+        }
         try timeline.applyRearranging(.trimStart(to: 1))
         let second = try save(changed, timeline, after: first.history)
         XCTAssertEqual(times(second.words), [[2000, 2000], [3000, 4500]])
         let back = try save(second.words, untouched, after: second.history)
         XCTAssertEqual(times(back.words), [[3000, 4000], [5000, 6500]])
-        XCTAssertEqual(back.words.files[0].sentences.map(\.text), ["Rope", "Tar, pitch"])
+        XCTAssertEqual(back.words.files.flatMap(\.sentences).map(\.text), ["Rope", "Tar, pitch"])
 
         // Heard again after both edits: nothing known describes these.
         let again = TranscriptFixtures.transcript([("a", 8000, [TranscriptFixtures.sentence("Tar", from: 3100, to: 4400)])])
