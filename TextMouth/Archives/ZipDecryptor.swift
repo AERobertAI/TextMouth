@@ -114,7 +114,7 @@ package enum ZipDecryptor {
         guard let record = records.first(where: { $0.isEncrypted && !$0.isFolder }) else { return }
         guard record.flags & 0x0040 == 0, record.flags & 0x2000 == 0 else { throw Failure.unsupported }
         guard record.uncompressedSize <= UInt64(max(0, ArchiveEntryLimits.current.audio)) else { throw Failure.tooLarge }
-        let stored = try storedBytes(of: record, in: data)
+        let stored = try data.subdata(in: storedRange(of: record, in: data))
         let scheme: PasswordEncoding.Scheme = record.method == 99 ? .utf8 : .zipCrypto
         for candidate in PasswordEncoding.candidates(for: password, scheme: scheme)
         where try open(record, stored: stored, password: candidate) != nil {
@@ -154,16 +154,17 @@ package enum ZipDecryptor {
         guard var records = try ZipCentralDirectory.records(
             ofFileAt: url, checkingCancellation: {}, listingFollows: false, onUncounted: { throw Failure.damaged }
         ), let index = records.firstIndex(where: { $0.name == first }) else { throw Failure.damaged }
-        try admit(records, within: Admission(entry: Admission.inMemory.entry, total: limit))
         let type = records.remove(at: index)
         records.insert(type, at: 0)
+        let limits = Admission(entry: Admission.inMemory.entry, total: limit)
+        let ranges = try admittedRanges(of: records, in: data, within: limits, checkingHeaders: true)
         var names: Set<String> = []
         var remaining = UInt64(max(0, limit))
         var output = MemoryArchiveOutput()
         var writer = PlainZipWriter()
-        for record in records {
+        for (record, range) in zip(records, ranges) {
             guard !record.isEncrypted, names.insert(record.name.lowercased()).inserted else { throw Failure.damaged }
-            let stored = try storedBytes(of: record, in: data)
+            let stored = data.subdata(in: range)
             guard try checkedChecksum(of: stored, method: record.method, size: record.uncompressedSize) == record.checksum else {
                 throw Failure.damaged
             }
@@ -205,7 +206,9 @@ package enum ZipDecryptor {
     /// entries, an entry or a total past `limits`, a name too long to
     /// write, and entries whose data overlap each other (one set of bytes
     /// standing for two files). Keep a size refusal distinct from damage.
-    private static func admit(_ records: [ZipDirectoryRecord], within limits: Admission) throws {
+    private static func admittedRanges(
+        of records: [ZipDirectoryRecord], in archive: Data, within limits: Admission, checkingHeaders: Bool = false
+    ) throws -> [Range<Int>] {
         guard records.count <= largestEntryCount else { throw Failure.unsupported }
         var total: UInt64 = 0
         for record in records {
@@ -215,19 +218,15 @@ package enum ZipDecryptor {
             total += record.uncompressedSize
             guard total <= UInt64(max(0, limits.total)) else { throw Failure.tooLarge }
         }
-        // Each entry's local header starts after the end of the one before it.
+        // A local header includes a variable-length name and extra field.
+        // Include both when proving that the next header starts beyond it.
+        let ranges = try records.map { try storedRange(of: $0, in: archive, checkingHeader: checkingHeaders) }
         var end: UInt64 = 0
-        for record in records.sorted(by: { $0.localHeaderOffset < $1.localHeaderOffset }) {
-            guard record.localHeaderOffset >= end else { throw Failure.damaged }
-            // The entry's end: its offset, its 30-byte header, and its data.
-            // A ZIP64 offset or compressed size may be anything up to 2^64 - 1,
-            // so the sum is held at the largest UInt64 (`clampedPlus`) rather
-            // than trapping, and an end that reaches it, past any file, is
-            // damage (B61).
-            let next = record.localHeaderOffset.clampedPlus(30).clampedPlus(record.compressedSize)
-            guard next < UInt64.max else { throw Failure.damaged }
-            end = next
+        for index in records.indices.sorted(by: { records[$0].localHeaderOffset < records[$1].localHeaderOffset }) {
+            guard records[index].localHeaderOffset >= end else { throw Failure.damaged }
+            end = UInt64(ranges[index].upperBound - archive.startIndex)
         }
+        return ranges
     }
 
     /// The plain archive made from `archive`, whose central directory holds
@@ -245,13 +244,13 @@ package enum ZipDecryptor {
         archive: Data, records: [ZipDirectoryRecord], password: Secret, limits: Admission, into output: inout Output,
         isCancelled: ImportCancellationCheck = { false }
     ) throws {
-        try admit(records, within: limits)
+        let ranges = try admittedRanges(of: records, in: archive, within: limits)
         // The password bytes that opened the first encrypted entry serve the rest.
         var chosen: [UInt8]?
         var writer = PlainZipWriter()
-        for record in records {
+        for (record, range) in zip(records, ranges) {
             if isCancelled() { throw ImportCancelled() }
-            let stored = try storedBytes(of: record, in: archive)
+            let stored = archive.subdata(in: range)
             guard record.isEncrypted else {
                 try writer.append(PlainEntry(record: record, method: record.method, checksum: record.checksum, data: stored), to: &output)
                 continue
@@ -303,15 +302,28 @@ package enum ZipDecryptor {
     }
 
     /// The bytes `record` holds in `archive`: after its local header, name, and extra field.
-    private static func storedBytes(of record: ZipDirectoryRecord, in archive: Data) throws -> Data {
+    private static func storedRange(of record: ZipDirectoryRecord, in archive: Data, checkingHeader: Bool = false) throws -> Range<Int> {
         let start = Int(clamping: record.localHeaderOffset)
         guard record.compressedSize <= UInt64(archive.count), start >= 0, start <= archive.count - 30 else { throw Failure.damaged }
         let header = [UInt8](archive[(archive.startIndex + start)..<(archive.startIndex + start + 30)])
         guard header.littleEndianWord32(at: 0) == 0x0403_4B50 else { throw Failure.damaged }
-        let dataStart = start + 30 + Int(header.littleEndianWord16(at: 26)) + Int(header.littleEndianWord16(at: 28))
-        let end = dataStart + Int(record.compressedSize)
-        guard end <= archive.count else { throw Failure.damaged }
-        return archive.subdata(in: (archive.startIndex + dataStart)..<(archive.startIndex + end))
+        let nameStart = archive.startIndex + start + 30
+        let nameEnd = nameStart + Int(header.littleEndianWord16(at: 26))
+        let dataStart = nameEnd + Int(header.littleEndianWord16(at: 28))
+        // A ZIP64 size may be anything up to UInt64.max. Bound it before
+        // conversion above and before adding it to the offset here.
+        guard dataStart <= archive.endIndex, Int(record.compressedSize) <= archive.endIndex - dataStart else { throw Failure.damaged }
+        if checkingHeader {
+            // Rewriting an OpenDocument would otherwise silently choose
+            // one of two names for a part the manifest refers to by name.
+            let name = ZipCentralDirectory.name(
+                from: archive.subdata(in: nameStart..<nameEnd), isMarkedUTF8: record.flags & ZipDirectoryRecord.utf8Bit != 0,
+                extra: archive.subdata(in: nameEnd..<dataStart)
+            )
+            guard header.littleEndianWord16(at: 6) == record.flags, header.littleEndianWord16(at: 8) == record.method,
+                  !name.isEmpty, name == record.name else { throw Failure.damaged }
+        }
+        return dataStart..<(dataStart + Int(record.compressedSize))
     }
 
     /// `record` opened with `password`, or nil when the password does not fit.

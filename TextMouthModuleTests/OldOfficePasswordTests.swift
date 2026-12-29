@@ -388,4 +388,21 @@ final class OldOfficePasswordTests: XCTestCase {
             XCTAssertThrowsError(try OpenDocumentDecryptor.decrypt(archiveAt: url, password: Secret("test")))
         }
     }
+
+    /// The manifest and central directory call this part content.xml.
+    /// A different name at the part itself leaves the rewrite ambiguous.
+    func testAConflictingLocalNameCannotBeRewritten() throws {
+        let url = try changedPackage { _, _ in }
+        var data = try Data(contentsOf: url)
+        // The helper writes the manifest last. The first occurrence of
+        // this part's name is in its own local header.
+        let name = try XCTUnwrap(data.range(of: Data("content.xml".utf8)))
+        data.replaceSubrange(name, with: Data("content.bin".utf8))
+        try data.write(to: url)
+        let records = try XCTUnwrap(ZipCentralDirectory.records(ofFileAt: url))
+        XCTAssertTrue(records.contains { $0.name == "content.xml" })
+        XCTAssertThrowsError(try OpenDocumentDecryptor.decrypt(archiveAt: url, password: Secret("test"))) {
+            XCTAssertEqual($0 as? ZipDecryptor.Failure, .damaged)
+        }
+    }
 }
