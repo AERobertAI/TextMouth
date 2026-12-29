@@ -383,6 +383,31 @@ final class FolderBooksImportTests: XCTestCase {
         }
     }
 
+    /// A provider may put a different folder at this path while Import
+    /// Everything waits for an answer. The answer was for the first one.
+    @MainActor
+    func testAnsweringTheQuestionDoesNotImportAReplacementFolder() async throws {
+        let model = try makeLibrary()
+        let original = try makeMixedFolder()
+        let other = try makeMixedFolder()
+        let before = try contents(of: other)
+        model.importDAISYFolders([original], toFolder: folderPath)
+        guard await eventually(timeout: 60, { model.collectionQuestion != nil }) else {
+            return XCTFail("Missing folder question")
+        }
+        defer { if model.collectionQuestion != nil { model.cancelCollectionQuestion() } }
+        try FileManager.default.moveItem(at: original, to: sources.appendingPathComponent("Moved"))
+        try FileManager.default.moveItem(at: other, to: original)
+
+        model.answerFolder(.everything)
+
+        let ended = await eventually(timeout: 15) { model.showError || !model.library.books.isEmpty }
+        XCTAssertTrue(ended)
+        XCTAssertTrue(model.showError)
+        XCTAssertTrue(model.library.books.isEmpty)
+        XCTAssertEqual(try contents(of: original), before)
+    }
+
     /// Cancel adds nothing.
     @MainActor
     func testCancellingTheQuestionAddsNothing() async throws {

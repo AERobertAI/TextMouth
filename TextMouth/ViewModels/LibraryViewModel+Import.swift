@@ -1009,10 +1009,14 @@ extension LibraryViewModel {
     ) -> Bool {
         let cancellation = request.batch
         do {
+            guard let original = FileIdentity(of: url) else { throw CocoaError(.fileReadNoSuchFile) }
             try FileImportService.requireSeparateDestination(for: url, toFolder: folderPath)
-            guard let found = try FileImportService.folderBooks(
+            let scanned = try FileImportService.folderBooks(
                 in: url, looking: { DispatchQueue.main.async { progress.showFolder(url.lastPathComponent) } }
-            ) else { return false }
+            )
+            // A scan can take time even when it finds just one book.
+            guard FileIdentity(of: url) == original else { throw OriginalFileChanged() }
+            guard let found = scanned else { return false }
             // With no unpacked book to bring in there is nothing to ask: the
             // refusal is told alone, and the other files stay where they are.
             var everything = !found.unpacked.isEmpty
@@ -1027,7 +1031,9 @@ extension LibraryViewModel {
                 }
                 everything = choice == .everything
             }
-            // The destination could have moved while the question was up.
+            // Neither a replacement folder nor its files were chosen, even
+            // if their names match the ones we asked about.
+            guard FileIdentity(of: url) == original else { throw OriginalFileChanged() }
             try FileImportService.requireSeparateDestination(for: url, toFolder: folderPath)
             let books = found.batch(includingSingles: everything)
             let archives = everything ? found.archives : []
