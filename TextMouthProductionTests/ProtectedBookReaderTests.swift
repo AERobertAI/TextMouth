@@ -166,7 +166,7 @@ final class ProtectedBookReaderTests: XCTestCase {
         wait(for: reader, "the password on a reading list book") { $0.unlockPrompt != nil }
         XCTAssertTrue(reader.isOpenedFromReadingList)
         XCTAssertNil(reader.content)
-        XCTAssertFalse(reader.isPlaying)
+        XCTAssertFalse(reader.speechService.isSpeaking)
     }
 
     /// A locked book shows the password panel, not the book, and reads nothing.
