@@ -377,6 +377,36 @@ final class FolderBooksImportTests: XCTestCase {
         XCTAssertNil(model.collectionQuestion)
     }
 
+    /// Move the chosen folder and leave an unrelated file at its name,
+    /// dropping any resource values cached when the folder was present.
+    private func replaceFolder(_ shelf: inout URL, with bytes: Data) throws -> URL {
+        try FileManager.default.moveItem(at: shelf, to: sources.appendingPathComponent("Moved"))
+        let replacement = URL(fileURLWithPath: shelf.path)
+        try bytes.write(to: replacement, options: .withoutOverwriting)
+        shelf.removeAllCachedResourceValues()
+        XCTAssertFalse(FolderContents.isFolder(shelf))
+        return replacement
+    }
+
+    /// A file at the chosen name by the time the queue gets to it must
+    /// neither enter the library nor become a candidate for deletion.
+    @MainActor
+    func testImportFolderRefusesAFileThatArrivesWhileWaiting() async throws {
+        useAfterImportingBehavior(.askEachTime)
+        let model = try makeLibrary()
+        var shelf = try writeFolder(DAISY.entries(Publications.epub(), inFolder: "Orders"), named: "Invoices.txt")
+        let notes = Data("Private notes".utf8)
+        let replacement = try replaceFolder(&shelf, with: notes)
+
+        model.importDAISYFolders([shelf], toFolder: folderPath)
+        let finished = await eventually(timeout: 15) { model.showError || !model.library.books.isEmpty }
+        XCTAssertTrue(finished)
+        XCTAssertTrue(model.showError)
+        XCTAssertTrue(model.library.books.isEmpty)
+        XCTAssertTrue(model.importDecisions.isEmpty)
+        XCTAssertEqual(try Data(contentsOf: replacement), notes)
+    }
+
     /// A cloud move can put a file at the chosen folder's old path before
     /// publication. It must never reach After Importing a Book.
     @MainActor
@@ -388,12 +418,8 @@ final class FolderBooksImportTests: XCTestCase {
         let result = importAll(try XCTUnwrap(look(through: shelf)))
         XCTAssertEqual(result.books.count, 1)
         XCTAssertFalse(result.keepsOriginal)
-        try FileManager.default.moveItem(at: shelf, to: sources.appendingPathComponent("Moved"))
-        let replacement = URL(fileURLWithPath: shelf.path)
         let notes = Data("My notes".utf8)
-        try notes.write(to: replacement, options: .withoutOverwriting)
-        shelf.removeAllCachedResourceValues()
-        XCTAssertFalse(FolderContents.isFolder(shelf))
+        let replacement = try replaceFolder(&shelf, with: notes)
 
         model.completeZIPImport(result, originalURL: shelf, folderPath: folderPath, request: request)
 

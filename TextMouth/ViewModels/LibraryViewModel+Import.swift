@@ -331,7 +331,9 @@ extension LibraryViewModel {
         addingToReadingList: Bool = false
     ) {
         for folder in folders {
-            importSingleFileAsync(from: folder, toFolder: folderPath, origin: origin, addingToReadingList: addingToReadingList)
+            importSingleFileAsync(
+                from: folder, toFolder: folderPath, origin: origin, addingToReadingList: addingToReadingList, chosenAsFolder: true
+            )
         }
     }
 
@@ -913,13 +915,14 @@ extension LibraryViewModel {
         addingToReadingList: Bool = false,
         applyingAfterImportingBehavior: Bool = true,
         asksAboutLockedBooks: Bool = true,
-        pageFile: URL? = nil
+        pageFile: URL? = nil,
+        chosenAsFolder: Bool = false
     ) {
         let request = importRequest(
             from: origin,
             opensAfterImport: openAfterImport,
             addingToReadingList: addingToReadingList,
-            appliesAfterImportingBehavior: applyingAfterImportingBehavior,
+            appliesAfterImportingBehavior: applyingAfterImportingBehavior && !chosenAsFolder,
             asksAboutLockedBooks: asksAboutLockedBooks
         )
         let queue = importOperationQueue
@@ -930,6 +933,13 @@ extension LibraryViewModel {
             guard let self, self.mayStart(url.lastPathComponent) else { return }
             let didAccess = url.startAccessingSecurityScopedResource()
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+            // The panel chose a folder. A file that took its name while the
+            // import waited was never chosen, even if it looks like a book.
+            if chosenAsFolder && !url.isFolder {
+                let error = CocoaError(.fileReadNoSuchFile, userInfo: [NSURLErrorKey: url])
+                DispatchQueue.main.async { self.presentImportError(error, importing: [url]) }
+                return
+            }
             // A folder of several books is imported as a batch (FR79).
             if FolderContents.isFolder(url), self.importsFolderOfBooks(url, toFolder: folderPath, request: request.importing(url),
                                                                        chapterNames: chapterNames, progress: progress) {
