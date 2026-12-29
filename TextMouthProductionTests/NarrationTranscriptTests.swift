@@ -9,6 +9,38 @@ import XCTest
 /// book's import writes. Also checks when a track can keep its timed text.
 /// Shared with the iPhone's unit bundle.
 final class NarrationTranscriptTests: XCTestCase {
+    /// A partial download can turn off saving and name missing tracks
+    /// without changing the original reading or confusing its two indexes.
+    /// Only the reader's data is needed. No reader is made.
+    func testPartialDownloadChangesOnlyItsOwnCopyOfTheReading() {
+        var index = TranscriptFixtures.indexWithATranscript()
+        let content = DocumentContent(
+            title: "Tracks", author: "", chapters: [Chapter(title: "One", text: "one two", headings: [])],
+            contentIndex: index
+        )
+        index.totalWordCount = 7
+        let original = ReaderViewModel.LoadedContent(
+            content: content, index: index, audioFiles: ["one.wav"], audioSegments: nil,
+            audioTags: AudioMetadata(title: "Tracks"), shouldPersistContentIndex: true,
+            cacheFormatVersion: nil, transcriptWithheld: .textInCloud
+        )
+        var partial = original
+        partial.shouldPersistContentIndex = false
+        partial.missingFiles = .chapters("2")
+        index.transcript?.audioFiles.removeAll()
+
+        XCTAssertTrue(original.shouldPersistContentIndex)
+        XCTAssertNil(original.missingFiles)
+        XCTAssertFalse(partial.shouldPersistContentIndex)
+        XCTAssertEqual(partial.missingFiles, .chapters("2"))
+        XCTAssertEqual(partial.content.contentIndex, TranscriptFixtures.indexWithATranscript())
+        XCTAssertEqual(partial.index.totalWordCount, 7)
+        XCTAssertEqual(original.index, partial.index)
+        XCTAssertNotEqual(partial.index, index)
+        XCTAssertEqual(partial.audioTags?.title, "Tracks")
+        XCTAssertEqual(partial.transcriptWithheld, .textInCloud)
+    }
+
     /// Taking the cleaned transcript to save must leave the preview and
     /// its original timings intact, even across copies of the preview.
     func testCleanupKeepsBothVersionsOfTheTimedText() throws {

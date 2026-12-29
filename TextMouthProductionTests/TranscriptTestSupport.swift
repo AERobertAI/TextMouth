@@ -68,6 +68,27 @@ enum TranscriptFixtures {
         )
     }
 
+    /// An audiobook's index with fingerprints and a transcript, equal each
+    /// time it is built.
+    static func indexWithATranscript() -> BookContentIndex {
+        let audio = twoFiles
+        let fingerprint = TranscriptFixtures.fingerprint()
+        let fingerprints = TextCacheFingerprint(source: fingerprint, cache: fingerprint)
+        var index = BookContentIndex.build(fromChapters: [Chapter(title: "One", text: "one two", headings: [])], format: .audio)
+        index.generatedAt = date
+        index.textCacheFingerprint = fingerprints
+        index.transcript = BookContentTranscriptIndex(
+            version: BookContentTranscriptIndex.currentVersion,
+            transcript: audio.note,
+            textCacheFingerprint: fingerprints,
+            audioFiles: audio.audioFiles,
+            totalWordCount: 2,
+            totalCharacterCount: 7,
+            chapters: []
+        )
+        return index
+    }
+
     /// A transcript in English of `files`, each a path, how long the file
     /// plays in milliseconds, and its sentences, made by a fixed build on a
     /// fixed date.

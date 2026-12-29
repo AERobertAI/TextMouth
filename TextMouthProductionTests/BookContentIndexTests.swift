@@ -47,37 +47,6 @@ final class BookContentIndexTests: XCTestCase {
         XCTAssertEqual(content.totalCharacterCount, 456)
     }
 
-    /// A partial download can turn off saving and name the missing tracks
-    /// without changing the original reading or confusing its two indexes.
-    func testPartialDownloadChangesOnlyItsOwnCopyOfTheReading() {
-        var index = Self.indexWithATranscript()
-        let content = DocumentContent(
-            title: "Tracks", author: "", chapters: [Chapter(title: "One", text: "one two", headings: [])],
-            contentIndex: index
-        )
-        index.totalWordCount = 7
-        let original = ReaderViewModel.LoadedContent(
-            content: content, index: index, audioFiles: ["one.wav"], audioSegments: nil,
-            audioTags: AudioMetadata(title: "Tracks"), shouldPersistContentIndex: true,
-            cacheFormatVersion: nil, transcriptWithheld: .textInCloud
-        )
-        var partial = original
-        partial.shouldPersistContentIndex = false
-        partial.missingFiles = .chapters("2")
-        index.transcript?.audioFiles.removeAll()
-
-        XCTAssertTrue(original.shouldPersistContentIndex)
-        XCTAssertNil(original.missingFiles)
-        XCTAssertFalse(partial.shouldPersistContentIndex)
-        XCTAssertEqual(partial.missingFiles, .chapters("2"))
-        XCTAssertEqual(partial.content.contentIndex, Self.indexWithATranscript())
-        XCTAssertEqual(partial.index.totalWordCount, 7)
-        XCTAssertEqual(original.index, partial.index)
-        XCTAssertNotEqual(partial.index, index)
-        XCTAssertEqual(partial.audioTags?.title, "Tracks")
-        XCTAssertEqual(partial.transcriptWithheld, .textInCloud)
-    }
-
     /// The committed counts survive a later change to the source row or
     /// a row that took the summary. Only the interrupted copy says it stopped.
     func testCopiesOfAnUpdateShareOnlyTheCommittedAnalysis() throws {
@@ -123,7 +92,7 @@ final class BookContentIndexTests: XCTestCase {
     /// Changing a copy's, one field deep inside, by a call that is handed
     /// them, or whole, leaves the original's as they were.
     func testChangingACopyOfAnIndexLeavesTheOriginalAsItWas() {
-        let original = Self.indexWithATranscript()
+        let original = TranscriptFixtures.indexWithATranscript()
         let changes: [(name: String, apply: (inout BookContentIndex) -> Void)] = [
             ("a fingerprint's field", { $0.textCacheFingerprint?.cache = TranscriptFixtures.fingerprint(byteCount: 1) }),
             ("the transcript's fingerprint", { $0.transcript?.textCacheFingerprint.cache = TranscriptFixtures.fingerprint(byteCount: 1) }),
@@ -137,28 +106,8 @@ final class BookContentIndexTests: XCTestCase {
             change.apply(&copy)
             XCTAssertNotEqual(copy, original, change.name)
             // Built apart, so a write into a box the two still shared shows.
-            XCTAssertEqual(original, Self.indexWithATranscript(), change.name)
+            XCTAssertEqual(original, TranscriptFixtures.indexWithATranscript(), change.name)
         }
-    }
-
-    /// An audiobook's index with fingerprints and a transcript, equal each
-    /// time it is built.
-    private static func indexWithATranscript() -> BookContentIndex {
-        let fingerprint = TranscriptFixtures.fingerprint()
-        let fingerprints = TextCacheFingerprint(source: fingerprint, cache: fingerprint)
-        var index = BookContentIndex.build(fromChapters: [Chapter(title: "One", text: "one two", headings: [])], format: .audio)
-        index.generatedAt = TranscriptFixtures.date
-        index.textCacheFingerprint = fingerprints
-        index.transcript = BookContentTranscriptIndex(
-            version: BookContentTranscriptIndex.currentVersion,
-            transcript: TranscriptFixtures.twoFiles.note,
-            textCacheFingerprint: fingerprints,
-            audioFiles: TranscriptFixtures.twoFiles.audioFiles,
-            totalWordCount: 2,
-            totalCharacterCount: 7,
-            chapters: []
-        )
-        return index
     }
 
     /// Changes a transcript's index where it is, as a mutating method would.
