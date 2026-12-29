@@ -592,6 +592,38 @@ final class BookTextEditTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: index), incoming)
     }
 
+    /// Sync may have sent the shorter text already. Let the matching index,
+    /// then the record that commits it, each arrive while recovery reads it.
+    func testAnInterruptedEditKeepsAnIndexAndRecordArrivingDuringRecovery() async throws {
+        let world = try makeIntegrationWorld("Edit Text and Sync")
+        let book = try world.importBook(from: writeSource(named: "Rates.md", Self.escapedChapters))
+        let (journal, cache, index, shorter) = try beginShortening(book)
+        defer { journal.finish() }
+        try shorter.write(to: cache, options: .atomic)
+        var record = try BookInfo.load(from: book.tmbDirectory)
+        let fingerprint = try XCTUnwrap(FileFingerprint(of: cache, hasher: .md5))
+        record.state.textCacheFingerprint?.cache = fingerprint
+        record.contentIndex?.textCacheFingerprint?.cache = fingerprint
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let newIndex = try encoder.encode(XCTUnwrap(record.contentIndex))
+        let recordURL = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)
+
+        for (target, bytes) in [(index, newIndex), (recordURL, try record.encodedRecord())] {
+            let access = MaintenanceFileAccess(isDataless: { _ in false }, refusesRead: { url in
+                guard url == cache else { return false }
+                do { try bytes.write(to: target, options: .atomic) }
+                catch { XCTFail(error.localizedDescription) }
+                return false
+            })
+            XCTAssertEqual(journal.recover(book, access: access), .left)
+            XCTAssertEqual(try Data(contentsOf: cache), shorter)
+            XCTAssertEqual(try Data(contentsOf: index), newIndex)
+        }
+        XCTAssertEqual(journal.recover(book, access: .live), .whole)
+        XCTAssertEqual(try Data(contentsOf: cache), shorter)
+    }
+
     /// A stop after the exchange leaves the batch journal. The ordinary
     /// launch recovery must restore the files before it looks for edits.
     func testAnInterruptedShorteningIsNeverTakenForAnEditAtLaunch() async throws {

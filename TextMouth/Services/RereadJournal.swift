@@ -208,6 +208,12 @@ struct RereadJournal: Sendable {
         }
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
         let recordURL = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)
+        let indexURL = TextMouthPaths.contentIndexPath(in: book.tmbDirectory)
+        // A sync can finish the very write this journal was about to
+        // undo, delivering only its index or its record during a long read.
+        let savedRecord = ContentFileIdentity(of: recordURL)
+        let savedIndex = ContentFileIdentity(of: indexURL)
+        let savedText = ContentFileIdentity(of: cacheURL)
         // A batch may be creating a book's first record. A record that
         // exists but cannot be read may already describe a committed write.
         let info = try? access.read(recordURL) { try BookInfo.load(from: book.tmbDirectory) }
@@ -216,15 +222,14 @@ struct RereadJournal: Sendable {
         // while the app was away. Leave both its files and the journal alone.
         guard book.id == record.bookID, record.sourceDigest == nil || record.sourceDigest == book.md5Hash else { return .left }
         if let info, info.metadata.bookID != book.id || info.metadata.md5Hash != book.md5Hash { return .left }
-        let identity = ContentFileIdentity(of: cacheURL)
         /// A save can keep both the length and the date. Also distinguish
         /// a missing file from a name that we could not read.
-        func textIsUnchanged() -> Bool {
-            guard let identity else { return FileIdentity(itemAt: cacheURL) == nil && access.isGone(cacheURL) }
-            return PackageFileBeforeInstall.regularFileStamp(cacheURL) != nil && ContentFileIdentity(of: cacheURL) == identity
+        func unchanged(_ url: URL, since identity: ContentFileIdentity?) -> Bool {
+            guard let identity else { return access.isGone(url) }
+            return PackageFileBeforeInstall.regularFileStamp(url) != nil && ContentFileIdentity(of: url) == identity
         }
         let current = try? access.hasher.digestOfFile(cacheURL)
-        guard textIsUnchanged() else { return .left }
+        guard unchanged(cacheURL, since: savedText), unchanged(recordURL, since: savedRecord) else { return .left }
         if let current, current == info?.state.textCacheFingerprint?.cache.digest {
             finish()
             return .whole
@@ -248,10 +253,12 @@ struct RereadJournal: Sendable {
             }
             // Restore the index first. Until the text matches the record the
             // next launch can still tell a stop here needs another attempt.
-            let indexURL = TextMouthPaths.contentIndexPath(in: book.tmbDirectory)
-            try PackageFileBeforeInstall(indexURL, from: record.index, in: folder).putBackWhateverIsThere()
+            let index = try PackageFileBeforeInstall(indexURL, from: record.index, in: folder)
+            guard unchanged(indexURL, since: savedIndex), unchanged(recordURL, since: savedRecord),
+                  unchanged(cacheURL, since: savedText) else { return .left }
+            try index.putBackWhateverIsThere()
             // An editor may have saved even while the index was being restored.
-            guard textIsUnchanged() else { return .left }
+            guard unchanged(recordURL, since: savedRecord), unchanged(cacheURL, since: savedText) else { return .left }
             try text.putBackWhateverIsThere()
         } catch {
             let failure = error as NSError
