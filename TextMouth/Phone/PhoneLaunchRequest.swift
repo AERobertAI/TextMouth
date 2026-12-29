@@ -129,6 +129,11 @@ enum PhoneLaunchRequest {
         sandboxText(conversionVariable, environment)
     }
 
+    /// Name a book whose first save fails and whose retry succeeds, in a UI test alone.
+    static func unsavedBook(_ environment: [String: String]) -> String? {
+        sandboxText("TEXTMOUTH_UI_UNSAVED_BOOK", environment)
+    }
+
     /// What `environment` gives `variable`, for a launch that asked for a sandbox; none when it is empty.
     private static func sandboxText(_ variable: String, _ environment: [String: String]) -> String? {
         guard runsInSandbox(environment), let text = environment[variable], !text.isEmpty else { return nil }

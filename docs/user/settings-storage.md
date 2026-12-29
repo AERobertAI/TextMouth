@@ -8,7 +8,7 @@ That section has Library Statistics, Library Maintenance, and Audio Editing.
 [Files Not Imported](import-progress-and-errors.md#a-file-sent-to-the-iphone-that-wasnt-imported) follows the statistics when a file sent to the iPhone could not be imported.
 Share Logs…, in its About section, stands for the Logs group (see [Library logs](library-logs.md#choosing-where-the-logs-go)).
 Its library stays in the app's own folder, which the Files app doesn't show.
-Storage Directory and Import Behavior are not built for it yet, except the switch for originals of converted audio (see Import Behavior, below).
+Library Maintenance includes Retry Saving, and Import Behavior has the switch for originals of converted audio (see below).
 
 ## Recently Deleted on the iPhone
 <!-- id: iphone-recently-deleted; keys: Recover, Keep Removed Books For, Delete Permanently; src: TextMouth/Platform/iOS/Views/Library/PhoneLibraryEditBar.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Views/Library/PhoneRecentlyDeleted.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Phone/RecentlyDeletedWording.swift, TextMouth/Services/RecentlyDeleted.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift -->
@@ -39,13 +39,17 @@ Storage Directory and Import Behavior are not built for it yet, except the switc
   See [Saving space on the iPhone](syncing-on-iphone.md#saving-space-on-the-iphone) for what happens on your other devices.
 
 ## Storage Directory
-<!-- id: storage-directory; keys: data directory, library location, dataDirectoryPath, Status, newer version of TextMouth, library.json, feed index; src: TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift -->
+<!-- id: storage-directory; keys: data directory, library location, dataDirectoryPath, Status, newer version of TextMouth, library.json, feed index, Retry Saving; src: TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift, TextMouth/Services/PersistenceFailureCenter.swift -->
 
 The Storage tab's Storage Directory group shows where the library is (see [Where TextMouth keeps your library](where-your-library-lives.md)) and its Status.
 Under the Status, when any are kept, it shows how many books this TextMouth cannot read because a newer one wrote them, as in "1 book in this library needs a newer version of TextMouth.
 It is kept as it is, but not shown." or "3 books in this library need a newer version of TextMouth.
 They are kept as they are, but not shown."
 The count joins the books of library.json to those of the feeds' indexes, and the group says nothing when there are none.
+
+When a save fails, Storage Directory on the Mac and Library Maintenance on the iPhone say which changes are unsaved and why.
+Choose Retry Saving to try all the outstanding saves again, even after dismissing the notice in the Library.
+VoiceOver says which changes were saved or what still needs attention.
 
 ## Audio Editing storage
 <!-- id: audio-editing-storage; keys: original audio, recordingOriginalPolicy, recordingOriginalDays, useInstalledFFmpeg, filter presets, Filter Presets; src: TextMouth/Platform/iOS/Views/Settings/PhoneAudioEditingSettings.swift, TextMouth/Views/Settings/AudioEditingSettingsSection.swift, TextMouth/Views/Settings/AudioFilterPresetsView.swift, TextMouth/Models/AudioEditWording.swift -->

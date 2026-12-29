@@ -4,7 +4,7 @@ import TextMouthBase
 
 // PhoneLibraryStorageRows.swift: what Settings' Storage section shows of the
 // library itself, as the Mac's Storage tab does (FR91): its counts, and the
-// two commands that maintain it. Each view gives the section its rows, under
+// commands that maintain it. Each view gives the section its rows, under
 // a heading of their own.
 
 /// Library Statistics: a row for each count, which VoiceOver reads as its
@@ -105,7 +105,7 @@ struct PhoneTextExtractionProgress: View {
     }
 }
 
-/// Library Maintenance: Find Duplicate Books and Redo Text Extraction. Above
+/// Library Maintenance starts with Find Duplicate Books and Redo Text Extraction. Above
 /// its heading stand the files not imported, while there are any: as the last
 /// of them goes, VoiceOver goes to this heading, so they share one focus.
 ///
@@ -118,7 +118,7 @@ struct PhoneTextExtractionProgress: View {
 /// sheet or question closes, and to Redo Text Extraction when it was on the
 /// progress as the work ended.
 struct PhoneLibraryMaintenance: View {
-    /// The library both commands work on.
+    /// The library these commands work on.
     private let library: LibraryViewModel
     /// The work under way and what the last redo did. The library keeps
     /// them, so they are here again when Settings is opened again.
@@ -178,6 +178,7 @@ struct PhoneLibraryMaintenance: View {
                     .phoneWholeWords()
             }
         }
+        PhoneDirectoryMaintenance(library: library, center: library.failureCenter)
     }
 
     /// Redo Text Extraction, with its question.
@@ -264,6 +265,36 @@ struct PhoneLibraryMaintenance: View {
     /// iOS 26 hasn't been measured.
     private func returnFocus(to target: Target) {
         PhoneListFocus.focus(target, state: $focus)
+    }
+}
+
+/// The Mac's Storage Directory commands that apply to the phone's private library.
+private struct PhoneDirectoryMaintenance: View {
+    @ObservedObject var library: LibraryViewModel
+    @ObservedObject var center: PersistenceFailureCenter
+    private typealias Words = StorageSettingsWording
+
+    /// A temporary index must never be saved over the library being recovered.
+    private var canSave: Bool {
+        library.indexRecovery == nil && library.dataDirectoryUnavailability == nil
+    }
+
+    var body: some View {
+        // Dismiss hides a Library notice. Only a successful write can clear
+        // an unsaved change here, and a failed cleanup is never a save.
+        let rows = center.unsavedRows
+        if canSave, !rows.isEmpty {
+            Text(StorageSettingsView.unsavedExplanation(rows))
+                .phonePrimaryText()
+                .phoneWholeWords()
+            if rows.contains(where: \.canRetry) {
+                PhoneActionButton(title: Words.retrySavingTitle) {
+                    guard canSave else { return }
+                    center.retryUnsavedChanges(announcing: true)
+                }
+                .accessibilityHint(Words.retrySavingHint)
+            }
+        }
     }
 }
 

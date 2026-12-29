@@ -116,11 +116,29 @@ extension TextMouthUITestCase {
 ///
 /// Each test starts Settings at Storage, in a sandbox of its own
 /// (TEXTMOUTH_UI_TEST) with no book but those the test makes.
-/// Nothing here plays. Both tests type, so they run only where sound is
+/// Nothing here plays. Tests that type run only where sound is
 /// allowed. Where VoiceOver is as each screen closes is
 /// `PhoneLibraryStorageVoiceOverUITests`'.
 final class PhoneLibraryStorageUITests: TextMouthUITestCase {
     // MARK: - Library Maintenance
+
+    /// Hiding a notice leaves its failure available in Settings. The
+    /// sandbox stands in for a full disk whose next save will succeed.
+    func testRetrySavingAfterDismissingTheLibraryNotice() throws {
+        let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_UI_UNSAVED_BOOK": "Invoices"], settingsAt: .storage)
+        let dismiss = app.buttons["Dismiss the notice about changes to books"]
+        XCTAssertTrue(dismiss.appears(within: Self.patience))
+        dismiss.tap()
+        XCTAssertTrue(dismiss.disappears(within: Self.patience))
+        openSettings(in: app)
+        let retry = app.buttons["Retry Saving"]
+        try swipeSettings(to: retry, in: app)
+        let detail = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Changes to “Invoices” could not be saved")).firstMatch
+        XCTAssertTrue(detail.exists, "Settings did not name the dismissed failure")
+        retry.tap()
+        XCTAssertTrue(retry.disappears(within: Self.patience), "Retry did not settle the save")
+        XCTAssertFalse(detail.exists, "Settings still reports the saved book")
+    }
 
     /// Find Duplicate Books reads its title and Done, the Mac's four
     /// criteria under their heading, the scan button, and the line saying

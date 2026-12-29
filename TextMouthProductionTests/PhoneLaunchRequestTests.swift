@@ -49,6 +49,14 @@ final class PhoneLaunchRequestTests: XCTestCase {
         XCTAssertTrue(debug.contains("PhoneLaunchRequest.bookBeingConverted(ProcessInfo.processInfo.environment)"))
     }
 
+    /// An invented save failure can appear only for a named book in a test sandbox.
+    func testOnlyASandboxedLaunchCanReportAnUnsavedBook() {
+        let key = "TEXTMOUTH_UI_UNSAVED_BOOK"
+        XCTAssertEqual(PhoneLaunchRequest.unsavedBook(["TEXTMOUTH_UI_TEST": "1", key: "Invoices"]), "Invoices")
+        XCTAssertNil(PhoneLaunchRequest.unsavedBook([key: "Invoices"]))
+        XCTAssertNil(PhoneLaunchRequest.unsavedBook(["TEXTMOUTH_UI_TEST": "1", key: ""]))
+    }
+
     /// A missing speech model is scripted only for a launch that asked for a sandbox and set the variable to exactly
     /// "missing" (DR27): no launch of a person's ever meets the stand-in.
     func testOnlyASandboxedLaunchScriptsAMissingSpeechModel() {

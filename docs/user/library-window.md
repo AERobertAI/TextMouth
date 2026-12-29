@@ -325,11 +325,12 @@ On the Mac, the Folder Settings sheet shows a plain folder's facts and how liste
   If another window deletes the folder while the sheet is open, the sheet says "This folder is no longer in the library." in place of the folder.
 
 ## When a file cannot be saved
-<!-- id: when-file-cannot-be-saved; keys: save failure, full disk, Retry, Dismiss, unsaved changes, quit; src: TextMouth/Views/Library/PersistenceFailureBanner.swift, TextMouth/Services/PersistenceFailureCenter.swift, TextMouth/App/UnsavedChangesTermination.swift -->
+<!-- id: when-file-cannot-be-saved; keys: save failure, full disk, Retry, Dismiss, unsaved changes, quit; src: TextMouth/Views/Library/PersistenceFailureBanner.swift, TextMouth/Services/PersistenceFailureCenter.swift, TextMouth/App/UnsavedChangesTermination.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift -->
 
 If a file cannot be saved (a full disk or a missing volume, for example), a banner in the Library window says what is unsaved, with Retry and Dismiss buttons.
 A Retry pressed while TextMouth moves its data directory, edits a folder, or rebuilds the directory stays enabled, says when the save will come, and saves once that ends.
-Quitting while something is unsaved asks first.
+After Dismiss, you can still choose [Retry Saving](settings-storage.md#storage-directory) in Settings under Storage, in Library Maintenance on the iPhone.
+On the Mac, quitting while something is unsaved asks first.
 
 ## Deleting a book or a folder
 <!-- id: deleting-book-or-folder; keys: remove, Delete Folder, shared files, Trash; src: TextMouth/Models/RemovalWording.swift -->

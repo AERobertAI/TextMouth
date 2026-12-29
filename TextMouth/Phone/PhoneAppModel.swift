@@ -149,6 +149,15 @@ final class PhoneAppModel: ObservableObject {
         if let words = PhoneLaunchRequest.scanText(ProcessInfo.processInfo.environment) {
             PDFTextParser.defaultRecognizer = PhoneUITestRecognizer(words: words)
         }
+        // Stand in for a failed save in the UI test sandbox. A private ID
+        // keeps the retry separate from any real writes. Neither touches disk.
+        if let title = PhoneLaunchRequest.unsavedBook(ProcessInfo.processInfo.environment) {
+            let id = UUID()
+            let center = library.failureCenter
+            center.recordFailure(.bookRecord(bookID: id, title: title), path: "bookInfo.json", error: CocoaError(.fileWriteOutOfSpace)) {
+                [weak center] _ in center?.recordSuccess(.book(id))
+            }
+        }
         // A UI test's stand-in, which converts nothing, and lasts until Cancel.
         if let title = PhoneLaunchRequest.bookBeingConverted(ProcessInfo.processInfo.environment) {
             let conversion = library.oggConversion
