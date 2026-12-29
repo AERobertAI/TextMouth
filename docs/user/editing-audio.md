@@ -260,7 +260,9 @@ If you finished the book, it stays finished.
 Save needs room for a copy of the book and the new recording.
 It puts the sound, section times and timed text in the book together.
 Choose Cancel while the copy is being prepared to leave the book as it was and keep the edits in the editor.
-If a move would split a timed phrase or put its words where no section plays them, the save stops.
+When you move a sentence, its words in the reading text move with it.
+A sentence you split goes with its longer part.
+If a move would put a sentence where no section plays it, the save stops.
 Undo that move and try again.
 TextMouth keeps the transcript you have, including corrections, without transcribing new sound.
 

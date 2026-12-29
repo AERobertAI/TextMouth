@@ -7,10 +7,13 @@ extension AudioTimeRange {
     /// begins and ends on one: up to half a sample away, 0.1 ms at 5 kHz.
     static let sameEdge = 1e-4
 
+    /// Up to half a millisecond, which a transcript's times are rounded by.
+    static let sameMoment = 6e-4
+
     /// `time`, or the edge of this range that it names.
-    func snapped(_ time: Double) -> Double {
-        if abs(time - start) < Self.sameEdge { return start }
-        if abs(time - end) < Self.sameEdge { return end }
+    func snapped(_ time: Double, within reach: Double = sameEdge) -> Double {
+        if abs(time - start) < reach { return start }
+        if abs(time - end) < reach { return end }
         return time
     }
 
@@ -88,35 +91,48 @@ struct AudioSectionClock: Codable, Hashable, Sendable {
         steps.reduce(seconds) { $1.map($0, anchor) }
     }
 
-    /// A pasted word at the start of a name is outside its old speech.
-    /// A name, sentence or word can travel as a whole, but one interval
-    /// cannot describe pieces moved to distant parts of the file.
-    func speech(from start: Double, to end: Double) throws -> (start: Double, end: Double) {
+    /// Follow a sentence, a word or a spoken name, which stays in one piece.
+    /// The pause between two sentences counts as part of one of them, so a
+    /// move seldom begins and ends exactly where a sentence does. A sentence
+    /// goes with the longer part of its sound, and sound moved into it comes
+    /// wholly before or after it.
+    func speech(from start: Double, to end: Double) -> (start: Double, end: Double) {
         var start = start, end = end
         for step in steps {
-            if step.old.start != step.new.start {
-                let first = step.old.snapped(start), last = step.old.snapped(end)
-                if first < step.old.start && last > step.old.start || first < step.old.end && last > step.old.end {
-                    throw AudioEditError.sectionTiming
-                }
-            }
-            if start == end {
+            start = step.old.snapped(start, within: AudioTimeRange.sameMoment)
+            end = step.old.snapped(end, within: AudioTimeRange.sameMoment)
+            guard start < end else {
                 // Keep the text of a cut phrase at the silent heading
                 // when another edit pastes sound at the same join.
                 start = step.map(start, .boundary)
                 end = start
-            } else {
-                start = step.map(start, .sound)
-                end = step.map(end, .soundEnd)
+                continue
+            }
+            let moves = step.old.start != step.new.start
+            let part = (start: max(start, step.old.start), end: min(end, step.old.end))
+            let taken = moves ? max(0, part.end - part.start) : 0
+            if taken > 0, taken < end - start {
+                if 2 * taken >= end - start {
+                    (start, end) = part
+                } else if start >= step.old.start {
+                    start = step.old.end
+                } else if end <= step.old.end {
+                    end = step.old.start
+                }
+            }
+            start = step.map(start, .sound)
+            end = step.map(end, .soundEnd)
+            if moves, taken == 0, start < step.new.start, end > step.new.end {
+                if end - step.new.end >= step.new.start - start { start = step.new.end } else { end = step.new.start }
             }
         }
         return (start, end)
     }
 
     /// Whole milliseconds, a start and an end for each sentence or word.
-    func speech(_ times: [Int]) throws -> [Int] {
-        try stride(from: 0, to: times.count - 1, by: 2).flatMap {
-            let timed = try speech(from: Transcript.seconds(times[$0]), to: Transcript.seconds(times[$0 + 1]))
+    func speech(_ times: [Int]) -> [Int] {
+        stride(from: 0, to: times.count - 1, by: 2).flatMap {
+            let timed = speech(from: Transcript.seconds(times[$0]), to: Transcript.seconds(times[$0 + 1]))
             return [Transcript.milliseconds(timed.start), Transcript.milliseconds(timed.end)]
         }
     }
@@ -137,7 +153,7 @@ struct AudioSectionClock: Codable, Hashable, Sendable {
         var clip = source
         clip.endTime = end
         if named {
-            (clip.startTime, clip.endTime) = try speech(from: source.startTime, to: end)
+            (clip.startTime, clip.endTime) = speech(from: source.startTime, to: end)
             clip.empty = clip.startTime == clip.endTime ? true : nil
             return clip
         }

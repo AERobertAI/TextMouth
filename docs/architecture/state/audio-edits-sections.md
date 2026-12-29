@@ -33,7 +33,9 @@ Save checks that the new reading text still places every sentence.
 A cut sentence keeps its words at the join.
 A recognized sentence begins where the one before it ended, so a heading's first sentence takes in the pause before the heading.
 An edit follows only what the sentence's own section plays of it (`Sentence.heard`), so that none of the words of a cut or moved section stay behind.
-A move that splits a phrase or hides its words in a gap stops the save.
+A move seldom begins and ends exactly between two sentences.
+Each keeps its words in one piece and goes with its longer part (`AudioSectionClock.speech`).
+A move that puts a sentence where no section plays it stops the save.
 
 `audioEdits/places.json` identifies each edition by the book's checksum and each use of a file by its chapter, clip number and span.
 `AudioEditPlaces.Sections` follows a place from its origin and cancels inverse steps on each file independently.

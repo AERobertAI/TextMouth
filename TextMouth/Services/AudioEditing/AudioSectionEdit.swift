@@ -237,7 +237,7 @@ extension AudioSectionEdit {
                 heard: locations[i].flatMap { heard(sentence, in: $0.chapter) }
             )
         }
-        let clock = try startWords(track.sentences, passages.map(\.element.atMilliseconds), today: today)
+        let clock = startWords(track.sentences, passages.map(\.element.atMilliseconds), today: today)
 
         var projected: [(sentence: TranscriptSentence, source: AudioSectionHistory.Sentence, oldIndex: Int)] = []
         for (i, (sentence, source)) in zip(track.sentences, next.sentences).enumerated() {
@@ -284,7 +284,7 @@ extension AudioSectionEdit {
     /// further than they do takes them along.
     private mutating func startWords(
         _ sentences: [TranscriptSentence], _ passages: [Int], today: [AudioSectionHistory.Sentence]
-    ) throws -> AudioSectionClock {
+    ) -> AudioSectionClock {
         let before = previous?.clock.steps ?? []
         if let known = previous?.timing(sentences, passages) {
             (next.textStart, next.sentences, next.passages) = (known.textStart, known.sentences, known.passages)
@@ -298,8 +298,8 @@ extension AudioSectionEdit {
             var back = next.clock
             back.steps = before[shared..<start].reversed().map(\.inverse)
             for i in next.sentences.indices {
-                next.sentences[i].times = try back.speech(next.sentences[i].times)
-                next.sentences[i].heard = try next.sentences[i].heard.map { try back.speech($0) }
+                next.sentences[i].times = back.speech(next.sentences[i].times)
+                next.sentences[i].heard = next.sentences[i].heard.map { back.speech($0) }
             }
             next.passages = next.passages.map(back.passage)
         }
@@ -320,8 +320,8 @@ extension AudioSectionEdit {
         // the sentence, and every word that still has a time.
         guard source.times.count >= 2, sentence.words.isEmpty || source.times.count == 2 + 2 * sentence.words.count
         else { throw AudioEditError.sectionTiming }
-        let times = try clock.speech(sentence.words.isEmpty ? Array(source.times.prefix(2)) : source.times)
-        let whole = clock.steps.isEmpty ? times : try source.heard.map { try clock.speech($0) } ?? times
+        let times = clock.speech(sentence.words.isEmpty ? Array(source.times.prefix(2)) : source.times)
+        let whole = clock.steps.isEmpty ? times : source.heard.map { clock.speech($0) } ?? times
         (sentence.startMilliseconds, sentence.endMilliseconds) = (whole[0], whole[1])
         sentence.silentChapter = whole[0] == whole[1] ? source.chapter ?? -1 : nil
         // A word that was cut, or left the rest of the sentence in a move,

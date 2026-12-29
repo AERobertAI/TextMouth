@@ -61,7 +61,7 @@ final class AudioEditTimelineTests: XCTestCase {
             AudioClip(file: "a", startTime: 3, endTime: 8)
         ])
         XCTAssertEqual(clock.time(8, .sound), 6)
-        let emptied = try clock.speech(from: 5, to: 7)
+        let emptied = clock.speech(from: 5, to: 7)
         XCTAssertEqual(emptied.start, 4)
         XCTAssertEqual(emptied.end, 4)
         XCTAssertThrowsError(try clock.clip(AudioClip(file: "a", startTime: 1, endTime: 33)))
@@ -378,18 +378,20 @@ final class AudioEditTimelineTests: XCTestCase {
         XCTAssertEqual(edition.moved(note)?.at.offset, 4)
     }
 
-    /// A move starting right after the phrase does not split it, even
-    /// when an earlier trim leaves its end a fraction past the same frame.
+    /// A move starting right after the phrase leaves it alone, even when an
+    /// earlier trim leaves its end a fraction past the same frame. One that
+    /// takes a moment of it along leaves the rest where it was.
     func testMoveBesideATrimmedPhraseKeepsItsExactEdge() throws {
         var timeline = makeTimeline(seconds: 2)
         timeline.sectionClock = .init(duration: 2)
         try timeline.applyRearranging(.trimStart(to: 0.1))
         try timeline.applyRearranging(.move(.init(start: 0.3, end: 0.5), to: 1))
         let clock = try XCTUnwrap(timeline.sectionClock)
-        let phrase = try clock.speech(from: 0.1, to: 0.4)
-        XCTAssertEqual(phrase.start, 0)
-        XCTAssertEqual(phrase.end, 0.3)
-        XCTAssertThrowsError(try clock.speech(from: 0.1, to: 0.401))
+        for end in [0.4, 0.42] {
+            let phrase = clock.speech(from: 0.1, to: end)
+            XCTAssertEqual(phrase.start, 0)
+            XCTAssertEqual(phrase.end, 0.3)
+        }
     }
 
     /// Save an edit to a, another to b, then undo only a. A mark can
@@ -671,6 +673,43 @@ final class AudioEditTimelineTests: XCTestCase {
                                             duration: timeline.duration, fingerprint: .ofNoFile)
             let shown = TranscriptTextBuilder.chapters(of: words, over: now, bookFileName: "")
             XCTAssertEqual(shown.map { $0.sentences.map(\.text) }, [["Tickets."], ["Harbor."], fares])
+        }
+    }
+
+    /// Someone who moves a sentence chooses it by ear, from somewhere in the
+    /// pause before it to somewhere in the pause after it. Each sentence
+    /// keeps its own sound, and they stand in the new order.
+    func testASentenceMovedByEarTakesItsWordsAlong() throws {
+        let section = AudioSegment(title: "Log", file: "a", startTime: 0, endTime: 10)
+        let audio = BookContentIndex.build(fromChapters: [Chapter(title: "Log", text: " ")],
+                                           format: .audio, audioSegments: [section])
+        let input = TranscriptFixtures.transcript([("a", 10_000, [
+            TranscriptFixtures.sentence("Barnacles", from: 0, to: 1600),
+            TranscriptFixtures.sentence("Coil of rope", from: 1600, to: 3800),
+            TranscriptFixtures.sentence("Tar", from: 3800, to: 6500),
+            TranscriptFixtures.sentence("Two spare anchors", from: 6500, to: 9500)
+        ])])
+        var timeline = makeTimeline(seconds: 10)
+        timeline.sectionClock = .init(duration: 10)
+        try timeline.applyRearranging(.move(.init(start: 2, end: 4.2), to: 7))
+        var edit = AudioSectionEdit(previous: nil, clock: try XCTUnwrap(timeline.sectionClock))
+        let moved = try edit.transcript(input, over: audio, file: "a", renamed: "a", duration: 10, fingerprint: .ofNoFile)
+        let sentences = try XCTUnwrap(moved.files.first).sentences
+        XCTAssertEqual(sentences.map(\.text), ["Barnacles", "Tar", "Coil of rope", "Two spare anchors"])
+        XCTAssertEqual(sentences.map { [$0.startMilliseconds, $0.endMilliseconds] },
+                       [[0, 1600], [2000, 4300], [4800, 6600], [7000, 9500]])
+        XCTAssertEqual(sentences.map { $0.words.first?.startMilliseconds }, [0, 2000, 4800, 7000])
+        // Heard again after the move, a sentence can cross its new edges.
+        let again = TranscriptFixtures.transcript([("a", 10_000, [
+            TranscriptFixtures.sentence("Tar", from: 1600, to: 4300),
+            TranscriptFixtures.sentence("Coil of rope", from: 4300, to: 6600),
+            TranscriptFixtures.sentence("Two spare anchors", from: 6600, to: 9500)
+        ])])
+        for (words, times) in [(moved, input.files[0].sentences.map { [$0.startMilliseconds, $0.endMilliseconds] }),
+                               (again, [[2000, 3800], [4200, 6500], [7000, 9500]])] {
+            var undo = AudioSectionEdit(previous: edit.next, clock: .init(duration: 10))
+            let back = try undo.transcript(words, over: audio, file: "a", renamed: "a", duration: 10, fingerprint: .ofNoFile)
+            XCTAssertEqual(back.files[0].sentences.map { [$0.startMilliseconds, $0.endMilliseconds] }, times)
         }
     }
 
