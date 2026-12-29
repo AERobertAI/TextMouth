@@ -984,9 +984,9 @@ struct StoreFetch: Sendable {
     /// only for the synchronous check and install, never over a download.
     /// An update that finds an editor writing can try again later.
     static func lockAudio(in package: URL, changing paths: [String]) throws -> Int32? {
-        guard paths.contains(where: { $0.hasPrefix(AudioEditPackage.folderName + "/") || $0 == BookOrigin.originalTakeFileName }) else {
-            return nil
-        }
+        guard paths.contains(where: {
+            $0.hasPrefix(AudioEditPackage.folderName + "/") || $0 == BookOrigin.originalTakeFileName || $0 == BookOrigin.fileName
+        }) else { return nil }
         do { return try AudioEditHistoryStore.lockPackage(package, bookFile: package.lastPathComponent) }
         catch AudioEditError.missingAudio { throw PackageGone() }
         catch { throw UpdateDeferred() }

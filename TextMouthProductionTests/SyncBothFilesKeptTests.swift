@@ -167,6 +167,25 @@ final class SyncBothFilesKeptTests: XCTestCase {
         }
     }
 
+    /// Before the first edit, the recording's origin record alone
+    /// identifies its take. It can be private to this device so far.
+    func testAnUnsentOriginKeepsTheOriginalRecording() async throws {
+        let book = "minutes.m4a", take = BookOrigin.originalTakeFileName
+        let devices = try await makeDevices(3, texts: [book: "rendered", take: "original"], source: book)
+        let mac = try XCTUnwrap(devices.first), phone = try XCTUnwrap(devices.dropFirst().first), other = try XCTUnwrap(devices.last)
+        let origin = BookOrigin(kind: .recording, recordedAt: Date(), duration: 1, inputDeviceName: "Test",
+                                originalTake: .init(fileName: take, lastEditedAt: Date(), policyOverride: .keep))
+        try origin.save(toPackage: phone.package)
+        try write("unreadable", as: BookOrigin.fileName, on: other)
+        try deleteInTextMouth([take], in: mac.package)
+        let version = try send(from: mac, source: book)
+        for device in [phone, other] {
+            let held = try await self.take(version, on: device, source: book)
+            XCTAssertTrue(held.keptLocalChanges)
+            XCTAssertEqual(try Data(contentsOf: device.package.appendingPathComponent(take)), Data("original".utf8))
+        }
+    }
+
     #if DEBUG
     /// An older app can add a history without taking the package lock.
     /// Test both sides of sync's move to a private name (B350).

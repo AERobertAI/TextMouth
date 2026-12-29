@@ -187,6 +187,12 @@ enum AudioEditSetAside {
         /// Never drop the only working copy from either location.
         func permitsSyncRemoval(of path: String, in package: URL, retiring: URL? = nil) -> Bool {
             guard current != nil, kept != nil else { return false }
+            // A recording can have an original before its first edit.
+            // A damaged or cloud-only origin cannot release that take.
+            if path == BookOrigin.originalTakeFileName, !StoreFetch.isGone(BookOrigin.fileName, in: package) {
+                guard !FileImportService.isSymbolicLink(package.appendingPathComponent(BookOrigin.fileName)),
+                      let record = try? BookOrigin.load(fromPackage: package), record.originalTake == nil else { return false }
+            }
             let live = currentNeeds(path), saved = keptNeeds(path)
             guard live || saved else { return true }
             if AudioEditPackage.isOriginal(path) { return false }
