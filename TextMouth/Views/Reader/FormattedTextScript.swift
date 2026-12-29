@@ -1120,6 +1120,23 @@ enum FormattedTextScript {
         return usedMath ? pieces.join('') : null;
       }
 
+      // Where the letters of `text` end in `words`, read from `start` on,
+      // or -1 where other letters stand. The two differ in white space:
+      // WebKit's words join a source's lines, and have the parts of a
+      // formula on lines of their own. An operator nobody sees is no letter.
+      function endOfLetters(text, words, start) {
+        const isSilent = (code) => code <= 32 || code === 160 || (code >= 0x2061 && code <= 0x2064);
+        let end = start;
+        for (let index = 0, at = start; start >= 0 && index < text.length; index++) {
+          const code = text.charCodeAt(index);
+          if (isSilent(code)) { continue; }
+          while (isSilent(words.charCodeAt(at))) { at += 1; }
+          if (words.charCodeAt(at) !== code) { return -1; }
+          end = at += 1;
+        }
+        return end;
+      }
+
       // A publisher's math has no entry in the generated page's map.
       // Hand the reader just the complete formulas, interleaved with
       // the selected prose. Never substitute hidden or unselected text
@@ -1130,26 +1147,44 @@ enum FormattedTextScript {
         const pieces = [];
         const serializer = new XMLSerializer();
         let checked = 0;
+        let last = null;
+        // Of WebKit's white space beside a formula only an empty line says
+        // something. Whether a space stands there, the page's nodes tell.
+        const beside = (gap, isSpaced) => !gap ? '' : gap.includes('\n\n') ? '\n\n' : isSpaced ? ' ' : '';
+        // The prose after the last formula, which is `source` in the nodes.
+        const prose = (source, end) => {
+          const found = words.slice(checked, end);
+          const bare = last ? found.trimStart() : found;
+          return beside(found.slice(0, found.length - bare.length), /^\s/.test(source) || !last?.nextSibling) + bare;
+        };
         for (const math of document.querySelectorAll('math')) {
           if (!rest.intersectsNode(math)) { continue; }
           // Bound separate XML parses even on a page of tiny formulas.
           // The book's page already has a two megabyte limit.
           if (pieces.length >= 3 * 128) { return words; }
-          // Moving a boundary past the other one collapses this copy.
-          // Thus a cut inside a fraction fails the whole-text check.
+          // A formula cut by the selection is left to WebKit's own words.
+          if (rest.comparePoint(math, 0) !== 0 || rest.comparePoint(math, math.childNodes.length) !== 0) { return words; }
           const before = rest.cloneRange();
           before.setEndBefore(math);
-          const prefix = before.toString();
-          const literal = math.textContent;
-          if (!literal || !words.startsWith(prefix, checked)) { return words; }
-          checked += prefix.length;
-          if (!words.startsWith(literal, checked)) { return words; }
-          checked += literal.length;
-          pieces.push(prefix, serializer.serializeToString(math), literal);
+          const source = before.toString();
+          // Its source in TeX, which many publishers add, is never shown.
+          const seen = math.cloneNode(true);
+          seen.querySelectorAll('annotation,annotation-xml').forEach((note) => note.remove());
+          const start = endOfLetters(source, words, checked);
+          const end = endOfLetters(seen.textContent, words, start);
+          if (end <= start) { return words; }
+          const literal = words.slice(start, end).trimStart();
+          const gap = words.slice(start, end - literal.length);
+          pieces.push(prose(source, start) + beside(gap, /\s$/.test(source) || !math.previousSibling),
+            serializer.serializeToString(math), literal);
+          checked = end;
+          last = math;
           rest.setStartAfter(math);
         }
-        if (!pieces.length || rest.toString() !== words.slice(checked)) { return words; }
-        pieces.push(words.slice(checked));
+        const source = rest.toString();
+        const end = endOfLetters(source, words, checked);
+        if (!last || end < 0 || words.slice(end).trim()) { return words; }
+        pieces.push(prose(source, words.length));
         return pieces;
       }
 
