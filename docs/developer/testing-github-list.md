@@ -133,7 +133,7 @@ A `voiceover` part's request names the versions of the app to measure, and they 
 - A `mac-tests` part with `{"program": "Scripts/agents/probes/app-sizes/run.py"}` (or another probe's `run.py` in a subfolder of `Scripts/agents/probes/`) alone runs `python3 -I -B PROGRAM OUT MINUTES` in that version's root, on a hosted runner only (`runner_program.py`, TL124).
   Its stdout and stderr go to `run.log`, and its last `Checks: N, failed: F` line produces `run-summary.txt` and `summary.md`; missing counts, nonzero status with `failed: 0`, or a timeout ends the process group and fails the part.
   `send`, `add`, and `relist` refuse any path outside `Scripts/agents/probes/`, any `..`, any file other than `run.py` in its own probe folder, a file absent from the part's version, extra keys, or another part kind.
-  `Scripts/agents/probes/app-sizes/run.py` builds and measures both apps with the light size profile (`Checks: 2, failed: F`).
+  `Scripts/agents/probes/app-sizes/run.py` builds and measures both apps with the light size profile (`Checks: 2, failed: F`) and brings back each linker's map, packed.
 
 ## How the jobs share a list
 <!-- id: shared-list-marks; keys: mark, artifact name, same name, claim, race, turn, done twice, 330 minutes; src: .github/actions/next-part/action.yml, Scripts/agents/shared_list.py, Scripts/agents/runner_list.py -->

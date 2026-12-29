@@ -1,5 +1,6 @@
 """Tests of runner_program.py, shared-list program checks, and probes/app-sizes/run.py (TL124)."""
 import contextlib
+import gzip
 import importlib.util
 import io
 import json
@@ -322,12 +323,27 @@ class AppSizesProbeTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as folder:
                 out = io.StringIO()
                 with contextlib.redirect_stdout(out):
-                    status = self.probe.run(folder, 30, environment=RUNNER_ENV, run_command=fake)
+                    status = self.probe.run(folder, 30, environment=RUNNER_ENV, run_command=fake, build=folder)
             self.assertEqual(status, expected_status)
             self.assertEqual(runner_program.parse_checks(out.getvalue()), (2, expected_failed))
             self.assertIn("== iPhone app:", out.getvalue())
             self.assertIn("== Mac app:", out.getvalue())
             self.assertEqual(len(ran), len(statuses))
+
+    def test_brings_each_apps_linker_map_back(self):
+        with tempfile.TemporaryDirectory() as folder:
+            build, out = Path(folder) / "build", Path(folder) / "out"
+            for place in ("ios/Release-iphoneos/TextMouthiOS", "mac/Release/TextMouth"):
+                found = build / f"{place}-LinkMap-normal-arm64.txt"
+                found.parent.mkdir(parents=True)
+                found.write_text(place, encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                status = self.probe.run(out, 30, environment=RUNNER_ENV, build=build,
+                                        run_command=lambda command, **options: subprocess.CompletedProcess(command, 0, stdout=b""))
+            kept = {path.name: gzip.decompress(path.read_bytes()).decode() for path in out.iterdir()}
+        self.assertEqual(status, 0)
+        self.assertEqual(kept, {"iphone-TextMouthiOS-LinkMap-normal-arm64.txt.gz": "ios/Release-iphoneos/TextMouthiOS",
+                                "mac-TextMouth-LinkMap-normal-arm64.txt.gz": "mac/Release/TextMouth"})
 
     def test_timeout_counts_as_failure_with_partial_output(self):
         calls = 0
@@ -342,7 +358,7 @@ class AppSizesProbeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
-                status = self.probe.run(folder, 30, environment=RUNNER_ENV, run_command=fake)
+                status = self.probe.run(folder, 30, environment=RUNNER_ENV, run_command=fake, build=folder)
         self.assertEqual(status, 1)
         self.assertIn("status 124", out.getvalue())
         self.assertIn("partial iphone", out.getvalue())

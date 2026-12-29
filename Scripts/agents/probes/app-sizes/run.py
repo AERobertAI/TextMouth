@@ -3,9 +3,12 @@
 
 Run as a shared-list mac-tests program: `python3 -I -B Scripts/agents/probes/app-sizes/run.py OUT MINUTES`.
 The two sections in run.log are "iPhone app" and "Mac app"; the lines after each say which files and
-libraries the bytes are in. Runs on a GitHub Actions runner only.
+libraries the bytes are in. The linker's map of each app comes back too, packed, so that two versions
+can be compared symbol by symbol. Runs on a GitHub Actions runner only.
 """
+import gzip
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -19,16 +22,25 @@ import runner_settings  # noqa: E402
 import time_limit  # noqa: E402
 
 MEASURE = ["python3", "-I", "-B", "Scripts/ios/app-size.py"]
-# Each app's commands, in order: the builds are the gate's own.
+# Each app's commands, in order: the builds are the gate's own, and the Mac's is asked for its map as the iPhone's always is.
 STEPS = {
     "iPhone app": [[*MEASURE, "build", "--profile", "light", "--summary", "--top", "15"]],
-    "Mac app": [["make", "build", "SIGN_APP=:", "SIZE_PROFILE=light"],
+    "Mac app": [["make", "build", "SIGN_APP=:", "SIZE_PROFILE=light", "EXTRA_SETTINGS=LD_GENERATE_MAP_FILE=YES"],
                 [*MEASURE, "measure", "build/TextMouth.app", "--profile", "light", "--summary", "--top", "15"]],
 }
 
 
-def run(out, limit_minutes, *, environment=None, run_command=subprocess.run):
-    """Builds and measures both apps, printing each step's report and a closing Checks line."""
+def keep_link_maps(build, out):
+    """Packs each linker's map under the folder `build` into the folder `out`, named for its app."""
+    for found in sorted(Path(build).glob("**/*LinkMap-normal-arm64.txt")):
+        name = f"{'iphone' if 'iphoneos' in str(found.relative_to(build)) else 'mac'}-{found.stem}.txt.gz"
+        with open(found, "rb") as source, gzip.open(Path(out) / name, "wb") as packed:
+            shutil.copyfileobj(source, packed)
+        print(f"Kept the map {name}", flush=True)
+
+
+def run(out, limit_minutes, *, environment=None, run_command=subprocess.run, build=ROOT / "build"):
+    """Builds and measures both apps, printing each step's report and a closing Checks line. `build` is where they are built."""
     if not runner_settings.on_github_runner(os.environ if environment is None else environment):
         print("app-sizes: builds only on GitHub's runners", file=sys.stderr)
         return 1
@@ -50,6 +62,7 @@ def run(out, limit_minutes, *, environment=None, run_command=subprocess.run):
             if status:
                 failures += 1
                 break
+    keep_link_maps(build, out)
     print(f"Checks: {len(STEPS)}, failed: {failures}", flush=True)
     return 1 if failures else 0
 
