@@ -31,6 +31,7 @@ A reader's state: its content, cursor (chapter and character offset), headings, 
   The Text shows ReaderViewModel.displayVisibleTextWindow, which VisibleTextWindowPolicy.bounds(in:around:maximumLength:) cuts at most ReaderViewModel.maxDisplayChars (20,000 UTF-16 units) long, around the reading position, which it always holds.
   Each cut edge moves inward at most a quarter of the window, to a paragraph break, else a line break, else stays where it falls between words, else to a space; text with no space there is cut between whole characters.
   ReaderBookContent (Views/Reader/ReaderView.swift) is what ReaderView draws in Book content's place: ReaderTextArea, the formatted text, or a spacer, by SettingsViewModel.bookContentMode, which every open reader observes (FR78; [The formatted Book content](../formatted-text.md)).
+  An [equation](../formatted-text.md#equations-in-the-text-map) takes the same UTF-16 range in both views, the length of its reading.
   It answers the switching key, View > Show Text As, Control-Tab, and Go to Spoken Passage, each only for the reader whose window it came from (ReaderViewModel.acceptsCommand).
   ReaderViewModel.spokenPlace sends the formatted text the place at every refresh, moved or not, since the shown-state announcement fires only when the window's text changes.
   ReaderViewModel.formattedText, weak, is the coordinator showing this book, so the switch back to plain text can ask whether focus was in it.

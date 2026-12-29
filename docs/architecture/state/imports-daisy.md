@@ -6,7 +6,8 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 ## DAISY 3 books of several DTBook files
 <!-- id: daisy-3-books-several-dtbook; keys: talking book, NCX, wordless page, reading order, audio clip, WebArchiveReader, SSMLReader, page markers; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Parsers/DAISYParser+SMILParser.swift, TextMouth/Parsers/DAISYParser+OPFParser.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/DocumentHTMLReader.swift, TextMouth/Parsers/WebArchiveReader.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Parsers/FeedTextConverter.swift, TextMouthModuleTests/DAISYAudioFileTests.swift -->
 
-DAISY 3 books of several DTBook files, and SMIL clocks: DAISYParser reads the package's DTBook files in one fixed order, orderedDTBookPaths(of:opfPath:in:), the same on every launch since pages are numbered through that order:
+`DAISYParser.dtbookPaths(in:orderingBySMIL:)` finds the same DTBook files for import and for the check for equations.
+Only import needs their order, since pages are numbered through it.
 
 1. the spine's own DTBook items, in spine order, when the spine lists any; else
 2. the order the spine's SMIL files point at them, by the src of their text elements (DAISYSMILParser.parseTextReferences(), a conformant DAISY 3 spine lists SMIL files), then any DTBook no SMIL file points at, in the manifest's order; else
@@ -38,6 +39,7 @@ FeedTextConverter has no pages flag and stays as it is, since dropping page-brea
 
 The DTBook converter writes a picture and a link as the HTML converter does (`PictureMarkdown.image(_:source:)`, `MarkdownLiteral.destination(_:)`): the words escaped, the address in angle brackets.
 Written as the file has them, a bracket in a description or a space in an address ended the form early, and all of it was read aloud (B194).
+Inside `math`, the [equation reader](imports-documents.md#office-math-and-mathml) takes the XML events and gives the converter one reading with its comment.
 
 - Every character of the file is a Markdown literal, each run of white space one space, and each block a paragraph (B201).
   A run that holds a line's end between two characters of Chinese or Japanese is no space (B360).

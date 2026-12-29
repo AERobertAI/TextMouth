@@ -60,6 +60,24 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - This covers Word documents (.docx) and Word templates and macro documents (.dotx, .docm, .dotm), which are read the same way and listed as Word documents.
 - No part of a macro project is read, and no macro ever runs.
 - A line ended with Shift-Return stays a line of its own.
+- A Word [equation](#equations) stays in its sentence or on a line of its own, with any number beside it.
+
+## Equations
+<!-- id: reads-equations; keys: fractions, powers, indices, square root, MathML, Office Math, OMML, LibreOffice Math; src: TextMouth/Parsers/Equation.swift, TextMouth/Parsers/EquationReader.swift, TextMouth/Parsers/EquationSource.swift, TextMouth/Models/PageReaderVersions.swift -->
+
+In speech and braille an equation takes one line of text.
+For example, a half is `1/2`, and the square root of x plus one is `√(x + 1)`.
+The parentheses in `(a + b)/(c + d)` tell you which terms go together.
+Where there is no raised or lowered character, a power looks like "x^(α)" and an index like "A_(Q)".
+The words in a sum such as `∑ from i = 1 to n` take the language of the interface when TextMouth reads the file.
+
+If TextMouth can't make out a MathML equation, it uses the author's alternative text when there is one.
+An equation saved only as a picture follows the Pictures read setting.
+In [Formatted Text](reader-windows.md#what-the-formatted-text-shows-of-the-books-structure), try exploring a fraction's numerator and denominator with VoiceOver.
+You can [keep the parts of an equation in an EPUB or HTML file](exporting-books.md#where-the-text-comes-from).
+
+For a book already in your library, TextMouth checks for equations when it updates the book's text.
+It keeps your place and bookmarks with their words and leaves text you edited alone.
 
 ## Rich text, Word 6 to Word 2003, OpenDocument text, and Word 2003 XML
 <!-- id: rich-text-word-6-word; keys: RTF, RTFD, .doc, .odt, WordML, TXT.rtf, re-read, launch; src: TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/RTFInterpreter.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/ODTDocumentReader.swift, TextMouth/Parsers/WordMLDocumentReader.swift, TextMouth/Models/PageReaderVersions.swift -->
@@ -160,7 +178,9 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
   A picture with no description, or only its file's name, reads "Image, no description."; pictures side by side share one note, and a Word page holding only such a picture still counts as a page.
   One marked decorative or hidden, a shape whose own words are read, or a file shown three times or more is silent (see [Where a description shows](describing-pictures.md#where-a-description-shows)).
   TextMouth skips Word's labels "Title:" and "Description:" and the note Office adds after an automatic description in English and other recognized languages.
-  In OpenDocument text, a formula or chart is read like a picture, and the title stands in for a missing description; in a flat .fodt file, an ornament is noted every time.
+  In OpenDocument text, TextMouth reads a formula as an [equation](#equations) when the document holds its MathML.
+  Otherwise it follows the picture rules, as a chart does, with the title standing in for a missing description.
+  In a flat .fodt file, an ornament is noted every time.
 - The marks that show bold, italic, and strikethrough are never spoken.
 
 ### Headers, footers, and comments

@@ -239,6 +239,12 @@ Limits today:
 - VoiceOver says "Row header Column header" as well as its name on a table's first cell, the one in the first row and column, however TextMouth marks that cell.
   No other cell has extra words.
 
+### Equations
+<!-- id: iphone-formatted-equations; keys: VoiceOver, MathML, fraction; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Views/Reader/FormattedTextScript.swift -->
+
+TextMouth's page keeps the parts of a complete [equation](what-textmouth-reads.md#equations) for VoiceOver to explore.
+The highlight follows the equation as a whole, even when the voice is reading just the top of a fraction.
+
 ### Markdown footnotes
 <!-- id: iphone-markdown-footnotes; keys: Footnote 1, Return to previous reading position, Go To; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouthiOSUITests/FormattedTextTreeUITests.swift -->
 

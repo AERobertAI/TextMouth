@@ -849,9 +849,10 @@ final class OnDiskContractTests: XCTestCase {
                 // The next steps keep styled list labels and local digits (FU127), strip translated Office notes
                 // from picture descriptions (FU118), join Chinese and Japanese lines (FU96) and check the first
                 // HTML article finder's work (FU36). PageReaderVersions.changeToldByText limits each rereading.
+                // FR83 checks Office and web book sources once for OMML or MathML.
                 let raised = [
-                    "epub": "1.0.6", "html": "1.0.8", "rtf": "1.4.1", "rtfd": "1.5.1", "doc": "1.4.1",
-                    "docx": "1.6.1", "odt": "1.3.1", "wordml": "1.4.1", "slides": "1.1.1",
+                    "epub": "1.0.7", "html": "1.0.9", "rtf": "1.4.1", "rtfd": "1.5.1", "doc": "1.4.1",
+                    "docx": "1.6.2", "odt": "1.3.2", "wordml": "1.4.1", "slides": "1.1.2",
                     // Plain text went to 1.0.1 with the text decoder's steps for unmarked Unicode, and to
                     // 1.1.0 (December 22, 2026) when a line in a script without capitals stopped being a
                     // heading (B198) and a text with a paragraph on each line got its paragraphs (B210).
@@ -860,7 +861,7 @@ final class OnDiskContractTests: XCTestCase {
                     // DAISY was at 1.0.1: a page with no words is labelled by its place in the
                     // whole book, not in its DTBook file. At 1.0.5 a DAISY
                     // 2.02 block keeps its words whole across tags (B365).
-                    "daisy": "1.0.5",
+                    "daisy": "1.0.6",
                     // Braille reached 1.1.2 on November 23, 2026: a running head that
                     // repeats on three or more pages is left out of the text (one
                     // that differs only by a part number counts as the same), a
@@ -891,7 +892,7 @@ final class OnDiskContractTests: XCTestCase {
                     "braille": "1.6.0",
                     // B73 rebuilds Kindle text changed by a page file. At 1.1.2 such a
                     // page begins at its word in Chinese, Japanese, and Thai too (B81).
-                    "mobi": "1.1.5",
+                    "mobi": "1.1.6", "kfx": "1.0.1",
                     // Pictures of pages and comics are read again once at 1.1.0, for the lines whose
                     // letters touch (B56) and for a comic's words in the story's order (DR14).
                     "picture": "1.1.0", "comic": "1.1.0",

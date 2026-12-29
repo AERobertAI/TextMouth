@@ -8,7 +8,7 @@ Every reader here is TextMouth's own and runs on the Mac and on iOS; none starts
 Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `DocumentByteLimit`.
 
 ## Slide readers
-<!-- id: slide-readers; keys: SlideDeck, SlideBookWriter, PPTX, ODP, PowerPoint 97-2003, hidden slide, speaker notes, SlideReadingBudget; src: TextMouth/Parsers/SlideDeckReader.swift, TextMouth/Parsers/SlideDeck.swift, TextMouth/Parsers/SlideBookWriter.swift, TextMouth/Parsers/PPTXDeckReader.swift, TextMouth/Parsers/ODPDeckReader.swift, TextMouth/Parsers/LegacyPowerPointSlides.swift, TextMouth/Parsers/LegacyPowerPointDeck.swift, TextMouth/Parsers/OfficePartPaths.swift -->
+<!-- id: slide-readers; keys: SlideDeck, SlideBookWriter, PPTX, ODP, PowerPoint 97-2003, hidden slide, speaker notes, SlideReadingBudget; src: TextMouth/Parsers/SlideDeckReader.swift, TextMouth/Parsers/SlideDeck.swift, TextMouth/Parsers/SlideBookWriter.swift, TextMouth/Parsers/PPTXDeckReader.swift, TextMouth/Parsers/ODPDeckReader.swift, TextMouth/Parsers/LegacyPowerPointSlides.swift, TextMouth/Parsers/LegacyPowerPointDeck.swift, TextMouth/Parsers/OfficePartPaths.swift, TextMouthModuleTests/PPTXDeckReaderTests.swift, TextMouthModuleTests/ODPDeckReaderTests.swift -->
 
 - `SlideDeckReader` picks the reader by the file's bytes: `PPTXDeckReader` for an Office Open XML package, `ODPDeckReader` for an OpenDocument ZIP or a flat file, and `LegacyPowerPointSlides` for a compound file.
   Each fills one `SlideDeck`, and `SlideBookWriter` is the only place that decides what is heard of it (headings, pages, notes, tables, picture descriptions).
@@ -22,6 +22,10 @@ Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `D
   An explicit choice of no bullet ends the search.
   `PPTXListCounter` counts the numbers of one shape.
 - `SlideDeckLimits` and `SlideReadingBudget` (in `SlideDeck.swift`) hold the deck to 10,000 slides and to the document's byte limit.
+- PowerPoint gives `m:oMath` to the [equation reader](imports-documents.md#office-math-and-mathml) where it occurs in the paragraph and skips the fallback picture.
+  [OpenDocument formulas](imports-office-xml.md#opendocument-formulas) take the same route through `OfficeEquations`.
+  A unit separator on either side of the encoded formula keeps it through whitespace changes and charges every copy to the text budget.
+  Only a key made by this import expands into MathML, or into the reading for plain text.
 - `OfficePartPaths` resolves a relationship's target inside a package and gives no part for one that climbs out.
 - The legacy reader keeps the compound file's records apart from their meaning: `LegacyPowerPointRecords` and `LegacyPowerPointText` read them, `LegacyPowerPointDeck` builds the deck, and `LegacyPowerPointSlides` applies the .pptx reader's rules.
   A bullet is the paragraph's own, or its main master's for its kind of text and level, or the document's (`PPTMasterStyles`); a title master is followed to its main master.

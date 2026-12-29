@@ -1698,6 +1698,8 @@ targets:
       - TextMouthProductionTests/EPUBRoundTripSupport.swift
       - TextMouthProductionTests/EPUBStructureFailureTests.swift
       - TextMouthProductionTests/EndOfBookRuleTests.swift
+      - TextMouthProductionTests/EquationPageTests.swift
+      - TextMouthModuleTests/EquationTests.swift
       - TextMouthProductionTests/ExportContentsListTests.swift
       - TextMouthProductionTests/ExportDeepChapterWalkerTests.swift
       - TextMouthProductionTests/ExportDocumentWalkerNestingTests.swift

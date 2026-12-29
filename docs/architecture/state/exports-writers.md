@@ -19,10 +19,10 @@ What each format keeps and leaves out is in [Exporting books](../../user/exporti
 ### The document, the walker, and the first writers
 <!-- id: document-walker-first-writers; keys: ExportDocument, MarkdownTree, chapter markers, HTML export, RTF export, Word export, page breaks, BCP 47; src: TextMouth/Export/ExportDocument.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/TextExportFileWriter.swift, TextMouth/Export/HTMLExportWriter.swift, TextMouth/Export/RTFExportWriter.swift, TextMouth/Platform/macOS/Services/Export/WordDocExportWriter.swift, TextMouth/Export/XHTMLMarkup.swift, TextMouth/Base/XMLEscaping.swift, TextMouth/Parsers/MarkdownMarker.swift, TextMouth/Parsers/MarkdownFootnotes.swift -->
 
-- ExportDocument, the model every writer reads.
-  For a writer that asks (EPUB, since 0.4.1) it also says where each chapter begins (chapterStarts, ExportChapterStart).
-  It says where each page begins (ExportPageBreak: the block case .pageBreak between blocks, ExportRun.pageBreak inside text, and ExportTable.cellPages for a page that starts in a table cell, ExportCellPage).
-  It says the places the book's contents point at (ExportNavigationTarget: .navigationTarget between blocks and ExportRun.navigationTarget inside text).
+- Every writer reads `ExportDocument`.
+  EPUB asks for chapter starts (`chapterStarts`, `ExportChapterStart`).
+  `ExportPageBreak` goes between blocks (`.pageBreak`), in text (`ExportRun.pageBreak`) or in a cell (`ExportTable.cellPages`, `ExportCellPage`).
+  `ExportNavigationTarget` goes between blocks (`.navigationTarget`) or in text (`ExportRun.navigationTarget`).
   The target is a heading annotation of content.md that a converted book carries for a contents entry naming a styled paragraph, an anchor, or a deeper entry of a Kindle book.
   ExportContentsItem is one entry of the contents, a heading or a target.
   All three are read where the reader reads them.
@@ -48,7 +48,9 @@ What each format keeps and leaves out is in [Exporting books](../../user/exporti
   A walk with one asks it what to do with the chapter (see [Exports: a chapter nested too deeply](exports-deep-chapter.md)).
 - TextExportWriter, the writer protocol, with the TextExportWriters.all registry, the TextExportConversion erasure, and the dialog's options state (TextExportOptionsState).
 - HTMLExportWriter with XMLEscaping, RTFExportWriter, and WordDocExportWriter, which is Apple's .docFormat from TextMouth's RTF.
-  HTMLExportWriter and EPUBExportWriter write their blocks through XHTMLMarkup (Export/XHTMLMarkup.swift), so a heading, a list, or a table is written once.
+  HTML and EPUB share `XHTMLMarkup` for blocks.
+  It writes `ExportRun.equation` as MathML while the run holds the whole [reading](page-markers.md#the-comment-after-an-equation).
+  Text and braille writers take the run's words.
   They write their contents lists through ExportContentsList (the same file): one list for each item, a heading that rises out of a skipped level joining its sibling's list and an entry above the outermost level lowering it.
   Both write a page's start through XHTMLMarkup.pageBreakMarkup(_:): an empty `span` with the role `doc-pagebreak`, named by the page's label, and in an EPUB its `epub:type` too.
   ExportBookDetails.languageTag accepts a language only if it is a well-formed BCP 47 tag, for HTML, PEF, and EPUB; knownLanguage leaves out "und" too, for Word and OpenDocument.
@@ -103,6 +105,7 @@ EPUB, Word, and OpenDocument exports are written through ExportZIPFile.write(to:
     - A chapter of only page markers joins the next file, or the previous one at the end.
   - OEBPS/nav.xhtml: the contents nested by level from ExportContentsList, and the hidden page list.
   - OEBPS/content.opf:
+    - Only chapter files containing MathML have `properties="mathml"`, even when a chapter spans files.
     - The identifier: urn:uuid and the book's library identity in lower case, or a new UUID for a book without one.
     - The title and creator.
     - The language: "und" and dir="auto" on every block when the book names none or says "und".

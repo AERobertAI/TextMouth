@@ -46,6 +46,8 @@ Kindle KFX books (FMT52): DRM-free KFX books, read by TextMouth's own reader, th
   - a picture's alt text.
 
   KFXInlineText writes one text block's string, cutting it at every run boundary so overlapping runs nest, and the HTML of inline nodes (pictures, math, floated spans).
+  For a MathML annotation, `KFXWalk` writes the [equation reader's](imports-documents.md#office-math-and-mathml) MathML or takes the accessible name if the annotation can't be read.
+  A name alone still applies only to an inline object.
   A footnote's body is a node at the end of its chapter.
   Sections the producer left uncut are joined when the producer writes the auxiliary fragments that mark the cuts.
   The sections end in MOBIParser.preparedBook, the same function a MOBI book ends in, so the chapters, headings, and Markdown are made the same way.

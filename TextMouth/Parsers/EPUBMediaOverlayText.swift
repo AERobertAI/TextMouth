@@ -202,6 +202,15 @@ struct EPUBNarratedDocument {
                 if reader == nil, visible {
                     visible = !Self.omittedFromPassages(element, tag: tag, flow: readingFlow)
                 }
+                // The clip owns the same words as the reading text. A second
+                // walk through the tokens would also read the annotations.
+                if Equation.isMath(tag) {
+                    if let equation = EquationReader.read(element) {
+                        add(equation.reading, to: reader?.id, isHeading: isInHeading, visible: visible)
+                    }
+                    separate(at: boundary)
+                    continue
+                }
                 if tag == "img" {
                     let description = HTMLReadingText.alternativeText(of: element) ?? ""
                     if let reader {
