@@ -53,7 +53,11 @@ final class EquationReader {
             }
         } else {
             var frame = Frame(name: name)
-            if name == "mfenced" {
+            if name == "mfrac", let width = attributes["linethickness"] ?? attributes["math:linethickness"],
+               width.utf8.count <= 32, width.wholeMatch(of: /\s*(?:0+(?:\.0+)?|\.0+)(?:[a-zA-Z]+|%)?\s*/) != nil {
+                // Keep the same property as Office's m:fPr/m:type.
+                frame.options["type"] = "noBar"
+            } else if name == "mfenced" {
                 for key in ["open", "close", "separators"] {
                     if let value = attributes[key] ?? attributes["math:" + key], value.utf8.count <= 128 {
                         frame.options[key] = value
@@ -129,7 +133,7 @@ final class EquationReader {
             if let element = visit as? Element {
                 let name = ParserUtilities.stripNamespacePrefix(element.tagName()).lowercased()
                 var attributes: [String: String] = [:]
-                for key in ["alttext", "open", "close", "separators"] where element.hasAttr(key) {
+                for key in ["alttext", "open", "close", "separators", "linethickness"] where element.hasAttr(key) {
                     attributes[key] = try? element.attr(key)
                 }
                 guard reader.start(name, attributes) else { return nil }
@@ -177,7 +181,7 @@ final class EquationReader {
             case "mspace": return .token(" ", "mtext")
             case "f", "mfrac":
                 guard hasOperands(2) else { return nil }
-                return parts[0].over(parts[1])
+                return parts[0].over(parts[1], hasBar: options["type"] != "noBar")
             case "rad":
                 guard let base = parts.last, !base.reading.isEmpty else { return nil }
                 return base.root(degree: parts.count > 1 && !flag("degHide") ? parts.first : nil)

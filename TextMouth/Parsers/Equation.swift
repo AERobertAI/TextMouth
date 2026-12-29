@@ -137,10 +137,13 @@ package struct Equation: Equatable, Sendable {
         return grouped ? "(" + reading + ")" : reading
     }
 
-    /// Two terms separated by a fraction bar.
-    func over(_ denominator: Self) -> Self {
-        Self(reading: operand() + "/" + denominator.operand(),
-             content: "<mfrac>\(content)\(denominator.content)</mfrac>", form: .expression)
+    /// Without a bar the two terms are stacked, as in a binomial.
+    /// Read the rows as in a matrix without assuming an operation.
+    func over(_ denominator: Self, hasBar: Bool) -> Self {
+        let attribute = hasBar ? "" : " linethickness=\"0\""
+        let line = hasBar ? operand() + "/" + denominator.operand() : "[\(reading); \(denominator.reading)]"
+        return Self(reading: line, content: "<mfrac\(attribute)>\(content)\(denominator.content)</mfrac>",
+                    form: hasBar ? .expression : .atom)
     }
 
     /// An ordinary square root, or a radical with a degree.

@@ -333,6 +333,27 @@ final class EquationTests: XCTestCase {
         }
     }
 
+    /// Office Math's noBar and MathML 3 §3.3.2 allow a stack without a
+    /// fraction bar. Inserting one would turn a binomial into division.
+    func testAStackWithoutABarKeepsItsTwoRows() throws {
+        let office = """
+            <m:f><m:fPr><m:type m:val="noBar"/></m:fPr>
+            <m:num><m:r><m:t>n</m:t></m:r></m:num><m:den><m:r><m:t>k</m:t></m:r></m:den></m:f>
+            """
+        let stack = try read(office, office: true)
+        XCTAssertEqual(stack.reading, "[n; k]")
+        XCTAssertTrue(stack.mathML.contains("<mfrac linethickness=\"0\">"))
+        XCTAssertEqual(EquationXML.equation(in: Data(stack.mathML.utf8)), stack)
+        for thickness in ["0", "0pt", "0.0em"] {
+            let html = "<math><mfrac linethickness=\"\(thickness)\"><mi>n</mi><mi>k</mi></mfrac></math>"
+            let markdown = try HTMLToMarkdownConverter.convert(html)
+            let saved = try MarkdownDocParser.parseChapterWithStructure(markdown: markdown)
+            XCTAssertEqual(saved.chapter.text, stack.reading, thickness)
+            XCTAssertEqual(saved.structure.equations.values.first, stack, thickness)
+        }
+        XCTAssertEqual(try read("<mfrac linethickness=\"0.5pt\"><mn>1</mn><mn>2</mn></mfrac>").reading, "1/2")
+    }
+
     /// A script is unambiguous in full even when Unicode has only part.
     func testTermsAndFallbackNotation() throws {
         let samples = [
