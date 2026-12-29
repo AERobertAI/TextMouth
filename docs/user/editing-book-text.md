@@ -27,7 +27,7 @@ Edit Text With… asks which app.
 The first time, TextMouth explains what happens, with Continue and Cancel; it explains once on each Mac.
 
 ## The text is Markdown
-<!-- id: book-text-is-markdown; keys: chapter lines, <!-- chapter:, text cache, original file untouched, backslashes; src: TextMouth/Services/MarkdownCacheService.swift, TextMouth/Models/TextEditingKeys.swift, TextMouth/Parsers/MarkdownLiteral.swift, TextMouth/ViewModels/LibraryViewModel+TextEdits.swift -->
+<!-- id: book-text-is-markdown; keys: chapter lines, <!-- chapter:, text cache, original file untouched, backslashes; src: TextMouth/Services/MarkdownCacheService.swift, TextMouth/Models/TextEditingKeys.swift, TextMouth/Parsers/MarkdownLiteral.swift, TextMouth/ViewModels/LibraryViewModel+TextEdits.swift, TextMouthProductionTests/BookTextEditTests.swift -->
 
 Both editors work on `content.md`, the book's text in Markdown.
 When you open Edit Text for a text book you haven't edited, TextMouth removes needless backslashes from that file.

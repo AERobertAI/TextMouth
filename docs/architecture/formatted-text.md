@@ -53,13 +53,13 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - `FormattedChapterWriter.write` is the plain route: paragraphs, headings, pictures, and page breaks, for a chapter shown without its structure (see Reading the structure).
 
 ## The book's structure
-<!-- id: formatted-text-structure; keys: FormattedMarkdownWriter, MarkdownStructure, MarkdownWalkObserver, lists, tables, checkbox, task list, horizontal rule; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Parsers/MarkdownStructure.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/MarkdownTree.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouthProductionTests/FormattedMarkdownWriterTests.swift -->
+<!-- id: formatted-text-structure; keys: FormattedMarkdownWriter, MarkdownStructure, MarkdownWalkObserver, lists, tables, checkbox, task list, horizontal rule; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Parsers/MarkdownStructure.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/MarkdownTree.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouthProductionTests/FormattedMarkdownWriterTests.swift, TextMouthProductionTests/LegacyParserAndHashTests.swift, TextMouthProductionTests/MarkdownFootnoteTests.swift, TextMouthProductionTests/FormattedTextTestSupport.swift -->
 
-- The reading walk (`PlainTextExtractor`, in `MarkdownParser.swift`) tells an observer (`MarkdownWalkObserver`) each element it opens and closes and each run of the book's text with its offsets in the reading text.
+- The reading walk (`PlainTextExtractor`, in `MarkdownParser.swift`) tells an observer (`MarkdownWalkObserver`) each element it opens and closes and the offsets of each run of text, footnote mark and note.
   The observer only listens, so the reading text, headings, pages, and pictures are the same with one as without (`parseChapterWithStructure`; a test holds it on every book of `TestData/`).
   `MarkdownStructureRecorder` keeps the steps as a `MarkdownStructure`, its offsets moved back by the white space the walk trims from the start of a chapter.
 - `FormattedMarkdownWriter` is the second writer.
-  It takes every character it shows from the reading text at the structure's offsets and adds only tags, so the invariant above holds.
+  It takes each mapped character from the reading text at the structure's offsets and keeps the raised number of a footnote outside the map, as it does a page number.
   A first pass plans the window's blocks and which elements hold any of them, and a second writes the body; each keeps its own stack, so a tree of any depth the walk read is written on any thread's stack.
 - The elements are `ul` and `ol` with `li`, `table` with `thead`, `tbody`, `th scope="col"` in the header row and `td` in the body, `blockquote`, `pre` with `code`, and `em`, `strong`, `del`, and `code` inside a line.
   A cell that spans says so (`colspan`, `rowspan`), and a cell that another cell's span covers is not written.
