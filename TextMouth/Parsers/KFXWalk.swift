@@ -262,7 +262,7 @@ package struct KFXWalk {
         var source = node
         var textIDs: [Int] = id.map { [$0] } ?? []
         // A formula can be a block in its own right, without a mixed run.
-        let formula = try annotationHTML(of: node, mathOnly: true)
+        let formula = try annotationHTML(of: node, inline: false)
         var text = formula == nil ? try string(of: node) : nil
         var inserts: [String] = []
         var flatWords: Bool?
@@ -546,8 +546,8 @@ package struct KFXWalk {
 
         let type = node[KFXSymbol.nodeType]?.symbolID
         if type == KFXSymbol.hiddenContent || type == KFXSymbol.vectorGraphic || type == KFXSymbol.plugin { return ("", false) }
-        if let html = try annotationHTML(of: node, mathOnly: false) {
-            return hasWords(html) ? (" " + html + " ", true) : ("", false)
+        if let html = try annotationHTML(of: node, inline: true) {
+            return (html, !html.isEmpty)
         }
         if type == KFXSymbol.image {
             guard let alt = node[KFXSymbol.altText]?.stringValue, hasWords(alt) else { return ("", false) }
@@ -583,26 +583,29 @@ package struct KFXWalk {
     /// The same MathML as in an EPUB. Take the accessible name when the
     /// formula cannot be read. Names without math apply only to inline
     /// objects, as before. Never put the book's raw markup into our HTML.
-    private mutating func annotationHTML(of node: IonStruct, mathOnly: Bool) throws -> String? {
+    private mutating func annotationHTML(of node: IonStruct, inline: Bool) throws -> String? {
         guard let annotations = node[KFXSymbol.annotations]?.listValue else { return nil }
+        try spend(annotations.count)
         // An annotation can name a string stored in a separate fragment.
         // Only resolve the accessible name if this object needs one.
         func value(_ kind: Int) throws -> String? {
-            for annotation in annotations {
-                if let members = annotation.structValue, members[KFXSymbol.annotationKind]?.symbolID == kind,
-                   let text = try string(of: members) { return text }
+            try annotations.firstResult { annotation in
+                guard let members = annotation.structValue, members[KFXSymbol.annotationKind]?.symbolID == kind else { return nil }
+                return try string(of: members)
             }
-            return nil
         }
+        // An inline object keeps a word on either side apart.
+        func spaced(_ html: String) -> String { inline ? " " + html + " " : html }
         if let mathML = try value(KFXSymbol.mathML) {
             try spend(mathML.utf8.count)
             if mathML.utf8.count <= EquationReader.maximumBytes,
-               let equation = EquationXML.equation(in: Data(mathML.utf8)) { return equation.mathML }
-        } else if mathOnly {
+               let equation = EquationXML.equation(in: Data(mathML.utf8)) { return spaced(equation.mathML) }
+        } else if !inline {
             return nil
         }
         guard let text = try value(KFXSymbol.accessibleName) else { return nil }
-        return KFXInlineText.escaped(text)
+        guard hasWords(text) else { return inline ? "" : nil }
+        return spaced(KFXInlineText.escaped(text))
     }
 
     // MARK: Headings and inline HTML

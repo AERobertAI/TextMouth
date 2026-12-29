@@ -240,6 +240,14 @@ final class KFXWalkTests: XCTestCase {
         XCTAssertTrue(EquationSource.contains(in: url, format: .kfx))
     }
 
+    /// Without MathML, keep the old accessible name and exactly the
+    /// spaces it contributed. Even literal tags in that name are text.
+    func testNameWithoutMathMLStaysPlainText() throws {
+        let book = single([.mixed([.string("A"), .math(alt: " <math> "), .math(alt: " "), .string("B")])])
+        XCTAssertEqual(try htmlOf(book), "<p>A  &lt;math&gt;  B</p>")
+        XCTAssertEqual(try words(book), ["A", "<math>", "B"])
+    }
+
     func testHiddenContentVectorsAndPluginsAreSkippedWithTheirChildren() throws {
         let book = single([
             .text("Kept."), .typed(439, [.text("Hidden words.")]), .typed(272, [.text("Vector words.")]),
