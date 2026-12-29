@@ -262,7 +262,7 @@ final class PictureFormatTests: XCTestCase {
             run.extraModifiers = WordDocumentBuilder.le16(WordSprm.pictureLocation) + WordDocumentBuilder.le32(builder.dataStream.count)
             var shape = PPTDeckBuilder.record(0xF00A, version: 2, instance: 75, [UInt8](repeating: 0, count: 8))
             if let words {
-                let text = words.utf16.flatMap { WordDocumentBuilder.le16(Int($0)) } + [0, 0]
+                let text: [UInt8] = words.utf16.flatMap { WordDocumentBuilder.le16(Int($0)) } + [0, 0]
                 let attributes = WordDocumentBuilder.le16(0x8381) + WordDocumentBuilder.le32(text.count) + text
                 shape += PPTDeckBuilder.record(0xF00B, version: 3, instance: 1, attributes)
             }
