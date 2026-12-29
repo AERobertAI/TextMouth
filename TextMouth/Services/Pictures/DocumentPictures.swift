@@ -62,7 +62,6 @@ struct DAISYPictures: BookPictureSource {
         guard let size = provider.byteCount(of: member), size > 0, size <= EPUBPictures.maximumPictureBytes else { return nil }
         return try? provider.readFile(at: member)
     }
-}
 
     /// Addresses in a DAISY text saved before the command may still be
     /// relative to a DTBook or HTML document. A folder contributes once.

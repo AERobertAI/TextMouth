@@ -179,6 +179,10 @@ final class PictureFormatTests: XCTestCase {
         try FileManager.default.createSymbolicLink(at: first.appendingPathComponent("away.png"), withDestinationURL: outside)
         try Data([1]).write(to: first.appendingPathComponent("map.png"))
         try Data([2]).write(to: second.appendingPathComponent("map.png"))
+        for directory in [first, second] {
+            try Data("<dtbook/>".utf8).write(to: directory.appendingPathComponent("book.xml"))
+        }
+        try Data([4]).write(to: first.appendingPathComponent("only.png"))
         let source = try DAISYPictures(at: folder)
         let text = PictureMarkdown.$includeNames.withValue(true) {
             ["one/book.xml", "two/book.xml"].map { path in
@@ -187,6 +191,9 @@ final class PictureFormatTests: XCTestCase {
         }
         let list = source.pictures(in: [(text, "")])
         XCTAssertEqual(list.places.compactMap { source.picture(at: $0)?.bytes }, [Data([1]), Data([2])])
+        let edit = try source.pictures(inEditedText: "![](<map.png>) ![](<only.png>)")
+        XCTAssertEqual(edit.missing, 1, "The relative address map.png could mean either of two pictures.")
+        XCTAssertEqual(edit.places.compactMap { source.picture(at: $0)?.bytes }, [Data([4])])
         XCTAssertNil(source.bytes(atPath: "/one/away.png"))
         XCTAssertNil(source.bytes(atPath: "../outside.png"))
         XCTAssertNil(source.bytes(atPath: "%2e%2e/outside.png"))
