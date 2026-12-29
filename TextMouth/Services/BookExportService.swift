@@ -1837,7 +1837,7 @@ enum BookExportService {
             let input = text.walkOptions.showsTranscriptTimes
                 ? timedTranscriptBytes(bytes, at: source, access: access) : bytes
             let document = try ExportDocumentWalker.document(
-                fromContentBytes: input,
+                fromContentBytes: pictures?.namingPictures(in: input) ?? input,
                 at: source,
                 book: book,
                 options: text.walkOptions,

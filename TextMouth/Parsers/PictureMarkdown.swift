@@ -85,6 +85,27 @@ package enum PictureMarkdown {
         findImages(in: imageBytes(markdown))
     }
 
+    /// Give an earlier reading its file names for export. Only matching
+    /// pictures in the same order can supply an address. Copy the rest,
+    /// including every mark on a description, from the saved reading.
+    package static func restoringAddresses(in saved: String, from named: String) -> String? {
+        let earlier = images(in: saved)
+        let latest = images(in: named)
+        guard !earlier.isEmpty, earlier.count == latest.count else { return nil }
+        var copy = ""
+        var start = 0
+        for (old, new) in zip(earlier, latest) {
+            guard old.alternativeText == new.alternativeText else { return nil }
+            guard !new.destination.isEmpty, old.destination != new.destination else { continue }
+            copy.append(contentsOf: original(start..<old.afterAlternativeText.lowerBound, in: saved))
+            copy.append(contentsOf: original(new.afterAlternativeText, in: named))
+            start = old.range.upperBound
+        }
+        guard start > 0 else { return saved }
+        copy.append(contentsOf: original(start..<saved.utf8.count, in: saved))
+        return copy
+    }
+
     /// Skip copying a chapter when no image can start in it. The full
     /// walk still decides whether an opener is escaped or in code.
     private static func imageBytes(_ markdown: String) -> [UInt8] {

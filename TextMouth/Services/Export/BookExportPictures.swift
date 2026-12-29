@@ -77,8 +77,8 @@ struct BookExportPictureLoss: Equatable, Sendable {
 /// Finds the pictures that one book's text names, for one conversion of that text, and keeps account of those it leaves
 /// out.
 ///
-/// The book's own file is opened at the first picture the text names, so exporting a book without pictures reads nothing
-/// more than it did before. Each picture is read once here, which is what tells whether it can be kept, and again when
+/// The book's own file is opened at the first picture or to recover names an earlier reader left out.
+/// Each picture is read once here, which is what tells whether it can be kept, and again when
 /// the writer writes it: a book may hold more pictures than the device has memory for, so none is held in between.
 ///
 /// Used by the one thread that walks the book. What it gives the document (`ExportPicture`) may be read from any.
@@ -108,6 +108,7 @@ final class BookExportPictures {
     private let cancellation: BookExportCancellation
     private let maps: FormattedDocumentMapCache
     private lazy var book = openBook()
+    private var namesPictures = false
     private var bookLoss: BookExportPictureLoss.Missing?
     /// An ambiguous EPUB address needs the original chapter's document.
     private lazy var chapterDocuments: [String]? = try? access.read(source.file) {
@@ -136,13 +137,73 @@ final class BookExportPictures {
     /// The walk knows what is missing before the writer starts. The writer
     /// can add pictures that disappeared between the two reads.
     var missing: BookExportPictureLoss.Missing? {
+        guard namesPictures else { return nil }
         let pictures = leftOut.withLock { $0.pictures }
         return bookLoss ?? (pictures.isEmpty ? nil : .pictures(pictures))
+    }
+
+    /// Some readers keep just the words of an authored picture, a
+    /// relationship without its document, or no trace of a silent one.
+    /// Recover their addresses in memory. Never rescan pages, change
+    /// the cache or put back a picture removed in Edit Text.
+    func namingPictures(in bytes: Data) -> Data {
+        let original = source.book
+        guard !cancellation.isCancelled, needsNames(in: bytes),
+              !BookTextEditSessions.shared.isEditing(original.id),
+              BookTextEditSessions.recordedEditDigest(of: original, access: access) == nil,
+              let saved = ContentMarkdown.exactText(of: bytes) else { return bytes }
+        if let digest = original.pictureTextDigest(edit: nil, access: access),
+           access.hasher.digestOfData(bytes) != digest { return bytes }
+        guard let book, book.reader.withLockUnchecked({ reader in
+            !(reader is any PagePictureSource) && (original.format != .mobi || reader is KFXPictures)
+        }) else { return bytes }
+        return autoreleasepool {
+            guard let named = try? access.read(source.file, {
+                try PictureMarkdown.withExportNames {
+                    try MarkdownCacheService.extractedText(for: original, includesPages: true)?.markdown
+                }
+            }), !cancellation.isCancelled, named != saved, named.contains("!["),
+                  (try? PictureMarkdown.checkForDescriptions(saved)) != nil,
+                  (try? PictureMarkdown.checkForDescriptions(named)) != nil else { return bytes }
+            if let matched = PictureMarkdown.restoringAddresses(in: saved, from: named) {
+                return Data(matched.utf8)
+            }
+            // KFX and some DAISY sentences had no images at all before
+            // a requested reading. Accept extra places only for the same
+            // words. A different edition or a hand edit keeps its text.
+            guard PictureMarkdown.images(in: named).count > PictureMarkdown.images(in: saved).count,
+                  words(in: saved) == words(in: named) else { return bytes }
+            return Data(named.utf8)
+        }
+    }
+
+    /// Skip a needless second reading, especially for an EPUB, a
+    /// handwritten Markdown book or an already recognized document.
+    private func needsNames(in bytes: Data) -> Bool {
+        let format = source.book.format
+        switch format {
+        case .daisy, .kfx: return true
+        case .mobi: return bytes.range(of: Data("](<>)".utf8)) != nil || bytes.range(of: Data("![".utf8)) == nil
+        case .html, .webarchive, .fictionBook:
+            return source.book.textCacheFingerprint == nil && bytes.range(of: Data("![".utf8)) == nil
+        case .doc, .wordml, .docx, .rtf, .rtfd, .odt, .slides, .iworkPages, .iworkKeynote, .iworkNumbers:
+            return source.book.textCacheFingerprint == nil || bytes.range(of: Data("![".utf8)) != nil
+        default: return false
+        }
+    }
+
+    /// Compare the words before generated notes, ignoring the different
+    /// spacing of an image paragraph and the Markdown escapes of old text.
+    private func words(in text: String) -> String {
+        let content = ContentMarkdown.parseMultiChapterMarkdown(PictureMarkdown.unweaving(text), bookTitle: "", bookAuthor: "")
+        return HTMLReadingText.collapsingWhitespace(content.chapters.map(\.text).joined(separator: " "))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Resolve the address from the reading text. The walk supplies the
     /// words for each occurrence, even when several share a file.
     func picture(at place: ExportPicturePlace) -> ExportPicture? {
+        namesPictures = true
         guard !cancellation.isCancelled, let book else { return nil }
         return autoreleasepool {
             guard let key = address(of: place, in: book) else {
@@ -158,9 +219,9 @@ final class BookExportPictures {
         }
     }
 
-    /// Open nothing before the first picture. A removed download leaves
-    /// just the sync placeholder. Each read, including a sidecar or an
-    /// attachment inside the book, also runs with downloads refused.
+    /// A removed download leaves just the sync placeholder. Each read,
+    /// including a sidecar or an attachment inside the book, also runs
+    /// with downloads refused.
     private func openBook() -> OpenBook? {
         guard let open = source.book.format.pictureReader else {
             bookLoss = .allOfTheirKind

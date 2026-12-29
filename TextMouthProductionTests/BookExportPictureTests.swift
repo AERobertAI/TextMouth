@@ -55,6 +55,22 @@ enum PictureBookFixtures {
     }
 }
 
+extension XCTestCase {
+    /// `book`'s text exported by `writer` into a folder of the test's own.
+    @MainActor
+    func exportPictureBook<Writer: TextExportFileWriter>(
+        _ book: Book, by writer: Writer, access: MaintenanceFileAccess = .live
+    ) throws -> BookExportOutcome where Writer.Options == NoTextExportOptions {
+        BookExportService.export(
+            [BookExportService.offer(for: book)],
+            kinds: [.markdown],
+            conversions: [.markdown: .text(TextExportConversion(writer, options: NoTextExportOptions()))],
+            to: try makeSandboxDirectory("PictureExport"),
+            access: access
+        )
+    }
+}
+
 // MARK: - The Tests
 
 /// The pictures an export finds in a book's own file (DR22): which file each source of the text means, what is left out
@@ -261,7 +277,7 @@ final class BookExportPictureTests: XCTestCase {
             <p><img src="photo.jpg" alt="Floor plan"/></p><p><img src="drawing.gif" alt="Stairs"/></p>
             <p><img src="label.png" alt="Lift"/></p><p><img src="photo.jpg" alt="Floor plan again"/></p>
             """)], files: [("photo.jpg", tiff), ("drawing.gif", bmp), ("label.png", ExportPictureFixtures.jpeg)])
-        let outcome = try export(book, by: EPUBExportWriter())
+        let outcome = try exportPictureBook(book, by: EPUBExportWriter())
         XCTAssertEqual(outcome.failures, [])
         XCTAssertEqual(outcome.pictureLosses, [])
         let made = try XCTUnwrap(outcome.exported.first)
@@ -438,19 +454,6 @@ final class BookExportPictureTests: XCTestCase {
         return book
     }
 
-    /// `book`'s text exported by `writer` into a folder of the test's own.
-    private func export<Writer: TextExportFileWriter>(
-        _ book: Book, by writer: Writer, access: MaintenanceFileAccess = .live
-    ) throws -> BookExportOutcome where Writer.Options == NoTextExportOptions {
-        BookExportService.export(
-            [BookExportService.offer(for: book)],
-            kinds: [.markdown],
-            conversions: [.markdown: .text(TextExportConversion(writer, options: NoTextExportOptions()))],
-            to: try makeSandboxDirectory("PictureExport"),
-            access: access
-        )
-    }
-
     /// The file at `path` of the archive at `url`; nil when it holds none.
     private func member(_ path: String, of url: URL) throws -> Data? {
         let archive = try Archive(url: url, accessMode: .read)
@@ -469,7 +472,7 @@ final class BookExportPictureTests: XCTestCase {
             files: [("images/tide.png", ExportPictureFixtures.png), ("images/spray.jpg", ExportPictureFixtures.jpeg)]
         )
 
-        let outcome = try export(book, by: EPUBExportWriter())
+        let outcome = try exportPictureBook(book, by: EPUBExportWriter())
 
         XCTAssertEqual(outcome.failures, [])
         XCTAssertEqual(outcome.pictureLosses, [])
@@ -496,7 +499,7 @@ final class BookExportPictureTests: XCTestCase {
         fixture.resources = [Array("FONT".utf8), Array(ExportPictureFixtures.png)]
         let book = try makeBook(.mobi, holding: Data(fixture.data()), named: "Soundings.azw3")
 
-        let outcome = try export(book, by: EPUBExportWriter())
+        let outcome = try exportPictureBook(book, by: EPUBExportWriter())
 
         XCTAssertEqual(outcome.failures, [])
         let made = try XCTUnwrap(outcome.exported.first)
@@ -518,7 +521,7 @@ final class BookExportPictureTests: XCTestCase {
         let pictured = try makeBook(.html, holding: Data(page.replacingOccurrences(of: "%@", with: shown).utf8), named: "Soundings.html")
         let plain = try makeBook(.html, holding: Data(page.replacingOccurrences(of: "%@", with: "").utf8), named: "Soundings.html")
 
-        let outcome = try export(pictured, by: EPUBExportWriter())
+        let outcome = try exportPictureBook(pictured, by: EPUBExportWriter())
 
         let made = try XCTUnwrap(outcome.exported.first)
         XCTAssertEqual(
@@ -528,8 +531,8 @@ final class BookExportPictureTests: XCTestCase {
         let chapter = String(decoding: try XCTUnwrap(member("OEBPS/chapter-1.xhtml", of: made)), as: UTF8.self)
         XCTAssertTrue(chapter.contains("The low tide") && chapter.contains("The pilot"), chapter)
         XCTAssertFalse(chapter.contains("<img"), chapter)
-        XCTAssertEqual(try export(plain, by: EPUBExportWriter()).pictureLosses, [])
-        XCTAssertEqual(try export(pictured, by: HTMLExportWriter()).pictureLosses, [])
+        XCTAssertEqual(try exportPictureBook(plain, by: EPUBExportWriter()).pictureLosses, [])
+        XCTAssertEqual(try exportPictureBook(pictured, by: HTMLExportWriter()).pictureLosses, [])
 
         // The older wording remains for a format without any picture reader.
         let pictures = try finder(of: source(.txt, at: pictured.bookFileURL))
@@ -549,7 +552,7 @@ final class BookExportPictureTests: XCTestCase {
         """
         fixture.resources = [Array(ExportPictureFixtures.png)]
         let book = try makeBook(.mobi, holding: Data(fixture.data()), named: "Stops.mobi")
-        let outcome = try export(book, by: EPUBExportWriter())
+        let outcome = try exportPictureBook(book, by: EPUBExportWriter())
         XCTAssertEqual(outcome.failures, [])
         let made = try XCTUnwrap(outcome.exported.first)
         XCTAssertEqual(try member("OEBPS/images/picture-1.png", of: made), ExportPictureFixtures.png)
@@ -576,7 +579,7 @@ final class BookExportPictureTests: XCTestCase {
         try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: [description]), into: book.tmbDirectory)
         XCTAssertTrue(MarkdownCacheService.generateCache(for: book))
 
-        let made = try XCTUnwrap(export(book, by: EPUBExportWriter()).exported.first)
+        let made = try XCTUnwrap(exportPictureBook(book, by: EPUBExportWriter()).exported.first)
 
         let page = String(decoding: try XCTUnwrap(member("OEBPS/chapter-1.xhtml", of: made)), as: UTF8.self)
         XCTAssertTrue(page.contains("alt=\"Image, described by the computer: A chart.\""), page)
@@ -594,7 +597,7 @@ final class BookExportPictureTests: XCTestCase {
             files: [("tide.png", ExportPictureFixtures.png), ("plan.tif", Fixtures.tiff)]
         )
 
-        let outcome = try export(book, by: EPUBExportWriter())
+        let outcome = try exportPictureBook(book, by: EPUBExportWriter())
 
         XCTAssertEqual(outcome.failures, [])
         let made = try XCTUnwrap(outcome.exported.first)
@@ -630,7 +633,7 @@ final class BookExportPictureTests: XCTestCase {
             }
         })
 
-        let outcome = try export(book, by: EPUBExportWriter(), access: access)
+        let outcome = try exportPictureBook(book, by: EPUBExportWriter(), access: access)
 
         XCTAssertEqual(outcome.failures, [])
         let made = try XCTUnwrap(outcome.exported.first)
@@ -652,7 +655,7 @@ final class BookExportPictureTests: XCTestCase {
         )
         let file = book.bookFileURL
 
-        let outcome = try export(book, by: EPUBExportWriter(), access: MaintenanceFileAccess(isDataless: { $0 == file }))
+        let outcome = try exportPictureBook(book, by: EPUBExportWriter(), access: MaintenanceFileAccess(isDataless: { $0 == file }))
 
         XCTAssertEqual(outcome.booksInCloud, [], "the text itself is here")
         let made = try XCTUnwrap(outcome.exported.first)
@@ -675,13 +678,13 @@ final class BookExportPictureTests: XCTestCase {
         let files = [pictured.bookFileURL, plain.bookFileURL]
         let access = MaintenanceFileAccess(isDataless: { _ in false }, refusesRead: { files.contains($0) })
 
-        let page = try export(pictured, by: HTMLExportWriter(), access: access)
+        let page = try exportPictureBook(pictured, by: HTMLExportWriter(), access: access)
         XCTAssertEqual(page.pictureLosses, [])
         let html = try String(contentsOf: XCTUnwrap(page.exported.first), encoding: .utf8)
         XCTAssertTrue(html.contains("The low tide"))
         XCTAssertFalse(html.contains("<img"))
-        XCTAssertEqual(try export(plain, by: EPUBExportWriter(), access: access).pictureLosses, [])
-        XCTAssertEqual(try export(pictured, by: EPUBExportWriter(), access: access).pictureLosses.map(\.missing), [.allInCloud])
+        XCTAssertEqual(try exportPictureBook(plain, by: EPUBExportWriter(), access: access).pictureLosses, [])
+        XCTAssertEqual(try exportPictureBook(pictured, by: EPUBExportWriter(), access: access).pictureLosses.map(\.missing), [.allInCloud])
     }
 
     // MARK: - The Report's Words
