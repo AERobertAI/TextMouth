@@ -572,3 +572,55 @@ let d = XmlTreeBuilder()
         self.assertIn(f"{sheet}:1: system-focus-arrival:", finding)
         self.write(sheet, "List {}\n")
         self.assertEqual(self.run_lint(), [])
+
+    def test_log_content_policy_catches_forbidden_values_and_direct_writers(self):
+        """Q07: book text, rules, raw paths, trace titles, localized words, and direct writer calls fail; safe logs pass."""
+        sample = "TextMouth/Sample.swift"
+        self.write(sample, textwrap.dedent('''\
+            func sample() {
+                DiagnosticLog.trace(.playback, "chunk \\(speakText)")
+                DiagnosticLog.trace(.playback, "chunk of \\(speakText.utf16Length) units")
+                transitionLog(
+                    .trace,
+                    "CHUNK_START: \\(chapter.text.prefix(20))"
+                )
+                DiagnosticLog.event(.import, "IMPORT_FAILED: \\(book.title): \\(reason)")
+                voiceOverFocusLog("window \\(window.title) is ready")
+                DiagnosticLog.trace(.focus, "speakText and chapter.text are only words here")
+                DiagnosticLog.event(.storage, "moved to \\(DiagnosticLog.loggablePath(book.filePath))")
+                DiagnosticLog.event(.storage, "saved at \\(url.path)")
+                DiagnosticLog.log(.trace, .playback, "rule \\(rule.pattern) applied")
+                timerLog(.event, "START for \\(book.title)")
+                let line = "EPUB_BROKEN: \\(modifiedText)"
+                DiagnosticLog.event(.import, "waited \\(CountWording.seconds(4)) of \\(CountWording.englishSeconds(9))")
+            }
+        '''))
+        findings = self.run_lint(1)
+        self.assertEqual(
+            sorted((int(line.split(":")[1]), line.split("do not log ")[1].split(";")[0]) for line in findings),
+            [
+                (2, "speakText in DiagnosticLog.trace"),
+                (4, ".text in transitionLog"),
+                (6, ".text in a tagged line"),
+                (9, ".title in voiceOverFocusLog"),
+                (12, ".path in DiagnosticLog.event"),
+                (13, ".pattern in DiagnosticLog.log"),
+                (15, "modifiedText in a tagged line"),
+                (16, "CountWording.seconds in DiagnosticLog.event"),
+            ],
+        )
+        # Direct calls to the underlying log writers fail outside their owning files.
+        self.write(sample, 'TextMouthPaths.appendLog(to: file, message: "hi")\nLogWriter.shared.append("hi")\n')
+        writer_findings = self.run_lint(1)
+        self.assertEqual([int(line.split(":")[1]) for line in writer_findings], [1, 2])
+        self.assertTrue(all("log-content-policy:" in line for line in writer_findings))
+        # Safe logs and the owning files pass.
+        self.write(sample, textwrap.dedent('''\
+            DiagnosticLog.trace(.playback, "chunk of \\(speakText.utf16Length) units")
+            DiagnosticLog.event(.storage, "moved to \\(DiagnosticLog.loggablePath(book.filePath))")
+            DiagnosticLog.event(.import, "IMPORT_FAILED: \\(book.title): \\(CountWording.englishSeconds(9))")
+            // DiagnosticLog.trace(.playback, "\\(speakText)")
+        '''))
+        self.write("TextMouth/Base/DiagnosticLogFileSink.swift", 'TextMouthPaths.appendLog(to: file, message: "hi")\n')
+        self.write("TextMouth/Services/TextMouthPaths.swift", 'LogWriter.shared.append("hi")\n')
+        self.assertEqual(self.run_lint(), [])

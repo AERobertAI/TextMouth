@@ -75,6 +75,32 @@ SWIFTSOUP_PARSE = re.compile(r"SwiftSoup\.parse")
 BIG_STACK_PARSE = re.compile(r"onLargeStack\s*\{\s*try\s+requireDepth\(of:\s*SwiftSoup\.parse")
 PICTURE_FORBIDDEN = ("PrivateCloudCompute", "URLSession", "URLRequest", "NWConnection", "import Network", "CFNetwork")
 SYSTEM_FOCUS_ARRIVAL = r".environment(\.systemFocusOnArrival"
+# DiagnosticLog content policy (TODO Q07): functions that write logs and patterns they must not interpolate.
+LOG_FUNCTIONS = (
+    ("DiagnosticLog.event", "event", None),
+    ("DiagnosticLog.trace", "trace", None),
+    ("DiagnosticLog.log", None, None),
+    ("SleepTimerService.log", None, None),
+    ("timerLog", None, None),
+    ("transitionLog", None, None),
+    ("routingLog", None, None),
+    ("voiceOverFocusLog", "trace", None),
+    ("diagnostic", "trace", "NowPlayingService.swift"),
+    ("TextMouthPaths.appendLog", "event", None),
+    ("LogWriter.shared.append", "event", None),
+)
+COMMENT_LINE = re.compile(r"(?m)^[^\S\n]*//.*$")
+LOG_BOOK_TEXT = re.compile(
+    r"\b(chapterText|speakText|modifiedText|currentText|speechString|excerpt|accessibilityLabel)\b|\.(text|pattern|replacement)\b"
+)
+LOG_ABS_PATH = re.compile(r"\.(path|filePath|absoluteString)\b")
+LOG_TITLE = re.compile(r"\.title\b|\b[a-z][A-Za-z0-9]*Title\b")
+LOG_INTERFACE_LANG = re.compile(
+    r"\b(InterfaceText\.line|CountWording\.(?!englishSeconds\b|phrase\b)\w+|TimeFormatting\.\w+|"
+    r"interface(Formatted|Percent|FileSize|Clock|ClockPart|Words))\b"
+)
+LOG_LENGTH = re.compile(r"(\.utf16Length|\.utf16\.count|\.count|\.isEmpty|\.length)\b")
+LOG_TAGGED = re.compile(r'"[A-Z][A-Z0-9]*(_[A-Z0-9]+)+[: ]')
 
 
 def required(source, pattern):
@@ -641,6 +667,145 @@ def system_focus_arrival(app):
                f"in PhoneLibraryView.swift, found {allowed_count}")
 
 
+def _without_loggable_paths(code):
+    """Strip `loggablePath(…)` calls from `code`, balancing parentheses."""
+    while (start := code.find("loggablePath(")) != -1:
+        end, depth = start + len("loggablePath(") - 1, 0
+        while end < len(code):
+            if code[end] == "(":
+                depth += 1
+            elif code[end] == ")":
+                depth -= 1
+            end += 1
+            if depth == 0:
+                break
+        code = code[:start] + code[end:]
+    return code
+
+
+def _log_argument_code(code, start):
+    """Arguments of a log call from after `(`, stripping literal text while keeping interpolations."""
+    out, depth, in_literal, interps = [], 1, False, []
+    index, limit = start, min(len(code), start + 10_000)
+    while index < limit:
+        char = code[index]
+        if in_literal:
+            if char == "\\" and index + 1 < limit:
+                if code[index + 1] == "(":
+                    interps.append(depth)
+                    depth += 1
+                    in_literal = False
+                    out.append(" ")
+                index += 2
+                continue
+            if char == '"':
+                in_literal = False
+            index += 1
+            continue
+        if char == '"':
+            in_literal = True
+        elif char == "(":
+            depth += 1
+            out.append(char)
+        elif char == ")":
+            depth -= 1
+            if depth == 0:
+                return "".join(out)
+            if interps and interps[-1] == depth:
+                interps.pop()
+                in_literal = True
+                out.append(" ")
+            else:
+                out.append(char)
+        else:
+            out.append(char)
+        index += 1
+    return None
+
+
+def _tagged_interpolation_code(literal):
+    """Code inside `\\(…)` interpolations of a one-line string literal starting with `"`."""
+    out, index, length = [], 1, len(literal)
+    while index < length and literal[index] != '"':
+        if literal[index] != "\\" or index + 1 >= length:
+            index += 1
+            continue
+        if literal[index + 1] != "(":
+            index += 2
+            continue
+        depth = 1
+        index += 2
+        while index < length and depth > 0:
+            if literal[index] == "(":
+                depth += 1
+            elif literal[index] == ")":
+                depth -= 1
+            if depth > 0:
+                out.append(literal[index])
+            index += 1
+        out.append(" ")
+    return "".join(out)
+
+
+def _log_matches(pattern, code):
+    """Matches of `pattern` in `code` not immediately followed by a length property."""
+    return [match[0] for match in pattern.finditer(code) if not LOG_LENGTH.match(code, match.end())]
+
+
+def log_content_policy(app):
+    """No log call or tagged literal writes book text, rules, interface language, raw paths, trace titles, or bypasses DiagnosticLog."""
+    total_calls = 0
+    seen_functions = set()
+    for path, text in app.items():
+        name = path.rsplit("/", 1)[-1]
+        code = COMMENT_LINE.sub("", text)
+        for fn_name, fn_level, fn_file in LOG_FUNCTIONS:
+            if fn_file is not None and fn_file != name:
+                continue
+            needle = f"{fn_name}("
+            if needle not in code:
+                continue
+            pos = 0
+            while (start := code.find(needle, pos)) != -1:
+                pos = start + len(needle)
+                if start > 0 and (code[start - 1].isalnum() or code[start - 1] == "_"):
+                    continue
+                if code[max(0, start - 16):start].strip().endswith("func"):
+                    continue
+                args = _log_argument_code(code, pos)
+                if args is None:
+                    continue
+                total_calls += 1
+                seen_functions.add(fn_name)
+                line = code.count("\n", 0, start) + 1
+                if fn_name == "TextMouthPaths.appendLog" and name != "DiagnosticLogFileSink.swift":
+                    yield (f"TextMouth/{path}:{line}: log-content-policy: call DiagnosticLog.event or "
+                           "DiagnosticLog.trace instead of TextMouthPaths.appendLog")
+                elif fn_name == "LogWriter.shared.append" and name != "TextMouthPaths.swift":
+                    yield (f"TextMouth/{path}:{line}: log-content-policy: route log writes through "
+                           "DiagnosticLog and TextMouthPaths instead of LogWriter.shared.append")
+                level = fn_level or ("event" if args.strip().startswith(".event") else "trace")
+                found = (_log_matches(LOG_BOOK_TEXT, args) + _log_matches(LOG_INTERFACE_LANG, args)
+                         + _log_matches(LOG_ABS_PATH, _without_loggable_paths(args))
+                         + (_log_matches(LOG_TITLE, args) if level == "trace" else []))
+                for hit in found:
+                    yield (f"TextMouth/{path}:{line}: log-content-policy: do not log {hit} in {fn_name}; "
+                           "log lengths, DiagnosticLog.loggablePath(_:), English words, or titles in events only")
+        if LOG_TAGGED.search(code):
+            for line_number, line in enumerate(code.split("\n"), 1):
+                for match in LOG_TAGGED.finditer(line):
+                    ic = _tagged_interpolation_code(line[match.start():])
+                    for hit in _log_matches(LOG_BOOK_TEXT, ic) + _log_matches(LOG_ABS_PATH, _without_loggable_paths(ic)):
+                        yield (f"TextMouth/{path}:{line_number}: log-content-policy: do not log {hit} in a tagged line; "
+                               "log lengths or DiagnosticLog.loggablePath(_:) instead")
+    if len(app) >= 51:
+        if total_calls <= 150:
+            yield f"TextMouth:1: log-content-policy: expected more than 150 log calls, found {total_calls}"
+        for fn_name, _, _ in LOG_FUNCTIONS:
+            if fn_name not in seen_functions:
+                yield f"TextMouth:1: log-content-policy: found no call to {fn_name}; check LOG_FUNCTIONS"
+
+
 class MissingFixture(Exception):
     """An older commit may have no Swift file defining one of the rules."""
 
@@ -687,6 +852,7 @@ def check_sources(read_folder):
         yield from skip_unit_pickers(app)
         yield from picture_privacy(app)
         yield from system_focus_arrival(app)
+        yield from log_content_policy(app)
         # Last, since a commit from before B145's cure lacks its container.
         folder, fixture = "TextMouth", scroll_fields.CONTAINER
         yield from scroll_fields.findings(app)
