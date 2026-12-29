@@ -287,16 +287,21 @@ final class BookExportPictures {
         }
     }
 
-    /// Use a unique match even in an edited EPUB that has lost its
-    /// chapters. When several match, only the chapter itself can decide.
+    /// Where all folders agree, no chapter map is needed. A missing
+    /// picture in one folder and a match in another disagree too. Only
+    /// an edit whose chapters no longer line up needs the unique match.
     private func path(of name: String, at place: ExportPicturePlace, in epub: EPUBPictures, documents: [String]) -> String? {
+        var matches = Set<String>()
         if documents.count <= Self.maximumFolderCount {
-            let files = Set(documents.compactMap { epub.file(ofPictureAt: name, inDocument: $0) })
-            if files.count <= 1 { return files.first }
+            let files = documents.compactMap { epub.file(ofPictureAt: name, inDocument: $0) }
+            guard !files.isEmpty else { return nil }
+            matches = Set(files)
+            if matches.count == 1, files.count == documents.count { return matches.first }
         }
-        guard let chapterDocuments, chapterDocuments.count == place.chapterCount,
-              chapterDocuments.indices.contains(place.chapter) else { return nil }
-        return epub.file(ofPictureAt: name, inDocument: chapterDocuments[place.chapter])
+        if let chapterDocuments, chapterDocuments.count == place.chapterCount, chapterDocuments.indices.contains(place.chapter) {
+            return epub.file(ofPictureAt: name, inDocument: chapterDocuments[place.chapter])
+        }
+        return matches.count == 1 ? matches.first : nil
     }
 
     /// Inspect a single picture now. Keep only its identity and the way

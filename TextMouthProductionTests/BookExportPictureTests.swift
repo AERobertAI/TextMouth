@@ -174,6 +174,11 @@ final class BookExportPictureTests: XCTestCase {
         XCTAssertEqual(pictures.picture(at: place("figure.png", chapter: 1, of: 2))?.kind, .jpeg)
         XCTAssertEqual(pictures.picture(at: place("figure.png", chapter: 0, of: 2))?.kind, .png)
         XCTAssertNil(pictures.missing)
+        // Only the second chapter has this file. It cannot stand in
+        // for a missing file referenced by the first chapter.
+        XCTAssertNil(pictures.picture(at: place("only.gif", chapter: 0, of: 2)))
+        XCTAssertEqual(pictures.picture(at: place("only.gif", chapter: 1, of: 2))?.kind, .gif)
+        XCTAssertEqual(names(in: pictures.missing), ["only.gif"])
 
         let edited = try finder(of: source)
         XCTAssertNil(edited.picture(at: place("figure.png", chapter: 1, of: 3)))
