@@ -237,11 +237,11 @@ extension AudioEditorModel {
     /// N" without one, as the list numbers it; each a point.
     var labelEntries: [AudacityLabels.Label] {
         let chapterLabels = chapters.map { AudacityLabels.Label(start: $0.start, end: $0.start, text: $0.title) }
-        let markerLabels = orderedMarkers.map { marker in
+        let markerLabels = orderedMarkers.enumerated().map { index, marker in
             AudacityLabels.Label(
                 start: marker.time,
                 end: marker.time,
-                text: marker.name.nonBlank ?? AudioEditorWording.markerName(number(of: marker), named: "")
+                text: marker.name.nonBlank ?? AudioEditorWording.markerName(index + 1, named: "")
             )
         }
         return (chapterLabels + markerLabels).sortedStably { $0.start < $1.start }

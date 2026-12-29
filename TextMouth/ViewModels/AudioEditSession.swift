@@ -28,7 +28,11 @@ final class AudioEditSession: ObservableObject {
     /// The file's edit list, as edits.json holds it.
     @Published private(set) var list: AudioEditList
     /// The edited audio as the applied edits leave it.
-    @Published private(set) var timeline: AudioEditTimeline
+    @Published private(set) var timeline: AudioEditTimeline {
+        didSet { refreshSectionMarks() }
+    }
+    /// Recompute at an edit or undo, never on every player update.
+    private(set) var sectionMarks: [AudioEditMarker] = []
     /// The book's own original policy; nil follows the global setting.
     @Published private(set) var policyOverride: AudioOriginalPolicy?
     /// The setting the book's audio was last edited under, which the book
@@ -111,6 +115,7 @@ final class AudioEditSession: ObservableObject {
         processor = makeProcessor(AudioEditComposition.Sources(base: base, package: place.package, scratch: scratch))
         self.lease = lease
         timelines[Self.key(of: list)] = timeline
+        refreshSectionMarks()
     }
 
     // MARK: Opening
@@ -211,9 +216,12 @@ final class AudioEditSession: ObservableObject {
 
     /// The heading at each use of this file, including overlapping starts.
     /// Their identities stay stable while the listener edits or undoes.
-    var sectionMarks: [AudioEditMarker] {
-        guard let clock = timeline.sectionClock, let marks = base.sectionMarks else { return [] }
-        return marks.map { AudioEditMarker(id: $0.id, time: clock.time($0.time), name: $0.name) }
+    private func refreshSectionMarks() {
+        guard let clock = timeline.sectionClock, let marks = base.sectionMarks else {
+            sectionMarks = []
+            return
+        }
+        sectionMarks = marks.map { AudioEditMarker(id: $0.id, time: clock.time($0.time), name: $0.name) }
     }
 
     /// Whether an edit can be undone (`AudioEditList.canUndo`).

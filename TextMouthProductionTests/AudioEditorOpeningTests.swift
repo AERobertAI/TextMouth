@@ -109,6 +109,10 @@ final class AudioEditorOpeningTests: XCTestCase {
         XCTAssertEqual(model.cursor, 0.2, accuracy: 0.0001)
         XCTAssertTrue(model.markers.isEmpty)
         XCTAssertTrue(model.session.list.markers.isEmpty)
+        XCTAssertEqual(model.markerTimes, [0.2])
+        try await model.session.undo()
+        XCTAssertEqual(model.orderedMarkers, [mark])
+        XCTAssertEqual(model.markerTimes, [0.1])
     }
 
     // MARK: - Opening
