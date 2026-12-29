@@ -79,7 +79,7 @@ final class EquationTests: XCTestCase {
         let term = try read("<mi>x</mi>")
         let line = "<!-- math 6: \(Data(term.mathML.utf8).base64EncodedString()) -->"
         let added = "Also x<!-- math: 6 -->."
-        for gap in ["\n", "\n\n", "\r\n", "\r\n\r\n"] {
+        for gap in ["\n", "\n\n", "\r\n", "\r\n\r\n", "\r", "\r\r"] {
             let source = "First" + gap + line + added
             let expected = "First" + gap + "Also \(term.markdown)."
             XCTAssertTrue(Equation.workingText(from: source).utf8.elementsEqual(expected.utf8))
@@ -90,6 +90,20 @@ final class EquationTests: XCTestCase {
         let book = ContentMarkdown.parseMultiChapterMarkdown(working, bookTitle: "", bookAuthor: "")
         XCTAssertEqual(book.chapters.map(\.title), ["Terms"])
         XCTAssertEqual(book.chapters.map(\.text), ["Use x"])
+    }
+
+    /// An editor can save every line with a single carriage return.
+    /// Only the separator and definition go away, even between words.
+    func testEquationLinesAfterCarriageReturns() throws {
+        let term = try read("<mi>x</mi>")
+        let mark = "x<!-- math: 8 -->"
+        let line = "<!-- math 8: \(Data(term.mathML.utf8).base64EncodedString()) -->"
+        let start = mark + "\r\r" + line
+        for suffix in ["", "\r", "\r\r"] {
+            XCTAssertEqual(Equation.workingText(from: start + suffix), term.markdown + suffix)
+        }
+        let later = start + "\r" + line + "\r" + mark
+        XCTAssertEqual(Equation.workingText(from: later), term.markdown + "\r\r" + term.markdown)
     }
 
     /// A normal Markdown book can contain similar examples. Damaged

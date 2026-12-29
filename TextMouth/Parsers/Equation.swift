@@ -387,7 +387,7 @@ extension Equation {
                 var value = start + prefix.utf8.count
                 var number: Int?
                 if lines {
-                    guard start == 0 || bytes[start - 1] == lf else { continue }
+                    guard start == 0 || bytes[start - 1] == lf || bytes[start - 1] == cr else { continue }
                     let digits = bytes[value...].prefix(while: Ascii.isDigit)
                     guard digits.count <= String(Int.max).utf8.count,
                           let key = Int(String(decoding: digits, as: UTF8.self)), key > 0,
@@ -404,7 +404,7 @@ extension Equation {
                     // Remove a whole definition line. If words follow
                     // the comment on that line, keep their line break.
                     keep -= 1
-                    if keep > copied, bytes[keep - 1] == cr { keep -= 1 }
+                    if keep > copied, bytes[keep] == lf, bytes[keep - 1] == cr { keep -= 1 }
                 }
                 result += String(decoding: bytes[copied..<keep], as: UTF8.self)
                 result += replacement
@@ -412,7 +412,7 @@ extension Equation {
             }
             guard copied > 0 else { return text }
             if lines, bytes[copied...].allSatisfy({ $0 == lf || $0 == cr }),
-               result.last == "\n" || result.last == "\r\n" {
+               result.last == "\n" || result.last == "\r\n" || result.last == "\r" {
                 result.removeLast()
             }
             result += String(decoding: bytes[copied...], as: UTF8.self)
