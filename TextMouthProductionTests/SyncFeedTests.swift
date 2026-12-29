@@ -349,6 +349,27 @@ final class SyncFeedTests: XCTestCase {
         XCTAssertTrue(unreadable.feeds.edits.isEmpty)
     }
 
+    /// A local checkpoint while the merge waits wins its field. A row whose
+    /// file went just then can still take the place on its shelf.
+    func testEpisodeChangingDuringTheMergeKeepsTheListenersCheckpoint() throws {
+        let show = feed(folderID: UUID())
+        var row = download("episode", of: show)
+        let start = Fixtures.library(books: [row])
+        let key = SyncKey.feedItem(SyncEpisode(feedID: show.id, itemID: "episode"), .position)
+        let entry = Fixtures.entry(key, SyncValueCoding.json(ReadingPosition(characterOffset: 540)), wall: 40)
+        let application = apply([entry], to: start, feeds: [show])
+        var shelf = Library()
+        shelf.feedShelf.put(row)
+        let moved = SyncRowMerge.make(applying: application, start: start, current: shelf, added: [])
+        XCTAssertEqual(moved.library.feedShelf.rows.first?.readingPosition?.characterOffset, 540)
+        XCTAssertTrue(moved.appliedKeys(of: application, failed: []).contains(key))
+        row.readingPosition = ReadingPosition(characterOffset: 610)
+        let current = Fixtures.library(books: [row])
+        let changed = SyncRowMerge.make(applying: application, start: start, current: current, added: [])
+        XCTAssertEqual(changed.library.books.first?.readingPosition?.characterOffset, 610)
+        XCTAssertFalse(changed.appliedKeys(of: application, failed: []).contains(key))
+    }
+
     /// Standard listening options project as none, as the record stores none.
     func testStandardListeningOptionsProjectAsNone() {
         let folder = BookFolder(name: "Show")

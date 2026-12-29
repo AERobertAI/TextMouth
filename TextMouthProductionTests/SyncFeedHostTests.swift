@@ -9,6 +9,30 @@ import XCTest
 /// test world: stub network, sandboxed folders, no iCloud.
 @MainActor
 final class SyncFeedHostTests: XCTestCase {
+    /// A feed download in an open reader receives the same event as a book,
+    /// naming the writer of the episode's key, never the local book ID.
+    func testAnOpenEpisodeHearsTheWriterOfItsPlace() async throws {
+        let world = try FeedTestWorld(self, label: "SyncEpisodeReader")
+        let (show, books) = try await feedWithDownloads(episodes: 1, downloading: 1, in: world)
+        let book = try XCTUnwrap(books.first)
+        let key = SyncKey.feedItem(SyncEpisode(feedID: show.id, itemID: "guid:ep-1"), .position)
+        let entry = SyncTestFixtures.entry(key, SyncValueCoding.json(ReadingPosition(characterOffset: 40)), wall: 10)
+        let model = world.library
+        let start = model.library
+        model.audioEditActivity.setOpenInReaders([book.id])
+        defer { model.audioEditActivity.setOpenInReaders([]) }
+        model.syncDeviceName = { $0 == key ? "iPhone" : "iPad" }
+        var heard: [SyncedReadingState] = []
+        let subscription = model.syncedReadingStates.sink { heard.append($0) }
+        defer { subscription.cancel() }
+        let change = SyncMerge.apply(SyncTestFixtures.registers([entry]), to: start, feeds: model.syncFeeds, voices: nil)
+        let applied = await model.applySync(change, from: start)
+        XCTAssertTrue(applied.contains(key))
+        XCTAssertEqual(heard.map(\.bookID), [book.id])
+        XCTAssertEqual(heard.map(\.device), ["iPhone"])
+        XCTAssertEqual(model.bookByID(book.id)?.readingPosition?.characterOffset, 40)
+    }
+
     /// A feed of `address` in the world's folder, subscribed a day before the world's clock.
     private func feed(in world: FeedTestWorld, address: String = "https://sync.example/show.xml") throws -> Feed {
         Feed(

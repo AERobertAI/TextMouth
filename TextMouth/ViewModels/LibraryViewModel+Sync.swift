@@ -65,20 +65,33 @@ struct SyncRowMerge: Equatable {
     ) -> SyncRowMerge {
         var result = SyncRowMerge(library: current)
         let folderPaths = Set(current.folders.map(\.fullPath))
-        let startRows = Dictionary(start.books.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var currentIndexes: [UUID: Int] = [:]
-        for (index, book) in current.books.enumerated() where currentIndexes[book.id] == nil {
-            currentIndexes[book.id] = index
+        let startRows = Dictionary([start.books, start.feedShelf.rows].joined().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var changes: [UUID: Book] = [:]
+        for row in [application.library.books, application.library.feedShelf.rows].joined() where row != startRows[row.id] {
+            if startRows[row.id] != nil { changes[row.id] = row }
         }
-        for merged in application.library.books {
-            guard let startRow = startRows[merged.id], let index = currentIndexes[merged.id], merged != startRow else { continue }
-            var row = current.books[index]
+        // A download can move to or from the shelf while a merge is being made.
+        // A book moved to the library has lost its link and is no longer this episode.
+        func updated(_ current: Book) -> Book? {
+            guard let merged = changes.removeValue(forKey: current.id), let startRow = startRows[current.id] else { return nil }
+            guard current.feedLink == startRow.feedLink else { result.staleBookIDs.insert(current.id); return nil }
+            var row = current
             let outcome = mergeFields(from: startRow, merged: merged, into: &row, folderPaths: folderPaths)
-            if outcome.changed {
-                result.library.books[index] = row
-                result.changedBookIDs.insert(merged.id)
-            }
             if outcome.stale { result.staleBookIDs.insert(merged.id) }
+            guard outcome.changed else { return nil }
+            result.changedBookIDs.insert(merged.id)
+            return row
+        }
+        for (index, book) in current.books.enumerated() where changes[book.id] != nil {
+            if let row = updated(book) { result.library.books[index] = row }
+        }
+        if !changes.isEmpty && !application.feeds.rows.isEmpty {
+            var shelf = current.feedShelf
+            shelf.changeRows { row in
+                if let replacement = updated(row) { row = replacement }
+            }
+            result.library.feedShelf = shelf
+            result.staleBookIDs.formUnion(changes.values.filter(\.isFeedItem).map(\.id))
         }
         // The folders and the list: the merge's when the library's are as they
         // were, or already the merge's; a person's change meanwhile stands.
@@ -252,6 +265,8 @@ struct SyncRowMerge: Equatable {
             case .folder(let id, _): return !foldersAreStale || landed.contains(id)
             case .readingList(let book): return !readingListIsStale && !missing.contains(book)
             case .readingListOption: return !readingListIsStale
+            case .feedItem(let episode, .position), .feedBookmark(let episode, _):
+                return application.feeds.rows[episode].map { !skipped.contains($0) } ?? true
             default: return key.bookID.map { !skipped.contains($0) } ?? true
             }
         }
@@ -425,6 +440,9 @@ extension LibraryViewModel: SyncLibraryHost {
                 LibraryPersistenceService.saveBookInfo(for: book, asMerged: true)
             }
         }
+        for row in library.feedShelf.rows where merge.changedBookIDs.contains(row.id) {
+            LibraryPersistenceService.saveBookInfo(for: row, asMerged: true)
+        }
 
         // The readers of the books whose place changed hear of it, after the
         // records are queued, so a reader at rest moves to it.
@@ -432,7 +450,9 @@ extension LibraryViewModel: SyncLibraryHost {
         for id in merge.changedBookIDs where isBookOpenNow(id) {
             guard let row = bookByID(id), let before = startRows[id],
                   row.readingState != before.readingState else { continue }
-            syncedReadingStates.send(SyncedReadingState(bookID: id, state: row.readingState, device: syncDeviceName(.book(id, .position)) ?? Self.otherDeviceName()))
+            let key = row.feedLink.map { SyncKey.feedItem(SyncEpisode(feedID: $0.feedID, itemID: $0.itemID), .position) }
+                ?? .book(id, .position)
+            syncedReadingStates.send(SyncedReadingState(bookID: id, state: row.readingState, device: syncDeviceName(key) ?? Self.otherDeviceName()))
         }
 
         // 5. Removals: a busy book, or one changed since the merge was made,
