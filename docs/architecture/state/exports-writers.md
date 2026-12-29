@@ -17,7 +17,7 @@ What each format keeps and leaves out is in [Exporting books](../../user/exporti
   TextMouth/Export/ holds the writers and what they read:
 
 ### The document, the walker, and the first writers
-<!-- id: document-walker-first-writers; keys: ExportDocument, MarkdownTree, chapter markers, HTML export, RTF export, Word export, page breaks, BCP 47, footnotes; src: TextMouth/Export/ExportDocument.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/TextExportFileWriter.swift, TextMouth/Export/HTMLExportWriter.swift, TextMouth/Export/RTFExportWriter.swift, TextMouth/Platform/macOS/Services/Export/WordDocExportWriter.swift, TextMouth/Export/XHTMLMarkup.swift, TextMouth/Base/XMLEscaping.swift, TextMouth/Parsers/MarkdownMarker.swift, TextMouth/Parsers/MarkdownFootnotes.swift -->
+<!-- id: document-walker-first-writers; keys: ExportDocument, MarkdownTree, chapter markers, HTML export, RTF export, Word export, page breaks, BCP 47; src: TextMouth/Export/ExportDocument.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/TextExportFileWriter.swift, TextMouth/Export/HTMLExportWriter.swift, TextMouth/Export/RTFExportWriter.swift, TextMouth/Platform/macOS/Services/Export/WordDocExportWriter.swift, TextMouth/Export/XHTMLMarkup.swift, TextMouth/Base/XMLEscaping.swift, TextMouth/Parsers/MarkdownMarker.swift, TextMouth/Parsers/MarkdownFootnotes.swift -->
 
 - ExportDocument, the model every writer reads.
   For a writer that asks (EPUB, since 0.4.1) it also says where each chapter begins (chapterStarts, ExportChapterStart).

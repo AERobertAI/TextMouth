@@ -90,7 +90,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - `MarkdownNode` gained `isCheckedTask` and `tableCellSpan` for the elements (see [swift-cmark](../developer/third-party-code.md#swift-cmark-the-markdown-parser)).
 
 ## Reading the structure
-<!-- id: formatted-text-structure-read; keys: FormattedChapterStructure, deferred first write, loadTask, readStructure, knownStructure, chapterWithStructure, FORMATTED_WALK_MISMATCH, content.md, Markdown footnotes, otherNotes; src: TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Parsers/ContentMarkdown.swift, TextMouthProductionTests/FormattedMarkdownWriterTests.swift, TextMouth/Parsers/MarkdownFootnotes.swift, TextMouth/Parsers/MarkdownStructure.swift, TextMouthProductionTests/MarkdownFootnoteTests.swift -->
+<!-- id: formatted-text-structure-read; keys: FormattedChapterStructure, deferred first write, loadTask, readStructure, knownStructure, chapterWithStructure, FORMATTED_WALK_MISMATCH, content.md; src: TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Parsers/ContentMarkdown.swift, TextMouthProductionTests/FormattedMarkdownWriterTests.swift, TextMouth/Parsers/MarkdownFootnotes.swift, TextMouth/Parsers/MarkdownStructure.swift, TextMouthProductionTests/MarkdownFootnoteTests.swift -->
 
 - The structure comes from the book's content.md, since the reader holds only the reading text.
   `FormattedChapterStructure.load` reads and decodes the file on a detached task, without downloading it from the cloud.

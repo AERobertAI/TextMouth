@@ -24,7 +24,7 @@ The level is one of four, and it says how well tested a format is, not how good 
 "iPhone: no" means it refuses the file.
 
 ## Text files
-<!-- id: formats-list-text-files; keys: TXT, Markdown, PDF, SSML, plain text, email, EML, mbox, footnotes; src: TextMouth/Parsers/PlainTextParser.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/EmailParser.swift, TextMouth/Parsers/EmailMailbox.swift, TextMouth/Parsers/MarkdownFootnotes.swift -->
+<!-- id: formats-list-text-files; keys: TXT, Markdown, PDF, SSML, plain text, email, EML, mbox; src: TextMouth/Parsers/PlainTextParser.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/EmailParser.swift, TextMouth/Parsers/EmailMailbox.swift, TextMouth/Parsers/MarkdownFootnotes.swift -->
 
 Details: [Text, HTML, and PDF files](reads-text-files.md) and [Pages](reads-pages-and-limits.md).
 
