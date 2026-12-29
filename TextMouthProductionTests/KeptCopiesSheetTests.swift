@@ -328,7 +328,7 @@ final class KeptCopiesSheetTests: XCTestCase {
         let sheet = KeptCopiesSheet(book: fixture.book, library: fixture.library)
         try withHostedView(sheet, size: NSSize(width: 560, height: 360), until: { row(sound, in: $0) != nil }) { hosting in
             /// Waits until the copy called `name` has just `commands`, and gives its row's label.
-            func label(of name: String, offering commands: [String]) throws -> String {
+            @MainActor func label(of name: String, offering commands: [String]) throws -> String {
                 var offered: [String]?
                 XCTAssertTrue(waitUntil(timeout: 10) {
                     offered = row(name, in: hosting)?.accessibilityCustomActions().map(\.name)
