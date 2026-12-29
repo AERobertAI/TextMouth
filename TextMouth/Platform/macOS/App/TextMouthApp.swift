@@ -1,8 +1,53 @@
 import SwiftUI
+import MachO
 import TextMouthBase
 import TextMouthSearch
 
+/// The app and its Terminal link share one executable. Keep the ordinary
+/// launch synchronous, on the main thread, without constructing an App here.
 @main
+enum TextMouthEntry {
+    /// Inspect only argv[0]. A file named tmouth among the documents the
+    /// Finder opens must never send the app down the command path.
+    @MainActor static func main() {
+        guard let name = CommandLine.unsafeArgv.pointee, isCommand(name) else {
+            TextMouthApp.main()
+            return
+        }
+        let command = TMouth()
+        do {
+            var size: UInt32 = 0
+            _ = _NSGetExecutablePath(nil, &size)
+            var path = [CChar](repeating: 0, count: Int(size))
+            guard _NSGetExecutablePath(&path, &size) == 0 else { throw TMouth.Failure.failed }
+            if let executable = try restartPath(path) {
+                // Bundle.main takes the link's folder on first launch. Keep
+                // argv[0] so the second launch still takes this branch.
+                execv(executable, CommandLine.unsafeArgv)
+                throw TMouth.Failure.failed
+            }
+        } catch {
+            exit(command.report(error))
+        }
+        LaunchSeams.installReaders()
+        exit(command.run(Array(CommandLine.arguments.dropFirst())))
+    }
+
+    /// Match the last path component byte for byte, without decoding argv.
+    static func isCommand(_ path: UnsafePointer<CChar>) -> Bool {
+        let name = strrchr(path, 47).map { UnsafePointer($0.advanced(by: 1)) } ?? path
+        return strcmp(name, "tmouth") == 0
+    }
+
+    /// A path already resolved by execv needs no further restart.
+    static func restartPath(_ path: UnsafePointer<CChar>) throws -> String? {
+        guard let resolved = realpath(path, nil) else { throw TMouth.Failure.failed }
+        defer { free(resolved) }
+        guard let name = String(validatingCString: resolved) else { throw TMouth.Failure.failed }
+        return strcmp(path, resolved) == 0 ? nil : name
+    }
+}
+
 struct TextMouthApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @StateObject private var libraryViewModel = LibraryViewModel()

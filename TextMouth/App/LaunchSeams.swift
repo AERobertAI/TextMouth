@@ -31,6 +31,12 @@ enum LaunchSeams {
         _ = activation
         // The menu bar's observer of the interface language.
         InterfaceLanguage.installObserver()
+        installReaders()
+    }
+
+    /// The command uses just the two file readers. In particular it never
+    /// installs the log sink, whose events also echo on standard output.
+    @MainActor static func installReaders() {
         // The braille readers' translator: liblouis in the Mac's helper, or
         // in the iPhone app's own process.
         BrailleTranslation.install(BrailleTranslator.ForParsers())
