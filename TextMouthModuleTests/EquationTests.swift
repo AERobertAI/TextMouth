@@ -19,6 +19,22 @@ final class EquationTests: XCTestCase {
         XCTAssertTrue(code.equations.isEmpty)
     }
 
+    /// A standalone MathML part keeps literal names. The Office readers
+    /// still translate declared names and unwind the scope at the close.
+    func testEquationAndOfficeNameScopes() {
+        let scopes: [([String: String], String)] = [([:], "m:mi"), (["math": "usual"], "usual:mi")]
+        for (prefixes, expected) in scopes {
+            var names = OfficeNameScope(usualPrefixes: prefixes)
+            names.enter(["xmlns:m": "math"])
+            names.enter([:])
+            XCTAssertEqual(names.usualElement("m:mi"), expected)
+            names.leave()
+            XCTAssertEqual(names.usualElement("m:mi"), expected)
+            names.leave()
+            XCTAssertEqual(names.usualElement("m:mi"), "m:mi")
+        }
+    }
+
     /// Empty arrays share their storage. Each chapter adds one word to
     /// the chapter array, or 40,000 bytes for 5,000 on either 64-bit app.
     func testChaptersWithoutEquationsKeepOnlyOneArrayReferenceEach() {
