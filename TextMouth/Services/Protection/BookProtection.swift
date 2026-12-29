@@ -83,6 +83,7 @@ enum BookProtection {
             // A new wrapper must never inherit private metadata from
             // the old record. Removal can use the original record again.
             var prior: StoredBookRecord?
+            var additions: SealedBook.Additions?
             switch edit {
             case .protect(let password):
                 guard !book.isPasswordProtected else { throw ProtectionRemoval.Failure.wouldChangeDocument }
@@ -99,13 +100,15 @@ enum BookProtection {
                 next = try book.protectedRow(using: wrapped)
             case .change(let held, let password):
                 let fresh: SealedFile
-                if companions.isEmpty {
+                if companions.isEmpty && !SealedBook.hasAdditions(book, record.info) {
                     fresh = try held.changingPassword(of: book.bookFileURL, to: password, into: destination)
                 } else {
-                    // Only unpack if a new kept copy needs to go inside.
+                    // Only unpack to include a new file or a field that a
+                    // later TextMouth saved in the public record.
                     let unpacked = try ImportStaging.forProtection(of: package, reading: true)
                     defer { unpacked.discard() }
                     var plan = try SealedBook.unpack(held, at: book.bookFileURL, into: unpacked.directory)
+                    plan.takeAdditions(book, record.info)
                     try carryCompanions(companions, of: book, to: unpacked.directory)
                     try plan.includeAdditions(in: unpacked.directory)
                     fresh = try plan.seal(unpacked.directory, to: destination, password: password)
@@ -116,7 +119,9 @@ enum BookProtection {
                 try carryCompanions(readings.filter { $0.path == SealedText.optOut }, of: book, to: folder)
                 try SealedText.changeKey(of: book, from: held.readingKey, to: fresh.readingKey, in: folder)
             case .remove(let held):
-                let plan = try SealedBook.unpack(held, at: book.bookFileURL, into: folder)
+                var plan = try SealedBook.unpack(held, at: book.bookFileURL, into: folder)
+                plan.takeAdditions(book, record.info)
+                additions = plan.additions
                 destination = folder.appendingPathComponent(plan.source)
                 try carryCompanions(companions, of: book, to: folder)
                 // A separately imported wrapper has a new identity.
@@ -125,6 +130,7 @@ enum BookProtection {
                 if original.info.metadata.bookID == book.id { prior = original }
                 file = nil
                 next = try book.restoredRow(from: original.info, in: folder, plan: plan, using: held)
+                additions?.row.restore(over: &next.unknownKeys)
             case .removeNative:
                 prior = record
                 // A stop cannot leave a readable PDF or archive with its
@@ -151,6 +157,9 @@ enum BookProtection {
             )
             // An older content index can predate a hand edit.
             if case .remove = edit { info.state.editedText = next.editedText }
+            additions?.record.restore(over: &info.unknownKeys)
+            additions?.metadata.restore(over: &info.metadata.unknownKeys)
+            additions?.state.restore(over: &info.state.unknownKeys)
             let saved = try info.saveRecord(to: folder)
             try SavedFile.flushAllToDisk(at: folder)
             try checkRecord(of: next, in: folder)
@@ -509,8 +518,8 @@ extension Book {
         row.epubIdentifier = original.epubIdentifier
         row.epubVersion = original.epubVersion
         if original.id == id {
-            row.unknownKeys = UnknownKeys((plan.extraFields ?? [:]).merging(unknownKeys.members) { _, current in current })
-            row.unknownKeys.unreadable = (plan.unreadableFields ?? [:]).merging(unreadableFields) { _, current in current }
+            row.unknownKeys = UnknownKeys(plan.extraFields ?? [:])
+            row.unknownKeys.unreadable = plan.unreadableFields ?? [:]
             row.sourceFilePath = original.sourceFilePath
             row.webSource = original.webSource
         }

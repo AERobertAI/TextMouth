@@ -38,6 +38,41 @@ final class SealedBookTests: XCTestCase {
         return book
     }
 
+    /// A later app added fields to this protected edition. Keep the
+    /// fields on their own objects through another password change.
+    func testLaterFieldsSurviveChangingAndRemoving() throws {
+        var book = try makeBook()
+        book.unknownKeys = UnknownKeys(["earlier": .string("First")])
+        var original = book.makeBookInfo()
+        original.unknownKeys = UnknownKeys(["earlierRecord": .string("First")])
+        try original.save(to: book.tmbDirectory)
+        let wrapped = try BookProtection.apply(.protect(password), to: book)
+        PasswordChangeJournal.finish(book.id)
+        var later = wrapped.book
+        let value = JSONValue.string("Later words 984")
+        later.unknownKeys = UnknownKeys(["later": value])
+        var info = try StoredBookRecord.read(from: later.tmbDirectory).info
+        info.unknownKeys = UnknownKeys(["laterRecord": value])
+        info.metadata.unknownKeys = UnknownKeys(["laterMetadata": value])
+        info.state.unknownKeys = UnknownKeys(["laterState": value])
+        try info.save(to: later.tmbDirectory)
+
+        let change = BookProtection.Edit.change(try XCTUnwrap(wrapped.file), Secret("washers 12"))
+        let changed = try BookProtection.apply(change, to: later)
+        let index = try LibraryPersistenceService.encodedIndex(Library(books: [changed.book]))
+        let record = try Data(contentsOf: TextMouthPaths.bookInfoPath(in: book.tmbDirectory))
+        for bytes in [index, record] { XCTAssertNil(bytes.range(of: Data("Later words 984".utf8))) }
+
+        let restored = try BookProtection.apply(.remove(XCTUnwrap(changed.file)), to: changed.book).book
+        let saved = try StoredBookRecord.read(from: restored.tmbDirectory).info
+        XCTAssertEqual(restored.unknownKeys.members["earlier"], .string("First"))
+        XCTAssertEqual(restored.unknownKeys.members["later"], value)
+        XCTAssertEqual(saved.unknownKeys.members["earlierRecord"], .string("First"))
+        XCTAssertEqual(saved.unknownKeys.members["laterRecord"], value)
+        XCTAssertEqual(saved.metadata.unknownKeys.members["laterMetadata"], value)
+        XCTAssertEqual(saved.state.unknownKeys.members["laterState"], value)
+    }
+
     /// An already synced book has active registers as well as files.
     /// Its saved place has not moved and its sparse details are gone
     /// from the row. Neither usually counts as a sync change.
@@ -736,7 +771,10 @@ final class SealedBookTests: XCTestCase {
         // imported lock gets an empty one which must never supplant it.
         let index = try Data(contentsOf: TextMouthPaths.contentIndexPath(in: package))
         try SavedFile.write(words, to: MarkdownCacheService.cacheURL(for: book))
-        let protected = try BookProtection.apply(.protect(password), to: book).book
+        let first = try BookProtection.apply(.protect(Secret("manual 22")), to: book)
+        var sender = first.book
+        sender.unknownKeys = UnknownKeys(["laterDownload": .string("The sender's subscription")])
+        let protected = try BookProtection.apply(.change(XCTUnwrap(first.file), password), to: sender).book
         addTeardownBlock { ProtectionDetector.forget(protected.bookFileURL) }
         let folder = try makeSandboxDirectory("ExportOneWrapper")
         let outcome = BookExportService.export([BookExportService.offer(for: protected)], kinds: [.originalFile], to: folder)
@@ -769,6 +807,7 @@ final class SealedBookTests: XCTestCase {
         XCTAssertNil(saved.metadata.webSource)
         XCTAssertNil(plain.webSource)
         XCTAssertNil(plain.unknownKeys.members["futureDownload"])
+        XCTAssertNil(plain.unknownKeys.members["laterDownload"])
         XCTAssertTrue(SealedFile.recognizes(protected.bookFileURL))
         XCTAssertTrue(SealedFile.recognizes(exported))
     }

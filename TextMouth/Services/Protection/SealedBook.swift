@@ -15,7 +15,56 @@ struct SealedBook: Codable {
     // them encrypted even when this app cannot tell what they contain.
     let extraFields: [String: JSONValue]?
     let unreadableFields: [String: JSONValue]?
+    // A later TextMouth can extend the public record while this book
+    // has a password. A change takes those fields back inside too.
+    var additions: Additions?
     private static let directoryLimit = 8 * 1_048_576
+
+    /// Keep each set of later keys on its own object. Only the same
+    /// library book may use them, even after an exported file is added
+    /// to another library and protected again there.
+    struct Additions: Codable {
+        let owner: UUID
+        var row = Fields(), record = Fields(), metadata = Fields(), state = Fields()
+
+        /// The two parts of UnknownKeys have different coding rules.
+        /// A later value of the same key always takes precedence.
+        struct Fields: Codable {
+            var members: [String: JSONValue] = [:]
+            var unreadable: [String: JSONValue] = [:]
+
+            /// Fold in the values found at this save.
+            mutating func take(_ keys: UnknownKeys) {
+                members.merge(keys.members) { _, newer in newer }
+                unreadable.merge(keys.unreadable) { _, newer in newer }
+            }
+
+            /// Restore them over the fields of the original document.
+            func restore(over keys: inout UnknownKeys) {
+                var result = UnknownKeys(keys.members.merging(members) { _, newer in newer })
+                result.unreadable = keys.unreadable.merging(unreadable) { _, newer in newer }
+                keys = result
+            }
+        }
+    }
+
+    /// Empty for the ordinary password change, which can stream the
+    /// original without unpacking it. Never keep the public record twice.
+    static func hasAdditions(_ book: Book, _ info: BookInfo) -> Bool {
+        !book.unknownKeys.isEmpty || !info.unknownKeys.isEmpty ||
+            !info.metadata.unknownKeys.isEmpty || !info.state.unknownKeys.isEmpty
+    }
+
+    /// The input package and row have already been checked for identity.
+    mutating func takeAdditions(_ book: Book, _ info: BookInfo) {
+        if additions?.owner != book.id { additions = nil }
+        guard Self.hasAdditions(book, info) else { return }
+        if additions == nil { additions = Additions(owner: book.id) }
+        additions?.row.take(book.unknownKeys)
+        additions?.record.take(info.unknownKeys)
+        additions?.metadata.take(info.metadata.unknownKeys)
+        additions?.state.take(info.state.unknownKeys)
+    }
 
     /// A directory has no digest, an empty file has the digest of zero bytes.
     struct Entry: Codable, Equatable {
