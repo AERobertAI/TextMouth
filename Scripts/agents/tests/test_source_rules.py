@@ -421,3 +421,38 @@ log("fetch.atStep")"""
         self.assertTrue(all("quit-while-held:" in line and "QuitRequest.ask()" in line for line in findings))
         self.write(path, "// NSApp.terminate(nil)\nQuitRequest.ask()\nprocess.terminate() // quit-ok: child process\n")
         self.assertEqual(self.run_lint(), [])
+
+    def test_fixed_fonts_refuses_fixed_sizes_on_ios_and_skips_comments_and_strings(self):
+        """A11Y-GOTO: .system(size:) and .custom(..., fixedSize:) fail under Platform/iOS/; comments, strings, and Mac pass."""
+        path = "TextMouth/Platform/iOS/Views/FontSample.swift"
+        self.write(path, '''Text("a").font(.system(.title3, design: .monospaced))
+Text("b").font(.system(size: 14))
+Text("c").font(.custom("Menlo", size: 14, relativeTo: .body))
+// Text("d").font(.system(size: 20))
+Text("e").font(.custom("Menlo",
+                       fixedSize: 14))
+/* outer /* inner .system(size: 1) */ still comment .system(size: 2) */
+Text("g: .system(size: 9) and .custom(\\"X\\", fixedSize: 9)")
+let raw = #"a "quoted" .system(size: 3)"#
+let note = """
+    .system(size: 12)
+    """
+Text("h").font(.body)
+''')
+        # Mac views are outside Platform/iOS/ and pass.
+        self.write("TextMouth/Views/MacFont.swift", 'Text("m").font(.system(size: 14))\n')
+        findings = self.run_lint(1)
+        self.assertEqual([int(line.split(":")[1]) for line in findings], [2, 5])
+        self.assertTrue(all(f"{path}:" in line and "fixed-fonts:" in line for line in findings))
+        self.write(path, 'Text("a").font(.system(.title3, design: .monospaced))\nText("c").font(.custom("Menlo", size: 14, relativeTo: .body))\n')
+        self.assertEqual(self.run_lint(), [])
+
+    def test_scene_phase_refuses_code_uses_and_skips_comments_and_strings(self):
+        """FR107: scenePhase in code fails anywhere in TextMouth/; comments and strings pass."""
+        path = "TextMouth/Views/PhaseSample.swift"
+        self.write(path, '// @Environment(\\.scenePhase)\nlet note = "scenePhase"\n@Environment(\\.scenePhase) var phase\n')
+        finding, = self.run_lint(1)
+        self.assertIn(f"{path}:3: scene-phase:", finding)
+        self.assertIn("PhoneLifeCycle", finding)
+        self.write(path, '// scenePhase\nlet note = "scenePhase"\n')
+        self.assertEqual(self.run_lint(), [])

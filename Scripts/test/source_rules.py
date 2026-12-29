@@ -48,6 +48,10 @@ LAZY_KEEPERS = frozenset({"filter", "map", "reversed", "dropFirst", "dropLast", 
 LAZY_BINDING = re.compile(r"\b(?:let|var)\s+(\w+)\s*(?::[^=\n]+)?=")
 CONDITION_START = re.compile(r"(?:else\s+)?(?:if|while|switch|for)\b")
 QUIT_CALL = re.compile(r"terminate\(|#selector\([^)]*terminate|\b_?exit\(")
+FIXED_FONTS = (
+    re.compile(r"\.system\(\s*size\s*:"),
+    re.compile(r"\.custom\(\s*[^,()]*(\([^()]*\))?[^,()]*,\s*fixedSize\s*:"),
+)
 
 
 def required(source, pattern):
@@ -480,6 +484,33 @@ def quit_calls(app):
                        "or add // quit-ok: <reason> on the line")
 
 
+def fixed_fonts(app):
+    """The iPhone app draws no fixed-size font (A11Y-GOTO): use Dynamic Type styles or `.custom(_:size:relativeTo:)`."""
+    ios_files = [(path, text) for path, text in app.items() if path.startswith("Platform/iOS/")]
+    if not ios_files:
+        yield "TextMouth/Platform/iOS:1: fixed-fonts: restore Platform/iOS/ or update its path"
+        return
+    for path, text in ios_files:
+        if ".system(" not in text and "fixedSize" not in text:
+            continue
+        code = "\n".join(difflint.mask_swift(text).code)
+        lines = {code.count("\n", 0, match.start()) + 1 for pattern in FIXED_FONTS for match in pattern.finditer(code)}
+        for number in sorted(lines):
+            yield (f"TextMouth/{path}:{number}: fixed-fonts: use a Dynamic Type text style or "
+                   ".custom(_:size:relativeTo:) instead of a fixed-size font")
+
+
+def scene_phase(app):
+    """No code reads SwiftUI's `scenePhase` (FR107): it never changes under the iPhone's UIKit scene delegate."""
+    for path, text in app.items():
+        if "scenePhase" not in text:
+            continue
+        for number, line in enumerate(difflint.mask_swift(text).code, 1):
+            if "scenePhase" in line:
+                yield (f"TextMouth/{path}:{number}: scene-phase: observe PhoneLifeCycle or "
+                       "PlatformApplication instead of SwiftUI's scenePhase")
+
+
 class MissingFixture(Exception):
     """An older commit may have no Swift file defining one of the rules."""
 
@@ -520,6 +551,8 @@ def check_sources(read_folder):
         yield from debug_names(app, {f"{name}/{path}": text for name in UNIT_TESTS for path, text in sources(name).items()})
         yield from lazy_first(app)
         yield from quit_calls(app)
+        yield from fixed_fonts(app)
+        yield from scene_phase(app)
         # Last, since a commit from before B145's cure lacks its container.
         folder, fixture = "TextMouth", scroll_fields.CONTAINER
         yield from scroll_fields.findings(app)
