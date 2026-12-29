@@ -1498,6 +1498,8 @@ extension StoreFetch {
             staged.append((file, try await stage(file, from: bookFolder)))
         }
         guard await mayReplace() else { throw UpdateDeferred() }
+        let writer = try Self.lockAudio(in: package, changing: arriving.map(\.file.path) + plan.remove)
+        defer { if let writer { close(writer) } }
         try Self.requirePackage(package, holding: stored)
         guard try currentPlan() == plan else { throw UpdateDeferred() }
 

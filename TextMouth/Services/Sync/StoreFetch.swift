@@ -892,6 +892,8 @@ struct StoreFetch: Sendable {
                 }
                 defer { try? FileManager.default.removeItem(at: staged) }
                 // A download may have taken minutes. Recheck before replacing anything.
+                let writer = try Self.lockAudio(in: package, changing: [file.path])
+                defer { if let writer { close(writer) } }
                 try Self.requirePackage(package, holding: pointer)
                 state = try self.destination(package, for: file, replacing: previous, in: bookFolder, listed: &listed)
                 if try isDoubtful(), try StoreBackup.isRemnant(destination, of: staged) { state = .install }
@@ -977,6 +979,18 @@ struct StoreFetch: Sendable {
     }
 
     // MARK: The steps a fetch and an update share
+
+    /// Edit Audio and Kept Copies use this same package lock. Take it
+    /// only for the synchronous check and install, never over a download.
+    /// An update that finds an editor writing can try again later.
+    static func lockAudio(in package: URL, changing paths: [String]) throws -> Int32? {
+        guard paths.contains(where: { $0.hasPrefix(AudioEditPackage.folderName + "/") || $0 == BookOrigin.originalTakeFileName }) else {
+            return nil
+        }
+        do { return try AudioEditHistoryStore.lockPackage(package, bookFile: package.lastPathComponent) }
+        catch AudioEditError.missingAudio { throw PackageGone() }
+        catch { throw UpdateDeferred() }
+    }
 
     /// The package went away while its files arrived: the book was deleted, or moved to another folder. The work
     /// stops there, and a book that moved goes on at its new place the next time it is fetched or updated.

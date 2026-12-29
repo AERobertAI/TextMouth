@@ -43,6 +43,27 @@ final class SyncBothFilesKeptTests: XCTestCase {
         return devices
     }
 
+    /// The download finishes while Put Back holds the package. Neither
+    /// that history nor its sounds can change until the writer is done.
+    func testAnAudioUpdateWaitsForPutBack() async throws {
+        let file = "minutes.wav", devices = try await makeDevices(texts: [file: "book"], source: file)
+        let mac = try XCTUnwrap(devices.first), phone = try XCTUnwrap(devices.last)
+        let path = AudioEditPackage.takesFolder + "/correction.caf"
+        try write("spoken", as: path, on: mac)
+        let version = try send(from: mac, source: file)
+        let descriptor = try AudioEditHistoryStore.lockPackage(phone.package, bookFile: file)
+        do {
+            defer { close(descriptor) }
+            do {
+                try await take(version, on: phone, source: file)
+                XCTFail("The download changed a package in use")
+            } catch is StoreFetch.UpdateDeferred {}
+            XCTAssertFalse(FileManager.default.fileExists(atPath: phone.package.appendingPathComponent(path).path))
+        }
+        try await take(version, on: phone, source: file)
+        XCTAssertEqual(try Data(contentsOf: phone.package.appendingPathComponent(path)), Data("spoken".utf8))
+    }
+
     /// Writes `text` as the file `path` of the book on `device`.
     private func write(_ text: String, as path: String, on device: Device) throws {
         let url = device.package.appendingPathComponent(path)
