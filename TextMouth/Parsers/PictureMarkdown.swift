@@ -64,6 +64,37 @@ package enum PictureMarkdown {
             alternativeText.contains { !$0.isWhitespace }
         }
 
+        /// Only these older identifiers can need a document or a byte
+        /// offset to distinguish two pictures with the same short name.
+        package func needsQualification(in format: BookFormat) -> Bool {
+            switch format {
+            case .docx: return !destination.contains("#")
+            case .doc: return destination.utf8.count <= 47 && destination.split(separator: "-").count == 16
+            case .rtf, .rtfd: return Int(destination) != nil
+            case .daisy: return !destination.hasPrefix("/") && !EPUBPictures.hasScheme(destination)
+            default: return false
+            }
+        }
+
+        /// A different explicit address beside the same words can mean a
+        /// different edition. Permit just the reader's known qualifications.
+        fileprivate func canTakeAddress(from image: Image, in format: BookFormat) -> Bool {
+            guard alternativeText == image.alternativeText else { return false }
+            if destination.isEmpty || destination == image.destination { return true }
+            guard needsQualification(in: format) else { return false }
+            switch format {
+            case .docx: return image.destination.hasSuffix("#" + destination)
+            case .doc: return image.destination.hasPrefix("inline")
+            case .rtf, .rtfd: return image.destination.hasPrefix("pict")
+            case .daisy:
+                let name = destination.prefix { $0 != "#" && $0 != "?" }.split(separator: "/").last
+                guard let name, let decoded = String(name).removingPercentEncoding,
+                      image.destination.hasPrefix("/"), let file = image.destination.split(separator: "/").last else { return false }
+                return decoded == String(file).removingPercentEncoding
+            default: return false
+            }
+        }
+
         /// The image from the bracket that closes its alternative text to
         /// its end, "](<source>)", as UTF-8 offsets into the Markdown.
         fileprivate var afterAlternativeText: Range<Int> {
@@ -88,14 +119,14 @@ package enum PictureMarkdown {
     /// Give an earlier reading its file names for export. Only matching
     /// pictures in the same order can supply an address. Copy the rest,
     /// including every mark on a description, from the saved reading.
-    package static func restoringAddresses(in saved: String, from named: String) -> String? {
+    package static func restoringAddresses(in saved: String, from named: String, format: BookFormat) -> String? {
         let earlier = images(in: saved)
         let latest = images(in: named)
         guard !earlier.isEmpty, earlier.count == latest.count else { return nil }
         var copy = ""
         var start = 0
         for (old, new) in zip(earlier, latest) {
-            guard old.alternativeText == new.alternativeText else { return nil }
+            guard old.canTakeAddress(from: new, in: format) else { return nil }
             guard !new.destination.isEmpty, old.destination != new.destination else { continue }
             copy.append(contentsOf: original(start..<old.afterAlternativeText.lowerBound, in: saved))
             copy.append(contentsOf: original(new.afterAlternativeText, in: named))
@@ -109,13 +140,23 @@ package enum PictureMarkdown {
     /// A reading without picture syntax can take the missing places only
     /// if all its other markup survives, including link destinations.
     /// A saved picture marker can carry a correction. Never replace it.
-    package static func sameMarkup(addingPicturesTo saved: String, from named: String) -> Bool {
+    package static func sameMarkup(addingPicturesTo saved: String, from named: String, format: BookFormat) -> Bool {
         guard !saved.contains(MarkdownPictureMarker.prefix) else { return false }
+        let text = unweaving(named)
+        let earlier = images(in: saved)
+        let latest = images(in: text)
+        guard latest.count > earlier.count else { return false }
+        // The newly visible pictures may fall between earlier ones.
+        // Require every earlier place to occur again, in reading order.
+        var remaining = latest[...]
+        for old in earlier {
+            guard let match = remaining.firstIndex(where: { old.canTakeAddress(from: $0, in: format) }) else { return false }
+            remaining = remaining.suffix(from: match + 1)
+        }
 
         /// Compare the author's words where an image went. A standalone
         /// picture paragraph can leave a blank line or an extra space.
-        func apartFromPictures(_ text: String) -> (markup: String, count: Int) {
-            let pictures = findImages(in: imageBytes(text), withDestinations: false)
+        func apartFromPictures(_ text: String, _ pictures: [Image]) -> String {
             var markup = ""
             var start = 0
             for picture in pictures {
@@ -124,14 +165,13 @@ package enum PictureMarkdown {
                 start = picture.range.upperBound
             }
             markup.append(contentsOf: original(start..<text.utf8.count, in: text))
-            return (HTMLReadingText.collapsingWhitespace(markup).trimmingCharacters(in: .whitespacesAndNewlines), pictures.count)
+            return HTMLReadingText.collapsingWhitespace(markup).trimmingCharacters(in: .whitespacesAndNewlines)
         }
 
-        let old = apartFromPictures(saved)
-        let new = apartFromPictures(unweaving(named))
-        guard new.count > old.count else { return false }
+        let old = apartFromPictures(saved, earlier)
+        let new = apartFromPictures(text, latest)
         // Text saved before the literal writer lacks its punctuation escapes.
-        return old.markup == new.markup || MarkdownLiteral.escaped(old.markup) == new.markup
+        return old == new || MarkdownLiteral.escaped(old) == new
     }
 
     /// Skip copying a chapter when no image can start in it. The full

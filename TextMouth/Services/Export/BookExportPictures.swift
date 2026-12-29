@@ -195,7 +195,7 @@ final class BookExportPictures {
             }), !cancellation.isCancelled, named != saved, named.contains("!["),
                   (try? PictureMarkdown.checkForDescriptions(saved)) != nil,
                   (try? PictureMarkdown.checkForDescriptions(named)) != nil else { return bytes }
-            if let matched = PictureMarkdown.restoringAddresses(in: saved, from: named) {
+            if let matched = PictureMarkdown.restoringAddresses(in: saved, from: named, format: original.format) {
                 // The same caption can belong to another edition. Most
                 // readings differ only in their addresses. Earlier ones
                 // can lack escapes or the first chapter marker as well.
@@ -204,7 +204,7 @@ final class BookExportPictures {
             }
             // KFX and some DAISY sentences used to omit whole images.
             // Equal spoken words alone could replace a heading or link.
-            guard PictureMarkdown.sameMarkup(addingPicturesTo: saved, from: named) else { return bytes }
+            guard PictureMarkdown.sameMarkup(addingPicturesTo: saved, from: named, format: original.format) else { return bytes }
             return Data(named.utf8)
         }
     }
@@ -231,11 +231,7 @@ final class BookExportPictures {
             guard [.docx, .doc, .rtf, .rtfd].contains(format),
                   let saved = ContentMarkdown.exactText(of: bytes),
                   (try? PictureMarkdown.checkForDescriptions(saved)) != nil else { return false }
-            return PictureMarkdown.images(in: saved).contains { image in
-                let name = image.destination
-                if format == .docx { return !name.contains("#") }
-                return Int(name) != nil || (format == .doc && name.contains("-"))
-            }
+            return PictureMarkdown.images(in: saved).contains { $0.needsQualification(in: format) }
         default: return false
         }
     }

@@ -659,6 +659,23 @@ final class BookExportPictureTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: cache), saved)
     }
 
+    /// An empty address invites recovery. A different record number
+    /// beside it warns that even matching words name another picture.
+    func testMissingAddressCannotReplaceAnExplicitRecordNumber() throws {
+        var fixture = MOBIFixture()
+        fixture.html = #"<html><body><p><img recindex="1" alt="Plan"/> <img recindex="2" alt="Key"/></p></body></html>"#
+        fixture.resources = [Array(ExportPictureFixtures.png)]
+        let book = try makePictureBook(holding: writeMOBI(fixture.data()), format: .mobi, suffix: "mobi")
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let saved = Data("![Plan](<recindex:9>) ![Key](<>)".utf8)
+        try SavedFile.write(saved, to: cache)
+        let result = try exportPictureBook(book, by: EPUBExportWriter())
+        XCTAssertEqual(result.pictureLosses.map(\.count), [2])
+        let made = try XCTUnwrap(result.exported.first)
+        XCTAssertNil(try member("OEBPS/images/picture-1.png", of: made))
+        XCTAssertEqual(try Data(contentsOf: cache), saved)
+    }
+
     /// A different link can have exactly the same spoken words. Recovering
     /// a missing picture must not change the destination of that link.
     func testRecoveringAPictureCannotReplaceALinkInAnEarlierReading() throws {
@@ -686,12 +703,38 @@ final class BookExportPictureTests: XCTestCase {
     /// a caption and even an identical number of images are significant.
     func testRecoveringExtraPicturesRequiresTheSameMarkup() {
         let named = "![](<kfx:1>)\n\n台北\\. ![路線](<kfx:2>)"
-        XCTAssertTrue(PictureMarkdown.sameMarkup(addingPicturesTo: "台北. 路線", from: named))
-        XCTAssertTrue(PictureMarkdown.sameMarkup(addingPicturesTo: "台北\\. ![路線](<>)", from: named))
-        XCTAssertFalse(PictureMarkdown.sameMarkup(addingPicturesTo: "# 台北\\. 路線", from: named))
-        XCTAssertFalse(PictureMarkdown.sameMarkup(addingPicturesTo: "台北\\. 時間", from: named))
-        XCTAssertFalse(PictureMarkdown.sameMarkup(addingPicturesTo: named, from: named))
-        XCTAssertFalse(PictureMarkdown.sameMarkup(addingPicturesTo: "", from: ""))
+        /// Try the same book against each of its possible earlier readings.
+        func matches(_ reading: String) -> Bool {
+            PictureMarkdown.sameMarkup(addingPicturesTo: reading, from: named, format: .kfx)
+        }
+        XCTAssertTrue(matches("台北. 路線"))
+        XCTAssertTrue(matches("台北\\. ![路線](<>)"))
+        XCTAssertTrue(matches("台北\\. ![路線](<kfx:2>)"))
+        XCTAssertFalse(matches("台北\\. ![路線](<kfx:9>)"))
+        XCTAssertFalse(matches("# 台北\\. 路線"))
+        XCTAssertFalse(matches("台北\\. 時間"))
+        XCTAssertFalse(matches(named))
+        XCTAssertFalse(PictureMarkdown.sameMarkup(addingPicturesTo: "", from: "", format: .kfx))
+    }
+
+    /// Only a short name of the right format may gain a part or offset.
+    func testQualifyingOldAddressesPreservesThePicture() {
+        /// Try an earlier and a current address beside the same words.
+        func recovers(_ format: BookFormat, _ old: String, _ new: String) -> Bool {
+            let named = "![Plan](<\(new)>)"
+            return PictureMarkdown.restoringAddresses(in: "![Plan](<\(old)>)", from: named, format: format) == named
+        }
+        XCTAssertTrue(recovers(.docx, "rId7", "word/footnotes.xml#rId7"))
+        XCTAssertFalse(recovers(.docx, "rId7", "word/footnotes.xml#rId9"))
+        XCTAssertFalse(recovers(.docx, "word/document.xml#rId7", "word/footnotes.xml#rId7"))
+        XCTAssertTrue(recovers(.rtf, "-10", "pict501"))
+        XCTAssertFalse(recovers(.rtfd, "Map.png", "pict501"))
+        XCTAssertTrue(recovers(.doc, "a-b-c-d-e-f-1-2-3-4-5-6-7-8-9-0", "inline3717"))
+        XCTAssertFalse(recovers(.doc, "blip9", "inline3717"))
+        XCTAssertTrue(recovers(.daisy, "../images/路線.png", "/images/%E8%B7%AF%E7%B7%9A.png"))
+        XCTAssertFalse(recovers(.daisy, "Plan.png", "/images/Key.png"))
+        XCTAssertFalse(recovers(.daisy, "/east/Plan.png", "/west/Plan.png"))
+        XCTAssertFalse(recovers(.mobi, "recindex:9", "recindex:1"))
     }
 
     /// The description Describe Pictures wrote is the picture's name in the exported book, as TextMouth reads it.
