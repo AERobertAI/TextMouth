@@ -211,6 +211,35 @@ final class KFXWalkTests: XCTestCase {
         XCTAssertEqual(try htmlOf(book), "<p>A line with an inline piece.</p><p>Next.</p>")
     }
 
+    /// Keep an annotated formula even when the name comes first. A
+    /// damaged tree can still have alttext or a separate accessible name.
+    func testInlineMathAndBothAlternatives() throws {
+        let math = "<math><msup><mi>x</mi><mn>2</mn></msup></math>"
+        let book = single([.mixed([
+            .string("Given "), .math(alt: "square", xml: math),
+            .math(alt: "wrong", xml: "<math alttext=\"half\"><mfrac/></math>"),
+            .math(alt: "a < b", xml: "<math>"), .math(alt: "name only")
+        ])])
+        XCTAssertEqual(try words(book), ["Given", "x²", "half", "a", "<", "b", "name", "only"])
+        let markdown = try prepare(book).chapters.map(\.markdown).joined()
+        XCTAssertEqual(markdown.components(separatedBy: "<!-- math: ").count, 3)
+    }
+
+    /// A standalone formula and an XML example can have identical text
+    /// bytes. Only the former has a MathML annotation in the story.
+    func testOnlyTheMathAnnotationTriggersAReading() throws {
+        let math = "<math><msqrt><mi>x</mi></msqrt></math>"
+        let annotation = IonOut.structure([(145, .string(math)), (687, .symbol(690))])
+        var block = single([.raw(.structure([(159, .symbol(270)), (683, .list([annotation]))]))])
+        XCTAssertEqual(try words(block), ["√(x)"])
+        var code = single([.text(math)])
+        let url = try makeSandboxDirectory("KindleEquation").appendingPathComponent("sample.kfx")
+        try Data(code.build()).write(to: url)
+        XCTAssertFalse(EquationSource.contains(in: url, format: .kfx))
+        try Data(block.build()).write(to: url)
+        XCTAssertTrue(EquationSource.contains(in: url, format: .kfx))
+    }
+
     func testHiddenContentVectorsAndPluginsAreSkippedWithTheirChildren() throws {
         let book = single([
             .text("Kept."), .typed(439, [.text("Hidden words.")]), .typed(272, [.text("Vector words.")]),
