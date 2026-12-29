@@ -131,6 +131,11 @@ final class EquationSpeechTests: XCTestCase {
         )
         let italic = "<mi>ⅆ</mi><mo>&#x2062;</mo>"
         try check(over(italic + y, italic + x), "d y over d x")
+        try check(over(d + y, italic + x), "d y over d x")
+        try check(over("<mfrac>\(d)\(x)</mfrac>", d + y), "fraction d over x, over d y, end fraction")
+        try check(over("<msqrt>\(d)</msqrt>", d + x), "fraction square root of d, over d x, end fraction")
+        try check(over(d + y, d + "<mo>−</mo>"), "fraction d y, over d minus, end fraction")
+        try check(over(partial + y, d + x), "fraction partial y, over d x, end fraction")
         try check(over("<mi>data</mi>", d + x), "fraction data, over d x, end fraction")
         try check(over(d + y + "<mo>+</mo>" + x, d + x), "fraction d y plus x, over d x, end fraction")
         try check(over("<mi>a</mi>", d + x), "fraction a, over d x, end fraction")

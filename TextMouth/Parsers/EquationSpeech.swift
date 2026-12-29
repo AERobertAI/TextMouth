@@ -26,6 +26,22 @@ private extension EquationReader.Frame {
     /// Ignore layout and implied products when pairing terms.
     var rowTerms: [Self] { children.flatMap(\.terms).filter { $0.name != "mspace" && !["\u{2062}", "\u{2064}", " "].contains($0.text) } }
 
+    /// A number, name or indexed term can stand alone on a fraction bar.
+    var simpleTerm: Bool { ["mn", "mi", "msub", "msup", "msubsup"].contains(name) }
+    /// A power on the differential sign counts, a root or fraction containing it does not.
+    var differentialSign: String {
+        let sign = name == "msup" ? children.first?.text ?? "" : text
+        return sign == "ⅆ" ? "d" : sign
+    }
+    /// The numerator can be just the operator, as in d/dt.
+    func isDerivative(over denominator: Self) -> Bool {
+        guard denominator.name == "mrow" else { return false }
+        let top = name == "mrow" ? rowTerms : [self], bottom = denominator.rowTerms
+        return top.first?.differentialSign == bottom.first?.differentialSign
+            && Equation.isDifferential(bottom, token: \.differentialSign, operand: \.simpleTerm)
+            && (top.count == 1 || Equation.isDifferential(top, token: \.differentialSign, operand: \.simpleTerm))
+    }
+
     /// A power applies to the whole base. Its first fence may close early, as in (x) + y.
     var needsGrouping: Bool {
         if name == "mn", let sign = text.first { return "+−-".contains(sign) }
@@ -78,11 +94,8 @@ private extension EquationReader.Frame {
         let phrase: W
         switch name {
         case "mfrac":
-            let short = children.allSatisfy { ["mn", "mi", "msub", "msup", "msubsup"].contains($0.name) }
-            let derivative = last.name == "mrow" && base.firstToken == last.firstToken
-                && Equation.isDifferential(last.rowTerms, token: \.text)
-                && (base.name != "mrow" || Equation.isDifferential(base.rowTerms, token: \.firstToken))
-            phrase = stacked ? .choose(a, b) : short || derivative ? .simple(a, b) : .fraction(a, b)
+            let short = children.allSatisfy(\.simpleTerm) || base.isDerivative(over: last)
+            phrase = stacked ? .choose(a, b) : short ? .simple(a, b) : .fraction(a, b)
         case "msqrt", "mroot":
             let root: W = b == "2" ? .squareRoot(a) : b == "3" ? .cubeRoot(a) : .root(b, a)
             return (base.compound ? W.endRoot(root.words(language)) : root).words(language)

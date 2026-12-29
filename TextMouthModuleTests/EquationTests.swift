@@ -38,6 +38,14 @@ final class EquationTests: XCTestCase {
         XCTAssertEqual(second.equations?.map(\.end), [3, 7])
     }
 
+    /// Empty and incomplete products cannot make differential pairs.
+    func testDifferentialsNeedAtLeastOneCompletePair() {
+        XCTAssertFalse(Equation.isDifferential([String](), token: \.self))
+        XCTAssertFalse(Equation.isDifferential(["d", "x", "d"], token: \.self))
+        XCTAssertFalse(Equation.isDifferential(["dx", "y"], token: \.self))
+        XCTAssertTrue(Equation.isDifferential(["∂", "x", "∂", "y"], token: \.self))
+    }
+
     /// A standalone MathML part keeps literal names. The Office readers
     /// still translate declared names and unwind the scope at the close.
     func testEquationAndOfficeNameScopes() {

@@ -248,8 +248,12 @@ package struct Equation: Equatable, Sendable {
     private static let differentials: Set<String> = ["d", "∂", "ⅆ"]
     /// Printed and spoken derivatives share a sequence of pairs, each
     /// starting with a differential sign, never a name beginning in d.
-    static func isDifferential<T>(_ terms: [T], token: (T) -> String) -> Bool {
-        terms.count.isMultiple(of: 2) && terms.indices.allSatisfy { $0 % 2 == 1 || differentials.contains(token(terms[$0])) }
+    static func isDifferential<T>(_ terms: [T], token: (T) -> String, operand: (T) -> Bool = { _ in true }) -> Bool {
+        // The printed row already checked for a product. A saved tree
+        // must also check that a sign has an operand in the next slot.
+        !terms.isEmpty && terms.count.isMultiple(of: 2) && terms.indices.allSatisfy {
+            $0.isMultiple(of: 2) ? differentials.contains(token(terms[$0])) : operand(terms[$0])
+        }
     }
 
     /// A bar tells nothing about its side.
