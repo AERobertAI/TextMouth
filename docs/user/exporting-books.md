@@ -297,9 +297,11 @@ The document's properties hold the book's title, its author when the library has
 ### Word 97-2003 (.doc)
 <!-- id: export-word-97-2003; keys: doc, navigation pane, outline levels; src: TextMouth/Export/WordDocExportWriter.swift, TextMouth/Parsers/CompoundFileWriter.swift, TextMouth/Views/Export/TextExportWriter.swift -->
 
-TextMouth writes Word 97-2003 (.doc) itself on both Mac and iPhone from Word (.docx)'s shared walk.
-Headings use "Heading 1" to "Heading 9" styles with outline levels; body text keeps bold, italic, code font, quotes, lines, RTL, full Unicode, native lists and tables (tabs past 63 columns), the book's language in Normal, and title/author summary properties.
-Unlike .docx, it drops link addresses (keeping their text) and date properties.
+TextMouth writes Word 97-2003 (.doc) itself.
+Headings use Word's own styles, so its navigation pane lists them.
+Emphasis, code, quotations, lists, tables, the book's language, title and author are kept.
+A table of more than 63 columns becomes lines with tabs.
+Links keep their words, not their addresses, and there are no dates.
 
 ### How an EPUB is made
 <!-- id: export-epub-how-made; keys: EPUB 3 writer, walk of content.md, chapters and pages; src: TextMouth/Export/EPUBExportWriter.swift, TextMouth/Export/EPUBPackageBuilder.swift -->
