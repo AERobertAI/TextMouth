@@ -505,7 +505,8 @@ final class PDFExportWriterTests: XCTestCase {
         let (url, pdf) = try export(ExportDocument(book: ExportBookDetails(title: "RTL", language: nil), blocks: [.list(arabicList)]), named: "UntaggedRTL")
         XCTAssertEqual(pdf.problems, [])
         let drawn = try XCTUnwrap(PDFDocument(url: url))
-        let mark = try XCTUnwrap(drawn.findString("e.", withOptions: []).first)
+        // Set from the right, the mark's period stands to the left of its letter.
+        let mark = try XCTUnwrap(drawn.findString("e", withOptions: []).first)
         let text = try XCTUnwrap(drawn.findString(arabicItem, withOptions: []).first)
         XCTAssertGreaterThan(
             mark.bounds(for: try XCTUnwrap(mark.pages.first)).minX,
