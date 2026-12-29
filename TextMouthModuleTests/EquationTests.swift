@@ -60,6 +60,25 @@ final class EquationTests: XCTestCase {
         }
     }
 
+    /// Exercise the same escape shortening as Edit Text. Moving the
+    /// complete line moves the equation. Editing it or deleting it cannot
+    /// turn the next paragraph into a formula.
+    func testEditTextMovesTheLineAndItsMathTogether() throws {
+        let formula = try read("<mfrac><mi>a</mi><mi>b</mi></mfrac>")
+        let line = MarkdownLiteral.forEditing("Ratio \(formula.markdown)\\.") { XCTFail($0) }
+        XCTAssertTrue(line.contains(formula.marker))
+        let before = "🧮 First.\n\n"
+        let moved = try MarkdownDocParser.parseChapterWithStructure(markdown: before + line)
+        XCTAssertEqual(moved.chapter.text, before + "Ratio a/b.")
+        XCTAssertEqual(moved.structure.equations, [(before + "Ratio a/b").utf16.count: formula])
+        let changed = line.replacingOccurrences(of: "a/b", with: "a/c")
+        for text in [changed, ""] {
+            let edited = try MarkdownDocParser.parseChapterWithStructure(markdown: text + "\n\nNext.")
+            XCTAssertTrue(edited.structure.equations.isEmpty)
+            XCTAssertEqual(edited.chapter.text, text.isEmpty ? "Next." : "Ratio a/c.\n\nNext.")
+        }
+    }
+
     /// A saved localized reading is stable when the interface language
     /// changes. Imported markup and markup typed by hand are equally untrusted.
     func testEditedMarkerIsRebuiltAndBounded() throws {

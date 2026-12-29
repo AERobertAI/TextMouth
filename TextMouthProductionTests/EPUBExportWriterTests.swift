@@ -402,6 +402,9 @@ final class EPUBExportWriterTests: XCTestCase {
         XCTAssertEqual(flagged.count, 1)
         XCTAssertTrue(flagged.first?.contains("chapter-1.xhtml") == true)
         let chapter = try text("OEBPS/chapter-1.xhtml", in: url)
+        let reopened = try EPUBParser.prepareBook(url: url)
+        XCTAssertEqual(reopened.chapters.map(\.markdown).joined().components(separatedBy: "<!-- math: ").count, 3)
+        XCTAssertTrue(reopened.chapters.contains { $0.chapter.text.contains("Ratio x².") })
         let document = try ExportDocumentWalker.document(fromMarkdown: body, book: Self.book, options: HTMLExportWriter().walkOptions)
         for output in [chapter, try HTMLExportWriter.page(of: document)] {
             XCTAssertEqual(output.components(separatedBy: "<msup>").count, 3, output)
@@ -409,6 +412,9 @@ final class EPUBExportWriterTests: XCTestCase {
             XCTAssertTrue(output.contains("Ratio <math "), output)
         }
         XCTAssertEqual(document.blocks.map(\.plainText), ["Ratio x².", "Term Power\nx x²"])
+        let written = try MarkdownExportWriter.markdown(of: document)
+        XCTAssertFalse(written.contains("<!-- math: "))
+        XCTAssertTrue(try MarkdownDocParser.parseChapter(markdown: written).text.contains("Ratio x²."))
         let words = BrailleExportBlocks.printBlocks(of: document).map { $0.block.text }
         XCTAssertTrue(words.contains("Ratio x²."), "\(words)")
         XCTAssertFalse(words.joined().contains("<!--"))
