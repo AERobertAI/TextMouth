@@ -133,4 +133,23 @@ final class RightToLeftLayoutTests: XCTestCase {
             }
         }
     }
+
+    // MARK: - Directional SF Symbols
+
+    /// Breadcrumb separator, substitution arrow, and paragraph skip icons use
+    /// logical SF Symbol names that mirror in RTL instead of fixed .left/.right.
+    func testDirectionalSymbolsUseLogicalNames() {
+        XCTAssertEqual(BreadcrumbBar.separatorSymbol, "chevron.forward")
+        XCTAssertEqual(SubstitutionRuleRow.replacementArrowSymbol, "arrow.forward")
+        XCTAssertEqual(SkipUnit.paragraph.iconName(forward: false), "text.justify.leading")
+        XCTAssertEqual(SkipUnit.paragraph.iconName(forward: true), "text.justify.trailing")
+        for symbol in [
+            BreadcrumbBar.separatorSymbol,
+            SubstitutionRuleRow.replacementArrowSymbol,
+            SkipUnit.paragraph.iconName(forward: false),
+            SkipUnit.paragraph.iconName(forward: true),
+        ] {
+            XCTAssertNotNil(NSImage(systemSymbolName: symbol, accessibilityDescription: nil), "Missing SF Symbol: \(symbol)")
+        }
+    }
 }

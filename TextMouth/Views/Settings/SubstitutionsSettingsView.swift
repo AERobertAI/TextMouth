@@ -464,6 +464,9 @@ struct SubstitutionRuleRow: View {
         })
     }
 
+    /// Logical forward arrow so pattern -> replacement mirrors in RTL layouts.
+    static let replacementArrowSymbol = "arrow.forward" // l10n: no (SF Symbol name)
+
     /// The rule's name, pattern, replacement, and option tags, dimmed while
     /// the rule is disabled. Clicking it opens the editor, as clicking a rule
     /// always has. VoiceOver hears the same facts in the row's label, so the
@@ -481,7 +484,7 @@ struct SubstitutionRuleRow: View {
                         .foregroundColor(.primary)
                         .lineLimit(1)
 
-                    Image(systemName: "arrow.right")
+                    Image(systemName: Self.replacementArrowSymbol)
                         .font(.caption2)
                         .foregroundColor(.secondary)
 

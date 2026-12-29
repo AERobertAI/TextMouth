@@ -485,6 +485,9 @@ struct TimeRemainingBar: View {
 // MARK: - Breadcrumb Bar
 
 struct BreadcrumbBar: View {
+    /// Logical forward chevron so the breadcrumb separator mirrors in RTL layouts.
+    static let separatorSymbol = "chevron.forward" // l10n: no (SF Symbol name)
+
     let path: String
     let onNavigate: (String) -> Void
     let onNavigateRoot: () -> Void
@@ -497,7 +500,7 @@ struct BreadcrumbBar: View {
 
             let parts = path.components(separatedBy: "/")
             ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
-                Image(systemName: "chevron.right")
+                Image(systemName: Self.separatorSymbol)
                     .foregroundColor(.secondary)
                     .accessibilityHidden(true)
 
