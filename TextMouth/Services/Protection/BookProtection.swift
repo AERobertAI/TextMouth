@@ -33,10 +33,17 @@ enum BookProtection {
               FileIdentity(itemAt: book.bookFileURL) != nil,
               StoreFetch.pointer(in: package)?.files.contains(where: { !$0.onThisDevice && $0.travels }) != true
         else { throw ProtectionRemoval.Failure.couldNotWrite }
-        let record = try StoredBookRecord.read(from: package).info
-        guard record.metadata.bookID == book.id, record.metadata.originalFileName == book.bookFileURL.lastPathComponent
-        else { throw ProtectionRemoval.Failure.wouldChangeDocument }
+        try checkRecord(of: book, in: package)
         return package
+    }
+
+    /// The sealed directory must agree with the record that will be
+    /// restored. Verify the new record by the same rule before exchange.
+    private static func checkRecord(of book: Book, in folder: URL) throws {
+        let saved = try StoredBookRecord.read(from: folder).info.metadata
+        guard saved.bookID == book.id, saved.originalFileName == book.bookFileURL.lastPathComponent,
+              saved.format == book.format, saved.md5Hash == book.md5Hash
+        else { throw ProtectionRemoval.Failure.wouldChangeDocument }
     }
 
     /// The source check runs twice. A failed read, a later edit, an
@@ -145,9 +152,14 @@ enum BookProtection {
                 let original = try StoredBookRecord.read(from: folder)
                 prior = original.info.metadata.bookID == book.id ? original : nil
             } else { prior = nil }
-            try next.bookInfo(replacing: prior, contentIndex: nil, revisionFloor: record.info.state.revision ?? 0,
-                              takingStandingReadingState: false).saveRecord(to: folder)
+            let saved = try next.bookInfo(
+                replacing: prior, contentIndex: nil, revisionFloor: record.info.state.revision ?? 0,
+                takingStandingReadingState: false
+            ).saveRecord(to: folder)
             try SavedFile.flushAllToDisk(at: folder)
+            try checkRecord(of: next, in: folder)
+            guard try FileDigest.sha256(of: TextMouthPaths.bookInfoPath(in: folder)) == SHA256.hash(data: saved).lowercaseHex
+            else { throw FileImportError.recordNotReadBack }
 
             // Do not allow a pending record save between the final check
             // and the exchange. Never fall back to two renames.

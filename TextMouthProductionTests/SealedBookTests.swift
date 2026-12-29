@@ -591,6 +591,13 @@ final class SealedBookTests: XCTestCase {
         book.filePath = outside.path
         XCTAssertThrowsError(try BookProtection.apply(.protect(password), to: book))
         book.filePath = inside
+        // A mismatched record could be sealed but would be rejected on
+        // removal when the restored format disagreed with the directory.
+        var stale = book
+        stale.format = .html
+        try stale.makeBookInfo().save(to: book.tmbDirectory)
+        XCTAssertThrowsError(try BookProtection.apply(.protect(password), to: book))
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), words)
         let other = try makeBook()
         try other.makeBookInfo().save(to: book.tmbDirectory)
         XCTAssertThrowsError(try BookProtection.apply(.protect(password), to: book))
