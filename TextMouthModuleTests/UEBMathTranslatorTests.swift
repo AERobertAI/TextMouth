@@ -254,4 +254,75 @@ final class UEBMathTranslatorTests: XCTestCase {
             }
         }
     }
+
+    /// GTM 2014 examples whose Grade 1 indicator placement was revised by ICEB's July 2025 Section 1.7.3.
+    private static let revised2025Grade1Examples: [String: String] = [
+        "GTM 7.7|x_1^2 = y_2^3": "⠭⠰⠢⠼⠁⠔⠼⠃⠀⠐⠶⠀⠽⠰⠢⠼⠃⠔⠼⠉",
+        "GTM 7.7|x^2_k": "⠭⠰⠔⠼⠃⠢⠅",
+        "GTM 7.9|sum_{x=1}^n x_i^2": "⠠⠨⠎⠨⠢⠰⠣⠭⠐⠶⠼⠁⠜⠨⠔⠝⠭⠢⠊⠔⠼⠃",
+        "GTM 8.1|r = sqrt(x^2 + y^2)": "⠰⠗⠀⠐⠶⠀⠰⠰⠩⠭⠔⠼⠃⠐⠖⠽⠔⠼⠃⠬",
+        "GTM 10|A' cup B' = (A cap B)'": "⠰⠰⠠⠁⠶⠨⠖⠠⠃⠶⠀⠐⠶⠀⠐⠣⠠⠁⠨⠦⠠⠃⠐⠜⠰⠶",
+        "GTM 10|[(p or q) and not p] |- q": "⠨⠣⠐⠣⠏⠈⠖⠟⠐⠜⠈⠦⠈⠹⠏⠨⠜⠀⠸⠒⠀⠰⠟",
+        "GTM 11.5.1|f'(x)": "⠋⠰⠶⠐⠣⠭⠐⠜",
+        "GTM 11.5.2|int_2^3 (2x + 1) dx": "⠰⠰⠮⠢⠼⠃⠔⠼⠉⠐⠣⠼⠃⠭⠐⠖⠼⠁⠐⠜⠙⠭",
+        "GTM 11.5.5|forall y in Y exists x in X": "⠘⠁⠽⠀⠘⠑⠀⠰⠠⠽⠀⠘⠢⠭⠀⠘⠑⠀⠰⠠⠭",
+        "GTM 11.5.6|{(x, y) | x + y = 6}": "⠸⠣⠐⠣⠰⠭⠂⠀⠰⠽⠐⠜⠀⠸⠳⠀⠭⠐⠖⠽⠀⠐⠶⠀⠼⠋⠸⠜",
+        "GTM 12.1|AB hat C": "⠠⠁⠠⠃⠰⠐⠱⠠⠉",
+        "GTM 13.1|n -> 0": "⠰⠝⠀⠰⠳⠕⠀⠼⠚",
+    ]
+
+    /// Runs `UEBMathTranslator.braille` against all 219 ICEB worked examples without altering `guideExamples`.
+    func testGuideExamplesMatchTranslator() {
+        var exactCount = 0
+        var revisedCount = 0
+        var fallbackCount = 0
+        for example in Self.guideExamples {
+            let actual = UEBMathTranslator.braille(Data(example.mathML.utf8), contracted: example.contracted)
+            if example.braille.contains("\n") {
+                // Multi-line spatial matrices/systems (GTM 15) intentionally fall back to plain reading.
+                XCTAssertNil(actual, "\(example.section): \(example.label)")
+                fallbackCount += 1
+                continue
+            }
+            let key = "\(example.section)|\(example.label)"
+            if let revised = Self.revised2025Grade1Examples[key] {
+                XCTAssertEqual(actual, revised, "\(example.section): \(example.label)")
+                revisedCount += 1
+            } else {
+                XCTAssertEqual(actual, example.braille, "\(example.section): \(example.label)")
+                exactCount += 1
+            }
+            if let cells = actual {
+                XCTAssertTrue(cells.unicodeScalars.allSatisfy { BrailleCells.isPattern($0) && !BrailleCells.usesEightDots($0) })
+            }
+        }
+        XCTAssertEqual(exactCount, 201)
+        XCTAssertEqual(revisedCount, 12)
+        XCTAssertEqual(fallbackCount, 6)
+    }
+
+    /// Unsupported layouts, unknown symbols, malformed XML, and contractable prose fall back to `nil`.
+    func testUnsupportedConstructsReturnNil() {
+        let unsupported = [
+            "<math><mtable><mtr><mtd><mn>1</mn></mtd></mtr></mtable></math>",
+            "<math><menclose><mi>x</mi></menclose></math>",
+            "<math><mi>ℵ</mi></math>",
+            "<math><mo>⊕</mo></math>",
+            "<math><mtext>the quick brown fox</mtext></math>",
+            "<math><mn>12x</mn></math>",
+            "<math><mfrac><mn>1</mn></mfrac></math>",
+            "<not-xml",
+        ]
+        for mathML in unsupported {
+            XCTAssertNil(UEBMathTranslator.braille(Data(mathML.utf8), contracted: true), mathML)
+            XCTAssertNil(UEBMathTranslator.braille(Data(mathML.utf8), contracted: false), mathML)
+        }
+    }
+
+    /// Uncontracted (Grade 1) UEB omits Grade 1 indicators except lowercase a-j directly after digits (RUEB 5.11.1, 6.5.2).
+    func testUncontractedOmitsGrade1IndicatorsExceptNumericAJ() {
+        let mathML = Data("<math><mi>y</mi><mo>=</mo><mfrac><mrow><mi>x</mi><mo>+</mo><mn>4</mn><mi>c</mi></mrow><mn>2</mn></mfrac></math>".utf8)
+        XCTAssertEqual(UEBMathTranslator.braille(mathML, contracted: false), "⠽⠀⠐⠶⠀⠷⠭⠐⠖⠼⠙⠰⠉⠨⠌⠼⠃⠾")
+        XCTAssertEqual(UEBMathTranslator.braille(mathML, contracted: true), "⠰⠽⠀⠐⠶⠀⠰⠷⠭⠐⠖⠼⠙⠰⠉⠨⠌⠼⠃⠾")
+    }
 }
