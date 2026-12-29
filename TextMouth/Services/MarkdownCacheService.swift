@@ -177,7 +177,7 @@ enum MarkdownCacheService {
             guard book.holdsPlacesToMove, previous?.text.keptBytes != bytes else { return nil }
             guard let snapshot else { throw RereadJournal.NotBegun() }
             do {
-                return try snapshot.movingPlaces(to: content)
+                return try snapshot.movingPlaces(to: content, episode: book.feedLink)
             } catch {
                 throw RereadJournal.NotBegun()
             }
@@ -581,7 +581,7 @@ enum MarkdownCacheService {
         logIncompleteContent(extracted.report, of: book)
         // A switch already moved these before writing. An ordinary rebuild
         // can go ahead even if the old text is unavailable.
-        if !followsSwitch { movedPlaces = snapshot?.movePlaces(to: content) }
+        if !followsSwitch { movedPlaces = snapshot?.movePlaces(to: content, episode: book.feedLink) }
         // A run for the pages that failed records no pages as read (PG16),
         // and neither do pictures or a PDF of which a page keeps its earlier
         // text (B56, B225), nor a reading that recognition stopped in (B252).

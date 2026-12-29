@@ -422,6 +422,24 @@ final class PlaceSnapshotTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: kept.snapshot.folder.path))
     }
 
+    /// The article title still guides parsing, while both a successful move
+    /// and an unreadable old text leave only the episode tag in the log.
+    func testAnArticleMovesItsBookmarkWithoutNamingItself() throws {
+        let kept = try keepMillBook()
+        let episode = FeedBookLink(feedID: UUID(), itemID: "https://example.org/private-record")
+        let revised = kept.markdown.replacingOccurrences(of: "The parish records listed", with: "A correction. The parish records listed")
+        let text = parse(revised, title: kept.title)
+        let moved = try XCTUnwrap(kept.snapshot.movePlaces(to: text, episode: episode))
+        XCTAssertNotEqual(moved.moved.bookmarks.first?.characterOffset, moved.original.bookmarks.first?.characterOffset)
+        try FileManager.default.removeItem(at: kept.snapshot.folder.appendingPathComponent("content.md"))
+        XCTAssertNil(kept.snapshot.movePlaces(to: text, episode: episode))
+        for tag in ["PLACES_RELOCATED", "PLACES_NOT_MOVED"] {
+            XCTAssertEqual(logLineCount("\(tag): \(episode.logTag):"), 1)
+            XCTAssertEqual(logLineCount("\(tag): \(kept.title):"), 0)
+            XCTAssertEqual(logLineCount("\(tag): \(episode.itemID):"), 0)
+        }
+    }
+
     /// A new text equal to the old, with places that have their words, needs
     /// nothing written: no result, the snapshot's folder gone, and no line
     /// of counts, since nothing moved.
