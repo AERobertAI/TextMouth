@@ -2,15 +2,15 @@
 id: FU-FFMPEG2
 title: The bundled FFmpeg's leftovers
 kind: follow-up
-status: in-progress
+status: done
 priority: P2
 platform: mac
 assignee: ffmpegleft
 created: 2026-11-16
-updated: 2026-11-18
+updated: 2026-12-28
 found-by: review-ffmpegbuild
 branch: formats/ffmpeg-leftovers
-merged:
+merged: c5e4c226c
 reason:
 related:
 docs:
@@ -50,3 +50,13 @@ Part merged c5e4c226c on November 18, 2026: the helper's signal-guard self-test 
 ### 2026-12-26, neon-triage, at efb3a92ad (main), 1 line
 
 Compared with the code on December 26, 2026 (0.6.14 and what has joined for 0.6.15), and not checked by anyone else. Done: mid-stream rate/channel/format conversion with libswresample (`TextMouthFFmpeg/Session/session.c`, `swr_alloc_set_opts2`), large-frame/PCM/decoder-error tests, and shared `build/ffmpeg/` source in `Scripts/vendor/ffmpeg/build.py` (branch `formats/ffmpeg-form`). Left: Debug-only signal-guard self-test, `.github/workflows` cache for FFmpeg builds, and the LGPL 2.1 / App Store distribution question.
+
+### 2026-12-28, orchestrator, at cf9d0b06f (main), 3 lines
+
+The last point, a cache of FFmpeg's build on GitHub, is met by what is there. The build goes into `$(OBJROOT)/FFmpeg/<platform>`, inside the folder of build products that `tests.yml` keeps from run to run. In the logs of 0.6.17's complete suites the step "Build FFmpeg" had nothing to do on any Mac. A cache of its own would save about a minute on a Mac that starts from nothing.
+
+The other points were done in November: sound that changes its form partway, the tests of large frames and records, the shared source folder, and the self-test of the helper's signal guard. The question about the licence before a TestFlight or App Store build is QN01.
+
+### 2026-12-28, orchestrator, 1 line
+
+Closed as done: merged in c5e4c226c.

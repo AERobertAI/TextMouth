@@ -9,6 +9,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
 Update TextMouth on every device together.
 After the update, TextMouth reads your DAISY 2.02 text books once more.
 Your place, bookmarks and notes stay at their words.
+Both apps are about 0.3 MB larger.
 
 ### Tables
 
