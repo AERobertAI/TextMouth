@@ -111,7 +111,10 @@ enum BookContentAnalysisService {
         if book.isPasswordProtected {
             guard UnlockedSources.isUnlocked(book.bookFileURL) else { throw BookLockedError() }
             let content = try SealedText.load(book, regenerate: regenerateTextCache) {
-                try readingAsRecorded(book) {
+                if let file = UnlockedSources.sealedFile(for: book.bookFileURL) {
+                    return try SealedBook.read(book, from: file)
+                }
+                return try readingAsRecorded(book) {
                     try BookParser.parse(url: book.bookFileURL, format: book.format)
                 }
             }

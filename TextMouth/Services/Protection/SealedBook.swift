@@ -74,6 +74,28 @@ struct SealedBook: Codable {
                   && $0.size >= 0 && ($0.digest != nil || $0.size == 0) }) else { throw UnlockFailure.damaged }
     }
 
+    /// A cache miss must honor an edit, or use the same text extraction
+    /// that imported this format. These readers need file and sibling
+    /// URLs. The staging area is private and is discarded on every exit.
+    static func read(_ book: Book, from file: SealedFile) throws -> DocumentContent {
+        let stage = try ImportStaging.forProtection(of: book.tmbDirectory, reading: true)
+        defer { stage.discard() }
+        let contents = try unpack(file, at: book.bookFileURL, into: stage.directory)
+        var plain = book
+        plain.tmbDirectoryName = stage.name
+        plain.filePath = stage.directory.appendingPathComponent(contents.source).path
+        plain.format = contents.format
+        if contents.source != PackageFileNames.contentMarkdownFileName, MarkdownCacheService.cacheExists(for: plain) {
+            return try MarkdownCacheService.loadFromCache(for: plain)
+        }
+        guard let text = try MarkdownCacheService.extractedText(for: plain, includesPages: true) else {
+            throw UnlockFailure.damaged
+        }
+        return try MarkdownCacheService.parseMultiChapterMarkdownRefusing(
+            text.markdown, bookTitle: book.title, bookAuthor: book.author
+        )
+    }
+
     /// Compare the digest of every source as it enters the stream with its
     /// earlier inventory. SealedFile then reads the entire result back.
     func seal(_ package: URL, to url: URL, password: Secret) throws -> SealedFile {

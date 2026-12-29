@@ -64,12 +64,25 @@ enum SealedText {
     /// A format or reader change invalidates the copy, as does a change
     /// of how this book reads tables, margins, text or braille characters.
     private static func context(_ book: Book) -> Data {
+        let format = book.format == .comic
+            ? BookFormat.format(forExtension: book.bookFileURL.pathExtension) ?? book.format : book.format
         let fields = ["TextMouth.Reading.1", String(ReadingTextCache.formatVersion),
                       MarkdownCacheService.currentCacheVersion, BookContentIndex.currentVersion,
-                      book.format.rawValue, PageReaderVersions.current(for: book.format) ?? "",
+                      format.rawValue, PageReaderVersions.current(for: format) ?? "",
                       book.tableReading?.rawValue ?? "", book.marginReading?.rawValue ?? "",
                       book.textEncoding ?? "", book.brailleFileCode ?? ""]
         return Data(fields.joined(separator: "\0").utf8)
+    }
+
+    /// Protecting a scanned book can keep its existing reading straight
+    /// away, without a second recognition just to seed the cache.
+    static func seed(from book: Book, in folder: URL, key: SymmetricKey) {
+        guard preference.read(from: TextMouthRuntime.current.preferences), enabled(for: book),
+              book.editedText != nil || (book.cacheFormatVersion == MarkdownCacheService.currentCacheVersion
+                  && book.pageReaderVersion == PageReaderVersions.current(for: book.format)),
+              let content = try? MarkdownCacheService.loadFromCache(for: book),
+              let data = try? seal(content, key: key, aad: context(book)) else { return }
+        try? SavedFile.write(data, to: folder.appendingPathComponent(name))
     }
 
     /// A bad, absent or obsolete copy is just a cache miss. A change of

@@ -82,6 +82,108 @@ final class SealedBookTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: outside), words)
     }
 
+    /// A library file, a note with an anchor, a saved edit and the
+    /// listener's own original survive protection, a change and removal.
+    func testProtectReadChangeAndRemove() throws {
+        var book = try makeBook()
+        let note = "Ask the joiner about the runners."
+        let anchor = TextAnchor(before: "small washers", after: "inside", fraction: 0.4)
+        book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 3, label: note, anchor: anchor)]
+        book.setSkippedHeadings([SkippedHeading(level: 1, label: "Fittings", chapterIndex: 0, characterOffset: 2, anchor: anchor)])
+        book.epubPublisher = "Workshop Editions"
+        let package = book.tmbDirectory
+        let original = try makeSandboxDirectory("Outside").appendingPathComponent("Original.txt")
+        try SavedFile.write(words, to: original)
+        book.sourceFilePath = original.path
+        try book.makeBookInfo().save(to: package)
+        let edit = Data("A dovetail needs no screws.".utf8)
+        try SavedFile.write(edit, to: package.appendingPathComponent("content.md"))
+        let result = try BookProtection.apply(.protect(password), to: book)
+        let protected = result.book
+        XCTAssertTrue(protected.isLocked)
+        XCTAssertEqual(protected.format, .comic)
+        XCTAssertEqual(protected.bookFileURL.path, book.filePath)
+        XCTAssertNotEqual(protected.md5Hash, book.md5Hash)
+        let row = try JSONEncoder().encode(protected)
+        for text in [Data(note.utf8), Data("small washers".utf8), Data("Fittings".utf8), Data("Workshop Editions".utf8), edit, words] {
+            XCTAssertNil(row.range(of: text))
+            for url in try FileManager.default.contentsOfDirectory(at: package, includingPropertiesForKeys: nil) {
+                XCTAssertNil(try Data(contentsOf: url).range(of: text))
+            }
+        }
+        XCTAssertThrowsError(try BookContentAnalysisService.load(book: protected))
+        try UnlockedSources.unlock(fileAt: protected.bookFileURL, format: .comic, password: password)
+        let content: DocumentContent
+        do {
+            defer { UnlockedSources.release(protected.bookFileURL) }
+            content = try BookContentAnalysisService.load(book: protected).content
+        }
+        XCTAssertTrue(content.chapters.map(\.text).joined().contains("dovetail"))
+        let cache = package.appendingPathComponent(SealedText.name)
+        let sealed = try Data(contentsOf: cache)
+        let second = Secret("redrawn 57")
+        let changed = try BookProtection.apply(.change(XCTUnwrap(result.file), second), to: protected)
+        XCTAssertEqual(try Data(contentsOf: cache), sealed)
+        XCTAssertThrowsError(try SealedFile.unlock(book.bookFileURL, password: password))
+        let current = try SealedFile.unlock(book.bookFileURL, password: second)
+        let restored = try BookProtection.apply(.remove(current), to: changed.book).book
+        XCTAssertFalse(restored.isPasswordProtected)
+        XCTAssertEqual(restored.format, book.format)
+        XCTAssertEqual(restored.md5Hash, book.md5Hash)
+        XCTAssertEqual(restored.bookmarks.first?.label, note)
+        XCTAssertEqual(restored.bookmarks.first?.anchor, anchor)
+        XCTAssertEqual(restored.skippedHeadings, book.skippedHeadings)
+        XCTAssertEqual(restored.epubPublisher, book.epubPublisher)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cache.path))
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent("content.md")), edit)
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), words)
+        XCTAssertEqual(try Data(contentsOf: original), words)
+    }
+
+    /// A normal book also opens directly from the source with caching off.
+    /// A stop after exchange can leave the previous extension on the row.
+    func testNoReadingCopyAndAnOldIndex() throws {
+        let book = try makeBook()
+        let result = try BookProtection.apply(.protect(password), to: book)
+        try SealedText.setEnabled(false, for: result.book)
+        try UnlockedSources.unlock(fileAt: book.bookFileURL, format: book.format, password: password)
+        defer { UnlockedSources.release(book.bookFileURL) }
+        let read = try BookContentAnalysisService.load(book: book)
+        XCTAssertTrue(read.content.chapters.map(\.text).joined().contains("small washers"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.appendingPathComponent(SealedText.name).path))
+    }
+
+    /// Failure at the exchange leaves a usable package either way.
+    func testFailedExchangeNeverRemovesTheCurrentBook() throws {
+        let book = try makeBook()
+        let before = try SealedBook.inventory(in: book.tmbDirectory)
+        XCTAssertThrowsError(try BookProtection.apply(.protect(password), to: book, swap: { _, _ in EIO }))
+        XCTAssertEqual(try SealedBook.inventory(in: book.tmbDirectory), before)
+        let result = try BookProtection.apply(.protect(password), to: book)
+        let held = try XCTUnwrap(result.file)
+        let after = try SealedBook.inventory(in: book.tmbDirectory)
+        XCTAssertThrowsError(try BookProtection.apply(.remove(held), to: result.book, swap: { _, _ in EIO }))
+        XCTAssertEqual(try SealedBook.inventory(in: book.tmbDirectory), after)
+        XCTAssertNoThrow(try held.read(book.bookFileURL))
+    }
+
+    /// A stale path, a second row sharing the directory or the listener's
+    /// source as the only file is never authority to replace a package.
+    func testOutsideOrSharedFilesStayUntouched() throws {
+        var book = try makeBook()
+        let outside = try makeSandboxDirectory("Outside").appendingPathComponent("Desk.txt")
+        try SavedFile.write(words, to: outside)
+        let inside = book.filePath
+        book.filePath = outside.path
+        XCTAssertThrowsError(try BookProtection.apply(.protect(password), to: book))
+        book.filePath = inside
+        let other = try makeBook()
+        try other.makeBookInfo().save(to: book.tmbDirectory)
+        XCTAssertThrowsError(try BookProtection.apply(.protect(password), to: book))
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), words)
+        XCTAssertEqual(try Data(contentsOf: outside), words)
+    }
+
     /// Directory entries supplied by another device are untrusted, even
     /// after their envelope has been authenticated.
     func testAnUnsafeNameCannotEscapeTheStagingDirectory() throws {
