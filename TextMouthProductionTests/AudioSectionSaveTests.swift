@@ -184,6 +184,7 @@ final class AudioSectionSaveTests: XCTestCase {
     /// section times from another book. A dangling link is no safer.
     func testLinkedManifestCannotSupplyEditorTimes() throws {
         let (_, book, package) = try sectionBook()
+        try book.saveBookInfoThrowing(contentIndex: BookContentAnalysisService.analyzeAudio(book: book, url: book.bookFileURL).index)
         let manifest = book.bookFileURL.appendingPathComponent(AudioManifest.fileName)
         let other = package.appendingPathComponent("elsewhere.json")
         try FileManager.default.moveItem(at: manifest, to: other)

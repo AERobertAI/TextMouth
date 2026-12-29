@@ -20,28 +20,35 @@ enum AudioEditorTracks: Equatable, Sendable {
     /// A folder of tracks, in the order the book plays them.
     case tracks([AudioEditorTrack])
 
-    /// The reader can still play files in Finder order when the manifest
-    /// is damaged. Never edit on that assumption, or when the index still
-    /// expects sections and the manifest has disappeared. Keep the very
-    /// bytes decoded for comparison with the eventual save.
+    /// The manifest of a book's folder, with the very bytes decoded for
+    /// comparison with the eventual save. Nil when none can be read, and
+    /// the reader plays the files in Finder's order.
+    ///
+    /// Only sections make its state matter, since an edit that doesn't know
+    /// them leaves their times over other sound. A book whose saved index,
+    /// or damaged manifest, still speaks of sections is refused until its
+    /// own manifest can be read. Whole tracks can be edited without one.
     static func manifest(
         in folder: URL, package: URL
     ) throws -> (manifest: AudioManifest, location: AudioManifestLocation, bytes: Data)? {
-        guard !FileImportService.isSymbolicLink(package), !FileImportService.isSymbolicLink(folder)
-        else { throw AudioEditError.fileOutsidePackage }
-        var found: (AudioManifest, AudioManifestLocation, Data)?
-        // Check the expected name itself, even when a dangling link
+        // Look at the expected name itself, even when a dangling link
         // would make the reader's search report no manifest at all.
         let location = AudioManifestLocation.find(in: folder) ?? .forNewManifest(in: folder)
-        if try AudioEditPackage.hasLocalFile(at: location.url) {
-            guard let bytes = try? Data(contentsOf: location.url),
-                  let manifest = try? AudioManifest.decoded(from: bytes) else { throw AudioEditError.sectionTiming }
-            found = (manifest, location, bytes)
-            if manifest.segments?.isEmpty == false { return found }
+        let bytes = try? Data(contentsOf: location.url)
+        let manifest = bytes.flatMap { try? AudioManifest.decoded(from: $0) }
+        let hasSections = manifest?.segments?.isEmpty == false
+        let namesSections = manifest == nil && bytes?.range(of: Data(#""segments""#.utf8)) != nil
+        guard hasSections || namesSections || DatalessFiles.withoutDownloading({
+            (try? BookInfo.load(from: package))?.contentIndex?.audioLayout == .segmented
+        }) else {
+            guard let manifest, let bytes else { return nil }
+            return (manifest, location, bytes)
         }
-        let saved = DatalessFiles.withoutDownloading { try? BookInfo.load(from: package).contentIndex?.audioLayout }
-        guard saved != .segmented else { throw AudioEditError.sectionTiming }
-        return found
+        guard !FileImportService.isSymbolicLink(package), !FileImportService.isSymbolicLink(folder)
+        else { throw AudioEditError.fileOutsidePackage }
+        guard try AudioEditPackage.hasLocalFile(at: location.url), hasSections, let manifest, let bytes
+        else { throw AudioEditError.sectionTiming }
+        return (manifest, location, bytes)
     }
 
     /// The tracks of `book`, read from its package; for a book kept in one

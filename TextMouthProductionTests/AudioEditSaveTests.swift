@@ -233,6 +233,39 @@ final class AudioEditSaveTests: XCTestCase {
         }
     }
 
+    /// A manifest with a slip in it, or one that is a link, never kept whole
+    /// tracks from being edited: the reader plays them all the same. Only
+    /// sections need theirs, even one too damaged to say more than that.
+    func testWholeTracksAreEditedWhateverTheirManifestIsLike() async throws {
+        let cases: [(bytes: String?, linked: Bool, tracks: [String])] = [
+            (#"{"order": ["3.wav", "1.wav",}"#, false, ["1", "2", "3"]),
+            (#"{"order": ["3.wav", "1.wav", "2.flac"]}"#, true, ["3", "1", "2"]),
+            (nil, true, ["1", "2", "3"])
+        ]
+        for (bytes, linked, tracks) in cases {
+            let (model, book, package) = try makeLibraryBookOfTracks(withManifest: false)
+            let manifest = book.bookFileURL.appendingPathComponent(AudioManifest.fileName)
+            let file = linked ? package.appendingPathComponent("elsewhere.json") : manifest
+            if let bytes { try Data(bytes.utf8).write(to: file) }
+            if linked { try FileManager.default.createSymbolicLink(at: manifest, withDestinationURL: file) }
+            let index = try BookContentAnalysisService.analyzeAudio(book: book, url: book.bookFileURL).index
+            try book.saveBookInfoThrowing(contentIndex: index)
+
+            guard case .tracks(let found) = try AudioEditorTracks.of(book) else { return XCTFail("Not a folder of tracks") }
+            XCTAssertEqual(found.map(\.title), tracks)
+            try await withSession(of: book, audioFile: "audio/1.wav", in: model) { session in
+                try await session.perform(.trimEnd(at: 1))
+                let saved = try await session.save()
+                XCTAssertEqual(saved.duration, 1, accuracy: 0.001)
+            }
+        }
+
+        let (_, book, _) = try makeLibraryBookOfTracks(withManifest: false)
+        try Data(#"{"segments": [{"file": "1.wav",}]}"#.utf8)
+            .write(to: book.bookFileURL.appendingPathComponent(AudioManifest.fileName))
+        XCTAssertThrowsError(try AudioEditorTracks.of(book)) { XCTAssertEqual($0 as? AudioEditError, .sectionTiming) }
+    }
+
     /// Changing a sectioned FLAC to Apple Lossless retimes every use
     /// under its new name. A new recording which arrives under the old
     /// name immediately after the exchange must survive cleanup.
