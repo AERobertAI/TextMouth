@@ -19,6 +19,8 @@ enum ChapterRenaming {
         let sections: [AudioSegment]
         /// The language it gives, or nil for a book made before it was kept.
         let language: String?
+        /// Which copy the listener asked us to hear or restore.
+        let sourceDigest: String
 
         /// The folder its sections' files are named from.
         var audioDirectory: URL { location.url.deletingLastPathComponent() }
@@ -44,7 +46,7 @@ enum ChapterRenaming {
               let sections = manifest.segments, !sections.isEmpty,
               let tracks = try? DatalessFiles.withoutDownloading({ try AudioBookParser.trackPaths(in: folder, scan: .package) }),
               !BookManifestEditSessions.hasTrackOnlyInCloud(tracks, of: book, isDataless: isDataless) else { return nil }
-        return Read(location: location, sections: sections, language: manifest.language)
+        return Read(location: location, sections: sections, language: manifest.language, sourceDigest: book.md5Hash)
     }
 
     /// What can be done for the book `read` describes, whose chapters are
@@ -95,6 +97,11 @@ enum ChapterRenaming {
     ) throws -> (edit: BookManifestEdit, count: Int)? {
         try sessions.boundary.perform(.contentAnalysis) { _ in
             let current = sessions.boundary.rebasedToCurrent(book)
+            // Replace Existing keeps the ID. Even the same track names and
+            // times can describe a new recording, and its record can arrive
+            // before its library row.
+            guard current.md5Hash == read.sourceDigest,
+                  current.ownStoredRecord()?.metadata.md5Hash == read.sourceDigest else { return nil }
             guard let location = AudioManifestLocation.find(in: current.bookFileURL) else {
                 throw CocoaError(.fileNoSuchFile)
             }

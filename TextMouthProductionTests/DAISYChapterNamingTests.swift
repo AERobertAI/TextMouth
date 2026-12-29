@@ -413,6 +413,31 @@ final class DAISYChapterNamingTests: XCTestCase {
         XCTAssertEqual(saved.bookTitle, "Corrected title")
     }
 
+    /// Replacement keeps the library ID. A recording with exactly the same
+    /// numbered chapters must not take the names heard in the first book.
+    @MainActor
+    func testNamingLeavesAReplacementWithTheSameChapterTimesAlone() async throws {
+        let (_, book) = try await importToLibrary(audio: "a.wav")
+        let read = try XCTUnwrap(ChapterRenaming.read(book))
+        var renamed = read.sections
+        let first = try XCTUnwrap(renamed.indices.first)
+        renamed[first].title = "Ferry schedules"
+        var replacement = book
+        replacement.md5Hash = FingerprintHasher.md5.digestOfData(Data("A different recording".utf8))
+        var record = try BookInfo.load(from: book.tmbDirectory)
+        record.metadata.md5Hash = replacement.md5Hash
+        try record.save(to: book.tmbDirectory)
+
+        // The package may arrive before the row, or both may have arrived.
+        for row in [book, replacement] {
+            let saved = try BookManifestEditSessions.shared.queue.sync {
+                try ChapterRenaming.write(renamed, over: read, of: row)
+            }
+            XCTAssertNil(saved)
+            XCTAssertEqual(ChapterRenaming.read(row)?.sections, read.sections)
+        }
+    }
+
     /// A new heading with the old start can still cut off a listener's
     /// place. The look must leave the six-second section in the record.
     @MainActor
