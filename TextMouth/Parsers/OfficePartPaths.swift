@@ -114,6 +114,6 @@ package struct OfficeRelationships {
     /// `suffix`; nil when none is of that kind. The order makes a damaged
     /// package's choice the same at every reading.
     package func firstPart(ofKind suffix: String) -> String? {
-        types.filter { $0.value.hasSuffix(suffix) }.keys.sorted().lazy.compactMap(part(for:)).first
+        types.filter { $0.value.hasSuffix(suffix) }.keys.sorted().firstResult(part(for:))
     }
 }

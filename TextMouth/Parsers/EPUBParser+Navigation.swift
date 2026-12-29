@@ -1,6 +1,7 @@
 import Foundation
 import SwiftSoup
 import TextMouthArchives
+import TextMouthBase
 import ZIPFoundation
 
 extension EPUBParser {
@@ -672,7 +673,7 @@ extension EPUBParser {
     ) -> PageTarget? {
         guard let destination = resolvedDestination(href: href, relativeTo: path) else { return nil }
         let ids = [destination.fragment, entryID].filter { !$0.isEmpty }
-        let label = labels.lazy.compactMap { givenPageLabel($0, ids: ids) }.first
+        let label = labels.firstResult { givenPageLabel($0, ids: ids) }
         return PageTarget(
             path: destination.path,
             fragment: destination.fragment,

@@ -1277,7 +1277,7 @@ extension ShortcutAction {
     /// both follow (REV11).
     func refusal(ofKeys keys: [KeyBinding], holding held: [KeyBinding] = []) -> ShortcutRefusal? {
         let added = keys.filter { !held.contains($0) }
-        if let refused = added.lazy.compactMap(refusal(of:)).first {
+        if let refused = added.firstResult(refusal(of:)) {
             return refused
         }
         let allowed = max(1, held.count)

@@ -158,7 +158,7 @@ package struct PDFExtractionDiagnostics: Equatable, Sendable {
 
     /// The first reason OCR could not run on a page, or nil when it ran
     /// wherever it was needed.
-    package var firstOCRFailureReason: String? { pages.lazy.compactMap(\.couldNotRunReason).first }
+    package var firstOCRFailureReason: String? { pages.firstResult(\.couldNotRunReason) }
 
     // MARK: Sentences
 

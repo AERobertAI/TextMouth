@@ -1362,7 +1362,7 @@ private extension SwiftSoup.Element {
     /// nil for one that stands alone. SwiftSoup keeps its own way there to
     /// itself.
     var document: SwiftSoup.Document? {
-        sequence(first: self, next: { $0.parent() }).lazy.compactMap { $0 as? SwiftSoup.Document }.first
+        sequence(first: self, next: { $0.parent() }).firstResult { $0 as? SwiftSoup.Document }
     }
 }
 
