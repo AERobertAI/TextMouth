@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthBase
 import UIKit
 import XCTest
 @testable import TextMouth
@@ -66,6 +67,6 @@ extension XCTestCase {
 
     /// The view UIKit draws a list with, the first one in `view`'s tree.
     func collection(in view: UIView) -> UICollectionView? {
-        view as? UICollectionView ?? view.subviews.lazy.compactMap { self.collection(in: $0) }.first
+        view as? UICollectionView ?? view.subviews.firstResult { self.collection(in: $0) }
     }
 }

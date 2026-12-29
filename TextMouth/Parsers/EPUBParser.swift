@@ -832,7 +832,7 @@ package enum EPUBParser {
         let termMetas = index.elements(named: "meta").filter {
             $0.attribute(forName: "property")?.stringValue == "dcterms:creator"
         }
-        if let named = termMetas.lazy.compactMap(name(of:)).first {
+        if let named = termMetas.firstResult(name(of:)) {
             return named
         }
         let contributors = index.elements(named: "contributor")

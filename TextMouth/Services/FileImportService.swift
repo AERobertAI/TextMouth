@@ -326,7 +326,7 @@ final class SMILTextSources: NSObject, XMLParserDelegate {
         guard let markup = String(data: data, encoding: .isoLatin1),
               let expression = sourcePatterns[element, default: sourcePattern(of: element)] else { return [] }
         return expression.matches(in: markup, range: NSRange(markup.startIndex..., in: markup)).compactMap { match in
-            [1, 2].lazy.compactMap { Range(match.range(at: $0), in: markup) }.first.map { String(markup[$0]) }
+            [1, 2].firstResult { Range(match.range(at: $0), in: markup) }.map { String(markup[$0]) }
         }
     }
 }

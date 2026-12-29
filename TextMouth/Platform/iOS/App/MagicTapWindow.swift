@@ -269,7 +269,7 @@ final class MagicTapWindow: UIWindow {
         observePresses(presses)
         let downs = presses.filter { $0.phase == .began }
         if !downs.isEmpty { hasSaved = false }
-        if let save = downs.lazy.compactMap(saveAfterDispatch).first { return save }
+        if let save = downs.firstResult(saveAfterDispatch) { return save }
         guard let press = downs.first(where: { $0.key?.keyCode == .keyboardEscape }), let key = press.key else { return nil }
 
         // UIKit owns the press. Check the window it assigned during

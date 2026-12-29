@@ -314,9 +314,9 @@ extension LibraryViewModel: FeedLibraryHost {
     func readyFeedBooksForDeletion(_ books: [Book], fromSync: Bool) -> FeedDownloadInUseError? {
         /// The refusal for the first of `books` in use in one of the ways `uses` lists.
         func refusal(for uses: [(use: FeedBookUse, bookIDs: Set<UUID>)]) -> FeedDownloadInUseError? {
-            books.lazy.compactMap { book in
+            books.firstResult { book in
                 uses.first { $0.bookIDs.contains(book.id) }.map { FeedDownloadInUseError(title: book.title, use: $0.use) }
-            }.first
+            }
         }
         if !fromSync {
             if let work = refusal(for: feedBookUses.filter { $0.use != .openInReader }) { return work }
