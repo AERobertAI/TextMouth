@@ -1,3 +1,4 @@
+import os
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -249,6 +250,45 @@ final class AudioSectionSaveTests: XCTestCase {
         XCTAssertEqual(try urls.map { try Data(contentsOf: $0) }, before)
         XCTAssertEqual(model.bookByID(book.id)?.md5Hash, book.md5Hash)
         XCTAssertTrue(session.hasUnsavedEdits)
+    }
+
+    /// A writer can replace the newly installed recording too. With
+    /// Delete Originals the displaced copy may hold the only original.
+    func testChangedRecordingJustAfterTheExchangeKeepsBothPackages() async throws {
+        let (model, book, package) = try sectionBook()
+        let file = "audio/a.wav"
+        let session = try await AudioEditSession.open(bookID: book.id, audioFile: file, in: model)
+        defer { session.close() }
+        try await session.setPolicyOverride(.delete)
+        try await session.perform(.cut(.init(start: 1, end: 2)))
+        let original = try Data(contentsOf: package.appendingPathComponent(file))
+        let history = try Data(contentsOf: AudioEditPackage.historyURL(in: package))
+        let held = OSAllocatedUnfairLock<URL?>(initialState: nil)
+        defer {
+            if let url = held.withLock({ $0 }) { _ = ImportStaging.removeStagedPackage(at: url) }
+        }
+        let newFile = package.deletingLastPathComponent().appendingPathComponent("take.wav")
+        try ToneWriting.writeWAVE([.init(seconds: 2, frequency: 880, amplitude: 0.5)], to: newFile, sampleRate: Self.rate)
+        let take = try Data(contentsOf: newFile)
+        do {
+            _ = try await model.saveAudioEdits(
+                ofBook: book.id, audioFile: file, timeRoute: session.savedFileRoute,
+                sectionClock: session.timeline.sectionClock, exchange: { staged, live in
+                    if let error = SavedFile.swapItems(staged, live) { return error }
+                    held.withLock { $0 = staged }
+                    do {
+                        try take.write(to: live.appendingPathComponent(file), options: .atomic)
+                    } catch { return EIO }
+                    return nil
+                }
+            )
+            XCTFail("Reported a different recording as the saved edit.")
+        } catch { XCTAssertEqual(error as? AudioEditError, .fileChanged) }
+        let kept = try XCTUnwrap(held.withLock { $0 })
+        XCTAssertEqual(try Data(contentsOf: kept.appendingPathComponent(file)), original)
+        XCTAssertEqual(try Data(contentsOf: AudioEditPackage.historyURL(in: kept)), history)
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(file)), take)
+        XCTAssertEqual(model.bookByID(book.id)?.md5Hash, book.md5Hash)
     }
 
     /// Remove a whole heading's sound, reopen the package and restore it.

@@ -179,7 +179,7 @@ final class AudioSectionSave {
     }
 
     /// Keep both directory locks through the exchange. Refuse a race
-    /// with sync, a reader or a new take, leaving the live package intact.
+    /// with sync, a reader or a new take without discarding either writer's work.
     func publish(_ book: Book, index: BookContentIndex, request: AudioEditBookRender.Request, exchange: Exchange) throws {
         try stage.published(book).saveBookInfoThrowing(contentIndex: index, inPackageAt: stage.directory)
         // Let an open Edit Manifest session recognize our write only
@@ -211,10 +211,12 @@ final class AudioSectionSave {
             guard request.mayReplace() else { throw AudioEditError.bookIsOpen }
             try request.checkCancellation()
             if let failure = exchange(holding, stage.destination) { throw POSIXError(errno: failure) }
-            // An outside writer need not take the editor's lock. Restore
-            // its last-moment change only over our own untouched copy.
-            guard (try? Self.snapshot(holding)) == before else {
-                if (try? Self.snapshot(stage.destination)) == prepared {
+            // An outside writer can touch either name. Never discard
+            // the old recording unless the intended edit is in place.
+            let displaced = try? Self.snapshot(holding)
+            let installed = try? Self.snapshot(stage.destination)
+            guard displaced == before, installed == prepared else {
+                if installed == prepared {
                     _ = SavedFile.swapItems(holding, stage.destination)
                 }
                 throw AudioEditError.fileChanged
