@@ -275,6 +275,50 @@ final class AudioEditTimelineTests: XCTestCase {
         XCTAssertEqual(firstSave.moved(cut), moved)
     }
 
+    /// Adding two clip lengths and reading one stored tick can differ
+    /// by a fraction of a frame at the very same sound.
+    func testBookmarkAtAFractionalJoinFollowsTheSoundAfterAPaste() throws {
+        /// A tenth plus two tenths puts the next clip just past tick 3.
+        func index(_ ticks: Int) throws -> BookContentIndex {
+            let clips = [
+                AudioClip(file: "b", startTime: 0, endTime: 0.1),
+                AudioClip(file: "c", startTime: 0, endTime: 0.2),
+                AudioClip(file: "a", startTime: 0, endTime: Double(ticks) / 10)
+            ]
+            let section = try XCTUnwrap(AudioSegment(title: "Stops", clips: clips))
+            let chapter = Chapter(title: section.title, text: String(repeating: " ", count: ticks + 3))
+            return BookContentIndex.build(fromChapters: [chapter], format: .audio, audioSegments: [section])
+        }
+        var timeline = makeTimeline(seconds: 1)
+        timeline.sectionClock = .init(duration: 1)
+        try timeline.applyRearranging(.insertSilence(at: 0, duration: 0.1))
+        let current = try index(11)
+        let sections = try AudioEditPlaces.Sections(
+            book: "after", track: .init(before: "a", after: "a"), previous: index(10),
+            current: current, from: nil, to: XCTUnwrap(timeline.sectionClock)
+        )
+        let change = AudioEditPlaces.Change(
+            from: .init(book: "before"), to: .init(book: "after"), route: .init(), sections: sections
+        )
+        let edition = AudioEditPlaces.Edition(book: "after", index: current, changes: [change])
+        let note = AudioEditPlaces.Mark(file: change.from, at: .init(chapter: 0, offset: 3))
+        XCTAssertEqual(edition.moved(note)?.at.offset, 4)
+    }
+
+    /// A move starting right after the phrase does not split it, even
+    /// when an earlier trim leaves its end a fraction past the same frame.
+    func testMoveBesideATrimmedPhraseKeepsItsExactEdge() throws {
+        var timeline = makeTimeline(seconds: 2)
+        timeline.sectionClock = .init(duration: 2)
+        try timeline.applyRearranging(.trimStart(to: 0.1))
+        try timeline.applyRearranging(.move(.init(start: 0.3, end: 0.5), to: 1))
+        let clock = try XCTUnwrap(timeline.sectionClock)
+        let phrase = try clock.speech(from: 0.1, to: 0.4)
+        XCTAssertEqual(phrase.start, 0)
+        XCTAssertEqual(phrase.end, 0.3)
+        XCTAssertThrowsError(try clock.speech(from: 0.1, to: 0.401))
+    }
+
     /// A second track's edit changes the book hash, so undoing the
     /// first cut cannot take a shortcut back to the original edition.
     func testUndoRestoresTheNoteInTheRightUseWhileAnotherTrackStaysCut() throws {

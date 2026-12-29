@@ -118,6 +118,9 @@ enum AudioEditPlaces {
             let ordinal: Int?
             let before, after: Double
             let old, new: AudioTimeRange
+
+            /// The samples played by this use in the rendered file.
+            var rendered: AudioTimeRange { .init(start: after, end: after + new.duration) }
         }
 
         let book: String
@@ -196,8 +199,9 @@ enum AudioEditPlaces {
                     if clip < ordinal { break }
                     here = clip == ordinal
                 } else {
-                    if time < use.old.start { break }
-                    here = time < use.old.end
+                    let point = use.old.snapped(time)
+                    if point < use.old.start { break }
+                    here = point < use.old.end
                 }
                 if here {
                     trace.clip = use.ordinal
@@ -208,18 +212,18 @@ enum AudioEditPlaces {
                     for (steps, reverse) in [(undo, true), (make, false)] {
                         for step in steps {
                             let span = reverse ? step.new : step.old
-                            if step.old.start != step.new.start, sample >= span.start, sample < span.end { carried = true }
+                            if step.old.start != step.new.start, span.plays(sample) { carried = true }
                             sample = trace.follow(step, from: sample, reverse: reverse)
                         }
                     }
                     let local = sample - use.after
-                    if carried, local < 0 || local >= use.new.duration {
+                    if carried, !use.rendered.plays(sample) {
                         // Prefer the same heading. Otherwise take the
                         // first occurrence in the book that plays it.
                         for target in [chapter] + uses.keys.sorted() {
-                            for clip in uses[target] ?? [] where sample >= clip.after && sample < clip.after + clip.new.duration {
+                            for clip in uses[target] ?? [] where clip.rendered.plays(sample) {
                                 trace.clip = clip.ordinal
-                                return (target, clip.new.start + (sample - clip.after))
+                                return (target, clip.new.start + max(0, sample - clip.after))
                             }
                         }
                     }

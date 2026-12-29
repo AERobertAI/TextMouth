@@ -1,6 +1,22 @@
 import Foundation
 import TextMouthParsers
 
+extension AudioTimeRange {
+    /// The same sample can be timed by adding clip lengths or subtracting
+    /// a cut. Use one edge when the results differ by under a nanosecond.
+    func snapped(_ time: Double) -> Double {
+        if abs(time - start) < 1e-9 { return start }
+        if abs(time - end) < 1e-9 { return end }
+        return time
+    }
+
+    /// The sample at a shared edge belongs to the following clip.
+    func plays(_ time: Double) -> Bool {
+        let point = snapped(time)
+        return point >= start && point < end
+    }
+}
+
 /// A file can occur in any number of sections, even at overlapping times.
 /// Keep one map for the file, made at the very splices that edit its samples.
 /// Replaying from the original recovers even a clip wholly inside a cut.
@@ -39,11 +55,7 @@ struct AudioSectionClock: Codable, Hashable, Sendable {
                 return (undo ? gap.end : gap.join) + (excess > 1e-9 ? excess : 0)
             }
             let (from, to) = undo ? (new, old) : (old, new)
-            // Two earlier splices can give the same frame slightly
-            // different floating-point times. Do not leave a sliver.
-            var time = time
-            if abs(time - from.start) < 1e-9 { time = from.start }
-            if abs(time - from.end) < 1e-9 { time = from.end }
+            let time = from.snapped(time)
             let follows = anchor == .sound
             // A moved word goes with the sound. Section edges close over
             // the cut and open at the destination, keeping reading order.
@@ -78,9 +90,11 @@ struct AudioSectionClock: Codable, Hashable, Sendable {
     func speech(from start: Double, to end: Double) throws -> (start: Double, end: Double) {
         var start = start, end = end
         for step in steps {
-            if step.old.start != step.new.start,
-               (start < step.old.start && end > step.old.start || start < step.old.end && end > step.old.end) {
-                throw AudioEditError.sectionTiming
+            if step.old.start != step.new.start {
+                let first = step.old.snapped(start), last = step.old.snapped(end)
+                if first < step.old.start && last > step.old.start || first < step.old.end && last > step.old.end {
+                    throw AudioEditError.sectionTiming
+                }
             }
             if start == end {
                 // Keep the text of a cut phrase at the silent heading
