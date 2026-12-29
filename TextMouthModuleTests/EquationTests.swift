@@ -142,14 +142,19 @@ final class EquationTests: XCTestCase {
             let source = term.markdown + middle + term.markdown
             let stored = "x" + mark + middle + "x" + mark + "\n\n" + line
             XCTAssertTrue(Equation.storedText(from: source).utf8.elementsEqual(stored.utf8), example)
-            XCTAssertTrue(Equation.workingText(from: stored).utf8.elementsEqual(source.utf8), example)
+            // A save may replace every line ending, including those inside code.
+            for ending in ["\n", "\r", "\r\n"] {
+                let saved = stored.replacingOccurrences(of: "\n", with: ending)
+                let expected = source.replacingOccurrences(of: "\n", with: ending)
+                XCTAssertTrue(Equation.workingText(from: saved).utf8.elementsEqual(expected.utf8), example)
+            }
         }
         // Two slashes are one literal backslash. The following mark is real.
         let ending = Equation.token("\\", "mi")
         assertRoundTrip(ending.markdown)
         // A long inline code delimiter and a list's own indentation
         // must leave the real equation after them available.
-        for prefix in ["```a``b``` then ", "- First\n    - ", "1. First\n\n    - "] {
+        for prefix in ["```a``b``` then ", "- First\n    - ", "1. First\n\n    - ", "Continued\r\n    "] {
             assertRoundTrip(prefix + term.markdown)
         }
     }

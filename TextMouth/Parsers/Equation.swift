@@ -372,7 +372,8 @@ extension Equation {
     /// surrounding Markdown only after finding a candidate in the book.
     private struct Examples {
         let bytes: UnsafeBufferPointer<UInt8>
-        lazy var code = Array(bytes) // Only the picture reader's code helpers need an array.
+        // The picture reader scans for LF. Keep every byte offset even in a CR-only edit.
+        lazy var code = bytes.map { $0 == cr ? lf : $0 }
         var checked = 0, continuation = 0
         var afterBreak = true
 
@@ -380,7 +381,8 @@ extension Equation {
         mutating func contains(_ start: Int) -> Bool {
             while checked < start {
                 let byte = bytes[checked]
-                if checked == 0 || bytes[checked - 1] == lf || bytes[checked - 1] == cr, let end = endOfBlock() {
+                let beginsLine = checked == 0 || bytes[checked - 1] == lf || (bytes[checked - 1] == cr && byte != lf)
+                if beginsLine, let end = endOfBlock() {
                     checked = end
                     afterBreak = true
                 } else if byte == Ascii.backtick {
