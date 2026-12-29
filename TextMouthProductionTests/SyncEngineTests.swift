@@ -352,6 +352,49 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(sent, 0)
     }
 
+    /// A feed's own index that can't be written ends the save before library.json is tried. That file is as old then as after
+    /// its own failure: up to 0.6.19 the next launch sent its values over the listener's on every device (B120). The next
+    /// save writes it, also when all of it is as the file had it.
+    @MainActor
+    func testARecordMadeAfterAFeedsIndexFailedIsNewerThanTheFile() async throws {
+        _ = cleanSharedFailureCenter()
+        let files = try joinedLibrary()
+        let engine = try SyncEngine(local: files, identity: identity())
+        let feedID = UUID(), shelf = BookFolder(name: "Before")
+        let book = try packagedBook("Read here"), episode = try packagedBook("Episode", feedID: feedID)
+        var library = Library(books: [book, episode], folders: [shelf])
+        let first = library
+        try await keep(library, in: engine)
+        XCTAssertEqual(files.indexNumber, 1)
+
+        // Only the feed's folder refuses, as one that is locked or gone from a cloud drive does.
+        library.edit(episode.id) { $0.readingPosition = ReadingPosition(characterOffset: 57) }
+        let obstruction = try WriteObstruction.place(at: FeedPaths.indexFile(of: feedID, in: TextMouthPaths.root))
+        XCTAssertFalse(LibraryPersistenceService.saveAndWait(library))
+        XCTAssertEqual(files.indexNumber, 1, "library.json misses nothing yet")
+        try edit(book.id, of: &library) { $0.localWPM = 214 }
+        try library.renameFolderThrowing(id: shelf.id, to: "After")
+        XCTAssertFalse(LibraryPersistenceService.saveAndWait(library))
+        try await engine.record(library: library)
+        obstruction.clear()
+
+        let restored = try launched()
+        XCTAssertEqual(restored.books.first { $0.id == book.id }?.localWPM, 214)
+        XCTAssertEqual(restored.folders.map(\.name), ["After"])
+        let sent = try await sentAfterLaunch(restored, from: files)
+        XCTAssertEqual(sent, 0)
+
+        // A change that is taken back after such a failure leaves the file with a number of its own.
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(first))
+        let number = try XCTUnwrap(files.indexNumber)
+        let again = try WriteObstruction.place(at: FeedPaths.indexFile(of: feedID, in: TextMouthPaths.root))
+        XCTAssertFalse(LibraryPersistenceService.saveAndWait(library))
+        again.clear()
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(first))
+        XCTAssertEqual(files.indexNumber, number + 2)
+        XCTAssertEqual(Library.IndexNumber.find(in: try Data(contentsOf: TextMouthPaths.libraryIndexFile))?.number, number + 2)
+    }
+
     /// The values another device sent are in the index before the record names them. A stop between the two finds a newer
     /// index, never an older one.
     @MainActor
