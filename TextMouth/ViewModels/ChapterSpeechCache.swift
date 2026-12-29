@@ -67,7 +67,7 @@ struct ChapterSpeechInputs: Equatable, Sendable {
 
     /// Replace only intact readings. Walk the deletions alongside the
     /// comments so an omitted reading cannot match an earlier copy.
-    static func speakingEquations(
+    static func expandingEquations(
         in text: String, marks: [EquationMark], language: String?, filter: OffsetMap = .identity
     ) -> (String, OffsetMap) {
         guard let language, !marks.isEmpty else { return (text, .identity) }
@@ -112,7 +112,7 @@ struct ChapterSpeechInputs: Equatable, Sendable {
             skippedIDs: skippedHeadingIDs
         ) + silentPictureRanges
         let (filteredText, filterMap) = SkippedSectionFilter.removing(excluded, from: text)
-        let (words, equationMap) = Self.speakingEquations(in: filteredText, marks: equations, language: language, filter: filterMap)
+        let (words, equationMap) = Self.expandingEquations(in: filteredText, marks: equations, language: language, filter: filterMap)
         let (symbolText, symbolMap) = repeatedSymbolRule.apply(to: words)
         let (pausedText, pauseMap) = ReaderViewModel.applyPunctuationPauses(symbolText, level: punctuationPauseLevel)
         let substituted = substitutions.transform(pausedText)

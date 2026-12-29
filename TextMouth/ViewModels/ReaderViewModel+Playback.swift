@@ -2556,7 +2556,7 @@ extension ReaderViewModel {
             applyNarrationVoiceSettings()
             let marks = speech.equations
             let language = marks.isEmpty ? nil : equationLanguage
-            let (words, map) = ChapterSpeechInputs.speakingEquations(in: speech.text, marks: marks, language: language)
+            let (words, map) = ChapterSpeechInputs.expandingEquations(in: speech.text, marks: marks, language: language)
             spokenEquations = (!marks.isEmpty, language)
             currentOffsetMap = map.hasChanges ? ComposedOffsetMap(stages: [map]) : nil
             speechService.speak(words, fromCharOffset: map.toTarget(speech.offset), duringFade: narrationFade)

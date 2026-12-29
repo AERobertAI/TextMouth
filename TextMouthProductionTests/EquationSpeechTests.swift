@@ -307,7 +307,7 @@ final class EquationSpeechTests: XCTestCase {
             XCTAssertFalse(speech.offsetMap.hasChanges)
         }
         let damaged = [Int.min, 1, 5, Int.max].map { EquationMark(end: $0, payload: fraction.payload) }
-        let (spoken, _) = ChapterSpeechInputs.speakingEquations(in: "📝a/b", marks: damaged, language: "en")
+        let (spoken, _) = ChapterSpeechInputs.expandingEquations(in: "📝a/b", marks: damaged, language: "en")
         XCTAssertEqual(spoken, "📝 a over b")
     }
 
@@ -494,7 +494,7 @@ final class EquationSpeechTests: XCTestCase {
                 text: whole ? chapter.text : text, start: start, offset: entry.characterOffset - start + 5,
                 lastPassage: whole ? nil : entries.indices.last, entries: whole ? entries[...] : entries.suffix(1)
             )
-            let (words, map) = ChapterSpeechInputs.speakingEquations(in: speech.text, marks: speech.equations, language: "fr")
+            let (words, map) = ChapterSpeechInputs.expandingEquations(in: speech.text, marks: speech.equations, language: "fr")
             XCTAssertTrue(words.hasSuffix("See a sur b here."))
             let equation = entry.characterOffset - start + 4
             XCTAssertEqual(map.toTarget(speech.offset), equation)
