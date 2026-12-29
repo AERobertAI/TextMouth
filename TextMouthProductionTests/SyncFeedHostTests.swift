@@ -112,6 +112,15 @@ final class SyncFeedHostTests: XCTestCase {
         XCTAssertNil(world.center.store.waitingState(of: "guid:deleted", in: show.id))
     }
 
+    /// Each retry takes a fresh snapshot, with exactly the same registers.
+    private func applyDeletion(_ winner: SyncEntry, to model: LibraryViewModel) async -> Bool {
+        let before = model.library
+        let change = SyncMerge.apply(SyncTestFixtures.registers([winner]), to: before, feeds: model.syncFeeds,
+                                     voices: nil, feedRecords: model.syncFeedRecords)
+        let landed = await model.applySync(change, from: before)
+        return landed.contains(winner.key)
+    }
+
     /// Deleting elsewhere waits for the reader. The file still exists and the
     /// deletion is not acknowledged until the same winner can safely land.
     func testSyncedDeleteEpisodeWaitsForTheOpenFileThenRetries() async throws {
@@ -123,16 +132,8 @@ final class SyncFeedHostTests: XCTestCase {
         let date = world.clock.value.addingTimeInterval(-60)
         let winner = SyncTestFixtures.entry(key, SyncValueCoding.json(date: date), wall: 6)
         let model = world.library
-        /// Each retry takes a fresh snapshot, with exactly the same registers.
-        func applyDeletion() async -> Bool {
-            let before = model.library
-            let change = SyncMerge.apply(SyncTestFixtures.registers([winner]), to: before, feeds: model.syncFeeds,
-                                         voices: nil, feedRecords: model.syncFeedRecords)
-            let landed = await model.applySync(change, from: before)
-            return landed.contains(key)
-        }
         model.audioEditActivity.setOpenInReaders([book.id])
-        let busy = await applyDeletion()
+        let busy = await applyDeletion(winner, to: model)
         XCTAssertFalse(busy)
         XCTAssertTrue(model.isBookOpenNow(book.id))
         XCTAssertNotNil(model.bookByID(book.id))
@@ -140,14 +141,47 @@ final class SyncFeedHostTests: XCTestCase {
         XCTAssertTrue(world.removedItems.value.isEmpty)
         XCTAssertTrue(FileManager.default.fileExists(atPath: book.tmbDirectory.path))
         model.audioEditActivity.setOpenInReaders([])
-        let free = await applyDeletion()
+        let free = await applyDeletion(winner, to: model)
         XCTAssertTrue(free)
         XCTAssertNil(model.bookByID(book.id))
         XCTAssertEqual(world.center.store.record(of: show.id)?.item("guid:ep-1")?.deletedDate, date)
         XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.path))
-        let again = await applyDeletion()
+        let again = await applyDeletion(winner, to: model)
         XCTAssertTrue(again)
         XCTAssertEqual(world.removedItems.value.filter { $0.name == book.tmbDirectoryName }.count, 1)
+    }
+
+    /// A feed record can be readable while its index is in the cloud, or
+    /// can still point at an earlier download. Neither proves which package
+    /// can go. Keep the item and retry the same mark after index recovery.
+    func testSyncedDeletionWaitsForAnIndexAndAMatchingDownload() async throws {
+        let world = try FeedTestWorld(self, label: "SyncEpisodeIndex")
+        let (show, books) = try await feedWithDownloads(episodes: 1, downloading: 1, in: world)
+        let book = try XCTUnwrap(books.first)
+        let item = try XCTUnwrap(book.feedLink?.itemID)
+        let key = SyncKey.feedItem(SyncEpisode(feedID: show.id, itemID: item), .deleted)
+        let date = world.clock.value
+        let winner = SyncTestFixtures.entry(key, SyncValueCoding.json(date: date), wall: 7)
+        let model = world.library
+        /// A declined mark leaves both the index and the package untouched.
+        func checkPending() async {
+            let applied = await applyDeletion(winner, to: model)
+            XCTAssertFalse(applied)
+            XCTAssertNil(world.center.store.record(of: show.id)?.item(item)?.deletedDate)
+            XCTAssertNotNil(model.bookByID(book.id))
+            XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
+        }
+        let known = model.library.feedShelf
+        model.library.feedShelf.leaveIndexAlone(of: show.id)
+        await checkPending()
+        model.library.feedShelf = known
+        world.center.store.updateItem(item, of: show.id) { $0.state = .downloaded(bookID: UUID()) }
+        await checkPending()
+        world.center.store.updateItem(item, of: show.id) { $0.state = .downloaded(bookID: book.id) }
+        let applied = await applyDeletion(winner, to: model)
+        XCTAssertTrue(applied)
+        XCTAssertEqual(world.center.store.record(of: show.id)?.item(item)?.deletedDate, date)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: book.filePath))
     }
 
     /// A download under way is busy. One deferred until there is room or

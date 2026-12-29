@@ -522,13 +522,18 @@ extension LibraryViewModel: SyncLibraryHost {
     /// What `application` does to the feeds, less the feeds it adds to, or moves into, a folder
     /// the merge makes that `library` lacks: the folders changed meanwhile, so the merge's were
     /// left out (`SyncRowMerge.foldersAreStale`), and such a feed waits for them, its keys
-    /// unapplied, rather than listing in no folder. Returns the rest, and the IDs that wait.
+    /// unapplied, rather than listing in no folder. Episode marks also wait
+    /// on an unavailable index. Returns the rest, and the IDs that wait.
     static func feedsWithTheirFolders(
         _ application: SyncApplication, in library: Library
     ) -> (landing: SyncFeedApplication, waiting: Set<UUID>) {
         let missing = Set(application.library.folders.map(\.id)).subtracting(library.folders.map(\.id))
         var landing = application.feeds
-        guard !missing.isEmpty else { return (landing, []) }
+        // A feed with an unreadable index can still have a kept package.
+        // Don't mark a deletion complete while we can't see all its rows.
+        let unavailable = Set(landing.edits.keys).intersection(library.feedShelf.indexesLeftAlone)
+        for id in unavailable { landing.edits[id] = nil }
+        guard !missing.isEmpty else { return (landing, unavailable) }
         var waiting = Set<UUID>()
         // A change waits only when it moves the feed into such a folder.
         let movesIntoMissing = { (feed: Feed) in
@@ -536,7 +541,7 @@ extension LibraryViewModel: SyncLibraryHost {
         }
         landing.feedsToAdd.removeAll { feed in missing.contains(feed.folderID) && waiting.insert(feed.id).inserted }
         landing.feedsToChange.removeAll { feed in movesIntoMissing(feed) && waiting.insert(feed.id).inserted }
-        return (landing, waiting)
+        return (landing, waiting.union(unavailable))
     }
 
     /// Changes the folders and moves the packages as the merge says

@@ -305,6 +305,10 @@ extension FeedCenter {
         if let library, let row = downloadedRow(of: item, in: feedID) ?? library.feedItemRows(of: feedID).kept[itemID] {
             if date != nil, row.feedLink != FeedBookLink(feedID: feedID, itemID: itemID) { throw CancellationError() }
             try removeDownload(row, in: library, keepingPackage: false, by: "Delete Episode", fromSync: date != nil) // l10n: no (debug log text, which stays English)
+        } else if date != nil, item.state.bookID != nil {
+            // Index repair may still return this download. Keep its link
+            // until the same deletion can reach the package too.
+            throw CancellationError()
         }
         // A request put off by the network or disk has no transfer to finish.
         // Drop it only after any kept package was safe to remove.
