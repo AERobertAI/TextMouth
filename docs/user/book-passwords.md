@@ -61,17 +61,19 @@ While the Storage switch is off, the book's switch is unavailable.
 Turning the Storage switch back on keeps your exceptions.
 
 ## What a password covers
-<!-- id: book-password-privacy; keys: privacy, notes, bookmarks, title, author, backups, Recently Deleted, temporary files; src: TextMouth/Services/Protection/BookProtection.swift, TextMouth/Services/Protection/SealedBook.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Services/BookExportService.swift -->
+<!-- id: book-password-privacy; keys: privacy, notes, bookmarks, title, author, backups, Recently Deleted, temporary files; src: TextMouth/Services/Protection/BookProtection.swift, TextMouth/Services/Protection/SealedBook.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Services/BookExportService.swift, TextMouth/ViewModels/LibraryViewModel+Bookmarks.swift -->
 
 A password you set in TextMouth covers the book's own file, its original name, edits, kept copies and any picture descriptions or transcripts in the package.
-Saved notes and words beside bookmarks are encrypted.
+TextMouth encrypts your notes and the words beside bookmarks.
+A note saved by an older TextMouth can remain readable until you unlock the book in this version.
 The title and author remain readable when known.
 A protected document that hides them can appear under its file name with author Unknown.
 The package name, format, sizes, dates, reading position and bookmark locations can still identify a book.
 
 To read some formats TextMouth unpacks files temporarily on this device.
 It clears them after reading or, after an interruption, at a later start.
-An outside original, an earlier export, backup, log, draft on another device, copy in Recently Deleted or version kept by a sync service may still hold unprotected words.
+Your original, earlier exports, backups, logs, drafts on another device, Recently Deleted and sync history may still contain unprotected words.
+If another draft arrived while the book had a password, look in [Kept Copies](kept-copies.md) after removing the password.
 
 [Search Library](search-library.md) leaves protected text out even while the book is open.
 [Export](exporting-books.md) offers Original file with its password.

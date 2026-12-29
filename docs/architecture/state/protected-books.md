@@ -144,13 +144,16 @@ Change Password writes a fresh file with a new identity, salt and file key, and 
 An earlier copy still belongs to its earlier password.
 
 ## Replacing a package
-<!-- id: protected-books-exchange; keys: BookProtection, SealedBook, PasswordChangeJournal, stopped save, swap, edited text, unknown fields; src: TextMouth/Services/Protection/BookProtection.swift, TextMouth/Services/Protection/SealedBook.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift, TextMouthProductionTests/SealedBookTests.swift -->
+<!-- id: protected-books-exchange; keys: BookProtection, SealedBook, PasswordChangeJournal, stopped save, swap, edited text, unknown fields; src: TextMouth/Services/Protection/BookProtection.swift, TextMouth/Services/Protection/SealedBook.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift, TextMouthProductionTests/SealedBookTests.swift, TextMouth/Services/LibraryIndexQuarantine.swift -->
 
 1. Flush deferred record writes and check the book, package, source and record agree.
    `SealedBook.inventory` includes hidden files and empty directories and refuses links, special files and missing downloads.
    The encrypted stream starts with a length and a JSON directory of at most 8 MiB, then the files in order.
    The original record carries private and unknown fields.
+   `SealedBook.Additions` keeps fields a later app added to the row, record, metadata and state of this edition through another password change.
+   Only the book with the same library ID gets them back.
    Keep Markdown that lacks a matching generated fingerprint or has an edit record, even if the next reader could rebuild the rest.
+   A different draft beside the wrapper gets its own Kept Copies name on change or removal, even when the book already holds an edit.
 2. Prepare the replacement beside the book.
    Hash each input as it is written, reopen the encrypted file with the new password and compare the SHA-256 digest of the entire decoded stream.
    Unpacking checks each file on disk against its directory entry.
@@ -191,18 +194,21 @@ If the words cannot be opened, editing or deleting that note and removing the pa
 The identifiers bind the contents to a book and bookmark, without a history of earlier versions of the same note.
 
 ## What a protected book never writes
-<!-- id: protected-books-no-copies; keys: content.md, contentIndex.json, anchors, skipped headings, Edit Text, sync backup, cache; src: TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Services/Protection/BookProtection.swift, TextMouth/Base/DiagnosticLog.swift, TextMouth/Services/ReadingStatsService.swift -->
+<!-- id: protected-books-no-copies; keys: content.md, contentIndex.json, anchors, skipped headings, Edit Text, sync backup, cache; src: TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Services/Protection/BookProtection.swift, TextMouth/Base/DiagnosticLog.swift, TextMouth/Services/ReadingStatsService.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Models/Sync/SyncApplier.swift -->
 
 - The ordinary reading, search and formatted text caches and saved place snapshots are discarded.
   The protected row omits the content index, words around the reading position and skipped headings.
   A TextMouth file holds the previous record, including web details, private metadata and any original path.
   The current title, author, package name, dates, counts and numeric places remain visible.
-- Every pass that rebuilds text skips the book silently: the launch re-reads, cache rebuilds, Redo Text Extraction, the metadata refresh, the anchor backfill, and the statistics pass.
+- The launch re-reads, cache rebuilds, Redo Text Extraction, metadata refresh, anchor backfill and statistics pass skip the book silently.
   The backstops are `generateReportedCacheContent`, `saveContentAnalysis`, `saveBookInfo(for:contentIndex:)`, and `updateContentIndex`.
 - `StoreBackup` sends the TextMouth file, record, encrypted reading and exception marker when present.
   For native protection it excludes derived text, the traveling edit, picture descriptions and transcripts, preserving [the book's own file](library-sync-store.md#a-book-whose-own-file-has-such-a-name).
   If an older backup left that file out, the upgraded device can still send its protected copy after another one removed the password.
   A device with the plain file keeps it and saves the protected one as a [kept download](library-sync-store.md#a-local-edit-during-a-download).
+- `SyncProjection.retirePrivateValues` replaces the position even when only its words changed.
+  It clears a previously shared series, series number or narrator at the same editing priority.
+  `SyncApplier` takes a movement from an older peer without putting the old words, headings or publisher back in the wrapped row.
 - A protected diagnostic scope logs an identifier and category, and the statistics service omits titles of protected books.
   Earlier exports, deleted copies, logs, provider versions and backups can outlive protection (see [what a password covers](../../user/book-passwords.md#what-a-password-covers)).
 - Duplicate detection compares the files as stored, so the same book with and without a password has different checksums.
