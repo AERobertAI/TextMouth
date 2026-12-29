@@ -125,6 +125,37 @@ final class SealedTextTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: url), bytes)
     }
 
+    /// Keep the time of a second opening in each hosted result. Measure
+    /// the password and the reading separately, without a pass threshold
+    /// that would depend on who else is using the runner.
+    func testReopeningAMegabyteOfRecognizedText() async throws {
+        let book = try readyBook()
+        var original = reading
+        let chapter = try XCTUnwrap(original.chapters.first)
+        original.chapters = Array(repeating: chapter, count: 16)
+        _ = SealedText.load(book, regenerate: false) { original }
+        UnlockedSources.release(book.bookFileURL)
+
+        let clock = ContinuousClock()
+        let start = clock.now
+        try UnlockedSources.unlock(fileAt: book.bookFileURL, format: .pdf, password: Secret("secret"))
+        let unlocked = clock.now
+        let recovered = try BookContentAnalysisService.load(book: book).content
+        let end = clock.now
+        // The fixture PDF itself does not contain this reading.
+        XCTAssertTrue(recovered.chapters.map(\.text) == original.chapters.map(\.text))
+        let size = chapter.text.utf8.count * original.chapters.count
+        let timing = "\(size) text bytes, password \(unlocked - start), reading \(end - unlocked), total \(end - start)"
+        await MainActor.run {
+            XCTContext.runActivity(named: "Opening a protected PDF from its sealed text") { activity in
+                let attachment = XCTAttachment(string: timing)
+                attachment.name = "Time from password to reading"
+                attachment.lifetime = .keepAlways
+                activity.add(attachment)
+            }
+        }
+    }
+
     /// A different file, reader or decoding choice, a short read and
     /// an explicit rebuild all go back to the original.
     func testInvalidCopiesAreReplaced() throws {
