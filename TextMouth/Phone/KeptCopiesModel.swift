@@ -302,7 +302,7 @@ final class KeptCopiesModel: ObservableObject {
     }
 
     /// What a file handed out is called where its old name isn't known.
-    private func name(of copy: Copy) -> String { copy.label + " - " + book.title }
+    private func name(of copy: Copy) -> String { copy.audio == nil ? copy.label + " - " + book.title : copy.label }
 
     /// Why a command wasn't done, where more is known than that the copy is unavailable.
     private struct Refusal: Error { let message: String }

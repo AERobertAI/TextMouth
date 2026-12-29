@@ -57,7 +57,7 @@ struct PhoneKeptCopy: Identifiable, Sendable {
     var path: String { files[0].path }
 
     /// The row of `files`; nil for none.
-    private init?(_ files: [File], audioPackage: FileIdentity? = nil) {
+    private init?(_ files: [File], audioPackage: FileIdentity? = nil, bookTitle: String? = nil) {
         let files = files.sorted { ($0.note?.path ?? "").localizedStandardCompare($1.note?.path ?? "") == .orderedAscending }
         guard let first = files.first else { return nil }
         self.files = files
@@ -66,9 +66,10 @@ struct PhoneKeptCopy: Identifiable, Sendable {
         kind = first.kind
         date = files.map(\.date).max() ?? first.date
         bytes = Self.sum(files.map(\.identity.byteCount))
-        label = KeptCopyWording.label(
-            name: KeptCopyWording.name(first.kind, oldName: first.oldName, count: files.count), date: date, bytes: bytes
-        )
+        let name = KeptCopyWording.name(first.kind, oldName: first.oldName, count: files.count)
+        // The listener can hear the question away from Book Settings.
+        let subject = bookTitle.map { SentenceWording.commaJoined([name, $0]) } ?? name
+        label = KeptCopyWording.label(name: subject, date: date, bytes: bytes)
     }
 
     /// The sum of `sizes`, or the largest number where it is larger still.
@@ -106,7 +107,7 @@ struct PhoneKeptCopy: Identifiable, Sendable {
             guard let identity = regularFile(url) else { return nil }
             let date = found.date ?? modificationDate(of: identity)
             let file = File(path: found.path, url: url, kind: .audio(found.item), date: date, identity: identity, note: nil)
-            return Self([file], audioPackage: owner)
+            return Self([file], audioPackage: owner, bookTitle: book.title)
         }
     }
 

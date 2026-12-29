@@ -89,8 +89,10 @@ enum AudioEditSetAside {
         var firstUses: [String: (file: String, date: Date)] = [:]
         for list in (copies.map(\.history) + [today]).compactMap(\.self).flatMap(\.files) {
             for entry in list.entries {
-                guard let sound = entry.edit.take.map({ AudioEditPackage.setAsideCopy(ofTake: $0.file) }) else { continue }
-                if firstUses[sound] == nil { firstUses[sound] = (list.audioFile, entry.madeAt) }
+                guard let take = entry.edit.take else { continue }
+                let sound = AudioEditPackage.setAsideCopy(ofTake: take.file).lowercased()
+                if let earlier = firstUses[sound], earlier.date <= entry.madeAt { continue }
+                firstUses[sound] = (list.audioFile, entry.madeAt)
             }
         }
         let references = References(today: today, copies: copies)
@@ -99,7 +101,7 @@ enum AudioEditSetAside {
             return Found(path: copy.path, date: copy.date, item: .edits(Edits(track: track, list: copy.list, isReadable: copy.history != nil)))
         }
         for sound in sounds {
-            let use = firstUses[sound], hold = references.hold(on: sound, isArriving: isArriving)
+            let use = firstUses[sound.lowercased()], hold = references.hold(on: sound, isArriving: isArriving)
             let item = Sound(track: use.flatMap { title($0.file) }, hold: hold)
             found.append(Found(path: sound, date: use?.date, item: .sound(item)))
         }

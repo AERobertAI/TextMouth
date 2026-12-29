@@ -27,6 +27,7 @@ final class AudioEditSetAsideTests: XCTestCase {
         XCTAssertTrue(sound.label.hasPrefix("Recorded or pasted sound, "), sound.label)
         for row in list.model.copies {
             let said = KeptCopyWording.row(row)
+            XCTAssertTrue(said.contains(started.fixture.book.title), said)
             for name in [started.name, "edits.json", "set-aside", "takes"] { XCTAssertFalse(said.contains(name), said) }
         }
         XCTAssertTrue(list.model.canPutBack(edits))
@@ -53,12 +54,27 @@ final class AudioEditSetAsideTests: XCTestCase {
         XCTAssertEqual(rows(), first)
         XCTAssertEqual(list.edits.first?.audio?.edits?.audioFile, "audio/b.wav")
         XCTAssertEqual(list.sounds.first?.label, KeptCopyWording.label(
-            name: "Recorded or pasted sound for “Second Crossing”", date: recorded, bytes: 6
+            name: "Recorded or pasted sound for “Second Crossing”, \(fixture.book.title)", date: recorded, bytes: 6
         ))
 
         try fixture.startOver("audio/a.wav", at: recorded.addingTimeInterval(2 * day))
         await list.model.reload()
         XCTAssertEqual(rows(), ["Audio edits of “a”, 2.0"] + first)
+    }
+
+    /// The order of tracks in the history needn't be the order in which
+    /// this recording was used in them.
+    func testTheSoundNamesItsFirstUseEvenInALaterTrack() async throws {
+        let fixture = try trackBook(), early = Date(timeIntervalSince1970: 1_790_000_000)
+        let take = try fixture.recordTake("spoken", in: "audio/a.wav", at: early.addingTimeInterval(100))
+        try fixture.changeEdits(of: "audio/b.wav") { list in
+            list.record(.insert(at: 0, with: .init(file: take, range: .init(start: 0, end: 1))), at: early)
+        }
+        try fixture.startOver("audio/a.wav")
+        let list = await OpenList(of: fixture), sound = try XCTUnwrap(list.sounds.first)
+        XCTAssertEqual(sound.date, early)
+        XCTAssertTrue(sound.label.contains("Second Crossing"), sound.label)
+        XCTAssertTrue(sound.label.contains(fixture.book.title), sound.label)
     }
 
     /// A copy with edits of several tracks, none of which is in the next one, doesn't tell which were put aside. It can be
@@ -788,6 +804,7 @@ final class AudioEditSetAsideTests: XCTestCase {
             XCTAssertEqual(exported.count, 1)
             let file = try XCTUnwrap(exported.first)
             XCTAssertTrue(file.lastPathComponent.hasPrefix(name), file.lastPathComponent)
+            XCTAssertEqual(file.lastPathComponent.components(separatedBy: started.fixture.book.title).count, 2)
             XCTAssertFalse(file.lastPathComponent.contains(started.name), file.lastPathComponent)
             XCTAssertEqual(file.pathExtension, type)
             XCTAssertEqual(try Data(contentsOf: file), before[copy.path])
