@@ -258,6 +258,14 @@ final class ProtectedBookReaderTests: XCTestCase {
     func testTheCommandRemovesThePasswordOfAnOpenBook() throws {
         try prepare(hasPackage: true)
         let reader = openWithRememberedPassword()
+        // Releasing the iPhone's background hold can suspend the app. At
+        // that instant the library must already describe the plain file.
+        let library = reader.libraryViewModel
+        let id = book.id
+        var checksumAtRelease: String?
+        library.textRereads.beginHold = { [weak library] _ in
+            { checksumAtRelease = library?.bookByID(id)?.md5Hash }
+        }
         XCTAssertTrue(reader.canRemovePassword)
         reader.removePassword()
         XCTAssertFalse(reader.canRemovePassword, "not offered again while it runs")
@@ -268,7 +276,9 @@ final class ProtectedBookReaderTests: XCTestCase {
         XCTAssertEqual(try listing(), listingAtStart, "the same one file, and no copy")
         CredentialStores.waitForWrites()
         XCTAssertNil(store.password(forBook: book.md5Hash))
-        XCTAssertEqual(reader.libraryViewModel.bookByID(book.id)?.md5Hash, try FileImportService.importHash(of: book.bookFileURL))
+        let plainHash = try FileImportService.importHash(of: book.bookFileURL)
+        XCTAssertEqual(checksumAtRelease, plainHash)
+        XCTAssertEqual(library.bookByID(id)?.md5Hash, plainHash)
         XCTAssertEqual(reader.libraryViewModel.textRereads.begun, 1, "nothing else was kept off the book meanwhile")
         XCTAssertFalse(reader.libraryViewModel.textRereads.isReadingAgain(), "the book was left marked")
         assertSaid(ProtectionWording.removed)

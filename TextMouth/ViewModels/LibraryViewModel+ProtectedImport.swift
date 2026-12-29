@@ -453,16 +453,20 @@ extension LibraryViewModel {
                 }
             }
             UnlockedSources.release(file)
-            textRereads.end(bookID)
+            let outcome: OperationOutcome
             switch removal {
             case .success(let newHash):
                 passwordWasRemoved(bookID: bookID, oldHash: book.md5Hash, newHash: newHash)
-                finished(.success(ProtectionWording.removed))
+                outcome = .success(ProtectionWording.removed)
             case .failure(ProtectionRemoval.Failure.wouldLoseProperties):
-                finished(.failure(ProtectionWording.removeWouldLoseProperties))
+                outcome = .failure(ProtectionWording.removeWouldLoseProperties)
             case .failure:
-                finished(.failure(ProtectionWording.removeFailed))
+                outcome = .failure(ProtectionWording.removeFailed)
             }
+            // Publish the new checksum before releasing the iPhone's hold
+            // or letting sync, Replace Existing and quit proceed.
+            textRereads.end(bookID)
+            finished(outcome)
         }
     }
 
