@@ -27,6 +27,7 @@ Playback, heading commands and the sleep timer pass over a silent section unless
 
 The original's record in `audioEdits/edits.json` keeps the timings needed to recover a whole cut and expires with the sound.
 `AudioSectionHistory.timing` finds them for the words of today, from which the listener can have deleted or corrected some.
+Sentences cut together all stand at one join with one time, so each keeps a short digest of its words (`Sentence.words`), which tells it from one deleted beside it (B380).
 A transcript made later starts with the edits already saved when it arrived, and an undo that goes further back takes it along.
 A transcript of another recording stays as it is, as after a save of any other audiobook.
 Save checks that the new reading text still places every sentence.
