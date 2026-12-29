@@ -922,8 +922,11 @@ final class SealedBookTests: XCTestCase {
         XCTAssertFalse(stored.label.contains("drawer"))
         XCTAssertEqual(try stored.opened(using: file.readingKey), mark)
         let changed = try BookProtection.apply(.change(file, Secret("toolbox")), to: result.book)
-        XCTAssertEqual(changed.book.bookmarks.first, stored)
-        let restored = try BookProtection.apply(.remove(XCTUnwrap(changed.file)), to: changed.book).book
+        let refreshed = try XCTUnwrap(changed.book.bookmarks.first)
+        let next = try XCTUnwrap(changed.file)
+        XCTAssertNotEqual(refreshed.label, stored.label)
+        XCTAssertEqual(try refreshed.opened(using: next.readingKey), mark)
+        let restored = try BookProtection.apply(.remove(next), to: changed.book).book
         XCTAssertEqual(restored.readerBookmarks.first, mark)
     }
 
