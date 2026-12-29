@@ -224,9 +224,8 @@ package struct MarkdownFootnotes {
         return found
     }
 
-    /// As in cmark's footnote blocks, four columns or a tab continue a
-    /// note across a line or paragraph break. Up to three spaces can
-    /// begin another definition, even after a colon with no words.
+    /// A note can start or wrap at a short indent, but another definition
+    /// can begin there too. Four columns or a tab always continue the note.
     private static func body(in bytes: [UInt8], after colon: Int) -> Range<Int>? {
         var i = colon
         var start: Int?
@@ -234,11 +233,13 @@ package struct MarkdownFootnotes {
             let line = i
             while i < bytes.count, bytes[i] == 32 || bytes[i] == 9 { i += 1 }
             if i < bytes.count, bytes[i] != 13, bytes[i] != 10 {
-                if line != colon, i - line < 4, !bytes[line..<i].contains(9) {
+                let word = i
+                while i < bytes.count, bytes[i] != 13, bytes[i] != 10 { i += 1 }
+                if line != colon, word - line < 4, !bytes[line..<word].contains(9),
+                   word == line || (bytes[word] == UInt8(ascii: "[") && bytes[word..<i].firstRange(of: "]:".utf8) != nil) {
                     return start.map { $0..<line }
                 }
-                if start == nil { start = i }
-                while i < bytes.count, bytes[i] != 13, bytes[i] != 10 { i += 1 }
+                if start == nil { start = word }
             }
             if i < bytes.count, bytes[i] == 13 { i += 1 }
             if i < bytes.count, bytes[i] == 10 { i += 1 }

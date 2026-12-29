@@ -79,6 +79,19 @@ final class MarkdownFootnoteTests: XCTestCase {
         XCTAssertEqual(try reading("Here[^n].\n\n[^n]:\n\tOn the next line."), "Here.\n\nOn the next line.")
     }
 
+    /// Keep the short indents the reader accepted after a colon, including
+    /// a soft wrap. Labels are names even when they would overflow an Int.
+    @MainActor
+    func testShortIndentsAndUnicodeNames() throws {
+        let digits = String(repeating: "9", count: 40)
+        let source = "📕[^CAFÉ] Suite[^\(digits)].\r\r[^cafe\u{301}]:\r  résumé\r  en français\r[^\(digits)]:\r 次"
+        let read = try MarkdownDocParser.parseChapterWithStructure(markdown: source)
+        XCTAssertEqual(read.chapter.text, "📕 Suite.\n\nrésumé en français\n\n次")
+        let page = try XCTUnwrap(FormattedMarkdownWriter.write(read.chapter, structure: read.structure))
+        XCTAssertEqual(page.notes[1]?.offset, "📕 Suite.\n\n".utf16.count)
+        XCTAssertEqual(page.notes[2]?.offset, "📕 Suite.\n\nrésumé en français\n\n".utf16.count)
+    }
+
     /// A note ends before the next unindented block. It must neither
     /// swallow a reference definition nor renumber the author's own list.
     @MainActor
