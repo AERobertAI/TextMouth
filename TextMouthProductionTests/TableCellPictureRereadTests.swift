@@ -541,6 +541,46 @@ final class TableCellPictureRereadTests: XCTestCase {
         }
     }
 
+    /// Three old library copies have the same cached words. Only the
+    /// unedited source containing a formula gains the fraction bar and
+    /// the marker. Its places and the bookmark's note follow their words.
+    @MainActor
+    func testEquationUpgradeKeepsWordsNotesAndEdits() async throws {
+        let fraction = "<math><mfrac><mi>a</mi><mi>b</mi></mfrac></math>"
+        let note = "Check the dimensions."
+        for (formula, edited) in [(true, false), (false, false), (true, true)] {
+            let empty = try makeEmptyBook(format: .html, file: "source.html", tables: nil)
+            // The previous reader put the bare letters side by side.
+            let before = "<html><body><h1>Units</h1><p>Ratio ab.</p><p>Compare the measurements with the drawing first.</p></body></html>"
+            try Data(before.utf8).write(to: empty.bookFileURL)
+            let old = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: empty, includesPages: true))
+            let source = before.replacingOccurrences(of: "ab.", with: (formula ? fraction : "ab<!-- \(fraction) -->") + ".")
+            try Data(source.utf8).write(to: empty.bookFileURL)
+            let saved = try reading(
+                empty, as: old, byReader: "1.0.8", position: "measurements", bookmark: "drawing", skipping: "Units",
+                note: note, edited: edited
+            )
+            if !edited {
+                XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: saved, access: .live), formula ? .readAgain : .writtenWithPages)
+            }
+            let row = try await launched(saved)
+            let text = try String(contentsOf: MarkdownCacheService.cacheURL(for: row), encoding: .utf8)
+            if formula && !edited {
+                XCTAssertTrue(text.contains("<!-- math: "))
+                let content = try MarkdownCacheService.loadFromCache(for: row)
+                XCTAssertTrue(content.chapters.contains { $0.text.contains("Ratio a/b.") })
+                XCTAssertNotEqual(row.readingPosition?.characterOffset, saved.readingPosition?.characterOffset)
+            } else {
+                XCTAssertEqual(text, old)
+            }
+            XCTAssertEqual(row.editedText != nil, edited)
+            XCTAssertEqual(row.bookmarks.first?.label, note)
+            try assertPlaces(of: row, position: "measurements", bookmark: "drawing", skipped: "Units")
+            XCTAssertFalse(PageReaderVersions.isDueForPages(row))
+            XCTAssertNil(PageReaderVersions.changeToldByText(of: row))
+        }
+    }
+
     // MARK: - Helpers
 
     /// The pages of the book: a chapter with a picture above its caption, a
@@ -714,7 +754,8 @@ final class TableCellPictureRereadTests: XCTestCase {
     /// the words `position` and a bookmark at `bookmark`, the heading `skipped`
     /// is skipped, and its record says that the text is the file's.
     private func reading(
-        _ book: Book, as text: String, byReader version: String, position: String, bookmark: String, skipping skipped: String? = nil
+        _ book: Book, as text: String, byReader version: String, position: String, bookmark: String, skipping skipped: String? = nil,
+        note: String = "", edited: Bool = false
     ) throws -> Book {
         var book = book
         let cache = MarkdownCacheService.cacheURL(for: book)
@@ -730,7 +771,7 @@ final class TableCellPictureRereadTests: XCTestCase {
         )
         let bookmark = try place(of: bookmark, in: content)
         book.bookmarks = [Bookmark(
-            number: 1, chapterIndex: bookmark.chapter, characterOffset: bookmark.offset,
+            number: 1, chapterIndex: bookmark.chapter, characterOffset: bookmark.offset, label: note,
             anchor: content.anchor(at: bookmark, measuredIn: measure)
         )]
         if let skipped {
@@ -747,6 +788,10 @@ final class TableCellPictureRereadTests: XCTestCase {
         )
         book.applyContentAnalysis(contentIndex, cacheFormatVersion: MarkdownCacheService.currentCacheVersion)
         book.pageReaderVersion = version
+        if edited {
+            let digest = try XCTUnwrap(contentIndex.textCacheFingerprint?.cache.digest)
+            book.editedText = EditedText(cacheDigest: digest, takenAt: Date())
+        }
         try book.saveBookInfoThrowing(contentIndex: contentIndex)
         return book
     }

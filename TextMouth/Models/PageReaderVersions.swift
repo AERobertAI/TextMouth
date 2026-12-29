@@ -97,10 +97,8 @@ enum PageReaderVersions {
     /// version to raise.
     static func current(for format: BookFormat) -> String? {
         switch format {
-        case .epub:
-            return "1.0.6"
-        case .html:
-            return "1.0.8"
+        case .epub, .html:
+            return equationReaders[format]?.now
         case .pdf:
             // Every PDF imported was stamped "1.0.0" until text recognition
             // gained the lines whose letters touch, small print, and other
@@ -141,7 +139,7 @@ enum PageReaderVersions {
             // a heading together that the recording points at one by one
             // (B373). A stored space can be the printer's or the author's,
             // so compare candidates before replacing any text.
-            return "1.0.5"
+            return equationReaders[format]?.now
         case .docx:
             // The DOCX reader follows the policy every document reader of
             // TextMouth follows: hidden text (w:vanish) is not read, a
@@ -169,7 +167,7 @@ enum PageReaderVersions {
             // is written only where it changed.
             // As in Word 97, WordML, rich text, OpenDocument and slides,
             // the next patch removes Office's localized picture notes (FU118).
-            return "1.6.1"
+            return equationReaders[format]?.now
         case .rtfd:
             // A rich text package is read as rich text is (below), and from
             // "1.4.0" its attachments too: a picture as a picture, and any
@@ -219,7 +217,7 @@ enum PageReaderVersions {
             // that the Pictures setting applies to it (B257), and a picture
             // without one says so (FR62), so every such book is read again once
             // more. "1.3.0" is for what rich text's "1.4.0" is.
-            return "1.3.1"
+            return equationReaders[format]?.now
         case .wordml:
             // Word 2003 XML (FMT53) is read by TextMouth's own reader from
             // "1.1.0", with the same policy for hidden text and notes. At
@@ -392,12 +390,12 @@ enum PageReaderVersions {
             // without a description says so (FR62). Since "1.1.2" a book without
             // a page file, and without tables read with commas, is asked by its
             // text whether it reads otherwise (`changeToldByText(of:)`).
-            return "1.1.5"
+            return equationReaders[format]?.now
         case .kfx:
             // A KFX book (FMT52) has pages when it carries a print page
             // list; one named APPROXIMATE_PAGE_LIST is a machine's guess and
             // is not read as pages. The format has its own case and version.
-            return "1.0.0"
+            return equationReaders[format]?.now
         case .picture, .comic:
             // Pictures of pages (FMT34) have their pages from their first
             // reading: each picture, each page of a TIFF, and each picture of
@@ -426,7 +424,7 @@ enum PageReaderVersions {
             // At "1.1.1" an automatic number in a PowerPoint 2000 file
             // replaces its old bullet, and the XML format can give its
             // numbered lists letters or Roman numerals (FU127).
-            return "1.1.1"
+            return equationReaders[format]?.now
         case .iworkKeynote:
             // A Keynote presentation's pages are its slides, from its first
             // reading. At "1.1.0" it is written as every slide deck is, its
@@ -456,6 +454,15 @@ enum PageReaderVersions {
             return nil
         }
     }
+
+    /// FR83 adds the equation's reading and MathML. The old text alone
+    /// gives no clue where an equation used to be. Once only, look in
+    /// the source. A book without a formula just takes the new stamp.
+    private static let equationReaders: [BookFormat: (before: String, now: String)] = [
+        .epub: ("1.0.6", "1.0.7"), .html: ("1.0.8", "1.0.9"), .daisy: ("1.0.5", "1.0.6"),
+        .docx: ("1.6.1", "1.6.2"), .odt: ("1.3.1", "1.3.2"), .slides: ("1.1.1", "1.1.2"),
+        .kfx: ("1.0.0", "1.0.1"), .mobi: ("1.1.5", "1.1.6"),
+    ]
 
     /// The page readers that only keep a picture alone in its table cell
     /// (B171), each with the version before it. Only the text of a table read
@@ -611,8 +618,24 @@ enum PageReaderVersions {
     /// change alone (`toldByText`); nil for any other book, which is read
     /// again. A Kindle book is one of those when its package holds a page file.
     static func changeToldByText(of book: Book) -> (@Sendable (String) -> Bool)? {
-        guard let reader = toldByText[book.format], let stamp = book.pageReaderVersion,
-              !stamp.contains(noteSeparator), current(for: book.format) == reader.now else { return nil }
+        guard let stamp = book.pageReaderVersion, !stamp.contains(noteSeparator) else { return nil }
+        let format = book.format
+        let current = current(for: format)
+        guard let step = equationReaders[format], step.now == current else {
+            return earlierChange(of: book, stamp: stamp, through: current)
+        }
+        let earlier = earlierChange(of: book, stamp: stamp, through: step.before)
+        guard reader(named: stamp, of: book) == step.before || earlier != nil else { return nil }
+        // Capture the path, not the book. Do not open the source if an
+        // earlier change already calls for a new reading.
+        let file = book.bookFileURL
+        return { earlier?($0) == true || EquationSource.contains(in: file, format: format) }
+    }
+
+    /// A book may have missed more than one update. Ask the previous
+    /// reader's question up to the version reached before equations.
+    private static func earlierChange(of book: Book, stamp: String, through version: String?) -> (@Sendable (String) -> Bool)? {
+        guard let reader = toldByText[book.format], version == reader.now else { return nil }
         // Only 1.0.5 shipped with the first article finder. Its text
         // cannot say which nodes were dropped, or whether the page was
         // too costly to search. Check before treating it as 1.0.6 on

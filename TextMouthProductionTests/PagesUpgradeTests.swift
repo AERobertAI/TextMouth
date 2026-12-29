@@ -129,14 +129,13 @@ final class PagesUpgradeTests: XCTestCase {
             book.pageReaderVersion = stored
             XCTAssertEqual(PageReaderVersions.isOutdated(book), outdated, "stored \"\(stored)\"")
         }
-        // An EPUB's is 1.0.6, so a book any earlier reader stamped is behind
-        // it. The text of one stamped 1.0.3 to 1.0.5 tells whether it is read
-        // again or only stamped (`TableCellPictureRereadTests`).
+        // An EPUB's is 1.0.7. Its text and the source's MathML tell whether
+        // versions 1.0.3 to 1.0.6 need a new reading or just the new stamp.
         let epub = Book(title: "Outdated", format: .epub, filePath: "/tmp/outdated.epub", md5Hash: "m", folderPath: "")
         XCTAssertTrue(PageReaderVersions.isOutdated(epub), "no page reader recorded")
         for (stored, outdated) in [
             ("0.9.0", true), ("1", true), ("1.0.0", true), ("1.0.1", true), ("1.0.2", true), ("1.0.3", true),
-            ("1.0.4", true), ("1.0.5", true), ("1.0.6", false), ("1.2.0", false),
+            ("1.0.4", true), ("1.0.5", true), ("1.0.6", true), ("1.0.7", false), ("1.2.0", false),
         ] {
             var book = epub
             book.pageReaderVersion = stored
@@ -199,16 +198,16 @@ final class PagesUpgradeTests: XCTestCase {
     /// stamps the first note, then the second, and a run that reads the
     /// pages stamps the version alone.
     func testAFailureNoteIsReadWithItsVersion() {
-        // KFX stands for any format still at page reader 1.0.0; the rule is
-        // the same for every format with pages.
+        // A failure of the old KFX reader is due again after FR83.
         for (stored, outdated) in [
-            ("1.0.0+failed-once", true), ("1.0.0+failed", false), ("9.0.0+failed-once", false), ("0.9.0+failed", true),
+            ("1.0.1+failed-once", true), ("1.0.1+failed", false), ("1.0.0+failed", true),
+            ("9.0.0+failed-once", false), ("0.9.0+failed", true),
         ] {
             XCTAssertEqual(PageReaderVersions.isOutdated(format: .kfx, stored: stored, tables: nil), outdated, "stored \"\(stored)\"")
         }
-        XCTAssertEqual(PageReaderVersions.stamp(for: .kfx, pageRunFailed: true, previous: nil), "1.0.0+failed-once")
-        XCTAssertEqual(PageReaderVersions.stamp(for: .kfx, pageRunFailed: true, previous: "1.0.0+failed-once"), "1.0.0+failed")
-        XCTAssertEqual(PageReaderVersions.stamp(for: .kfx, pageRunFailed: false, previous: "1.0.0+failed-once"), "1.0.0")
+        XCTAssertEqual(PageReaderVersions.stamp(for: .kfx, pageRunFailed: true, previous: nil), "1.0.1+failed-once")
+        XCTAssertEqual(PageReaderVersions.stamp(for: .kfx, pageRunFailed: true, previous: "1.0.1+failed-once"), "1.0.1+failed")
+        XCTAssertEqual(PageReaderVersions.stamp(for: .kfx, pageRunFailed: false, previous: "1.0.1+failed-once"), "1.0.1")
         XCTAssertNil(PageReaderVersions.stamp(for: .markdown, pageRunFailed: true, previous: nil))
         XCTAssertTrue(PageReaderVersions.notesFailure("1.0.0+failed"))
         XCTAssertFalse(PageReaderVersions.notesFailure("1.0.0"))

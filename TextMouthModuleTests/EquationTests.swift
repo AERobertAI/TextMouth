@@ -25,6 +25,26 @@ final class EquationTests: XCTestCase {
         XCTAssertTrue(EquationSource.contains(in: url, format: .html))
     }
 
+    /// Office stores the element in the document or in a slide. DAISY
+    /// can be one DTBook XML file. A markup example must not qualify.
+    func testEquationSearchInTheActualTextParts() throws {
+        let equation = """
+            <m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+            <m:r><m:t>x</m:t></m:r></m:oMath>
+            """
+        let dtbook = try makeSandboxDirectory("EquationParts").appendingPathComponent("part.xml")
+        for contains in [false, true] {
+            let body = contains ? equation : "<!-- \(equation) -->"
+            let word = try makeDOCXPackage(document: docxDocumentXML(docxParagraph(body)))
+            XCTAssertEqual(EquationSource.contains(in: word, format: .docx), contains)
+            let deck = try makePPTXPackage(slides: [pptxSlideXML(pptxShape("<a:p>\(body)</a:p>"))])
+            XCTAssertEqual(EquationSource.contains(in: deck, format: .slides), contains)
+            let math = contains ? "<math><mi>x</mi></math>" : "<!-- <math><mi>x</mi></math> -->"
+            try Data("<dtbook><book><bodymatter><p>\(math)</p></bodymatter></book></dtbook>".utf8).write(to: dtbook)
+            XCTAssertEqual(EquationSource.contains(in: dtbook, format: .daisy), contains)
+        }
+    }
+
     /// The comment travels with a line through Edit Text. Keeping an old
     /// comment after replacing its words cannot restore a stale equation.
     func testEditedReadingMustStillTouchItsOwnMarker() throws {
