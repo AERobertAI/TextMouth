@@ -478,8 +478,7 @@ final class ReaderViewModel: ObservableObject {
     /// The manifest alone. The reader combines it with the current setting at each boundary.
     var chapterPauses = ChapterPauses.none
 
-    /// Keep text and VoiceOver on the words just heard until the next heading plays.
-    /// A manifest alone retains its original behavior of moving the cursor at once.
+    /// Only a listener's pause keeps text and VoiceOver on the words just heard.
     var headingAfterPause: TextPlace?
 
     /// The start of the cursor's chapter, waiting out the pause after the
@@ -1103,13 +1102,22 @@ final class ReaderViewModel: ObservableObject {
     /// arrives before it), so the refresh waits for the main queue's next
     /// turn, by which time it is.
     private func observeSpokenAudioSettings() {
-        // A new wait must unqueue a track before the player rolls into it.
+        // Update queued tracks immediately. Recut whole speech once the slider settles.
         settingsViewModel.objectWillChange.merge(with: $book.map(\.localHeadingPause).removeDuplicates().map { _ in () })
             .receive(on: DispatchQueue.main)
             .map { [weak self] in self?.headingPause }
             .prepend(headingPause)
             .removeDuplicates().dropFirst()
-            .sink { [weak self] _ in self?.nameFileAfterCurrentChapter() }
+            .handleEvents(receiveOutput: { [weak self] _ in self?.nameFileAfterCurrentChapter() })
+            .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, !self.hasClosed, !self.isAudioBook, self.utteranceRange == nil, self.headingPause > 0,
+                      self.speechService.isSpeaking, !self.speechService.isPaused, !self.sleepTimerIsFadingOutHere,
+                      let start = self.speechStartFromCursor(), start.speech.chapterIndex == self.currentChapterIndex,
+                      start.speech.text == self.speechService.currentText,
+                      self.pauseHeading(in: start, atOpening: false) != nil else { return }
+                self.startSpeaking(start)
+            }
             .store(in: &cancellables)
 
         substitutionService.objectWillChange

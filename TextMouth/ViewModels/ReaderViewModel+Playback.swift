@@ -814,7 +814,7 @@ extension ReaderViewModel {
     }
 
     /// Automatic advance checks the first spoken word. A cut must come after it.
-    private func pauseHeading(in start: SpeechStart, atOpening: Bool) -> (place: TextPlace, cut: Int)? {
+    func pauseHeading(in start: SpeechStart, atOpening: Bool) -> (place: TextPlace, cut: Int)? {
         let speech = start.speech
         guard headingPause > 0, let content,
               let first = Self.firstSpeakableOffset(in: speech.text, fromSpokenOffset: start.offset) else { return nil }
@@ -4097,8 +4097,7 @@ extension ReaderViewModel {
     /// the system's media commands took the book for one not playing
     /// (REV13).
     ///
-    /// A book waiting for a heading is still playing. A toggle pauses it.
-    /// Play ends a listener's pause and leaves a manifest-only one alone.
+    /// A toggle pauses a waiting book. Play ends only a listener's pause.
     ///
     /// So is one that waits for its audio to be converted
     /// (`isWaitingForConversion`, FU81), so whatever pauses a book that plays

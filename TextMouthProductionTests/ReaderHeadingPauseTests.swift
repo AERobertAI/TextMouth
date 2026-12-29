@@ -11,7 +11,7 @@ final class ReaderHeadingPauseTests: XCTestCase {
     /// The callbacks are the player's and the command center's real callbacks.
     private func reader(
         _ format: BookFormat = .audio, chapters: [Chapter]? = nil,
-        rules: [SubstitutionRule] = [], skipping: Set<String> = []
+        rules: [SubstitutionRule] = [], skipping: Set<String> = [], initialPause: Double = 5
     ) throws -> ReaderViewModel {
         let shelf = try LibraryIndexSandbox.capture()
         addTeardownBlock { shelf.restore() }
@@ -25,7 +25,7 @@ final class ReaderHeadingPauseTests: XCTestCase {
         }
         let defaults = makeSandboxedPreferences("heading-pauses")
         let settings = SettingsViewModel(notificationCenter: NotificationCenter(), initializeServices: false, userDefaults: defaults)
-        settings.headingPauseSeconds = 5
+        settings.headingPauseSeconds = initialPause
         settings.sleepFadeOutDuration = 0
         let audio = ["Opening", "Fares", "Timetable"].map { title in
             Chapter(title: title, text: String(repeating: " ", count: 100), headings: [Heading(level: 1, text: title)])
@@ -532,6 +532,45 @@ final class ReaderHeadingPauseTests: XCTestCase {
         finishSpeech(reader)
         XCTAssertNil(reader.chapterStartAfterPause)
         XCTAssertEqual(reader.speechService.currentText, "Tickets\nShow one.")
+    }
+
+    /// Enabling a pause in a one-chapter book takes effect at the next
+    /// heading. Moving through several stops restarts the current word once.
+    func testEnablingAPauseRecutsTheSpokenChapterFromTheCurrentWord() async throws {
+        let chapter = try headingPauseChapter("Opening\nKeep this word.\nFares\nPay here.", ["Opening", "Fares"])
+        let reader = try reader(.txt, chapters: [chapter], initialPause: 0)
+        reader.play()
+        XCTAssertEqual(reader.speechService.currentText, chapter.text)
+        let generation = reader.chapterPlaybackGeneration
+        for seconds in [0.25, 0.5, 1.75, 2] { reader.settingsViewModel.headingPauseSeconds = seconds }
+        let offset = "Opening\nKeep ".utf16.count
+        reader.speechService.onWordSpoken?(NSRange(location: offset, length: 4), "this")
+        XCTAssertEqual(reader.chapterPlaybackGeneration, generation)
+        let cut = await eventually { reader.utteranceRange != nil }
+        XCTAssertTrue(cut)
+        XCTAssertTrue(reader.speechService.usingDirectMode)
+        XCTAssertEqual(reader.speechService.currentText, "this word.\n")
+        XCTAssertEqual(reader.currentCharacterOffset, offset)
+        XCTAssertEqual(reader.chapterPlaybackGeneration, generation + 1)
+        finishSpeech(reader)
+        XCTAssertEqual(reader.pauseAfterChapter(nil), 2)
+        try XCTUnwrap(reader.chapterStartAfterPause).perform()
+        XCTAssertEqual(reader.speechService.currentText, "Fares\nPay here.")
+    }
+
+    /// A book-specific setting must never wake the book, even after the
+    /// slider has had time to settle.
+    func testEnablingAPauseLeavesAPausedBookAlone() async throws {
+        let chapter = try headingPauseChapter("Opening\nKeep this word.\nFares\nPay here.", ["Opening", "Fares"])
+        let reader = try reader(.txt, chapters: [chapter], initialPause: 0)
+        reader.play()
+        reader.pause()
+        let generation = reader.chapterPlaybackGeneration
+        reader.book.localHeadingPause = 2
+        let restarted = await eventually(timeout: 0.6) { reader.chapterPlaybackGeneration != generation }
+        XCTAssertFalse(restarted)
+        XCTAssertFalse(reader.isPlaybackUnderWay)
+        XCTAssertNil(reader.chapterStartAfterPause)
     }
 
     /// A section cut before the choice changed finishes on its own path.
