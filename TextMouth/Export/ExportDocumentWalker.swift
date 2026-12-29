@@ -502,6 +502,7 @@ private struct Walk {
         var made: [ExportBlock] = []
         // The list made last, held back while the next may be a part of it.
         var last: ExportList?
+        var lastPart: Int?
         var time: Int?
         for child in container.children {
             // Only a standalone comment immediately before a paragraph
@@ -520,9 +521,10 @@ private struct Walk {
             guard !blocks.isEmpty else { continue }
             var list: ExportList?
             if blocks.count == 1, case .list(let only) = blocks[0] { list = only }
-            if let list, last?.join(list) == true { continue }
+            if let list, last?.join(list, lastPart: &lastPart) == true { continue }
             if let last { made.append(.list(last)) }
             last = list
+            lastPart = nil
             if list == nil { made += blocks }
         }
         return made + (last.map { [.list($0)] } ?? [])

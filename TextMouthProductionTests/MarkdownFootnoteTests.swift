@@ -146,6 +146,24 @@ final class MarkdownFootnoteTests: XCTestCase {
         XCTAssertEqual(notes.items.last?.blocks.count, 2)
     }
 
+    /// Consecutive definitions can jump back to one, then count on from
+    /// another number. The writer keeps those jumps in a single list.
+    func testExportKeepsEachRestartAmongNoteDefinitions() throws {
+        let source = """
+        One[^a] two[^b] three[^c] four[^d] five[^e].
+
+        [^c]: Third.
+        [^d]: Fourth.
+        [^b]: Second.
+        [^a]: First.
+        [^e]: Fifth.
+        """
+        let export = try ExportDocumentWalker.document(fromMarkdown: source, book: ExportBookDetails(title: "Register"))
+        guard case .list(let notes)? = export.blocks.last else { return XCTFail("Missing notes") }
+        XCTAssertEqual(notes.numbers, [3, 4, 2, 1, 5])
+        XCTAssertEqual(notes.items.map(\.plainText), ["Third.", "Fourth.", "Second.", "First.", "Fifth."])
+    }
+
     /// Indentation belongs to the footnote. The fence starts a real code
     /// block there, and the paragraph below it contains a real reference.
     @MainActor
