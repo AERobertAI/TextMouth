@@ -72,8 +72,8 @@ struct UnreadableFields: Hashable, Sendable {
 
     /// Keep a future option object whole if it also has new keys.
     /// Nested options may be outside the index's unknown-key scan.
-    /// These operations work the same for every record. As in LenientFields,
-    /// keep a single implementation across the keys and value types.
+    /// One copy for every record, as in LenientFields; so are `read` and
+    /// `choose`. `write` is smaller, and quicker, in a copy for each value.
     @inline(never)
     @_semantics("optimize.sil.specialize.generic.never")
     mutating func keepExtras<Key: CodingKey>(_ type: Key.Type, from decoder: Decoder) throws {
@@ -115,8 +115,6 @@ struct UnreadableFields: Hashable, Sendable {
     }
 
     /// Use the same encoding rule for a list and a book's fields.
-    @inline(never)
-    @_semantics("optimize.sil.specialize.generic.never")
     static func write<Value: Encodable, Key: CodingKey>(
         _ value: Value?, saved: JSONValue?, _ key: Key, to container: inout KeyedEncodingContainer<Key>
     ) throws {
