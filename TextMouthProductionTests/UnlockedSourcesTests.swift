@@ -5,6 +5,7 @@ import XCTest
 import ZIPFoundation
 @testable import TextMouth
 @testable import TextMouthArchives
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// Books unlocked for now (FR41): a protected book's plain form is held in
@@ -247,6 +248,25 @@ final class UnlockedSourcesTests: XCTestCase {
     func testAFormatWithNoSchemeIsNeverProtected() throws {
         let url = try lockedZIP()
         XCTAssertNil(ProtectionDetector.scheme(ofFileAt: url, format: .txt))
+        // A signature-only look under a guessed format must not prevent
+        // the importer from asking again with the actual format.
+        XCTAssertEqual(ProtectionDetector.scheme(ofFileAt: url, format: .epub), .zip)
+    }
+
+    /// A file provider can replace a source without changing the size
+    /// or date supplied to the library.
+    func testDetectorRechecksAnotherFileOfTheSameSizeAndDate() throws {
+        let url = try lockedZIP()
+        let length = try Data(contentsOf: url).count
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let manager = FileManager.default
+        try manager.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+        XCTAssertEqual(ProtectionDetector.scheme(ofFileAt: url, format: .epub), .zip)
+        let prior = try XCTUnwrap(FileIdentity(of: url))
+        try SavedFile.write(Data(repeating: 0, count: length), to: url)
+        try manager.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+        XCTAssertNotEqual(FileIdentity(of: url), prior)
+        XCTAssertNil(ProtectionDetector.scheme(ofFileAt: url, format: .epub))
     }
 
     /// The detector sees a file that was rewritten: what it kept goes with the old size and date.

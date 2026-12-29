@@ -41,19 +41,20 @@ package enum ProtectionScheme: String, Sendable, Equatable {
 
 /// Whether a book's file is protected by a password, by looking at the file.
 /// The checks read little (a ZIP's central directory, a PDF's header), and
-/// each answer is kept by the file's path, size, and date, so a library of
+/// each answer is kept by path, format and file stamp, so a library of
 /// thousands is looked at once. Nothing is stored in a book's record: the
 /// record and `library.json` keep their formats, and an older TextMouth
 /// reads the same files without a surprise.
 package enum ProtectionDetector {
 
-    /// What was found for a file at one size and date. Kept in this Mac's
-    /// caches between launches, so a library is looked at once, not at
-    /// every launch (the file is looked at again when its size or date
-    /// changes).
+    /// A new file can arrive with the same size and date. Record the
+    /// file number and the format used for the look on this device.
+    /// Older versions can still read the common fields.
     private struct Remembered: Codable {
         var size: UInt64
         var date: TimeInterval
+        var number: UInt64?
+        var format: String?
         var scheme: String?
         /// Absent in caches from before FR41, when a plain ZIP ended the look.
         var checkedManifest: Bool?
@@ -129,13 +130,13 @@ package enum ProtectionDetector {
         }
     }
 
-    /// The size and date a file's answer is kept against, or nil.
-    private static func stamp(of url: URL) -> (size: UInt64, date: TimeInterval)? {
+    /// Take the size, date and identity from the same lookup.
+    private static func stamp(of url: URL) -> (size: UInt64, date: TimeInterval, number: UInt64?)? {
         guard !DatalessFiles.isDataless(url),
               let attributes = try? FileManager.default.attributesOfItem(atPath: url.standardizedFileURL.path),
               let size = (attributes[.size] as? NSNumber)?.uint64Value,
               let date = attributes[.modificationDate] as? Date else { return nil }
-        return (size, date.timeIntervalSinceReferenceDate)
+        return (size, date.timeIntervalSinceReferenceDate, (attributes[.systemFileNumber] as? NSNumber)?.uint64Value)
     }
 
     /// The answer kept for the file at `url`: a lookup in memory, with no
@@ -203,18 +204,19 @@ package enum ProtectionDetector {
             }
             return nil
         }
-        // Revisit only negative answers made without checking the manifest.
-        // A missing optional key still decodes in either version of the app.
+        // All formats get the wrapper check. A negative answer for
+        // plain text says nothing about a later look as an EPUB.
         let needsManifest = openDocumentFormats.contains(format)
         if !afterReplacement, let known = remembered.withLock({ $0[path] }), known.size == stamp.size, known.date == stamp.date,
-           known.scheme != ProtectionScheme.zip.rawValue || known.sealed != nil,
-           known.scheme != nil || !needsManifest || known.checkedManifest == true {
+           known.number == stamp.number, known.format == format.rawValue || known.sealed == true {
             return known.protection
         }
         let found = DatalessFiles.withoutDownloading { look(at: url, format: format) }
         let recorded: ProtectionScheme? = found == .sealed ? .zip : found
-        let answer = Remembered(size: stamp.size, date: stamp.date, scheme: recorded?.rawValue,
-                                checkedManifest: needsManifest ? true : nil, sealed: recorded == .zip ? found == .sealed : nil)
+        let answer = Remembered(
+            size: stamp.size, date: stamp.date, number: stamp.number, format: format.rawValue, scheme: recorded?.rawValue,
+            checkedManifest: needsManifest ? true : nil, sealed: recorded == .zip ? found == .sealed : nil
+        )
         remembered.withLock { $0[path] = answer }
         saveSoon()
         return found
