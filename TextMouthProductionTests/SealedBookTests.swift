@@ -657,6 +657,7 @@ final class SealedBookTests: XCTestCase {
         var web = WebSource(address: try XCTUnwrap(URL(string: "https://example.invalid/manual")))
         web.reloadHours = 24
         book.webSource = web
+        book.unknownKeys = UnknownKeys(["futureDownload": .string("The sender's feed")])
         try book.makeBookInfo().saveRecord(to: package)
         // An edited reading has a real index before protection. The
         // imported lock gets an empty one which must never supplant it.
@@ -693,6 +694,8 @@ final class SealedBookTests: XCTestCase {
         let saved = try StoredBookRecord.read(from: plain.tmbDirectory).info
         XCTAssertEqual(saved.metadata.bookID, copy.id)
         XCTAssertNil(saved.metadata.webSource)
+        XCTAssertNil(plain.webSource)
+        XCTAssertNil(plain.unknownKeys.members["futureDownload"])
         XCTAssertTrue(SealedFile.recognizes(protected.bookFileURL))
         XCTAssertTrue(SealedFile.recognizes(exported))
     }

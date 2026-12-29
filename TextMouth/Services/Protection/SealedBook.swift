@@ -49,7 +49,7 @@ struct SealedBook: Codable {
                 }
             }
         }
-        return entries.sorted { $0.path < $1.path }
+        return entries.sortedStably { $0.path < $1.path }
     }
 
     /// Only a known, unedited reading can be made anew. With an old or

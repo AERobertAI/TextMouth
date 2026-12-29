@@ -80,6 +80,9 @@ enum BookProtection {
             let companions = before.filter { !reserved.contains($0.path) && !readings.contains($0) }
             let file: SealedFile?
             var next = book
+            // A new wrapper must never inherit private metadata from
+            // the old record. Removal can use the original record again.
+            var prior: StoredBookRecord?
             switch edit {
             case .protect(let password):
                 guard !book.isPasswordProtected else { throw ProtectionRemoval.Failure.wouldChangeDocument }
@@ -116,9 +119,14 @@ enum BookProtection {
                 let plan = try SealedBook.unpack(held, at: book.bookFileURL, into: folder)
                 destination = folder.appendingPathComponent(plan.source)
                 try carryCompanions(companions, of: book, to: folder)
+                // A separately imported wrapper has a new identity.
+                // Never reinstate the sender's feed or automatic downloads.
+                let original = try StoredBookRecord.read(from: folder)
+                if original.info.metadata.bookID == book.id { prior = original }
                 file = nil
-                next = try book.restoredRow(from: folder, plan: plan, using: held)
+                next = try book.restoredRow(from: original.info, in: folder, plan: plan, using: held)
             case .removeNative:
+                prior = record
                 // A stop cannot leave a readable PDF or archive with its
                 // bookmark words still requiring the vanished password.
                 if book.bookmarks.contains(where: \.hasSealedWords) {
@@ -137,17 +145,6 @@ enum BookProtection {
 
             next.filePath = package.appendingPathComponent(destination.lastPathComponent).path
             next.md5Hash = try fingerprint(of: destination)
-            // Only restore private fields from the old record when the
-            // password goes. Its former reading position cannot overrule
-            // notes made since the wrapper was created.
-            let prior: StoredBookRecord?
-            if case .removeNative = edit { prior = record }
-            else if file == nil {
-                // A separately imported wrapper has a new library identity.
-                // Never reinstate the sender's feed or automatic downloads.
-                let original = try StoredBookRecord.read(from: folder)
-                prior = original.info.metadata.bookID == book.id ? original : nil
-            } else { prior = nil }
             var info = next.bookInfo(
                 replacing: prior, contentIndex: nil, revisionFloor: record.info.state.revision ?? 0,
                 takingStandingReadingState: false
@@ -190,7 +187,7 @@ enum BookProtection {
             ProtectionDetector.forget(book.bookFileURL)
             _ = ProtectionDetector.scheme(ofFileAt: next.bookFileURL, format: next.format, afterReplacement: true)
             if file != nil { discardPlainCopies(of: [book.id]) }
-            StoreFetch.noteDeleted(before.filter { $0.digest != nil }.map(\.path), in: package)
+            StoreFetch.noteDeleted(before.compactMap { $0.digest == nil ? nil : $0.path }, in: package)
             return Replacement(book: next, file: file)
         }
     }
@@ -480,8 +477,7 @@ extension Book {
 
     /// Original private fields are in the old record. The title, author,
     /// numbers, bookmarks and playback choices may have changed since.
-    fileprivate func restoredRow(from folder: URL, plan: SealedBook, using file: SealedFile) throws -> Book {
-        let info = try StoredBookRecord.read(from: folder).info
+    fileprivate func restoredRow(from info: BookInfo, in folder: URL, plan: SealedBook, using file: SealedFile) throws -> Book {
         let original = Book(record: info, filePath: filePath, folderPath: folderPath, tmbDirectoryName: tmbDirectoryName)
         guard original.format == plan.format else { throw UnlockFailure.damaged }
         var row = self
