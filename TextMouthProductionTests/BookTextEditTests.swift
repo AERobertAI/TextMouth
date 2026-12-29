@@ -527,11 +527,9 @@ final class BookTextEditTests: XCTestCase {
         XCTAssertFalse(RereadJournal.leftovers().contains { $0.record.bookID == book.id })
     }
 
-    /// A package can be occupied by another book, or the same library ID
-    /// can have a new source. Neither should receive an earlier book's text.
-    func testAnInterruptedEditLeavesAReplacementBookAlone() async throws {
-        let world = try makeIntegrationWorld("Edit Text Replacement")
-        let book = try world.importBook(from: writeSource(named: "Rates.md", Self.escapedChapters))
+    /// Begin the journal just as Edit Text is about to shorten the file.
+    /// Each test simulates a different interruption and finishes its journal.
+    private func beginShortening(_ book: Book) throws -> (RereadJournal, URL, URL, Data) {
         let cache = MarkdownCacheService.cacheURL(for: book)
         let index = TextMouthPaths.contentIndexPath(in: book.tmbDirectory)
         let shorter = Data(Self.twoChapters.utf8)
@@ -539,6 +537,15 @@ final class BookTextEditTests: XCTestCase {
             for: book, text: PackageFileBeforeInstall(cache), index: PackageFileBeforeInstall(index),
             batchDigest: FingerprintHasher.md5.digestOfData(shorter)
         )
+        return (journal, cache, index, shorter)
+    }
+
+    /// A package can be occupied by another book, or the same library ID
+    /// can have a new source. Neither should receive an earlier book's text.
+    func testAnInterruptedEditLeavesAReplacementBookAlone() async throws {
+        let world = try makeIntegrationWorld("Edit Text Replacement")
+        let book = try world.importBook(from: writeSource(named: "Rates.md", Self.escapedChapters))
+        let (journal, cache, index, shorter) = try beginShortening(book)
         defer { journal.finish() }
         var record = try BookInfo.load(from: book.tmbDirectory)
         record.metadata.bookID = UUID()
@@ -558,6 +565,31 @@ final class BookTextEditTests: XCTestCase {
         XCTAssertEqual(journal.recover(replacement, access: .live), .left)
         XCTAssertFalse(FileManager.default.fileExists(atPath: cache.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: index.path))
+    }
+
+    /// A sync may install the same shorter spelling and its own index
+    /// during recovery. Even when the date stayed, leave both files alone.
+    func testAnInterruptedEditDoesNotUndoASaveDuringRecovery() async throws {
+        let world = try makeIntegrationWorld("Edit Text While Recovering")
+        let book = try world.importBook(from: writeSource(named: "Rates.md", Self.escapedChapters))
+        let (journal, cache, index, shorter) = try beginShortening(book)
+        defer { journal.finish() }
+        try shorter.write(to: cache, options: .atomic)
+        let stamp = try XCTUnwrap(FileStamp(of: cache))
+        let incoming = Data("Another reader's index".utf8)
+        let access = MaintenanceFileAccess(isDataless: { _ in false }, refusesRead: { url in
+            guard url == cache else { return false }
+            do {
+                try shorter.write(to: cache, options: .atomic)
+                try setModificationTime(of: cache, nanoseconds: stamp.modificationTimeNanoseconds)
+                try incoming.write(to: index, options: .atomic)
+            } catch { XCTFail(error.localizedDescription) }
+            return false
+        })
+        XCTAssertEqual(journal.recover(book, access: access), .left)
+        XCTAssertEqual(FileStamp(of: cache), stamp)
+        XCTAssertEqual(try Data(contentsOf: cache), shorter)
+        XCTAssertEqual(try Data(contentsOf: index), incoming)
     }
 
     /// A stop after the exchange leaves the batch journal. The ordinary

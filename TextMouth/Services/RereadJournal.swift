@@ -2,6 +2,7 @@ import Foundation
 import os
 import TextMouthBase
 import TextMouthParsers
+import TextMouthSearch
 
 // MARK: - A Re-read Is Whole or Not at All (FR33's review)
 
@@ -215,8 +216,15 @@ struct RereadJournal: Sendable {
         // while the app was away. Leave both its files and the journal alone.
         guard book.id == record.bookID, record.sourceDigest == nil || record.sourceDigest == book.md5Hash else { return .left }
         if let info, info.metadata.bookID != book.id || info.metadata.md5Hash != book.md5Hash { return .left }
-        let stamp = FileStamp(of: cacheURL)
+        let identity = ContentFileIdentity(of: cacheURL)
+        /// A save can keep both the length and the date. Also distinguish
+        /// a missing file from a name that we could not read.
+        func textIsUnchanged() -> Bool {
+            guard let identity else { return FileIdentity(itemAt: cacheURL) == nil && access.isGone(cacheURL) }
+            return PackageFileBeforeInstall.regularFileStamp(cacheURL) != nil && ContentFileIdentity(of: cacheURL) == identity
+        }
         let current = try? access.hasher.digestOfFile(cacheURL)
+        guard textIsUnchanged() else { return .left }
         if let current, current == info?.state.textCacheFingerprint?.cache.digest {
             finish()
             return .whole
@@ -243,7 +251,7 @@ struct RereadJournal: Sendable {
             let indexURL = TextMouthPaths.contentIndexPath(in: book.tmbDirectory)
             try PackageFileBeforeInstall(indexURL, from: record.index, in: folder).putBackWhateverIsThere()
             // An editor may have saved even while the index was being restored.
-            guard FileStamp(of: cacheURL) == stamp else { return .left }
+            guard textIsUnchanged() else { return .left }
             try text.putBackWhateverIsThere()
         } catch {
             let failure = error as NSError
