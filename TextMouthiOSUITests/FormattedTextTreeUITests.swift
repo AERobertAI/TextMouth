@@ -1,0 +1,18 @@
+import XCTest
+
+/// The accessibility tree of the iPhone's Formatted Text, read through `XCUIElement` (FU42): the headings with their levels, the
+/// link, the list, the table, and the picture's description are there, in the book's order. VoiceOver is not
+/// turned on; `FormattedTreeSample` says what this cannot ask.
+final class FormattedTextTreeUITests: TextMouthUITestCase {
+    /// Opens the sample book as formatted text and checks what the web view's tree holds.
+    func testTheTreeHoldsTheBooksParts() throws {
+        let app = try launchIntoTheReader(sendingBookAt: FormattedTreeSample.path)
+        try showFormattedText(in: app)
+        let web = app.webViews.firstMatch
+        XCTAssertTrue(web.waitForExistence(timeout: Self.patience), "No web view:\n\(app.debugDescription)")
+
+        let elements = try FormattedTreeSample.elements(below: web)
+        print("FORMATTED_TREE iphone\n\(FormattedTreeSample.described(elements))")
+        FormattedTreeSample.assertHoldsTheBook(elements)
+    }
+}

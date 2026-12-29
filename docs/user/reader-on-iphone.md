@@ -240,7 +240,7 @@ Limits today:
   No other cell has extra words.
 
 ## Web links in formatted text
-<!-- id: iphone-formatted-text-links; keys: web link, mail link, Open, Cancel, Ask before opening web links, mail app, Copy Link, touch and hold; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextLinks.swift, TextMouth/Services/FormattedText/FormattedTextLinkPolicy.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Models/BookContentWording.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift; status: incomplete; issues: FU46 -->
+<!-- id: iphone-formatted-text-links; keys: web link, mail link, Open, Cancel, Ask before opening web links, mail app, Copy Link, touch and hold; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextLinks.swift, TextMouth/Services/FormattedText/FormattedTextLinkPolicy.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Models/BookContentWording.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift -->
 
 A link in a chapter to a web address (http or https) or to a mail address (mailto) is a link in the formatted text.
 In TextMouth's own page any other link stays its words; in a book's own pages a link to another place in the book moves the text there (see the next section).
@@ -258,9 +258,8 @@ A link changes nothing about the speech or the highlight.
   It covers the feed sheets too.
 - A link has no touch-and-hold menu, so it has no Copy Link: a double tap, which asks, is its one way out of the page.
 
-Limits today (FU46):
-- After Cancel, VoiceOver is back in the text but on the word before the link, not on the link, so you move to the link again to press it.
-- This was heard in the simulator, not yet on a phone.
+Limits today:
+- VoiceOver's return to the link after Cancel was heard in the simulator, not yet on a phone.
 
 ## A book's own pages in formatted text
 <!-- id: iphone-formatted-own; keys: book's own style, pictures, footnotes, Use the book's style, Return, Dark Mode, text size, pinch zoom; src: TextMouth/Views/Reader/FormattedTextLockdown.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift; status: incomplete; issues: FU55 -->

@@ -122,7 +122,7 @@ Most of it checks markup as text, with no web view; the last tests load a page t
 - The VoiceOver test of the structure is the one in [VoiceOver tests on GitHub](testing-voiceover.md#the-formatted-text-tests), run by hand.
 
 ## Tests of web links and the feed notes
-<!-- id: formatted-text-tests-links; keys: FormattedTextLinkTests, FeedShowNotesFormattedTests, FormattedTextHost, FEED_NOTES_KEYS, withHostedView awaiting, FR78 phase 4, FORMATTED_LINK_NOT_OPENED; src: TextMouthProductionTests/FormattedTextLinkTests.swift, TextMouthProductionTests/FeedShowNotesFormattedTests.swift, TextMouthProductionTests/FormattedTextHostSupport.swift, TextMouthProductionTests/FeedUICommandsTests.swift, TextMouthProductionTests/AccessibilityTestSupport.swift, TextMouthProductionTests/LogContentPolicyTests.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift, Scripts/test/areas.conf; status: incomplete; issues: FU46 -->
+<!-- id: formatted-text-tests-links; keys: FormattedTextLinkTests, FeedShowNotesFormattedTests, FormattedTextHost, FEED_NOTES_KEYS, withHostedView awaiting, FR78 phase 4, FORMATTED_LINK_NOT_OPENED; src: TextMouthProductionTests/FormattedTextLinkTests.swift, TextMouthProductionTests/FeedShowNotesFormattedTests.swift, TextMouthProductionTests/FormattedTextHostSupport.swift, TextMouthProductionTests/FeedUICommandsTests.swift, TextMouthProductionTests/AccessibilityTestSupport.swift, TextMouthProductionTests/LogContentPolicyTests.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift, Scripts/test/areas.conf -->
 
 FR78's phase 4; see [Web links and a text of its own](../architecture/formatted-text-links.md).
 Nothing here opens a browser or a mail app, and nothing speaks.
@@ -150,7 +150,7 @@ Nothing here opens a browser or a mail app, and nothing speaks.
 - Return and Escape in Show Description…: a hosted window is never key, so the test presses both with the keyboard outside the text.
   From the text it only prints `FEED_NOTES_KEYS from_text taken=… closed=… holds_focus=…`, a line for a person to read in the test log, and asserts nothing; that the keys close the sheet from the text is a hand check.
 - The runner skips two entries (FU42), `FormattedTextAccessibilityTreeTests` and `FormattedTextScriptTests.testAnAccessibilityPressOnAParagraphPlaysFromIt`.
-- The iPhone's VoiceOver test of a link is in [VoiceOver tests on GitHub](testing-voiceover.md#the-formatted-text-tests); no test can show off a device that the iPhone's notes leave VoiceOver where the person moved it (FU46).
+- The iPhone's VoiceOver test of a link is in [VoiceOver tests on GitHub](testing-voiceover.md#the-formatted-text-tests); no test can show off a device that the iPhone's notes leave VoiceOver where the person moved it.
 
 ## Tests of a book's own document
 <!-- id: formatted-text-tests-own; keys: FormattedBookSourceTests, FormattedTextAlignmentTests, FormattedTextOwnMarkupTests, FormattedOwnBookFixtures, FORMATTED_OWN_FIXTURE, loadWithoutPolicy, FR78 phase 5; src: TextMouthProductionTests/FormattedBookSourceTests.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift, TextMouthProductionTests/FormattedTextLockdownTests.swift, TextMouthProductionTests/FormattedTextHostSupport.swift, Scripts/test/areas.conf, project.yml -->
