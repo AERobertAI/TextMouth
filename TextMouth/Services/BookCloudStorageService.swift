@@ -340,7 +340,7 @@ final class BookCloudStorageService: BookCloudStorage {
             logEvent("CLOUD_DOWNLOAD_FAILED: \(name): \(error.logDescription)")
             throw error
         } catch {
-            logEvent("CLOUD_DOWNLOAD_FAILED: \(name): \(error.localizedDescription)")
+            logEvent("CLOUD_DOWNLOAD_FAILED: \(name): \(error.logSummary)")
             throw BookCloudError.provider(error.localizedDescription)
         }
     }
@@ -753,12 +753,10 @@ final class BookCloudStorageService: BookCloudStorage {
 
     // MARK: Log Lines
 
-    /// How an event line names the book of `package`: its package's path in
-    /// the data directory, whose folder name begins with the book's title,
-    /// or only the package's name when it is elsewhere. (A package carries
-    /// no title of its own.)
+    /// A package name can contain a book's full title. Until the source
+    /// arrives, any text book may be protected. Use only its ID.
     private static func logName(of package: BookPackage) -> String {
-        DiagnosticLog.loggablePath(package.url)
+        package.isAudio ? DiagnosticLog.loggablePath(package.url) : package.bookID.logTag
     }
 }
 
@@ -799,8 +797,7 @@ private extension BookCloudError {
         switch self {
         case .offline: return "this Mac is offline"
         case .stalled(let seconds): return "nothing arrived for \(seconds) seconds"
-        case .provider(let message), .removalFailed(let message): return "the sync service said: \(message)"
-        case .webAddress, .sharedFiles: return logReason
+        case .provider, .removalFailed, .webAddress, .sharedFiles: return logReason
         case .notUploaded: return "changes are waiting to upload"
         case .cloudCopyNotProven(let doubt): return BookCloudWording.logReason(doubt)
         case .bookIsOpen: return "the book is open"

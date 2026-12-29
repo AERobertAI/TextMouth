@@ -279,7 +279,7 @@ extension ReaderViewModel {
             guard !loadAgainAfterMove(ofFilesReadAt: filePath) else { return }
             let refusal = failure as? SavedTextRefusal
             DiagnosticLog.event(
-                .storage, "READER_SAVED_TEXT_REFUSED: \(book.title): \(refusal?.logReason ?? failure.localizedDescription)"
+                .storage, "READER_SAVED_TEXT_REFUSED: \(book.cloudLogName): \(refusal?.logReason ?? failure.logSummary)"
             )
             let reason = ReaderCloudFailure.download(error, savedText: refusal ?? .notSaved)
             stopOpening(
@@ -297,7 +297,7 @@ extension ReaderViewModel {
         missingFiles = missing
         cloudSession.missingFilesWatch = nil
         guard let missing else { return }
-        DiagnosticLog.event(.storage, "READER_SAVED_TEXT: \(book.title): missing \(missing)")
+        DiagnosticLog.event(.storage, "READER_SAVED_TEXT: \(book.cloudLogName): missing \(missing)")
         if missing != .file, !missing.isPageNote { watchForMissingFiles() }
         saySavedTextNote()
     }

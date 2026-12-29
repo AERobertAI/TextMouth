@@ -750,7 +750,8 @@ final class LibraryCloudCommands {
         guard !keptNow.isEmpty else { return nil }
         let downloadable = keptNow.filter(canStartDownload)
         let titles = keptNow.map(\.title)
-        DiagnosticLog.event(.storage, "KEEP_ON_MAC: keeping \(titles.joined(separator: ", ")) on this Mac") // l10n: no (debug log, English)
+        // Until the file arrives only the ID is safe in a log.
+        DiagnosticLog.event(.storage, "KEEP_ON_MAC: keeping \(keptNow.map(\.cloudLogName).joined(separator: ", ")) on this Mac") // l10n: no (debug log, English)
         VoiceOverAnnouncer.announce(
             LibraryCloudWording.keepStarted(titles: titles, downloading: downloadable.count),
             from: window
@@ -764,12 +765,13 @@ final class LibraryCloudCommands {
     /// removes them. Books not kept change nothing.
     func stopKeeping(_ books: [Book], from window: PlatformWindow?) {
         let released = kept.stopKeeping(books.map(\.id))
-        let titles = books.filter { released.contains($0.id) }.map(\.title)
+        let stopped = books.filter { released.contains($0.id) }
+        let titles = stopped.map(\.title)
         guard !titles.isEmpty else { return }
         released.forEach { keptBookRetryTimes[$0] = nil }
         // A book the reading list also keeps stays kept; the words say so.
-        let stillKept = books.filter { released.contains($0.id) && kept.isKeptForReadingList($0.id) }.count
-        DiagnosticLog.event(.storage, "KEEP_ON_MAC: stopped keeping \(titles.joined(separator: ", ")) on this Mac") // l10n: no (debug log, English)
+        let stillKept = stopped.filter { kept.isKeptForReadingList($0.id) }.count
+        DiagnosticLog.event(.storage, "KEEP_ON_MAC: stopped keeping \(stopped.map(\.cloudLogName).joined(separator: ", ")) on this Mac") // l10n: no (debug log, English)
         VoiceOverAnnouncer.announce(
             LibraryCloudWording.stoppedKeeping(titles: titles, stillKept: stillKept),
             from: window
@@ -1268,7 +1270,7 @@ final class LibraryCloudCommands {
     private func logBooksLeftOutForRoom(_ short: [Book], starting: [Book], origin: DownloadOrigin) {
         booksLoggedShortOfRoom.subtract(starting.map(\.id))
         for book in short where booksLoggedShortOfRoom.insert(book.id).inserted {
-            DiagnosticLog.event(.storage, "DOWNLOAD_SKIPPED_NO_ROOM: \(origin.logSource): \(book.title)")
+            DiagnosticLog.event(.storage, "DOWNLOAD_SKIPPED_NO_ROOM: \(origin.logSource): \(book.cloudLogName)")
         }
     }
 
@@ -1434,7 +1436,7 @@ final class LibraryCloudCommands {
         if origin.announcesStart {
             VoiceOverAnnouncer.announce(LibraryCloudWording.downloadStarted(titles: titles), from: window)
         }
-        DiagnosticLog.event(.storage, "\(origin.logTags.started): \(titles.joined(separator: ", "))") // l10n: no (debug log, English)
+        DiagnosticLog.event(.storage, "\(origin.logTags.started): \(queued.map(\.cloudLogName).joined(separator: ", "))") // l10n: no (debug log, English)
 
         let queuedIDs = queued.map(\.id)
         return Task { [self, weak window] in
@@ -1511,7 +1513,7 @@ final class LibraryCloudCommands {
             guard !Task.isCancelled, !(error is CancellationError) else { return nil }
             let failure = (error as? BookCloudError) ?? .provider(error.localizedDescription)
             let explanation = failure.explanation(in: provider)
-            DiagnosticLog.event(.storage, "\(origin.logTags.failed): \(book.title): \(failure.logReason)")
+            DiagnosticLog.event(.storage, "\(origin.logTags.failed): \(book.cloudLogName): \(failure.logReason)")
             ending = .failed(title: book.title, explanation: explanation)
         }
         // A book removed from the library meanwhile has no row to tell.
@@ -1609,7 +1611,7 @@ final class LibraryCloudCommands {
         }
         DiagnosticLog.event(
             .storage,
-            "REMOVE_DOWNLOAD_STARTED: \(targets.map(\.title).joined(separator: ", "))" // l10n: no (debug log, English)
+            "REMOVE_DOWNLOAD_STARTED: \(targets.map(\.cloudLogName).joined(separator: ", "))" // l10n: no (debug log, English)
         )
 
         // A person's command may download what it needs to prove the copy, but never over a connection that costs:
@@ -1657,7 +1659,7 @@ final class LibraryCloudCommands {
             if let failure {
                 let explanation = failure.explanation(in: provider)
                 refused.append((title: book.title, explanation: explanation))
-                DiagnosticLog.event(.storage, "REMOVE_DOWNLOAD_REFUSED: \(book.title): \(failure.logReason)")
+                DiagnosticLog.event(.storage, "REMOVE_DOWNLOAD_REFUSED: \(book.cloudLogName): \(failure.logReason)")
             } else {
                 removed.append(book.title)
             }
