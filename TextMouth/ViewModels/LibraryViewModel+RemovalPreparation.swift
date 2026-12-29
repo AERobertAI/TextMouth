@@ -153,10 +153,15 @@ extension LibraryViewModel {
     /// Runs `remove`, the listener's removal of `books`, once it can go ahead
     /// (`readyForRemoval(_:)`): at once when nothing has to be asked or
     /// stopped first, and never when the listener keeps the books.
+    /// Keep one implementation for individual rows and whole selections,
+    /// even though each command supplies a different check.
     /// - Parameter checking: Refuses a stale request before asking about edits
     ///   or stopping work, and again if anything could change during the wait.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     func whenReadyForRemoval(
-        of books: [Book], checking: @escaping @MainActor () -> Bool = { true }, _ remove: @escaping @MainActor () -> Void
+        of books: some Collection<Book> & Sendable, checking: @escaping @MainActor () -> Bool = { true },
+        _ remove: @escaping @MainActor () -> Void
     ) {
         guard unsavedEditsReview(Set(books.map(\.id))) != nil || books.contains(where: { oggConversion.holds($0.id) }) else {
             if checking() { remove() }
@@ -177,7 +182,9 @@ extension LibraryViewModel {
     /// and VoiceOver hears of none of it: the question said so. A book whose
     /// removal is refused is asked about nothing, and goes on being converted.
     /// - Returns: Whether the removal goes ahead.
-    func readyForRemoval(_ books: [Book]) async -> Bool {
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
+    func readyForRemoval(_ books: some Collection<Book>) async -> Bool {
         // Use the same row Remove will check. A download moved to the library keeps its ID.
         let going = Set(books.compactMap { removalCandidate($0)?.id })
         if let review = unsavedEditsReview(going), await !review() { return false }

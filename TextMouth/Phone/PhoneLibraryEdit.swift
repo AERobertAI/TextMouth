@@ -156,9 +156,12 @@ extension PhoneLibraryEdit {
     /// download's too (B184). Leave an export or transcription alone even if
     /// the book is also open. A cloud placeholder moves intact to Recently
     /// Deleted. Ordinary folder moves still wait for the files. A mixed move
-    /// leaves feed downloads in place.
+    /// leaves feed downloads in place. Share this scan across the different
+    /// cloud lookups used for one row, a selection and a package check.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     static func fileRefusal(
-        for books: [Book], moving: Bool, transcribing: UUID?, exporting: Set<UUID>,
+        for books: some Collection<Book>, moving: Bool, transcribing: UUID?, exporting: Set<UUID>,
         cloud: (UUID) -> BookCloudState?
     ) -> String? {
         if moving && books.allSatisfy(\.isFeedItem) {
@@ -296,7 +299,7 @@ extension LibraryViewModel {
     func workRefusal(of book: Book, cloud: (UUID) -> BookCloudState? = { _ in nil }) -> String? {
         guard !audioEditorIsAtWork(book.id) else { return "\(book.title): \(RecentlyDeletedWording.busy)" }
         return PhoneLibraryEdit.fileRefusal(
-            for: [book], moving: false, transcribing: TranscribedBooks.shared.transcribingBookID,
+            for: CollectionOfOne(book), moving: false, transcribing: TranscribedBooks.shared.transcribingBookID,
             exporting: BookExportModel.booksBeingExported, cloud: cloud
         )
     }

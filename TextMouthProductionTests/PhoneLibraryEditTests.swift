@@ -172,6 +172,37 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(rows.editSelection, [b.id])
     }
 
+    /// A single-row command has the same scope as a selection of that row.
+    /// Even without a wait, a changed question must prevent the removal.
+    func testOneRowChecksOnlyThatBookAndStillNeedsCurrentConsent() {
+        let busy = PhoneLibraryFixture.book("Notes")
+        let chosen = PhoneLibraryFixture.book("Reports")
+        let books = [busy, chosen]
+        let one = CollectionOfOne(chosen)
+        let missing = LibraryCloudWording.notDownloaded(titles: [chosen.title])
+        var checked: [UUID] = []
+        /// Record the order as well as the reason for refusing the move.
+        func cloud(_ id: UUID) -> BookCloudState? {
+            checked.append(id)
+            return .inCloud
+        }
+        XCTAssertEqual(PhoneLibraryEdit.fileRefusal(
+            for: books.dropFirst(), moving: true, transcribing: busy.id, exporting: [], cloud: cloud
+        ), missing)
+        XCTAssertEqual(PhoneLibraryEdit.fileRefusal(
+            for: one, moving: true, transcribing: busy.id, exporting: [], cloud: cloud
+        ), missing)
+        XCTAssertEqual(checked, [chosen.id, chosen.id])
+
+        let library = PhoneLibraryFixture.model(books: books)
+        var checks = 0
+        library.whenReadyForRemoval(of: one, checking: {
+            checks += 1
+            return false
+        }) { XCTFail("A stale request must never remove the row") }
+        XCTAssertEqual(checks, 1)
+    }
+
     /// One busy or unavailable book stops a file command before it touches
     /// any package. Reading-list membership doesn't depend on a download.
     func testFileCommandsWaitForDownloadsTranscriptionAndExport() {

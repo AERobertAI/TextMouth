@@ -50,9 +50,10 @@ extension LibraryViewModel {
         of book: Book, sharing: RemovalSharing? = nil, syncWhenAsked: Bool, syncIsOn: @escaping @MainActor () -> Bool,
         changed: @escaping @MainActor () -> Void, remove: @escaping @MainActor () -> Void
     ) {
-        let promised = sharing ?? removalSharing([book])
-        whenReadyForRemoval(of: [book], checking: { [self] in
-            guard book.isFeedItem || (syncWhenAsked == syncIsOn() && promised.stillHolds(for: [book], in: self)) else {
+        let selection = CollectionOfOne(book)
+        let promised = sharing ?? removalSharing(selection)
+        whenReadyForRemoval(of: selection, checking: { [self] in
+            guard book.isFeedItem || (syncWhenAsked == syncIsOn() && promised.stillHolds(for: selection, in: self)) else {
                 changed()
                 return false
             }
