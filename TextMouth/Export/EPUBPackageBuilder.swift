@@ -143,12 +143,16 @@ package struct EPUBPackageBuilder {
         var met = Set<Int>()
         for picture in document.pictureRuns.compactMap(\.picture) where met.insert(picture.number).inserted {
             try file.cancellation.checkCancelled()
-            guard let bytes = picture.bytes() else {
-                markup.missingPictures.insert(picture.number)
-                continue
+            // Drain bridged image and ZIP buffers before the next load,
+            // even when the export runs in one long background task.
+            try autoreleasepool {
+                guard let bytes = picture.bytes() else {
+                    markup.missingPictures.insert(picture.number)
+                    return
+                }
+                try file.add("\(Self.packageFolder)/\(picture.address)", bytes, compressed: false)
+                pictures.append(picture)
             }
-            try file.add("\(Self.packageFolder)/\(picture.address)", bytes, compressed: false)
-            pictures.append(picture)
         }
     }
 

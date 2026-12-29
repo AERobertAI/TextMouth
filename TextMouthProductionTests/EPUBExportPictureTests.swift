@@ -1,3 +1,4 @@
+import os
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
@@ -261,6 +262,40 @@ extension EPUBExportWriterTests {
         let gone = ExportPicture(number: 1, kind: .png, read: { nil })
         let url = try export(markdown, pictures: { _ in gone })
         XCTAssertEqual(try Data(contentsOf: url), try Data(contentsOf: try export(markdown)))
+    }
+
+    /// Track the actual lifetime of each owned buffer. Five hundred small
+    /// files catch the same retained-bytes bug without filling a runner.
+    func testTheWriterReleasesEveryPictureBeforeReadingTheNext() throws {
+        let counts = OSAllocatedUnfairLock(initialState: (reads: 0, live: 0, peak: 0))
+        let runs = (1...500).map { number -> ExportRun in
+            let picture = ExportPicture(number: number, kind: .png) {
+                let png = ExportPictureFixtures.png
+                guard !png.isEmpty else { return nil }
+                let buffer = UnsafeMutableRawPointer.allocate(byteCount: png.count, alignment: 1)
+                png.copyBytes(to: buffer.assumingMemoryBound(to: UInt8.self), count: png.count)
+                counts.withLock {
+                    $0.reads += 1
+                    $0.live += 1
+                    $0.peak = max($0.live, $0.peak)
+                }
+                return Data(bytesNoCopy: buffer, count: png.count, deallocator: .custom { pointer, _ in
+                    pointer.deallocate()
+                    counts.withLock { $0.live -= 1 }
+                })
+            }
+            return ExportRun("Stop \(number)", picture: picture)
+        }
+        let url = try makeSandboxDirectory("EPUB picture lifetime").appendingPathComponent("book.epub")
+        try Self.writer().write(
+            ExportDocument(book: Self.book, blocks: [.paragraph(runs)]),
+            options: NoTextExportOptions(), to: url, cancellation: BookExportCancellation()
+        )
+        let measured = counts.withLock { $0 }
+        XCTAssertEqual(measured.reads, runs.count)
+        XCTAssertEqual(measured.peak, 1)
+        XCTAssertEqual(measured.live, 0)
+        XCTAssertEqual(try paths(of: url).filter { $0.hasPrefix("OEBPS/images/") }.count, runs.count)
     }
 
     /// Stop pressed after one picture reads no other, and removes the file the writer had begun.
