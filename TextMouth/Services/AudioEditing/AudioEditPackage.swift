@@ -199,6 +199,8 @@ enum AudioEditPackage {
     /// listing must never be taken for proof that no copy needs a sound.
     static func historyCopies(inPackage package: URL) throws -> [(file: URL, date: Date?)] {
         let directory = folder(in: package)
+        // Older recordings can still have just an origin record.
+        if FileIdentity(itemAt: directory) == nil, errno == ENOENT { return [] }
         let names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
         let markers = [setAsideMarker, LibraryIndexQuarantine.nameMarker]
         var copies: [(file: URL, date: Date?)] = []
@@ -481,8 +483,13 @@ enum AudioEditPackage {
     @discardableResult
     static func removeTakes(_ takes: Set<String>, inPackage package: URL) -> Int {
         guard !takes.isEmpty, !holdsLink(in: package), let present = try? allTakes(inPackage: package) else { return 0 }
-        let removed = present.filter { take in
-            guard takes.contains(take), isTake(take) else { return false }
+        let retiring = present.filter { takes.contains($0) && isTake($0) }
+        guard !retiring.isEmpty, let references = try? AudioEditSetAside.References(in: package) else { return 0 }
+        let removed = retiring.filter { take in
+            guard !references.currentNeeds(take) else { return false }
+            // A kept history may have arrived without its sound. Even
+            // when a save or a new edit drops redo, keep the only copy.
+            if references.keptNeeds(take), (try? keepTakes([take], inPackage: package)) == nil { return false }
             let file = package.appendingPathComponent(take)
             return (try? hasSound(at: file)) == true && unlink(file.path) == 0
         }

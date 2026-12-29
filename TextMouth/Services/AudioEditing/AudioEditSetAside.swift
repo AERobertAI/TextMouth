@@ -119,25 +119,51 @@ enum AudioEditSetAside {
 
     /// Collect all references once for the whole listing. A history may
     /// contain several tracks even if the row can play just one of them.
-    private struct References {
-        let current: Set<String>?
-        let kept: Set<String>?
+    struct References {
+        private let current: Set<String>?
+        private let kept: Set<String>?
+
+        /// Read after the histories have changed and before cleanup. Even
+        /// a copy identical to today's can still be here after the next save.
+        init(in package: URL) throws {
+            let today = history(in: package)
+            let all = try copies(in: package, before: today, includingCurrent: true)
+            self.init(today: today, copies: all)
+        }
 
         /// Nil means that no sound can be ruled out. File names may differ
         /// only in case on a volume shared with a Mac.
         init(today: AudioEditHistory?, copies: [Copy]) {
-            current = today.map { Set($0.takesInUse.map(Self.key)) }
+            current = today.map(Self.files)
             var names = Set<String>()
             for copy in copies {
                 guard let history = copy.history else { kept = nil; return }
-                names.formUnion(history.takesInUse.map(Self.key))
+                names.formUnion(Self.files(history))
             }
             kept = names
         }
 
-        /// Put both names of the same sound in the same set.
-        private static func key(_ take: String) -> String {
-            (take as NSString).lastPathComponent.lowercased()
+        /// Undo can need the file before the first save as well as takes.
+        private static func files(_ history: AudioEditHistory) -> Set<String> {
+            Set(history.takesInUse.map(key)).union(history.files.compactMap { $0.original?.file.lowercased() })
+        }
+
+        /// Map both locations of a take to its live path. Originals keep
+        /// their subdirectories, since track files can share a name.
+        private static func key(_ path: String) -> String {
+            let path = path.lowercased()
+            guard path.hasPrefix(AudioEditPackage.setAsideTakesFolder.lowercased() + "/") else { return path }
+            return AudioEditPackage.takesFolder.lowercased() + "/" + (path as NSString).lastPathComponent
+        }
+
+        /// Absence is proved only by a history that can be read.
+        func currentNeeds(_ path: String) -> Bool {
+            current?.contains(Self.key(path)) != false
+        }
+
+        /// A damaged or future copy can need every file.
+        func keptNeeds(_ path: String) -> Bool {
+            kept?.contains(Self.key(path)) != false
         }
 
         /// Prefer a known current use to a less specific reason to wait.
@@ -146,7 +172,7 @@ enum AudioEditSetAside {
             if current?.contains(name) == true { return .inUse }
             if isArriving { return .arriving }
             if current == nil { return .unknown }
-            return kept?.contains(name) == false ? nil : .kept
+            return keptNeeds(sound) ? .kept : nil
         }
     }
 
@@ -165,10 +191,10 @@ enum AudioEditSetAside {
 
     /// The copies of the history in the package at `package`, the oldest first, given `today`, the edits in use. A copy that
     /// is the same as edits.json isn't one: a look at a damaged one makes a copy, before anything is started over.
-    static func copies(in package: URL, before today: AudioEditHistory?) throws -> [Copy] {
+    static func copies(in package: URL, before today: AudioEditHistory?, includingCurrent: Bool = false) throws -> [Copy] {
         let files = try AudioEditPackage.historyCopies(inPackage: package)
         guard !files.isEmpty else { return [] }
-        let now = bytes(of: AudioEditPackage.historyURL(in: package))
+        let now = includingCurrent ? nil : bytes(of: AudioEditPackage.historyURL(in: package))
         // Work backwards so even a long run of unreadable files needs
         // only one pass. Retain no array of the raw history bytes.
         var next = today, result: [Copy] = []

@@ -273,6 +273,40 @@ final class AudioEditSetAsideTests: XCTestCase {
 
     // MARK: - Delete
 
+    /// A history from another device can arrive before its saved sounds.
+    /// Dropping redo must keep a second way to reach the only local take.
+    func testDiscardingRedoKeepsTheOnlyTakeOfAnOlderHistory() throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self), package = fixture.package
+        let take = try fixture.recordTake("redo")
+        let history = AudioEditPackage.historyURL(in: package)
+        _ = try XCTUnwrap(SavedFile.preserveUnusable(history, bytes: Data(contentsOf: history), marker: ".set-aside-"))
+        try fixture.changeEdits { list in
+            XCTAssertNotNil(list.undo(at: Date()))
+            list.record(.trimEnd(at: 0.2), at: Date())
+        }
+        let kept = AudioEditPackage.setAsideCopy(ofTake: take)
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(kept)), Data("redo".utf8))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: package.appendingPathComponent(take).path))
+    }
+
+    /// If an unreadable copy may need a sound and it can't be backed up,
+    /// keep the live sound even after the new edits have been written.
+    func testRetiringATakeCannotReplaceADifferentKeptSound() throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self), package = fixture.package
+        let take = try fixture.recordTake("here"), kept = AudioEditPackage.setAsideCopy(ofTake: take)
+        let file = package.appendingPathComponent(kept)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: false)
+        try Data("there".utf8).write(to: file)
+        let history = AudioEditPackage.historyURL(in: package)
+        _ = try XCTUnwrap(SavedFile.preserveUnusable(history, bytes: Data("damaged".utf8)))
+        try fixture.changeEdits { list in
+            XCTAssertNotNil(list.undo(at: Date()))
+            list.record(.trimEnd(at: 0.2), at: Date())
+        }
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(take)), Data("here".utf8))
+        XCTAssertEqual(try Data(contentsOf: file), Data("there".utf8))
+    }
+
     /// A process already changing the package holds the directory open,
     /// even when its next rename will give edits.json another inode.
     func testAnotherWriterKeepsItsTurnUntilDeletionCanCheckAgain() async throws {
