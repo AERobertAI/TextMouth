@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TextMouthBase
 
 // The lists of a book's reader in the Mac app: Headings, Bookmarks and the results of Search in Book (B221, FU105).
 //
@@ -377,8 +378,8 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
         func moved(_ index: Int) -> Int? {
             guard before.indices.contains(index) else { return nil }
             // Both begin at the row itself.
-            let earlier = before[...index].lazy.reversed().compactMap(\.index).first
-            let later = before[index...].lazy.compactMap(\.index).first
+            let earlier = before[...index].reversed().firstResult(\.index)
+            let later = before[index...].firstResult(\.index)
             return kept.count == 1 ? later ?? earlier : earlier ?? later
         }
         // Once a row has gone the keyboard is on the next one's own button, or Return on Delete would delete that one too.
