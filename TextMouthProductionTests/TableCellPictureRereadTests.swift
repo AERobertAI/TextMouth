@@ -353,6 +353,36 @@ final class TableCellPictureRereadTests: XCTestCase {
         }
     }
 
+    /// A save and the first reading of notes can arrive together. The old
+    /// copy still counts the brackets. The edit can even keep the same date.
+    @MainActor
+    func testMarkdownSaveWhileClosedTakesTheFirstNoteStampWithItsPlaces() async throws {
+        for sameDate in [true, false] {
+            let empty = try makeEmptyBook(format: .markdown, file: "deposit.md", tables: nil)
+            let text = "Deposit.[^receipt] The clerk signed on Tuesday.\n\n"
+                + "[^receipt]: Deliver six parcels to the office today.\n\n# Returns\n\nNone."
+            try Data(text.utf8).write(to: empty.bookFileURL)
+            let book = try reading(empty, as: text, byReader: nil, position: "signed", bookmark: "six parcels", skipping: "Returns")
+            let copy = try XCTUnwrap(BookTextEditSessions.keepOldText(Data(text.utf8), of: book))
+            defer { copy.discard() }
+            PlaceSnapshot.forgetCopiesInUse()
+            let cache = MarkdownCacheService.cacheURL(for: book)
+            let saved = try XCTUnwrap(book.textCacheFingerprint?.cache)
+            let edit = Data(text.replacingOccurrences(of: "today", with: "later").utf8)
+            try edit.write(to: cache, options: .atomic)
+            try setModificationTime(of: cache, nanoseconds: saved.modificationTimeNanoseconds + (sameDate ? 0 : 2_000_000_000))
+            XCTAssertEqual(saved.comparison(with: FileStamp(of: cache)) == .same, sameDate)
+
+            let row = try await launched(book)
+
+            XCTAssertEqual(try Data(contentsOf: cache), edit)
+            XCTAssertEqual(row.editedText?.cacheDigest, FingerprintHasher.md5.digestOfData(edit))
+            XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .markdown))
+            try assertPlaces(of: row, position: "signed", bookmark: "six parcels", skipped: "Returns")
+            XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [])
+        }
+    }
+
     // MARK: - Kindle Books
 
     /// A Kindle book of a published TextMouth without a page file, and without

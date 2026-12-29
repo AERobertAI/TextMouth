@@ -1492,9 +1492,10 @@ extension LibraryViewModel {
             // A Markdown note changes how the same bytes read (FMT66).
             // This includes edits already taken. A newly saved edit or
             // a stale, unedited extraction still takes its usual path below.
-            if isBehindOnlyInPages(book), let change = PageReaderVersions.markdownNoteChange(of: book),
-               case .current(let verified)? = try pageTextVerification(of: book, access: access) {
-                let update = try readMarkdownNotes(of: book, verified: verified, change: change, access: access, isOpenInReader: isOpenInReader)
+            let pagesOnly = isBehindOnlyInPages(book)
+            let notes = pagesOnly ? PageReaderVersions.markdownNoteChange(of: book) : nil
+            if let notes, case .current(let verified)? = try pageTextVerification(of: book, access: access),
+               let update = try readMarkdownNotes(of: book, verified: verified, change: notes, access: access, isOpenInReader: isOpenInReader) {
                 pages?.record(update.summary == nil ? .failed : .gainedPages)
                 return update
             }
@@ -1506,7 +1507,9 @@ extension LibraryViewModel {
             // edit Edit Text took is kept below, as every re-read keeps one.
             // Text an earlier page reader wrote, as its record describes it,
             // is read again without the compare (V05).
-            if isBehindOnlyInPages(book), !BookTextEditSessions.holdsTakenEdit(book, access: access) {
+            // The first Markdown pass never writes content.md. Any change
+            // since its record belongs to the edit check below.
+            if pagesOnly, notes == nil, !BookTextEditSessions.holdsTakenEdit(book, access: access) {
                 switch try pageUpgradeCheck(of: book, access: access) {
                 case .readAgain, .stale:
                     break
@@ -1627,13 +1630,21 @@ extension LibraryViewModel {
     /// move the places from the old reading and commit them with the new
     /// index and stamp. The old reading can always be made from content.md,
     /// which stays in place, so no snapshot or file exchange is necessary.
+    /// Nil hands a save with the same size and date to the edit check.
     nonisolated private static func readMarkdownNotes(
         of book: Book, verified: TextCacheFingerprint, change: PageReaderVersions.MarkdownNoteChange,
         access: MaintenanceFileAccess, isOpenInReader: @Sendable (UUID) -> Bool
-    ) throws -> TextCacheUpdate {
+    ) throws -> TextCacheUpdate? {
         let url = MarkdownCacheService.cacheURL(for: book)
         let bytes = try access.read(url) { try Data(contentsOf: url) }
-        guard access.hasher.digestOfData(bytes) == verified.cache.digest else { return .summaryOnly(nil) }
+        guard access.hasher.digestOfData(bytes) == verified.cache.digest else {
+            // A concurrent save or a first fingerprint made in this pass
+            // has no stable baseline for the editor. Retry it next launch.
+            guard verified.cache.comparison(with: FileStamp(of: url)) == .same,
+                  BookTextEditSessions.recordedTextCacheFingerprint(of: book, access: access)?.cache.digest == verified.cache.digest
+            else { return .summaryOnly(nil) }
+            return nil
+        }
         let reading = change(try MarkdownCacheService.cacheText(from: bytes, at: url, tables: book.tableReading))
         var index: BookContentIndex
         var moves: MovedPlaces?
