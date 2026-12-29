@@ -313,7 +313,10 @@ final class EquationTests: XCTestCase {
             """
         // Write a comment directly, bypassing the safe generator.
         func marked(_ data: Data) -> String {
-            "one half" + Equation.markerPrefix + data.base64EncodedString() + MarkdownPageMarker.suffix
+            let original = "one half" + Equation.markerPrefix + data.base64EncodedString() + MarkdownPageMarker.suffix
+            let reopened = Equation.workingText(from: Equation.storedText(from: original))
+            XCTAssertTrue(reopened.utf8.elementsEqual(original.utf8))
+            return reopened
         }
         let valid = try MarkdownDocParser.parseChapterWithStructure(markdown: marked(Data(source.utf8)))
         let result = try XCTUnwrap(valid.structure.equations[8])
@@ -935,6 +938,8 @@ final class EquationTests: XCTestCase {
     func testNoMathMLIsByteForByteLiteral() throws {
         let text = "<h1>A &amp; B</h1><p class=\"math\">x2 + y2 = r2. &lt;math&gt;</p>"
         let markdown = try HTMLToMarkdownConverter.convert(text)
+        XCTAssertTrue(Equation.storedText(from: markdown).utf8.elementsEqual(markdown.utf8))
+        XCTAssertTrue(Equation.workingText(from: markdown).utf8.elementsEqual(markdown.utf8))
         XCTAssertEqual(markdown, "# A \\& B\n\nx2 \\+ y2 \\= r2\\. \\<math\\>")
         let heading = "<h3>   <em>你\n好!</em>  <span>A &amp; B</span><br> #1  </h3>"
         let words = try XCTUnwrap(HTMLParser.parse(html: heading).chapters.first?.text)

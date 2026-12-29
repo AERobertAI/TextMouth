@@ -159,6 +159,8 @@ final class EquationPageTests: XCTestCase {
     /// What Export would speak of everything selected on a book's own page
     /// made of `source`, checking that the page and the selection stay.
     private func wordsSelected(in source: String) async throws -> String? {
+        // The same publisher sample must also survive a cache save and reopen.
+        _ = try reopened(HTMLToMarkdownConverter.convert(source))
         let view = FormattedTextPage(rules: await FormattedTextLockdown.ruleList.value)
         defer { view.takeDown() }
         guard await view.load(source) else {

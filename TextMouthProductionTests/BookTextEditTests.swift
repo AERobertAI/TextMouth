@@ -66,6 +66,21 @@ final class BookTextEditTests: XCTestCase {
         let source = try XCTUnwrap(FormattedChapterStructure.Source(row))
         let structure = try XCTUnwrap(FormattedChapterStructure.read(from: source, chapterIndex: 0, readingText: chapter.text))
         XCTAssertEqual(structure.equations["🧮 See a/b".utf16.count]?.reading, "a/b")
+
+        // Exporting as Markdown must run the writer even though the
+        // listener's file already is Markdown. Check both delivered files.
+        let destination = try makeSandboxDirectory("Edit Text Equations Export")
+        let exported = BookExportService.export([BookExportService.offer(for: row)], kinds: [.markdown, .plainText], to: destination)
+        XCTAssertEqual(exported.failures, [])
+        let stem = BookExportService.fileNameStem(for: row.title)
+        for type in ["md", "txt"] {
+            let file = destination.appendingPathComponent("\(stem) - Text.\(type)")
+            let output = try String(contentsOf: file, encoding: .utf8)
+            XCTAssertTrue(output.contains("More words"))
+            XCTAssertFalse(output.contains("<!-- math"))
+            XCTAssertFalse(output.contains("PG1hdGg"))
+        }
+        XCTAssertEqual(try Data(contentsOf: cache), Data(saved.utf8))
     }
 
     /// Edit Text opens the original spelling of the footnotes, including
