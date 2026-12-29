@@ -318,6 +318,7 @@ final class OnDiskContractTests: XCTestCase {
             "feedRefreshAlert", "feedNotifications", "logLocation", "transcriptionLocale",
             "offerTranscriptionAfterImport", "brailleTable", "brailleFileCode",
             "leadingArticles", "pictureReading", "pictureDescriptionInstructions", "namesSpreadsheetColumns",
+            "keepsSealedText",
             "showsNarratorInLibraryRows", "readsHeadersAndFooters", "readsDocumentComments", "readsSlideNumbers",
         ]
         XCTAssertEqual(
@@ -1012,6 +1013,7 @@ final class OnDiskContractTests: XCTestCase {
         config.offerTranscriptionAfterImport = true
         config.pictureDescriptionInstructions = "Keep it short."
         config.namesSpreadsheetColumns = true
+        config.keepsSealedText = false
         config.readsHeadersAndFooters = true
         config.readsDocumentComments = true
         config.readsSlideNumbers = false

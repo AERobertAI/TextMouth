@@ -52,6 +52,36 @@ enum ProtectionWording {
         InterfaceText.line("protection.rememberHint", "Keeps it in this device's Keychain, so TextMouth does not ask again for this book.")
     }
 
+    /// Storage settings and the same choice for a single book.
+    static var keepText: String {
+        // Translators: Storage switch for books with passwords.
+        InterfaceText.line("protection.keepText", "Keep encrypted text for protected books")
+    }
+
+    /// A book can opt out even when Storage allows copies.
+    static var keepBookText: String {
+        // Translators: Switch in Book Settings for one book.
+        InterfaceText.line("protection.keepBookText", "Keep an encrypted copy of this book’s text")
+    }
+
+    /// Describe the effect of both choices, including the deletion.
+    static var keepTextHint: String {
+        // Translators: Hint of both encrypted text switches.
+        InterfaceText.line("protection.keepTextHint", "Books open faster. Turning this off deletes the encrypted text copies. Your books and notes are kept.")
+    }
+
+    /// Explain the unavailable per-book choice.
+    static var storageOff: String {
+        // Translators: Caption for a disabled book switch.
+        InterfaceText.line("protection.storageOff", "Encrypted text copies are off in Storage settings.")
+    }
+
+    /// A failed book setting is shown on the sheet itself.
+    static var choiceFailed: String {
+        // Translators: Error saving the book’s text setting.
+        InterfaceText.line("protection.choiceFailed", "TextMouth could not save this book’s text setting.")
+    }
+
     /// The checkbox that removes the password from the book.
     static var removePassword: String {
         // Translators: Checkbox in password panel removing password from library copy.

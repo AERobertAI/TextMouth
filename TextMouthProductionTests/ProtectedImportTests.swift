@@ -5,11 +5,12 @@ import SwiftUI
 import XCTest
 @testable import TextMouth
 @testable import TextMouthArchives
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// Adding a password-protected book (FR41): it comes in locked, with nothing
-/// of its text read or written, and opening it afterwards writes nothing
-/// into its package either. The PDF is locked by PDFKit in this test's own
+/// of its text read or written. A later opening writes at most the optional
+/// sealed reading. The PDF is locked by PDFKit in this test's own
 /// folder, the library is the hosted test's sandbox, and the credential
 /// store is in memory.
 @MainActor
@@ -695,7 +696,21 @@ final class ProtectedImportTests: XCTestCase {
     /// A locked book may keep only the sealed reading, never the plain
     /// text or the headings it supplies to the reader window.
     func testOpeningAnAddedBookWritesOnlySealedText() throws {
+        try checkOpening(keepingText: true)
+    }
+
+    /// Opting out restores the memory-only opening of an older release.
+    func testOpeningAnAddedBookWritesNothingIntoItsPackage() throws {
+        try checkOpening(keepingText: false)
+    }
+
+    /// Exercise the same reader, saves and file scan for both choices.
+    private func checkOpening(keepingText: Bool) throws {
         try prepare()
+        let preferences = TextMouthRuntime.current.preferences
+        let beforeChoice = preferences.object(forKey: SealedText.preference.key)
+        defer { preferences.set(beforeChoice, forKey: SealedText.preference.key) }
+        SealedText.preference.write(keepingText, to: preferences)
         let imported = try FileImportService.importFileWithReport(from: try lockedPDF())
         let book = imported.book
         let package = book.tmbDirectory
@@ -732,7 +747,11 @@ final class ProtectedImportTests: XCTestCase {
         try assertNoZebra(in: package)
 
         reader.close()
-        XCTAssertEqual(try files(in: package), (before + ["/" + SealedText.name]).sorted())
+        if keepingText {
+            XCTAssertEqual(try files(in: package), (before + ["/" + SealedText.name]).sorted(), "only a sealed reading")
+        } else {
+            XCTAssertEqual(try files(in: package), before, "opening, reading, and closing wrote no file")
+        }
         try assertNoWords(in: package, "after the book was open")
     }
 

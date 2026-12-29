@@ -545,9 +545,15 @@ extension LibraryViewModel {
         let books = changedBooks ?? library.books
         // What the rows say now, asked before another pass, such as a reader that opens, can look at a file first.
         let shown = books.map(\.isProtectedForDisplay)
+        let keepText = SealedText.preference.read(from: TextMouthRuntime.current.preferences)
         DispatchQueue.global(qos: .utility).async { [weak self] in
             for book in books where !book.format.isAudio {
-                _ = ProtectionDetector.scheme(ofFileAt: book.bookFileURL, format: book.format, afterReplacement: changedBooks != nil)
+                let scheme = ProtectionDetector.scheme(ofFileAt: book.bookFileURL, format: book.format, afterReplacement: changedBooks != nil)
+                // An opt-out in Settings, in config.json or arriving with
+                // the package also applies to an existing copy (FR41).
+                if scheme != nil, !keepText || !SealedText.enabled(for: book) {
+                    StorageBoundary.shared.perform(.textExtraction) { _ in SealedText.remove(from: book) }
+                }
             }
             let changed = Set(zip(books, shown).filter { book, wasProtected in book.isProtectedForDisplay != wasProtected }.map(\.0.id))
             guard !changed.isEmpty else { return }

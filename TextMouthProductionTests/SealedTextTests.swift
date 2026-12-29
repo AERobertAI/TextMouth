@@ -122,4 +122,17 @@ final class SealedTextTests: XCTestCase {
         XCTAssertTrue(SealedText.enabled(for: book))
         XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
     }
+
+    /// The same Book Settings row serves both apps and disappears for a
+    /// file that cannot be changed here.
+    @MainActor
+    func testBookSettingsOfferTheSwitch() throws {
+        let book = try readyBook()
+        let layout = BookSettingsLayout(of: book, info: .simple)
+        XCTAssertTrue(layout.sections.flatMap(\.rows).contains(.sealedText))
+        var plain = book
+        plain.filePath = "/Users/reader/Unprotected.pdf"
+        let other = BookSettingsLayout(of: plain, info: .simple)
+        XCTAssertFalse(other.sections.flatMap(\.rows).contains(.sealedText))
+    }
 }

@@ -52,6 +52,8 @@ struct BookSettingsLayout: Equatable, Sendable {
         case pictures
         /// Kept on all devices, and Remove Download.
         case keptOnAllDevices
+        /// Whether to keep the reading encrypted alongside the original.
+        case sealedText
         /// Opens the book's kept copies, while there are any.
         case keptCopies
     }
@@ -202,6 +204,7 @@ struct BookSettingsLayout: Equatable, Sendable {
         }
         return facts.map(Row.fact)
             + (BookPictureCount.formats.contains(book.format) ? [.pictures] : [])
+            + (book.isProtectedForDisplay && !info.isCloudOnly ? [.sealedText] : [])
             + (syncIsOn && !book.hasReadOnlyBookInfo ? [.keptOnAllDevices] : [])
             + [.keptCopies]
     }

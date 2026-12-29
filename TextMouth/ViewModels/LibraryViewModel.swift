@@ -550,6 +550,8 @@ final class LibraryViewModel: ObservableObject {
     /// Hears of each change of "Say column names before cells" (FR58, FR25,
     /// `observeColumnNamesSwitch()`).
     var columnNamesObserver: PreferenceObserver?
+    /// A global opt-out also retires readings made before the change.
+    private var sealedTextObserver: PreferenceObserver?
     /// The library's books with tables being read again as the switch says,
     /// while they are (`followColumnNamesSwitch(in:atLaunch:access:)`).
     var columnNamesPass: Task<Void, Never>?
@@ -808,6 +810,10 @@ final class LibraryViewModel: ObservableObject {
         // The library's tables follow "Say column names before cells"
         // (FR58, FR25), and its documents the Documents switches (DR15, DR16).
         observeReadingSwitches()
+        let preferences = TextMouthRuntime.current.preferences
+        sealedTextObserver = PreferenceObserver(keys: [SealedText.preference.key], in: preferences) { [weak self] _ in
+            if !SealedText.preference.read(from: preferences) { self?.lookForProtectedBooks() }
+        }
         // Once the rows are measured, the books Books Finished counts at
         // 100 percent are put at their ends, once (TODO P07), and then
         // Search Library's texts are prepared in the background.
