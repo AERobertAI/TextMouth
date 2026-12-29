@@ -1229,8 +1229,12 @@ package enum PDFTextParser {
             let index = number - 1
             guard pages.indices.contains(index) else { return nil }
             let text = pages[index]
-            return text.contains("-\n") || text.contains("‐\n") || text.contains("–\n") || text.contains("\u{AD}\n")
-                ? index : nil
+            // A newline has a single byte. Check its preceding character
+            // once, avoiding a search through the page for each hyphen.
+            let hasDivision = text.utf8.indices.contains {
+                text.utf8[$0] == UInt8(ascii: "\n") && text[..<$0].last.map(isHyphen) == true
+            }
+            return hasDivision ? index : nil
         }
         guard !divided.isEmpty else { return }
 

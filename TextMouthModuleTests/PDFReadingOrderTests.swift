@@ -23,6 +23,18 @@ final class PDFReadingOrderTests: XCTestCase {
         XCTAssertTrue(text.contains("The catalogue lists the original hand-made case."), text)
     }
 
+    /// The hyphen and some earlier letters use more than one byte each.
+    /// Only a line ending can make this a candidate for joining.
+    func testDivisionAfterAccentsWithATypographicHyphen() throws {
+        let url = try PDFFixtures.makePDF(for: self) { context, _ in
+            for (index, line) in ["Au café, un cata‐", "logue de thé.", "Voici le catalogue."].enumerated() {
+                PDFFixtures.drawText(line, size: 12, at: CGPoint(x: 75, y: 712 - 16 * index), in: context)
+            }
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil).markdown
+        XCTAssertTrue(text.contains("Au café, un catalogue de thé."), text)
+    }
+
     /// A discretionary hyphen need not be printed even once. For an ordinary
     /// one the text can be genuinely ambiguous, or a conjunction may follow.
     func testDiscretionaryAndSuspendedHyphens() {
