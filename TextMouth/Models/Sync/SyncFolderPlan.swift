@@ -307,9 +307,14 @@ struct SyncFolderPlan {
             // One folder can list only one feed. Give each younger subscription
             // its own available name before folding ordinary duplicates. Copies
             // of one address still fold together, including under a renamed parent.
-            let shows = group.compactMap { id in feedFolders[id].map { (id, $0) } }
-                .sorted { $0.1 == $1.1 ? $0.0.uuidString < $1.0.uuidString : $0.1 < $1.1 }
-            if let (oldest, rank) = shows.first, shows.contains(where: { $0.1 != rank }), let name = nodes[oldest]?.name {
+            // The group is already in folder ID order. A stable sort keeps
+            // that tie-break for two folders that belong to the same feed.
+            var shows: [(id: UUID, rank: (Date, String))] = []
+            for id in group {
+                if let rank = feedFolders[id] { shows.append((id, rank)) }
+            }
+            shows.sort { $0.rank < $1.rank }
+            if let (oldest, rank) = shows.first, shows.contains(where: { $0.rank != rank }), let name = nodes[oldest]?.name {
                 let parent = ((parentOf[oldest] ?? nil)?.uuidString ?? "") + "/"
                 let base = FeedFolderNaming.baseName(for: name)
                 var used = Set(groups.keys)

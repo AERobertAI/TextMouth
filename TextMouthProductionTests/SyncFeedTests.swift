@@ -737,6 +737,13 @@ final class SyncFeedTests: XCTestCase {
         }
         let normal = apply(shows + folders, to: Library(), feeds: [])
         XCTAssertEqual(normal.library.folders.first { $0.id == second.id }?.name, "News 2")
+        // Equal subscription dates use the feed ID, regardless of folder ID or arrival order.
+        let laterID = feed(id: Fixtures.id(11), address: "https://one.example/news", folderID: first.id)
+        let earlierID = feed(id: Fixtures.id(10), address: "https://two.example/news", folderID: second.id)
+        let tied = entries(of: laterID, wall: 1) + entries(of: earlierID, wall: 2)
+        let equalDates = apply(tied + folders, to: Library(), feeds: [])
+        XCTAssertEqual(equalDates.library.folders.first { $0.id == first.id }?.name, "News 2")
+        XCTAssertEqual(equalDates.library.folders.first { $0.id == second.id }?.name, "News")
     }
 
     /// Two copies of one address may still use the ordinary folder fold,
