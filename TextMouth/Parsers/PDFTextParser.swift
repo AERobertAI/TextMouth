@@ -317,7 +317,10 @@ package enum PDFTextParser {
             rotation: page.rotation
         )
         var layout = Layout(page: page, count: lines.count, known: lineBounds)
-        if detectsHeadings { joinTitles(in: &lines, layout: &layout) }
+        if detectsHeadings {
+            joinTitles(in: &lines, layout: &layout)
+            findSectionTitles(in: &lines, layout: &layout)
+        }
 
         let recognition = regions.isEmpty ? nil : ocr.recognize(regions, on: page)
         guard let recognition, !recognition.lines.isEmpty else {
@@ -591,6 +594,39 @@ package enum PDFTextParser {
                 lines[first].followingLines += 1
                 index += 1
             }
+        }
+    }
+
+    /// In papers the size of a section title can be within a point of
+    /// that of the prose. Look for extra space before a full line of text,
+    /// with the title centred over it or numbered and aligned to its left.
+    private static func findSectionTitles(in lines: inout [TextLine], layout: inout Layout) {
+        for index in lines.indices.dropLast() {
+            let line = lines[index], next = lines[index + 1]
+            guard !line.isHeading, !next.isHeading, line.fontSize > 0,
+                  (3...60).contains(line.text.utf8.count) else { continue }
+            let bold = line.text.hasPrefix("**") && line.text.hasSuffix("**")
+            guard line.fontSize > next.fontSize * 1.05 || (bold && line.fontSize == next.fontSize) else { continue }
+            let title = line.text.trimmingCharacters(in: CharacterSet(charactersIn: "*"))
+            let parts = title.split(separator: " ", maxSplits: 1)
+            guard let first = parts.first, let words = parts.last, words.first?.isUppercase == true,
+                  words.allSatisfy({ $0.isLetter || $0 == " " || $0 == "-" }) else { continue }
+            let number = first.split(separator: ".", omittingEmptySubsequences: false)
+            let numbered = parts.count > 1 && number.count <= 3 && number.allSatisfy {
+                (1...2).contains($0.count) && $0.allSatisfy(\.isNumber)
+            }
+            let subsection = numbered && next.text.hasPrefix("**" + first + ".")
+            guard numbered || parts.count == 1,
+                  next.text.count >= 32 || subsection,
+                  let a = layout.box(index), let b = layout.box(index + 1),
+                  (1.4...2.4).contains((a.midY - b.midY) / line.fontSize),
+                  b.width > a.width * 1.25 || subsection else { continue }
+            let difference = numbered ? abs(a.minX - b.minX) : abs(a.midX - b.midX)
+            guard difference < line.fontSize * 0.45 else { continue }
+
+            lines[index].text = title
+            lines[index].isHeading = true
+            lines[index].headingLevel = min(6, 3 + number.count)
         }
     }
 

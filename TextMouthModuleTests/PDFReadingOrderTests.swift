@@ -304,4 +304,30 @@ final class PDFReadingOrderTests: XCTestCase {
         pdf.addPage(rows.joined(separator: "\n"), entries: "/Resources << /Font << /F \(font) 0 R >> >>")
         return try PDFTextParser.extract(from: PDFFixtures.write(pdf, for: self), recognizer: nil).markdown
     }
+
+    /// The centred and numbered titles are only one point larger than the
+    /// text. The subsection is distinguished by weight, the quantity by neither.
+    func testSmallSectionTitlesUseColumnAlignmentAndSpacing() throws {
+        var pdf = RawPDF()
+        let font = pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+        let bold = pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>")
+        pdf.addPage(
+            """
+            BT /F 12 Tf 147 730 Td (Summary) Tj ET
+            BT /F 11 Tf 72 708 Td (We inspect the room on the first Monday.) Tj ET
+            BT /F 12 Tf 72 679 Td (1 Setup) Tj ET
+            BT /F 11 Tf 72 657 Td (Start the inspection before the visitors arrive.) Tj ET
+            BT /B 11 Tf 72 625 Td (1.1 Balance) Tj ET
+            BT /F 11 Tf 72 606 Td (Both sides must be at the same height.) Tj ET
+            BT /F 11 Tf 72 570 Td (2 boxes) Tj ET
+            BT /F 11 Tf 72 551 Td (Put the lighter box on the bottom shelf.) Tj ET
+            """,
+            entries: "/Resources << /Font << /F \(font) 0 R /B \(bold) 0 R >> >>"
+        )
+        let url = try PDFFixtures.write(pdf, for: self)
+        let text = try PDFTextParser.extract(from: url, recognizer: nil).markdown
+        let headings = text.split(separator: "\n").filter { $0.hasPrefix("#") }
+        XCTAssertEqual(headings, ["#### Summary", "#### 1 Setup", "##### 1.1 Balance"])
+        XCTAssertTrue(text.contains("2 boxes"))
+    }
 }
