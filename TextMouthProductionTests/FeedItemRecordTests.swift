@@ -475,7 +475,7 @@ final class FeedItemRecordTests: XCTestCase {
         let untouched = try await keptTranscribedText(of: try XCTUnwrap(books.last), item: "guid:ep-2", in: world, feed: feed)
         let savedText = Data("# Saved after the rule ran".utf8)
         try savedText.write(to: TextMouthPaths.contentMarkdownPath(in: saved.tmbDirectory))
-        let keptLines = debugLogLines(containing: "FEED_ARTICLE_TEXT_KEPT: Episode 1").count
+        let keptLines = debugLogLines(containing: "FEED_ARTICLE_TEXT_KEPT: \(saved.feedLogTag)").count
 
         for number in 1...2 {
             world.center.download("guid:ep-\(number)", of: feed.id)
@@ -484,7 +484,7 @@ final class FeedItemRecordTests: XCTestCase {
 
         XCTAssertEqual(try keptCopies(in: saved.tmbDirectory).map { try Data(contentsOf: $0) }, [savedText], "the save was not kept")
         XCTAssertEqual(try keptCopies(in: untouched.tmbDirectory), [], "a copy of a text the record accounts for was kept")
-        XCTAssertEqual(debugLogLines(containing: "FEED_ARTICLE_TEXT_KEPT: Episode 1").count, keptLines + 1)
+        XCTAssertEqual(debugLogLines(containing: "FEED_ARTICLE_TEXT_KEPT: \(saved.feedLogTag)").count, keptLines + 1)
     }
 
     /// A kept audiobook package with no record, so no transcript layer,
@@ -748,7 +748,7 @@ final class FeedItemRecordTests: XCTestCase {
         let text = TextMouthPaths.contentMarkdownPath(in: package)
         let fileName = article.bookFileURL.lastPathComponent
         addTeardownBlock { _ = chmod(package.path, 0o755) }
-        let heldAside = debugLogLines(containing: "FEED_DOWNLOAD_HELD_ASIDE: \(article.title)").count
+        let heldAside = debugLogLines(containing: "FEED_DOWNLOAD_HELD_ASIDE: \(article.feedLogTag)").count
         var holder: URL?
 
         // The Trash refuses the article, and its package then refuses both
@@ -763,7 +763,7 @@ final class FeedItemRecordTests: XCTestCase {
         let left = try XCTUnwrap(holder)
         XCTAssertEqual(FeedItemPackage.bookID(ofRemovalHolderNamed: left.lastPathComponent), article.id, "the holder is not named for its download")
         XCTAssertFalse(FileManager.default.fileExists(atPath: article.filePath), "the files went back after all")
-        XCTAssertEqual(debugLogLines(containing: "FEED_DOWNLOAD_HELD_ASIDE: \(article.title)").count, heldAside + 1)
+        XCTAssertEqual(debugLogLines(containing: "FEED_DOWNLOAD_HELD_ASIDE: \(article.feedLogTag)").count, heldAside + 1)
         XCTAssertEqual(world.library.bookByID(article.id)?.feedLink, article.feedLink, "the refused download left its row")
 
         _ = await world.relaunch(self)
@@ -904,7 +904,8 @@ final class FeedItemRecordTests: XCTestCase {
         let (feed, book, transcript) = try await transcribedEpisodeWhoseDownloadWasDeleted(in: world)
         let aside = FeedItemPackage.setAsideURL(of: book.tmbDirectory)
         try FileManager.default.moveItem(at: book.tmbDirectory, to: aside)
-        let putBack = debugLogLines(containing: "FEED_PACKAGE_PUT_BACK: \(book.tmbDirectoryName)").count
+        let event = "FEED_PACKAGE_PUT_BACK: \(FeedItemPackage.logTag(of: book.tmbDirectory))"
+        let putBack = debugLogLines(containing: event).count
 
         world.center.download("guid:ep-1", of: feed.id)
         let restored = try await downloadedBook(world, feed: feed, item: "guid:ep-1")
@@ -914,7 +915,7 @@ final class FeedItemRecordTests: XCTestCase {
         try assertKeepsTheListenersState(restored, of: book, "the restored row")
         XCTAssertEqual(try Data(contentsOf: TextMouthPaths.transcriptPath(in: restored.tmbDirectory)), transcript)
         XCTAssertFalse(MaintenanceFileAccess.hasItem(at: aside), "the package set aside stayed")
-        XCTAssertEqual(debugLogLines(containing: "FEED_PACKAGE_PUT_BACK: \(book.tmbDirectoryName)").count, putBack + 1)
+        XCTAssertEqual(debugLogLines(containing: event).count, putBack + 1)
     }
 
     /// On a volume that cannot swap two folders the new package still takes
@@ -923,7 +924,7 @@ final class FeedItemRecordTests: XCTestCase {
     func testOnAVolumeThatCannotSwapTheNewPackageStillTakesTheKeptOnesPlace() throws {
         let (kept, staging) = try keptPackageAndStaging("FeedSwapless")
         defer { staging.discard() }
-        let line = "FEED_PACKAGE_SWAP_FAILED: \(kept.lastPathComponent): errno \(ENOTSUP) (Operation not supported)"
+        let line = "FEED_PACKAGE_SWAP_FAILED: \(FeedItemPackage.logTag(of: kept)): errno \(ENOTSUP) (Operation not supported)"
         let logged = debugLogLines(containing: line).count
 
         try FeedItemPackage.putInPlace(staging, of: kept, swap: { _, _ in ENOTSUP })

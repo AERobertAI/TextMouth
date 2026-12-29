@@ -31,6 +31,11 @@ import TextMouthParsers
 /// (`LibraryViewModel.removeFeedFiles(of:keepingPackages:remove:)`); this
 /// type says what stays, and removes what goes.
 enum FeedItemPackage {
+    /// Recovery may only have a package name. That name includes the title.
+    static func logTag(of package: URL) -> String {
+        String(WebFetcher.digest(ofText: package.lastPathComponent).prefix(8))
+    }
+
     // MARK: What Stays
 
     /// Whether the package at `package` of the feed item `row` holds
@@ -213,7 +218,7 @@ enum FeedItemPackage {
             } catch CocoaError.fileNoSuchFile {
                 continue
             } catch {
-                DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_CACHE_LEFT: \(row.title): \(name) could not be removed: \(error.localizedDescription)")
+                DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_CACHE_LEFT: \(row.feedLogTag): a cache could not be removed: \(type(of: error))")
             }
         }
     }
@@ -322,7 +327,7 @@ enum FeedItemPackage {
         guard (try? holdsFiles(holder)) == false else {
             DiagnosticLog.event(
                 .feeds,
-                "FEED_DOWNLOAD_HELD_ASIDE: \(row.title): its file or text could not go back into its package and waits in "
+                "FEED_DOWNLOAD_HELD_ASIDE: \(row.feedLogTag): its file or text could not go back into its package and waits in "
                     + "\(holder.lastPathComponent), which the next launch puts back"
             )
             return
@@ -549,7 +554,7 @@ extension FeedItemPackage {
         guard let failure = swap(staging.directory, kept) else { return }
         DiagnosticLog.event(
             .feeds,
-            "FEED_PACKAGE_SWAP_FAILED: \(kept.lastPathComponent): errno \(failure) (\(String(cString: strerror(failure)))); "
+            "FEED_PACKAGE_SWAP_FAILED: \(logTag(of: kept)): errno \(failure) (\(String(cString: strerror(failure)))); "
                 + "the kept package steps aside while the new one is published"
         )
         let aside = setAsideURL(of: kept)
@@ -602,7 +607,7 @@ extension FeedItemPackage {
             try FileManager.default.moveItem(at: aside, to: kept)
             DiagnosticLog.event(
                 .feeds,
-                "FEED_PACKAGE_PUT_BACK: \(kept.lastPathComponent): the kept package a download set aside before it stopped is back in its place"
+                "FEED_PACKAGE_PUT_BACK: \(logTag(of: kept)): the kept package a download set aside before it stopped is back in its place"
             )
             return
         }
@@ -610,14 +615,14 @@ extension FeedItemPackage {
             try FileManager.default.removeItem(at: aside)
             DiagnosticLog.event(
                 .feeds,
-                "FEED_PACKAGE_SET_ASIDE_REMOVED: \(kept.lastPathComponent): the kept package a download set aside, left beside "
+                "FEED_PACKAGE_SET_ASIDE_REMOVED: \(logTag(of: kept)): the kept package a download set aside, left beside "
                     + "the one it published before it stopped, is gone"
             )
         } catch {
             DiagnosticLog.event(
                 .feeds,
-                "FEED_PACKAGE_SET_ASIDE_LEFT: \(kept.lastPathComponent): the kept package a download set aside could not be "
-                    + "removed: \(error.localizedDescription)"
+                "FEED_PACKAGE_SET_ASIDE_LEFT: \(logTag(of: kept)): the kept package a download set aside could not be "
+                    + "removed: \(type(of: error))"
             )
         }
     }

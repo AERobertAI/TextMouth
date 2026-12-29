@@ -279,6 +279,7 @@ struct ImportRun {
     /// already logged, so it passes through unchanged.
     static func perform<Value>(
         importing fileName: String,
+        privateLogTag: String? = nil,
         observer: ImportStepObserver? = nil,
         _ body: (inout ImportRun) throws -> Value
     ) throws -> Value {
@@ -291,11 +292,17 @@ struct ImportRun {
             // The reader cancelled the import while a conversion ran (the
             // Cancel button killed it): not a failure, so it is passed on
             // as it is, and logged as a cancellation.
-            ImportCancellation.log(fileName, stopped: "while \(run.step.logPhrase)")
+            ImportCancellation.log(privateLogTag ?? fileName, stopped: "while \(run.step.logPhrase)")
             throw cancelled
         } catch {
             let failure = ImportFailure(fileName: fileName, step: run.step, underlying: error)
-            failure.log()
+            // A feed's filename and even a file error can quote the episode title.
+            // Keep the full failure for the listener, only the step and type for the log.
+            if let privateLogTag {
+                DiagnosticLog.event(.import, "IMPORT_FAILED: \(privateLogTag): \(run.step.logPhrase) (\(type(of: error)))")
+            } else {
+                failure.log()
+            }
             throw failure
         }
     }
