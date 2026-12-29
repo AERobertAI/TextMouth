@@ -75,6 +75,14 @@ extension LibraryViewModel {
             var copy = Library(books: [book])
             edit(&copy)
             guard let changed = copy.books.first else { return }
+            // A PDF can open with either of two passwords. Before
+            // committing new words, check that this key can also read
+            // every note we keep. Removal must work with one password.
+            if changed.bookmarks.contains(where: { !unchanged.contains($0.id) && $0.hasPrivateFields }) {
+                for kept in changed.bookmarks where unchanged.contains(kept.id) {
+                    _ = try kept.opened(using: key)
+                }
+            }
             let stored = try changed.bookmarks.map { mark in
                 unchanged.contains(mark.id) ? mark : try mark.sealed(using: key)
             }

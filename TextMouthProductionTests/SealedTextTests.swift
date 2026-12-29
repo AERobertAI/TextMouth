@@ -60,6 +60,34 @@ final class SealedTextTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: cache.path))
     }
 
+    /// PDFKit accepts both the user password and the owner password.
+    /// Neither may make a set of notes that no one password can restore.
+    @MainActor
+    func testSecondPDFPasswordCannotSplitTheNotesBetweenKeys() throws {
+        var book = try readyBook()
+        let file = book.bookFileURL
+        let key = try XCTUnwrap(UnlockedSources.readingKey(for: file))
+        let first = Bookmark(number: 1, chapterIndex: 0, characterOffset: 2, label: "Replace the catch")
+        book.bookmarks = [try first.sealed(using: key)]
+        try book.makeBookInfo().save(to: book.tmbDirectory)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        UnlockedSources.release(file)
+        try UnlockedSources.unlock(fileAt: file, format: .pdf, password: Secret("owner"))
+        XCTAssertTrue(book.openingBookmarks().damaged)
+        let before = try SealedBook.inventory(in: book.tmbDirectory)
+        library.addBookmark(bookID: book.id, chapterIndex: 0, characterOffset: 8, label: "Second note")
+        XCTAssertEqual(library.bookByID(book.id)?.bookmarks, book.bookmarks)
+        XCTAssertThrowsError(try BookProtection.apply(.removeNative, to: book))
+        XCTAssertEqual(try SealedBook.inventory(in: book.tmbDirectory), before)
+        UnlockedSources.release(file)
+        try UnlockedSources.unlock(fileAt: file, format: .pdf, password: Secret("secret"))
+        XCTAssertEqual(library.bookmarksForBook(book.id), [first])
+        library.addBookmark(bookID: book.id, chapterIndex: 0, characterOffset: 8, label: "Second note")
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+        XCTAssertEqual(library.bookmarksForBook(book.id).map(\.label), [first.label, "Second note"])
+    }
+
     /// The repeat makes the effect of compression quite distinct from
     /// the size of GCM's tag and the chapter's metadata.
     private var reading: DocumentContent {

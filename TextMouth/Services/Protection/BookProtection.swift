@@ -441,6 +441,9 @@ extension Bookmark {
         (!label.isEmpty && !hasSealedWords) || anchor != nil || audioPlace != nil || passage != nil || unknownKeys != UnknownKeys()
     }
 
+    /// In plain input even the marker is part of the listener's words.
+    var hasPrivateFields: Bool { !label.isEmpty || needsSealing }
+
     /// The place is still usable when its words are unavailable.
     var withoutWords: Bookmark {
         var result = self
@@ -458,7 +461,7 @@ extension Bookmark {
     /// The caller supplies a plain mark, including a newly typed note.
     /// A numbered place with neither note nor anchor needs no ciphertext.
     func sealed(using key: SymmetricKey) throws -> Bookmark {
-        guard !label.isEmpty || needsSealing else { return self }
+        guard hasPrivateFields else { return self }
         // Use the bookmark's own coding rules to keep older audio marks
         // and future fields together with the words that give them meaning.
         let data = try JSONEncoder().encode(self)
