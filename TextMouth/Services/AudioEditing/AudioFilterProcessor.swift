@@ -17,20 +17,38 @@ struct AudioFilterProcessor: AudioEditProcessing {
     /// What runs the chain.
     let engine: AudioFilterEngine
 
+    /// Apply a chain, preserving the input positions of omitted pauses
+    /// for a book whose sections depend on them.
     func process(_ stretch: AudioEditTimeline, chain: String) async throws -> AudioEditTimeline.Segment {
         // TextMouth's own engine checks the chain before anything is
         // rendered; ffmpeg takes it as written and says what it refuses.
         let filters: [AudioBuiltInFilter]?
-        switch engine {
+        let timed = sources.base.sectionMarks != nil
+        var measuresGaps = false
+        switch timed ? .builtIn : engine {
         case .builtIn:
             filters = try AudioFilterChain.parse(chain).builtInFilters()
+            if timed {
+                // Only one silence pass per edit. Another pass would
+                // name gaps on an already shortened input.
+                for filter in filters ?? [] {
+                    switch filter {
+                    case .tempo, .reverse: throw AudioEditError.sectionTiming
+                    case .silenceRemoval:
+                        guard !measuresGaps else { throw AudioEditError.sectionTiming }
+                        measuresGaps = true
+                    case .biquad, .compressor, .fade, .loudness, .volume: break
+                    }
+                }
+            }
         case .ffmpeg:
             guard !chain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw AudioFilterError.empty }
             filters = nil
         }
-        let name = "processed-\(cacheKey(of: stretch, chain: chain)).caf"
+        let key = cacheKey(of: stretch, chain: chain)
+        let name = timed ? "processed-sections-\(key).caf" : "processed-\(key).caf"
         let result = sources.scratch.appendingPathComponent(name)
-        if let frames = try? Self.frames(of: result, at: stretch.sampleRate) {
+        if !measuresGaps, let frames = try? Self.frames(of: result, at: stretch.sampleRate) {
             return AudioEditTimeline.Segment(source: .processed(name), sourceStart: 0, length: frames)
         }
 
@@ -49,8 +67,11 @@ struct AudioFilterProcessor: AudioEditProcessing {
             settings: AudioRenderSettings.floatCAF(for: sources.base),
             metadata: AudioRenderMetadata(title: "", author: nil)
         )
+        var silences: [Range<Int64>]?
         if let filters {
-            try AudioFilterRunner.run(filters, input: input, output: partial, scratch: sources.scratch)
+            try AudioFilterRunner.run(filters, input: input, output: partial, scratch: sources.scratch) {
+                if timed { silences = $0 }
+            }
         } else if let ffmpeg = engine.ffmpeg {
             try await ffmpeg.filter(
                 input,
@@ -70,7 +91,7 @@ struct AudioFilterProcessor: AudioEditProcessing {
         return AudioEditTimeline.Segment(
             source: .processed(name),
             sourceStart: 0,
-            length: try Self.frames(of: result, at: stretch.sampleRate)
+            length: try Self.frames(of: result, at: stretch.sampleRate), silences: silences
         )
     }
 

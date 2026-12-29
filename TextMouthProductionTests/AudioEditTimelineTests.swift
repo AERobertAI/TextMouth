@@ -41,6 +41,75 @@ final class AudioEditTimelineTests: XCTestCase {
         XCTAssertNotNil(AudioClipChain(segment: open, folder: folder).playable)
     }
 
+    /// A cut spans a shared clip, empties another and meets a paste
+    /// exactly at a section boundary. Every use of the same sound agrees.
+    func testSectionEdgesFollowSamplesAcrossACutAndAPaste() throws {
+        var timeline = makeTimeline()
+        timeline.sectionClock = AudioSectionClock(duration: timeline.duration)
+        try timeline.applyRearranging(.cut(.init(start: 4.004, end: 8.001)))
+        try timeline.applyRearranging(.insertSilence(at: 4, duration: 2))
+        let clock = try XCTUnwrap(timeline.sectionClock)
+        let first = AudioClip(file: "a", startTime: 0, endTime: 6)
+        let shared = AudioClip(file: "a", startTime: 3, endTime: 10)
+        let gone = AudioClip(file: "a", startTime: 5, endTime: 7)
+        let next = AudioClip(file: "a", startTime: 8, endTime: 30.5)
+        XCTAssertEqual(try [first, shared, gone, next, shared].map(clock.clip), [
+            AudioClip(file: "a", startTime: 0, endTime: 4),
+            AudioClip(file: "a", startTime: 3, endTime: 8),
+            AudioClip(file: "a", startTime: 4, endTime: 4, empty: true),
+            AudioClip(file: "a", startTime: 4, endTime: 28),
+            AudioClip(file: "a", startTime: 3, endTime: 8)
+        ])
+        XCTAssertEqual(clock.time(8, .sound), 6)
+        XCTAssertThrowsError(try clock.clip(AudioClip(file: "a", startTime: 1, endTime: 33)))
+    }
+
+    /// Trims close to a point even at the end. An append belongs only
+    /// to the remaining playing section, never to the silent one.
+    func testAppendingAfterATrimExtendsOnlyPlayingSections() throws {
+        var timeline = makeTimeline()
+        timeline.sectionClock = AudioSectionClock(duration: timeline.duration)
+        try timeline.applyRearranging(.trimStart(to: 1))
+        try timeline.applyRearranging(.trimEnd(at: 10))
+        try timeline.applyRearranging(.insertSilence(at: 10, duration: 1))
+        let clock = try XCTUnwrap(timeline.sectionClock)
+        XCTAssertEqual(try clock.clip(.init(file: "a", startTime: 0, endTime: 0)).endTime, 11)
+        XCTAssertEqual(try clock.clip(.init(file: "a", startTime: 12, endTime: 15)).empty, true)
+    }
+
+    /// Words and places travel inside a move. A section describes the
+    /// span left behind, like a cut followed by a paste elsewhere.
+    func testMovedSoundAndSectionEdgesHaveDifferentDestinations() throws {
+        var timeline = makeTimeline()
+        timeline.sectionClock = AudioSectionClock(duration: timeline.duration)
+        try timeline.applyRearranging(.move(.init(start: 5, end: 8), to: 15))
+        let clock = try XCTUnwrap(timeline.sectionClock)
+        XCTAssertEqual(clock.time(6, .sound), 13)
+        XCTAssertEqual(clock.time(6), 5)
+        XCTAssertEqual(clock.time(12, .sound), 9)
+        XCTAssertEqual(clock.time(18), 18)
+    }
+
+    /// Silence is removed at its actual positions within the filtered
+    /// stretch. A processor that only reports a new length is refused.
+    func testSilenceGapsMoveOnlyWhatFollowsThem() async throws {
+        var timeline = makeTimeline()
+        timeline.sectionClock = AudioSectionClock(duration: timeline.duration)
+        let selection = AudioTimeRange(start: 3, end: 13)
+        try await timeline.apply(.filter(chain: "silenceremove", range: selection), processor: GapProcessor())
+        let clock = try XCTUnwrap(timeline.sectionClock)
+        XCTAssertEqual([4.0, 6, 8, 11, 12, 29].map { clock.time($0) }, [4, 5, 6, 8, 9, 26])
+        let change = try XCTUnwrap(clock.steps.first)
+        XCTAssertEqual(change.map(9, .sound, undo: true), 12)
+        do {
+            try await timeline.apply(.filter(chain: "atempo=2", range: nil), processor: HalvingProcessor())
+            XCTFail("An unmeasured speed change was accepted.")
+        } catch AudioEditError.invalidEdit(let reason) {
+            XCTAssertEqual(reason, AudioEditWording.sectionTiming)
+        }
+        XCTAssertEqual(timeline.sectionClock, clock)
+    }
+
     // MARK: - Stretches of Sound
 
     /// A cut closes up the audio: what followed it plays right after what
@@ -358,5 +427,14 @@ private struct SilencingProcessor: AudioEditProcessing {
 private struct HalvingProcessor: AudioEditProcessing {
     func process(_ stretch: AudioEditTimeline, chain: String) async throws -> AudioEditTimeline.Segment {
         AudioEditTimeline.Segment(source: .processed("halved.caf"), sourceStart: 0, length: stretch.length / 2)
+    }
+}
+
+/// Simulate two measured pauses in the middle of the selected stretch.
+private struct GapProcessor: AudioEditProcessing {
+    /// At 100 Hz remove seconds 2 to 4 and 7 to 8.
+    func process(_ stretch: AudioEditTimeline, chain: String) async throws -> AudioEditTimeline.Segment {
+        .init(source: .processed("short.caf"), sourceStart: 0, length: stretch.length - 300,
+              silences: [200..<400, 700..<800])
     }
 }
