@@ -866,6 +866,36 @@ final class AudioEditSetAsideTests: XCTestCase {
         XCTAssertNil(list.model.problem)
     }
 
+    /// Closing the sheet in the same event as Play stops even the
+    /// command that hasn't had a chance to run on the main actor yet.
+    func testClosingBeforePlayGetsItsTurnStartsNoPlayer() async throws {
+        let started = try await startedOver(), list = await OpenList(of: started.fixture)
+        let pending = list.model.requestPlayOrStop(try XCTUnwrap(list.sounds.first))
+        list.model.stop()
+        await pending.value
+        XCTAssertTrue(list.players.isEmpty)
+        XCTAssertNil(list.model.playing)
+    }
+
+    /// A listener can have two Mac windows open. The last request wins,
+    /// and a late callback from the old item can't stop a new preview.
+    func testOnlyOneWindowPlaysAndOnlyItsOwnCallbacksCanStopIt() async throws {
+        let first = try await startedOver(), second = try await startedOver()
+        let a = await OpenList(of: first.fixture), b = await OpenList(of: second.fixture)
+        let one = try XCTUnwrap(a.sounds.first), two = try XCTUnwrap(b.sounds.first)
+        await a.model.playOrStop(one)
+        let late = try XCTUnwrap(a.players.last?.onStop)
+        await b.model.playOrStop(two)
+        XCTAssertNil(a.model.playing)
+        XCTAssertEqual(a.players.last?.isClosed, true)
+        await a.model.playOrStop(one)
+        late()
+        XCTAssertNil(b.model.playing)
+        XCTAssertEqual(a.model.playing, one.id)
+        XCTAssertTrue(KeptCopiesModel.stopWhatIsHeard())
+        XCTAssertNil(a.model.playing)
+    }
+
     /// A copy chosen while another is still made ready is the one that is heard.
     func testTheCopyChosenLastIsTheOneThatIsHeard() async throws {
         let started = try await startedOver(), list = await OpenList(of: started.fixture)

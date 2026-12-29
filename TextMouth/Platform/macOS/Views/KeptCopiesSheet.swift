@@ -119,8 +119,9 @@ struct KeptCopiesSheet: View {
         var commands: [VoiceOverAction] = []
         if copy.audio?.canBeHeard == true {
             commands.append(VoiceOverAction(Words.playOrStop(isPlaying: model.playing == copy.id)) {
+                let play = model.requestPlayOrStop(copy)
                 Self.say(in: model) {
-                    await model.playOrStop(copy)
+                    await play.value
                     return nil
                 }
             })

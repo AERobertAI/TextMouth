@@ -53,6 +53,8 @@ final class KeptCopiesModel: ObservableObject {
     var readers = NowPlayingService.shared
     /// What `playing` is heard by.
     private var hearing: Hearing?
+    /// An action can still be queued when its sheet disappears.
+    private var pendingPlay: Task<Void, Never>?
     /// The model a copy is heard from now, in whichever list, for the iPhone's two-finger double tap.
     private static weak var heard: KeptCopiesModel?
 
@@ -172,6 +174,20 @@ final class KeptCopiesModel: ObservableObject {
         #endif
     }
 
+    /// Register the command synchronously so closing the sheet or an
+    /// interruption can cancel it before its first turn on the main actor.
+    @discardableResult
+    func requestPlayOrStop(_ copy: Copy) -> Task<Void, Never> {
+        pendingPlay?.cancel()
+        let task = Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            self.pendingPlay = nil
+            await self.playOrStop(copy)
+        }
+        pendingPlay = task
+        return task
+    }
+
     /// Plays `copy` from its start: a sound by itself, or edits over the book's audio as it is now. If it plays already, it
     /// stops. Returns once it plays, or can't, for the reason in `problem`.
     ///
@@ -180,12 +196,14 @@ final class KeptCopiesModel: ObservableObject {
         let plays = playing == copy.id
         stop()
         guard !plays else { return }
+        Self.heard?.stop()
         guard !isWorking, let audio = copy.audio, let current = library.bookByID(book.id), !library.keptCopyBusy(book) else {
             return problem = Words.unavailable
         }
         problem = nil
         let player = makePlayer(), makeProcessor = library.audioEditProcessorFactory()
         let scratch = AudioEditCaches.newClipFolder()
+        let reader = readers.playingOwnerID, lease = library.audioEditActivity.lease(book.id)
         let loading = Task {
             try await OffMainWork.runThrowing { try copy.check(in: current.tmbDirectory) }
             let preview: AudioEditComposition
@@ -196,10 +214,12 @@ final class KeptCopiesModel: ObservableObject {
                     of: AudioEditList(audioFile: copy.path), in: current, scratch: scratch, makeProcessor: makeProcessor
                 )
             }
+            try await OffMainWork.runThrowing { try copy.check(in: current.tmbDirectory) }
             try Task.checkCancellation()
+            try lease.requireOnlyUse()
             player.load(preview, at: 0)
         }
-        hearing = Hearing(lease: library.audioEditActivity.lease(book.id), player: player, scratch: scratch, loading: loading)
+        hearing = Hearing(lease: lease, player: player, scratch: scratch, loading: loading)
         playing = copy.id
         isLoading = true
         Self.heard = self
@@ -216,10 +236,14 @@ final class KeptCopiesModel: ObservableObject {
             stop()
             return problem = Self.reason(for: error)
         }
+        // A reader started during a long preview is the newer request.
+        if let now = readers.playingOwnerID, now != reader { return stop() }
         readers.pauseEveryPlayingReader()
-        player.onStop = { [weak self] in self?.stop() }
-        player.onTime = { [weak self] _ in
-            if self?.readers.playingOwnerID != nil { self?.stop() }
+        player.onStop = { [weak self, weak player] in
+            if let player, self?.hearing?.player === player { self?.stop() }
+        }
+        player.onTime = { [weak self, weak player] _ in
+            if let player, self?.hearing?.player === player, self?.readers.playingOwnerID != nil { self?.stop() }
         }
         player.play(from: 0, until: nil)
         // During a call the phone's player starts nothing, and has said so.
@@ -228,8 +252,11 @@ final class KeptCopiesModel: ObservableObject {
 
     /// Stops the copy that is heard, if one is, and lets go of its files and of the phone's audio.
     func stop() {
+        pendingPlay?.cancel()
+        pendingPlay = nil
         guard let hearing else { return }
         self.hearing = nil
+        if Self.heard === self { Self.heard = nil }
         playing = nil
         let wasLoading = isLoading
         isLoading = false

@@ -87,7 +87,7 @@ struct PhoneKeptCopies: View {
         if copy.audio?.canBeHeard == true {
             Button(Words.playOrStop(isPlaying: model.playing == copy.id)) {
                 pressed = copy.id
-                Task { await model.playOrStop(copy) }
+                model.requestPlayOrStop(copy)
             }
         }
         Button(PhoneExportWording.share) { share(copy) }
