@@ -86,34 +86,9 @@ struct UnlockBookPanel: View {
     /// How long after the panel appears the field takes focus, in seconds.
     static let focusDelay: TimeInterval = 0.15
 
-    /// A long translation, large text and the keyboard must fit together.
+    /// Share keyboard and privacy behavior with Protect and Change.
     var body: some View {
-        #if os(iOS)
-        // Not a ScrollView, in which the keyboard can freeze the app (B145).
-        PhoneFieldScrollView { panel }
-            .scrollDismissesKeyboard(.interactively)
-            // iOS keeps a picture of the screen for the app switcher, which
-            // must never show a password in plain text. What was typed
-            // stays, as dots: a look at Control Center would otherwise
-            // empty the field without a word, and Unlock would then do
-            // nothing. UIKit tells of it: SwiftUI's scene phase never
-            // changes here, since the app's scene has a UIKit delegate.
-            .onReceive(NotificationCenter.default.publisher(for: PlatformApplication.didResignActiveNotification)) { _ in
-                showsPassword = false
-            }
-        #else
-        panel
-        #endif
-    }
-
-    /// Keep the Mac's row and use a column on the phone, including
-    /// at accessibility text sizes.
-    private var buttonLayout: AnyLayout {
-        #if os(iOS)
-        AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-        #else
-        AnyLayout(HStackLayout())
-        #endif
+        panel.passwordPanel(showing: $showsPassword)
     }
 
     /// The same controls in both apps, in VoiceOver order.
@@ -133,12 +108,7 @@ struct UnlockBookPanel: View {
             }
 
             Group {
-                Toggle(ProtectionWording.showPassword, isOn: $showsPassword)
-                    .accessibilityHint(ProtectionWording.showPasswordHint)
-                    .accessibilityIdentifier("unlock.show")
-                Toggle(ProtectionWording.remember, isOn: $remembers)
-                    .accessibilityHint(ProtectionWording.rememberHint)
-                    .accessibilityIdentifier("unlock.remember")
+                PasswordToggles(showsPassword: $showsPassword, remembers: $remembers, identifier: "unlock")
                 if offersRemoval {
                     Toggle(ProtectionWording.removePassword, isOn: $removes)
                         .accessibilityHint(ProtectionWording.removePasswordHint)
@@ -150,7 +120,7 @@ struct UnlockBookPanel: View {
             .frame(minHeight: 28)
             #endif
 
-            buttonLayout {
+            PasswordToggles.buttonLayout {
                 Button(cancelTitle, role: .cancel, action: onCancel)
                     .accessibilityHint(cancelHint ?? "")
                     #if os(iOS)
@@ -229,6 +199,52 @@ struct UnlockBookPanel: View {
         // Nothing is sent for an empty field, and nothing while an attempt is under way.
         guard !state.isWorking, !typed.isEmpty else { return }
         onUnlock(UnlockChoice(password: Secret(typed), remember: remembers, removePassword: removes))
+    }
+}
+
+// MARK: - Shared by Unlock, Protect and Change Password
+
+extension View {
+    /// Let long translations and the keyboard fit together (B145). Conceal
+    /// what was typed for the app switcher's picture. UIKit reports this
+    /// even in the app's UIKit-managed scene, where scenePhase never changes.
+    @ViewBuilder
+    func passwordPanel(showing: Binding<Bool>) -> some View {
+        #if os(iOS)
+        PhoneFieldScrollView { self }
+            .scrollDismissesKeyboard(.interactively)
+            .onReceive(NotificationCenter.default.publisher(for: PlatformApplication.didResignActiveNotification)) { _ in
+                showing.wrappedValue = false
+            }
+        #else
+        self
+        #endif
+    }
+}
+
+/// Keep the same wording and control order in every password sheet.
+struct PasswordToggles: View {
+    @Binding var showsPassword: Bool
+    @Binding var remembers: Bool
+    let identifier: String
+
+    /// The switches follow the fields they affect.
+    var body: some View {
+        Toggle(ProtectionWording.showPassword, isOn: $showsPassword)
+            .accessibilityHint(ProtectionWording.showPasswordHint)
+            .accessibilityIdentifier("\(identifier).show")
+        Toggle(ProtectionWording.remember, isOn: $remembers)
+            .accessibilityHint(ProtectionWording.rememberHint)
+            .accessibilityIdentifier("\(identifier).remember")
+    }
+
+    /// A column on the phone gives long translations room at large sizes.
+    static var buttonLayout: AnyLayout {
+        #if os(iOS)
+        AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+        #else
+        AnyLayout(HStackLayout())
+        #endif
     }
 }
 

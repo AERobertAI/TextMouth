@@ -98,8 +98,10 @@ final class SealedBookTests: XCTestCase {
         try book.makeBookInfo().save(to: package)
         let edit = Data("A dovetail needs no screws.".utf8)
         try SavedFile.write(edit, to: package.appendingPathComponent("content.md"))
+        XCTAssertEqual(BookPasswordRequest(book)?.button, ProtectionWording.protect)
         let result = try BookProtection.apply(.protect(password), to: book)
         let protected = result.book
+        XCTAssertEqual(BookPasswordRequest(protected)?.button, ProtectionWording.change)
         XCTAssertTrue(protected.isLocked)
         XCTAssertEqual(protected.format, .comic)
         XCTAssertEqual(protected.bookFileURL.path, book.filePath)
@@ -127,6 +129,7 @@ final class SealedBookTests: XCTestCase {
         XCTAssertThrowsError(try SealedFile.unlock(book.bookFileURL, password: password))
         let current = try SealedFile.unlock(book.bookFileURL, password: second)
         let restored = try BookProtection.apply(.remove(current), to: changed.book).book
+        XCTAssertEqual(BookPasswordRequest(restored)?.button, ProtectionWording.protect)
         XCTAssertFalse(restored.isPasswordProtected)
         XCTAssertEqual(restored.format, book.format)
         XCTAssertEqual(restored.md5Hash, book.md5Hash)

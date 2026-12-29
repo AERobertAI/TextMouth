@@ -7,6 +7,46 @@ import TextMouthExport
 /// display shows a control's name with its role, and VoiceOver speaks each
 /// outcome in one sentence.
 enum ProtectionWording {
+    static var protect: String {
+        // Translators: Command and button for a new password.
+        InterfaceText.line("protection.protect", "Protect with Password")
+    }
+
+    static var change: String {
+        // Translators: Command and button to change a password.
+        InterfaceText.line("protection.change", "Change Password")
+    }
+
+    static var cannotRecover: String {
+        // Translators: Warning before setting a password.
+        InterfaceText.line("protection.cannotRecover", "TextMouth cannot recover a forgotten password.")
+    }
+
+    static var ownCopy: String {
+        // Translators: Explanation before protecting a book.
+        InterfaceText.line("protection.ownCopy", "Only TextMouth can open the protected copy in your library. Your original file stays as it is.")
+    }
+
+    static var newPassword: String {
+        // Translators: First field for the new password.
+        InterfaceText.line("protection.newPassword", "New password")
+    }
+
+    static var repeatPassword: String {
+        // Translators: Second field for the new password.
+        InterfaceText.line("protection.repeatPassword", "Repeat new password")
+    }
+
+    static var mismatch: String {
+        // Translators: Error after repeating the password.
+        InterfaceText.line("protection.mismatch", "The passwords don’t match.")
+    }
+
+    static var currentPassword: String {
+        // Translators: Old password of a closed book.
+        InterfaceText.line("protection.currentPassword", "Current password")
+    }
+
     static var audioRefusal: String {
         // Translators: Refusal before protecting an audiobook.
         InterfaceText.line("protection.audioRefusal", "Audiobooks can’t be protected with a password yet.")
@@ -51,7 +91,6 @@ enum ProtectionWording {
         // Translators: A failed write with no change.
         InterfaceText.line("protection.setFailed", "TextMouth couldn’t set the password. The book is as it was.")
     }
-
 
     // MARK: The Panel
 

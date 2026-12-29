@@ -1038,6 +1038,8 @@ struct LibraryBookRowActions {
     /// true, in an app they choose (FR05). Doing nothing unless the list
     /// supplies it.
     var editText: (Book, _ choosingApp: Bool) -> Void = { _, _ in }
+    /// Only a single row acts on the package it names.
+    var setPassword: (BookPasswordRequest) -> Void = { _ in }
     /// Opens an audiobook's manifest in the user's own editor, or, when the
     /// flag is true, in an app they choose (FR17). Doing nothing unless the
     /// list supplies it.
@@ -1250,6 +1252,9 @@ struct LibraryBookListRow: View, Equatable {
         // The Export dialog for the row's book or the selection (FR05).
         Button(BookExportWording.commandTitle(count: targets.count)) {
             actions.export(targets)
+        }
+        if !isMulti, let request = BookPasswordRequest(book) {
+            Button(request.title) { actions.setPassword(request) }
         }
         // A text book's text, or a transcribed audiobook's, in the user's
         // own editor (FR05).

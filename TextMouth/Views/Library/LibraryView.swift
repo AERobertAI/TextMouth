@@ -285,6 +285,8 @@ struct LibraryView: View {
     @State private var editSelection: Set<UUID> = []
     /// The book whose Book Settings show.
     @State private var bookSettingsTarget: Book?
+    /// The single book chosen from the Book menu or a row's menu (FR41).
+    @State private var passwordRequest: BookPasswordRequest?
     /// What Book Settings show of `bookSettingsTarget`'s file: read off the
     /// main thread, and never downloaded for a book only in the cloud (FR02).
     @State private var bookInfo: LibraryBookInfo = .simple
@@ -764,6 +766,11 @@ struct LibraryView: View {
             hostWindow: hostWindow,
             selectedBooks: selectedBooks,
             takesCommand: takesCommand
+        ))
+        .modifier(LibraryPasswordSupport(
+            library: libraryViewModel, window: hostWindow,
+            book: selectedBooks.count == 1 ? selectedBooks.first : nil,
+            takesCommand: takesCommand, request: $passwordRequest
         ))
         // Library > Folder or Feed Settings, and the sheets it opens (FR19).
         .modifier(LibraryFolderSettingsSupport(
@@ -1654,6 +1661,7 @@ struct LibraryView: View {
                     await BookTextEditor.shared.edit(book, choosingApp: choosingApp, in: libraryViewModel, from: window)
                 }
             },
+            setPassword: { passwordRequest = $0 },
             editManifest: { book, choosingApp in
                 let window = hostWindow
                 Task {
