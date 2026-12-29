@@ -61,7 +61,7 @@ package struct OfficePictures: BookPictureSource {
                           !file.isEmpty, !file.contains("/"), file != ".", file != ".." else { continue }
                     let name = "data\(id)" // l10n: no (IWorkContentReader's picture key)
                     // An ambiguous reference must never describe the wrong picture.
-                    files[name] = files[name] == nil ? index.folder + "Data/" + file : ""
+                    files[name] = files[name] == nil ? index.folder + "Data/" + file : "" // l10n: no (an iWork path)
                 }
             }
             return files

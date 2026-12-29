@@ -11,7 +11,7 @@ import Foundation
 /// A MOBI 6 book's markup names its pictures in another way, which the reading
 /// text keeps only to know an ornament by (`PictureMarkdown.ornamentCount`), so
 /// it has none here.
-package struct KindlePictures: Sendable {
+package struct KindlePictures: BookPictureSource, Sendable {
     /// What a MOBI 6 book's picture is named by in the reading text, before its number.
     package static let olderScheme = "recindex:" // l10n: no (an address in the stored text)
 
@@ -77,7 +77,31 @@ package struct KindlePictures: Sendable {
     /// The bytes of the picture that `reference` names, or nil when the book
     /// has no such record, or one too large, or its file can't be read now.
     package func bytes(of reference: Reference) -> Data? {
-        guard let firstRecord, let number = reference.number,
+        reference.number.flatMap { bytes(number: $0) }
+    }
+
+    /// MOBI 6 records its number in decimal. KF8's scheme also covers
+    /// flows such as SVG, which must count even though they have no
+    /// record among the images. Neither can name a file on the network.
+    package static func path(ofPictureAt source: String, inDocument documentPath: String) -> String? {
+        guard source.hasPrefix(olderScheme) || source.lowercased().hasPrefix("kindle:") else { return nil }
+        return source
+    }
+
+    /// Keep the old style out of the KF8 exporter's reference syntax.
+    package func bytes(atPath path: String) -> Data? {
+        if path.hasPrefix(Self.olderScheme) {
+            let digits = path.dropFirst(Self.olderScheme.count)
+            guard digits.utf8.count <= 10, digits.allSatisfy({ $0.isASCII && $0.isNumber }),
+                  let number = Int(digits), number > 0 else { return nil }
+            return bytes(number: number)
+        }
+        return Reference(path).flatMap { bytes(of: $0) }
+    }
+
+    /// Both forms count from one at the first header's resource offset.
+    private func bytes(number: Int) -> Data? {
+        guard let firstRecord, number <= Int.max - firstRecord,
               let place = try? database.record(firstRecord + number - 1, "A picture").range,
               place.count <= EPUBPictures.maximumPictureBytes,
               let bytes = try? file.read(at: place.lowerBound, count: place.count) else { return nil }

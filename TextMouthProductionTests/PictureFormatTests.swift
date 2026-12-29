@@ -73,6 +73,33 @@ final class PictureFormatTests: XCTestCase {
         }
     }
 
+    /// Both Kindle variants number their resources from one but use
+    /// different attributes, encodings and record layouts.
+    @MainActor
+    func testKindlePictures() async throws {
+        let image = try chart()
+        let resources = [Array(try DrawnPictures.plainPNG(width: 96, height: 80)), Array(image)]
+        var mobi = MOBIFixture()
+        mobi.html = """
+            <html><body><p>Timetable</p><p><img recindex="1" alt="Platform plan"/></p>
+            <p><img recindex="00002"/></p><p><img recindex="3"/></p></body></html>
+            """
+        mobi.resources = resources
+        var kf8 = KF8Fixture(body: """
+            <p>Timetable</p><p><img src="kindle:embed:0001" alt="Platform plan"/></p>
+            <p><img src="kindle:embed:0002?mime=image/png"/></p><p><img src="kindle:embed:0003"/></p>
+            """)
+        kf8.resources = resources
+        for (bytes, suffix) in [(mobi.data(), "mobi"), (kf8.data(), "azw3")] {
+            let book = try makePictureBook(holding: writeMOBI(bytes), format: .mobi, suffix: suffix)
+            try await checkPictures(in: book, image: image)
+            let source = try KindlePictures(url: book.bookFileURL)
+            for name in ["recindex:0", "recindex:-1", "recindex:\(Int.max)", "kindle:flow:1?mime=image/svg+xml"] {
+                XCTAssertNil(source.bytes(atPath: name))
+            }
+        }
+    }
+
     // MARK: - Office
 
     /// A traversal, a link to another file and two records claiming
