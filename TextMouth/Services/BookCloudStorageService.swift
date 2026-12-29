@@ -224,7 +224,7 @@ final class BookCloudStorageService: BookCloudStorage {
     /// `CancellationError` when its task is cancelled. Writes one event line
     /// when it starts and one when it ends, and only trace lines between.
     private func runDownload(of package: BookPackage, report: (BookDownloadProgress) -> Void) async throws {
-        let name = Self.logName(of: package)
+        let (name, isEpisode) = Self.logName(of: package)
         let bookID = package.bookID.logTag
         let clock = ContinuousClock()
         let started = clock.now
@@ -337,7 +337,7 @@ final class BookCloudStorageService: BookCloudStorage {
             logEvent("CLOUD_DOWNLOAD_STOPPED: \(name): cancelled with \(arrived) on this Mac")
             throw CancellationError()
         } catch let error as BookCloudError {
-            logEvent("CLOUD_DOWNLOAD_FAILED: \(name): \(error.logDescription)")
+            logEvent("CLOUD_DOWNLOAD_FAILED: \(name): \(isEpisode ? error.logSummary : error.logDescription)")
             throw error
         } catch {
             logEvent("CLOUD_DOWNLOAD_FAILED: \(name): \(error.logSummary)")
@@ -397,7 +397,7 @@ final class BookCloudStorageService: BookCloudStorage {
     /// when the sync service refuses a removal, and `.packageMissing` when
     /// the package is not on this Mac.
     func removeDownload(of package: BookPackage) throws {
-        let name = Self.logName(of: package)
+        let (name, isEpisode) = Self.logName(of: package)
         do {
             let survey = try self.survey(of: package)
             if let refusal = survey.removalRefusal {
@@ -413,7 +413,7 @@ final class BookCloudStorageService: BookCloudStorage {
             }
             logEvent("CLOUD_DOWNLOAD_REMOVED: \(name): \(survey.removalWords(removing: removing))")
         } catch let error as BookCloudError {
-            logEvent("CLOUD_DOWNLOAD_REMOVAL_FAILED: \(name): \(error.logDescription)")
+            logEvent("CLOUD_DOWNLOAD_REMOVAL_FAILED: \(name): \(isEpisode ? error.logSummary : error.logDescription)")
             throw error
         }
     }
@@ -753,10 +753,14 @@ final class BookCloudStorageService: BookCloudStorage {
 
     // MARK: Log Lines
 
-    /// A package name can contain a book's full title. Until the source
-    /// arrives, any text book may be protected. Use only its ID.
-    private static func logName(of package: BookPackage) -> String {
-        package.isAudio ? DiagnosticLog.loggablePath(package.url) : package.bookID.logTag
+    /// A package carries no feed link. Recognize a feed's package by its
+    /// parent and omit its name and provider errors that could repeat it.
+    private static func logName(of package: BookPackage) -> (name: String, isEpisode: Bool) {
+        if FeedItemPackage.isInFeedFolder(package.url) {
+            return (package.bookID.logTag, true)
+        }
+        // A text book can be locked before we can see its file.
+        return (package.isAudio ? DiagnosticLog.loggablePath(package.url) : package.bookID.logTag, false)
     }
 }
 

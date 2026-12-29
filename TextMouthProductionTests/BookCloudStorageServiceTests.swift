@@ -513,6 +513,32 @@ final class BookCloudStorageServiceTests: XCTestCase {
         XCTAssertEqual(events.tags, ["CLOUD_DOWNLOAD_STARTED", "CLOUD_DOWNLOAD_FAILED"])
     }
 
+    /// The cloud provider can repeat an episode's address in its error.
+    /// Preserve those words for the person while logging neither the error
+    /// text nor the episode's title in its package name.
+    func testAFeedPackageAndItsDownloadFailureAreAnonymous() async throws {
+        let title = "Interview \(UUID().uuidString)"
+        let address = "https://example.org/item/\(UUID().uuidString)"
+        let root = try makeSandboxDirectory("CloudEpisode")
+        let folder = FeedPaths.packageDirectory(named: "\(title).tmb", of: UUID(), in: root)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("content.md")
+        try Data(count: 8).write(to: file)
+        let episode = BookPackage(bookID: UUID(), url: folder, isPackage: true, isAudio: false)
+        let service = try XCTUnwrap(items)
+        service.setStatus(managed(.notDownloaded), of: file)
+        let refusal = NSError(domain: NSCocoaErrorDomain, code: 1, userInfo: [NSLocalizedDescriptionKey: address])
+        service.failDownloads(with: refusal)
+        _ = await download(makeStorage().download(episode), failsWith: .provider(address))
+        let logged = try XCTUnwrap(events)
+        XCTAssertEqual(logged.tags, ["CLOUD_DOWNLOAD_STARTED", "CLOUD_DOWNLOAD_FAILED"])
+        for line in logged.recorded {
+            XCTAssertTrue(line.contains(episode.bookID.logTag))
+            XCTAssertFalse(line.contains(title))
+            XCTAssertFalse(line.contains(address))
+        }
+    }
+
     /// A package that disappears while it downloads ends the download.
     func testAPackageThatDisappearsEndsTheDownload() async throws {
         let book = try makePackage(["content.md"])

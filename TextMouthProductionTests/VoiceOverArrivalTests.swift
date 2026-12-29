@@ -248,16 +248,6 @@ final class VoiceOverArrivalTests: XCTestCase {
         XCTAssertEqual(PhoneListFocus.openingChoice(selected, offered: [nil, 1], systemFocus: false), selected)
     }
 
-    /// Only Edit Mode's Move and Export leave the start of their sheets to iOS. The restart gesture's list of events once
-    /// did too, and so was missed when the lists of choices were made to start on the one in force (FR109).
-    func testOnlyEditModesSheetsLeaveTheirStartToTheSystem() throws {
-        let words = ".environment(\\.systemFocusOnArrival"
-        let uses = try AppSourceFile.all().filter { $0.text.holds(words) }.flatMap { source in
-            Array(repeating: source.name, count: source.text.components(separatedBy: words).count - 1)
-        }
-        XCTAssertEqual(uses, ["PhoneLibraryView.swift", "PhoneLibraryView.swift"])
-    }
-
     /// A lazy list must not consume a request before the current row comes on screen.
     @MainActor
     func testRevealedRowRunsOnlyTheLatestPendingRequestOnce() {

@@ -119,6 +119,33 @@ final class PagesUpgradeTests: XCTestCase {
         }
     }
 
+    /// A Word 97-2003 book at 1.4.1 only needs its file again for B378 when its stored text holds
+    /// a numbered list; one at 1.4.0 needs it for either a localized Office note or a numbered list;
+    /// an older stamp rereads unconditionally.
+    func testOnlyDocBooksWithNumberedListsNeedTheirFilesForB378() throws {
+        let note = "Description générée automatiquement."
+        let at141 = Book(title: "Harbour", format: .doc, filePath: "/Users/reader/Harbour.doc", md5Hash: "m", pageReaderVersion: "1.4.1")
+        let change141 = try XCTUnwrap(PageReaderVersions.changeToldByText(of: at141))
+        XCTAssertTrue(change141("Intro\n\n1. First\n2. Second"))
+        XCTAssertTrue(change141("- Outer\n  1. Inner"))
+        XCTAssertFalse(change141("Plain prose\n\n- Bullet\n\n1\\. Literal"))
+        XCTAssertFalse(change141(PictureMarkdown.image("Quai " + note, source: "")))
+
+        let at140 = Book(title: "Harbour", format: .doc, filePath: "/Users/reader/Harbour.doc", md5Hash: "m", pageReaderVersion: "1.4.0")
+        let change140 = try XCTUnwrap(PageReaderVersions.changeToldByText(of: at140))
+        XCTAssertTrue(change140("1. First"))
+        XCTAssertTrue(change140(PictureMarkdown.image("Quai " + note, source: "")))
+        XCTAssertFalse(change140("Plain prose\n\n- Bullet"))
+
+        let older = Book(title: "Harbour", format: .doc, filePath: "/Users/reader/Harbour.doc", md5Hash: "m", pageReaderVersion: "1.3.0")
+        XCTAssertTrue(PageReaderVersions.isOutdated(older))
+        XCTAssertNil(PageReaderVersions.changeToldByText(of: older))
+
+        let current = Book(title: "Harbour", format: .doc, filePath: "/Users/reader/Harbour.doc", md5Hash: "m", pageReaderVersion: "1.4.2")
+        XCTAssertFalse(PageReaderVersions.isOutdated(current))
+        XCTAssertNil(PageReaderVersions.changeToldByText(of: current))
+    }
+
     /// A book is outdated when its format has a page reader and the book
     /// recorded none or an older one; never for a format without pages.
     func testABookIsOutdatedOnlyWhenItsFormatHasANewerPageReader() {

@@ -169,7 +169,7 @@ final class FeedDeleteFeedTests: XCTestCase {
         XCTAssertEqual(store.unsavedFeedIDs, [feed.id])
         XCTAssertEqual(world.center.syncFeeds?.map(\.id), [feed.id])
         let failed = await world.center.applySync(SyncFeedApplication(feedsToRemove: [feed.id]))
-        XCTAssertEqual(failed, [feed.id])
+        XCTAssertEqual(failed.feeds, [feed.id])
         restore()
         store.saveUnsavedRecords()
         await store.flush()
@@ -401,7 +401,7 @@ final class FeedDeleteFeedTests: XCTestCase {
             deletion = Task { try await world.center.deleteFeed(feed.id) }
         }
 
-        let discardedLine = "FEED_DOWNLOAD_DISCARDED: Episode 1"
+        let discardedLine = "FEED_DOWNLOAD_DISCARDED: \(feed.episodeTag("guid:ep-1"))"
         let linesBefore = debugLogLines(containing: discardedLine).count
         world.center.download("guid:ep-1", of: feed.id)
         await waitFor("the deletion begins") { deletion != nil }

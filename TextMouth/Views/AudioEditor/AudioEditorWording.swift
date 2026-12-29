@@ -82,13 +82,6 @@ enum AudioEditorWording {
         InterfaceText.line("audioEditor.trackLabel", "Track")
     }
 
-    /// Said for a book whose sections are stretches of its tracks, as a
-    /// DAISY-style manifest makes them: editing a track would move them.
-    static func sectionsNotEditable(book: String) -> String {
-        // Translators: Edit Audio… error: sections are slices of tracks. %@: book title.
-        InterfaceText.line("audioEditor.sectionsNotEditable", "\(book) plays sections that are stretches of its tracks, so its tracks can't be edited yet.")
-    }
-
     /// Said for a book of several tracks with none found.
     static func noTracks(book: String) -> String {
         // Translators: Error when a multi-track book has no audio file to edit. %@: book title.
@@ -1096,6 +1089,12 @@ enum AudioEditorWording {
             // Translators: Save done announcement (format changed). %@: new file name.
             InterfaceText.line("audioEditor.saved.format", "Its file is now “\(file)”, since TextMouth can't write its old format.")
         ])
+    }
+
+    /// Said after stopping a save before it replaced the book.
+    static var saveCancelled: String {
+        // Translators: The audio editor kept the pending edits after the save was cancelled.
+        InterfaceText.line("audioEditor.saveCancelled", "Save cancelled. Your edits are still in the editor.")
     }
 
     /// Said when a save fails.

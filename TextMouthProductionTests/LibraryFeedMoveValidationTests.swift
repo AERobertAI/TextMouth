@@ -65,7 +65,7 @@ final class LibraryFeedMoveValidationTests: FeedItemIndexTestCase {
     func testTheMoveLeavesRowsNamingNoManagedPackageWhereTheyAre() async throws {
         let fixture = try makeDownloads()
         let model = makeModel(with: fixture.rows)
-        let refusals = [fixture.unnamed, fixture.climbing].map { "FEED_DOWNLOAD_MOVE_REFUSED: \"\($0.title)\"" }
+        let refusals = [fixture.unnamed, fixture.climbing].map { "FEED_DOWNLOAD_MOVE_REFUSED: \"\($0.feedLogTag)\"" }
         let linesBefore = refusals.map { debugLogLines(containing: $0).count }
 
         let moved = await model.moveDownloadsIntoTheirFeeds(records: fixture.records)
@@ -76,6 +76,9 @@ final class LibraryFeedMoveValidationTests: FeedItemIndexTestCase {
             XCTAssertEqual(model.bookByID(row.id), row, "\(row.title) changed")
         }
         XCTAssertEqual(refusals.map { debugLogLines(containing: $0).count }, linesBefore.map { $0 + 1 })
+        // Even a rejected package or folder name can reveal the title.
+        let lines = refusals.flatMap { debugLogLines(containing: $0) }
+        XCTAssertFalse(lines.contains { $0.contains(fixture.climbing.tmbDirectoryName) || $0.contains(fixture.climbing.folderPath) })
         XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.neighbour.filePath), "the other book left its folder")
         XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.climbing.filePath), "the climbing row's package moved")
         XCTAssertTrue(FileManager.default.fileExists(atPath: folderURL.path), "this test's folder moved")

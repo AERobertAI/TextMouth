@@ -574,9 +574,9 @@ extension ReaderViewModel {
         case .made(var copy):
             copy.sourceMoved(to: BookPackage(book).url)
             cloudSession.workingCopy = copy
-            DiagnosticLog.event(.storage, "WORKING_COPY_MADE: \(book.title)")
+            DiagnosticLog.event(.storage, "WORKING_COPY_MADE: \(book.cloudLogName)")
         case .skipped(let reason):
-            DiagnosticLog.event(.storage, "WORKING_COPY_SKIPPED: \(book.title): \(reason)")
+            DiagnosticLog.event(.storage, "WORKING_COPY_SKIPPED: \(book.cloudLogName): \(reason)")
         case nil:
             break
         }
@@ -786,7 +786,7 @@ extension ReaderViewModel {
         cloudServices.states.record(.downloadFailed(explanation), for: book.id)
         DiagnosticLog.event(
             .storage,
-            "READER_DOWNLOAD_FAILED: \(book.cloudLogName)\(Self.logSuffix(for: purpose)): \(cloudError.logReason)"
+            "READER_DOWNLOAD_FAILED: \(book.cloudLogName)\(Self.logSuffix(for: purpose)): \(book.isFeedItem ? error.logSummary : cloudError.logReason)"
         )
         switch purpose {
         case .opening where !isAudioBook:
@@ -1010,7 +1010,7 @@ extension ReaderViewModel {
     func removeWorkingCopy() {
         guard let copy = cloudSession.workingCopy else { return }
         cloudSession.workingCopy = nil
-        let title = book.title
+        let title = book.cloudLogName
         DispatchQueue.global(qos: .utility).async {
             do {
                 try copy.remove()

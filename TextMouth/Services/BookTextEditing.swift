@@ -1281,7 +1281,7 @@ final class BookTextEditSessions: Sendable {
             return nil
         }
         if outcome.counts.anythingMoved {
-            DiagnosticLog.event(.storage, outcome.counts.logLine(title: book.title))
+            DiagnosticLog.event(.storage, outcome.counts.logLine(title: book.diagnosticTitle))
         }
         guard outcome.places != original else { return nil }
         return MovedPlaces(bookID: book.id, original: original, moved: outcome.places, snapshot: nil)
@@ -1402,9 +1402,11 @@ final class BookTextEditSessions: Sendable {
     }
 
     /// Records `<tag>: <title>: <detail>` in the debug log, as an event of
-    /// the storage category (`DiagnosticLog`).
+    /// the storage category (`DiagnosticLog`). For a feed's transcript even
+    /// the detail may be a system error naming the episode or its package.
     private static func logLine(_ tag: String, about book: Book, _ detail: String) {
-        DiagnosticLog.event(.storage, "\(tag): \(book.title): \(detail)")
+        let suffix = book.isFeedItem ? "" : ": \(detail)"
+        DiagnosticLog.event(.storage, "\(tag): \(book.diagnosticTitle)\(suffix)")
     }
 }
 

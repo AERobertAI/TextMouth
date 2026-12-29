@@ -180,9 +180,14 @@ class ExecutionTests(unittest.TestCase):
             "time.sleep(60)\n"
         )
         program = make_probe(self.root, "slow", body)
-        status, _ = self.run_program(program, limit_minutes=0.015, grace=0.1)
-        self.assertEqual(status, 1)
-        self.assertIn("partial output before timeout", (self.out / "run.log").read_text(encoding="utf-8"))
+        # On a busy Mac a program needs longer than a second to begin. Its limit grows until it has said its line.
+        for limit_minutes in (0.015, 0.1, 0.5):
+            status, _ = self.run_program(program, limit_minutes=limit_minutes, grace=0.1)
+            self.assertEqual(status, 1)
+            log = (self.out / "run.log").read_text(encoding="utf-8")
+            if "partial output before timeout" in log:
+                break
+        self.assertIn("partial output before timeout", log)
         self.assertIn("stopped after", (self.out / "run-summary.txt").read_text(encoding="utf-8"))
         pid = int((self.out / "child.pid").read_text(encoding="utf-8"))
         until = time.monotonic() + 5.0

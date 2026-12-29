@@ -674,7 +674,7 @@ enum BookContentAnalysisService {
     /// the entry on one line, a line break in the title or the detail
     /// becoming a space.
     private static func logLine(_ tag: String, about book: Book, _ detail: String) {
-        DiagnosticLog.event(.storage, "\(tag): \(book.title): \(detail)")
+        DiagnosticLog.event(.storage, "\(tag): \(book.diagnosticTitle): \(detail)")
     }
 
     /// Analyzes `book`'s audio afresh from its file, or its folder of tracks,
@@ -1017,7 +1017,7 @@ enum BookContentAnalysisService {
 
     /// Record in the console and the debug log that the podcast's chapters
     /// kept beside `book`'s audio are not its chapters, and why, as the
-    /// single line `PODCAST_CHAPTERS_UNUSED: <title>: <reason>`. The reason
+    /// single line with the episode tag or an ordinary book's title. The reason
     /// never quotes the file, whose titles are the episode's text, and
     /// never names a path.
     private static func reportUnusedPodcastChapters(of book: Book, _ reason: String) {

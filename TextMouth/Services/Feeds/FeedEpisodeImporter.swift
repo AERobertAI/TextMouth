@@ -185,7 +185,7 @@ enum FeedEpisodeImporter {
 
     /// Puts a download's file into `staging` as `fileName` with
     /// `placeFile`, then reads its checksum, and keeps beside it `chapters`,
-    /// the podcast's own chapters of `item`, when it has any: the copying and
+    /// the podcast's own chapters of the linked item, when it has any: the copying and
     /// reading steps of every download's import, new or restoring a kept
     /// item.
     /// - Returns: The staged file and its MD5 checksum.
@@ -194,31 +194,31 @@ enum FeedEpisodeImporter {
         in staging: ImportStaging,
         run: inout ImportRun,
         chapters: PodcastChapters?,
-        of item: FeedItem,
+        of link: FeedBookLink,
         placeFile: (URL) throws -> Void
     ) throws -> (url: URL, md5Hash: String) {
         try run.begin(.copying, in: staging.directory)
         let proposed = staging.directory.appendingPathComponent(fileName)
         let stagedFile = staging.directory.appendingPathComponent(FileImportService.stagedFileName(for: proposed))
         try placeFile(stagedFile)
-        keep(chapters, of: item, in: staging)
+        keep(chapters, of: link, in: staging)
         try run.begin(.readingSource, in: staging.directory)
         return (stagedFile, try FileImportService.md5Hash(of: stagedFile))
     }
 
-    /// Writes `chapters`, the podcast's own chapters of `item`, into the
+    /// Writes `chapters`, the podcast's own chapters of the linked item, into the
     /// package `staging` holds (`TextMouthPaths.podcastChaptersPath(in:)`).
     /// They never stop the episode's own import: one that cannot be written
     /// is left out, with one FEED_CHAPTERS_NOT_KEPT line in the debug log,
     /// naming the error by its code and domain, since its own words can name
     /// the package by its absolute path.
-    private static func keep(_ chapters: PodcastChapters?, of item: FeedItem, in staging: ImportStaging) {
+    private static func keep(_ chapters: PodcastChapters?, of link: FeedBookLink, in staging: ImportStaging) {
         guard let chapters else { return }
         do {
             try SavedFile.write(chapters.normalizedJSON(), to: TextMouthPaths.podcastChaptersPath(in: staging.directory))
         } catch {
             let failure = error as NSError
-            DiagnosticLog.event(.feeds, "FEED_CHAPTERS_NOT_KEPT: \(item.title): error \(failure.code) in \(failure.domain)")
+            DiagnosticLog.event(.feeds, "FEED_CHAPTERS_NOT_KEPT: \(link.logTag): error \(failure.code) in \(failure.domain)")
         }
     }
 
@@ -250,7 +250,7 @@ enum FeedEpisodeImporter {
         if let kept, restoresKeptPackage(kept) {
             return try restoreBook(kept, named: fileName, format: format, item: item, of: feed, chapters: chapters, placeFile: placeFile)
         }
-        return try ImportRun.perform(importing: fileName) { run in
+        return try ImportRun.perform(importing: fileName, privateLogTag: feed.episodeTag(item.id)) { run in
             let bookID = UUID()
             let author = bookAuthor(for: item, of: feed)
             let link = FeedBookLink(feedID: feed.id, itemID: item.id)
@@ -265,7 +265,7 @@ enum FeedEpisodeImporter {
             ))
             defer { staging.discard() }
 
-            let file = try stageFile(named: fileName, in: staging, run: &run, chapters: chapters, of: item, placeFile: placeFile)
+            let file = try stageFile(named: fileName, in: staging, run: &run, chapters: chapters, of: link, placeFile: placeFile)
             // A feed item's row names its feed and item and no library folder
             // (FR11); while staged, its package is the staged one.
             let staged = Book(
@@ -330,7 +330,7 @@ enum FeedEpisodeImporter {
         chapters: PodcastChapters?,
         placeFile: (URL) throws -> Void
     ) throws -> ImportedBook {
-        try ImportRun.perform(importing: fileName) { run in
+        try ImportRun.perform(importing: fileName, privateLogTag: feed.episodeTag(item.id)) { run in
             let link = FeedBookLink(feedID: feed.id, itemID: item.id)
 
             try run.begin(.preparingPackage)
@@ -358,7 +358,7 @@ enum FeedEpisodeImporter {
                 ? try FeedItemPackage.unrecordedTranscriptText(of: keptPackage)
                 : try FeedItemPackage.keptText(of: keptPackage)
 
-            let file = try stageFile(named: fileName, in: staging, run: &run, chapters: chapters, of: item, placeFile: placeFile)
+            let file = try stageFile(named: fileName, in: staging, run: &run, chapters: chapters, of: link, placeFile: placeFile)
             var staged = kept
             staged.format = format
             staged.filePath = file.url.path
@@ -382,9 +382,9 @@ enum FeedEpisodeImporter {
             )
             DiagnosticLog.event(
                 .feeds,
-                "FEED_DOWNLOAD_RESTORED: \(restored.book.title): downloaded again into its kept package, with its place and bookmarks"
+                "FEED_DOWNLOAD_RESTORED: \(restored.book.feedLogTag): downloaded again into its kept package, with its place and bookmarks"
             )
-            if let keptCopy {
+            if keptCopy != nil {
                 // An audiobook's copy is a save no session took; an article's is
                 // an earlier text unlike the one the new file gives.
                 let what = isReturningEpisode
@@ -392,7 +392,7 @@ enum FeedEpisodeImporter {
                     : "its earlier text, unlike the new download's," // l10n: no (debug log text, which stays English)
                 DiagnosticLog.event(
                     .feeds,
-                    "FEED_ARTICLE_TEXT_KEPT: \(restored.book.title): \(what) kept as \(keptCopy.lastPathComponent)"
+                    "FEED_ARTICLE_TEXT_KEPT: \(restored.book.feedLogTag): \(what) kept in a separate copy"
                 )
             }
             return restored

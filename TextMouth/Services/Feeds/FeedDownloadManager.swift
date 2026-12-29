@@ -25,11 +25,11 @@ enum FeedDownloadError: Error, Equatable, Sendable {
     /// whatever the interface language is.
     var logName: String {
         switch self {
-        case .transfer(let error): return error.logName
+        case .transfer(let error): return FeedEpisodeExtras.logReason(error)
         case .folderMissing: return "the feed's folder is no longer in the library" // l10n: no (debug log text)
         case .notEnoughSpace(let bytes): return "no room for \(bytes) bytes" // l10n: no (debug log text)
-        case .unsupportedFile(let kind): return "unsupported kind of file (\(kind))" // l10n: no (debug log text)
-        case .importFailed(let reason): return reason
+        case .unsupportedFile: return "unsupported kind of file" // l10n: no (debug log text)
+        case .importFailed: return "import failed" // l10n: no (debug log text)
         }
     }
 
@@ -700,7 +700,7 @@ final class FeedDownloadManager {
         guard let record = store.record(of: request.feedID), let item = record.item(request.itemID),
               item.deletedDate == nil else { return .stopped }
         let feed = record.feed
-        DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_STARTED: \(item.title) (\(feed.title))")
+        DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_STARTED: \(feed.episodeTag(item.id))")
         announce(.downloadStarted(feedID: request.feedID, itemID: request.itemID))
         do {
             // A download goes to its feed's own folder (FR11); the feed's
@@ -719,7 +719,7 @@ final class FeedDownloadManager {
             } else {
                 book = try await downloadArticle(item, of: feed, request: request, restoring: kept)
             }
-            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_FINISHED: \(item.title) (\(feed.title))")
+            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_FINISHED: \(feed.episodeTag(item.id))")
             announce(.downloadFinished(feedID: request.feedID, itemID: request.itemID, bookID: book.id))
             if current?.opensWhenDone == true {
                 library()?.openFeedBook(book.id)
@@ -745,7 +745,7 @@ final class FeedDownloadManager {
             let failure = Self.downloadError(error)
             if failure == .transfer(.cancelled) {
                 store.updateItem(request.itemID, of: request.feedID) { $0.state = .notDownloaded }
-                DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_CANCELLED: \(item.title) (\(feed.title))")
+                DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_CANCELLED: \(feed.episodeTag(item.id))")
                 announceCancelled([request])
                 return .stopped
             }
@@ -760,7 +760,7 @@ final class FeedDownloadManager {
                     putOff.append(asked)
                 }
                 store.updateItem(request.itemID, of: request.feedID) { $0.state = .waiting(wait.reason) }
-                DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_WAITING: \(item.title) (\(feed.title)): \(wait.logName)")
+                DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_WAITING: \(feed.episodeTag(item.id)): \(wait.logName)")
                 return .waiting
             }
             let message = failure.message(about: item.title)
@@ -772,7 +772,7 @@ final class FeedDownloadManager {
                 // item no longer counts (REV11 F4).
                 item.downloadOrigin = FeedDownloadOrigin.after(asked.origin, given: item.downloadOrigin)
             }
-            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_FAILED: \(item.title) (\(feed.title)): \(failure.logName)")
+            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_FAILED: \(feed.episodeTag(item.id)): \(failure.logName)")
             announce(.downloadFailed(feedID: request.feedID, itemID: request.itemID, reason: message))
             return .failed
         }
@@ -904,7 +904,7 @@ final class FeedDownloadManager {
     /// line in the debug log. It is done before the download ends, so a
     /// reader the download opens shows the text at once.
     private func attachTranscript(_ document: TimedTextDocument, to book: Book, item: FeedItem, of feed: Feed) async {
-        let episode = "\(item.title) (\(feed.title))"
+        let episode = feed.episodeTag(item.id)
         let listed = library()?.feedBook(withID: book.id) ?? book
         let attached = await runBesideImports { Result { try FeedEpisodeExtras.attach(document, to: listed) } }
         switch attached {
@@ -1066,11 +1066,11 @@ final class FeedDownloadManager {
                 try FeedItemPackage.removeWhole(book, in: TextMouthPaths.root) { try FileManager.default.removeItem(at: $0) }
             }
         } catch {
-            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_LEFT: \(book.title): \(reason), and its package could not be removed: \(error.localizedDescription)")
+            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_LEFT: \(book.feedLogTag): \(reason), and its package could not be removed: \(type(of: error))")
             return
         }
         let how = asTheListenersDeletion ? "as Removal Behavior says" : "for good" // l10n: no (debug log text, which stays English)
-        DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DISCARDED: \(book.title): \(reason); its package removed \(how)")
+        DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DISCARDED: \(book.feedLogTag): \(reason); its package removed \(how)")
     }
 
     /// `request` as it stands now: the download under way when it is the

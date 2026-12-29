@@ -254,7 +254,7 @@ struct AudioConversionJournal: Sendable {
         try FileManager.default.removeItem(at: url)
         DiagnosticLog.event(
             .storage,
-            "CONVERSION_SETTLED: \(book.title): a stop left \(strays.count) converted file(s), removed, and \(replaced.count) original(s), kept"
+            "CONVERSION_SETTLED: \(book.diagnosticTitle): a stop left \(strays.count) converted file(s), removed, and \(replaced.count) original(s), kept"
         )
     }
 
@@ -285,7 +285,7 @@ extension LibraryViewModel {
                     try journal.settle(boundary.rebasedToCurrent(row), access: access)
                 }
             } catch {
-                DiagnosticLog.event(.storage, "CONVERSION_NOT_SETTLED: \(row.title): \(Self.loggable(error))")
+                DiagnosticLog.event(.storage, "CONVERSION_NOT_SETTLED: \(row.diagnosticTitle): \(Self.loggable(error, for: row))")
             }
         }
     }

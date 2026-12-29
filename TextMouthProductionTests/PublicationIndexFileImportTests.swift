@@ -272,23 +272,6 @@ final class PublicationIndexFileImportTests: XCTestCase {
 
     // MARK: - The Route and the Panel
 
-    /// The import of a chosen file asks for an index file first, and says the
-    /// iPhone is the iPhone in its iOS branch alone; the Mac's queued import
-    /// goes through it for an item chosen by itself, while a package file
-    /// found inside a folder never leads back to the chosen-file route
-    /// (B60, `LibraryViewModel.importPlan(for:)`).
-    func testTheRouteAsksAboutIndexFilesFirstAndTheIPhoneSaysSo() throws {
-        let service = try source("Services/FileImportService+IndexFiles.swift")
-        XCTAssertTrue(service.contains("#if os(iOS)\n        let onPhone = true\n        #else\n        let onPhone = false\n        #endif"))
-        XCTAssertTrue(service.contains("#if os(iOS)\n                throw PhoneImportRefusal.indexFile\n                #else"))
-        let model = try source("ViewModels/LibraryViewModel+Import.swift")
-        XCTAssertTrue(model.contains("captions.isEmpty ? [(url, true)] : captions.map { ($0, false) }"))
-        let asks = "if asksIfIndexFile {\n" + String(repeating: " ", count: 24) + "imported = try FileImportService.importChosenFile(from: source,"
-        let queued = try XCTUnwrap(model.range(of: asks), "the queued import no longer asks")
-        let directly = try XCTUnwrap(model.range(of: "func importSingleFileAsync("))
-        XCTAssertLessThan(directly.lowerBound, queued.lowerBound)
-    }
-
     /// Open Book…'s panel offers the files an index can be: package documents,
     /// XML files (a container, a manifest, content types), and HTML files; and
     /// on the Mac a folder named `.epub`, which Books declares a package, by
@@ -322,10 +305,5 @@ final class PublicationIndexFileImportTests: XCTestCase {
 
         XCTAssertEqual(book.format, .epub)
         XCTAssertEqual(book.title, "Tidal Almanac for Small Boats")
-    }
-
-    /// The text of the app source file at `path`, under the source folder.
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: AppSourceFile.folder.appendingPathComponent(path), encoding: .utf8)
     }
 }

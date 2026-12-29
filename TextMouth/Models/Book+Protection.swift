@@ -48,7 +48,7 @@ extension Book {
 
     /// Cloud progress can precede the first look at the file. Use an ID
     /// for a text book until its format can be checked.
-    var cloudLogName: String { format.isAudio ? title : id.logTag }
+    var cloudLogName: String { feedLink?.logTag ?? (format.isAudio ? title : id.logTag) }
 
     /// Limit parser details and persistence failures to the affected
     /// book's ID, keeping their full explanation available to the UI.
