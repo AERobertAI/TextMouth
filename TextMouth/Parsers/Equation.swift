@@ -65,6 +65,10 @@ package struct Equation: Equatable, Sendable {
     /// XHTML and DTBook can bind a prefix to the MathML namespace.
     static func isMath(_ tag: String) -> Bool { tag == "math" || tag.hasSuffix(":math") }
 
+    /// MathML Core gives only the case-insensitive value "block" its
+    /// own line. A missing or unrecognized value means inline.
+    static func isBlock(_ display: String?) -> Bool { display?.lowercased() == "block" }
+
     /// A token. The tag is a constant of this reader, never the source's name.
     static func token(_ text: String, _ tag: String = "mo") -> Self {
         let line = tag == "mo" ? invisible[text] ?? text : text

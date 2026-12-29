@@ -377,7 +377,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         if equation.isOpen || (localName == "math" && skipDepth == 0 && pageLabelDepth == 0) {
             if !equation.isOpen {
                 whiteSpace.finish(writeInline)
-                displayMath = attributes["display"] == "block"
+                displayMath = Equation.isBlock(attributes["display"])
             }
             _ = equation.start(localName, attributes)
             return

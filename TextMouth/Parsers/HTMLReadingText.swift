@@ -32,7 +32,7 @@ package enum HTMLReadingBoundary: Equatable {
     package static func of(_ element: Element, tag: String, daisy: DAISYVersion? = nil) -> HTMLReadingBoundary {
         // SwiftSoup calls even inline math a block. Only display math
         // separates paragraphs, and never in the middle of a sentence.
-        if Equation.isMath(tag) { return (try? element.attr("display")) == "block" ? .paragraph : .none }
+        if Equation.isMath(tag) { return Equation.isBlock(try? element.attr("display")) ? .paragraph : .none }
         if daisy == .daisy3, let own = DTBookToMarkdownConverter.boundary(
             of: tag, isCited: sequence(first: element, next: { $0.parent() }).contains { $0.tagName().lowercased() == "cite" }
         ) {

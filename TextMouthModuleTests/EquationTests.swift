@@ -728,6 +728,19 @@ final class EquationTests: XCTestCase {
         XCTAssertEqual(markdown.components(separatedBy: Equation.markerPrefix).count, 4)
     }
 
+    /// MathML Core matches display values without regard to ASCII case.
+    /// No spaces in the source separate this formula from either word.
+    func testBlockMathKeepsBothParagraphBreaks() throws {
+        let text = "Start<math display=\"BLOCK\"><mi>x</mi></math>End"
+        let xml = "<dtbook><book><bodymatter><p>\(text)</p></bodymatter></book></dtbook>"
+        let dtbook = try DTBookToMarkdownConverter(data: Data(xml.utf8), file: "block.xml").convert()
+        for markdown in [try HTMLToMarkdownConverter.convert("<p>\(text)</p>"), dtbook.markdown] {
+            let chapter = try MarkdownDocParser.parseChapter(markdown: markdown)
+            XCTAssertEqual(chapter.text, "Start\n\nx\n\nEnd", markdown)
+        }
+        XCTAssertEqual(try HTMLParser.parse(html: "<p>\(text)</p>").chapters.first?.text, "Start x End")
+    }
+
     /// The first symbol and the marker need to share one text run.
     /// Moving the emphasis opener past a radical cuts the reading in two.
     func testEmphasisCannotBeginInsideAFormula() throws {
