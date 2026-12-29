@@ -159,8 +159,12 @@ package enum LegacyWordEncryption {
         // hash, and the key size.
         let algorithm = try header.u32(12 + 8)
         let hash = try header.u32(12 + 12)
-        let bits = try header.u32(12 + 16)
-        guard algorithm == 0x6801 || algorithm == 0, hash == 0x8004 || hash == 0, bits % 8 == 0, (40...128).contains(bits) else {
+        let declaredBits = try header.u32(12 + 16)
+        // [MS-OFFCRYPTO] 2.3.5.1 defines zero as the 40-bit default for
+        // this field alone. The cipher, hash and provider have fixed IDs.
+        let bits = declaredBits == 0 ? 40 : declaredBits
+        guard algorithm == 0x6801, hash == 0x8004, try header.u32(12 + 20) == 1,
+              bits.isMultiple(of: 8), (40...128).contains(bits) else {
             throw Failure.unsupported
         }
         let verifier = 12 + headerSize

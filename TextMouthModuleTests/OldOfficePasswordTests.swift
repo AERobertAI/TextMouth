@@ -94,7 +94,8 @@ final class OldOfficePasswordTests: XCTestCase {
         for (document, header) in [
             (main.patched(at: 0, to: 1, width: 2), table), (main.patched(at: 2, to: 1, width: 2), table),
             (main.patched(at: 14, to: size + 1), table), (main, table.patched(at: 4, to: 0x20)),
-            (main, table.patched(at: 28, to: 0)), (main, table.patched(at: 28, to: 1_048_576)),
+            (main, table.patched(at: 20, to: 0)), (main, table.patched(at: 24, to: 0)),
+            (main, table.patched(at: 28, to: 1_048_576)), (main, table.patched(at: 32, to: 0)),
             (main, table.patched(at: verifier, to: 0)), (main, table.patched(at: verifier, to: 1_048_576))
         ] {
             let damaged = CompoundFileBuilder(streams: [("WordDocument", Array(document)), ("1Table", Array(header))]).build().data
@@ -102,6 +103,24 @@ final class OldOfficePasswordTests: XCTestCase {
         }
     }
 
+    /// Zero is a legal spelling of 40 bits here. Neither spelling may
+    /// open this particular 128-bit document with a mismatched header.
+    func testCryptoAPIRecognizesTheDefaultKeySizeButStillChecksTheVerifier() throws {
+        let source = try CompoundFile(sample("poi-cryptoapi.doc"))
+        let document = try XCTUnwrap(source.stream(named: "WordDocument"))
+        let table = try XCTUnwrap(source.stream(named: "1Table"))
+        XCTAssertEqual(try OLEBytes(table).u32(28), 128)
+        for size in [0, 40] {
+            let header = table.patched(at: 28, to: size)
+            let file = CompoundFileBuilder(streams: [("WordDocument", Array(document)), ("1Table", Array(header))]).build().data
+            XCTAssertTrue(LegacyWordEncryption.isOpenable(file))
+            XCTAssertThrowsError(try LegacyWordEncryption.decrypt(file, password: Secret("password"))) {
+                XCTAssertEqual($0 as? LegacyWordEncryption.Failure, .wrongPassword)
+            }
+        }
+    }
+
+    /// Both Word schemes distinguish a password mismatch from file damage.
     func testAWrongWordPasswordIsSaid() throws {
         for name in ["poi-rc4.doc", "poi-cryptoapi.doc"] {
             XCTAssertThrowsError(try LegacyWordEncryption.decrypt(sample(name), password: Secret("wrong")), name) { error in
