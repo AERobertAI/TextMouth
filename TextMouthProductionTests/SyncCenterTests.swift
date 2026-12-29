@@ -27,6 +27,9 @@ import XCTest
     /// Optional catalogue and last waiting marks for an episode-only exchange.
     var syncFeedRecords: [UUID: FeedRecord] = [:]
     var waitingEpisodes: [SyncEpisode: SyncEpisodeState] = [:]
+    /// The snapshot the center has finished recording, until Stop Syncing.
+    var recordedFeeds: [UUID: FeedRecord]?
+    func syncDidRecordFeeds(_ records: [UUID: FeedRecord]?) { recordedFeeds = records }
     var syncFeeds: [Feed]? {
         whileRecording?()
         return syncFeedRecords.isEmpty ? nil : syncFeedRecords.values.map(\.feed)
@@ -865,6 +868,7 @@ final class SyncCenterTests: XCTestCase {
         item.deletedDate = date
         host.syncFeedRecords[feed.id] = FeedRecord(feed: feed, items: [item])
         await center.recordNow()
+        XCTAssertEqual(host.recordedFeeds?[feed.id]?.item(item.id)?.deletedDate, date)
         center.moment(.active)
         await center.waitUntilIdle()
         XCTAssertEqual(host.waitingEpisodes[episode]?.mark, .deleted(date))
@@ -872,6 +876,8 @@ final class SyncCenterTests: XCTestCase {
         center.moment(.active)
         await center.waitUntilIdle()
         XCTAssertEqual(host.appliedCount, count, "A recorded deletion needs only one extra apply")
+        center.stop()
+        XCTAssertNil(host.recordedFeeds)
     }
 
     /// The host asks for the merge again while one is still being applied, as when it finds just then that a row hid a new

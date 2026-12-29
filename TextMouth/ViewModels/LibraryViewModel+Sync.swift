@@ -298,6 +298,11 @@ extension LibraryViewModel: SyncLibraryHost {
     /// A value snapshot. The sync actor reads dates without the main thread scanning the catalogue.
     var syncFeedRecords: [UUID: FeedRecord] { feeds.store.records }
 
+    /// The exact records the engine took, before a refresh or another mark.
+    func syncDidRecordFeeds(_ records: [UUID: FeedRecord]?) {
+        feeds.store.releaseUnplayed(in: records)
+    }
+
     /// Keep the feed rows available offline, scoped to this library and sync folder.
     func setWaitingEpisodes(_ episodes: [SyncEpisode: SyncEpisodeState]) {
         if feeds.store.waitingEpisodes != episodes { feeds.store.waitingEpisodes = episodes }

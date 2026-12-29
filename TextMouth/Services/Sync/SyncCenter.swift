@@ -308,6 +308,7 @@ struct SyncCenterEnvironment {
     /// Stops what runs for this library, keeping the preferences: the library is changing, not sync.
     private func deactivate() {
         host?.setWaitingEpisodes([:])
+        host?.syncDidRecordFeeds(nil)
         wakeTask?.cancel()
         backupTask?.cancel()
         engineTask?.cancel()
@@ -824,13 +825,14 @@ struct SyncCenterEnvironment {
     ) async throws {
         try requireCurrent(engine)
         let readAgain = wasReadAgain
+        let records = host?.syncFeedRecords ?? [:]
         let result: SyncRecordResult
         do {
             let requests = try local?.removalIDs() ?? []
             wasReadAgain = false
             result = try await engine.record(
                 library: library, feeds: feeds, rules: rules, readAgain: readAgain, removalIDs: requests, confirming: keys,
-                feedRecords: host?.syncFeedRecords ?? [:]
+                feedRecords: records
             )
         } catch {
             // The change may not even be in the outbox yet. Give the next sync or quit another chance
@@ -843,6 +845,7 @@ struct SyncCenterEnvironment {
             throw error
         }
         try requireCurrent(engine)
+        if feeds != nil { host?.syncDidRecordFeeds(records) }
         let newlyHeld = result.heldRemovals > 0 && status.heldRemovals != result.heldRemovals
         heldKeys = result.heldKeys
         status.heldRemovals = result.heldRemovals

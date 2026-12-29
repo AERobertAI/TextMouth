@@ -1170,11 +1170,10 @@ final class FeedCenter: ObservableObject {
         return outcome
     }
 
-    /// The items of the feed `feedID` whose packages were kept with the
-    /// listener's place after their files went (FR11, branch A2), which
-    /// every refresh keeps in the feed's record.
+    /// A refresh keeps items with a saved package and items whose Mark
+    /// Unplayed is waiting for the recorder, even outside the short list.
     func keptRecordItemIDs(of feedID: UUID) -> Set<FeedItem.ID> {
-        Set((library?.feedItemRows(of: feedID).kept ?? [:]).keys)
+        Set((library?.feedItemRows(of: feedID).kept ?? [:]).keys).union(store.unplayedForSync[feedID] ?? [])
     }
 
     /// The state the library shows for `item` of the feed `feedID`: its own,

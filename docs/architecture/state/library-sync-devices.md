@@ -9,11 +9,13 @@ Last, how the iPhone stays awake for the sync that sends its changes.
 A book whose files are away is a placeholder ([Library sync: books and rules](library-sync-store.md#placeholders-and-the-pointer)).
 
 ## A feed item on two devices
-<!-- id: sync-episode-devices; keys: FR56, SyncEpisode, FeedBookLink, waitingEpisodes, feedBookmark, playedDate, deletedDate, SyncedReadingState; src: TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift -->
+<!-- id: sync-episode-devices; keys: FR56, SyncEpisode, FeedBookLink, waitingEpisodes, feedBookmark, playedDate, deletedDate, SyncedReadingState, unplayedForSync; src: TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Feeds/FeedStore.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift -->
 
 An episode or article has a local book ID on each device.
 `SyncProjection` reads the [episode keys](library-sync.md#keys-registers-and-merging) from the download or kept row and the played and deletion dates from the feed record.
 A missing row cannot remove bookmarks, and an item missing from the listing cannot report Mark Unplayed.
+After Mark Unplayed, a short list keeps the item in the record until `syncDidRecordFeeds` sees the cleared date or sync stops.
+An earlier recording still carrying the played date cannot release it.
 `SyncLaunchHold` protects missing marks in a rebuilt index until the host accepts them, even if the first save fails.
 
 `SyncMerge` uses the book's checkpoint stamps and bookmark numbering.

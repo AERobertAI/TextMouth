@@ -1,12 +1,9 @@
 import XCTest
 @testable import TextMouth
 
-/// The feed engine's and the library's half of syncing feeds (FR56, phase 1):
-/// the host gives no feeds until its records load, a feed another device
-/// subscribed to gets a record here, a synced setting goes through the
-/// engine's commands, a feed deleted elsewhere is deleted here, and the keys
-/// of a feed whose change did not land are not reported applied. On a feed
-/// test world: stub network, sandboxed folders, no iCloud.
+/// The feed engine and library take subscriptions, settings, places and
+/// deletions through their own commands. A change that did not land must
+/// wait for another sync. Uses a stub network and sandboxed folders.
 @MainActor
 final class SyncFeedHostTests: XCTestCase {
     /// The opener itself sees the place, and the package repeats it after
@@ -79,6 +76,42 @@ final class SyncFeedHostTests: XCTestCase {
         XCTAssertEqual(again.id, older.id)
         XCTAssertEqual(again.readingPosition?.characterOffset, 4)
         XCTAssertEqual(again.bookmarks.map(\.id), [mark.id])
+    }
+
+    /// A refresh can finish after Mark Unplayed but before the recorder's
+    /// delay ends. Keep evidence of the choice until a record sees it.
+    func testRefreshKeepsMarkUnplayedUntilTheRecorderSeesIt() async throws {
+        let world = try FeedTestWorld(self, label: "SyncUnplayedAndTrimmed")
+        FeedSettings.itemsPreference.write(.onlyNewestListed, to: world.preferences)
+        FeedSettings.newestCountPreference.write(2, to: world.preferences)
+        let first = [FeedXML.Item(guid: "current", title: "Current", published: world.day(-1)),
+                     FeedXML.Item(guid: "heard", title: "Heard", published: world.day(-2))]
+        let later = [FeedXML.Item(guid: "new", title: "New", published: world.day(0))] + first
+        world.server.serve("/list.xml", .feed(FeedXML.rss(items: first)), .feed(FeedXML.rss(items: later)),
+                           .feed(FeedXML.rss(title: "Updated", items: later)))
+        let show = try await world.subscribe("/list.xml")
+        let model = world.library
+        let item = "guid:heard"
+        world.center.store.updateItem(item, of: show.id) { $0.playedDate = world.clock.value }
+        let earlier = model.syncFeedRecords
+        let baseline = SyncProjection.of(model.library, contents: [:], feeds: model.syncFeeds, feedRecords: earlier)
+        let key = SyncKey.feedItem(SyncEpisode(feedID: show.id, itemID: item), .played)
+        XCTAssertNotNil(baseline.values[key])
+
+        let wasOn = SyncActivity.isOn
+        defer { SyncActivity.set(wasOn) }
+        SyncActivity.set(true)
+        world.center.markUnplayed(item, of: show.id)
+        model.syncDidRecordFeeds(earlier)
+        _ = await world.center.refresh(show.id)
+        let recorded = model.syncFeedRecords
+        let now = SyncProjection.of(model.library, contents: [:], feeds: model.syncFeeds, feedRecords: recorded)
+        XCTAssertEqual(SyncMerge.changes(from: baseline, to: now, atLaunch: false)[key], .null)
+        XCTAssertEqual(world.center.listedItems(of: show.id).map(\.id), ["guid:new", "guid:current"])
+
+        model.syncDidRecordFeeds(recorded)
+        _ = await world.center.refresh(show.id)
+        XCTAssertNil(model.syncFeedRecords[show.id]?.item(item))
     }
 
     /// A listing that arrives after its dates cannot announce or download
