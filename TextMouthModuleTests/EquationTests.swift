@@ -352,6 +352,18 @@ final class EquationTests: XCTestCase {
         }
     }
 
+    /// These are exact script forms of the source letter in Unicode.
+    /// Greek alpha has none. Its Latin lookalike must never replace it.
+    func testLatinGreekAndCyrillicScriptLetters() throws {
+        for (tag, source, expected) in [
+            ("msup", "CFSQq", "ꟲꟳ꟱ꟴ𐞥"), ("msup", "βθ", "ᵝᶿ"), ("msub", "ρφ", "ᵨᵩ"),
+            ("msup", "аб", "𞀰𞀱"), ("msub", "аб", "𞁑𞁒"), ("msup", "βα", "^(βα)")
+        ] {
+            let value = try read("<\(tag)><mi>z</mi><mi>\(source)</mi></\(tag)>")
+            XCTAssertEqual(value.reading, "z" + expected, source)
+        }
+    }
+
     /// Parentheses belong to the operand. Two nested powers must never
     /// look like an exponent of 22. A fraction with grouped terms still
     /// needs its own grouping if it is another fraction's numerator.

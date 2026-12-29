@@ -152,14 +152,18 @@ package struct Equation: Equatable, Sendable {
         return Self(reading: "√(" + reading + ")", content: "<msqrt>\(content)</msqrt>")
     }
 
-    /// Unicode's raised and lowered characters. A mixed expression is all
-    /// on one level, so that the first normal character cannot end a script.
+    /// Single-character <super> and <sub> pairs from UnicodeData 17 for
+    /// digits, signs and basic Latin, Greek and Cyrillic letters. A mixed
+    /// expression stays on one level. Never substitute a lookalike.
     private static let raised = Dictionary(uniqueKeysWithValues: zip(
-        "0123456789+-=()abcdefghijklmnoprstuvwxyzABDEGHIJKLMNOPRTUVW",
-        "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻᴬᴮᴰᴱᴳᴴᴵᴶᴷᴸᴹᴺᴼᴾᴿᵀᵁⱽᵂ"
+        "0123456789+-=()abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWβγδθφχ"
+            + "абвгдежзиклмнопрстуфхцчшъыьэюіј",
+        "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖ𐞥ʳˢᵗᵘᵛʷˣʸᶻᴬᴮꟲᴰᴱꟳᴳᴴᴵᴶᴷᴸᴹᴺᴼᴾꟴᴿ꟱ᵀᵁⱽᵂᵝᵞᵟᶿᵠᵡ"
+            + "𞀰𞀱𞀲𞀳𞀴𞀵𞀶𞀷𞀸𞀹𞀺𞀻ᵸ𞀼𞀽𞀾𞀿𞁀𞁁𞁂𞁃𞁄𞁅𞁆ꚜ𞁇ꚝ𞁈𞁉𞁌𞁍"
     ))
     private static let lowered = Dictionary(uniqueKeysWithValues: zip(
-        "0123456789+-=()aehijklmnoprstuvx", "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ"
+        "0123456789+-=()aehijklmnoprstuvxβγρφχабвгдежзиклопсуфхцчшъыѕіџ",
+        "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓᵦᵧᵨᵩᵪ𞁑𞁒𞁓𞁔𞁕𞁖𞁗𞁘𞁙𞁚𞁛𞁜𞁝𞁞𞁟𞁠𞁡𞁢𞁣𞁤𞁥𞁦𞁩𞁨𞁪"
     ))
 
     /// Use one unambiguous notation for the entire index.
