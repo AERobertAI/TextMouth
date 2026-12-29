@@ -184,6 +184,25 @@ final class VoiceOverArrivalTests: XCTestCase {
         XCTAssertTrue(row.holds(opener))
     }
 
+    /// A row with an associated value must match the whole identifier. A
+    /// missing target neither clears the binding nor schedules a focus move.
+    @MainActor
+    func testListWaitsForTheExactRowAndLeavesAMissingOneAlone() {
+        enum Destination: Equatable { case book(Int), folder(Int) }
+        let element = ObjectIdentifier(NSString.self)
+        let record = RequestRecord()
+        let row = PhoneListFocus.Row<Destination>(
+            wanted: { record.wanted.map { _ in .book(2) } },
+            read: { .folder(2) },
+            write: { _ in XCTFail("A missing destination changed the binding") }
+        )
+        record.wanted = "book"
+        XCTAssertFalse(row.holds(element))
+        record.wanted = nil
+        row.ask(from: element) { _ in XCTFail("A missing row scheduled a request") }
+        XCTAssertFalse(row.holds(element))
+    }
+
     /// A return to a list or a replacement can settle before the reader's 350 ms limit.
     @MainActor
     func testListWaitsForTheLandingOrTheReaderDeadline() {
