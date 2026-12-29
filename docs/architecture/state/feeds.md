@@ -99,9 +99,9 @@ Unsubscribe writes a record and keeps the feed.
 ## A refresh
 <!-- id: refresh; keys: FeedRefresher, RSS, Atom, JSON Feed, Refresh All Feeds, App Transport Security, digest; src: TextMouth/Services/Feeds/FeedRefresher.swift, TextMouth/Feeds/FeedNetwork.swift, TextMouth/Feeds/FeedParser.swift, TextMouth/Feeds/FeedDates.swift, TextMouth/Services/Feeds/FeedReconciler.swift, TextMouth/Feeds/FeedDiscovery.swift, TextMouth/Feeds/JSONFeedParser.swift, TextMouth/Parsers/FeedJSON.swift, TextMouth/Resources/Info.plist, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Views/Feeds/FeedWording.swift, TextMouth/Models/FeedItem.swift, TextMouth/Feeds/FeedEnclosure.swift, TextMouth/Services/Feeds/FeedDownloadManager.swift -->
 
-A refresh.
-
-- Owner: FeedRefresher, inside FeedCenter.shared, which fetches through FeedNetwork: two ephemeral URLSessions, one for feeds and web pages and one for downloads, which cache nothing on disk, keep no cookies, and send TextMouth's own User-Agent.
+- `FeedCenter.shared` owns `FeedRefresher`.
+  `FeedNetwork` uses two ephemeral sessions, one for feeds and pages, one for downloads.
+  Both send TextMouth's User-Agent, keep no cookies and cache nothing on disk.
   They are the app's only network connections, a search of the podcast directory going through them too, and App Transport Security allows arbitrary loads (Info.plist), since many feeds and episode hosts still use plain http; a feed that uses http is flagged (Feed.usesInsecureTransport).
 - Who may write it: FeedCenter: at launch when feedRefreshAtLaunch is on, every feedRefreshIntervalHours hours while TextMouth runs (never while that is 0; a turn in Low Power Mode is skipped; `ScheduleLoop`, shared with web reloads), and when the listener asks (refresh(_:) and refreshAll(origin:)).
   The refreshes TextMouth makes by itself never use an expensive or constrained network, and skip a feed the server called gone (FeedRefreshOrigin.isDiscretionary).
@@ -118,10 +118,14 @@ A refresh.
   A document whose first character is "{" is JSON Feed, 1.1 or 1.0, which JSONFeedParser reads, through FeedJSON, into the same ParsedFeed (format json), so it is merged, listed, and downloaded as any other; JSON that names no JSON Feed version is no feed.
   The readers share the rules for choosing an enclosure (FeedEnclosure.preferred(among:otherwise:)), an untitled item's stand-in title (ParsedItem.standInTitle(from:isHTML:)), and dropping content that only repeats the summary (ParsedItem.isRepeating(_:_:)).
   FeedDiscovery takes a page's application/feed+json alternate too, never plain application/json.
-  The fetch, the parse, and a first merge (FeedReconciler) run off the main actor; a second merge on the main actor folds the result into the record as it is by then, so what the listener did meanwhile is kept.
+  Fetch, parsing and a first merge run off the main actor to prepare the texts.
+  A second merge on the main actor takes the latest record.
+  `FeedReconciler` gives new listings their [waiting dates](library-sync-devices.md#a-feed-item-on-two-devices) before either pass trims the list.
+  A deleted item takes no slot and a played item keeps its date outside the window.
+  Neither is announced as new.
   A feed that moved for good, by a permanent redirect or itunes:new-feed-url, is fetched from its new address from then on (FEED_MOVED).
-  Each refresh ends in a FeedRefreshReport, and a refresh of every feed in a FeedRefreshSummary, which FeedCenter sends as events.
-  Each refresh's end (refreshEnded) then asks for a sweep of played downloads and a pass of the newest-N rule over its feed, which downloads what the feed's List and download choice keeps downloaded ([List and download choice, newest-N rule](feeds-interface.md)).
+  `FeedCenter` sends a `FeedRefreshReport` for each feed and a `FeedRefreshSummary` for a batch.
+  `refreshEnded` asks for a sweep and a pass of the [newest-N rule](feeds-interface.md).
   The transfers and fetches wait on a FeedOnceContinuation (Feeds/FeedNetwork.swift), resumed once only, by whichever comes first, the task's end or its cancel, since a CheckedContinuation resumed twice traps.
   A transfer or fetch cancelled before it begins throws its cancelled failure before any URLSession task exists (even offline).
   And one cancelled between the check and the delegate is caught by URLSessionTask.resumeUnlessCancelled(otherwise:), so a cancel in the turn a download starts never leaves FeedDownloadManager.run waiting for good.
@@ -293,20 +297,18 @@ The feed downloads' progress (FR10's feed half): what each Library window's feed
   A book In Library is the library's own, which no rule of its feed removes.
 
 ### The listener's deletions
-<!-- id: listener-deletions; keys: deleteDownload, Delete Episode; src: TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift -->
+<!-- id: listener-deletions; keys: deleteDownload, Delete Episode, syncedAt; src: TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Services/Feeds/FeedLifecycle.swift, TextMouth/Services/Feeds/FeedCenter+Sync.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift -->
 
-  The listener's Delete Download (deleteDownload(_:of:)) and the library's Remove of a feed item (deleteDownload(ofBook:in:)) remove the file in the same order, keeping the package, but all on the main actor, through removeFeedFiles(of:keepingPackages:remove:).
-  They take an article's content.md with the file.
-  Delete Episode (deleteItem(_:of:)) removes the package whole, kept or not, each following the removal setting's choice of the Trash.
-  `LibraryViewModel.readyForRemoval(_:)` comes first, as for any book the listener removes, and stops a conversion of the audio.
-  In `readyFeedBooksForDeletion(_:fromSync:)` a transcription or an export then refuses, and `readerCloser` closes an open reader.
-  Another device's deletion closes no reader and stops no conversion.
-  A refusal throws FeedDownloadInUseError, whose sentence names the download and what to do (FEED_DOWNLOAD_DELETE_REFUSED).
-  It never waits: a deletion minutes later could take a download the listener had decided to keep.
-  Delete Feed… refuses the same way (FeedDeleteError.downloadInUse(title:use:)), and LibraryFeedsPresenter.refusal(for:) words the alert.
-- How others observe it: the item stays in its feed's record, not downloaded, and a kept package's row on its feed's shelf; and an item deleted (deleteItem(_:of:)) stays in the record too, out of every list, so no refresh brings it back.
-  One the feed no longer lists stays for FeedReconciler.deletedItemRetention, 90 days from its deletion, decided by keepsUnlisted(_:at:keepingEveryDeletion:).
-  When a read lists none of the record's items, every one stays whatever its age, so an empty or cut-short channel forgets no deletion.
-  The days count from the deletion, since the index has no date for when the feed last listed an item.
+- Delete Download and the library's Remove follow the [same file order](library-index-reading-feeds.md#removing-and-restoring-a-feed-items-file) on the main actor.
+  Delete Episode removes the whole package under this device's Trash setting.
+  A local request stops conversion and closes an open reader.
+  A transcription or export refuses it immediately (`FeedDownloadInUseError`, `FEED_DOWNLOAD_DELETE_REFUSED`), as for Delete Feed….
+- `deleteItem(_:of:syncedAt:)` with a date from sync checks the record against the download and kept rows.
+  The next sync retries an incomplete index, an active download, an open reader or a package in use.
+  A postponed download can be cancelled.
+  A book moved into the library stays.
+- The deleted item stays hidden in the record while listed and for 90 days from deletion once unlisted (`FeedReconciler.deletedItemRetention`).
+  A refresh listing none of the known items forgets no deletion.
+  The synced deletion outlasts the local record.
   FeedDownloadManager.cancel(_:of:) returns whether the download stopped or finishes, .finishing for the one whose book is already being added (isAddingToLibrary), and FeedCenter.cancelDownload(_:of:) makes the item the listener's only when it stopped.
   Only while its task is not cancelled does download(_:of:origin:opening:startingNext:) merge a new ask into the download under way; otherwise it queues a fresh request, which run's catch leaves alone.

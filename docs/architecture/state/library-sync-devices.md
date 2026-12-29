@@ -24,6 +24,14 @@ An open reader receives the same `SyncedReadingState` as for a book, with the wr
 It takes bookmarks while playing and moves to a later place only at rest.
 If the listener moves during the merge, `SyncRowMerge` leaves that change for the next recording.
 
+### Episode details in the debug log
+<!-- id: sync-episode-log; keys: FR56, logTag, diagnosticTitle, playback, save failure, private feed; src: TextMouth/Models/FeedBookLink.swift, TextMouth/Services/Feeds/FeedItemPackage.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/PersistenceFailureCenter.swift, TextMouth/Services/BookCloudStorageService.swift -->
+
+A feed item's ID may be a private address, and its title can appear in both the package and the audio file name.
+Use `FeedBookLink.logTag` for an item and `FeedItemPackage.logTag` for a package.
+Keep a provider's explanation for the listener.
+The log can name an error by domain and code without repeating a title or address from the explanation.
+
 ## A book whose whole package is gone
 <!-- id: sync-lost-packages; keys: B173, LostPackages, returnLostPackages, putBackLostPackages, neverRead, restored iPhone, deleted in Finder, LostPackageTests; src: TextMouth/ViewModels/LibraryViewModel+LostPackages.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouthProductionTests/LostPackageTests.swift -->
 

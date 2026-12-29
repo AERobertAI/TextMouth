@@ -8,11 +8,13 @@ Phase F4 adds OPML, Feed Settings' settings, Refresh All Feeds Now, and Move to 
 What a person reads is in [Feeds on the iPhone](../user/feeds-on-iphone.md), and the tests in [Testing the iPhone app](../developer/testing-iphone.md).
 
 ## Rows, and what the phone offers
-<!-- id: phone-feed-rows; keys: PhoneFeedRows, feedRow, itemRow, offers, FeedAction, FeedItemAction, Feeds section, PhoneLibraryOffer; src: TextMouth/Phone/PhoneFeedRows.swift, TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Phone/PhoneLibraryRows.swift, TextMouth/Phone/PhoneLibraryChoices.swift, TextMouth/Phone/PhoneRowValue.swift -->
+<!-- id: phone-feed-rows; keys: PhoneFeedRows, feedRow, itemRow, offers, FeedAction, FeedItemAction, Feeds section, PhoneLibraryOffer; src: TextMouth/Phone/PhoneFeedRows.swift, TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Phone/PhoneLibraryRows.swift, TextMouth/Phone/PhoneLibraryChoices.swift, TextMouth/Phone/PhoneRowValue.swift, TextMouth/Views/Feeds/FeedLibraryPresentation.swift, TextMouthiOSTests/PhoneFeedsHubTests.swift -->
 
 `PhoneFeedRows` is plain code that compiles on both apps and chooses which of the Mac's commands the phone offers, putting the Mac's content in the Library's row value (`PhoneRowValue`).
 - A feed's row (`feedRow`) has the Mac's label and title, its counts and last check as the detail, and the Mac's `FeedAction`s as `PhoneLibraryOffer.Command`s (`.feed(FeedCommand)`).
 - An item that is not downloaded has a row of its own (`itemRow`, `.feedItem(FeedItemCommand)`); a downloaded one is a book row that offers the item's commands beside the book's own and in place of the book's removal, since Delete Download is that (`bookRowActions`).
+  In an open folder, the row's label and detail take the [waiting place and bookmarks](state/feeds-interface.md#interface-how-others-observe-it) in place, keeping the row ID.
+  A place arriving starts no download.
 - `offers(_:)` leaves out Show in Finder alone, which is the Mac's.
 - `gather` collects what one Library screen holds of feeds: the Feeds section's rows, the folders (a feed's own folder is not also listed as a folder), and the feed counts a folder's row says.
   In a feed's folder it gathers the items, newest first, and the summary (`summary(of:books:wordsPerMinute:livePositions:)`).
