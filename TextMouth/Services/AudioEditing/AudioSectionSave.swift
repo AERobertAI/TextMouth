@@ -62,6 +62,11 @@ final class AudioSectionSave {
             var copy = book
             copy.tmbDirectoryName = staging.name
             copy.filePath = staging.directory.appendingPathComponent(request.bookFile).path
+            if let expected = request.expectedManifest {
+                guard let location = AudioManifestLocation.find(in: copy.bookFileURL),
+                      let data = try? Data(contentsOf: location.url), FingerprintHasher.md5.digestOfData(data) == expected
+                else { throw AudioEditError.fileChanged }
+            }
             previous = try BookContentAnalysisService.analyzeAudio(book: copy, url: copy.bookFileURL).index
             guard previous.audioLayout == .segmented else { throw AudioEditError.sectionTiming }
             oldText = BookContentAnalysisService.trustedSavedIndex(for: copy, audioBaseURL: nil)?.transcript

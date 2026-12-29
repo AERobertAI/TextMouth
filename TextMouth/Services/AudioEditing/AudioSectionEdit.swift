@@ -7,6 +7,8 @@ import TextMouthParsers
 /// come from the book as it is today.
 struct AudioSectionHistory: Codable, Hashable, Sendable {
     let clock: AudioSectionClock
+    /// The precise recording to which the original timings belong.
+    var originalChecksum: String?
     var clips: [AudioClip] = []
     var pages: [Double] = []
     /// A move can reorder complete sentences. Keep the old order and
@@ -18,6 +20,17 @@ struct AudioSectionHistory: Codable, Hashable, Sendable {
     }
     var sentences: [Sentence] = []
     var passages: [Int] = []
+}
+
+extension AudioEditList {
+    /// A second device can bring an original with the same name and
+    /// length. Do not play or save a new edit over unverified timings.
+    func checkSectionOriginal(in package: URL) throws {
+        guard let original else { return }
+        guard let checksum = original.sections?.originalChecksum,
+              AudioEditPackage.knownChecksum(of: original.file, in: package) == checksum
+        else { throw AudioEditError.fileChanged }
+    }
 }
 
 /// Project the original times through the edits over that original. At

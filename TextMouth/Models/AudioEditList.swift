@@ -414,7 +414,13 @@ struct AudioEditList: Hashable, Sendable {
     /// save as the new audio. A policy without an original keeps no baseline.
     mutating func keepSections(_ history: AudioSectionHistory, move: AudioEditPlaces.Move) throws {
         guard isSavedOnlyInFile else { throw AudioEditError.sectionTiming }
-        original?.sections = history
+        if original != nil {
+            var timings = history
+            guard let checksum = original?.sections?.originalChecksum ?? unfinishedSave?.before.checksum
+            else { throw AudioEditError.sectionTiming }
+            timings.originalChecksum = checksum
+            original?.sections = timings
+        }
         unfinishedSave?.move = move
     }
 

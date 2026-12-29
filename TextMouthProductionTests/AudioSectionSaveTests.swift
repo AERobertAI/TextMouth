@@ -53,6 +53,45 @@ final class AudioSectionSaveTests: XCTestCase {
         XCTAssertEqual(samples.count, 20_000)
     }
 
+    /// A new manifest, a changed render or a replaced original may
+    /// still have exactly the same duration as the editor's preview.
+    func testSaveRejectsChangedMarksCurrentSoundAndOriginal() async throws {
+        let (model, book, package) = try sectionBook()
+        let track = book.bookFileURL.appendingPathComponent("a.wav")
+        let manifest = book.bookFileURL.appendingPathComponent(AudioManifest.fileName)
+        let session = try await AudioEditSession.open(bookID: book.id, audioFile: "audio/a.wav", in: model)
+        defer { session.close() }
+        /// Leave the new bytes alone when the editor notices a race.
+        func refusesSave() async throws {
+            let urls = [track, manifest, AudioEditPackage.historyURL(in: package)]
+            let before = try urls.map { try Data(contentsOf: $0) }
+            do {
+                try await session.save()
+                XCTFail("Saved an edit over a different book.")
+            } catch AudioEditError.fileChanged {}
+            XCTAssertEqual(try urls.map { try Data(contentsOf: $0) }, before)
+        }
+
+        try await session.perform(.cut(.init(start: 1, end: 2)))
+        let text = try Data(contentsOf: manifest)
+        let replacement = AudioSegment(title: "Changed", file: "a.wav", startTime: 0, endTime: 3)
+        try BookManifestFile.encoded(AudioManifest(segments: [replacement])).write(to: manifest)
+        try await refusesSave()
+        try text.write(to: manifest)
+        try await session.save()
+
+        try await session.undo()
+        let sound = try Data(contentsOf: track)
+        try ToneWriting.writeWAVE([.init(seconds: 2, frequency: 880, amplitude: 0.5)], to: track, sampleRate: Self.rate)
+        try await refusesSave()
+        try sound.write(to: track)
+        let original = package.appendingPathComponent(try XCTUnwrap(session.list.original?.file))
+        try ToneWriting.writeWAVE([.init(seconds: 3, frequency: 880, amplitude: 0.5)], to: original, sampleRate: Self.rate)
+        let changed = try Data(contentsOf: original)
+        try await refusesSave()
+        XCTAssertEqual(try Data(contentsOf: original), changed)
+    }
+
     /// Remove a whole heading's sound, reopen the package and restore it.
     /// The two remaining tones must keep their exact order and samples.
     func testSectionSaveAndReopenedUndoKeepTheRecordingAndItsHeadingsTogether() async throws {

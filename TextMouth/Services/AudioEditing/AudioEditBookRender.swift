@@ -68,6 +68,8 @@ enum AudioEditBookRender {
         var stagingSections = false
         /// The timeline that supplied the editor's marks, when open.
         var expectedClock: AudioSectionClock?
+        /// The manifest that supplied those marks can change while the editor is open.
+        var expectedManifest: String?
 
         /// Stop before any irrevocable change. Once installed, finish the record.
         func checkCancellation() throws {
@@ -150,6 +152,12 @@ enum AudioEditBookRender {
         let list = try AudioEditHistoryStore.update(package: package, bookFile: request.bookFile) { history in
             var list = history.listOrNew(for: request.audioFile)
             guard !isSaved(list) else { return list }
+            if request.stagingSections {
+                // The current file can hold a discarded redo, but must
+                // still be the one described by the published timings.
+                guard (list.file.checksum ?? checksum) == checksum else { throw AudioEditError.fileChanged }
+                try list.checkSectionOriginal(in: package)
+            }
             // Without an original the edits go on from this very file.
             guard list.original != nil || list.continues(from: checksum) else { throw AudioEditError.anotherFile }
             // The setting in force at this save goes with the book, so every device the book travels to

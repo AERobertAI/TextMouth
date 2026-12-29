@@ -27,6 +27,8 @@ struct AudioEditBase: Sendable {
     /// Read-only starts in the manifest, on the same original as the
     /// audio. Nil for a file that plays independently of a manifest.
     var sectionMarks: [AudioEditMarker]? = nil
+    /// Identify the exact manifest whose marks the listener heard.
+    var sectionManifest: String? = nil
 
     /// The audio unedited, as the start of a timeline.
     var timeline: AudioEditTimeline {
