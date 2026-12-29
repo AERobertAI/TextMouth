@@ -38,6 +38,56 @@ final class SealedBookTests: XCTestCase {
         return book
     }
 
+    /// An already synced book has active registers as well as files.
+    /// Its saved place has not moved and its sparse details are gone
+    /// from the row. Neither usually counts as a sync change.
+    func testProtectionRetiresWordsFromThePreviousSync() async throws {
+        var book = try makeBook()
+        let anchor = TextAnchor(before: "Adjacent88", after: "Nearby89", fraction: 0.3)
+        book.readingPosition = ReadingPosition(characterOffset: 7, anchor: anchor)
+        book.details[.series] = "PrivateSeries90"
+        book.details[.narrator] = "PrivateNarrator91"
+        book.markEditedByHand([.series])
+        try book.makeBookInfo().save(to: book.tmbDirectory)
+        let local = SyncLocalFiles(root: try makeSandboxDirectory("PrivateRegisters"))
+        let device = SyncDeviceIdentity(name: "Desk", platform: "macos", appVersion: "0.6.20", installID: "desk")
+        let engine = try SyncEngine(local: local, identity: device)
+        try await engine.record(library: Library(books: [book]))
+        let place = SyncKey.book(book.id, .position)
+        let series = SyncKey.bookValue(book.id, name: Book.MetadataField.series.rawValue)
+        let narrator = SyncKey.bookValue(book.id, name: Book.MetadataField.narrator.rawValue)
+        let previous = local.loadRegisters().entries
+        XCTAssertNotNil(previous[place]?.value["anchor"])
+        XCTAssertEqual(previous[series]?.byHand, true)
+        XCTAssertEqual(previous[narrator]?.value, .string("PrivateNarrator91"))
+
+        // A stop after the book save makes this the first record of a new launch.
+        let result = try BookProtection.apply(.protect(password), to: book)
+        let protected = Library(books: [result.book])
+        let next = try SyncEngine(local: local, identity: device)
+        try await next.record(library: protected)
+        let registers = local.loadRegisters()
+        let safePlace = try XCTUnwrap(result.book.readingPosition)
+        for values in [registers.entries.mapValues(\.value), local.loadBaseline().values] {
+            XCTAssertEqual(values[place], SyncValueCoding.json(safePlace))
+            XCTAssertEqual(values[series], .string(""))
+            XCTAssertEqual(values[narrator], .string(""))
+        }
+        XCTAssertEqual(registers.entries[series]?.byHand, true)
+        XCTAssertEqual(registers.entries[narrator]?.byHand, false)
+        let again = try await next.record(library: protected)
+        XCTAssertEqual(again.recorded, 0)
+
+        // Receiving the cleared registers cannot erase the values
+        // waiting in the encrypted copy for Remove Password.
+        let applied = SyncMerge.apply(registers, to: protected, voices: nil)
+        let row = try XCTUnwrap(applied.library.books.first)
+        let file = try XCTUnwrap(result.file)
+        let restored = try BookProtection.apply(.remove(file), to: row).book
+        XCTAssertEqual(restored.details, book.details)
+        XCTAssertEqual(restored.readingPosition?.anchor, anchor)
+    }
+
     /// Return every byte under the same name, without dropping empty
     /// files, folders or the original record. A pointer stays device-local.
     func testWholeFolderAndEditsRoundTrip() throws {

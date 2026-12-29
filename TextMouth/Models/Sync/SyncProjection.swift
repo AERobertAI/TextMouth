@@ -326,6 +326,9 @@ struct SyncProjection: Equatable, Sendable {
     fileprivate var unreadableMarks: Set<SyncKey> = []
     /// The books whose saved places this projection leaves out (`leaveOut(placesOf:settingsOf:)`).
     fileprivate var booksWithoutPlaces: Set<UUID> = []
+    /// Only the current library knows which files are protected.
+    /// A saved baseline keeps the public values alone.
+    private var protectedBooks: Set<UUID> = []
     /// What a later TextMouth left in the two lists of a saved baseline (`SyncOwnList`): nothing here compares it, and
     /// it is written back.
     private var laterValues: [JSONValue] = [], laterByHand: [JSONValue] = []
@@ -346,6 +349,31 @@ struct SyncProjection: Equatable, Sendable {
     init() {
         values = [:]
         byHand = []
+    }
+
+    /// Removing only the words beside a position is normally invisible
+    /// to sync. Series and narrator normally have no key once absent.
+    /// Retire the former values in an existing store without inventing
+    /// entries for a book that never had them, or changing a place's date.
+    mutating func retirePrivateValues(from previous: Self, in changes: inout [SyncKey: JSONValue]) {
+        for id in protectedBooks {
+            let place = SyncKey.book(id, .position)
+            if let safe = values[place], let held = previous.values[place], safe != held,
+               SyncValueCoding.isSame(held, safe, for: place),
+               let saved = SyncValueCoding.decode(ReadingPosition.self, from: held), !saved.hasUnreadableLocation {
+                var publicPlace = saved
+                publicPlace.omitWords()
+                if publicPlace != saved { changes[place] = safe }
+            }
+            // An empty string is the existing wire spelling of a cleared
+            // detail. Keep its priority or an earlier hand edit wins.
+            for detail in BookSharedValues.details {
+                let key = SyncKey.bookValue(id, name: detail.name)
+                guard let old = previous.values[key]?.stringValue, !old.isEmpty else { continue }
+                changes[key] = .string("")
+                if previous.byHand.contains(key) { byHand.insert(key) }
+            }
+        }
     }
 
     /// A projection of `values`, for `of(_:contents:feeds:)` and for tests.
@@ -569,10 +597,12 @@ extension SyncProjection {
         // Books, their fields, and their bookmarks. A feed item is no book of the library's own.
         var unreadableMarks = Set<SyncKey>()
         var bookIDs = Set<UUID>()
+        var protectedBooks = Set<UUID>()
         for source in library.books where !source.isFeedItem {
             // Never upload the old row's anchors or an unsealed note
             // while an incoming book is waiting for its first unlock.
             let protected = source.isProtectedForDisplay
+            if protected { protectedBooks.insert(source.id) }
             let book = protected ? source.withoutPrivateDetails : source
             bookIDs.insert(book.id)
             values[.book(book.id, .presence)] = .bool(true)
@@ -643,6 +673,7 @@ extension SyncProjection {
         result.leavesListAlone = !library.readingList.unreadable.isEmpty
         result.unreadableBooks = library.unreadableBookIDs
         result.unreadableMarks = unreadableMarks
+        result.protectedBooks = protectedBooks
         return result
     }
 }
