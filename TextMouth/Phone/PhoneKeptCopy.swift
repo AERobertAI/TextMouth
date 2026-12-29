@@ -105,6 +105,7 @@ struct PhoneKeptCopy: Identifiable, Sendable {
         return AudioEditSetAside.found(in: book, isAwaitingVersion: isAwaitingVersion).compactMap { found in
             let url = package.appendingPathComponent(found.path, isDirectory: false)
             guard let identity = regularFile(url) else { return nil }
+            if case .edits = found.item, found.identity != identity { return nil }
             let date = found.date ?? modificationDate(of: identity)
             let file = File(path: found.path, url: url, kind: .audio(found.item), date: date, identity: identity, note: nil)
             return Self([file], audioPackage: owner, bookTitle: book.title)

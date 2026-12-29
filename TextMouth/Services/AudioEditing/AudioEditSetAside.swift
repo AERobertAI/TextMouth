@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthSearch
 
 /// What starting the audio edits of a book over puts aside in its package (B208): a whole copy of the edit history beside
 /// edits.json, and a copy of each sound that those edits recorded or pasted. Kept Copies lists them by track and date
@@ -70,6 +71,8 @@ enum AudioEditSetAside {
         /// When the edits were put aside, or the sound was recorded or pasted; nil where nothing tells.
         let date: Date?
         let item: Item
+        /// The history actually read, before a row can be built from it.
+        var identity: ContentFileIdentity?
     }
 
     // MARK: Looking
@@ -98,10 +101,11 @@ enum AudioEditSetAside {
                 firstUses[sound] = (list.audioFile, entry.madeAt)
             }
         }
-        let references = References(today: today, copies: copies)
+        let references = References(today: today, histories: copies.lazy.map(\.history))
         var found = copies.map { copy in
             let track = copy.list.flatMap { title($0.audioFile) }
-            return Found(path: copy.path, date: copy.date, item: .edits(Edits(track: track, list: copy.list, isReadable: copy.history != nil)))
+            let item = Edits(track: track, list: copy.list, isReadable: copy.history != nil)
+            return Found(path: copy.path, date: copy.date, item: .edits(item), identity: copy.identity)
         }
         for sound in sounds {
             let use = firstUses[sound.lowercased()], hold = references.hold(on: sound, isArriving: isArriving)
@@ -117,9 +121,8 @@ enum AudioEditSetAside {
     /// Edits that another device made and never sent can't be known here. They name the sound among the takes in use, where
     /// this copy isn't, and that device keeps its own (FU108).
     static func hold(on sound: String, in package: URL, isAwaitingVersion: Bool) -> Hold? {
-        let today = history(in: package)
-        guard let copies = try? copies(in: package, before: today) else { return .kept }
-        return References(today: today, copies: copies).hold(on: sound, isArriving: isAwaitingVersion || isArriving(package))
+        guard let references = try? References(in: package) else { return .kept }
+        return references.hold(on: sound, isArriving: isAwaitingVersion || isArriving(package))
     }
 
     /// Collect all references once for the whole listing. A history may
@@ -131,18 +134,20 @@ enum AudioEditSetAside {
         /// Read after the histories have changed and before cleanup. Even
         /// a copy identical to today's can still be here after the next save.
         init(in package: URL) throws {
-            let today = history(in: package)
-            let all = try copies(in: package, before: today, includingCurrent: true)
-            self.init(today: today, copies: all)
+            let files = try AudioEditPackage.historyCopies(inPackage: package)
+            // Only the sets of paths need to stay in memory for cleanup.
+            self.init(today: history(in: package), histories: files.lazy.map {
+                decode(bytes(of: $0.file), file: $0.file, track: $0.track)
+            })
         }
 
         /// Nil means that no sound can be ruled out. File names may differ
         /// only in case on a volume shared with a Mac.
-        init(today: AudioEditHistory?, copies: [Copy]) {
+        init(today: AudioEditHistory?, histories: some Sequence<AudioEditHistory?>) {
             current = today.map(Self.files)
             var names = Set<String>()
-            for copy in copies {
-                guard let history = copy.history else { kept = nil; return }
+            for copy in histories {
+                guard let history = copy else { kept = nil; return }
                 names.formUnion(Self.files(history))
             }
             kept = names
@@ -175,6 +180,7 @@ enum AudioEditSetAside {
         /// current edit needs its live take, a kept edit its kept one.
         /// Never drop the only working copy from either location.
         func permitsSyncRemoval(of path: String, in package: URL) -> Bool {
+            guard current != nil, kept != nil else { return false }
             let live = currentNeeds(path), saved = keptNeeds(path)
             guard live || saved else { return true }
             if AudioEditPackage.isOriginal(path) { return false }
@@ -208,28 +214,39 @@ enum AudioEditSetAside {
         /// A legacy multi-track copy may lose its meaning if another
         /// history changes. Never depend on it as the sole backup.
         let identifiesTrack: Bool
+        let identity: ContentFileIdentity?
+    }
+
+    /// A valid but different JSON file cannot tell us the former track
+    /// or release its sounds. Older copies have no digest in their name.
+    private static func decode(_ data: Data?, file: URL, track: Int?) -> AudioEditHistory? {
+        guard let data else { return nil }
+        if let track, !file.lastPathComponent.hasPrefix(AudioEditPackage.historyFileName + AudioEditPackage.marker(for: data, track: track)) {
+            return nil
+        }
+        return AudioEditHistoryStore.history(in: data)
     }
 
     /// The copies of the history in the package at `package`, the oldest first, given `today`, the edits in use. A copy that
     /// is the same as edits.json isn't one: a look at a damaged one makes a copy, before anything is started over.
-    static func copies(in package: URL, before today: AudioEditHistory?, includingCurrent: Bool = false) throws -> [Copy] {
+    static func copies(in package: URL, before today: AudioEditHistory?) throws -> [Copy] {
         let files = try AudioEditPackage.historyCopies(inPackage: package)
         guard !files.isEmpty else { return [] }
-        let now = includingCurrent ? nil : bytes(of: AudioEditPackage.historyURL(in: package))
+        let now = bytes(of: AudioEditPackage.historyURL(in: package))
         // Work backwards so even a long run of unreadable files needs
         // only one pass. Retain no array of the raw history bytes.
         var next = today, result: [Copy] = []
         for (file, date, track) in files.reversed() {
-            let data = bytes(of: file)
-            if let now, data == now { continue }
-            let history = data.flatMap(AudioEditHistoryStore.history(in:))
+            let identity = ContentFileIdentity(of: file), data = bytes(of: file)
+            let history = decode(data, file: file, track: track)
+            if let now, data == now, track == nil || history != nil { continue }
             let list = history.flatMap { history -> AudioEditList? in
                 guard let track else { return listPutAside(with: history, before: next) }
                 return history.files.indices.contains(track) ? history.files[track] : nil
             }
             let path = "\(AudioEditPackage.folderName)/\(file.lastPathComponent)"
             result.append(Copy(path: path, date: date, history: history, list: list,
-                               identifiesTrack: track != nil || history?.files.count == 1))
+                               identifiesTrack: track != nil || history?.files.count == 1, identity: identity))
             if let history { next = history }
         }
         return result.reversed()

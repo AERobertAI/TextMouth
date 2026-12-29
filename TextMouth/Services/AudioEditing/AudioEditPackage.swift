@@ -1,4 +1,5 @@
 import AVFoundation
+import CryptoKit
 import os
 import TextMouthBase
 import TextMouthParsers
@@ -179,6 +180,12 @@ enum AudioEditPackage {
 
     // MARK: Setting Edits Aside
 
+    /// The track position only has meaning for these exact bytes. A
+    /// second device writing a different history gets a different name.
+    static func marker(for bytes: Data, track: Int) -> String {
+        trackMarker + "\(track)-" + SHA256.hash(data: bytes).lowercaseHex + dateMarker
+    }
+
     /// Keeps what starting `list` over would lose (B208), before the list is
     /// taken out of the history of the package at `package`: a copy of
     /// edits.json beside it, and of each take its edits recorded, which no
@@ -188,13 +195,13 @@ enum AudioEditPackage {
     static func keepSetAside(_ list: AudioEditList, inPackage package: URL) throws -> String {
         let history = historyURL(in: package)
         let bytes = try SavedFile.readWithoutDownloading(history)
-        // Two devices can start over in the same second. Distinguish the
-        // histories by their contents, yet let a retry reuse its own copy.
         guard let index = AudioEditHistoryStore.history(in: bytes)?.index(of: list.audioFile) else {
             throw AudioEditError.fileChanged
         }
-        let marker = trackMarker + "\(index)-" + (try FileDigest.sha256(of: history)) + dateMarker
-        guard let copy = SavedFile.preserveUnusable(history, bytes: bytes, marker: marker),
+        let saved = DatalessFiles.withoutDownloading {
+            SavedFile.preserveUnusable(history, bytes: bytes, marker: marker(for: bytes, track: index))
+        }
+        guard let copy = saved,
               !FileImportService.isSymbolicLink(copy), try SavedFile.readWithoutDownloading(copy) == bytes else {
             throw CocoaError(.fileWriteUnknown)
         }
@@ -221,11 +228,10 @@ enum AudioEditPackage {
         // Older recordings can still have just an origin record.
         if FileIdentity(itemAt: directory) == nil, errno == ENOENT { return [] }
         let names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
-        let markers = [setAsideMarker, LibraryIndexQuarantine.nameMarker]
+        let markers = [setAsideMarker, LibraryIndexQuarantine.nameMarker], prefix = historyFileName + trackMarker
         var copies: [(file: URL, date: Date?, track: Int?)] = []
         for name in names {
             guard let marker = markers.first(where: { name.hasPrefix(historyFileName + $0) }) else { continue }
-            let prefix = historyFileName + trackMarker
             // An invalid index is distinct from an older, unmarked copy.
             let track = name.hasPrefix(prefix) ? Int(name.dropFirst(prefix.count).prefix(while: \.isNumber)) ?? -1 : nil
             let date = LibraryIndexQuarantine.date(ofCopyNamed: name, marker: track == nil ? marker : dateMarker)

@@ -450,6 +450,22 @@ final class AudioEditSetAsideTests: XCTestCase {
 
     // MARK: - Delete
 
+    /// Even valid JSON may be the wrong history. Its name still records
+    /// which bytes identified the selected track before the replacement.
+    func testAChangedKeptHistoryCannotReleaseATake() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self), package = fixture.package
+        try fixture.recordTake("voice")
+        try fixture.startOver()
+        let list = await OpenList(of: fixture), history = try XCTUnwrap(list.edits.first)
+        let replaced = Data(#"{"version":1,"files":[]}"#.utf8)
+        try replaced.write(to: history.id, options: .atomic)
+        await list.model.reload()
+        let row = try XCTUnwrap(list.sounds.first)
+        XCTAssertEqual(row.audio?.hold, .kept)
+        XCTAssertThrowsError(try row.delete(in: package, preserving: fixture.book.bookFileURL))
+        XCTAssertEqual(try Data(contentsOf: row.id), Data("voice".utf8))
+    }
+
     /// A history from another device can arrive before its saved sounds.
     /// Dropping redo must keep a second way to reach the only local take.
     func testDiscardingRedoKeepsTheOnlyTakeOfAnOlderHistory() throws {
