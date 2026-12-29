@@ -172,20 +172,48 @@ enum AudioEditPlaces {
                   book != source || (undo.isEmpty && make.isEmpty) else { throw AudioEditError.sectionTiming }
         }
 
+        /// An undo or redo can return to an earlier checksum. All
+        /// intervening splices must cancel on each track. Its first
+        /// occurrence identifies it even across a change of extension.
+        func checkReturn(through history: [Change]) throws {
+            guard let start = history.lastIndex(where: { $0.from == File(book: book) }) else { return }
+            var tracks: [Int: [Int: Trace]] = [:]
+            /// Follow the clock alone, without a particular bookmark.
+            func cross(_ route: Sections) throws {
+                guard !route.undo.isEmpty || !route.make.isEmpty else { return }
+                guard let chapter = route.uses.keys.min(), let clip = route.uses[chapter]?.first?.ordinal else {
+                    throw AudioEditError.sectionTiming
+                }
+                var trace = tracks[chapter]?[clip] ?? Trace()
+                for step in route.undo { trace.cross(step, reverse: true) }
+                for step in route.make { trace.cross(step, reverse: false) }
+                tracks[chapter, default: [:]][clip] = trace
+            }
+            for change in history[start...] {
+                guard let route = change.sections else { throw AudioEditError.sectionTiming }
+                try cross(route)
+            }
+            try cross(self)
+            guard tracks.values.allSatisfy({ $0.values.allSatisfy(\.isEmpty) }) else { throw AudioEditError.sectionTiming }
+        }
+
         /// Replay one mark from its origin. A cut loses the sample at
         /// the join. Its inverse can put that sample back even if a save
         /// on another file changed the chapter's times in between.
         struct Trace {
             var clip: Int?
-            private var crossings: [(step: AudioSectionClock.Step, reverse: Bool, sample: Double)] = []
+            private var crossings: [(step: AudioSectionClock.Step, reverse: Bool, sample: Double?)] = []
+            var isEmpty: Bool { crossings.isEmpty }
 
-            /// Cancel adjacent inverses on the file this mark follows.
-            mutating func follow(_ step: AudioSectionClock.Step, from sample: Double, reverse: Bool) -> Double {
+            /// Cancel adjacent inverses and recover the original sample
+            /// when following a mark. A clock check needs no samples.
+            @discardableResult
+            mutating func cross(_ step: AudioSectionClock.Step, reverse: Bool, sample: Double? = nil) -> Double? {
                 if let last = crossings.last, last.reverse != reverse, last.step == step {
                     return crossings.removeLast().sample
                 }
                 crossings.append((step, reverse, sample))
-                return step.map(sample, .sound, undo: reverse)
+                return nil
             }
         }
 
@@ -213,7 +241,7 @@ enum AudioEditPlaces {
                         for step in steps {
                             let span = reverse ? step.new : step.old
                             if step.old.start != step.new.start, span.plays(sample) { carried = true }
-                            sample = trace.follow(step, from: sample, reverse: reverse)
+                            sample = trace.cross(step, reverse: reverse, sample: sample) ?? step.map(sample, .sound, undo: reverse)
                         }
                     }
                     let local = sample - use.after

@@ -237,6 +237,40 @@ final class AudioEditTimelineTests: XCTestCase {
         }
     }
 
+    /// Trimming equal lengths from opposite ends of a silent track
+    /// can give the very same audio bytes, with different bookmark times.
+    func testAnEarlierRenderCannotNameADifferentCutAfterUndo() throws {
+        /// The same one-section book, before or after either trim.
+        func index(_ ticks: Int) -> BookContentIndex {
+            let chapter = Chapter(title: "Rest", text: String(repeating: " ", count: ticks))
+            let section = AudioSegment(title: chapter.title, file: "a", startTime: 0, endTime: Double(ticks) / 10)
+            return BookContentIndex.build(fromChapters: [chapter], format: .audio, audioSegments: [section])
+        }
+        let full = index(20), short = index(15)
+        let track = AudioEditPlaces.Track(before: "a", after: "a")
+        let original = AudioSectionClock(duration: 2)
+        var head = makeTimeline(seconds: 2)
+        head.sectionClock = original
+        var tail = head
+        try head.applyRearranging(.trimStart(to: 0.5))
+        try tail.applyRearranging(.trimEnd(at: 1.5))
+        let cut = try XCTUnwrap(head.sectionClock)
+        let first = try AudioEditPlaces.Sections(
+            book: "short", track: track, previous: full, current: short, from: original, to: cut
+        )
+        let undo = try AudioEditPlaces.Sections(
+            book: "full", track: track, previous: short, current: full, from: cut, to: original
+        )
+        let other = try AudioEditPlaces.Sections(
+            book: "short", track: track, previous: full, current: short, from: original, to: XCTUnwrap(tail.sectionClock)
+        )
+        let save = AudioEditPlaces.Change(from: .init(book: "full"), to: .init(book: "short"), route: .init(), sections: first)
+        let restore = AudioEditPlaces.Change(from: save.to, to: save.from, route: .init(), sections: undo)
+        XCTAssertNoThrow(try undo.checkReturn(through: [save]))
+        XCTAssertNoThrow(try first.checkReturn(through: [save, restore]))
+        XCTAssertThrowsError(try other.checkReturn(through: [save, restore]))
+    }
+
     /// A note can predate several saves. Returning from a cut to the
     /// preceding edition must recover its exact offset inside that cut.
     func testUndoingOnlyTheSecondCutRecoversANoteInsideIt() throws {
