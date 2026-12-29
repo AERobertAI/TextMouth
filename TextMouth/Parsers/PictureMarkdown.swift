@@ -510,12 +510,12 @@ package enum PictureMarkdown {
     /// Work in UTF-8 offsets, leaving chapter markers, spacing, escapes,
     /// code and every other byte outside the replacements alone.
     package static func weavingIntoEdit(
-        _ markdown: String, references: [Int: String], record: PictureDescriptionRecord
+        _ markdown: String, references: [Int: String], record: PictureDescriptionRecord, words: ((Int) -> String)? = nil
     ) -> String {
         guard !references.isEmpty else { return markdown }
         let images = images(in: markdown), bytes = Array(markdown.utf8)
         let descriptions = record.descriptionsByDigest
-        let lines = images.enumerated().map { number, image -> (words: String, marker: String)? in
+        var lines = images.enumerated().map { number, image -> (words: String, marker: String)? in
             guard let digest = references[number], let description = descriptions[digest],
                   mayDescribe(image, in: bytes) else { return nil }
             if let mark = marker(at: image.range.upperBound, in: bytes), mark.source == .machine {
@@ -524,6 +524,32 @@ package enum PictureMarkdown {
                 guard digest.hasPrefix(mark.digest) else { return nil }
             }
             return line(of: description)
+        }
+        // One note may have spoken for several consecutive pictures.
+        // Split that note around new descriptions, without changing the
+        // listener's own words or adding notes to unrelated silent images.
+        if let words {
+            for (first, image) in images.enumerated() {
+                guard let mark = marker(at: image.range.upperBound, in: bytes),
+                      mark.undescribedCount > 1, mayDescribe(image, in: bytes) else { continue }
+                var end = image.range.upperBound + mark.markdown.utf8.count
+                var next = first + 1
+                while next < images.count, next - first < mark.undescribedCount {
+                    let member = images[next]
+                    guard !member.hasAlternativeText, mayDescribe(member, in: bytes),
+                          readsAsNothing(bytes, in: end..<member.range.lowerBound) else { break }
+                    end = member.range.upperBound
+                    next += 1
+                }
+                guard lines[first..<next].contains(where: { $0 != nil }) else { continue }
+                var index = first
+                while index < next {
+                    guard lines[index] == nil else { index += 1; continue }
+                    let start = index
+                    repeat { index += 1 } while index < next && lines[index] == nil
+                    lines[start] = note(for: index - start, words: words)
+                }
+            }
         }
         return writing(lines, at: images, in: markdown, replacingMarkers: true)
     }
@@ -594,10 +620,15 @@ package enum PictureMarkdown {
         }
         let lines = counts.map { count -> (words: String, marker: String)? in
             guard count > 0, let words else { return nil }
-            let note = PictureEvidence.collapsingWhitespace(words(count))
-            return (note, MarkdownPictureMarker.undescribed(count: count, text: note).markdown)
+            return note(for: count, words: words)
         }
         return (writing(lines, at: images, in: markdown, isWholeBook: true), lines.contains { $0 != nil })
+    }
+
+    /// A new group and what remains of an old group use the same marker.
+    private static func note(for count: Int, words: (Int) -> String) -> (words: String, marker: String) {
+        let text = PictureEvidence.collapsingWhitespace(words(count))
+        return (text, MarkdownPictureMarker.undescribed(count: count, text: text).markdown)
     }
 
     /// Whether `markdown`, a book's stored text, has a picture that a text
@@ -638,7 +669,9 @@ package enum PictureMarkdown {
                 return
             }
             let marker = marker(at: image.range.upperBound, in: bytes)
-            let number = max(1, marker?.undescribedCount ?? 1)
+            // An edited marker cannot count more images than can fit in
+            // this text. Otherwise a few large forged counts could overflow.
+            let number = min(bytes.count, max(1, marker?.undescribedCount ?? 1))
             count.all += number
             // Words the user wrote over a note describe what it stood for.
             switch marker?.readSource(ofText: unescaped(Array(image.alternativeText.utf8)[...])) {

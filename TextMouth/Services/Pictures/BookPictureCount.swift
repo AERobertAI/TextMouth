@@ -64,13 +64,8 @@ extension Book {
 /// and how many of them have no description. Decoration and ornaments, which
 /// the book's text leaves silent, are not counted.
 enum BookPictureCount {
-    /// The formats whose readers pass on every picture that has no description
-    /// (`PictureMarkdown.notingUndescribed`). In any other, the text can't tell
-    /// how many there are.
-    static let formats: Set<BookFormat> = [
-        .epub, .html, .webarchive, .daisy, .mobi, .kfx, .fictionBook, .docx, .rtf, .rtfd, .doc, .odt, .wordml,
-        .slides, .iworkKeynote, .iworkPages, .iworkNumbers, .pdf, .picture, .comic,
-    ]
+    /// Picture counts and the command use the same set of readers.
+    static let formats = Set(BookFormat.allCases.filter { $0.pictureReader != nil })
 
     /// The line's value for `book`, "12, 3 without a description"; nil when the
     /// book shows no picture, or its text doesn't tell. Reads the stored text

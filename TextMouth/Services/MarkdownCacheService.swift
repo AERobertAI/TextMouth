@@ -503,7 +503,9 @@ enum MarkdownCacheService {
                   let sourceFingerprint,
                   BookTextEditSessions.recordedTextCacheFingerprint(of: book, access: .live)?.source.digest == sourceFingerprint.digest
             else { throw EditedTextKept(bookTitle: book.title) }
-            let woven = PictureMarkdown.weavingIntoEdit(old, references: references, record: record)
+            let woven = PictureMarkdown.weavingIntoEdit(
+                old, references: references, record: record, words: pictureNotes(includesPages: true)
+            )
             guard !old.utf8.elementsEqual(woven.utf8) else { throw NoPictureChanges() }
             try DocumentByteLimit.check(byteCount: Int64(woven.utf8.count))
             extracted = ExtractedCache(markdown: woven, tableReading: book.tableReading)

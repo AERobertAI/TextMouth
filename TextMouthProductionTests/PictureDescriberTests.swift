@@ -483,6 +483,30 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(PictureMarkdown.weavingIntoEdit(result, references: list.editedReferences, record: record), result)
     }
 
+    /// The old note covers a group. A description at either end, or
+    /// between two missing files, must leave the right notes beside it.
+    func testAnEditedGroupStillNamesTheUnresolvedPictures() throws {
+        let description = PictureFixtures.machine("ca", "The entrance.")
+        let files = ["![](<a>)", "![](<b>)", "![](<c>)"]
+        let record = PictureDescriptionRecord(pictures: [description])
+        let words: (Int) -> String = { "Still missing \($0)." }
+        let noted = PictureMarkdown.notingUndescribed(files.joined(separator: " "), words: words).markdown
+        XCTAssertTrue(noted.contains("Still missing 3"))
+        for (index, file) in files.enumerated() {
+            let result = PictureMarkdown.weavingIntoEdit(
+                noted, references: [index: description.digest], record: record, words: words
+            )
+            let count = PictureMarkdown.count(in: result, wordless: [])
+            XCTAssertEqual(count.all, 3, file)
+            XCTAssertEqual(count.undescribed, 2, file)
+            XCTAssertEqual(result.components(separatedBy: "Still missing").count - 1, index == 1 ? 2 : 1)
+            XCTAssertEqual(PictureMarkdown.unweaving(result), files.joined(separator: " "))
+        }
+        let changed = noted.replacingOccurrences(of: "Still missing", with: "My own note")
+        let kept = PictureMarkdown.weavingIntoEdit(changed, references: [1: description.digest], record: record, words: words)
+        XCTAssertTrue(kept.contains("My own note 3"))
+    }
+
     /// A run describes the pictures that have no description, keeps the
     /// ones described before, the user's own included, and drops the
     /// description of a picture the book no longer holds.
