@@ -11,6 +11,18 @@ final class FeedItemRecordTests: XCTestCase {
 
     // MARK: - Rows by Item
 
+    /// Only construct the message. Neither a file nor a decoder is needed
+    /// to check a failure that quotes an enclosure's name or address.
+    func testAConversionFailureNamesOnlyTheEpisodeTag() {
+        let address = "https://example.org/confidential-interview"
+        let episode = Self.row("Confidential Interview", feedID: UUID(), itemID: address)
+        let failed = OggConversionWait.failed("\(episode.title) at \(address)")
+        XCTAssertEqual(failed.logLine(for: episode), "OGG_CONVERSION_WAITS: \(episode.feedLogTag): its conversion failed")
+        var book = episode
+        book.feedLink = nil
+        XCTAssertEqual(failed.logLine(for: book), "OGG_CONVERSION_WAITS: \(book.title): \(failed.logReason)")
+    }
+
     /// Each feed's rows are found by the identity of the item each came
     /// from: a feed item among the books as downloaded, one on the shelf as
     /// kept, each under its own feed, and a book of the library's own under
