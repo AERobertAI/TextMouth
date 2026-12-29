@@ -15,6 +15,8 @@ import TextMouthParsers
 ///             originals/<Title>.m4b         an imported file's original, while the policy keeps it
 ///             originals/audio/Disc 2/03.mp3 the original of one track of a book of several
 ///             takes/<ID>.caf                the replacement audio of punch-ins
+///             edits.json.set-aside-<time>   a history as it was when edits in it were started over
+///             takes-set-aside/<ID>.caf      the takes such edits used (`AudioEditSetAside`)
 ///
 /// Everything lives in one folder at the package root, so the code that
 /// looks for a package's own content (`FileImportService.isPackageContentName`)
@@ -44,6 +46,8 @@ enum AudioEditPackage {
     private static let routesFileName = "places.json"
     /// The folder, inside `folderName`, of takes a new history doesn't use.
     private static let setAsideTakesFolderName = "takes-set-aside"
+    /// Separates the history's name from the time in the name of a copy that `keepSetAside` made.
+    private static let setAsideMarker = ".set-aside-"
 
     /// The history's folder in the package at `package`.
     static func folder(in package: URL) -> URL {
@@ -64,6 +68,17 @@ enum AudioEditPackage {
     /// The takes' folder, as a path inside the package.
     static var takesFolder: String {
         "\(folderName)/\(takesFolderName)"
+    }
+
+    /// The folder of takes set aside, as a path inside the package.
+    static var setAsideTakesFolder: String {
+        "\(folderName)/\(setAsideTakesFolderName)"
+    }
+
+    /// Where the copy of `take` stands once it is set aside. Both are paths inside the package, and the file's name is the
+    /// same: it is a UUID, so two files of one name hold the same sound.
+    static func setAsideCopy(ofTake take: String) -> String {
+        "\(setAsideTakesFolder)/\((take as NSString).lastPathComponent)"
     }
 
     /// Where the original of `audioFile`, a path inside the package, is kept
@@ -153,7 +168,7 @@ enum AudioEditPackage {
     static func keepSetAside(_ list: AudioEditList, inPackage package: URL) throws -> String {
         let history = historyURL(in: package)
         let bytes = try Data(contentsOf: history)
-        guard let copy = SavedFile.preserveUnusable(history, bytes: bytes, marker: ".set-aside-") else {
+        guard let copy = SavedFile.preserveUnusable(history, bytes: bytes, marker: setAsideMarker) else {
             throw CocoaError(.fileWriteUnknown)
         }
         try SavedFile.flushAllToDisk(at: copy)
@@ -172,14 +187,27 @@ enum AudioEditPackage {
         }
     }
 
+    /// The copies of the history that starting over left beside it in the package at `package`, the oldest first, each with
+    /// the time its name gives: those `keepSetAside` made, and those of a history that couldn't be read.
+    static func historyCopies(inPackage package: URL) -> [(file: URL, date: Date?)] {
+        let history = historyURL(in: package)
+        return [setAsideMarker, LibraryIndexQuarantine.nameMarker].flatMap { marker in
+            LibraryIndexQuarantine.existingCopies(of: history, marker: marker).map { copy in
+                (file: copy, date: LibraryIndexQuarantine.date(ofCopyNamed: copy.lastPathComponent, marker: marker))
+            }
+        }
+        .sorted { ($0.date ?? .distantPast, $0.file.lastPathComponent) < ($1.date ?? .distantPast, $1.file.lastPathComponent) }
+    }
+
     /// Every take in the package at `package`, as paths inside it: what a
-    /// history that can't be read may have used.
-    static func allTakes(inPackage package: URL) throws -> [String] {
-        let folder = package.appendingPathComponent(takesFolder, isDirectory: true)
-        guard FileManager.default.fileExists(atPath: folder.path) else { return [] }
-        return try FileManager.default.contentsOfDirectory(atPath: folder.path)
+    /// history that can't be read may have used. With `setAsideTakesFolder`
+    /// as the `folder`, those that were set aside.
+    static func allTakes(inPackage package: URL, in folder: String = takesFolder) throws -> [String] {
+        let url = package.appendingPathComponent(folder, isDirectory: true)
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        return try FileManager.default.contentsOfDirectory(atPath: url.path)
             .filter { !$0.hasPrefix(".") }
-            .map { "\(takesFolder)/\($0)" }
+            .map { "\(folder)/\($0)" }
     }
 
     /// Copies `takes`, paths inside the package at `package`, to the folder
@@ -190,18 +218,56 @@ enum AudioEditPackage {
         _ takes: some Sequence<String>, inPackage package: URL,
         copyingBy copy: (URL, URL) throws -> Void = { try FileManager.default.copyItem(at: $0, to: $1) }
     ) throws {
-        let kept = folder(in: package).appendingPathComponent(setAsideTakesFolderName, isDirectory: true)
         for take in takes {
-            guard let source = url(of: take, in: package), FileManager.default.fileExists(atPath: source.path) else { continue }
-            try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
-            let destination = kept.appendingPathComponent(source.lastPathComponent)
-            // A take already kept by an earlier start over is the same audio.
-            guard !FileManager.default.fileExists(atPath: destination.path) else { continue }
-            // What a stop left under this name goes first.
-            let staged = kept.appendingPathComponent(".\(source.lastPathComponent)")
-            try? FileManager.default.removeItem(at: staged)
-            try copyWhole(source, to: destination, staged: staged, copyingBy: copy)
+            try copyTake(take, to: setAsideCopy(ofTake: take), inPackage: package, copyingBy: copy)
         }
+    }
+
+    /// Brings `takes`, which edits put aside use, back into the folder of takes of the package at `package`, and then does
+    /// `next`, the rest of putting those edits back (FR127). The copies set aside stay.
+    ///
+    /// When anything fails, the folder of takes is as it was. And a history that can't be written afterwards has the store
+    /// remove the takes it would have named, so each is made sure of among those set aside first.
+    /// - Parameter copy: Makes each copy; a test can stop it part way.
+    /// - Throws: `AudioEditError.missingAudio` for a take that is in neither folder, the copy's error, or that of `next`.
+    static func bringBackTakes(
+        _ takes: Set<String>, inPackage package: URL,
+        copyingBy copy: (URL, URL) throws -> Void = { try FileManager.default.copyItem(at: $0, to: $1) },
+        then next: () throws -> Void
+    ) throws {
+        try keepTakes(takes, inPackage: package, copyingBy: copy)
+        var brought: [String] = []
+        do {
+            for take in takes {
+                if try copyTake(setAsideCopy(ofTake: take), to: take, inPackage: package, copyingBy: copy) { brought.append(take) }
+                guard let file = url(of: take, in: package), FileManager.default.fileExists(atPath: file.path) else {
+                    throw AudioEditError.missingAudio(take)
+                }
+            }
+            try next()
+        } catch {
+            // The sync never saw these, so nothing is told of them.
+            for take in brought { try? FileManager.default.removeItem(at: package.appendingPathComponent(take)) }
+            throw error
+        }
+    }
+
+    /// Copies the take at `source` to `destination`, both paths inside the package at `package`. A take that is there already
+    /// is the same audio, and one that isn't at `source` is passed over.
+    /// - Returns: Whether it made the copy.
+    @discardableResult
+    private static func copyTake(
+        _ source: String, to destination: String, inPackage package: URL, copyingBy copy: (URL, URL) throws -> Void
+    ) throws -> Bool {
+        guard let from = url(of: source, in: package), let to = url(of: destination, in: package),
+              FileManager.default.fileExists(atPath: from.path), !FileManager.default.fileExists(atPath: to.path) else { return false }
+        let folder = to.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // What a stop left under this name goes first.
+        let staged = folder.appendingPathComponent(".\(to.lastPathComponent)")
+        try? FileManager.default.removeItem(at: staged)
+        try copyWhole(from, to: to, staged: staged, copyingBy: copy)
+        return true
     }
 
     // MARK: Keeping an Original

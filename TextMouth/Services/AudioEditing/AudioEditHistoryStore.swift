@@ -159,6 +159,14 @@ enum AudioEditHistoryStore {
         }
     }
 
+    /// The history that `bytes` hold, those of edits.json or of a copy beside it (`AudioEditPackage.historyCopies`), just
+    /// looked at: a damaged one is neither preserved nor logged. Nil for one that this TextMouth can't read.
+    static func history(in bytes: Data) -> AudioEditHistory? {
+        guard let history = try? decoder.decode(AudioEditHistory.self, from: bytes),
+              [AudioEditHistory.currentVersion, AudioEditHistory.unfinishedSaveVersion].contains(history.version) else { return nil }
+        return history
+    }
+
     /// The layout version alone, which every layout of edits.json keeps
     /// under the same key.
     private struct LayoutProbe: Decodable {

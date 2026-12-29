@@ -421,6 +421,59 @@ struct AudioEditList: Hashable, Sendable {
         unfinishedSave = nil
     }
 
+    // MARK: Edits That Were Set Aside
+
+    /// Whether the list holds anything of the listener's: an edit, one that was undone too, or a marker.
+    var hasEdits: Bool {
+        !entries.isEmpty || !markers.isEmpty
+    }
+
+    /// The list, a copy of which was set aside, as it goes on over the audio file at `path`, whose bytes have the checksum
+    /// `checksum` (FR127). `today` is the list in use for that file, if there is one.
+    ///
+    /// Where that is the very file the list was saved in, it goes on as it was. Any other holds edits that this list doesn't
+    /// know, so its own wait to be saved, over their original. The file still counts as edited if `today` says so, since the
+    /// checksum of a book of tracks is made of the edited ones (`BookFileReading.editedTracks`).
+    ///
+    /// Each edit and each marker gets an identity of its own. The copy stays, and by them it is told which of its lists was
+    /// set aside (`AudioEditSetAside`).
+    func goingOn(in path: String, holding checksum: String, over today: AudioEditList? = nil, at date: Date = Date()) -> AudioEditList {
+        var list = describing(path) ?? self
+        list.settle(on: checksum)
+        list.unfinishedSave = nil
+        if list.file.checksum == checksum, list.renderedCursor != nil {
+            list.file.path = path
+        } else if let today, today.renderedCursor == 0, original != nil, today.original?.file == original?.file {
+            // Both start from one original, and the file is that.
+            list.file = today.file
+        } else {
+            let editedAt = today.flatMap { $0.renderedCursor == 0 ? nil : $0.lastRenderedAt }
+            list.file = AudioEditedFile(path: path, checksum: checksum, renderedAt: editedAt)
+        }
+        list.entries = entries.map { AudioEditEntry(id: UUID(), madeAt: $0.madeAt, edit: $0.edit) }
+        list.markers = markers.map { AudioEditMarker(id: UUID(), time: $0.time, name: $0.name) }
+        list.noteEdited(at: date)
+        return list
+    }
+
+    /// Whether the list and `other` give the same audio, undone edits, and markers. Identities and dates don't count, as
+    /// `goingOn` changes them. Without an original, both must start from the same file.
+    func isSameState(as other: AudioEditList) -> Bool {
+        entries.map(\.edit) == other.entries.map(\.edit) && cursor == other.cursor
+            && markers.map(\.time) == other.markers.map(\.time) && markers.map(\.name) == other.markers.map(\.name)
+            && original?.file == other.original?.file
+            && (original != nil || file.checksum == other.file.checksum && renderedCursor == other.renderedCursor)
+    }
+
+    /// The list with each take its edits use in the file that `path` gives for it.
+    func movingTakes(to path: (String) -> String) -> AudioEditList {
+        var list = self
+        list.entries = entries.map { AudioEditEntry(id: $0.id, madeAt: $0.madeAt, edit: $0.edit.movingTake(to: path)) }
+        return list
+    }
+
+    // MARK: Markers and the Original
+
     /// Keeps `markers` as the editor's markers, at their times on the audio
     /// as the applied edits leave it now.
     mutating func setMarkers(_ markers: [AudioEditMarker]) {
