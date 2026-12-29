@@ -84,6 +84,24 @@ final class AudioEditTimelineTests: XCTestCase {
         XCTAssertEqual(mapped.headingsBefore.first?.nameClip, mapped.nameClip)
     }
 
+    /// Closing the end of a section leaves its last page at the last
+    /// reachable tenth. Adding an earlier clip can round it to the end.
+    func testCutThroughFinalPageOfALaterClipKeepsItsLabel() throws {
+        var section = try XCTUnwrap(AudioSegment(title: "Log", clips: [
+            AudioClip(file: "b", startTime: 0, endTime: 10),
+            AudioClip(file: "a", startTime: 0.5, endTime: 1.5)
+        ]))
+        section.pages = [.init(label: "24", clipIndex: 1, startTime: 1.25)]
+        var timeline = makeTimeline()
+        timeline.sectionClock = .init(duration: timeline.duration)
+        try timeline.applyRearranging(.cut(.init(start: 1, end: 1.5)))
+        var edit = AudioSectionEdit(previous: nil, clock: try XCTUnwrap(timeline.sectionClock))
+        let mapped = try XCTUnwrap(edit.sections([section], file: "a").first)
+        let breaks = mapped.pageBreaks(characterCount: 105, duration: 10.5, limit: 1)
+        XCTAssertEqual(breaks.map(\.label), ["24"])
+        XCTAssertEqual(breaks.first?.characterOffset, 104)
+    }
+
     /// Repeated fractional-second cuts leave no tiny playable clip.
     func testACutAtAnEarlierFractionalJoinLeavesNoStrayFrame() throws {
         var timeline = makeTimeline()

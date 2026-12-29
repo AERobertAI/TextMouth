@@ -127,8 +127,7 @@ package struct AudioSegment: Hashable, Sendable {
     package var endTime: Double { clips[0].endTime }
 
     /// This section with each clip replaced by what `transform` makes of
-    /// it, in the same order. Every clip is kept, so the section still
-    /// plays something.
+    /// it, in the same order. Even an empty clip keeps its position.
     package func mappingClips(_ transform: (AudioClip) throws -> AudioClip) rethrows -> AudioSegment {
         var mapped = self
         mapped.clips = try clips.map(transform)
@@ -152,7 +151,12 @@ package struct AudioSegment: Hashable, Sendable {
             let collapsed = clip.empty == true && page.startTime == clip.startTime
             guard page.startTime >= clip.startTime, collapsed || clip.endTime == 0 || page.startTime < clip.endTime else { continue }
             let time = starts[page.clipIndex] + (page.startTime - clip.startTime)
-            guard time >= 0, collapsed || time < duration, time < AudioBookParser.time(forCharacterOffset: BookContentIndex.maximumCharacterCount)
+            // A page just inside a closed clip passed the file-time
+            // check above. Adding earlier clips can round it up to the
+            // chapter's end. Keep it at the last reachable position.
+            let roundedToEnd = clip.endTime > 0 && time == duration
+            guard time >= 0, collapsed || roundedToEnd || time < duration,
+                  time < AudioBookParser.time(forCharacterOffset: BookContentIndex.maximumCharacterCount)
             else { continue }
             // Compensate for floating-point subtraction at an exact tenth.
             // A final partial tenth belongs to the last reachable position.

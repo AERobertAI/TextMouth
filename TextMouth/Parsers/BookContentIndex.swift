@@ -729,8 +729,8 @@ extension BookContentIndex {
     ///
     /// Only a segmented book's chapters play clips, and a list names at
     /// least one. Every clip has a finite start, 0 or more, and a finite
-    /// length of more than 0: a clip is restored as ending at its start plus
-    /// its length, and a clip ending at 0 would play its whole file. The
+    /// positive length unless marked empty by the editor. A clip without
+    /// the flag and ending at zero would play its whole file. The
     /// chapter's own fields describe the whole chapter, as they did before
     /// chapters played several clips: the file and start of its first clip,
     /// and a length equal to its clips' together.
