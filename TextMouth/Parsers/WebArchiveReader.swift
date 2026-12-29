@@ -10,11 +10,9 @@ import TextMouthBase
 /// (or the text path), so its headings, lists, and tables arrive as they do
 /// in an HTML book (FMT03).
 ///
-/// Only the main page is read. `WebSubresources` (images, scripts, style
-/// sheets), `WebSubframeArchives` (frames), and every URL in the archive
-/// are never read, decoded, or fetched: the archive is untrusted input, and
-/// nothing it names is followed. WebKit is not used, for the same reason
-/// (it would load the page's resources).
+/// Import reads only the main page. Describe Pictures may look up an
+/// image in `WebSubresources` (`WebArchivePictures`). Neither follows
+/// a URL, loads a frame or hands the archive to WebKit.
 package enum WebArchiveReader {
 
     // MARK: Results
@@ -199,16 +197,26 @@ package struct WebArchivePictures: BookPictureSource {
             guard let key = WebArchivePictures.addressKey, let source = decoder.userInfo[key] as? String else { return }
             let base = (try? page.decode(String.self, forKey: .address)).flatMap { URL(string: $0) }
             let address = String(source.prefix { $0 != "#" })
+            guard !address.isEmpty else { return }
             let full = URL(string: address, relativeTo: base)?.absoluteString
             var files = try root.nestedUnkeyedContainer(forKey: .files)
-            while !files.isAtEnd && files.currentIndex < 100_000 {
-                let file = try files.nestedContainer(keyedBy: Key.self)
-                guard let name = try? file.decode(String.self, forKey: .address), name == full || name == address else { continue }
-                let type = (try? file.decode(String.self, forKey: .type)) ?? ""
-                guard type.isEmpty || WebArchiveReader.normalizedType(type).hasPrefix("image/") else { return }
-                bytes = try file.decode(Data.self, forKey: .bytes)
-                return
+            var match: KeyedDecodingContainer<Key>?
+            while !files.isAtEnd {
+                guard files.currentIndex < PictureDescriptionRecord.maximumPictures else { return }
+                // Advance even past a malformed resource. Defer decoding
+                // any bytes until we know the address is unambiguous.
+                let entry = try files.superDecoder()
+                guard let file = try? entry.container(keyedBy: Key.self),
+                      let name = try? file.decode(String.self, forKey: .address) else { continue }
+                let path = String(name.prefix { $0 != "#" })
+                guard path == full || path == address else { continue }
+                guard match == nil else { return }
+                match = file
             }
+            guard let match else { return }
+            let type = (try? match.decode(String.self, forKey: .type)) ?? ""
+            guard type.isEmpty || WebArchiveReader.normalizedType(type).hasPrefix("image/") else { return }
+            bytes = try match.decode(Data.self, forKey: .bytes)
         }
     }
 }

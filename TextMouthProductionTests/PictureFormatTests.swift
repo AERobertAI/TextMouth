@@ -307,6 +307,24 @@ final class PictureFormatTests: XCTestCase {
         }
     }
 
+    /// An unrelated damaged entry cannot hide a later picture. Two
+    /// resources at its address, however, give no safe choice.
+    func testWebArchiveSkipsDamageAndRefusesAmbiguousPictures() throws {
+        let url = try makeSandboxDirectory("Resources").appendingPathComponent("maps.webarchive")
+        let source = WebArchivePictures(at: url)
+        let one: [String: Any] = ["WebResourceURL": "file:///caf%C3%A9.png#top", "WebResourceData": Data([1])]
+        let two: [String: Any] = ["WebResourceURL": "file:///caf%C3%A9.png", "WebResourceData": Data([2])]
+        let address = "caf%C3%A9.png#bottom"
+        for kind in [PropertyListSerialization.PropertyListFormat.binary, .xml] {
+            let broken: [Any] = ["damaged", one]
+            try webArchiveBytes(extra: ["WebSubresources": broken], format: kind).write(to: url)
+            XCTAssertEqual(source.bytes(atPath: address), Data([1]))
+            try webArchiveBytes(extra: ["WebSubresources": [two, one]], format: kind).write(to: url)
+            XCTAssertNil(source.bytes(atPath: address))
+            XCTAssertEqual(source.pictures(in: [("![](<\(address)>)", "")]).missing, 1)
+        }
+    }
+
     // MARK: - Page pictures
 
     /// Install a previous text as if the first import had recognized
