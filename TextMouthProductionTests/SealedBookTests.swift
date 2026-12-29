@@ -263,24 +263,85 @@ final class SealedBookTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: original), words)
     }
 
+    /// Scan names and contents, including hidden files. The compressed
+    /// fixture is checked in its stored form as well as in plain text.
+    private func checkPrivateWords(_ words: [String], compressed: Data, in folder: URL) throws {
+        let entries = try SealedBook.inventory(in: folder)
+        XCTAssertFalse(entries.isEmpty)
+        for entry in entries {
+            let data = entry.digest == nil ? Data() : try Data(contentsOf: folder.appendingPathComponent(entry.path))
+            for word in words {
+                XCTAssertFalse(entry.path.contains(word), "Private name \(word)")
+                XCTAssertNil(data.range(of: Data(word.utf8)), "\(word) in \(entry.path)")
+                let utf16 = try XCTUnwrap(word.data(using: .utf16LittleEndian))
+                XCTAssertNil(data.range(of: utf16), "UTF-16 \(word) in \(entry.path)")
+            }
+            XCTAssertNil(data.range(of: compressed), "A clear compressed copy in \(entry.path)")
+        }
+    }
+
     /// Send actual files through the manifest, download them to a second
-    /// package and follow the per-book switch across a later sync.
+    /// package and follow the per-book switch across a later sync. Each
+    /// private value has its own marker so a failure identifies its source.
     @MainActor
     func testSyncCarriesTheWrapperAndTheSealedReading() async throws {
-        let book = try makeBook()
-        let wrapped = try BookProtection.apply(.protect(password), to: book).book
+        var book = try makeBook(name: "PrivateFile81.txt")
         let package = book.tmbDirectory
+        let anchor = TextAnchor(before: "LeftWords82", after: "RightWords83", fraction: 0.4)
+        book.readingPosition = ReadingPosition(characterOffset: 2, anchor: anchor)
+        book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 2, label: "MyNote84", anchor: anchor)]
+        book.setSkippedHeadings([SkippedHeading(level: 1, label: "Skipped85", chapterIndex: 0, characterOffset: 0, anchor: anchor)])
+        book.unknownKeys = UnknownKeys(["future": .string("NewField86")])
+        book.epubPublisher = "Publisher87"
+        book.sourceFilePath = "/Users/reader/Outside88.txt"
+        try book.makeBookInfo().save(to: package)
+        let items = [
+            "content.md": "# PrivateHeading89\n\nPrivateEdit90", "content.md.edited-14": "KeptCopy91",
+            PackageFileNames.pictureDescriptionsFileName: "PictureText92", PackageFileNames.transcriptFileName: "SpeechText93"
+        ]
+        for (name, content) in items {
+            try SavedFile.write(Data(content.utf8), to: package.appendingPathComponent(name))
+        }
+        let compressed = try (Data("Compressed94".utf8) as NSData).compressed(using: .zlib) as Data
+        try SavedFile.write(compressed, to: package.appendingPathComponent(".extra"))
+        let markers = [
+            "PrivateFile81", "LeftWords82", "RightWords83", "MyNote84", "Skipped85", "NewField86", "Publisher87",
+            "Outside88", "PrivateHeading89", "PrivateEdit90", "KeptCopy91", "PictureText92", "SpeechText93",
+            "Compressed94", "OldTitle95", String(decoding: words, as: UTF8.self)
+        ]
+        let sandbox = try makeSandboxDirectory("WrapperSync")
+        let statistics = sandbox.appendingPathComponent("stats.json")
+        let stats = ReadingStatsService(fileURL: statistics, workspaceNotifications: NotificationCenter())
+        defer { stats.shutdown() }
+        stats.markBookFinished(bookID: book.id, title: "OldTitle95")
+        let wrapped = try BookProtection.apply(.protect(password), to: book).book
+        stats.omitTitles(of: [book.id])
+        ReadingStatsService.waitForQueuedSaves()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: statistics.path))
+        XCTAssertEqual(stats.stats.finishedBooks.first?.title, "")
+        let library = Library(books: [wrapped])
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
+        PasswordChangeJournal.finish(book.id)
+        let index = try Data(contentsOf: TextMouthPaths.libraryIndexFile)
+        XCTAssertNotNil(index.range(of: Data(book.title.utf8)))
+        XCTAssertNotNil(index.range(of: Data(book.author.utf8)))
+        try SavedFile.write(index, to: sandbox.appendingPathComponent("index.json"))
+        let projection = SyncProjection.of(library, contents: [:])
+        try SavedFile.write(JSONEncoder().encode(projection), to: sandbox.appendingPathComponent("projection.json"))
         let source = wrapped.bookFileURL
         try UnlockedSources.unlock(fileAt: source, format: wrapped.format, password: password)
         do {
             defer { UnlockedSources.release(source) }
-            _ = try BookContentAnalysisService.load(book: wrapped)
+            let loaded = try BookContentAnalysisService.load(book: wrapped).content
+            XCTAssertTrue(loaded.chapters.contains { $0.text.contains("PrivateEdit90") })
+            XCTAssertEqual(wrapped.readerBookmarks.first?.label, "MyNote84")
         }
+        try checkPrivateWords(markers, compressed: compressed, in: package)
+        XCTAssertTrue(try PhoneKeptCopy.list(in: package).isEmpty)
         // These stale plaintext files, however named, must not travel.
         for name in ["content.md", "descriptions.json", "transcript.json", "old notes.txt"] {
             try SavedFile.write(words, to: package.appendingPathComponent(name))
         }
-        let sandbox = try makeSandboxDirectory("WrapperSync")
         let folder = SyncFolder(root: sandbox.appendingPathComponent("Cloud"), access: PlainSyncFolderAccess(bookmark: Data()))
         let backup = StoreBackup(folder: folder, storeID: UUID(), staging: sandbox.appendingPathComponent("Send"))
         let sent = try backup.back(up: package, bookID: book.id, source: source.lastPathComponent)
@@ -300,6 +361,9 @@ final class SealedBookTests: XCTestCase {
         try SealedFile.unlock(arrived, password: password).read(arrived) { _ in }
         let cache = peer.appendingPathComponent(SealedText.name)
         XCTAssertEqual(try Data(contentsOf: cache), try Data(contentsOf: package.appendingPathComponent(SealedText.name)))
+        // Includes the sending area, blobs, manifest, received package,
+        // the actual library index, projected values and statistics.
+        try checkPrivateWords(markers, compressed: compressed, in: sandbox)
         try SealedText.setEnabled(false, for: wrapped)
         let changed = try backup.back(up: package, bookID: book.id, source: source.lastPathComponent)
         XCTAssertNotEqual(sent.manifestName, changed.manifestName)
