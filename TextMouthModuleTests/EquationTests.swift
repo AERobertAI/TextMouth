@@ -5,6 +5,45 @@ import XCTest
 /// element mapping and MathML 3 chapter 3. Check the text and the rewritten
 /// MathML independently so an accidental flattening cannot pass unnoticed.
 final class EquationTests: XCTestCase {
+    /// The comment travels with a line through Edit Text. Keeping an old
+    /// comment after replacing its words cannot restore a stale equation.
+    func testEditedReadingMustStillTouchItsOwnMarker() throws {
+        let formula = try read("<mfrac><mi>x</mi><mi>y</mi></mfrac>")
+        let after = try MarkdownDocParser.parseChapterWithStructure(markdown: "\n\nNext 🧮 \(formula.markdown).")
+        XCTAssertEqual(after.chapter.text, "Next 🧮 x/y.")
+        XCTAssertEqual(after.structure.equations, ["Next 🧮 x/y".utf16.count: formula])
+        for before in ["new", "x/y ", "x/y\n", ""] {
+            let edited = try MarkdownDocParser.parseChapterWithStructure(markdown: before + formula.marker + " after")
+            XCTAssertTrue(edited.structure.equations.isEmpty, before)
+            XCTAssertTrue(edited.chapter.text.hasSuffix("after"))
+            XCTAssertFalse(edited.chapter.text.contains("<!--"))
+        }
+    }
+
+    /// A saved localized reading is stable when the interface language
+    /// changes. Imported markup and markup typed by hand are equally untrusted.
+    func testEditedMarkerIsRebuiltAndBounded() throws {
+        let source = """
+            <math alttext="one half" onclick="run()"><mfrac style="color:red"><mn>1</mn><mn>2</mn></mfrac>
+            <script>run()</script></math>
+            """
+        // Write a comment directly, bypassing the safe generator.
+        func marked(_ data: Data) -> String {
+            "one half" + Equation.markerPrefix + data.base64EncodedString() + MarkdownPageMarker.suffix
+        }
+        let valid = try MarkdownDocParser.parseChapterWithStructure(markdown: marked(Data(source.utf8)))
+        let result = try XCTUnwrap(valid.structure.equations[8])
+        XCTAssertEqual(result.reading, "one half")
+        XCTAssertTrue(result.mathML.contains("<mfrac>"))
+        XCTAssertFalse(result.mathML.contains("run()"))
+        XCTAssertFalse(result.mathML.contains("style="))
+        for data in [Data("<math>".utf8), Data(repeating: 0x61, count: EquationReader.maximumBytes + 1)] {
+            let ignored = try MarkdownDocParser.parseChapterWithStructure(markdown: marked(data))
+            XCTAssertEqual(ignored.chapter.text, "one half")
+            XCTAssertTrue(ignored.structure.equations.isEmpty)
+        }
+    }
+
     /// ODF 1.3 §10.4.6.2 allows draw:object to name the directory of a
     /// formula in the package. LibreOffice also writes a preview image.
     /// The same reference can occur twice, in line or on its own.

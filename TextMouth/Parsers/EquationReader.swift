@@ -14,7 +14,7 @@ final class EquationReader {
     private var nodes = 0
     private var bytes = 0
     private var office = false
-    private var alternative = ""
+    private(set) var alternative = ""
     private var exceeded = false
     var isOpen: Bool { depth > 0 }
 
@@ -208,11 +208,15 @@ final class EquationXML: OfficeXMLReader {
     private var result: Equation?
 
     /// Parse one bounded part. A broken XML document has no trusted result.
-    static func equation(in data: Data) -> Equation? {
+    static func equation(in data: Data, keepingReading: Bool = false) -> Equation? {
         guard data.count <= EquationReader.maximumBytes else { return nil }
         let part = EquationXML(data: data, file: "math", format: .odt, usualPrefixes: [:])
         do { try part.read() } catch { return nil }
-        return part.result
+        // A saved limit may have been read in another interface language.
+        // Rebuild every element, retaining only the original plain reading.
+        guard keepingReading, let result = part.result else { return part.result }
+        guard !part.reader.alternative.isEmpty else { return nil }
+        return Equation(reading: part.reader.alternative, content: result.content)
     }
 
     /// No surrounding package markup belongs to this part.
@@ -225,4 +229,22 @@ final class EquationXML: OfficeXMLReader {
 
     /// XML references can split a token into several strings.
     override func characters(_ text: String) { reader.characters(text) }
+}
+
+extension MarkdownNode {
+    /// Only the exact reading just before its comment is an equation. A
+    /// deleted line, stale marker or damaged payload leaves ordinary text.
+    /// This one check serves both Formatted Text and the export walk.
+    package var endingEquation: Equation? {
+        guard kind == .text, let mark = next, mark.kind == .inlineHTML else { return nil }
+        let prefix = Equation.markerPrefix, suffix = MarkdownPageMarker.suffix
+        let bytes = mark.literalBytes
+        guard bytes.count <= (EquationReader.maximumBytes + 2) / 3 * 4 + prefix.utf8.count + suffix.utf8.count,
+              bytes.starts(with: prefix.utf8), bytes.suffix(suffix.utf8.count).elementsEqual(suffix.utf8) else { return nil }
+        let payload = bytes.dropFirst(prefix.utf8.count).dropLast(suffix.utf8.count)
+        guard let data = Data(base64Encoded: Data(payload)),
+              let equation = EquationXML.equation(in: data, keepingReading: true),
+              literalBytes.suffix(equation.reading.utf8.count).elementsEqual(equation.reading.utf8) else { return nil }
+        return equation
+    }
 }

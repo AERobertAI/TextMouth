@@ -101,6 +101,8 @@ package protocol MarkdownWalkObserver: AnyObject {
     /// of the walk's reading text before its ends are trimmed. What the
     /// walk writes between blocks and cells to keep them apart is no run.
     func text(_ range: Range<Int>)
+    /// A formula ends at this UTF-16 offset of the text just written.
+    func equation(_ equation: Equation, endingAt end: Int)
 }
 
 // MARK: - A Chapter's Structure
@@ -125,6 +127,9 @@ package struct MarkdownStructure: Equatable, Sendable {
 
     /// The walk's steps, in reading order.
     package var events: [Event]
+    /// The last part of a text run can be a formula. The run itself
+    /// remains plain text in every reader of the walk.
+    package var equations: [Int: Equation] = [:]
 
     /// A structure of `events`.
     package init(events: [Event]) {
@@ -136,6 +141,12 @@ package struct MarkdownStructure: Equatable, Sendable {
 final class MarkdownStructureRecorder: MarkdownWalkObserver {
     /// The steps so far, their text runs in the walk's untrimmed offsets.
     private var events: [MarkdownStructure.Event] = []
+    private var equations: [Int: Equation] = [:]
+
+    /// Keep the end in the same units as the run it belongs to.
+    func equation(_ equation: Equation, endingAt end: Int) {
+        equations[end] = equation
+    }
 
     func open(_ element: MarkdownWalkElement) {
         events.append(.open(element))
@@ -157,12 +168,16 @@ final class MarkdownStructureRecorder: MarkdownWalkObserver {
     /// alone is dropped.
     func structure(trimmingPrefix prefix: Int, textLength: Int) -> MarkdownStructure {
         let kept = 0..<textLength
-        return MarkdownStructure(events: events.compactMap { event in
+        var structure = MarkdownStructure(events: events.compactMap { event in
             guard case .text(let range) = event else { return event }
             let lower = min(max(range.lowerBound - prefix, kept.lowerBound), kept.upperBound)
             let upper = min(max(range.upperBound - prefix, lower), kept.upperBound)
             return upper > lower ? .text(lower..<upper) : nil
         })
+        for (end, equation) in equations where end <= prefix + textLength && end - prefix >= equation.reading.utf16.count {
+            structure.equations[end - prefix] = equation
+        }
+        return structure
     }
 }
 

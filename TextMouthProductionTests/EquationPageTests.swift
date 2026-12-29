@@ -1,0 +1,62 @@
+import XCTest
+@testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
+
+/// The same generated page and offset map go to WebKit on both platforms.
+/// The host has no book open and never speaks.
+@MainActor
+final class EquationPageTests: XCTestCase {
+    /// The slash in "a/b" is one UTF-16 unit. In WebKit it is a fraction
+    /// bar, with no character of its own.
+    private func page(range: Range<Int>? = nil) throws -> FormattedChapter {
+        let html = "<p>See <math><mfrac><mi>a</mi><mi>b</mi></mfrac></math> now.</p>"
+        let markdown = try HTMLToMarkdownConverter.convert(html)
+        let parsed = try MarkdownDocParser.parseChapterWithStructure(markdown: markdown)
+        XCTAssertEqual(parsed.chapter.text, "See a/b now.")
+        return try XCTUnwrap(FormattedMarkdownWriter.write(parsed.chapter, structure: parsed.structure, range: range))
+    }
+
+    /// A window through a fraction shows just the requested words, even
+    /// if the other end of the fraction falls in a different part.
+    func testAWindowCuttingTheFractionKeepsItsText() throws {
+        for range in [0..<6, 5..<12] {
+            let part = try page(range: range)
+            XCTAssertFalse(part.html.contains("<math "))
+            XCTAssertTrue(part.html.contains(range.lowerBound == 0 ? "a/" : "/b"))
+        }
+        let whole = try page()
+        XCTAssertTrue(whole.html.contains("<mfrac><mi>a</mi><mi>b</mi></mfrac>"))
+        XCTAssertFalse(whole.html.contains("<!-- math:"))
+        XCTAssertEqual(whole.scriptMap, [0, 12])
+    }
+
+    /// Setup would refuse this block if it counted MathML text nodes.
+    /// Selecting the slash selects the whole fraction, and the following
+    /// word stays where it was. Math remains native and unhidden.
+    func testWebKitCanEnterTheFormulaAndFollowTheNextWord() async throws {
+        let written = try page()
+        let view = FormattedTextPage(rules: await FormattedTextLockdown.ruleList.value)
+        defer { view.takeDown() }
+        guard await view.load(written.html) else { return XCTFail("WebKit could not load the page") }
+        let state = await view.script("""
+            const result = textmouth.setup(map);
+            if (!result.ok) { return result; }
+            const fraction = document.querySelector('math > mfrac');
+            result.native = fraction?.namespaceURI === 'http://www.w3.org/1998/Math/MathML'
+                && !fraction.closest('[aria-hidden="true"]') && fraction.children.length === 2;
+            textmouth.show(0, 12, 5, 6, false, false);
+            const first = textmouth.state(true);
+            textmouth.show(0, 12, 8, 11, false, false);
+            return {...result, texts: first.texts, paints: first.paints,
+                    fraction: first.word, after: textmouth.state(false).word};
+            """, ["map": written.scriptMap]) as? [String: Any]
+        XCTAssertEqual(state?["ok"] as? Bool, true)
+        XCTAssertEqual(state?["native"] as? Bool, true)
+        XCTAssertEqual(state?["texts"] as? [String], ["See a/b now."])
+        if state?["paints"] as? Bool == true {
+            XCTAssertEqual(state?["fraction"] as? [String], ["ab"])
+            XCTAssertEqual(state?["after"] as? [String], ["now"])
+        }
+    }
+}

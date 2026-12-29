@@ -326,18 +326,23 @@ enum FormattedTextScript {
         CSS.highlights.set('tm-word', word);
       }
 
-      // A block's text nodes, in order, without those hidden from assistive
-      // technology, and their total length.
+      // Count a formula by its saved reading. A fraction bar or a power
+      // has no text node of its own. Keep the math subtree for VoiceOver.
       function textOf(element) {
-        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
-          acceptNode: (node) => node.parentElement.closest('[aria-hidden="true"]')
-            ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+          acceptNode: (node) => {
+            if (node.parentElement.localName === 'math') { return NodeFilter.FILTER_REJECT; }
+            if (node.nodeType === Node.TEXT_NODE) { return NodeFilter.FILTER_ACCEPT; }
+            if (node.getAttribute('aria-hidden') === 'true') { return NodeFilter.FILTER_REJECT; }
+            return node.localName === 'math' ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+          }
         });
         const nodes = [];
         let length = 0;
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          nodes.push({node: node, start: length});
-          length += node.length;
+          const reading = node.localName === 'math' ? node.getAttribute('alttext') : null;
+          nodes.push({node: node, start: length, reading: reading});
+          length += (reading ?? node.data).length;
         }
         return {nodes: nodes, length: length};
       }
@@ -916,7 +921,15 @@ enum FormattedTextScript {
         const local = Math.min(Math.max(offset - block.start, 0), block.length);
         let index = block.nodes.length - 1;
         while (index > 0 && block.nodes[index].start > local) { index -= 1; }
-        return {node: block.nodes[index].node, offset: local - block.nodes[index].start};
+        const entry = block.nodes[index];
+        const inside = local - entry.start;
+        // A highlight that touches a step of a formula covers that whole
+        // expression. A range ending just before it still ends before it.
+        if (entry.reading != null) {
+          const past = inside >= entry.reading.length || (isEnd && inside > 0);
+          return {node: entry.node, offset: past ? entry.node.childNodes.length : 0};
+        }
+        return {node: entry.node, offset: inside};
       }
 
       // The DOM range of the chapter offsets from..<to, or null when empty.
@@ -1027,7 +1040,7 @@ enum FormattedTextScript {
         };
         if (full) {
           result.tags = blocks.map((block) => block.element.tagName.toLowerCase());
-          result.texts = blocks.map((block) => block.nodes.map((entry) => entry.node.data).join(''));
+          result.texts = blocks.map((block) => block.nodes.map((entry) => entry.reading ?? entry.node.data).join(''));
           result.starts = blocks.map((block) => block.start);
         }
         return result;
