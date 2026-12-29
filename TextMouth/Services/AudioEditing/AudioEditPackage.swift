@@ -339,12 +339,15 @@ enum AudioEditPackage {
 
     /// Sync can drop one name of a sound when every edit uses the other
     /// name and that file has the very same bytes, here on this device.
-    static func hasBothCopies(of take: String, in package: URL) -> Bool {
-        guard isTake(take), !holdsLink(in: package) else { return false }
-        let live = package.appendingPathComponent(take), kept = package.appendingPathComponent(setAsideCopy(ofTake: take))
+    /// During sync the one being retired may already have a private name.
+    static func hasBothCopies(of path: String, in package: URL, retiring: URL? = nil) -> Bool {
+        let take = takesFolder + "/" + (path as NSString).lastPathComponent, copy = setAsideCopy(ofTake: take)
+        guard isTake(take), path == take || path == copy, !holdsLink(in: package) else { return false }
+        let leaving = retiring ?? package.appendingPathComponent(path)
+        let staying = package.appendingPathComponent(path == take ? copy : take)
         return DatalessFiles.withoutDownloading {
             do {
-                return try hasLocalFile(at: live) && hasLocalFile(at: kept) && independentCopy(kept, of: live)
+                return try hasLocalFile(at: leaving) && hasLocalFile(at: staying) && independentCopy(staying, of: leaving)
             } catch { return false }
         }
     }

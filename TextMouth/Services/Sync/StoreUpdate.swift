@@ -1263,6 +1263,14 @@ extension StoreFetch {
         try FileManager.default.moveItem(at: place, to: beside)
         reached(.setAside, place)
         guard date == nil || Self.modified(beside) == date else { try putBack(beside, to: path, of: version, in: package) }
+        // The sound's own date says nothing about a history written by
+        // an older app since the plan. Fail closed even on a read error.
+        if AudioEditPackage.isEditSound(path) {
+            let now = try? AudioEditSetAside.References(in: package)
+            guard now?.permitsSyncRemoval(of: path, in: package, retiring: beside) == true else {
+                try putBack(beside, to: path, of: version, in: package)
+            }
+        }
         try FileManager.default.removeItem(at: beside)
     }
 

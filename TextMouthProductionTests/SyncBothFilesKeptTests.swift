@@ -167,6 +167,36 @@ final class SyncBothFilesKeptTests: XCTestCase {
         }
     }
 
+    #if DEBUG
+    /// An older app can add a history without taking the package lock.
+    /// Test both sides of sync's move to a private name (B350).
+    func testAHistoryArrivingDuringRemovalGetsItsSoundBack() async throws {
+        let file = "minutes.wav", sound = AudioEditPackage.setAsideTakesFolder + "/voice.caf"
+        for step in [StoreFetch.Step.lookedAt, .setAside] {
+            let devices = try await makeDevices(texts: [file: "book", sound: "recording"], source: file)
+            let mac = try XCTUnwrap(devices.first), phone = try XCTUnwrap(devices.last)
+            try deleteInTextMouth([sound], in: mac.package)
+            let version = try send(from: mac, source: file)
+            let path = phone.package.appendingPathComponent(sound)
+            let copy = LibraryIndexQuarantine.copyURL(for: AudioEditPackage.historyURL(in: phone.package), at: Date())
+            let incoming = Data("a list this device cannot read".utf8)
+            var fetch = phone.fetch
+            fetch.atStep = { reached, place in
+                if reached == step, place == path { try? incoming.write(to: copy) }
+            }
+            do {
+                _ = try await fetch.update(package: phone.package, to: version, takesDerivedText: false, source: file)
+                XCTFail("A late edit went unnoticed at \(step)")
+            } catch is StoreFetch.UpdateDeferred {}
+            XCTAssertEqual(try Data(contentsOf: copy), incoming)
+            XCTAssertEqual(try Data(contentsOf: path), Data("recording".utf8))
+            let retry = try await take(version, on: phone, source: file)
+            XCTAssertTrue(retry.keptLocalChanges)
+            XCTAssertEqual(try Data(contentsOf: path), Data("recording".utf8))
+        }
+    }
+    #endif
+
     /// Start Over puts the sound aside on one device. An unsent edit on
     /// the second still needs the take at its old path. A third device
     /// with no local change takes the new empty history normally. The
