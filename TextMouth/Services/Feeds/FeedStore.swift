@@ -557,6 +557,12 @@ final class FeedStore: ObservableObject {
               records[feedID]?.items[index].id == itemID else { return }
         records[feedID]?.items[index] = item
         if item.durable != before.durable { write(feedID) }
+        // Mark Unplayed lets a short list drop this row before the next
+        // sync. Its return must not take the waiting played date again.
+        if before.playedDate != nil, item.playedDate == nil, !waitingEpisodes.isEmpty {
+            let episode = SyncEpisode(feedID: feedID, itemID: itemID)
+            if case .setPlayedDate = waitingEpisodes[episode]?.mark { waitingEpisodes[episode]?.mark = .setPlayedDate(nil) }
+        }
         if item.playedDate != before.playedDate || item.deletedDate != before.deletedDate { episodeMarksChanged.send() }
     }
 

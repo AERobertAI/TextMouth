@@ -95,6 +95,7 @@ final class SyncFeedHostTests: XCTestCase {
         let date = SyncValueCoding.json(date: world.clock.value)
         let winners = SyncTestFixtures.registers([
             SyncTestFixtures.entry(.feedItem(heard, .played), date, wall: 1),
+            SyncTestFixtures.entry(.feedItem(heard, .position), SyncValueCoding.json(ReadingPosition(characterOffset: 200)), wall: 1),
             SyncTestFixtures.entry(.feedItem(deleted, .deleted), date, wall: 1)
         ])
         world.library.setWaitingEpisodes(SyncMerge.waitingEpisodes(in: winners))
@@ -108,6 +109,14 @@ final class SyncFeedHostTests: XCTestCase {
         world.server.serve("/show.xml", .feed(FeedXML.rss(title: "Renamed", items: items)))
         _ = await world.center.refresh(show.id)
         XCTAssertNil(world.center.store.record(of: show.id)?.item("guid:heard")?.playedDate)
+        // A short list can drop the row now that it's unplayed. Widening
+        // it before another exchange must not restore the old played date.
+        world.center.store.update(show.id) { $0.items.removeAll { $0.id == "guid:heard" } }
+        world.server.serve("/show.xml", .feed(FeedXML.rss(title: "Wider", items: items)))
+        _ = await world.center.refresh(show.id)
+        let returned = try XCTUnwrap(world.center.store.record(of: show.id)?.item("guid:heard"))
+        XCTAssertNil(returned.playedDate)
+        XCTAssertEqual(world.center.store.waitingState(of: returned.id, in: show.id)?.position?.characterOffset, 200)
         world.library.setWaitingEpisodes([:])
         XCTAssertNil(world.center.store.waitingState(of: "guid:deleted", in: show.id))
     }
