@@ -1,8 +1,7 @@
 import Foundation
 import TextMouthBase
 
-/// Keep a manifest's pauses separately so an edit can be detected even
-/// when a longer pause in Settings currently takes precedence.
+/// Keep manifest pauses separate so a longer listener pause cannot hide an edit.
 ///
 /// Two values are equal when they give the same pause after every chapter,
 /// whatever list made them: a list that ends in chapters with no pause is the
@@ -39,22 +38,19 @@ package struct ChapterPauses: Equatable, Sendable {
         max(chapter.map(after(chapter:)) ?? 0, headingPause)
     }
 
-    /// A part, chapter and section with no body between them need just one
-    /// pause. Compare the previous heading's span with its title, ignoring
-    /// line breaks and any chapters the voice passed over without speaking.
+    /// Titles with only whitespace between them share a pause, even across files.
+    /// Ignore chapters the voice passed over without speaking.
     package static func beginsGroup(
         at index: Int, among headings: [Heading], in content: DocumentContent,
         skipping skipped: Set<String> = [], silentChapters: Range<Int> = 0..<0
     ) -> Bool {
-        guard headings.indices.contains(index), !skipped.contains(headings[index].id) else { return false }
         /// Only the final entry at a shared offset has a section of its own.
         func empty(at i: Int) -> Bool {
             i + 1 < headings.count && headings[i].chapterIndex == headings[i + 1].chapterIndex
                 && headings[i].characterOffset == headings[i + 1].characterOffset
         }
-        guard !empty(at: index) else { return false }
-        // A skip ends with its chapter. A later chapter can have body
-        // text before its first heading, or no headings at all.
+        guard headings.indices.contains(index), !skipped.contains(headings[index].id), !empty(at: index) else { return false }
+        // A skip ends with its chapter, before any unheaded prose in the next one.
         for k in (0..<index).reversed() where !empty(at: k) {
             let previous = headings[k], next = headings[k + 1]
             guard previous.chapterIndex <= next.chapterIndex, content.chapters.indices.contains(previous.chapterIndex),

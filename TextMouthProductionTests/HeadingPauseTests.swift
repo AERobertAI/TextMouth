@@ -8,7 +8,7 @@ final class HeadingPauseTests: XCTestCase {
     /// A VoiceOver adjustment reaches all twenty quarter seconds in order.
     /// Every stop has spoken words distinct from those on either side.
     func testEverySliderStopCanBeHeardAndReached() {
-        let adjustment = PhoneSettingsAdjustment.headingPause(following: 0.5)
+        let adjustment = SettingsAdjustment.headingPause(following: 0.5)
         var value = adjustment.range.lowerBound
         var words = Set([adjustment.words(value)])
         for quarter in 0...20 {

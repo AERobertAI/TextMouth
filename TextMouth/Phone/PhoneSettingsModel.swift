@@ -225,6 +225,9 @@ struct PhoneGestureStepChange: Equatable {
 
 // MARK: - Sliders and Steppers
 
+/// Existing phone controls use the shared adjustment under their original name.
+typealias PhoneSettingsAdjustment = SettingsAdjustment
+
 /// A setting changed in steps, by a slider or a stepper: what it says, and
 /// what one step does.
 ///
@@ -232,7 +235,7 @@ struct PhoneGestureStepChange: Equatable {
 /// flick up or down moves one step, so the step isn't left to the control: a
 /// slider's flick commonly moves 10 percent otherwise (REPORTED, AppleVis, in
 /// the spec's research).
-struct PhoneSettingsAdjustment: Sendable {
+struct SettingsAdjustment: Sendable {
     /// Which way a step goes.
     enum Direction: Sendable {
         case up
