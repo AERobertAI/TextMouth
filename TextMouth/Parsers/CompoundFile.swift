@@ -312,7 +312,9 @@ package struct CompoundFile: Sendable {
             // A file may end inside its last sector: what it lacks was read
             // as zeros and is not written.
             let held = min(length, max(file.count - piece.offset, 0))
-            file.replaceSubrange(piece.offset..<piece.offset + held, with: replacement[written..<written + held])
+            if held > 0 {
+                file.replaceSubrange(piece.offset..<piece.offset + held, with: replacement[written..<written + held])
+            }
             written += length
         }
     }

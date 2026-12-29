@@ -278,7 +278,9 @@ package enum OpenDocumentDecryptor {
     /// The manifest without its `encryption-data` elements.
     private static func withoutEncryption(_ manifest: Data) throws -> Data {
         guard let text = String(data: manifest, encoding: .utf8) else { throw Failure.unsupported }
-        let pattern = "<((?:[\\w.-]+:)?encryption-data)\\b[^>]*?(?:/>|>.*?</\\1\\s*>)"
+        // Each part is bounded, so a hostile manifest of tags that never close
+        // costs no more than its length times a few thousand.
+        let pattern = "<((?:[\\w.-]{1,40}:)?encryption-data)\\b[^>]{0,4096}?(?:/>|>.{0,4096}?</\\1\\s{0,40}>)"
         guard let expression = try? NSRegularExpression(pattern: pattern, options: .dotMatchesLineSeparators) else {
             throw Failure.damaged
         }
