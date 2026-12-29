@@ -85,11 +85,7 @@ enum BookProtection {
                 try FileManager.default.copyItem(at: package.appendingPathComponent(pointer), to: folder.appendingPathComponent(pointer))
             }
 
-            // Some publications, including a folder of braille files,
-            // use a fingerprint of their members rather than one file.
-            next.md5Hash = try FolderContents.isFolder(destination)
-                ? ContentChecksum.folderHash(of: FolderContents.allRegularFilePaths(in: destination), in: destination)
-                : ContentChecksum.md5Hash(of: destination)
+            next.md5Hash = try fingerprint(of: destination)
             if file == nil {
                 try next.saveBookInfoThrowing(inPackageAt: folder)
             } else {
@@ -99,19 +95,31 @@ enum BookProtection {
 
             // Do not allow a pending record save between the final check
             // and the exchange. Never fall back to two renames.
+            try PasswordChangeJournal.begin(from: book, to: next, staging: stage)
             var replaced = false
             LibraryPersistenceService.betweenWrites {
                 guard (try? checkedPackage(of: book)) == package,
                       (try? SealedBook.inventory(in: package)) == before else { return }
                 replaced = swap(folder, package) == nil
             }
-            guard replaced else { throw ProtectionRemoval.Failure.couldNotWrite }
+            guard replaced else {
+                PasswordChangeJournal.finish(book.id)
+                throw ProtectionRemoval.Failure.couldNotWrite
+            }
             ProtectionDetector.forget(book.bookFileURL)
             _ = ProtectionDetector.scheme(ofFileAt: next.bookFileURL, format: next.format, afterReplacement: true)
             if file != nil { discardPlainCopies(of: [book.id]) }
             StoreFetch.noteDeleted(before.filter { $0.digest != nil }.map(\.path), in: package)
             return Replacement(book: next, file: file)
         }
+    }
+
+    /// Use the library's existing fingerprint for a file or a folder.
+    /// The authenticated copy and its read-back use SHA-256 separately.
+    fileprivate static func fingerprint(of url: URL) throws -> String {
+        try FolderContents.isFolder(url)
+            ? ContentChecksum.folderHash(of: FolderContents.allRegularFilePaths(in: url), in: url)
+            : ContentChecksum.md5Hash(of: url)
     }
 
     /// New files may have arrived since the wrapper was made. Carry
@@ -150,6 +158,83 @@ enum BookProtection {
         for folder in [MachineLocalPaths.placeSnapshots, MachineLocalPaths.editTextSnapshots] {
             for copy in PlaceSnapshot.leftovers(in: folder) where ids.contains(copy.record.bookID) { copy.discard() }
         }
+    }
+}
+
+/// Between the package exchange and the index write the package's own
+/// record is authoritative. Keep only fingerprints and the random stage
+/// name on this device, even when the index still has the old notes.
+struct PasswordChangeJournal: Codable {
+    private let previous: String
+    private let replacement: String
+    private let stage: String
+
+    /// Each operation belongs to one book, identified by its file name.
+    private static var folder: URL {
+        MachineLocalPaths.root.appendingPathComponent("Password Changes", isDirectory: true)
+    }
+
+    /// Make the record durable before exchanging the packages.
+    static func begin(from book: Book, to next: Book, staging: ImportStaging) throws {
+        let record = Self(previous: book.md5Hash, replacement: next.md5Hash, stage: staging.name)
+        let url = folder.appendingPathComponent(book.id.uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try SavedFile.write(JSONEncoder().encode(record), to: url)
+        try SavedFile.flushToDisk(url)
+    }
+
+    /// Forget the operation only when both sides agree, or it never began.
+    static func finish(_ id: UUID) {
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent(id.uuidString))
+    }
+
+    /// A missing or malformed record cannot authorize a change.
+    private static func read(_ id: UUID) -> Self? {
+        guard let data = try? Data(contentsOf: folder.appendingPathComponent(id.uuidString)) else { return nil }
+        return try? JSONDecoder().decode(Self.self, from: data)
+    }
+
+    /// A checkpoint queued before the exchange must not write the old
+    /// format, note text or headings back over the replacement's record.
+    static func supersedes(_ book: Book, in record: BookMetadata) -> Bool {
+        guard book.md5Hash != record.md5Hash, book.id == record.bookID, let change = read(book.id) else { return false }
+        return change.previous == book.md5Hash && change.replacement == record.md5Hash
+    }
+
+    /// Recover only the named packages. An unavailable library or package
+    /// leaves the journal for the next launch, without forcing a download.
+    static func recover(in library: inout Library) {
+        guard let files = try? FileManager.default.contentsOfDirectory(atPath: folder.path), !files.isEmpty else { return }
+        var repaired: [UUID] = []
+        DatalessFiles.withoutDownloading {
+            for name in files {
+                guard let id = UUID(uuidString: name), let change = read(id),
+                      let row = library.books.firstIndex(where: { $0.id == id }) else { continue }
+                let book = library.books[row]
+                guard [change.previous, change.replacement].contains(book.md5Hash),
+                      let package = SealedText.package(of: book),
+                      let info = try? StoredBookRecord.read(from: package).info,
+                      info.metadata.bookID == id, info.metadata.originalFileName == book.bookFileURL.lastPathComponent,
+                      [change.previous, change.replacement].contains(info.metadata.md5Hash),
+                      (try? BookProtection.fingerprint(of: book.bookFileURL)) == info.metadata.md5Hash else { continue }
+                if info.metadata.md5Hash == change.replacement, book.md5Hash != change.replacement {
+                    library.books[row] = Book(record: info, filePath: book.filePath, folderPath: book.folderPath,
+                                              tmbDirectoryName: book.tmbDirectoryName)
+                    repaired.append(id)
+                } else if info.metadata.md5Hash == book.md5Hash {
+                    finish(id)
+                } else { continue }
+                // A stop can leave the other half under its staging name.
+                let stage = package.deletingLastPathComponent().appendingPathComponent(change.stage)
+                if ImportStaging.isStagedPackageName(change.stage), !change.stage.contains("/"),
+                   ImportStaging.directory(ofStagedPackage: change.stage) == nil,
+                   (try? stage.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
+                   (try? StoredBookRecord.read(from: stage).info.metadata.bookID) == id {
+                    ImportStaging.removeStagedPackage(at: stage)
+                }
+            }
+        }
+        if !repaired.isEmpty, LibraryPersistenceService.saveAndWait(library) { repaired.forEach(finish) }
     }
 }
 

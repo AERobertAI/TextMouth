@@ -1388,6 +1388,7 @@ enum LibraryPersistenceService {
             }
         }
         guard !isRetired(book) else { return nil }
+        if let record = replaced?.info.metadata, PasswordChangeJournal.supersedes(book, in: record) { return nil }
         // A merge's write keeps the row's place (FR43).
         let merged = mergedBookIDs.remove(book.id) != nil
         // A write after a sync's choice of how the file is read decides both anew (FU25).
@@ -1722,7 +1723,10 @@ enum LibraryPersistenceService {
         guard case .loaded(var library) = result else { return result }
         library.feedShelf = loadFeedShelf()
         guard isOlder, SyncCenterEnvironment.liveLocate(root) == .local,
-              let record = SyncLocalFiles.lastRecordedLibrary(in: root, preferences: preferences) else { return .loaded(library) }
+              let record = SyncLocalFiles.lastRecordedLibrary(in: root, preferences: preferences) else {
+            PasswordChangeJournal.recover(in: &library)
+            return .loaded(library)
+        }
         logIndexEvent("library.json is older than the sync's last record; the books are read from their packages")
         return .older(rebuilt(from: library, by: record))
     }

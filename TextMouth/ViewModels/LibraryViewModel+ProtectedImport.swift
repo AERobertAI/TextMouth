@@ -499,7 +499,10 @@ extension LibraryViewModel {
             next.localVoiceSettings = current.localVoiceSettings
             current = next
         }
-        LibraryPersistenceService.saveAndWait(library)
+        // Keep the recovery record if the index cannot be written. The
+        // persistence failure is reported by the normal library alert.
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: previous.id)
+        if LibraryPersistenceService.saveAndWait(library) { PasswordChangeJournal.finish(previous.id) }
         if replacement.isProtectedForDisplay { ReadingStatsService.shared.omitTitles(of: [replacement.id]) }
         forgetPassword(ofFile: previous.md5Hash)
     }

@@ -31,6 +31,8 @@ final class SealedBookTests: XCTestCase {
         book.md5Hash = try ContentChecksum.contentChecksum(of: file, format: format)
         try book.makeBookInfo().save(to: package)
         addTeardownBlock { ProtectionDetector.forget(file) }
+        let id = book.id
+        addTeardownBlock { PasswordChangeJournal.finish(id) }
         return book
     }
 
@@ -236,6 +238,41 @@ final class SealedBookTests: XCTestCase {
         let folder = try makeSandboxDirectory("ConflictingNotes")
         _ = try SealedBook.unpack(held, at: book.bookFileURL, into: folder)
         XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent(note.lastPathComponent)), words)
+    }
+
+    /// Stop after the atomic exchange and before saving the index, in
+    /// both directions. Even a queued save of the earlier record loses
+    /// the race to the complete package, including its bookmark words.
+    func testLaunchClosesTheGapBetweenThePackageAndTheIndex() throws {
+        var book = try makeBook()
+        let label = "Measure both sides of the slot."
+        book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 3, label: label)]
+        try book.makeBookInfo().save(to: book.tmbDirectory)
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(Library(books: [book])))
+        let wrapped = try BookProtection.apply(.protect(password), to: book)
+        LibraryPersistenceService.saveBookInfo(for: book)
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+        guard case .loaded(let protectedLibrary) = LibraryPersistenceService.load() else {
+            return XCTFail("Missing library after protection")
+        }
+        let protected = try XCTUnwrap(protectedLibrary.books.first { $0.id == book.id })
+        XCTAssertEqual(protected.md5Hash, wrapped.book.md5Hash)
+        XCTAssertEqual(protected.format, .comic)
+        XCTAssertEqual(protected.bookmarks.first?.label, wrapped.book.bookmarks.first?.label)
+        XCTAssertNil(try JSONEncoder().encode(protected).range(of: Data(label.utf8)))
+
+        let held = try SealedFile.unlock(protected.bookFileURL, password: password)
+        let plain = try BookProtection.apply(.remove(held), to: protected)
+        LibraryPersistenceService.saveBookInfo(for: protected)
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+        guard case .loaded(let restoredLibrary) = LibraryPersistenceService.load() else {
+            return XCTFail("Missing library after removal")
+        }
+        let restored = try XCTUnwrap(restoredLibrary.books.first { $0.id == book.id })
+        XCTAssertEqual(restored.md5Hash, plain.book.md5Hash)
+        XCTAssertEqual(restored.format, .txt)
+        XCTAssertEqual(restored.bookmarks.first?.label, label)
+        XCTAssertEqual(try Data(contentsOf: restored.bookFileURL), words)
     }
 
     /// Failure at the exchange leaves a usable package either way.
