@@ -392,11 +392,13 @@ extension SyncOwnList: Codable {
 extension Sequence {
     /// The elements in the order of their keys' texts, each text made once: the order in which changes are sent, and in
     /// which entries of one stamp stand in a file, so that the same changes always make the same bytes.
-    /// Share the two maps across registers, baselines and pending changes as well as sharing the sort.
+    /// One copy for registers, baselines and pending changes. It sorts the places of the texts, which are the same type for
+    /// all of them, so a file of 20,000 values is not slowed.
     @inline(never)
     @_semantics("optimize.sil.specialize.generic.never")
     func sorted(byKey key: (Element) -> SyncKey) -> [Element] {
-        map { (text: key($0).text, element: $0) }.sortedStably { $0.text < $1.text }.map(\.element)
+        let elements = Array(self), texts = elements.map { key($0).text }
+        return texts.indices.sorted { texts[$0] < texts[$1] }.map { elements[$0] }
     }
 }
 
