@@ -189,6 +189,50 @@ final class PictureFormatTests: XCTestCase {
         XCTAssertNil(source.bytes(atPath: "%2e%2e/outside.png"))
     }
 
+    /// A standalone page supplies only its data URLs. The bytes can be
+    /// percent-escaped even when the encoding after that step is base64.
+    @MainActor
+    func testHTMLSuppliesOnlyItsOwnImages() async throws {
+        let image = try chart()
+        let encoded = image.base64EncodedString().replacingOccurrences(of: "=", with: "%3D")
+        let html = """
+            <html><body><h1>Timetable</h1><p><img src="plan.png" alt="Platform plan"/></p>
+            <p><img src="data:image/png;base64,\(encoded)"/></p>
+            <p><img src="data:image/png;base64,?"/></p></body></html>
+            """
+        let url = try makeSandboxDirectory("Page").appendingPathComponent("test.html")
+        try Data(html.utf8).write(to: url)
+        let book = try makePictureBook(holding: url, format: .html, suffix: "html")
+        try await checkPictures(in: book, image: image)
+        XCTAssertEqual(InlinePictures().bytes(atPath: "data:image/png,%89PNG%0D"), Data([137, 80, 78, 71, 13]))
+        for address in ["file:///plan.png", "plan.png", "https://example.org/plan.png"] {
+            XCTAssertNil(InlinePictures.path(ofPictureAt: address, inDocument: ""))
+        }
+    }
+
+    /// The archive stores an absolute URL. Its HTML uses a relative
+    /// one and also names an absent resource that must never be fetched.
+    @MainActor
+    func testWebArchiveLooksUpOnlyTheMatchingSubresource() async throws {
+        let image = try chart()
+        let html = """
+            <html><body><h1>Timetable</h1><p><img src="plan.png" alt="Platform plan"/></p>
+            <p><img src="maps/chart.png#section"/></p><p><img src="https://example.org/gone.png"/></p></body></html>
+            """
+        let files: [[String: Any]] = [
+            ["WebResourceURL": "file:///plan.png", "WebResourceMIMEType": "image/png",
+             "WebResourceData": try DrawnPictures.plainPNG(width: 96, height: 80)],
+            ["WebResourceURL": "file:///maps/chart.png", "WebResourceMIMEType": "image/png", "WebResourceData": image],
+        ]
+        for kind in [PropertyListSerialization.PropertyListFormat.binary, .xml] {
+            let data = try webArchiveBytes(data: Data(html.utf8), extra: ["WebSubresources": files], format: kind)
+            let url = try makeSandboxDirectory("Web Archive").appendingPathComponent("test.webarchive")
+            try data.write(to: url)
+            let book = try makePictureBook(holding: url, format: .webarchive, suffix: "webarchive")
+            try await checkPictures(in: book, image: image)
+        }
+    }
+
     // MARK: - Office
 
     /// A traversal, a link to another file and two records claiming

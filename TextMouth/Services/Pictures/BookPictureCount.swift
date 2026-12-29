@@ -16,6 +16,8 @@ extension BookFormat {
             }
         case .kfx: return { try KFXPictures(at: $0) }
         case .daisy: return { try DAISYPictures(at: $0) }
+        case .html: return { _ in InlinePictures() }
+        case .webarchive: return { WebArchivePictures(at: $0) }
         case .docx, .odt, .slides, .iworkPages, .iworkKeynote, .iworkNumbers:
             return { try OfficePictures(at: $0, format: self) }
         default: return nil

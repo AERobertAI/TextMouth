@@ -131,3 +131,79 @@ package enum WebArchiveReader {
         return base.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 }
+
+/// A saved HTML file can supply its own picture. Never open a URL or
+/// look for a file beside the page, even for a relative address.
+package struct InlinePictures: BookPictureSource {
+    /// No state belongs to a stand-alone page.
+    package init() {}
+
+    /// External images on an HTML page are outside the book.
+    package static func path(ofPictureAt source: String, inDocument documentPath: String) -> String? {
+        source.prefix(5).lowercased() == "data:" ? source : nil
+    }
+
+    /// Decode one data URL. Percent escapes denote bytes, which need
+    /// not form UTF-8. A wrapped base64 value can contain whitespace.
+    package func bytes(atPath path: String) -> Data? {
+        guard path.utf8.count <= EPUBPictures.maximumPictureBytes,
+              let comma = path.firstIndex(of: ","), path[..<comma].utf8.count <= 1_024 else { return nil }
+        let body = path[path.index(after: comma)...].prefix { $0 != "#" }
+        let data = EmailPart.unescape(Data(body.utf8), marker: 37)
+        guard path[..<comma].lowercased().hasSuffix(";base64") else { return data }
+        let compact = data.contains { $0 <= 32 } ? data.filter { $0 > 32 } : data
+        return Data(base64Encoded: compact)
+    }
+}
+
+/// A web archive's addresses are keys in a property list, never a
+/// request to fetch a missing picture. Only decode the matching data.
+package struct WebArchivePictures: BookPictureSource {
+    private let url: URL
+    private static let addressKey = CodingUserInfoKey(rawValue: "address")
+
+    /// Keep only the URL of the listener's own archive between calls.
+    package init(at url: URL) { self.url = url }
+
+    /// A relative URL refers to the main page, wherever it was saved.
+    package static func path(ofPictureAt source: String, inDocument documentPath: String) -> String? { source }
+
+    /// The archive may also hold data URLs directly in the page.
+    package func bytes(atPath path: String) -> Data? {
+        if InlinePictures.path(ofPictureAt: path, inDocument: "") != nil { return InlinePictures().bytes(atPath: path) }
+        guard !path.isEmpty, let key = Self.addressKey else { return nil }
+        let decoder = PropertyListDecoder()
+        decoder.userInfo[key] = path
+        return try? decoder.decode(Match.self, from: DocumentByteLimit.contents(of: url)).bytes
+    }
+
+    /// Visit only the immediate resources. Never follow a subframe or
+    /// decode another resource's data while looking for this picture.
+    private struct Match: Decodable {
+        private enum Key: String, CodingKey {
+            case main = "WebMainResource", files = "WebSubresources", address = "WebResourceURL" // l10n: no (plist keys)
+            case bytes = "WebResourceData", type = "WebResourceMIMEType" // l10n: no (plist keys)
+        }
+        var bytes: Data?
+
+        /// Match either the page's spelling or the resolved URL. A
+        /// fragment selects a place in the image and names no new file.
+        init(from decoder: Decoder) throws {
+            let root = try decoder.container(keyedBy: Key.self)
+            let page = try root.nestedContainer(keyedBy: Key.self, forKey: .main)
+            guard let key = WebArchivePictures.addressKey, let source = decoder.userInfo[key] as? String else { return }
+            let base = (try? page.decode(String.self, forKey: .address)).flatMap { URL(string: $0) }
+            let address = String(source.prefix { $0 != "#" })
+            let full = URL(string: address, relativeTo: base)?.absoluteString
+            var files = try root.nestedUnkeyedContainer(forKey: .files)
+            while !files.isAtEnd && files.currentIndex < 100_000 {
+                let file = try files.nestedContainer(keyedBy: Key.self)
+                guard let name = try? file.decode(String.self, forKey: .address), name == full || name == address else { continue }
+                let type = (try? file.decode(String.self, forKey: .type)) ?? ""
+                guard type.isEmpty || WebArchiveReader.normalizedType(type).hasPrefix("image/") else { return }
+                bytes = try file.decode(Data.self, forKey: .bytes)
+                return
+            }
+        }
+    }
+}
