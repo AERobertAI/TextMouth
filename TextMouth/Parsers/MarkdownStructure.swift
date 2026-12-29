@@ -111,7 +111,7 @@ package protocol MarkdownWalkObserver: AnyObject {
 /// elements, and where each run of the book's text stands in the chapter's
 /// reading text. With the reading text itself it is all the formatted Book
 /// content needs to write the chapter's lists, tables, emphasis, code, and
-/// quotations, since every character it shows is taken from the reading
+/// quotations, since every mapped character is taken from the reading
 /// text at these offsets.
 package struct MarkdownStructure: Equatable, Sendable {
     /// One step of the walk.

@@ -11,7 +11,7 @@ import TextMouthParsers
 ///
 /// It writes from two things: the reader's chapter, and the chapter's
 /// structure as the reading walk met it (`MarkdownStructure`, from
-/// `ContentMarkdown.chapterWithStructure`). Every character it shows is
+/// `ContentMarkdown.chapterWithStructure`). Each mapped character is
 /// taken from the chapter's reading text at the structure's offsets, so the
 /// invariant of `FormattedChapterWriter` holds here too: each block's text
 /// in the document is the reading text at the block's offsets, unit for
@@ -38,9 +38,8 @@ import TextMouthParsers
 ///   `mailto` address) is a link, an `a` with its address, around its own
 ///   text inside its block, so VoiceOver's link commands find it by its
 ///   words; the block's text, id, and place in the map are as without it.
-///   A footnote mark links to a numbered item, even on another page. Its
-///   number is outside the map, as a page break's is. Other links show as
-///   their text alone and raw HTML stays out.
+///   A mark links to its footnote. Its number is outside the map.
+///   Other links show their text alone and raw HTML stays out.
 /// - A window that cuts a list writes the items it holds, numbered as in
 ///   the whole list; an element with nothing in the window is left out.
 /// - A window that cuts a table begins it with the table's header row all
