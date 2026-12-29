@@ -579,7 +579,11 @@ extension LibraryViewModel {
                         )
                         return
                     }
-                    if let old = AudioEditPackage.url(of: replaced, in: package) {
+                    if render.sectionMove != nil || render.leftUnfinished?.move?.sections != nil {
+                        // The old track went with the old package. Never
+                        // remove a new file that has since taken its name.
+                        StoreFetch.noteDeleted([replaced], replacedBy: render.audioFile, in: package)
+                    } else if let old = AudioEditPackage.url(of: replaced, in: package) {
                         try? FileManager.default.removeItem(at: old)
                         StoreFetch.noteDeleted([replaced], replacedBy: render.audioFile, in: package)
                     }

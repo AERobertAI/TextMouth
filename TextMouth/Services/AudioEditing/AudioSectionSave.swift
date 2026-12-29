@@ -62,6 +62,9 @@ final class AudioSectionSave {
         do {
             try DatalessFiles.withoutDownloading { try staging.copyContents(of: request.package) }
             try request.checkCancellation()
+            // Inspect the copy itself before following any of its paths.
+            // A link or a lost file during the copy also stops the save.
+            guard try Self.snapshot(staging.directory).keys == before.keys else { throw AudioEditError.fileChanged }
             var copy = book
             copy.tmbDirectoryName = staging.name
             copy.filePath = staging.directory.appendingPathComponent(request.bookFile).path
@@ -156,6 +159,21 @@ final class AudioSectionSave {
         }
         guard let save else { throw AudioEditError.sectionTiming }
         try AudioEditHistoryStore.keepRoute(of: save, in: package, bookFile: request.bookFile, bookHash: book.md5Hash)
+        if let replaced = render.replacedFile {
+            // Never delete a live name after publication. A new recording
+            // could arrive under it as soon as the exchange finishes.
+            guard replaced == save.before.path, let expected = save.before.checksum,
+                  let old = AudioEditPackage.url(of: replaced, in: package),
+                  AudioEditPackage.checksum(of: replaced, in: package) == expected else { throw AudioEditError.fileChanged }
+            try FileManager.default.removeItem(at: old)
+            if StoreFetch.storedPointer(in: package)?.files.contains(where: { $0.path == replaced }) == true {
+                StoreFetch.noteDeleted([replaced], replacedBy: render.audioFile, in: package)
+                StoreFetch.forgetUndoneDeletions(in: package)
+                guard StoreFetch.storedPointer(in: package)?.deleted?[replaced] == render.audioFile else {
+                    throw AudioEditError.fileChanged
+                }
+            }
+        }
         render.sectionMove = move
     }
 
@@ -163,6 +181,12 @@ final class AudioSectionSave {
     /// with sync, a reader or a new take, leaving the live package intact.
     func publish(_ book: Book, index: BookContentIndex, request: AudioEditBookRender.Request, exchange: Exchange) throws {
         try stage.published(book).saveBookInfoThrowing(contentIndex: index, inPackageAt: stage.directory)
+        // Let an open Edit Manifest session recognize our write only
+        // after the entire package is in place.
+        let sessions = BookManifestEditSessions.shared
+        let written = sessions.baseline(of: book.id).flatMap { _ in
+            AudioManifestLocation.find(in: book.bookFileURL).flatMap { FileFingerprint(of: $0.url, hasher: .md5) }
+        }
         let prepared = try Self.snapshot(stage.directory)
         try SavedFile.flushAllToDisk(at: stage.directory)
         try AudioEditHistoryStore.writing(in: stage.destination, bookFile: request.bookFile) {
@@ -195,6 +219,7 @@ final class AudioSectionSave {
                 throw AudioEditError.fileChanged
             }
             disposable = before
+            if let written { sessions.noteWritten(book.id, written) }
         }
     }
 }
