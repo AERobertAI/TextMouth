@@ -165,6 +165,18 @@ final class TMouthTests: XCTestCase {
         XCTAssertTrue(call(["info", url.path]).text.contains("Pictures: 2\n"))
     }
 
+    /// The shared final pass marks pipe tables and leaves a handwritten
+    /// Markdown picture alone, including its deliberately empty label.
+    func testStandaloneMarkdownKeepsTheTableRuleAndAuthorsPicture() throws {
+        let text = "| Parcel | Weight |\n| --- | --- |\n| 12 | 5 kg |\n\n![](parcel.jpg)"
+        let url = try TextPipelineFixtures.writeText(text, named: "Parcels.md", for: self)
+        let reading = try TextMouthRuntime.$isTerminalCommand.withValue(true) { try TMouth().book(at: url) }
+        let markdown = try XCTUnwrap(reading.markdown)
+        XCTAssertNotNil(TableReading.recorded(in: markdown))
+        XCTAssertTrue(markdown.contains("![](parcel.jpg)"))
+        XCTAssertFalse(markdown.contains(PictureWording.noDescription(ofPictures: 1)))
+    }
+
     /// A chapter marker can supply a title at offset zero even when the
     /// opening paragraph merely starts with the same letters.
     func testNavigationTitleMustMatchAWholeLineToStandForIt() {

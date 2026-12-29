@@ -788,29 +788,33 @@ enum MarkdownCacheService {
             }
             result.wholeMarkdown = try result.wholeMarkdown.map { try described($0) ?? $0 }
         }
-        /// `markdown` as content.md holds it, and whether a picture's note was written into it.
-        func finished(_ markdown: String) -> (markdown: String, wroteNotes: Bool) {
-            // Each picture without a description says so (FR62). A Markdown book
-            // is written by hand, and read as it stands; an EPUB's chapters have
-            // their notes already (`extractFromEPUB`).
-            let noted = book.format == .markdown || book.format == .epub
-                ? (markdown: markdown, wroteAny: false)
-                : PictureMarkdown.notingUndescribed(markdown, words: pictureNotes(includesPages: includesPages))
-            let isTyped = book.format == .markdown || book.format == .docx
-            let marked = tables?.marked(
-                noted.markdown, mayContainPipeTables: isTyped, isMarkdownFile: book.format == .markdown
-            )
-            return (marked ?? noted.markdown, noted.wroteAny)
-        }
-        let text = finished(result.markdown)
+        let text = finishedText(result.markdown, format: book.format, tables: tables, includesPages: includesPages)
         result.markdown = text.markdown
         // Then the chapters are read from the Markdown, as a later load reads them.
         if text.wroteNotes { result.chapters = nil }
-        result.wholeMarkdown = result.wholeMarkdown.map { finished($0).markdown }
+        result.wholeMarkdown = result.wholeMarkdown.map {
+            finishedText($0, format: book.format, tables: tables, includesPages: includesPages).markdown
+        }
         result.tableReading = book.format.isSpreadsheet
             ? recorded : tableReadingToRecord(for: book, read: TableReading.recorded(in: result.markdown), asNew: adoptingTableCommas)
         result.sheet = keepsRows ? tables : nil
         return result
+    }
+
+    /// Apply the same table marks and picture notes to a standalone read
+    /// and to content.md. New notes invalidate any precomputed chapters.
+    private static func finishedText(
+        _ markdown: String, format: BookFormat, tables: TableExtraction?, includesPages: Bool
+    ) -> (markdown: String, wroteNotes: Bool) {
+        // A handwritten Markdown book keeps the author's words. An EPUB's
+        // chapters already have their notes from extractFromEPUB (FR62).
+        let noted = format == .markdown || format == .epub
+            ? (markdown: markdown, wroteAny: false)
+            : PictureMarkdown.notingUndescribed(markdown, words: pictureNotes(includesPages: includesPages))
+        let marked = tables?.marked(
+            noted.markdown, mayContainPipeTables: format == .markdown || format == .docx, isMarkdownFile: format == .markdown
+        )
+        return (marked ?? noted.markdown, noted.wroteAny)
     }
 
     /// What `book`, no spreadsheet, is to record of how its tables are read,
@@ -1494,9 +1498,7 @@ enum MarkdownCacheService {
         guard read.report.isComplete else { throw CocoaError(.fileReadCorruptFile) }
         if let title = read.title?.nonBlank { names.title = title }
         if let author = read.author?.nonBlank { names.author = author }
-        let text = format == .markdown || format == .epub ? read.markdown
-            : PictureMarkdown.notingUndescribed(read.markdown, words: pictureNotes(includesPages: true)).markdown
-        return (tables.marked(text, mayContainPipeTables: format == .markdown || format == .docx, isMarkdownFile: format == .markdown), names)
+        return (finishedText(read.markdown, format: format, tables: tables, includesPages: true).markdown, names)
     }
     #endif
 
