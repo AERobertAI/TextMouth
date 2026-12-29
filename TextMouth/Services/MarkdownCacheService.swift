@@ -49,6 +49,8 @@ enum MarkdownCacheService {
     /// `guessedEncoding`, by its identifier, for the book to record.
     private struct ExtractedCache {
         var markdown: String
+        /// A fresh write and the launch comparison must predict identical bytes.
+        var storedMarkdown: String { Equation.storedText(from: markdown) }
         /// This reading's own text of every page, when `markdown` keeps the
         /// text the book had on some (B225); nil when the two are the same.
         var wholeMarkdown: String? = nil
@@ -289,7 +291,10 @@ enum MarkdownCacheService {
                   let old = record.state.textCacheFingerprint, let size = FileStamp(of: url)?.byteCount, size <= limit,
                   let file = try access.read(url, { try PackageFileBeforeInstall(checkingTextAt: url).keptFile }),
                   access.hasher.digestOfData(file.bytes) == old.cache.digest,
-                  let text = ContentMarkdown.exactText(of: file.bytes) else { return nil }
+                  let text = ContentMarkdown.exactText(of: file.bytes),
+                  // In a Markdown book the spelling of a note, even one
+                  // still being written, belongs to its author (FMT66).
+                  book.format != .markdown || !text.contains("[^") else { return nil }
             let shorter = MarkdownLiteral.forEditing(text, tables: record.metadata.tableReading) { difference in
                 DiagnosticLog.event(.storage, "TEXT_EDIT_KEPT: \(book.diagnosticTitle): different \(difference)")
             }
@@ -518,6 +523,7 @@ enum MarkdownCacheService {
         let sourceFingerprint = FileFingerprint(of: fileURL, hasher: .md5)
 
         let extracted: ExtractedCache
+        var editedBytes: Data?
         if case .pictureEdit(let digest, let references) = source {
             // Never parse a fresh book over an edit or use the parser's
             // normalized text for writing. The journal checks these same
@@ -534,7 +540,12 @@ enum MarkdownCacheService {
             )
             guard !old.utf8.elementsEqual(woven.utf8) else { throw NoPictureChanges() }
             try DocumentByteLimit.check(byteCount: Int64(woven.utf8.count))
-            extracted = ExtractedCache(markdown: woven, tableReading: book.tableReading)
+            // Parse the same working copy as a reopen. Install the edit
+            // itself, including its original equation numbers and lines.
+            let edited = Data(woven.utf8)
+            editedBytes = edited
+            let working = try cacheText(from: edited, at: cachePath, tables: book.tableReading)
+            extracted = ExtractedCache(markdown: working, tableReading: book.tableReading)
         } else if case .pictureFile = source, let pages = try book.picturePages() {
             // The reader already recognized these pages. Weave at the
             // saved page markers and retain every other character.
@@ -615,9 +626,9 @@ enum MarkdownCacheService {
         // its places by its cells (FR58), found before anything is written:
         // without them the places could only be guessed at.
         let tableCells = try extracted.sheet?.tableCells(in: parsed)
-        // Write exactly the bytes that are digested, as UTF-8 without a
-        // byte-order mark, which is how a String's UTF-8 write stores them.
-        let bytes = Data(extracted.markdown.utf8)
+        // Digest and journal only what goes to disk. An edit may even
+        // have a leading byte-order mark that the reader dropped.
+        let bytes = editedBytes ?? Data(extracted.storedMarkdown.utf8)
         // A book being edited in the user's editor keeps what the user saved
         // there: copied aside before it is replaced, and an edit not taken
         // never replaced (FR05). Asked only now, after extraction, so a save
@@ -785,29 +796,33 @@ enum MarkdownCacheService {
             }
             result.wholeMarkdown = try result.wholeMarkdown.map { try described($0) ?? $0 }
         }
-        /// `markdown` as content.md holds it, and whether a picture's note was written into it.
-        func finished(_ markdown: String) -> (markdown: String, wroteNotes: Bool) {
-            // Each picture without a description says so (FR62). A Markdown book
-            // is written by hand, and read as it stands; an EPUB's chapters have
-            // their notes already (`extractFromEPUB`).
-            let noted = book.format == .markdown || book.format == .epub
-                ? (markdown: markdown, wroteAny: false)
-                : PictureMarkdown.notingUndescribed(markdown, words: pictureNotes(includesPages: includesPages))
-            let isTyped = book.format == .markdown || book.format == .docx
-            let marked = tables?.marked(
-                noted.markdown, mayContainPipeTables: isTyped, isMarkdownFile: book.format == .markdown
-            )
-            return (marked ?? noted.markdown, noted.wroteAny)
-        }
-        let text = finished(result.markdown)
+        let text = finishedText(result.markdown, format: book.format, tables: tables, includesPages: includesPages)
         result.markdown = text.markdown
         // Then the chapters are read from the Markdown, as a later load reads them.
         if text.wroteNotes { result.chapters = nil }
-        result.wholeMarkdown = result.wholeMarkdown.map { finished($0).markdown }
+        result.wholeMarkdown = result.wholeMarkdown.map {
+            finishedText($0, format: book.format, tables: tables, includesPages: includesPages).markdown
+        }
         result.tableReading = book.format.isSpreadsheet
             ? recorded : tableReadingToRecord(for: book, read: TableReading.recorded(in: result.markdown), asNew: adoptingTableCommas)
         result.sheet = keepsRows ? tables : nil
         return result
+    }
+
+    /// Apply the same table marks and picture notes to a standalone read
+    /// and to content.md. New notes invalidate any precomputed chapters.
+    private static func finishedText(
+        _ markdown: String, format: BookFormat, tables: TableExtraction?, includesPages: Bool
+    ) -> (markdown: String, wroteNotes: Bool) {
+        // A handwritten Markdown book keeps the author's words. An EPUB's
+        // chapters already have their notes from extractFromEPUB (FR62).
+        let noted = format == .markdown || format == .epub
+            ? (markdown: markdown, wroteAny: false)
+            : PictureMarkdown.notingUndescribed(markdown, words: pictureNotes(includesPages: includesPages))
+        let marked = tables?.marked(
+            noted.markdown, mayContainPipeTables: format == .markdown || format == .docx, isMarkdownFile: format == .markdown
+        )
+        return (marked ?? noted.markdown, noted.wroteAny)
     }
 
     /// What `book`, no spreadsheet, is to record of how its tables are read,
@@ -983,7 +998,7 @@ enum MarkdownCacheService {
         return try boundary.perform(.textExtraction) { _ in
             let current = boundary.rebasedToCurrent(book)
             let extracted = try extractCache(for: current, includesPages: includesPages, kindleHalf: kindleHalf)
-            return ExtractedText(markdown: extracted.markdown, pageRunFailed: extracted.pageRunFailed)
+            return ExtractedText(markdown: extracted.storedMarkdown, pageRunFailed: extracted.pageRunFailed)
         }
     }
 
@@ -1289,18 +1304,21 @@ enum MarkdownCacheService {
     /// Load DocumentContent from the cached content.md file.
     /// Parses chapter markers and runs each chapter through the Markdown parser
     /// to produce plain text + headings for TTS consumption.
+    /// Only the launch pass capturing old places still counts a note's mark.
     static func loadFromCache(
         for book: Book,
-        contentIndex: BookContentIndex? = nil
+        contentIndex: BookContentIndex? = nil,
+        readsFootnotes: Bool = true
     ) throws -> DocumentContent {
         let url = cacheURL(for: book)
         let markdown = try cacheText(from: Data(contentsOf: url), at: url, tables: book.tableReading)
 
-        return parseMultiChapterMarkdown(
+        return ContentMarkdown.parseMultiChapterMarkdown(
             markdown,
             bookTitle: book.title,
             bookAuthor: book.author,
-            contentIndex: contentIndex
+            contentIndex: contentIndex,
+            readsFootnotes: readsFootnotes
         )
     }
 
@@ -1466,6 +1484,31 @@ enum MarkdownCacheService {
         }
         return ExtractedCache(markdown: markdown, guessedEncoding: guessedEncoding)
     }
+
+    #if os(macOS)
+    /// The import's first reading of a standalone file. Start at the file
+    /// reader, below the part that consults a package and writes a cache.
+    /// Never offer a partial extraction as a successful conversion.
+    static func standaloneText(at url: URL, format: BookFormat) throws -> (markdown: String, names: ImportedFileMetadata) {
+        let braille = format == .braille ? FileImportService.brailleReading(ofImported: url) : nil
+        var names = try ImportedFileMetadata.readForImport(
+            from: url, format: format, fallbackTitle: nil, brailleReading: braille.map { ($0.table, $0.fileCode) }
+        )
+        let preferences = TextMouthRuntime.current.preferences
+        let tables = TableExtraction(reading: SpreadsheetPreferences.tableReading(ofNew: format, in: preferences) ?? .commas)
+        let margins = DocumentPreferences.marginReading(ofNew: format, in: preferences) ?? .neither
+        let read = try MarginReading.$current.withValue(margins) {
+            try TableExtraction.$current.withValue(tables) {
+                try extractCache(from: url, format: format, brailleTable: braille?.table, brailleTableVersion: nil,
+                                 brailleFileCode: braille?.fileCode, encodingPolicy: .guess, includesPages: true)
+            }
+        }
+        guard read.report.isComplete else { throw CocoaError(.fileReadCorruptFile) }
+        if let title = read.title?.nonBlank { names.title = title }
+        if let author = read.author?.nonBlank { names.author = author }
+        return (finishedText(read.markdown, format: format, tables: tables, includesPages: true).markdown, names)
+    }
+    #endif
 
     /// Use the direct EPUB parser's navigation recovery as the cache source.
     /// Chapter markers preserve boundaries; heading annotations preserve TOC

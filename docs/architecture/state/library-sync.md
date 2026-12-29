@@ -171,11 +171,16 @@ A folded folder keeps local listening options under the survivor's ID and sort s
 `BookDataTravel` is the one table of what travels and what stays: every key of a library row, of a package's record, and every file at the top of a package has a verdict: a `Carrier` (a typed register, the bookmarks, a shared value, the content, or the files), or a reason to stay.
 A reason is a path, a cache each device makes again, or this device's own history.
 A key or file the table does not name fails `BookDataTravelTests`, so no one adds per-book data without deciding.
-- A shared value is a choice with no typed field: the key `bookValue/<book id>/<name>`, listed in `BookSharedValues.all`: `textEncoding`, `brailleTable`, `brailleFileCode`, `htmlReading` and `tableReading`.
+- A shared value has the key `bookValue/<book id>/<name>` and an entry in `BookSharedValues.all`.
   A book that holds none projects no key.
   A name this TextMouth does not know is kept in the registers and applied to nothing, as a later TextMouth's.
+- `BookSharedValues.rowValues` update the row without reading the book again.
+  The shared value `headingPause` carries the row's `localHeadingPause` in seconds.
+  Zero turns off the listener's pause, while −0.25 explicitly returns another device to its own Settings.
+  An older row with no key leaves the other device's choice alone.
 - A book new to a device takes the winners as its first reading (`setSharedValues`).
-  A book this device has read is read again with a person's choice (`SyncApplication.sharedValueUpdates`, `SyncLibraryHost.syncApplySharedValue`, through `readTextAgain`); an import's guess changes no book already read, and a value this device can't use leaves the book as it is.
+  A book this device has read is read again for a person's change to `BookSharedValues.choices` (`SyncApplication.sharedValueUpdates`, `SyncLibraryHost.syncApplySharedValue`, through `readTextAgain`).
+  An import's guess changes no book already read, and a value this device can't use leaves the book as it is.
   [Column names before table cells](table-column-names.md) never replace a text edited on this device, and a book being edited waits.
   The key is applied only once the book follows it, and a busy book is tried at the next sync.
   A re-read that failed for a passing reason, such as a full disk (B93), retries after 10 minutes, then 20, up to a day, or at once with Sync Now.

@@ -382,6 +382,50 @@ final class EPUBExportWriterTests: XCTestCase {
         XCTAssertEqual(try navLinks("toc", in: url).map(\.text), ["Leaving"])
     }
 
+    /// A chapter with an equation declares MathML in the manifest. The
+    /// next chapter has only words. A table cell and its neighbours use
+    /// the same reading in a web page, plain text and print for braille.
+    func testOnlyEquationChaptersDeclareMathML() throws {
+        let markup = "<math><msup><mi>x</mi><mn>2</mn></msup></math>"
+        let formula = try HTMLToMarkdownConverter.convert("<p>\(markup)</p>").trimmingCharacters(in: .whitespacesAndNewlines)
+        let body = """
+            Ratio \(formula).
+
+            | Term | Power |
+            | --- | --- |
+            | x | \(formula) |
+            """
+        let url = try export("<!-- chapter: Terms -->\n\(body)\n\n<!-- chapter: End -->\nDone.")
+        _ = try assertWellFormed(url)
+        let opf = try package(of: url)
+        let flagged = opf.components(separatedBy: "\n").filter { $0.contains("properties=\"mathml\"") }
+        XCTAssertEqual(flagged.count, 1)
+        XCTAssertTrue(flagged.first?.contains("chapter-1.xhtml") == true)
+        let chapter = try text("OEBPS/chapter-1.xhtml", in: url)
+        let reopened = try EPUBParser.prepareBook(url: url)
+        XCTAssertEqual(reopened.chapters.map(\.markdown).joined().components(separatedBy: "<!-- math: ").count, 3)
+        XCTAssertTrue(reopened.chapters.contains { $0.chapter.text.contains("Ratio x².") })
+        let document = try ExportDocumentWalker.document(fromMarkdown: body, book: Self.book, options: HTMLExportWriter().walkOptions)
+        for output in [chapter, try HTMLExportWriter.page(of: document)] {
+            XCTAssertEqual(output.components(separatedBy: "<msup>").count, 3, output)
+            XCTAssertFalse(output.contains("<!-- math:"))
+            XCTAssertTrue(output.contains("Ratio <math "), output)
+        }
+        XCTAssertEqual(document.blocks.map(\.plainText), ["Ratio x².", "Term Power\nx x²"])
+        let written = try MarkdownExportWriter.markdown(of: document)
+        XCTAssertFalse(written.contains("<!-- math: "))
+        XCTAssertTrue(try MarkdownDocParser.parseChapter(markdown: written).text.contains("Ratio x²."))
+        let words = BrailleExportBlocks.printBlocks(of: document).map { $0.block.text }
+        XCTAssertTrue(words.contains("Ratio x²."), "\(words)")
+        XCTAssertFalse(words.joined().contains("<!--"))
+        let edited = try ExportDocumentWalker.document(
+            fromMarkdown: body.replacingOccurrences(of: "x²", with: "z"), book: Self.book, options: .bookStructure
+        )
+        let html = try HTMLExportWriter.page(of: edited)
+        XCTAssertFalse(html.contains("<math "))
+        XCTAssertTrue(html.contains("Ratio z."))
+    }
+
     /// One chapter of many: each chapter is a file whose `<title>` is its
     /// title, and a heading's link goes to the file that holds it.
     func testEachChapterIsAFileTitledByItAndTheContentsLinkTheRightFile() throws {
@@ -757,8 +801,8 @@ final class EPUBExportWriterTests: XCTestCase {
 
     /// EPUB is a writer of its own: named "EPUB", extension "epub", offered
     /// after Word and before the braille writers, asking the walk for the
-    /// book's chapters and pages, and its hint is a sentence that says what
-    /// it holds and leaves out.
+    /// book's chapters and pages. Its hint describes the pictures kept
+    /// from any supported book.
     func testEPUBIsOfferedLikeItsNeighbours() throws {
         let writer = try XCTUnwrap(TextExportWriters.writer(id: "epub"))
         XCTAssertEqual(writer.name, "EPUB")
@@ -766,6 +810,8 @@ final class EPUBExportWriterTests: XCTestCase {
         XCTAssertEqual(writer.walkOptions, .bookStructure)
         XCTAssertTrue(writer.hint.hasSuffix("."))
         XCTAssertTrue(writer.hint.contains("pictures"))
+        XCTAssertTrue(writer.hint.contains("descriptions"))
+        XCTAssertFalse(writer.hint.contains("imported from an EPUB"))
         let ids = TextExportWriters.all.map(\.id)
         XCTAssertEqual(ids.firstIndex(of: "html"), 0)
         XCTAssertLessThan(try XCTUnwrap(ids.firstIndex(of: "epub")), try XCTUnwrap(ids.firstIndex(of: "brf")))

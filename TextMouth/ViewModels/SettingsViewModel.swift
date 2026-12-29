@@ -379,6 +379,9 @@ final class SettingsViewModel: ObservableObject {
     @AppStorage private var storedPunctuationPauseLevel: Double {
         didSet { syncToConfig() }
     }
+    @AppStorage private var storedHeadingPauseSeconds: Double {
+        didSet { syncToConfig() }
+    }
     @AppStorage var autoPlayOnNavigate: Bool {
         didSet { syncToConfig() }
     }
@@ -618,6 +621,12 @@ final class SettingsViewModel: ObservableObject {
         set { storedPunctuationPauseLevel = SettingsPolicy.punctuationPauseLevel.validated(newValue) }
     }
 
+    /// The pause for books that follow Settings, independent of playback speed.
+    var headingPauseSeconds: Double {
+        get { SettingsPolicy.validatedHeadingPause(storedHeadingPauseSeconds) }
+        set { storedHeadingPauseSeconds = SettingsPolicy.validatedHeadingPause(newValue) }
+    }
+
     /// How long (in seconds) to suppress spurious media commands after
     /// a Bluetooth audio device disconnects. Range: 1–10, default 2.
     var bluetoothDisconnectDelay: Double {
@@ -758,6 +767,7 @@ final class SettingsViewModel: ObservableObject {
         _endOfBookBehaviorRaw = SettingsPolicy.endOfBookBehavior.appStorage(in: userDefaults)
         _nextBookWindowRaw = SettingsPolicy.nextBookWindow.appStorage(in: userDefaults)
         _storedPunctuationPauseLevel = SettingsPolicy.punctuationPauseLevel.appStorage(in: userDefaults)
+        _storedHeadingPauseSeconds = SettingsPolicy.headingPauseSeconds.appStorage(in: userDefaults)
         _autoPlayOnNavigate = AppStorage(wrappedValue: false, "autoPlayOnNavigate", store: userDefaults)
         _showBookmarkInPlaybackControls = AppStorage(
             wrappedValue: false, "showBookmarkInPlaybackControls", store: userDefaults
@@ -937,6 +947,7 @@ final class SettingsViewModel: ObservableObject {
         config.endOfBookBehavior = endOfBookBehavior.rawValue
         config.nextBookWindow = nextBookWindow.rawValue
         config.punctuationPauseLevel = punctuationPauseLevel
+        config.headingPauseSeconds = headingPauseSeconds
         config.autoPlayOnNavigate = autoPlayOnNavigate
         config.bluetoothMonitoringEnabled = bluetoothMonitoringEnabled
         config.bluetoothDisconnectDelay = bluetoothDisconnectDelay
@@ -1033,6 +1044,7 @@ final class SettingsViewModel: ObservableObject {
                 rule: SettingsPolicy.punctuationPauseLevel,
                 into: \.punctuationPauseLevel
             )
+            adopt(config.headingPauseSeconds, into: \.headingPauseSeconds)
             adopt(config.autoPlayOnNavigate, into: \.autoPlayOnNavigate)
             adopt(config.bluetoothMonitoringEnabled, into: \.bluetoothMonitoringEnabled)
             adopt(

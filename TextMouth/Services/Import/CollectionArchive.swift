@@ -234,7 +234,7 @@ final class CollectionArchive {
     /// What the protected ZIP archive at `source` declares in its central
     /// directory, which its password does not hide: its entries, and the
     /// bytes they hold once extracted.
-    private static func inspection(ofZipAt source: URL) -> ArchiveInspection {
+    static func inspection(ofZipAt source: URL) -> ArchiveInspection {
         let records = ZipCentralDirectory.records(ofFileAt: source) ?? []
         return ArchiveInspection(
             entryCount: records.count,

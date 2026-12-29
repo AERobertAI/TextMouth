@@ -292,7 +292,7 @@ So nothing is said of an EPUB that lost pictures and nothing else.
 ### Documents protected by a password
 <!-- id: documents-protected-password; keys: encrypted, password, locked PDF, Save a copy without the password, protected collection, FR65; src: TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Parsers/DocumentSourceCheck.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Archives/EncryptedArchive.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift, TextMouth/Archives/ZipDecryptor.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/ViewModels/ReaderViewModel+Unlock.swift -->
 
-- Some are refused with words about the password: Word 6 or 95 documents, the old XOR protection, and LibreOffice's newest OpenDocument protection (Argon2id), whose message says how to save the file without one.
+- Some are refused with words about the password: Word 6 or 95 documents, the old XOR protection, and OpenDocument files with a protection scheme TextMouth does not know.
 - A PDF, a Word (.docx or Word 97-2003 .doc) document, an OpenDocument text, spreadsheet, or presentation, or a ZIP-based book (EPUB, DAISY, comic archive, KFX) that a password protects is added locked.
   When you add one such book by itself, a question asks for its password first, with Show password, Remember this password, Cancel, Import Locked and Unlock.
   A wrong password keeps it open, and VoiceOver says "Wrong password.

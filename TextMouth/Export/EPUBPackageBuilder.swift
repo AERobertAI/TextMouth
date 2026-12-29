@@ -9,6 +9,8 @@ import TextMouthParsers
 package struct EPUBChapterFile {
     /// The file's name, inside the package's folder.
     package var name: String
+    /// EPUB 3 declares MathML per file, even when a chapter was split.
+    var hasMathML = false
 }
 
 /// What the words at a book's pictures are to a person who cannot see them,
@@ -139,16 +141,28 @@ package struct EPUBPackageBuilder {
     /// book its other pictures or its words: the chapters, written after this,
     /// have its alternative text in its place.
     private mutating func writePictures() throws {
-        // One picture may stand in several places: its file is written once.
-        var met = Set<Int>()
-        for picture in document.pictureRuns.compactMap(\.picture) where met.insert(picture.number).inserted {
-            try file.cancellation.checkCancelled()
-            guard let bytes = picture.bytes() else {
+        try Self.readPictures(in: document.pictureRuns, cancellation: file.cancellation) { picture, bytes in
+            guard let bytes else {
                 markup.missingPictures.insert(picture.number)
-                continue
+                return
             }
             try file.add("\(Self.packageFolder)/\(picture.address)", bytes, compressed: false)
             pictures.append(picture)
+        }
+    }
+
+    /// Read one file per picture, regardless of how many places it has.
+    /// The receiver must finish with it before it asks for the next.
+    static func readPictures(
+        in runs: [ExportRun], cancellation: BookExportCancellation, write: (ExportPicture, Data?) throws -> Void
+    ) throws {
+        var met = Set<Int>()
+        for run in runs {
+            guard let picture = run.picture, met.insert(picture.number).inserted else { continue }
+            try cancellation.checkCancelled()
+            // Drain bridged image and ZIP buffers before the next load,
+            // even when the export runs in one long background task.
+            try autoreleasepool { try write(picture, picture.bytes()) }
         }
     }
 
@@ -340,7 +354,8 @@ package struct EPUBPackageBuilder {
             body: lines
         )
         try file.add("\(Self.packageFolder)/\(name)", text)
-        files.append(EPUBChapterFile(name: name))
+        // Only generated markup has an unescaped opening math tag here.
+        files.append(EPUBChapterFile(name: name, hasMathML: text.contains("<math ")))
         if items.contains(where: \.isHeading) { hasHeadings = true }
         contents += items.map {
             ExportContentsEntry(level: $0.level, title: Self.name($0.text) ?? Self.untitled, address: "\(name)#\($0.id)")
@@ -490,7 +505,8 @@ package struct EPUBPackageBuilder {
         lines.append("<manifest>")
         lines.append("<item id=\"nav\" href=\"\(Self.navigationDocumentName)\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>")
         for (index, file) in files.enumerated() {
-            lines.append("<item id=\"chapter-\(index + 1)\" href=\"\(XMLEscaping.attribute(file.name))\" media-type=\"application/xhtml+xml\"/>")
+            let property = file.hasMathML ? " properties=\"mathml\"" : ""
+            lines.append("<item id=\"chapter-\(index + 1)\" href=\"\(XMLEscaping.attribute(file.name))\" media-type=\"application/xhtml+xml\"\(property)/>")
         }
         lines += pictures.map {
             "<item id=\"picture-\($0.number)\" href=\"\(XMLEscaping.attribute($0.address))\" media-type=\"\($0.kind.mediaType)\"/>" // l10n: no (EPUB file syntax)

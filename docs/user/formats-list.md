@@ -6,6 +6,7 @@ Part of [TextMouth's documentation](../../README.md).
 This list names every kind of file that TextMouth imports, in groups, with what it gets from each, whether the iPhone app reads it too, and how well it is tested.
 The pages that begin "What TextMouth reads" describe each kind in detail, and each group below links to them (start with [What TextMouth reads](what-textmouth-reads.md)).
 See [Which pictures can be described](describing-pictures.md#which-pictures-can-be-described) for the formats that let you add descriptions on the Mac and iPhone.
+Both apps read [equations](what-textmouth-reads.md#equations) in Word (.docx), PowerPoint (.pptx), OpenDocument text and presentations, EPUB, HTML, DAISY 3 and Kindle KFX.
 Adding a line: put it in its group, in the order name, extensions, what TextMouth gets, iPhone, level.
 
 ## How to read a line
@@ -24,7 +25,7 @@ The level is one of four, and it says how well tested a format is, not how good 
 "iPhone: no" means it refuses the file.
 
 ## Text files
-<!-- id: formats-list-text-files; keys: TXT, Markdown, PDF, SSML, plain text, email, EML, mbox; src: TextMouth/Parsers/PlainTextParser.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/EmailParser.swift, TextMouth/Parsers/EmailMailbox.swift -->
+<!-- id: formats-list-text-files; keys: TXT, Markdown, PDF, SSML, plain text, email, EML, mbox; src: TextMouth/Parsers/PlainTextParser.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/EmailParser.swift, TextMouth/Parsers/EmailMailbox.swift, TextMouth/Parsers/MarkdownFootnotes.swift -->
 
 Details: [Text, HTML, and PDF files](reads-text-files.md) and [Pages](reads-pages-and-limits.md).
 
@@ -36,7 +37,8 @@ Details: [Text, HTML, and PDF files](reads-text-files.md) and [Pages](reads-page
   A single message and the book’s extracted text must each fit within 64 MB.
   Test level is Basic.
 
-- Markdown (.md, .markdown): text, headings, lists, tables, emphasis, and pages where it holds page lines; iPhone: yes; Well tested.
+- Markdown (.md, .markdown) opens on Mac and iPhone with text, headings, lists, tables, emphasis, [footnotes](reads-text-files.md#footnotes-in-markdown), and pages where it holds page lines.
+  Well tested.
 - Plain text (.txt): text in any common encoding, which TextMouth recognizes or lets you choose, headings from chapter lines, underlines, and capitals, and pages from form feeds; iPhone: yes; Tested with real files.
 - PDF (.pdf): text, headings from the PDF's outline and font sizes, pages with the PDF's page labels, and recognized text for a scanned page; iPhone: yes; Tested with made samples.
 - SSML (.ssml, or .xml): text, with the speech markup it holds, and no pages; iPhone: yes; Tested with made samples.
@@ -218,11 +220,13 @@ A feed's episode becomes an audiobook, and its article an HTML book, so each is 
 - A feed that is not well formed is repaired where it can be, and refused with a reason where it can't.
 
 ## What Export writes
-<!-- id: formats-list-export; keys: Export, Convert to, BRF, PEF, RTF, WebVTT, SubRip; src: TextMouth/Services/BookExportService.swift, TextMouth/Views/Export/TextExportWriter.swift, TextMouth/Export/TimedTextWriters.swift, TextMouth/Services/Export/BrailleExportWriters.swift, TextMouth/Services/SpeechExport/SpeechExportJob.swift -->
+<!-- id: formats-list-export; keys: Export, Convert to, BRF, PEF, RTF, WebVTT, SubRip, FR126; src: TextMouth/Services/BookExportService.swift, TextMouth/Views/Export/TextExportWriter.swift, TextMouth/Export/TimedTextWriters.swift, TextMouth/Services/Export/BrailleExportWriters.swift, TextMouth/Services/SpeechExport/SpeechExportJob.swift, TextMouth/Services/Export/BookExportPictures.swift -->
 
 Details: [Exporting books](exporting-books.md), [braille](exporting-braille.md), [captions](exporting-captions.md), [audio](exporting-audio.md), and [spoken audio](exporting-spoken-audio.md).
+On the Mac and iPhone, EPUB and tagged PDF [keep pictures and their descriptions](exporting-books.md#pictures-in-an-epub) when the reading text names them and the device has the pictures.
+HTML, Markdown and Word exports keep the descriptions as text.
 
-- A book's text, from the Convert to pop-up: Markdown, HTML, RTF, Word (.docx), Word 97-2003 (.doc, on the Mac only), OpenDocument text (.odt), EPUB 3, tagged PDF, BRF, and PEF; and as plain text.
+- A book's text, from the Convert to pop-up: Markdown, HTML, RTF, Word (.docx), Word 97-2003 (.doc), OpenDocument text (.odt), EPUB 3, tagged PDF, BRF, and PEF; and as plain text.
 - An audiobook's headings as a CUE sheet or Audacity labels, and its bookmarks as Audacity labels.
 - A book's own files: the original file as it was imported, an audiobook's audio, and a recording's original take.
 - An audiobook's audio converted to M4A, M4B, Apple Lossless, FLAC, WAV, AIFF, CAF, or MP3, as one file with chapters or track by track.
@@ -241,7 +245,7 @@ Each refusal names the file and says what to do next (see [Import progress and e
   So does a Pages, Keynote, or Numbers file that cannot be read: an iWork '09 file without a PDF of its pages, a package kept as a folder, or a damaged file.
 - An .xml book in a format other than DTBook, FictionBook, Word 2003 XML, PEF, TTML or SSML, and a file with no text to read.
 - A Kindle Create package (.kpf), a Kindle book that is copy-protected or has no flowing text, and a KFX part without its book: told apart, each with its own sentence.
-- A Word document from before Word 6, a password-protected Word 6 or Word 95 document, a Word 97-2003 document with the old XOR protection, and an OpenDocument file with Argon2id protection.
+- A Word document from before Word 6, a password-protected Word 6 or Word 95 document, and a Word 97-2003 document with the old XOR protection.
   A PDF, a Word (.docx or .doc) document, an OpenDocument file, or a ZIP-based book with a password is added locked and asks for its password when opened ([Import progress and errors](import-progress-and-errors.md)).
 - A document, web archive, SSML file, DTBook, or Kindle book of more than 64 MB.
 - On the iPhone, audio whose sound only Apple's converter decodes, such as APAC in a CAF file.

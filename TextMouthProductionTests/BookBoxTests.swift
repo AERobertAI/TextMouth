@@ -247,6 +247,7 @@ final class BookBoxTests: XCTestCase {
             ("localVoiceID", { $0.localVoiceID = $1.localVoiceID }),
             ("localWPM", { $0.localWPM = $1.localWPM }),
             ("localPitch", { $0.localPitch = $1.localPitch }),
+            ("localHeadingPause", { $0.localHeadingPause = $1.localHeadingPause }),
             ("skippedHeadingIDs", { $0.skippedHeadingIDs = $1.skippedHeadingIDs }),
             ("skippedHeadings", { $0.setSkippedHeadings($1.skippedHeadings) }),
             ("waitingSkippedHeadings", { $0.waitingSkippedHeadings = $1.waitingSkippedHeadings }),

@@ -207,11 +207,13 @@ struct PlaceSnapshot: Equatable, Sendable {
     }
 
     /// The old text parsed from `bytes`, the snapshot's kept text already
-    /// read (`textBytes()`), exactly as `oldText()` parses it: a caller that
-    /// has checked the bytes reads them once.
-    func oldText(from bytes: Data) throws -> DocumentContent {
+    /// read (`textBytes()`). A Markdown edit saved before the first reading
+    /// of footnotes has places that still count the brackets.
+    func oldText(from bytes: Data, readsFootnotes: Bool = true) throws -> DocumentContent {
         let markdown = try MarkdownCacheService.cacheText(from: bytes, at: textURL, tables: record.tableReading)
-        return MarkdownCacheService.parseMultiChapterMarkdown(markdown, bookTitle: record.title, bookAuthor: record.author)
+        return ContentMarkdown.parseMultiChapterMarkdown(
+            markdown, bookTitle: record.title, bookAuthor: record.author, readsFootnotes: readsFootnotes
+        )
     }
 
     /// Removes the snapshot's folder, which this run then no longer uses. A

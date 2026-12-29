@@ -261,16 +261,18 @@ package struct KFXWalk {
         // with a floated span in it) takes the child's text, runs, and places.
         var source = node
         var textIDs: [Int] = id.map { [$0] } ?? []
-        var text = try string(of: node)
+        // A formula can be a block in its own right, without a mixed run.
+        let formula = try annotationHTML(of: node, inline: false)
+        var text = formula == nil ? try string(of: node) : nil
         var inserts: [String] = []
         var flatWords: Bool?
         var consumedChildren = false
-        if text == nil, let flat = try flatten(node, depth: context.depth + 1, active: &active) {
+        if formula == nil, text == nil, let flat = try flatten(node, depth: context.depth + 1, active: &active) {
             text = flat.text
             inserts = flat.inserts
             flatWords = flat.hasWords
             consumedChildren = true
-        } else if text == nil, looksLikeHeading(node, id: id), let only = onlyChild(of: node) {
+        } else if formula == nil, text == nil, looksLikeHeading(node, id: id), let only = onlyChild(of: node) {
             if let own = try string(of: only) {
                 text = own
             } else if let flat = try flatten(only, depth: context.depth + 1, active: &active) {
@@ -306,6 +308,13 @@ package struct KFXWalk {
 
         let bareInCell = context.parent == .soleCellChild
         let isInline = context.isInline || node[KFXSymbol.renderMode]?.symbolID == KFXSymbol.inlineRender
+        if let formula {
+            let inline = isInline || bareInCell
+            output.html += (inline ? "" : "<p>") + output.takeAnchors() + formula + (inline ? "" : "</p>")
+            output.noteBlock(inline ? nil : "p")
+            output.holdsText = true
+            return
+        }
         // The children were read into the text when it was flattened.
         let children = consumedChildren ? [] : (node[KFXSymbol.children]?.listValue ?? [])
         // A node that names another storyline holds its nodes in place.
@@ -424,14 +433,16 @@ package struct KFXWalk {
         return children[0].structValue
     }
 
-    /// Keep the usual alt text unchanged. Only Describe Pictures needs
-    /// a placeholder for an image that the ordinary walk leaves silent.
+    /// Keep the usual alt text unchanged. An export also needs the name
+    /// of a described picture, which is the same resource as for a
+    /// picture that the ordinary walk leaves silent.
     private func imageHTML(_ node: IonStruct) -> String? {
+        let name = node[175]?.stringValue ?? ""
         if let alt = node[KFXSymbol.altText]?.stringValue, hasWords(alt) {
-            return "<img alt=\"\(KFXInlineText.escaped(alt))\"/>" // l10n: no (generated markup)
+            let source = PictureMarkdown.exporting ? " src=\"kfx:\(KFXInlineText.escaped(name))\"" : "" // l10n: no (generated markup)
+            return "<img alt=\"\(KFXInlineText.escaped(alt))\"\(source)/>" // l10n: no (generated markup)
         }
         guard PictureMarkdown.includeNames else { return nil }
-        let name = node[175]?.stringValue ?? ""
         return "<img src=\"kfx:\(KFXInlineText.escaped(name))\"/>" // l10n: no (generated markup)
     }
 
@@ -546,8 +557,8 @@ package struct KFXWalk {
 
         let type = node[KFXSymbol.nodeType]?.symbolID
         if type == KFXSymbol.hiddenContent || type == KFXSymbol.vectorGraphic || type == KFXSymbol.plugin { return ("", false) }
-        if let name = try accessibleName(of: node) {
-            return hasWords(name) ? (" " + KFXInlineText.escaped(name) + " ", true) : ("", false)
+        if let html = try annotationHTML(of: node, inline: true) {
+            return (html, !html.isEmpty)
         }
         if type == KFXSymbol.image {
             guard let image = imageHTML(node) else { return ("", false) }
@@ -580,31 +591,32 @@ package struct KFXWalk {
         return words ? (" " + html + " ", true) : (html, false)
     }
 
-    /// A node's accessible name when the book gives one: math carries its
-    /// spoken form as an annotation of the kind "accessible name", and failing
-    /// that the words of its MathML.
-    private func accessibleName(of node: IonStruct) throws -> String? {
+    /// The same MathML as in an EPUB. Take the accessible name when the
+    /// formula cannot be read. Names without math apply only to inline
+    /// objects, as before. Never put the book's raw markup into our HTML.
+    private mutating func annotationHTML(of node: IonStruct, inline: Bool) throws -> String? {
         guard let annotations = node[KFXSymbol.annotations]?.listValue else { return nil }
-        var mathML: String?
-        for annotation in annotations {
-            guard let members = annotation.structValue, let kind = members[KFXSymbol.annotationKind]?.symbolID,
-                  let text = try string(of: members) else { continue }
-            if kind == KFXSymbol.accessibleName { return text }
-            if kind == KFXSymbol.mathML, mathML == nil { mathML = text }
+        try spend(annotations.count)
+        // An annotation can name a string stored in a separate fragment.
+        // Only resolve the accessible name if this object needs one.
+        func value(_ kind: Int) throws -> String? {
+            try annotations.firstResult { annotation in
+                guard let members = annotation.structValue, members[KFXSymbol.annotationKind]?.symbolID == kind else { return nil }
+                return try string(of: members)
+            }
         }
-        guard let mathML else { return nil }
-        // The words of the markup: its text between the tags.
-        var words: [String] = []
-        var current = ""
-        var insideTag = false
-        for character in mathML {
-            if character == "<" { insideTag = true; if !current.isEmpty { words.append(current); current = "" } }
-            else if character == ">" { insideTag = false }
-            else if !insideTag { current.append(character) }
+        // An inline object keeps a word on either side apart.
+        func spaced(_ html: String) -> String { inline ? " " + html + " " : html }
+        if let mathML = try value(KFXSymbol.mathML) {
+            try spend(mathML.utf8.count)
+            if mathML.utf8.count <= EquationReader.maximumBytes,
+               let equation = EquationXML.equation(in: Data(mathML.utf8)) { return spaced(equation.mathML) }
+        } else if !inline {
+            return nil
         }
-        if !current.isEmpty { words.append(current) }
-        let joined = words.joined(separator: " ")
-        return hasWords(joined) ? joined : nil
+        guard let text = try value(KFXSymbol.accessibleName) else { return nil }
+        guard hasWords(text) else { return inline ? "" : nil }
+        return spaced(KFXInlineText.escaped(text))
     }
 
     // MARK: Headings and inline HTML

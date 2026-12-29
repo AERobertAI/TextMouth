@@ -17,42 +17,46 @@ What each format keeps and leaves out is in [Exporting books](../../user/exporti
   TextMouth/Export/ holds the writers and what they read:
 
 ### The document, the walker, and the first writers
-<!-- id: document-walker-first-writers; keys: ExportDocument, MarkdownTree, chapter markers, HTML export, RTF export, Word export, page breaks, BCP 47; src: TextMouth/Export/ExportDocument.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/TextExportFileWriter.swift, TextMouth/Export/HTMLExportWriter.swift, TextMouth/Export/RTFExportWriter.swift, TextMouth/Platform/macOS/Services/Export/WordDocExportWriter.swift, TextMouth/Export/XHTMLMarkup.swift, TextMouth/Base/XMLEscaping.swift, TextMouth/Parsers/MarkdownMarker.swift -->
+<!-- id: document-walker-first-writers; keys: ExportDocument, MarkdownTree, chapter markers, HTML export, RTF export, Word export, page breaks, BCP 47; src: TextMouth/Export/ExportDocument.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/TextExportFileWriter.swift, TextMouth/Export/HTMLExportWriter.swift, TextMouth/Export/RTFExportWriter.swift, TextMouth/Export/WordDocExportWriter.swift, TextMouth/Export/XHTMLMarkup.swift, TextMouth/Base/XMLEscaping.swift, TextMouth/Parsers/MarkdownMarker.swift, TextMouth/Parsers/MarkdownFootnotes.swift -->
 
-- ExportDocument, the model every writer reads.
-  For a writer that asks (EPUB, since 0.4.1) it also says where each chapter begins (chapterStarts, ExportChapterStart).
-  It says where each page begins (ExportPageBreak: the block case .pageBreak between blocks, ExportRun.pageBreak inside text, and ExportTable.cellPages for a page that starts in a table cell, ExportCellPage).
-  It says the places the book's contents point at (ExportNavigationTarget: .navigationTarget between blocks and ExportRun.navigationTarget inside text).
+- Every writer reads `ExportDocument`.
+  EPUB asks for chapter starts (`chapterStarts`, `ExportChapterStart`).
+  `ExportPageBreak` goes between blocks (`.pageBreak`), in text (`ExportRun.pageBreak`) or in a cell (`ExportTable.cellPages`, `ExportCellPage`).
+  `ExportNavigationTarget` goes between blocks (`.navigationTarget`) or in text (`ExportRun.navigationTarget`).
   The target is a heading annotation of content.md that a converted book carries for a contents entry naming a styled paragraph, an anchor, or a deeper entry of a Kindle book.
   ExportContentsItem is one entry of the contents, a heading or a target.
   All three are read where the reader reads them.
-- ExportDocumentWalker, the one walk of content.md, which reads cmark-gfm's own tree (MarkdownTree), since Markdown stays the base.
-  It joins the parts of a numbered list that counts backwards or jumps (NumberedListParts) into one ExportList, whose items keep their numbers (ExportListItem.number).
+- `ExportDocumentWalker` reads cmark-gfm's tree of `content.md` (`MarkdownTree`).
+  Markdown footnotes keep the reader's numbering across chapters.
+  Empty links give no runs, so Markdown, HTML, EPUB and DOCX get each note once, as a numbered item in place.
+  It joins the parts of a list that counts backwards or jumps (`NumberedListParts`) in one `ExportList`, keeping each jump (`ExportListItem.number`).
   A lettered or Roman list has a comment on its first item in each part, read as `NumberedListParts.Style` by both the export and Formatted Text.
   HTML and EPUB write them as `value`, Word and OpenDocument as numbering of their own, RTF and braille as words (`ExportList.numbers`), and Markdown writes the parts again.
-  It splits the text into chapters at the markers exactly as the reader does, so text before the first marker is left out, as the reader leaves it out.
+  Like the reader it splits at chapter markers, omitting text before the first.
   ExportWalkOptions says what the walk keeps besides the words, and a writer asks for it in TextExportFileWriter.walkOptions:
   - .plain keeps nothing more (Markdown, RTF, Word, and OpenDocument);
   - .pages the page markers (HTML, BRF, and PEF, PG15);
   - .bookStructure the chapters, page markers, navigation targets, and pictures (EPUB).
 
-  The decoding of a marker line is MarkdownMarker (Parsers/MarkdownMarker.swift), shared with the reader and the exporters; the walk keeps the words that follow a marker on the same line.
+  `MarkdownMarker` decodes a marker line for both walks, keeping any words after the marker.
   A target in a table cell is a place before the table; a page that starts in a cell stays in it.
-  The walk holds the reader's nesting limit, 128 quotes or lists and 272 levels of tree ([MarkdownNesting](../shared-helpers-values.md#markdownnesting)), and runs on MarkupGuard.onLargeStack, since content.md is untrusted: Edit Text and a file's own text can put any depth in it.
+  The walk runs on `MarkupGuard.onLargeStack` with the reader's [nesting limits](../shared-helpers-values.md#markdownnesting) of 128 quotes or lists and 272 tree levels.
   A chapter that nests past it throws ExportWalkError.nestedTooDeeply(chapter:limit:), naming the chapter by its number, or none for a text with no chapter markers.
   BookExportWording.nestedTooDeeply(chapter:limit:) words it: "Chapter 1 of this book nests quotes, lists, or emphasis more than 128 levels deep, which TextMouth can't export safely.
   Choose Edit Text, flatten the nesting, and save; then export again."
   A walk with no decider, where nobody can be asked, names it after the file like any writer's failure, writes nothing for the book, and exports the others (BookExportNestingTests).
   A walk with one asks it what to do with the chapter (see [Exports: a chapter nested too deeply](exports-deep-chapter.md)).
 - TextExportWriter, the writer protocol, with the TextExportWriters.all registry, the TextExportConversion erasure, and the dialog's options state (TextExportOptionsState).
-- HTMLExportWriter with XMLEscaping, RTFExportWriter, and WordDocExportWriter, which is Apple's .docFormat from TextMouth's RTF.
-  HTMLExportWriter and EPUBExportWriter write their blocks through XHTMLMarkup (Export/XHTMLMarkup.swift), so a heading, a list, or a table is written once.
+- HTMLExportWriter with XMLEscaping, RTFExportWriter, and WordDocExportWriter.
+  HTML and EPUB share `XHTMLMarkup` for blocks.
+  It writes `ExportRun.equation` as MathML while the run holds the whole [reading](page-markers.md#the-comment-after-an-equation).
+  Text and braille writers take the run's words.
   They write their contents lists through ExportContentsList (the same file): one list for each item, a heading that rises out of a skipped level joining its sibling's list and an entry above the outermost level lowering it.
   Both write a page's start through XHTMLMarkup.pageBreakMarkup(_:): an empty `span` with the role `doc-pagebreak`, named by the page's label, and in an EPUB its `epub:type` too.
   ExportBookDetails.languageTag accepts a language only if it is a well-formed BCP 47 tag, for HTML, PEF, and EPUB; knownLanguage leaves out "und" too, for Word and OpenDocument.
 
 ### Word (.docx) and OpenDocument
-<!-- id: docx-odt-writers; keys: DOCXExportWriter, DOCXBody, ODTExportWriter, ODTBody, WordProcessorLook, outlineLvl, startOverride, list-header; status: incomplete; issues: FR47; src: TextMouth/Export/DOCXExportWriter.swift, TextMouth/Export/DOCXBody.swift, TextMouth/Export/ODTExportWriter.swift, TextMouth/Export/ODTBody.swift, TextMouth/Export/WordProcessorLook.swift, TextMouth/Export/ExportTextDirection.swift, TextMouthModuleTests/DOCXExportWriterTests.swift, TextMouthModuleTests/ODTExportWriterTests.swift -->
+<!-- id: docx-odt-writers; keys: DOCXExportWriter, DOCXBody, WordDocExportWriter, ODTExportWriter, ODTBody, WordProcessorLook, outlineLvl, startOverride; src: TextMouth/Export/DOCXExportWriter.swift, TextMouth/Export/DOCXBody.swift, TextMouth/Export/WordDocExportWriter.swift, TextMouth/Parsers/CompoundFileWriter.swift, TextMouth/Export/ODTExportWriter.swift, TextMouth/Export/ODTBody.swift, TextMouth/Export/WordProcessorLook.swift, TextMouth/Export/ExportTextDirection.swift, TextMouthModuleTests/DOCXExportWriterTests.swift, TextMouthModuleTests/WordDocExportWriterTests.swift, TextMouthModuleTests/ODTExportWriterTests.swift -->
 
 TextMouth writes both formats itself (FMT29), on both platforms, since Apple's writers make a heading only larger bold text.
 
@@ -70,7 +74,7 @@ TextMouth writes both formats itself (FMT29), on both platforms, since Apple's w
 - Direction: the book's language decides, and in a book with none each paragraph's first letter (ExportTextDirection, which the EPUB's direction uses too).
   A .docx marks right-to-left words with `w:rtl` as well, and those alone (ExportTextDirection.Stretches): the standard leaves open what the mark does to other letters.
 - A page's start and a contents place write nothing, and a picture is its alternative text.
-- The .doc is still Apple's writer's, on the Mac alone; a writer of TextMouth's own is FR47.
+- `WordDocExportWriter` writes .doc on both apps via `WordProcessorBlocks` and `CompoundFileWriter`.
 
 ### The ZIP file of an export
 <!-- id: export-zip-file; keys: ExportZIPFile, FailureWording, verify, CRC, two passes, chunk, disk full, afterEachFile; src: TextMouth/Export/ExportZIPFile.swift, TextMouthModuleTests/ExportZIPFileTests.swift -->
@@ -101,6 +105,7 @@ EPUB, Word, and OpenDocument exports are written through ExportZIPFile.write(to:
     - A chapter of only page markers joins the next file, or the previous one at the end.
   - OEBPS/nav.xhtml: the contents nested by level from ExportContentsList, and the hidden page list.
   - OEBPS/content.opf:
+    - Only chapter files containing MathML have `properties="mathml"`, even when a chapter spans files.
     - The identifier: urn:uuid and the book's library identity in lower case, or a new UUID for a book without one.
     - The title and creator.
     - The language: "und" and dir="auto" on every block when the book names none or says "und".
@@ -111,22 +116,22 @@ EPUB, Word, and OpenDocument exports are written through ExportZIPFile.write(to:
     - page-progression-direction="rtl" with dir="rtl" for a right-to-left language or script (ExportTextDirection.isRightToLeft(language:): the script subtag when there is one, else the language, ku, sd, ks, and ug being assumed neither way).
 
 ### An EPUB's pictures
-<!-- id: epub-pictures-writer; keys: ExportPictureFinder, keepsPictures, BookExportPictures, pictureLosses, alternativeText, isStill, 64 MB, DR22; src: TextMouth/Export/ExportPicture.swift, TextMouth/Services/Export/BookExportPictures.swift, TextMouth/Parsers/KindlePictures.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/EPUBPackageBuilder.swift, TextMouth/Services/BookExportService.swift, TextMouthProductionTests/BookExportPictureTests.swift, TextMouthProductionTests/EPUBExportPictureTests.swift, TextMouthProductionTests/ExportPictureTests.swift, TextMouthProductionTests/KindlePictureTests.swift -->
+<!-- id: epub-pictures-writer; keys: ExportPictureFinder, keepsPictures, BookExportPictures, pictureLosses, alternativeText, isStill, DR22, FR126; src: TextMouth/Export/ExportPicture.swift, TextMouth/Services/Export/BookExportPictures.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/EPUBPackageBuilder.swift, TextMouth/Services/BookExportService.swift, TextMouthProductionTests/BookExportPictureTests.swift, TextMouthProductionTests/EPUBExportPictureTests.swift, TextMouthProductionTests/ExportPictureTests.swift, TextMouthProductionTests/KindlePictureTests.swift -->
 
-A walk with `keepsPictures` gives each picture that its `ExportPictureFinder` has a run of its own (`ExportRun.picture`), whose text is the alternative text, in a table's cell too (`ExportTable.pictureCells`); any other picture is those words.
+A walk with `keepsPictures` gives each picture the finder can read a run of its own (`ExportRun.picture`), even in a table cell (`ExportTable.pictureCells`).
+Each occurrence keeps its own alternative text.
+Those words stand alone if the picture is missing.
 
-- `BookExportPictures` is the finder `BookExportService` makes for a writer that keeps pictures.
-  It finds each source that content.md names in the book's own file, an EPUB or, through `KindlePictures`, a KF8 book, so nothing new is stored and no book is read again.
-- The file is opened at the first picture named and never downloaded.
-  Each picture is read once to be checked and again to be written, so one at a time is in memory.
-- A source is relative to its chapter's document, which content.md doesn't name.
-  One that names a single file from every folder of documents is that file.
-  One that names several is read from its chapter's document ([Each chapter's document](../formatted-text-own.md#each-chapters-document)), while the text still has the book's chapters; no picture is guessed.
-- `ExportPictureKind` tells JPEG, PNG, GIF, and WebP by their first bytes, never by a name.
-- `EPUBPackageBuilder` writes the pictures before the chapters, so one that can't be read any longer is its words there, and costs the book nothing else.
-- The metadata has `alternativeText` only when every picture has words that say what it shows, and "Image, no description." says nothing (`isUndescribed`); its hazard is "none" only when every picture is sure to be still (`isStill`).
-- What was left out is `BookExportOutcome.pictureLosses`: `BookExportWording.picturesLeftOut(_:)` names it at the end, `didEverything` is false, and BOOK_EXPORT_PICTURES logs why.
-- Once Stop is pressed no picture is read, and the check of the written file looks for it before each entry.
+- `BookExportService` gives both [the check](exports.md#the-check-for-missing-pictures) and the conversion [a finder](exports.md#finding-pictures-in-a-book) for each book.
+  `EPUBPackageBuilder` reads each distinct picture again before writing the chapters, releases its bytes and lists only the files written in the manifest.
+  Every image has an `alt` attribute, empty for a picture without a description.
+  A failed second read leaves the picture's words where it stood.
+  Stop is checked between pictures and between entries during verification.
+- The metadata claims `alternativeText` only when every picture has a description.
+  A note that a picture lacks a description does not qualify (`isUndescribed`).
+  The hazard is "none" only when every picture is sure to be still (`isStill`).
+- `BookExportWording.picturesLeftOut(_:)` supplies both the notice and the final sentences.
+  `BookExportOutcome.pictureLosses` makes `didEverything` false and `BOOK_EXPORT_PICTURES` logs the count and reasons.
 
 ### EPUB links and targets
 <!-- id: epub-links-targets; keys: EPUBCheck, RSC-020, URL escaping, navigation target, Untitled, contents entry, anchor; src: TextMouth/Export/EPUBExportWriter.swift, TextMouth/Export/EPUBLinkAddress.swift -->
@@ -284,7 +289,7 @@ Other languages have [rules and signs of our own](#braille-rules-of-our-own).
   BookExportSheet gives the Export button BookExportWording.exportWaitsHint meanwhile.
 
 ### How the dialog and the job use the writers
-<!-- id: how-dialog-job-use-writers; keys: BookExportConversion, converted files, failure sentence, picker choices, export tests, EPUBCheck tests, Word export failure; src: TextMouth/Services/BookExportService.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Models/BookExportWording+App.swift, TextMouth/Views/Export/BookExportSheet.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Export/TextExportFileWriter.swift, TextMouth/Platform/macOS/Services/Export/WordDocExportWriter.swift, Scripts/test/areas.conf, TextMouthProductionTests/EPUBExportWriterTests.swift, TextMouthProductionTests/EPUBExportWriterNavigationTests.swift, TextMouthProductionTests/EPUBLinkAddressTests.swift, TextMouthProductionTests/ExportContentsListTests.swift, TextMouthProductionTests/ExportDocumentWalkerStructureTests.swift, TextMouthProductionTests/EPUBExportRoundTripTests.swift, TextMouthProductionTests/EPUBExportRealBooksTests.swift, TextMouthProductionTests/EPUBCheckTests.swift, TextMouthProductionTests/MarkdownExportWriterTests.swift -->
+<!-- id: how-dialog-job-use-writers; keys: BookExportConversion, converted files, failure sentence, picker choices, export tests, EPUBCheck tests, Word export failure; src: TextMouth/Services/BookExportService.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Models/BookExportWording+App.swift, TextMouth/Views/Export/BookExportSheet.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Export/TextExportFileWriter.swift, TextMouth/Export/WordDocExportWriter.swift, Scripts/test/areas.conf, TextMouthProductionTests/EPUBExportWriterTests.swift, TextMouthProductionTests/EPUBExportWriterNavigationTests.swift, TextMouthProductionTests/EPUBLinkAddressTests.swift, TextMouthProductionTests/ExportContentsListTests.swift, TextMouthProductionTests/ExportDocumentWalkerStructureTests.swift, TextMouthProductionTests/EPUBExportRoundTripTests.swift, TextMouthProductionTests/EPUBExportRealBooksTests.swift, TextMouthProductionTests/EPUBCheckTests.swift, TextMouthProductionTests/MarkdownExportWriterTests.swift -->
 
 - Who may write it: BookExportService ([Exports](exports.md)), off the main thread and one book at a time.
   BookExportService.plan(_:kinds:conversions:in:fileExists:) plans a converted kind's files as .converted sources (BookExportFile.Source), each named with the writer's extension in place of the Markdown's and made unique like any other name.
@@ -294,7 +299,7 @@ Other languages have [rules and signs of our own](#braille-rules-of-our-own).
   BookExportService.files(of:for:conversions:) converts a copied or an already converted file, so that choosing another writer replaces the Markdown the offer lists.
   BookExportService.writeConverted reads content.md as the reader does (MarkdownCacheService.cacheText), walks it, and has the writer write it to a scratch file, which is moved into place as every exported file is.
   A writer that cannot write a book throws a TextExportError, whose sentence the export names after the file, as in "Couldn't export FILE NAME: SENTENCE" (BookExportWording.failureSentence), and the other books still export.
-  WordDocExportWriter.failureSentence is the Word writer's, for a book Apple's reader or writer refuses.
+  `WordDocExportWriter.failureSentence` is for a document past the .doc offset limit.
   The sentence is in the interface language; BookExportFailure.logReason is its English, which BOOK_EXPORT_FAILED writes, so the debug log stays English.
 - How others observe it: the checkbox's words follow the picker (BookExportWording.name(of:convertedTo:), hint(for:convertedTo:), and choiceLabel(kind:bookCount:availableItemCount:fileCount:byteCount:inCloudCount:convertedTo:)).
   BookExportWording.choiceLabel gives no size while a writer is chosen, since a converted file's size is known only once it is written.
@@ -304,7 +309,7 @@ Other languages have [rules and signs of our own](#braille-rules-of-our-own).
   - The host-free bundle has the Word and OpenDocument writers' tests, which read every file back with TextMouth's own readers, ExportZIPFileTests, and ExportPageMarkersTests (the pages in the walk, HTML, and the braille blocks).
     BraillePrintPageNumberTests and BrailleLayoutPrintPageTests hold Braille Formats' own examples.
   - The EPUB writer's tests are:
-    - ExportPictureTests, EPUBExportPictureTests, BookExportPictureTests, and KindlePictureTests (the pictures: the walk, the package, the finder, and a KF8 book's records),
+    - ExportPictureTests, EPUBExportPictureTests, BookExportPictureTests, PictureFormatTests, and KindlePictureTests (the walk, the package, the finder and a reading of the result),
     - EPUBExportWriterTests (the package, with the clock fixed so the bytes are the same each run, the failures, and, in EPUBExportWriterNavigationTests, its contents and page list),
     - EPUBLinkAddressTests,
     - ExportContentsListTests (the structure of skipped levels, and 300 seeded random sequences),

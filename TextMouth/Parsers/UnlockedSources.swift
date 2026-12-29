@@ -170,6 +170,10 @@ package enum ProtectionDetector {
     ///   available to rows until the new one is ready.
     package static func scheme(ofFileAt url: URL, format: BookFormat, afterReplacement: Bool = false) -> ProtectionScheme? {
         guard format == .pdf || format == .doc || zipFormats.contains(format) else { return nil }
+        #if os(macOS)
+        // Even the unlock's second look must leave the saved answers alone.
+        if TextMouthRuntime.isTerminalCommand { return look(at: url, format: format) }
+        #endif
         // (A .docx may be a ZIP archive with a password or an encrypted package.)
         let path = url.standardizedFileURL.path
         // A file that is only in the cloud is not looked at: any read would
@@ -208,7 +212,7 @@ package enum ProtectionDetector {
             return LegacyWordEncryption.isOpenable(data) ? .wordBinary : nil
         }
         if !EncryptedArchiveGuard.encryptedNames(inFileAt: url).isEmpty { return .zip }
-        // A newer or unknown scheme is not asked about: the reader refuses it
+        // An unknown scheme is not asked about: the reader refuses it
         // in words (`DocumentSourceCheck`).
         if openDocumentFormats.contains(format), OpenDocumentDecryptor.protection(ofFileAt: url) == .openable {
             return .openDocument
@@ -361,8 +365,12 @@ package enum UnlockedSources {
                 }
             } catch ZipDecryptor.Failure.tooLarge {
                 throw UnlockFailure.tooLarge
+            } catch ZipDecryptor.Failure.unsupported {
+                throw UnlockFailure.unsupported
             } catch is DocumentTooLargeError {
                 throw UnlockFailure.unsupported
+            } catch where error is ImportCancelled || error is CancellationError {
+                throw error
             } catch {
                 throw UnlockFailure.damaged
             }

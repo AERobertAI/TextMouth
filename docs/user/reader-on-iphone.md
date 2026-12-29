@@ -200,7 +200,7 @@ Plain text, until you choose, is the text described under Book content above.
   The book goes on playing, and Plain text shows it as before.
 
 ## The formatted text's structure
-<!-- id: iphone-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift -->
+<!-- id: iphone-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift, TextMouthiOSUITests/FormattedTextTreeUITests.swift -->
 
 Formatted text shows how the chapter is laid out as well as its paragraphs, headings, and page breaks.
 The words are the same as in Plain text, and so are the speech and the highlight that follows it.
@@ -220,7 +220,7 @@ The words are the same as in Plain text, and so are the speech and the highlight
   VoiceOver's list of form controls shows the boxes without their words.
 - A dividing line between scenes (a horizontal rule in the book's Markdown) is not shown.
   HTML written into the book's Markdown is not shown either, and it is not read aloud.
-  A link to a web or mail address is a link (see the next section); any other link is shown as its words, and only its words.
+  TextMouth's page has links for Markdown footnotes, web and mail addresses, and shows only the words of other links.
 - A book with a password, a chapter that is nested too deeply for TextMouth to read the structure of, and a book whose saved text can't be read just then show paragraphs, headings, and page breaks.
   An audiobook has no text to format.
 - For a long chapter the page takes a moment longer to appear, since the chapter's structure is read first, and the page you were on, if any, stays until the new one replaces it.
@@ -239,14 +239,29 @@ Limits today:
 - VoiceOver says "Row header Column header" as well as its name on a table's first cell, the one in the first row and column, however TextMouth marks that cell.
   No other cell has extra words.
 
+### Equations
+<!-- id: iphone-formatted-equations; keys: VoiceOver, MathML, fraction; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Views/Reader/FormattedTextScript.swift -->
+
+TextMouth's page keeps the parts of a complete [equation](what-textmouth-reads.md#equations) for VoiceOver to explore.
+The highlight follows the equation as a whole, even when the voice is reading just the top of a fraction.
+
+### Markdown footnotes
+<!-- id: iphone-markdown-footnotes; keys: Footnote 1, Return to previous reading position, Go To; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouthiOSUITests/FormattedTextTreeUITests.swift -->
+
+Double-tap a [Markdown footnote](reads-text-files.md#footnotes-in-markdown) link, such as "Footnote 1", to move the text and VoiceOver to the note.
+Speech keeps its place.
+Return, after Go To, brings you back to the very link you pressed.
+VoiceOver calls the button "Return to previous reading position".
+On a hardware keyboard, press Command-Left Bracket.
+
 ## Web links in formatted text
 <!-- id: iphone-formatted-text-links; keys: web link, mail link, Open, Cancel, Ask before opening web links, mail app, Copy Link, touch and hold; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextLinks.swift, TextMouth/Services/FormattedText/FormattedTextLinkPolicy.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Models/BookContentWording.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift -->
 
 A link in a chapter to a web address (http or https) or to a mail address (mailto) is a link in the formatted text.
-In TextMouth's own page any other link stays its words; in a book's own pages a link to another place in the book moves the text there (see the next section).
+A link within the book can also take you to a Markdown footnote or to another place in the book's own pages (see the next section).
 A link changes nothing about the speech or the highlight.
 
-- VoiceOver reads a link's words and then "Link".
+- VoiceOver reads a web or mail link's words and then "Link".
   A double tap on it asks "Open example.com in your browser?", naming only the site; a mail link asks "Write to someone@example.com in your mail app?"
 - The question has two buttons, Cancel and Open.
   Cancel comes first and is the default; Open opens the link in your browser or mail app.
@@ -345,6 +360,7 @@ An audiobook's [Book Settings](book-information.md) begins with its speed and pi
 The controls are the Mac's, with the same words (see [Reader windows](reader-windows.md#a-books-own-settings)):
 - Audio speed, which VoiceOver reads as "Audio speed, 1.25 times speed", and Audio pitch under it, "Audio pitch, 1.25 times pitch", each a slider that moves by 0.05 times, the pitch from 0.5 to 2 times.
   The pitch changes the sound of the recording without changing its speed, and its costs are in [Speed and pitch](reads-audiobooks.md#speed-and-pitch).
+- [Pause between headings](book-information.md#pause-between-headings), the same slider as in a text book.
 - When this book ends, a row that opens its choices.
 - Save to Global Settings, which makes the book's speed and pitch the defaults of every audiobook without its own, and Reset.
   Its words are Reset to Normal Speed and Pitch while both defaults are normal, and Reset to Global Settings once either is another.

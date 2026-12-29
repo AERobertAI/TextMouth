@@ -158,7 +158,11 @@ extension LibraryViewModel {
         do {
             try access.requireOnThisMac(book, reading: .textCache)
             guard access.presence(of: cacheURL) == .present else { return .unreadable }
-            let content = try access.read(cacheURL) { try MarkdownCacheService.loadFromCache(for: book) }
+            // A Markdown book awaiting its first reader stamp counted the
+            // brackets of a note when these places were saved (FMT66).
+            let content = try access.read(cacheURL) {
+                try MarkdownCacheService.loadFromCache(for: book, readsFootnotes: PageReaderVersions.markdownNoteChange(of: book) == nil)
+            }
             // A content.md that went to the cloud while it was read may have
             // been read only in part.
             try access.requireOnThisMac(book, reading: .textCache)

@@ -561,9 +561,12 @@ enum BookContentAnalysisService {
         }
         // A record whose content.md predates its format's page reader is not
         // recovered either while the launch re-read is switched on: the book
-        // is read again for its pages (PG09).
+        // is read again for its pages (PG09). A row whose cache is older
+        // than the record's comes first: TextMouth stopped before the row
+        // took that run's moved places, and an update can follow the stop.
+        // The next launch then reads the pages with the places in step.
         guard info.state.cacheFormatVersion == MarkdownCacheService.currentCacheVersion,
-              !PageReaderVersions.isDueForPages(
+              MarkdownCacheService.isCacheOutdated(stored: book.cacheFormatVersion) || !PageReaderVersions.isDueForPages(
                   format: book.format, stored: info.state.pageReaderVersion, tables: info.metadata.tableReading ?? book.tableReading,
                   brailleTable: info.metadata.brailleTable ?? book.brailleTable
               ),

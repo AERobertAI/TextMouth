@@ -54,6 +54,7 @@ final class ExportPageMarkersTests: XCTestCase {
         XCTAssertEqual(HTMLExportWriter().walkOptions, .pages)
         XCTAssertFalse(ExportWalkOptions.pages.keepsNavigationTargets || ExportWalkOptions.pages.keepsChapters || ExportWalkOptions.pages.keepsPictures)
         XCTAssertEqual(DOCXExportWriter().walkOptions, .plain)
+        XCTAssertEqual(WordDocExportWriter().walkOptions, .plain)
         XCTAssertEqual(ODTExportWriter().walkOptions, .plain)
         XCTAssertEqual(RTFExportWriter().walkOptions, .plain)
         XCTAssertEqual(ExportBlock.pageBreaks(in: try document(Self.book).blocks).map(\.label), ["iv", "1", "2", "3", "4", "5"])

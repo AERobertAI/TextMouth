@@ -143,13 +143,16 @@ Under hosted tests System is English with `en_US`, and both schemes (`TextMouth`
 
 Each app ships one `Strings.pack` and no table of Apple's.
 The build phase "Pack interface text" (`project.yml`) builds the pack from the catalog with `Scripts/l10n/pack.py`, writes each language's `InfoPlist.strings`, and removes any Localizable table of Apple's that an earlier build left (`--remove-apple-tables`).
+For `build`, `verify` and `corrupt-fixture`, pass the same `--platform` as the app's build phase.
+The default is `macosx`.
+Both `iphoneos` and `iphonesimulator` leave out the [Mac Terminal commands](../architecture/terminal.md#one-request).
 A Debug build, the tests' host, is named TextMouth Test: the phase writes `TEXTMOUTH_TEST_DISPLAY_NAME` (`project.yml`) into each `InfoPlist.strings` as `CFBundleDisplayName`, so the Dock, the app switcher, and VoiceOver tell it from the installed app.
 A Release build keeps the name TextMouth, and `make check` fails one that a test name reached.
 Three checks hold it:
 - `make l10n-check` runs `verify_packs.py`, with the probe in `Scripts/l10n/pack-probe/`.
   It compiles the catalog with `xcstringstool` in a folder of its own and compares the engine with Apple's lookup there, for every ID in every language at 13 counts.
   It also checks the system's choice of language for 52 preference lists;
-- `InterfaceTextShippedPackTests`, on both apps, compares the shipped pack with the catalog, and checks that the bundle holds the 25 languages and no table of Apple's;
+- `InterfaceTextShippedPackTests` compares the shipped pack with the catalog entries for that platform and checks that the bundle holds the 25 languages and no table of Apple's.
 - `make check` fails an app that ships a table of Apple's, or a `.lproj` folder without its `InfoPlist.strings`.
 
 A new language needs its plural rule in `PluralRules`, which `InterfaceTextTests` checks against Apple's own rule.

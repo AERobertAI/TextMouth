@@ -35,19 +35,25 @@ final class PhoneBookTextEditingTests: XCTestCase {
     }
 
     /// Put Back is an ordinary committed edit. It cannot displace an
-    /// editor, drops no current edit and rolls an invalid save back.
+    /// editor, drops no current edit and rolls an invalid save back. A
+    /// numbered equation must survive the editor and Kept Copies intact.
     func testPutBackKeepsTheCurrentEditAndRefusesAnEmptyText() async throws {
-        let fixture = try makeFixture("Put Back")
+        let payload = Data(Equation.token("x", "mi").mathML.utf8).base64EncodedString()
+        let stored = Self.twoChapters + "\n\nSee x<!-- math: 23 -->.\n\n<!-- math 23: \(payload) -->"
+        let fixture = try makeFixture("Put Back", markdown: stored)
         let book = fixture.book
         let package = book.tmbDirectory
         let editor = try await open(fixture)
         let original = editor.text
+        XCTAssertTrue(original.utf8.elementsEqual(stored.utf8))
         let url = MarkdownCacheService.cacheURL(for: book)
         _ = try XCTUnwrap(BookTextEditSessions.keepCopy(of: url, bytes: Data(original.utf8)))
         let copy = try XCTUnwrap(PhoneKeptCopy.list(in: package).first)
+        XCTAssertTrue(try copy.text(in: package).utf8.elementsEqual(stored.utf8))
         let current = original + "\nAnother paragraph.\n"
         let saved = await editor.save(current)
         XCTAssertEqual(saved, .saved(announcement: BookTextEditWording.updated))
+        XCTAssertEqual(try Data(contentsOf: url), Data(current.utf8))
         let blocked = await fixture.editing.putBack(copy, for: book, in: fixture.world.library)
         guard case .refused = blocked else { return XCTFail("Took over the editor") }
         await editor.close()
@@ -312,6 +318,21 @@ final class PhoneBookTextEditingTests: XCTestCase {
         XCTAssertFalse(fixture.editing.isOpen(book.id))
         XCTAssertEqual(try contentMarkdown(of: book), edited, "closing wrote over the edit taken")
         XCTAssertEqual(fixture.said.words, [], "the editor's own screen says what a save came to")
+    }
+
+    /// A draft mark at the end of a line must survive opening. Finishing
+    /// it in the phone editor saves the author's characters, escapes too.
+    func testAnUnfinishedMarkdownFootnoteCanBeCompletedOnThePhone() async throws {
+        let draft = "See bill no\\. 6.[^\n\n[^cost]: €42\\.\n"
+        let fixture = try makeFixture("Phone Edit Text Footnotes", markdown: draft)
+        let document = try await open(fixture)
+        XCTAssertEqual(Data(document.text.utf8), Data(draft.utf8))
+        let edited = draft.replacingOccurrences(of: "[^\n", with: "[^cost]\n")
+        let outcome = await document.save(edited)
+        XCTAssertEqual(outcome, .saved(announcement: BookTextEditWording.updated))
+        await document.close()
+        XCTAssertEqual(try Data(contentMarkdown(of: fixture.book).utf8), Data(edited.utf8))
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: fixture.book.filePath)), Data(draft.utf8))
     }
 
     /// A save of the text content.md already holds takes nothing and says

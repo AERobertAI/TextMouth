@@ -140,10 +140,29 @@ package enum ZipCentralDirectory {
         listingFollows: Bool = true,
         onUncounted: () throws -> Void
     ) rethrows -> [ZipDirectoryRecord]? {
-        guard let source = Source(fileAt: url),
-              let end = try endRecord(
-                  in: source, anywhere: source.read(at: 0, count: 2) == [0x50, 0x4B], checkingCancellation: check
-              ),
+        guard let source = Source(fileAt: url) else { return nil }
+        return try records(in: source, checkingCancellation: check, listingFollows: listingFollows, onUncounted: onUncounted)
+    }
+
+    /// The records of a ZIP archive held in memory (`data`), using the same
+    /// central-directory checks and limits as `records(ofFileAt:...)`.
+    package static func records(
+        of data: Data, checkingCancellation check: () throws -> Void = {},
+        listingFollows: Bool = false,
+        onUncounted: () throws -> Void = {}
+    ) rethrows -> [ZipDirectoryRecord]? {
+        try records(in: Source(data), checkingCancellation: check, listingFollows: listingFollows, onUncounted: onUncounted)
+    }
+
+    /// Shared central-directory reader for a file or an in-memory archive.
+    private static func records(
+        in source: Source, checkingCancellation check: () throws -> Void,
+        listingFollows: Bool,
+        onUncounted: () throws -> Void
+    ) rethrows -> [ZipDirectoryRecord]? {
+        guard let end = try endRecord(
+            in: source, anywhere: source.read(at: 0, count: 2) == [0x50, 0x4B], checkingCancellation: check
+        ),
               end.directorySize <= largestDirectory,
               let directory = listingFollows
                   ? source.read(at: end.directoryOffset, count: Int(end.directorySize))

@@ -65,7 +65,7 @@ struct DAISYPictures: BookPictureSource {
 
     /// Addresses in a DAISY text saved before the command may still be
     /// relative to a DTBook or HTML document. A folder contributes once.
-    fileprivate func editResolver() -> (String) -> String? {
+    func editResolver() -> (String) -> String? {
         let files = Set(provider.listFiles())
         var folders = Set<String>()
         let documents = files.filter { file in

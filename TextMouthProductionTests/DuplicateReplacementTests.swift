@@ -54,6 +54,7 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertEqual(carried.localSkipForwardUnit, existing.localSkipForwardUnit)
         XCTAssertEqual(carried.localSkipBackwardUnit, existing.localSkipBackwardUnit)
         XCTAssertEqual(carried.formattedTextScope, "page")
+        XCTAssertEqual(carried.localHeadingPause, 1.75)
         XCTAssertEqual(carried.relocatablePlaces, moved)
         XCTAssertEqual(carried.skippedHeadingIDs, moved.skippedHeadings.map(\.id))
         // The new copy's.
@@ -1717,6 +1718,7 @@ final class DuplicateReplacementTests: XCTestCase {
             localVoiceID: "com.apple.voice.compact.en-GB.Daniel",
             localWPM: 240,
             localPitch: 1.2,
+            localHeadingPause: 1.75,
             skippedHeadingIDs: ["0-0-1-Notes"],
             localEndOfBookBehavior: "loop",
             localSkipForwardUnit: "paragraph",
@@ -1789,6 +1791,7 @@ final class DuplicateReplacementTests: XCTestCase {
             localVoiceID: "voice",
             localWPM: 200,
             localPitch: 1.1,
+            localHeadingPause: 0,
             skippedHeadingIDs: [skipped.id],
             skippedHeadings: [skipped],
             waitingSkippedHeadings: [SkippedHeading(level: 3, label: "Waiting", chapterIndex: 2, characterOffset: 9, anchor: anchor)],

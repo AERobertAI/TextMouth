@@ -34,7 +34,7 @@ VoiceOver reads the sheet in this order:
 5. "What to export", a heading, then a switch for each kind the book holds, as the Mac's checkboxes are labelled: "Original file, 1.2 MB", "Text as plain text, about 12 KB".
    - While the switch of a kind with choices is on, its Convert to row follows it, a button whose value is the choice and whose hint is that choice's hint (see [Exporting books](exporting-books.md)).
      It opens a list of the choices, with the current one selected.
-   - A text kind's row is "Convert to", with Markdown, HTML, RTF, Word (.docx), OpenDocument Text (.odt), EPUB, BRF, and PEF.
+   - A text kind's row is "Convert to", with Markdown, HTML, RTF, Word (.docx), Word 97-2003 (.doc), OpenDocument Text (.odt), EPUB, PDF, BRF, and PEF.
      A transcript's is "Convert transcript to", and an audiobook's headings' is "Convert headings to", each with the Mac's choices (see [Exporting a transcript as captions](exporting-captions.md)).
      An audiobook's audio's is "Convert audio to", and for a book of several tracks a switch follows it, "Join the tracks into one file" (see [Exporting an audiobook's audio](exporting-audio.md)).
    - While BRF or PEF is the choice, the braille rows follow (below).
@@ -82,8 +82,11 @@ While BRF or PEF is chosen, these rows follow Convert to, in the Mac's order and
 - The rows are dimmed while an export runs.
 
 ## Stop, the end, and what is refused
-<!-- id: iphone-export-stop-end; keys: Stop, Close, Exported 3 items, Couldn't export, too little memory, swipe away, escape gesture, nested too deeply; src: TextMouth/Platform/iOS/Views/Export/PhoneExportSheet.swift, TextMouth/Phone/PhoneExportMemoryCheck.swift, TextMouth/Phone/PhoneExportQuestion.swift, TextMouth/Phone/PhoneExportWording.swift, TextMouth/Models/BookExportWording+App.swift -->
+<!-- id: iphone-export-stop-end; keys: Stop, Close, Exported 3 items, Couldn't export, too little memory, swipe away, escape gesture, nested too deeply; src: TextMouth/Platform/iOS/Views/Export/PhoneExportSheet.swift, TextMouth/Phone/PhoneExportMemoryCheck.swift, TextMouth/Phone/PhoneExportQuestion.swift, TextMouth/Phone/PhoneExportWording.swift, TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift -->
 
+- When you choose EPUB or PDF, the sheet checks for [pictures it can't keep](exporting-books.md#pictures-in-an-epub).
+  You can export or share at once.
+  If the check finishes in time, VoiceOver announces any omissions.
 - Export starts the export, and Cancel becomes Stop, hinted "Stops the export.
   The file being made is not kept."
   The files finished so far stay in the folder.
@@ -91,7 +94,7 @@ While BRF or PEF is chosen, these rows follow Convert to, in the Mac's order and
 - Locking the screen does not cut a file off: TextMouth asks the phone for time to finish.
 - The sheet stays open at the end, where the Mac's dialog closes, so what was said can be read again.
   Cancel becomes Close, and the end is the Mac's sentence, as in "Exported 3 items to Downloads.", or "Couldn't export Moby-Dick - Text.brf: TextMouth could not translate this braille."
-  It names the pictures left out of an EPUB too (see [Pictures in an EPUB](exporting-books.md#pictures-in-an-epub)).
+  The report includes any pictures left out, even if you started before the check finished.
 - A book whose text is too large for the memory the phone has left is refused before it is converted, with the file's name and this sentence:
   "The iPhone has too little memory free to convert this book now.
   Close other apps, then export again."
@@ -118,6 +121,7 @@ For a passage, select words in Plain Text or Formatted Text before choosing Expo
   With it off, From and To choose a range of headings, or the whole book is exported if there are no headings.
 - Adjust Speed and Pitch.
   The next row gives the estimated playing time and file size, followed by the voice and a line about Apple's licence.
+  The file and the estimate include [pauses between headings](exporting-spoken-audio.md#formats-and-chapters).
   If you choose a Personal Voice or have no voice installed, the refusal names the iPhone's Settings.
 - TextMouth writes each finished chapter into the file while the voice speaks the next one.
   Progress tells you which chapter the voice has reached.
@@ -157,9 +161,3 @@ For a passage, select words in Plain Text or Formatted Text before choosing Expo
   On an iPad the share sheet is a popover over the Export sheet; on an iPhone it is a sheet.
   Closing it puts VoiceOver's focus back on Share….
 - Settings' Share Logs… uses the same sheet.
-
-## What the iPhone doesn't export yet
-<!-- id: iphone-export-not-yet; keys: Word 97-2003, not yet, .doc; src: TextMouth/Phone/PhoneExportOffer.swift; status: incomplete; issues: FR47 -->
-
-- Word 97-2003 (.doc) isn't a Convert to choice, since only the Mac writes it.
-  Word (.docx) is one, and it opens in Word with its headings at their outline levels.

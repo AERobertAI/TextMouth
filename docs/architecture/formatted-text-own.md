@@ -86,6 +86,18 @@ What the person sees is in [Reader windows](../user/reader-windows.md#a-books-ow
 - `showsBookColors` is set as each page commits: true for a document in the book's style, whose colors are the book's own, which are dark text on a light page unless its style names others.
   The iPhone's view, see-through for TextMouth's pages so the box behind shows, is opaque for such a page, so WebKit paints the page's own background; the Mac's view is always opaque.
 
+## Selecting a publisher's equation
+<!-- id: formatted-text-own-equation; keys: MathML, WebKit, selectedWords, selection, spoken audio, XMLSerializer; src: TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Parsers/EquationReader.swift, TextMouthProductionTests/EquationPageTests.swift -->
+
+A publisher's fraction can give WebKit just two adjacent letters when the listener selects it for [spoken export](state/exports.md#spoken-audio-export).
+`publisherSelection` divides a copy of the selected range at whole equations, keeping each element's XML alongside its literal text.
+The pieces must reproduce WebKit's selection exactly, including the surrounding prose.
+A cut through a fraction, a mismatch or more than 128 formulas leaves the original selection alone.
+
+The coordinator has `Equation.readingOfSelection(_:)` read these elements off the main actor, with the [standalone reader's bounds](state/imports-documents.md#office-math-and-mathml).
+Each unreadable element keeps the selected text.
+The coordinator checks the page again before passing the words to Export.
+
 ## Lining the words up
 <!-- id: formatted-text-own-alignment; keys: FormattedTextAlignment, chapterFloor, spanFloor, isGood, chapterScore, spanScore, FineWords, PatienceDiff; src: TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift, TextMouthProductionTests/FormattedBookSourceTests.swift -->
 

@@ -1464,6 +1464,9 @@ enum FileImportService {
         if repaired.localSkipBackwardUnit == nil {
             repaired.localSkipBackwardUnit = managedPackageBook.localSkipBackwardUnit
         }
+        if repaired.localHeadingPause == nil, repaired.unreadableFields["localHeadingPause"] == nil {
+            repaired.localHeadingPause = managedPackageBook.localHeadingPause
+        }
         if repaired.formattedTextScope == nil {
             repaired.formattedTextScope = managedPackageBook.formattedTextScope
         }
@@ -1581,15 +1584,22 @@ enum FileImportService {
             let directory = try ArchiveExtractionDirectory.make()
             scratch = directory
             try FileManager.default.createDirectory(at: directory.archiveDirectory, withIntermediateDirectories: true)
-            let link = directory.archiveDirectory.appendingPathComponent(folder.lastPathComponent, isDirectory: false)
-            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: messages)
-            return link
+            return try mailboxLink(to: messages, in: directory.archiveDirectory)
         }
         var imported = try importFileWithReport(
             from: link, checksum: checksum, standingInFor: folder, toFolder: folderPath, observer: observer, web: web
         )
         imported.isFromFolder = true
         return imported
+    }
+
+    /// Give Mail's extensionless message file the enclosing mailbox's name
+    /// in the caller's private scratch folder. The reader needs the suffix.
+    static func mailboxLink(to messages: URL, in directory: URL) throws -> URL {
+        let name = messages.deletingLastPathComponent().lastPathComponent
+        let link = directory.appendingPathComponent(name, isDirectory: false)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: messages)
+        return link
     }
 
     /// Imports the file at `sourceURL` as `importFileWithReport(from:toFolder:observer:)`
@@ -1888,20 +1898,7 @@ enum FileImportService {
             try TextMouthPaths.ensureDirectoryStructure()
             let directory = try ArchiveExtractionDirectory.make()
             extraction = directory
-            // The packed file is written in full, never cloned, on the
-            // library's disk: a folder too big for it is refused before a
-            // byte is written, in the words of a full disk, as a folder of
-            // tracks is (`copyTracks(_:into:)`), not after minutes of packing.
-            let packed = directory.directory.appendingPathComponent(publication.packedFileName(for: folder))
-            try publication.pack(folder, into: packed) { bytes in
-                try requireRoom(forWriting: bytes, onVolumeOf: directory.directory)
-            }
-            // A chapter can change without changing the folder's date.
-            // Check the packed pages against the duplicate check, just as
-            // opening this book's package elsewhere will check them.
-            guard try PublicationFolder.contentHash(ofPackedFileAt: packed) == checksum else {
-                throw OriginalFileChanged()
-            }
+            let packed = try packPublication(publication, at: folder, checksum: checksum, into: directory.directory)
             return (packed, checksum)
         }
         var imported = try importFileWithReport(
@@ -1910,6 +1907,19 @@ enum FileImportService {
         // The folder holds more than the book's file, and is the reader's own.
         imported.isFromFolder = true
         return imported
+    }
+
+    /// Pack the same checked book for an import and for a standalone read.
+    /// The file is written in full, never cloned, so check the destination
+    /// volume before writing a byte, even for a temporary copy.
+    static func packPublication(_ publication: PublicationFolder, at folder: URL, checksum: String, into directory: URL) throws -> URL {
+        let packed = directory.appendingPathComponent(publication.packedFileName(for: folder))
+        try publication.pack(folder, into: packed) { bytes in
+            try requireRoom(forWriting: bytes, onVolumeOf: directory)
+        }
+        // A chapter can change without changing the folder's date.
+        guard try PublicationFolder.contentHash(ofPackedFileAt: packed) == checksum else { throw OriginalFileChanged() }
+        return packed
     }
 
     /// The braille file characters the import of the braille book whose file
@@ -2178,7 +2188,7 @@ enum FileImportService {
     /// nothing stands beside it, so the refusal is made here, on the source
     /// (an `.azw` that holds KFX is one, as Kindle's apps name KFX books).
     /// - Throws: `MOBIError.copyProtected`.
-    private static func refuseProtectedKindleBook(at source: URL, format: BookFormat) throws {
+    static func refuseProtectedKindleBook(at source: URL, format: BookFormat) throws {
         var holdsKFX = format == .kfx
         if format == .mobi, let kind = try? KFXSignature.kind(ofFileAt: source) {
             holdsKFX = kind == .container || kind == .protected

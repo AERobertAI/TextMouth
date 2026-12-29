@@ -44,6 +44,8 @@ final class PagesUpgradeTests: XCTestCase {
             .iworkKeynote,
             // Pages and Numbers documents and sheets have no pages; their version has them read again (FU16, B258).
             .iworkPages, .iworkNumbers, .spreadsheet,
+            // Markdown's first version distinguishes old places across footnotes (FMT66).
+            .markdown,
         ]
         for format in BookFormat.allCases {
             let current = PageReaderVersions.current(for: format)
@@ -129,14 +131,13 @@ final class PagesUpgradeTests: XCTestCase {
             book.pageReaderVersion = stored
             XCTAssertEqual(PageReaderVersions.isOutdated(book), outdated, "stored \"\(stored)\"")
         }
-        // An EPUB's is 1.0.6, so a book any earlier reader stamped is behind
-        // it. The text of one stamped 1.0.3 to 1.0.5 tells whether it is read
-        // again or only stamped (`TableCellPictureRereadTests`).
+        // An EPUB's is 1.0.7. Its text and the source's MathML tell whether
+        // versions 1.0.3 to 1.0.6 need a new reading or just the new stamp.
         let epub = Book(title: "Outdated", format: .epub, filePath: "/tmp/outdated.epub", md5Hash: "m", folderPath: "")
         XCTAssertTrue(PageReaderVersions.isOutdated(epub), "no page reader recorded")
         for (stored, outdated) in [
             ("0.9.0", true), ("1", true), ("1.0.0", true), ("1.0.1", true), ("1.0.2", true), ("1.0.3", true),
-            ("1.0.4", true), ("1.0.5", true), ("1.0.6", false), ("1.2.0", false),
+            ("1.0.4", true), ("1.0.5", true), ("1.0.6", true), ("1.0.7", false), ("1.2.0", false),
         ] {
             var book = epub
             book.pageReaderVersion = stored
@@ -150,8 +151,12 @@ final class PagesUpgradeTests: XCTestCase {
             book.pageReaderVersion = stored
             XCTAssertEqual(PageReaderVersions.isOutdated(book), outdated, "stored \"\(stored)\" of a braille book")
         }
-        let notes = Book(title: "Notes", format: .markdown, filePath: "/tmp/notes.md", md5Hash: "m", folderPath: "")
+        var notes = Book(title: "Notes", format: .markdown, filePath: "/tmp/notes.md", md5Hash: "m", folderPath: "")
+        XCTAssertTrue(PageReaderVersions.isOutdated(notes))
+        notes.pageReaderVersion = "1.0.0"
         XCTAssertFalse(PageReaderVersions.isOutdated(notes))
+        let letter = Book(title: "Letter", format: .email, filePath: "/Users/reader/letter.eml", md5Hash: "m")
+        XCTAssertFalse(PageReaderVersions.isOutdated(letter))
     }
 
     /// A book from 1.5.0 that needs new words (B338, B317) is still read in
@@ -199,17 +204,18 @@ final class PagesUpgradeTests: XCTestCase {
     /// stamps the first note, then the second, and a run that reads the
     /// pages stamps the version alone.
     func testAFailureNoteIsReadWithItsVersion() {
-        // KFX stands for any format still at page reader 1.0.0; the rule is
-        // the same for every format with pages.
+        // A failure of the old KFX reader is due again after FR83.
         for (stored, outdated) in [
-            ("1.0.0+failed-once", true), ("1.0.0+failed", false), ("9.0.0+failed-once", false), ("0.9.0+failed", true),
+            ("1.0.1+failed-once", true), ("1.0.1+failed", false), ("1.0.0+failed", true),
+            ("9.0.0+failed-once", false), ("0.9.0+failed", true),
         ] {
             XCTAssertEqual(PageReaderVersions.isOutdated(format: .kfx, stored: stored, tables: nil), outdated, "stored \"\(stored)\"")
         }
-        XCTAssertEqual(PageReaderVersions.stamp(for: .kfx, pageRunFailed: true, previous: nil), "1.0.0+failed-once")
-        XCTAssertEqual(PageReaderVersions.stamp(for: .kfx, pageRunFailed: true, previous: "1.0.0+failed-once"), "1.0.0+failed")
-        XCTAssertEqual(PageReaderVersions.stamp(for: .kfx, pageRunFailed: false, previous: "1.0.0+failed-once"), "1.0.0")
-        XCTAssertNil(PageReaderVersions.stamp(for: .markdown, pageRunFailed: true, previous: nil))
+        XCTAssertEqual(PageReaderVersions.stamp(for: .kfx, pageRunFailed: true, previous: nil), "1.0.1+failed-once")
+        XCTAssertEqual(PageReaderVersions.stamp(for: .kfx, pageRunFailed: true, previous: "1.0.1+failed-once"), "1.0.1+failed")
+        XCTAssertEqual(PageReaderVersions.stamp(for: .kfx, pageRunFailed: false, previous: "1.0.1+failed-once"), "1.0.1")
+        XCTAssertEqual(PageReaderVersions.stamp(for: .markdown, pageRunFailed: true, previous: nil), "1.0.0+failed-once")
+        XCTAssertNil(PageReaderVersions.stamp(for: .email, pageRunFailed: true, previous: nil))
         XCTAssertTrue(PageReaderVersions.notesFailure("1.0.0+failed"))
         XCTAssertFalse(PageReaderVersions.notesFailure("1.0.0"))
     }
@@ -1443,17 +1449,29 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertFalse(try MarkdownCacheService.loadFromCache(for: readNow).pages.isEmpty, "a book read now gained no pages")
     }
 
-    /// A book of a format without pages is never chosen for them: a
-    /// Markdown file, which has pages only where it holds page lines (plain
-    /// text was such a format until PG13 gave its form feeds pages).
+    /// A format with no reader version still needs no launch update.
     func testABookWithoutPagesIsNeverChosen() throws {
+        let world = try makeIntegrationWorld("Pages Upgrade Email")
+        let source = try makeSandboxDirectory("Pages Upgrade Email Source").appendingPathComponent("Order.eml")
+        try Data("From: shop@example.org\r\nSubject: Order\r\n\r\nWe posted the order today.\r\n".utf8).write(to: source)
+        let book = try world.importBook(from: source)
+
+        XCTAssertEqual(book.format, .email)
+        XCTAssertNil(book.pageReaderVersion)
+        XCTAssertFalse(PageReaderVersions.isOutdated(book))
+        XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([book], access: .live), [])
+    }
+
+    /// A newly imported Markdown file has the footnote reader's stamp
+    /// even when it holds no notes, so it needs no work at launch.
+    func testNewMarkdownWithoutNotesIsAlreadyCurrent() throws {
         let world = try makeIntegrationWorld("Pages Upgrade Text")
         let source = try makeSandboxDirectory("Pages Upgrade Text Source").appendingPathComponent("Plain Notes.md")
         try Data("Lamps were lit along the quay.\n".utf8).write(to: source)
         let book = try world.importBook(from: source)
 
         XCTAssertEqual(book.format, .markdown)
-        XCTAssertNil(book.pageReaderVersion)
+        XCTAssertEqual(book.pageReaderVersion, "1.0.0")
         XCTAssertFalse(PageReaderVersions.isOutdated(book))
         XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([book], access: .live), [])
     }

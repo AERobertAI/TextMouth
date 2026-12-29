@@ -43,6 +43,41 @@ An export (FR05): what the Export dialog offers, what is checked, where it goes,
   Either way the file is neither exported nor a failure, and the files after it are not started.
   A destination inside the data directory is refused (BookExportModel.isInsideDataDirectory).
 
+### Finding pictures in a book
+<!-- id: export-picture-source; keys: FR126, BookExportPictures, BookPictureSource, pictureReader, PictureMarkdown, PageImageSource, 64 MB; src: TextMouth/Services/Export/BookExportPictures.swift, TextMouth/Services/Pictures/BookPictureCount.swift, TextMouth/Services/Pictures/DocumentPictures.swift, TextMouth/Parsers/EPUBPictures.swift, TextMouth/Parsers/KindlePictures.swift, TextMouth/Parsers/PictureMarkdown.swift, TextMouth/Parsers/PageImageDecoder.swift, TextMouth/Export/ExportPicture.swift, TextMouthProductionTests/BookExportPictureTests.swift, TextMouthProductionTests/PictureFormatTests.swift -->
+
+EPUB and tagged PDF use the same `BookFormat.pictureReader` as Describe Pictures.
+HTML, Markdown and Word keep the words alone.
+
+- `BookExportPictures` opens the original under `MaintenanceFileAccess.read` with downloads refused.
+  A change to the original since its recorded fingerprint rules out its pictures.
+  An inline address supplies its own bytes.
+  An EPUB address that differs by folder needs [the chapter's document](../formatted-text-own.md#each-chapters-document), even to count missing files.
+- When an earlier reading lacks names, `PictureMarkdown.withExportNames` keeps them for this extraction alone.
+  The finder restores addresses in memory only when the descriptions, reading order, existing names and surrounding words agree.
+  It also checks the other markup before accepting places an older reading left out.
+  A saved edit keeps just its own references.
+  A page reader renders only the regions already named.
+  Export writes no cache, description record or picture into the source package.
+- `ExportPictureKind` identifies JPEG, PNG, GIF and WebP by their bytes.
+  `PageImageSource.exportBytes` checks that the image decodes and converts other accepted formats to PNG within the phone's size limits.
+  A picture is limited to 64 MB.
+  The finder keeps a digest and a way to read the bytes again.
+
+### The check for missing pictures
+<!-- id: export-picture-check; keys: FR126, BookExportCancellation, canExport, pictureLosses, pictureCheckLimit, VoiceOver; src: TextMouth/ViewModels/BookExportModel.swift, TextMouth/Export/BookExportCancellation.swift, TextMouth/Services/BookExportService.swift, TextMouth/Services/Export/BookExportPictures.swift, TextMouth/Models/BookExportWording+App.swift, TextMouthProductionTests/BookExportPictureTests.swift -->
+
+For EPUB and tagged PDF, `BookExportModel.checkPictures()` starts a check on a queue of its own.
+`BookExportService.pictureLosses` walks the selected books with [the writer's finder](exports-writers.md#an-epubs-pictures) and proposed file names, without looking in the destination.
+The check holds the books against removal while it reads them and skips a selection already being freed.
+Export and Share can start at once.
+Starting either, changing the choice or closing the sheet cancels the check.
+
+The whole selection has ten seconds (`pictureCheckLimit`), measured by a monotonic clock.
+`BookExportCancellation` checks the deadline between books and pictures.
+Only a completed check still in time can put omissions in `notice` and announce them without moving focus.
+The final report uses the actual files and includes pictures lost during writing.
+
 ### How an export is shown
 <!-- id: export-shown; keys: BookExportSheet, LibraryExportSupport, ReaderBookCommandsSupport, didEverything, BOOK_EXPORT, summary; src: TextMouth/Views/Export/BookExportSheet.swift, TextMouth/Views/Export/BookExportPresentation.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Models/BookExportWording+App.swift -->
 
@@ -177,15 +212,22 @@ An in-place save of a FLAC book still makes Apple Lossless.
   The Mac's paused Plain Text uses the text view's own UTF-16 offsets, an exact text input range or a Services request on a private pasteboard.
   The [iPhone](exports-iphone.md#spoken-audio-and-the-session) has its own text view.
   Both ask WebKit for Formatted Text and check the page on reply.
-  `selectedWords` in the page's script leaves page labels and buttons out, only while it reads the selection.
+  `selectedWords` in the page's script leaves page labels, buttons and Markdown note numbers out only while it reads the selection.
   A style sheet that always kept them out would change the page for VoiceOver and Copy.
+  If the selection takes in a whole [equation](../formatted-text.md#equations-in-the-text-map) on TextMouth's page, `selectedReading` takes the reading from that map.
+  This keeps `a/b` from becoming `ab`, while a selection of the denominator alone still gives `b`.
+  A [publisher's page](../formatted-text-own.md#selecting-a-publishers-equation) needs a separate check since a bar has no word to line up.
 - `BookExportModel` makes the options when the kind is first checked.
   Export waits while the sheet says "Reading the book's headings…".
   Both platforms wait off the main thread for each voice lookup, since a timeout could give the whole file the wrong voice.
 - `SpeechExportText.headingPlaces` gives the options and the job the same range.
   `SpeechExportText.Measure` totals words and chapters after skips and substitutions, counting a spoken introduction and leaving out empty sections.
   A selection makes one chapter from the displayed words.
-  `SpeechExportSpace` uses the speed, the half second between chapters and the format's byte rate for the estimate.
+  `SpeechExportSection.pauseBefore` uses the book's pause once per [group of headings](../shared-helpers-values.md#chapterpauses), or the original half second between chapters at None.
+  A silent section passes the group's pause to the next audible one.
+  `SpeechExportJob` writes the pause at the end of the preceding chapter, so the first chapter starts at once and a kept chapter already holds its trailing silence.
+  The estimate counts the same silence once, independently of speed.
+  `SpeechExportSpace` uses the estimated duration and the format's byte rate.
   It uses 16-bit mono at 22,050 Hz until a matching recording gives it the rate, channels and length of the chapters already spoken.
 - `SpeechChapterRenderer` takes buffers from `AVSpeechSynthesizer` through `SpeechBufferWriting`.
   Each chapter must rise above `silenceCeiling`, 0.001 (−60 dBFS).
@@ -227,7 +269,8 @@ An in-place save of a FLAC book still makes Apple Lossless.
 
 An export that is cut short leaves its chapters for the next one, on the Mac and the iPhone alike (FR29).
 
-- Each is a file in the device's Caches folder, in Speech Export, under a key made from the book, what is spoken of it, the voice, the speed, and the pitch, so a stale chapter is never used.
+- Each is a file in the device's Caches folder, in Speech Export, under a key made from the book, what is spoken of it, the voice, the speed, the pitch and the pauses between chapters.
+  `SpeechExportStore.key` keeps the old key when every gap is half a second, including when there is no gap to write.
   The format is not in the key.
 - `SpeechExportStore.claim()` admits one job at a time.
   The store refuses linked folders and takes only regular recordings in sequence.

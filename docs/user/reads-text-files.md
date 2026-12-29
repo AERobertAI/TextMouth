@@ -173,6 +173,8 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
 <!-- id: html-markdown-plain-text-files; keys: line endings, TXT, .md, .html, .htm, TextFileDecoder; src: TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouth/Parsers/HTMLParser.swift, TextMouth/Parsers/MarkdownParser.swift -->
 
 - TextMouth reads HTML, Markdown, and plain text files, whatever their text encoding and line endings.
+- A web page or EPUB can give an [equation](what-textmouth-reads.md#equations) in MathML.
+  You get `x²` for x squared, or the author's alternative text if TextMouth can't read the equation.
 - In plain text, lines with no empty line between them are one paragraph.
   When at least one line in 20 is wider than 200 columns, as in a file with a whole paragraph on each line, every line is a paragraph.
 - A line of plain text is a heading when one to six # signs come before its words, or when a row of three or more = signs or three or more hyphens stands under it.
@@ -184,6 +186,22 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
   In a web page, EPUB, FictionBook or DAISY book, lines can wrap inside a word even when short.
   TextMouth joins these too, keeping spaces the author typed and breaks the author marked.
   For a FictionBook or web archive already in your library, use Redo Text Extraction to join them.
+
+### Footnotes in Markdown
+<!-- id: markdown-footnotes; keys: footnote, [^label], numbered notes, Go Back, Return; src: TextMouth/Parsers/MarkdownFootnotes.swift, TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouthProductionTests/MarkdownFootnoteTests.swift -->
+
+Write the mark where you refer to the note, as in `Keep the receipt.[^bill]`.
+On a line of its own, write `[^bill]: The office needs the original.`
+Indent further paragraphs of the note by four spaces.
+
+- Plain Text and speech leave out the mark and read the note where you wrote it.
+- Formatted Text numbers notes in the order you first refer to them.
+  Each mark for the same note has the same number.
+  Follow "Footnote 1" to the note and use [Go Back on the Mac](reader-windows.md#go-back) or [Return on the iPhone](reader-on-iphone.md#markdown-footnotes) to get back to that mark.
+- A label can be a number or a word without spaces.
+  Capital letters make no difference.
+  A mark in code or inside a link stays as written.
+  A mark without a note, a note without a mark, and a second definition of the same note stay in the text.
 
 ### Where a file's text encoding comes from
 <!-- id: where-file-text-encoding-comes; keys: BOM, byte-order mark, ISO-2022-JP, meta charset, ISO Latin 1, strict UTF-8; src: TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/TextEncodingByteGrammar.swift -->

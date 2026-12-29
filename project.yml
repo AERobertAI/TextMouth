@@ -318,7 +318,7 @@ targetTemplates:
   PackInterfaceText:
     postBuildScripts:
       - name: Pack interface text
-        script: /usr/bin/python3 -I -B "$SRCROOT/Scripts/l10n/pack.py" build --catalog "$SRCROOT/TextMouth/Localization/Localizable.xcstrings" --out "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Strings.pack" --remove-apple-tables --display-name "$TEXTMOUTH_TEST_DISPLAY_NAME" --stamp "$DERIVED_FILE_DIR/Strings.pack.stamp"
+        script: /usr/bin/python3 -I -B "$SRCROOT/Scripts/l10n/pack.py" build --catalog "$SRCROOT/TextMouth/Localization/Localizable.xcstrings" --out "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Strings.pack" --remove-apple-tables --display-name "$TEXTMOUTH_TEST_DISPLAY_NAME" --stamp "$DERIVED_FILE_DIR/Strings.pack.stamp" --platform "$PLATFORM_NAME"
         basedOnDependencyAnalysis: false
     settings:
       base:
@@ -1615,6 +1615,7 @@ targets:
       - TextMouthProductionTests/BookSearchModelTests.swift
       - TextMouthProductionTests/BookSettingsLayoutTests.swift
       - TextMouthProductionTests/BookSettingsModelTests.swift
+      - TextMouthProductionTests/HeadingPauseTests.swift
       - TextMouthProductionTests/BookTextEncodingTests.swift
       - TextMouthModuleTests/BoxedTests.swift
       - TextMouthProductionTests/BrailleBookPageTests.swift
@@ -1698,6 +1699,8 @@ targets:
       - TextMouthProductionTests/EPUBRoundTripSupport.swift
       - TextMouthProductionTests/EPUBStructureFailureTests.swift
       - TextMouthProductionTests/EndOfBookRuleTests.swift
+      - TextMouthProductionTests/EquationPageTests.swift
+      - TextMouthModuleTests/EquationTests.swift
       - TextMouthProductionTests/ExportContentsListTests.swift
       - TextMouthProductionTests/ExportDeepChapterWalkerTests.swift
       - TextMouthProductionTests/ExportDocumentWalkerNestingTests.swift
@@ -1726,6 +1729,7 @@ targets:
       - TextMouthProductionTests/FlatODTImportTests.swift
       - TextMouthModuleTests/FlatODTReaderTests.swift
       - TextMouthModuleTests/OfficeMarginTests.swift
+      - TextMouthModuleTests/Argon2idTests.swift
       - TextMouthModuleTests/OldOfficePasswordTests.swift
       - TextMouthProductionTests/FolderDuplicateRepairTests.swift
       - TextMouthProductionTests/FolderPathEquivalenceTests.swift
@@ -1812,6 +1816,7 @@ targets:
       - TextMouthProductionTests/MPEG4TestFile.swift
       - TextMouthModuleTests/MarkdownEmphasisTests.swift
       - TextMouthProductionTests/MarkdownExportWriterTests.swift
+      - TextMouthProductionTests/MarkdownFootnoteTests.swift
       - TextMouthProductionTests/MarkdownMarkerSupport.swift
       - TextMouthModuleTests/MarkdownNestingTests.swift
       - TextMouthProductionTests/MarkdownPageMarkerTests.swift
@@ -1925,6 +1930,8 @@ targets:
       - TextMouthProductionTests/PublicationFolderTests.swift
       - TextMouthProductionTests/RARTestSupport.swift
       - TextMouthProductionTests/RTFExportWriterTests.swift
+      - TextMouthModuleTests/WordDocExportWriterTests.swift
+      - TextMouthModuleTests/WordProcessorExportTestSupport.swift
       - TextMouthModuleTests/RTFMarginTests.swift
       - TextMouthProductionTests/ReadOnlyFileTests.swift
       - TextMouthModuleTests/RichDocumentMarkupTests.swift

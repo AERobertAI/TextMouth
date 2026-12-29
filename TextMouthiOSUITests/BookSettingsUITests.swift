@@ -37,7 +37,7 @@ final class BookSettingsUITests: TextMouthUITestCase {
             [Self.bookSettings, "Done", "Voice and Speed"]
                 + (hasVoices ? ["Voice language filter", Self.voice, "Preview selected voice"] : ["No voices are installed…"])
                 + [
-                    "Speed", "Pitch", "End of book behavior for this book",
+                    "Speed", "Pitch", "Pause between headings", "End of book behavior for this book",
                     "Save this book's voice, speed, and pitch as the global defaults",
                     "Reset this book's voice, speed, and pitch to the global defaults",
                     "Details", "Title, \(Self.bookTitle)", "Author, \(Self.bookAuthor)", Self.editDetailsButton,
@@ -45,6 +45,7 @@ final class BookSettingsUITests: TextMouthUITestCase {
                 ],
             in: elements
         )
+        assertInheritedPause(in: elements)
         XCTAssertEqual(elements.first { $0.identifier == Self.landingMark }?.label, hasVoices ? Self.voice : nil, "Where VoiceOver lands")
         closeSheet(titled: Self.bookSettings, with: "Done", in: app)
         handBack(app, on: .reader)
@@ -58,15 +59,26 @@ final class BookSettingsUITests: TextMouthUITestCase {
         let elements = try elementsOfBookSettings(in: app)
         assertOrder(
             [
-                Self.bookSettings, "Done", "Audio", "Audio speed", "Audio pitch", "End of book behavior for this book",
+                Self.bookSettings, "Done", "Audio", "Audio speed", "Audio pitch", "Pause between headings", "End of book behavior for this book",
                 "Save this book's audio speed and pitch as the global defaults", "Reset to normal audio speed and pitch",
                 "Details", "Title, \(Self.audiobookTitle)", Self.editDetailsButton, "File", "Format, …", "Added, …",
             ],
             in: elements
         )
+        assertInheritedPause(in: elements)
         XCTAssertFalse(elements.contains { $0.label == Self.voice }, Self.describe(elements))
         XCTAssertEqual(elements.first { $0.identifier == Self.landingMark }?.label, "Audio speed", "Where VoiceOver lands")
         closeSheet(titled: Self.bookSettings, with: "Done", in: app)
+    }
+
+    /// Playback offers the same adjustable row as the book, starting at None.
+    func testTheHeadingPauseInSettingsStartsAtNone() throws {
+        let app = try appToRead(on: .emptyLibrary)
+        openSettings(in: app)
+        let pause = app.otherElements["Pause between headings"]
+        try swipeThroughSettings(of: app) { pause.exists }
+        XCTAssertEqual(pause.value as? String, "None", app.debugDescription)
+        leaveSettings(in: app)
     }
 
     /// An EPUB's text fields, the title first, which pass the audit, and under
@@ -247,6 +259,12 @@ final class BookSettingsUITests: TextMouthUITestCase {
     }
 
     // MARK: - Support
+
+    /// Look for the adjustable row, skipping any printed label above it.
+    private func assertInheritedPause(in elements: [Element], file: StaticString = #filePath, line: UInt = #line) {
+        let slider = elements.first { $0.label == "Pause between headings" && $0.value != nil }
+        XCTAssertEqual(slider?.value, "Same as in Settings (None)", file: file, line: line)
+    }
 
     /// Goes back from the reader to the Library, holds the row that begins with
     /// `start`, chooses Book Settings in its menu, and returns the row.

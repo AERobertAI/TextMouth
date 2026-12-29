@@ -1610,19 +1610,24 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         VoiceOverAnnouncer.announce(BookContentWording.linkLeadsNowhere, from: webView.window)
     }
 
-    /// Shows the page of the chapter shown that holds `offset`, where a link
+    /// Shows the page of the chosen chapter that holds `offset`, where a link
     /// within the book goes, and puts focus on `target` there. When the page
     /// shown is that one already, focus goes to the block at `offset`.
-    private func turnPage(to offset: Int, focusing target: FocusTarget) {
-        guard let shown, let chapter = reader?.chapter(shown.chapterIndex) else { return }
-        let window = window(of: chapter, index: shown.chapterIndex, around: offset)
-        guard window != shown.window else {
-            if let block = self.chapter?.blockIndex(at: offset) { focusBlock(block) }
-            return
+    @discardableResult
+    private func turnPage(to offset: Int, in chapterIndex: Int? = nil, focusing target: FocusTarget) -> Bool {
+        guard let shown else { return false }
+        let index = chapterIndex ?? shown.chapterIndex
+        guard let chapter = reader?.chapter(index) else { return false }
+        let window = window(of: chapter, index: index, around: offset)
+        guard index != shown.chapterIndex || window != shown.window else {
+            guard let block = self.chapter?.blockIndex(at: offset) else { return false }
+            focusBlock(block)
+            return true
         }
         lastScroll = now()
-        load(chapter, index: shown.chapterIndex, window: window)
+        load(chapter, index: index, window: window)
         focus(target)
+        return true
     }
 
     /// Go Back after a link within the book: brings the view back to the
@@ -1787,13 +1792,21 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     func selectedTextForExport(_ receive: @escaping @MainActor (String?) -> Void) {
         guard isReady else { receive(nil); return }
         let page = generation
-        call("return textmouth.selectedWords()", [:]) { [weak self] answer in // l10n: no (script)
-            guard let self, isReady, generation == page,
-                  let text = (try? answer.get()) as? String, !text.isEmpty else {
-                receive(nil)
-                return
-            }
+        // Check again after any time spent reading a publisher's MathML.
+        let deliver: @MainActor (String?) -> Void = { [weak self] text in
+            guard let self, isReady, generation == page, let text, !text.isEmpty else { receive(nil); return }
             receive(text)
+        }
+        call("return textmouth.selectedWords()", [:]) { answer in // l10n: no (script)
+            let selected = try? answer.get()
+            guard let pieces = selected as? [String] else { deliver(selected as? String); return }
+            // Keep XML parsing off the main actor, as for page alignment.
+            Task {
+                let text = await Task.detached(priority: .userInitiated) {
+                    Equation.readingOfSelection(pieces)
+                }.value
+                deliver(text)
+            }
         }
     }
 
@@ -1866,6 +1879,16 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             showPart(block < 0 ? .previous : .next)
         case "link": // l10n: no (a message's type)
             notePressedLink(block)
+        case "note": // l10n: no (a message's type)
+            // Only the generated page has destinations for its marks.
+            // Use the same page turn and link return as the book's own
+            // document, leaving the spoken place alone.
+            guard isReady, ownPage == nil, let note = chapter?.notes[block],
+                  let origin = takePressedLink(), origin.link != nil else { return }
+            lastScroll = now()
+            if turnPage(to: note.offset, in: note.chapter, focusing: .link(nil, offset: note.offset)) {
+                setLinkReturn(origin)
+            }
         default:
             break
         }
@@ -1963,7 +1986,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         }
     }
 
-    /// Keep the number the page sent for a link of the book's own document.
+    /// Keep the number the page sent for a link, including a Markdown note.
     func notePressedLink(_ number: Int) {
         pressedLink = (number, now())
     }
