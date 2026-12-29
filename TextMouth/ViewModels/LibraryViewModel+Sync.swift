@@ -168,8 +168,7 @@ struct SyncRowMerge: Equatable {
                 }
             }
             if bookmarks != row.bookmarks {
-                bookmarks.sort { ($0.dateCreated, $0.id.uuidString) < ($1.dateCreated, $1.id.uuidString) }
-                for number in bookmarks.indices { bookmarks[number].number = number + 1 }
+                bookmarks.numberByDate()
                 row.bookmarks = bookmarks
                 changed = true
             }

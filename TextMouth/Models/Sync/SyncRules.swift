@@ -177,7 +177,7 @@ struct SyncRules: Equatable, Sendable {
             return block("[", items.map { text(of: $0, indent: inner) }, "]")
         case .object(let members):
             let place = { (field: String) in (fieldOrder.firstIndex(of: field) ?? fieldOrder.count, field) }
-            return block("{", members.sorted { place($0.key) < place($1.key) }.map { field, value in
+            return block("{", members.sortedStably { place($0.key) < place($1.key) }.map { field, value in
                 "\(SyncValueCoding.canonicalText(of: .string(field))): \(text(of: value, indent: inner))"
             }, "}")
         default:
@@ -369,7 +369,7 @@ struct SyncRules: Equatable, Sendable {
         }
         let earliest = SyncStamp(wall: 0, counter: 0, device: "")
         let latestFirst = standing.subtracting(order).subtracting(standard)
-            .sorted { (stamps[$0] ?? earliest, $0) > (stamps[$1] ?? earliest, $1) }
+            .sortedStably { (stamps[$0] ?? earliest, $0) > (stamps[$1] ?? earliest, $1) }
         // What follows each rule of the order, and, under nil, what comes before them all.
         var following: [String?: [String]] = [:], last: [String] = []
         for id in latestFirst {
@@ -413,7 +413,7 @@ struct SyncRules: Equatable, Sendable {
         }
         return versions.values.filter { $0.count > 1 }.map { entries in
             entries.compactMap { if case .rule(_, let id) = $0.key { id } else { nil } }.sorted()
-        }.sorted { $0[0] < $1[0] }
+        }.sortedStably { $0[0] < $1[0] }
     }
 
     /// The names of the text rules among `rules` that stand there in several of `versions`.

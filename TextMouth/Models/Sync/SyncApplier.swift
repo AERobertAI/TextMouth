@@ -223,7 +223,7 @@ private struct SyncApplier {
             noteContentUpdate(of: book.id)
             noteSharedValueUpdates(of: book)
         }
-        booksToRemove = removed.sorted { $0.uuidString < $1.uuidString }
+        booksToRemove = removed.sortedStably { $0.uuidString < $1.uuidString }
         for id in booksToRemove {
             library.removeBook(id: id)
             movesPackages = true
@@ -572,7 +572,7 @@ private struct SyncApplier {
         // file, imported on two devices) the older is offered and the other is left out.
         var seenHashes = Set<String>()
         let offered = candidates
-            .sorted { ($0.new.content.dateAdded, $0.new.book.id.uuidString) < ($1.new.content.dateAdded, $1.new.book.id.uuidString) }
+            .sortedStably { ($0.new.content.dateAdded, $0.new.book.id.uuidString) < ($1.new.content.dateAdded, $1.new.book.id.uuidString) }
             .filter { $0.new.content.md5Hash.isEmpty || seenHashes.insert($0.new.content.md5Hash).inserted }
         // A copy that was left out is no book of this library: none of its keys is applied.
         for candidate in offered { keepNoted(candidate.keys, candidate.records) }
@@ -582,7 +582,7 @@ private struct SyncApplier {
         // Siblings in an archive have one address but separate books.
         var seenBooks = Set(source.books.compactMap { $0.webSource?.bookKey })
         let offeredWeb = webCandidates
-            .sorted { ($0.book.dateAdded, $0.book.id.uuidString) < ($1.book.dateAdded, $1.book.id.uuidString) }
+            .sortedStably { ($0.book.dateAdded, $0.book.id.uuidString) < ($1.book.dateAdded, $1.book.id.uuidString) }
             .filter { candidate in candidate.book.webSource.map { seenBooks.insert($0.bookKey).inserted } ?? false }
         for candidate in offeredWeb { keepNoted(candidate.keys, candidate.records) }
         webBooksToAdd = offeredWeb.map(\.book)
@@ -728,8 +728,8 @@ private struct SyncApplier {
             }
             staying.append(updated)
         }
-        feeds.feedsToRemove = removed.sorted { $0.uuidString < $1.uuidString }
-        feeds.feedsToChange.sort { $0.id.uuidString < $1.id.uuidString }
+        feeds.feedsToRemove = removed.sortedStably { $0.uuidString < $1.uuidString }
+        feeds.feedsToChange.sortStably { $0.id.uuidString < $1.id.uuidString }
         addNewFeeds(besides: staying, known: Set(sourceFeeds.map(\.id)))
         mergedFeeds = staying + feeds.feedsToAdd
     }
@@ -821,7 +821,7 @@ private struct SyncApplier {
         var seen = Set(local.map { FeedAddress.comparisonKey($0.feedURL) })
         var usedFolders = Set(local.map(\.folderID))
         let offered = candidates
-            .sorted { ($0.feed.subscribedDate, $0.feed.id.uuidString) < ($1.feed.subscribedDate, $1.feed.id.uuidString) }
+            .sortedStably { ($0.feed.subscribedDate, $0.feed.id.uuidString) < ($1.feed.subscribedDate, $1.feed.id.uuidString) }
             .filter { candidate in
                 guard !usedFolders.contains(candidate.feed.folderID),
                       seen.insert(FeedAddress.comparisonKey(candidate.feed.feedURL)).inserted else { return false }

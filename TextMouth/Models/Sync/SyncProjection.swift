@@ -529,10 +529,10 @@ extension SyncProjection: Codable {
 
     /// Writes the baseline in a fixed order.
     func encode(to encoder: Encoder) throws {
-        let pairs = values.sorted { $0.key.text < $1.key.text }.map { Stored.Pair(key: $0.key, value: $0.key.wireValue($0.value)) }
+        let pairs = values.sorted(byKey: \.key).map { Stored.Pair(key: $0.key, value: $0.key.wireValue($0.value)) }
         let stored = Stored(
             values: SyncOwnList(known: pairs, later: laterValues),
-            byHand: SyncOwnList(known: byHand.sorted { $0.text < $1.text }, later: laterByHand),
+            byHand: SyncOwnList(known: byHand.sorted(byKey: { $0 }), later: laterByHand),
             indexNumber: indexNumber
         )
         try stored.encode(to: encoder)
@@ -1132,7 +1132,7 @@ extension SyncMerge {
             if case .readingList(let book) = key, case .integer(let place) = value { return (book, place) }
             return nil
         }
-        .sorted { ($0.1, $0.0.uuidString) < ($1.1, $1.0.uuidString) }
+        .sortedStably { ($0.1, $0.0.uuidString) < ($1.1, $1.0.uuidString) }
         .map(\.0)
 
         for (book, key) in SyncOrderKey.assign(order: order, existing: baselineKeys) {

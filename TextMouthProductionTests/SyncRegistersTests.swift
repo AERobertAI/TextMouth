@@ -96,6 +96,22 @@ final class SyncRegistersTests: XCTestCase {
         XCTAssertEqual(list.compactMap { $0["key"]?.stringValue }, [SyncKey.readingList(book: high).text] + keys.map(\.text))
     }
 
+    /// Equal stamps can span several runs of the sort. Two devices receiving a batch
+    /// in opposite orders must still agree on every byte of their files.
+    func testTiedEntriesKeepKeyOrderAcrossALargeBatch() throws {
+        let book = UUID()
+        let batch = (0..<160).map { index in
+            entry(.bookValue(book, name: "setting\(index)"), .integer(Int64(index)), wall: Int64(index % 3))
+        }
+        var first = SyncRegisters(), second = SyncRegisters()
+        first.merge(batch)
+        second.merge(batch.reversed())
+        let expected = batch.sorted { ($0.stamp, $0.key.text) < ($1.stamp, $1.key.text) }
+        XCTAssertEqual(first.inOrder, expected)
+        XCTAssertEqual(second.inOrder, expected)
+        XCTAssertEqual(try SyncFormats.encode(first), try SyncFormats.encode(second))
+    }
+
     /// A key reads back from its text, and a text that is no key reads as none.
     func testKeysHaveATextForm() throws {
         let book = try XCTUnwrap(UUID(uuidString: "AAAAAAAA-0000-0000-0000-000000000001"))
