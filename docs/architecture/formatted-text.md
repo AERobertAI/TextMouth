@@ -250,6 +250,7 @@ The same map keeps the bar in [a selection exported as speech](state/exports.md#
   Both put focus on the page's first paragraph, as the user chose; Previous part puts it on the last.
 - `scopeChanged()` shows the new amount around the paragraph focus is on, or around the spoken place, and moves no focus.
 - `contentChanged()` shows a book's new pages when it was read again (`shownPages`), by the rules speech turns pages by.
+  Where the shown chapter's words changed, as by Edit Text, it loads them at once, as `scopeChanged()` does: a listener in the text stays in the chapter they read, wherever speech is.
 - [A book's own document](formatted-text-own.md#one-page-of-a-document) is loaded whole for each page, and the script hides what is not on it.
 - The whole book is not offered.
   A book's own documents have style sheets and ids of their own, so they can't be one page.

@@ -609,7 +609,8 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
 
     /// The reader's book content was replaced. When the chapter shown reads
     /// differently now (its edited text was shown), the page is of the old
-    /// text and its map is wrong, so it loads again whatever has focus; a
+    /// text and its map is wrong, so it loads again whatever has focus, in
+    /// the chapter a listener who is in the text reads (`showAnew()`); a
     /// replacement that left the chapter's text alone changes nothing. Where
     /// the book is shown one page at a time and its pages alone are others
     /// now, or none (it was read again), the page there now is shown by the
@@ -617,11 +618,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     func contentChanged() {
         guard let shown else { return }
         if reader?.chapter(shown.chapterIndex)?.text != shownText {
-            self.shown = nil
-        } else if reader?.pages() == shownPages {
-            return
+            showAnew()
+        } else if reader?.pages() != shownPages {
+            follow()
         }
-        follow()
     }
 
     /// Puts keyboard focus, which VoiceOver's cursor follows, on the block
@@ -1136,10 +1136,16 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     }
 
     /// The person chose how much of the text shows at once (FR95): the view
-    /// shows that much, whatever has focus, since the choice is their own. It
-    /// shows it around the paragraph they are on, or, when they are on none,
-    /// around the place speech is at. Nothing moves VoiceOver.
+    /// shows that much, whatever has focus, since the choice is their own.
     func scopeChanged() {
+        showAnew()
+    }
+
+    /// Shows the text that is there now, or as much of it as is chosen now,
+    /// whatever has focus: around the paragraph the listener is on, held as
+    /// after their own scroll, or, when they are not in the text, around the
+    /// place speech is at. Nothing moves VoiceOver.
+    private func showAnew() {
         guard focusIsInView(), let shown, let chapter = reader?.chapter(shown.chapterIndex) else {
             shown = nil
             follow()
@@ -1149,6 +1155,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             $0.chapterIndex == shown.chapterIndex && shown.window.contains($0.offset) ? $0.offset : nil
         }
         let offset = focusedBlockRange?.lowerBound ?? spoken ?? shown.window.lowerBound
+        lastScroll = now()
         load(chapter, index: shown.chapterIndex, window: window(of: chapter, index: shown.chapterIndex, around: offset))
     }
 
