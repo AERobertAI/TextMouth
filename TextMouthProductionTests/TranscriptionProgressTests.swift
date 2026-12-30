@@ -118,8 +118,16 @@ final class TranscriptionProgressTests: XCTestCase {
     // MARK: - A Book Moved Meanwhile
 
     /// A long book moved to another folder while it is transcribed is read on there, and its transcript is saved there: the
-    /// next track is no longer looked for where the book was, which lost all that was transcribed.
+    /// next track is no longer looked for where the book was, which lost all that was transcribed. So it is when the
+    /// transcription ends while the move still waits for other work, such as an import.
     func testABookMovedMeanwhileIsTranscribedToItsEnd() async throws {
+        for behindOtherWork in [false, true] {
+            try await checkAMoveDuringTheTranscription(behindOtherWork: behindOtherWork)
+        }
+    }
+
+    /// Moves a book while its first track is transcribed, and checks that the transcription ends with its transcript saved.
+    private func checkAMoveDuringTheTranscription(behindOtherWork: Bool) async throws {
         let world = try makeIntegrationWorld("Transcription Moved")
         let book = try world.makeSilentAudioBook(title: "Breakwater Notes", trackDurations: [3, 2])
         let gate = TranscriptionGate()
@@ -132,9 +140,19 @@ final class TranscriptionProgressTests: XCTestCase {
         // The first track's first sentence is heard, and the gate holds the rest.
         let begun = await eventuallyHolds { (center.current?.progress?.secondsDone ?? 0) > 0 }
         XCTAssertTrue(begun, "the transcription never began")
-        let move = await world.library.moveBooksReturningOutcome([book], toFolder: folder, announceCompletion: false)
-        XCTAssertTrue(move.succeeded, move.message ?? "")
+        let finish = makeGate()
+        if behindOtherWork {
+            await beginMove(of: book, toFolder: folder, in: world.library, waitingFor: finish)
+        } else {
+            let move = await world.library.moveBooksReturningOutcome([book], toFolder: folder, announceCompletion: false)
+            XCTAssertTrue(move.succeeded, move.message ?? "")
+        }
         gate.open()
+        if behindOtherWork {
+            let heard = await eventuallyHolds { center.current?.progress?.fractionDone == 1 }
+            XCTAssertTrue(heard, "the transcription never reached its end")
+            finish.signal()
+        }
         let ended = await eventuallyHolds { center.current == nil }
 
         XCTAssertTrue(ended, "the transcription never ended")

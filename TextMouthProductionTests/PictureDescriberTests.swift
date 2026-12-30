@@ -1674,24 +1674,16 @@ final class PictureDescriberTests: XCTestCase {
         let shelf = "Charts-\(UUID().uuidString)"
         addTeardownBlock { try? FileManager.default.removeItem(at: TextMouthPaths.libraryDir.appendingPathComponent(shelf)) }
         XCTAssertEqual(library.createFolderReturningOutcome(name: shelf, parentPath: ""), .success(nil))
+        let finish = makeGate()
         let writer = ScriptedSentenceWriter(outcome: .refused, captionOutcome: .sentence("The bars rise.")) { _ in
             guard behindOtherWork else {
                 let moved = await library.moveBooksReturningOutcome([book], toFolder: shelf)
                 XCTAssertEqual(moved, .success(nil))
                 return
             }
-            // Other work outlasts the run: the move waits for it, and the run's save for the move.
-            await withCheckedContinuation { (begun: CheckedContinuation<Void, Never>) in
-                DispatchQueue.global().async {
-                    StorageBoundary.shared.perform(.importing) { _ in
-                        begun.resume()
-                        usleep(500_000)
-                    }
-                }
-            }
-            Task { await library.moveBooksReturningOutcome([book], toFolder: shelf) }
-            let deadline = Date().addingTimeInterval(10)
-            while StorageBoundary.shared.heldFor == nil, Date() < deadline { try? await Task.sleep(for: .milliseconds(5)) }
+            // Other work outlasts the run, which ends at once now: the move waits for it, and the run's save for the move.
+            await beginMove(of: book, toFolder: shelf, in: library, waitingFor: finish)
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { finish.signal() }
         }
         let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer)
 

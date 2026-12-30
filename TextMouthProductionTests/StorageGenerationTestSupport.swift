@@ -73,3 +73,20 @@ func restoreDataDirectory(_ root: URL) {
     TextMouthPaths.flushLogs()
     StorageBoundary.shared.publish(root: root)
 }
+
+/// Begins to move `book` to `folder` while other storage work runs, which the move waits for: the book moves once
+/// `finish` is signalled. Work that begins meanwhile waits for the move.
+@MainActor
+func beginMove(of book: Book, toFolder folder: String, in library: LibraryViewModel, waitingFor finish: DispatchSemaphore) async {
+    await withCheckedContinuation { (begun: CheckedContinuation<Void, Never>) in
+        DispatchQueue.global().async {
+            StorageBoundary.shared.perform(.importing) { _ in
+                begun.resume()
+                finish.wait()
+            }
+        }
+    }
+    Task { await library.moveBooksReturningOutcome([book], toFolder: folder, announceCompletion: false) }
+    let deadline = Date().addingTimeInterval(10)
+    while StorageBoundary.shared.heldFor == nil, Date() < deadline { try? await Task.sleep(for: .milliseconds(5)) }
+}

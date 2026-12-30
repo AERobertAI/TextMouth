@@ -265,7 +265,10 @@ final class TranscriptionJobCenter: ObservableObject {
                     book, language: language, currentBook: currentBook, progress: report
                 )
                 // The book as the library holds it now: a transcription
-                // takes minutes, and the book may have moved meanwhile.
+                // takes minutes, and the book may have moved meanwhile. A
+                // move under way ends first, since the row tells the book's
+                // new place only then.
+                await StorageBoundary.shared.waitForRelease(after: StorageBoundary.shared.releases)
                 guard let current = library?.bookByID(book.id) else { throw TranscriptionError.bookRemoved }
                 guard !Task.isCancelled else { throw TranscriptionError.cancelled }
                 // The new transcript replaces the one the user may be

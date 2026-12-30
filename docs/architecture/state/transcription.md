@@ -55,7 +55,7 @@ The transcription the app runs, for every window (FR05).
 - Owner: TranscriptionJobCenter.shared, on the main actor: current, the TranscriptionJob under way (the book, its title, when it began, and its progress as last shown), and lastEnding, how the latest one ended (finished, with its word count and seconds; cancelled; or failed, with why).
 - Who may write it: start(_:language:library:window:), from a Transcribe Audio sheet, which starts nothing while a transcription is under way.
   It transcribes off the main thread (TranscriptionService.transcribe).
-  Then, with the book as the library holds it by then, it pauses the book's Edit Text session (pauseTextEdit, BookTextEditor.pauseEditing(of:)): a check running finishes, an edit saved but not yet checked is taken, and the session ends.
+  Then, once a move of books under way has ended and with the book as the library holds it by then, it pauses the book's Edit Text session (pauseTextEdit, BookTextEditor.pauseEditing(of:)): a check running finishes, an edit saved but not yet checked is taken, and the session ends.
   It saves the transcript through TranscriptStore.install on a global queue (OffMainWork.runThrowing).
   An install that fails begins the session again (resumeTextEdit, BookTextEditor.resumeEditing(of:)), so the listener's later saves are still taken.
   TranscriptionJobCenter.cancel(), from the sheet's Cancel and from AppDelegate.applicationWillTerminate, stops it, leaving the book as it was unless its transcript was being saved already.
