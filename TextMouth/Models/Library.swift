@@ -350,6 +350,19 @@ struct LibraryPackageKey: Hashable {
 /// `library(afterMoving:from:current:)`) asks this whether anything changed
 /// meanwhile, so no change to any part is undone.
 struct Library: Codable, Equatable, KeepsUnknownKeys {
+    /// An empty private model must still be unable to replace the listener's index.
+    private(set) var home: LibraryHome = .shared
+
+    /// A row can also arrive on its own, e.g. in a freshly assembled snapshot.
+    var belongsToSharedLibrary: Bool {
+        home == .shared && books.allSatisfy { $0.home == .shared } && feedShelf.rows.allSatisfy { $0.home == .shared }
+    }
+
+    /// Preserve the owner when the model replaces its entire value, even on reset.
+    mutating func keepPrivateHome(_ owner: LibraryHome) {
+        if owner != .shared { home = owner }
+    }
+
     /// The rows of the library model's books: every book of the library's
     /// own, and, while TextMouth runs, the rows of feed items whose files
     /// are here (FR11), which the library's lists and counts leave out
@@ -422,8 +435,10 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         folderSortSettings: [String: FolderSortSetting] = [:],
         readingList: ReadingList = ReadingList(),
         feedShelf: FeedShelf = FeedShelf(),
-        unreadableRows: [UnreadableLibraryRow] = []
+        unreadableRows: [UnreadableLibraryRow] = [],
+        home: LibraryHome = .shared
     ) {
+        self.home = home
         self.books = books
         self.folders = folders
         self.folderSortSettings = folderSortSettings
@@ -541,6 +556,7 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
     /// Rebuild Library Index, and the data-directory move) encodes a library
     /// this way, so none can.
     func encode(to encoder: Encoder) throws {
+        guard LibraryHome.acceptsSharedWrite(belongsToSharedLibrary) else { throw CocoaError(.fileWriteNoPermission) }
         // The sections this version does not know first, so one of its own
         // always wins (V04); nothing at all for a library without any.
         try unknownKeys.write(to: encoder)

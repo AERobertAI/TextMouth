@@ -25,6 +25,11 @@ package enum MachineLocalPaths {
     /// Where `logs` is inside the home directory.
     private static let logsInHome = "Library/Logs/TextMouth"
 
+    /// Private readers stay on this device, outside the movable data directory.
+    package static var temporaryBooks: URL {
+        root.appendingPathComponent("Temporary Books", isDirectory: true)
+    }
+
     /// Copies of the books open in readers, so an open audiobook keeps
     /// playing when the sync service removes its download or the network
     /// goes away.

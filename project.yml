@@ -2011,6 +2011,7 @@ targets:
       - TextMouthModuleTests/TTMLReaderTests.swift
       - TextMouthProductionTests/TableCellPictureRereadTests.swift
       - TextMouthProductionTests/TableCellPictureTests.swift
+      - TextMouthProductionTests/TemporaryLibraryTests.swift
       - TextMouthProductionTests/TestClockSupport.swift
       - TextMouthProductionTests/TestDataFiles.swift
       - TextMouthProductionTests/TimedWorkSupport.swift
