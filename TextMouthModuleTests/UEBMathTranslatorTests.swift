@@ -255,7 +255,9 @@ final class UEBMathTranslatorTests: XCTestCase {
         }
     }
 
-    /// GTM 2014 examples whose Grade 1 indicator placement was revised by ICEB's July 2025 Section 1.7.3.
+    /// The 2014 cells stay in the table. Apply GTM 1.7.3 (July 2025) to each
+    /// expression on its own. A number sets grade 1 to the next space (6.5.1).
+    /// In 11.5.2 the integral is only the first line of a longer worked solution.
     private static let revised2025Grade1Examples: [String: String] = [
         "GTM 7.7|x_1^2 = y_2^3": "⠭⠰⠢⠼⠁⠔⠼⠃⠀⠐⠶⠀⠽⠰⠢⠼⠃⠔⠼⠉",
         "GTM 7.7|x^2_k": "⠭⠰⠔⠼⠃⠢⠅",
@@ -285,6 +287,12 @@ final class UEBMathTranslatorTests: XCTestCase {
                 continue
             }
             let key = "\(example.section)|\(example.label)"
+            // Export sees normalized MathML. In particular, EquationReader
+            // replaces a positive mspace with a whitespace-only mtext.
+            if let saved = EquationXML.equation(in: Data(example.mathML.utf8)) {
+                XCTAssertEqual(UEBMathTranslator.braille(Data(saved.mathML.utf8), contracted: example.contracted),
+                               actual, "After import: \(key)")
+            }
             if let revised = Self.revised2025Grade1Examples[key] {
                 XCTAssertEqual(actual, revised, "\(example.section): \(example.label)")
                 revisedCount += 1
@@ -299,6 +307,27 @@ final class UEBMathTranslatorTests: XCTestCase {
         XCTAssertEqual(exactCount, 201)
         XCTAssertEqual(revisedCount, 12)
         XCTAssertEqual(fallbackCount, 6)
+    }
+
+    /// A measured angle must not read as a left brace (RUEB Appendix 3,
+    /// U+2220, U+2221 and U+22BE). A dot or bar over the repeating digits
+    /// belongs to those digits alone (GTM 12.1 and APH 6.2, examples 3–8).
+    func testAnglesAndRecurringDecimals() {
+        let examples = [
+            ("<mo>∠</mo>", "⠸⠪"), ("<mo>∡</mo>", "⠨⠸⠪"),
+            ("<mo>⊾</mo>", "⠼⠸⠪"), ("<mo>⦜</mo>", "⠼⠸⠪"),
+            ("<mn>0.</mn><mover><mn>3</mn><mo>˙</mo></mover>", "⠼⠚⠲⠣⠼⠉⠜⠘⠲"),
+            ("<mn>0.</mn><mover><mn>18</mn><mo>‾</mo></mover>", "⠼⠚⠲⠣⠼⠁⠓⠜⠱"),
+            ("<mn>5.8</mn><mover><mn>122</mn><mo>‾</mo></mover>", "⠼⠑⠲⠓⠣⠼⠁⠃⠃⠜⠱"),
+            ("<mn>3.</mn><mover><mn>2</mn><mo>·</mo></mover><mn>1</mn><mover><mn>3</mn><mo>·</mo></mover>",
+             "⠼⠉⠲⠣⠼⠃⠜⠘⠲⠼⠁⠣⠼⠉⠜⠘⠲"),
+        ]
+        for (markup, expected) in examples {
+            for contracted in [false, true] {
+                XCTAssertEqual(UEBMathTranslator.braille(Data("<math>\(markup)</math>".utf8), contracted: contracted),
+                               expected, markup)
+            }
+        }
     }
 
     /// Unsupported layouts, unknown symbols, malformed XML, and contractable prose fall back to `nil`.

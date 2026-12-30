@@ -79,7 +79,7 @@ package enum UEBMathTranslator {
     /// Standalone, prefix, and postfix symbols (GTM 2.10, 10, 11; RUEB 3.11, 3.15).
     private static let miscSymbols = signTable(
         "∞ ⠼⠿ ∅ ⠈⠚ ¬ ⠈⠹ ∀ ⠘⠁ ∃ ⠘⠢ ∂ ⠈⠙ ∇ ⠘⠙ ∫ ⠮! ∮ ⠈⠮ ∑ ⠠⠨⠎ ∏ ⠠⠨⠏ ∴ ⠠⠡! ∵ ⠈⠌ "
-        + "∠ ⠸⠣ ∡ ⠨⠸⠣ ⦜ ⠼⠸⠣ ! ⠖ % ⠨⠴ ° ⠘⠚ ′ ⠶! ″ ⠶⠶! ‴ ⠶⠶⠶! ¢ ⠈⠉ $ ⠈⠎ £ ⠈⠇ € ⠈⠑ ¥ ⠈⠽ Å ⠠⠘⠫⠁ \\ ⠸⠡ & ⠈⠯ @ ⠈⠁ # ⠸⠹"
+        + "∠ ⠸⠪ ∡ ⠨⠸⠪ ⦜ ⠼⠸⠪ ⊾ ⠼⠸⠪ ! ⠖ % ⠨⠴ ° ⠘⠚ ′ ⠶! ″ ⠶⠶! ‴ ⠶⠶⠶! ¢ ⠈⠉ $ ⠈⠎ £ ⠈⠇ € ⠈⠑ ¥ ⠈⠽ Å ⠠⠘⠫⠁ \\ ⠸⠡ & ⠈⠯ @ ⠈⠁ # ⠸⠹"
     )
 
     /// Grouping fences (GTM 5).
@@ -104,7 +104,7 @@ package enum UEBMathTranslator {
         switch mark {
         case "¯", "‾", "_", "\u{305}", "\u{332}": return below ? ("⠠⠱", .never) : ("⠱", .always)
         case "→", "\u{20D7}": return (below ? "⠠⠘⠱" : "⠘⠱", .always)
-        case "˙", ".", "\u{307}": return (below ? "⠠⠘⠲" : "⠘⠲", .never)
+        case "˙", ".", "·", "⋅", "\u{307}": return (below ? "⠠⠘⠲" : "⠘⠲", .never)
         case "~", "˜", "\u{303}": return (below ? "⠠⠸⠱" : "⠸⠱", .never)
         case "^", "ˆ", "\u{302}": return (below ? "⠠⠐⠱" : "⠐⠱", .always)
         case "⌢", "⌒", "\u{361}": return below ? nil : ("⠨⠸⠱", .never)
@@ -149,17 +149,20 @@ package enum UEBMathTranslator {
         /// Flattens nested `mrow`s and handles spacing around comparisons, bars, units, and sibling `<mi>` runs.
         private func emitRow(_ children: [EquationReader.Frame], into out: inout [Atom], inScript: Bool) throws {
             let flat = children.flatMap { $0.name == "mrow" ? $0.children : [$0] }
-            let hasUnitSpace = !inScript && flat.contains { $0.name == "mspace" }
-                && flat.contains { $0.name == "mtext" || ($0.name == "mn" && $0.text.first?.isNumber == true) }
+            // The stored tree has a blank mtext for a positive mspace.
+            func unitSpace(_ part: EquationReader.Frame) -> Bool {
+                part.name == "mspace" && part.options["width"]?.hasPrefix("-") != true
+                    || part.name == "mtext" && part.text.allSatisfy(\.isWhitespace)
+            }
             var openBarDepth = 0, openBraceDepth = 0
             for (index, child) in flat.enumerated() {
                 if child.name == "mo", ["\u{2061}", "\u{2062}", "\u{2064}"].contains(child.text) { continue }
                 if child.name == "mo", child.text == "{" { openBraceDepth += 1 }
                 if child.name == "mo", child.text == "}" { openBraceDepth = max(openBraceDepth - 1, 0) }
                 // GTM 3.1.5: space operation signs when adjacent to a spaced quantity+unit.
-                let spacedOp = hasUnitSpace && child.name == "mo" && operationSigns[child.text] != nil && index > 0 && (
-                    flat[index - 1].name == "mtext"
-                    || (index + 2 < flat.count && flat[index + 1].name == "mn" && flat[index + 2].name == "mspace")
+                let spacedOp = !inScript && index > 0 && (
+                    (index >= 3 && flat[index - 3].name == "mn" && unitSpace(flat[index - 2]) && flat[index - 1].name == "mtext")
+                    || (index + 3 < flat.count && flat[index + 1].name == "mn" && unitSpace(flat[index + 2]) && flat[index + 3].name == "mtext")
                 )
                 if child.name == "mo", child.text == "|" || child.text == "∣" {
                     let isSetBar = openBraceDepth > 0 && openBarDepth == 0
@@ -276,7 +279,13 @@ package enum UEBMathTranslator {
                     out.append(contentsOf: [.symbol("⠨⠔", .never), .symbol("⠣", .always), .symbol("⠲⠲", .never), .symbol("⠜", .always)]); return
                 }
                 if let (cells, g1) = accentIndicator(mark, below: frame.name == "munder") {
-                    try emitItem(base, into: &out, inScript: inScript); out.append(.symbol(cells, g1)); return
+                    // GTM 12.1: a dot or bar may cover just the repeating
+                    // part of a decimal. Otherwise it governs the whole number.
+                    if case .number = out.last, let digits = plainNumber(base) {
+                        out += [.symbol("⠣", .always), .number(digits), .symbol("⠜", .always)]
+                    } else { try emitItem(base, into: &out, inScript: inScript) }
+                    out.append(.symbol(cells, g1))
+                    return
                 }
             }
             let isIntegral = base.text == "∫" || base.text == "∮"
