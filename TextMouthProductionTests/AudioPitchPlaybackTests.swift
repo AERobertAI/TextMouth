@@ -555,8 +555,57 @@ final class AudioPitchPlaybackTests: XCTestCase {
             for speed in [1.1, 1.2, 1.3, 1.4, 1.5] { playback.setSpeed(speed) }
         }
         XCTAssertEqual(targets, [])
-        XCTAssertEqual(player.rate, 1.5)
+        XCTAssertTrue(eventually { player.rate == 1.5 })
         XCTAssertTrue(eventually { playback.currentTime > 2.2 })
+    }
+
+    /// Quick changes of speed reach the player one at a time, as it can
+    /// stand still after changes that come closer together, and a skip
+    /// doesn't bring the next one forward. The reader shows the newest at
+    /// once, and that is the one the player ends at.
+    func testQuickChangesOfSpeedReachThePlayerOneAtATime() throws {
+        for pitch in [1.0, 1.5] {
+            let playback = AudioPlaybackService()
+            defer { playback.stop() }
+            playback.setPitch(pitch)
+            XCTAssertTrue(playback.load(url: try silentFile(named: "held.wav", lasting: 10)))
+            let player = try XCTUnwrap(playback._playerForTesting)
+            XCTAssertTrue(playback.play())
+            XCTAssertTrue(eventually { playback.currentTime > 0.3 })
+
+            for speed in [1.1, 1.2, 1.3, 1.4, 1.5] { playback.setSpeed(speed) }
+            XCTAssertEqual(playback.playbackSpeed, 1.5)
+            XCTAssertEqual(player.rate, 1.1, "pitch \(pitch)")
+            playback.seek(to: 3)
+            let skippedAt = ProcessInfo.processInfo.systemUptime
+            XCTAssertEqual(player.rate, 1.1, "pitch \(pitch): the skip brought the next speed forward")
+            XCTAssertTrue(eventually { player.rate != 1.1 }, "pitch \(pitch)")
+            XCTAssertGreaterThan(ProcessInfo.processInfo.systemUptime - skippedAt, 0.09, "pitch \(pitch)")
+            XCTAssertEqual(player.rate, 1.5, "pitch \(pitch)")
+            XCTAssertTrue(eventually { playback.currentTime > 3.3 }, "pitch \(pitch): the player stands still")
+        }
+    }
+
+    /// A pause just after two quick changes loses neither: the player starts
+    /// at the newest speed, and nothing waits any longer.
+    func testAResumeRunsAtTheSpeedThatWaited() throws {
+        for pitch in [1.0, 1.5] {
+            let playback = AudioPlaybackService()
+            defer { playback.stop() }
+            playback.setPitch(pitch)
+            XCTAssertTrue(playback.load(url: try silentFile(named: "waited.wav", lasting: 8)))
+            let player = try XCTUnwrap(playback._playerForTesting)
+            XCTAssertTrue(playback.play())
+            XCTAssertTrue(eventually { playback.currentTime > 0.3 })
+
+            playback.setSpeed(1.2)
+            playback.setSpeed(1.5)
+            playback.pause()
+            spinMainRunLoop(for: 0.2)
+            XCTAssertEqual(player.rate, 0, "pitch \(pitch): the speed that waited ran a paused player")
+            XCTAssertTrue(playback.resume())
+            XCTAssertEqual(player.rate, 1.5, "pitch \(pitch)")
+        }
     }
 
     /// A speed key arriving with the end notice belongs to the next file.
