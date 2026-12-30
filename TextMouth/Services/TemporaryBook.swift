@@ -183,12 +183,14 @@ final class TemporaryBook: Sendable {
         }
     }
 
-    /// The bytes of a file, or of all files in a folder. What can't be read counts as nothing: its import says why.
+    /// The bytes of a file, or of all files in a folder. The hidden ones of a package count too, since they are copied, such as
+    /// the original of a converted track. What can't be read counts as nothing: its import says why.
     private static func byteCount(of source: URL) throws -> Int64 {
         guard FolderContents.isFolder(source) else { return FileStamp(of: source)?.byteCount ?? 0 }
+        let isPackage = FileImportService.isBookPackage(source)
         var total: Int64 = 0
         try ImportCancellation.attempt {
-            try FolderContents.allRegularFilePaths(in: source, checkingFile: { attributes in
+            try FolderContents.allRegularFilePaths(in: source, keepsHidden: { _ in isPackage }, checkingFile: { attributes in
                 try ImportCancellation.throwIfCancelled()
                 total = total.clampedPlus((attributes[.size] as? NSNumber)?.int64Value ?? 0)
             })

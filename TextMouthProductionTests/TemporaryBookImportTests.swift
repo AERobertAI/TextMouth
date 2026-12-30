@@ -337,10 +337,16 @@ final class TemporaryBookImportTests: TemporaryBookTestCase {
         }
     }
 
-    /// Room for twice the item's size is asked for once, of the disk with the private home, before anything is copied.
+    /// Room for twice the item's size is asked for once, of the disk with the private home, before anything is copied. An
+    /// original that a package keeps out of sight takes room as well.
     func testTwiceTheItemsSizeHasToBeFree() throws {
         let reserve = Int64(1_000)
-        for source in [try note(), try tracks()] {
+        let package = try package("Locks and Weirs") { book in
+            let kept = book.tmbDirectory.appendingPathComponent(ImportAudioConverter.keptOriginalsFolderName, isDirectory: true)
+            try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: false)
+            try Data(repeating: 7, count: 5_000).write(to: kept.appendingPathComponent("Locks and Weirs.wav"))
+        }
+        for source in [try note(), try tracks(), package] {
             let size = try ItemOnDisk.all(in: source).keys.reduce(Int64(0)) { sum, path in
                 let file = path.isEmpty ? source : source.appendingPathComponent(path)
                 return sum + (file.isFolder ? 0 : Int64(try Data(contentsOf: file).count))
