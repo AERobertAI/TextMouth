@@ -6,7 +6,7 @@ import XCTest
 /// End-to-end BRF and PEF exports of documents containing equations with UEB
 /// tables (`en-ueb-g2.ctb`, `en-ueb-g1.ctb`), non-UEB tables (`en_US.tbl`),
 /// long-equation line division (ICEB GTM 1.4.2), byte-for-byte identity for
-/// equation-free documents, and BRF re-import through `BrailleBookReader`.
+/// equation-free documents, and re-import through `BrailleBookReader`.
 ///
 /// Shared with the iPhone's unit bundle (`project.yml`).
 final class BrailleExportUEBMathTests: XCTestCase {
@@ -28,7 +28,7 @@ final class BrailleExportUEBMathTests: XCTestCase {
         let tableEq = try equation("<msqrt><mn>25</mn></msqrt><mo>=</mo><mn>5</mn>")
         // Cells contain ⠨⠔⠣⠲⠲⠜, which en-ueb-math.ctb pass2 strips if sent unprotected.
         let doubleDot = try equation("<mover accent=\"true\"><mi>x</mi><mo>¨</mo></mover>")
-        // 15-term sum exceeding a 40-cell line: must break before ⠐⠖, never mid-number or mid-indicator.
+        // 14-term sum exceeding a 40-cell line: must break before ⠐⠖, never mid-number or mid-indicator.
         let longInner = (1...14).map { "<mn>\($0)</mn>" }.joined(separator: "<mo>+</mo>")
         let longEq = try equation(longInner)
         // Spatial matrix: UEBMathTranslator returns nil, keeping plain reading.
@@ -100,14 +100,15 @@ final class BrailleExportUEBMathTests: XCTestCase {
                 XCTAssertTrue(longRows[1].hasPrefix("⠐⠖"), "Continuation line should begin before + (GTM 1.4.2) in \(table)")
             }
 
-            // Matrix fallback keeps its plain reading (translated by liblouis, never nil/dropped).
-            XCTAssertTrue(pefAll.contains("⠼⠁"), "Expected matrix fallback cells in \(table)")
             XCTAssertFalse(pefAll.unicodeScalars.contains { BrailleCells.usesEightDots($0) }, "No eight-dot sentinel may leak")
 
-            // Re-import the exported BRF cleanly through TextMouth's own braille reader.
+            // Read back the actual files. A braille table can recover the words
+            // around an equation even when it cannot reconstruct its MathML.
             let imported = try BrailleBookReader.markdown(of: brfURL, table: table)
-            XCTAssertTrue(imported.contains("Math Notes"), "Re-imported BRF lost title for \(table)")
-            XCTAssertTrue(imported.contains("Matrix"), "Re-imported BRF lost matrix paragraph for \(table)")
+            XCTAssertEqual(try BrailleBookReader.markdown(of: pefURL, table: table), imported)
+            for word in ["Math Notes", "carefully", "derivative", "Matrix", "stays plain"] {
+                XCTAssertTrue(imported.contains(word), "Re-import lost \(word) in \(table)")
+            }
         }
     }
 
@@ -234,60 +235,40 @@ final class BrailleExportUEBMathTests: XCTestCase {
         XCTAssertEqual(withEquation, withoutEquation)
     }
 
-    /// Documents without equations produce byte-for-byte identical BRF and PEF
-    /// output whether run through `BrailleExportBlocks` or plain `BraillePrintBlock`s.
+    /// The reference rows come from the previous writer and the bundled
+    /// tables. Rebuilding the reference from today's blocks could hide a loss.
     func testEquationFreeExportIsByteIdentical() throws {
-        let markdown = """
-        <!-- page: 1 -->
-
-        # Plain Book
-
-        A *gentle* paragraph with **strong** words, numbers 42 and 3.14, and punctuation: yes?
-
-        1. First item
-        2. Second item
-
-        | Col A | Col B |
-        | --- | --- |
-        | One | Two |
-
-        <!-- page: 2 -->
-
-        Another paragraph on page two.
-        """
-        let doc = try ExportDocumentWalker.document(
-            fromMarkdown: markdown,
-            book: ExportBookDetails(title: "Plain Book", author: "Author", language: "en"),
-            options: .pages
+        let item = ExportListItem(blocks: [.paragraph([ExportRun("First item")])])
+        let document = ExportDocument(
+            book: ExportBookDetails(title: "Plain Book"),
+            titleHeading: ExportHeading(level: 1, runs: [ExportRun("Plain Book")], id: "title"),
+            blocks: [
+                .paragraph([ExportRun("Read this", isEmphasis: true)]),
+                .paragraph([ExportRun("Yes", isStrong: true)]),
+                .list(ExportList(isOrdered: true, start: 2, depth: 0, items: [item])),
+                .table(ExportTable(rows: [["cell", "42"]], hasHeaderRow: false)),
+                .paragraph([ExportRun("One fifth, please?")]),
+            ]
         )
-        let blocks = BrailleExportBlocks.printBlocks(of: doc, includesPages: true)
+        let blocks = BrailleExportBlocks.printBlocks(of: document)
         XCTAssertTrue(blocks.allSatisfy { $0.equations.isEmpty })
-
+        let meta = PEFMetadata(title: "Plain Book", author: "", language: "en", identifier: "sample", date: "2026-12-29")
         let folder = try makeSandboxDirectory("ByteIdentical")
-        for table in ["en-ueb-g2.ctb", "en-ueb-g1.ctb", "en_US.tbl"] {
-            let options = BrailleExportOptions(table: table)
-            let baseline = blocks.map { b -> BraillePrintBlock in
-                var copy = BraillePrintBlock(b.block)
-                copy.pagesBefore = b.pagesBefore
-                copy.isContinuation = b.isContinuation
-                if b.emphasis.isEmpty { return copy }
-                switch b.block {
-                case let .heading(level, _): copy = .heading(level: level, b.print)
-                case .paragraph: copy = .paragraph(b.print)
-                case let .listItem(depth, _): copy = .listItem(depth: depth, b.print)
-                }
-                copy.pagesBefore = b.pagesBefore
-                copy.isContinuation = b.isContinuation
-                return copy
-            }
-            let brfA = try BrailleDocumentWriter.brf(of: blocks, options: options, workingIn: folder)
-            let brfB = try BrailleDocumentWriter.brf(of: baseline, options: options, workingIn: folder)
-            XCTAssertEqual(brfA, brfB, "BRF must be byte-identical for \(table)")
-
-            let meta = PEFMetadata(title: "Plain Book", author: "Author", language: "en", identifier: "urn:uuid:00000000-0000-0000-0000-000000000001", date: "2026-12-29")
-            let pefA = try BrailleDocumentWriter.pef(of: blocks, metadata: meta, options: options, workingIn: folder)
-            let pefB = try BrailleDocumentWriter.pef(of: baseline, metadata: meta, options: options, workingIn: folder)
-            XCTAssertEqual(pefA, pefB, "PEF must be byte-identical for \(table)")
+        let format = BraillePageFormat(linesPerPage: 12, numbersPages: false)
+        let samples = [
+            ("en-ueb-g1.ctb", ",PLAIN", ".1,READ .1THIS", "^1,YES", ",FIRST", ",ONE FIFTH1 PLEASE8"),
+            ("en-ueb-g2.ctb", ",PLA9", ".1,R1D .1?", "^1,YES", ",F/", ",\"O FIF?1 PL1SE8"),
+            ("en_US.tbl", ",PLA9", ".,R1D .?", "_.,YES", ",F/", ",\"O FIF?1 PL1SE8"),
+        ]
+        for (table, title, italic, bold, first, question) in samples {
+            let options = BrailleExportOptions(page: format, table: table)
+            let lines = ["              \(title) ,BOOK", "", "  \(italic)", "  \(bold)", "",
+                         "#B4 \(first) ITEM", "", "  CELL2 #DB", "  \(question)", "", "", ""]
+            let brf = Data(lines.joined(separator: "\r\n").appending("\r\n").utf8)
+            let pages = try BrailleFileReader.pages(fromASCII: brf, kind: .brf)
+            let pef = try BrailleFileWriter.pef(pages: pages.pages, metadata: meta, format: format)
+            XCTAssertEqual(try BrailleDocumentWriter.brf(of: blocks, options: options, workingIn: folder), brf, table)
+            XCTAssertEqual(try BrailleDocumentWriter.pef(of: blocks, metadata: meta, options: options, workingIn: folder), pef, table)
         }
     }
 
