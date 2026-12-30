@@ -649,6 +649,145 @@ final class TMouthTests: XCTestCase {
         for name in ["speech", "mp3", "other"] { refused(call(["convert", file.path, "--to", name])) }
     }
 
+    /// A missing file in the middle or near the end must not stop a
+    /// reading, break the JSON list or cost the next book its conversion.
+    func testTenFilesWithTwoFailuresKeepTheOtherEightInOrder() throws {
+        let root = try TextPipelineFixtures.temporaryFolder(for: self)
+        let folder = try TextPipelineFixtures.temporaryFolder(for: self).resolvingSymlinksInPath()
+        let names = (1...10).map { "Slip \($0)" }
+        let failed = ["Slip 2", "Slip 9"]
+        let good = names.filter { !failed.contains($0) }
+        let paths = try names.map { name -> String in
+            let file = root.appendingPathComponent(name + ".md")
+            if !failed.contains(name) { try Data(("# " + name).utf8).write(to: file) }
+            return file.path
+        }
+        let read = call(["read"] + paths)
+        let info = call(["info", "-j"] + paths)
+        let convert = call(["convert"] + paths + ["-t", "txt", "-o", folder.path])
+        for result in [read, info, convert] {
+            XCTAssertEqual(result.status, 1, result.error)
+            XCTAssertEqual(result.error, failed.map { "\($0).md: \(TMouthWording.unreadable)\n" }.joined())
+        }
+        XCTAssertEqual(read.text, good.map { "# \($0)\n" }.joined())
+        let rows = try XCTUnwrap(try JSONSerialization.jsonObject(with: info.bytes) as? [[String: Any]])
+        XCTAssertEqual(rows.compactMap { $0["title"] as? String }, good)
+        XCTAssertEqual(convert.text, good.map { folder.appendingPathComponent($0 + ".txt").path + "\n" }.joined())
+        let saved = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        XCTAssertEqual(saved.sorted(), good.map { $0 + ".txt" }.sorted())
+        for name in good {
+            let output = try String(contentsOf: folder.appendingPathComponent(name + ".txt"), encoding: .utf8)
+            XCTAssertEqual(output, name + "\n")
+        }
+        XCTAssertFalse(TextMouthRuntime.isTerminalCommand)
+    }
+
+    /// Each successful JSON value occupies one element, even when a
+    /// single result is already an array. Never create a second document.
+    func testSeveralArchivesAndFeedsGiveOneListAndExtractStaysSingle() throws {
+        let first = try makeTemporaryZip(prefix: "tmouth", entries: ["Receipt": Data("One".utf8)])
+        defer { try? FileManager.default.removeItem(at: first) }
+        let second = try makeTemporaryZip(prefix: "tmouth", entries: ["Invoice": Data("Two".utf8)])
+        defer { try? FileManager.default.removeItem(at: second) }
+        let archives = ["archive", "list", first.path, second.path]
+        assertOutput(archives, "Receipt\nInvoice\n")
+        assertOutput(archives + ["-j"], "[[\"Receipt\"],[\"Invoice\"]]\n")
+        let missing = try TextPipelineFixtures.temporaryFolder(for: self).appendingPathComponent("Missing.zip")
+        let extract = call(["archive", "extract", first.path, second.path, "-o", missing.path])
+        XCTAssertEqual(extract.status, 2)
+        XCTAssertFalse(missing.isFolder)
+        let failed = call(["archive", "list", missing.path, missing.path + "\n\u{1b}missing", "-j"])
+        XCTAssertEqual(failed.status, 1)
+        XCTAssertEqual(failed.text, "[]\n")
+        XCTAssertEqual(failed.error.split(separator: "\n").count, 2)
+        XCTAssertFalse(failed.error.contains("\u{1b}"))
+
+        let feed = try requireFile("feeds/prefixes-unusual.xml")
+        let outline = try requireFile("feeds/opml-subscriptions.opml")
+        let both = call(["feed", outline.path, missing.path, feed.path, "--json"])
+        XCTAssertEqual(both.status, 1)
+        XCTAssertTrue(both.error.contains("Missing.zip"))
+        let rows = try XCTUnwrap(try JSONSerialization.jsonObject(with: both.bytes) as? [[String: Any]])
+        XCTAssertEqual(rows.compactMap { $0["format"] as? String }, ["opml", "rss"])
+    }
+
+    /// A pipe in a group occupies exactly its own position. Its --from
+    /// never overrides either file's format.
+    func testPipeBetweenTwoFilesKeepsItsOwnFormat() throws {
+        let file = try TextPipelineFixtures.writeText("A **literal** word.", named: "Note.txt", for: self)
+        let input = Data("A **marked** word.".utf8)
+        let paths = [file.path, "-", file.path, "--from", "md"]
+        let read = try piped(["read"] + paths, input)
+        XCTAssertEqual(read.status, 0, read.error)
+        XCTAssertEqual(read.text, "A **literal** word.\nA marked word.\nA **literal** word.\n")
+        let details = try piped(["info", "-j"] + paths, input)
+        let rows = try XCTUnwrap(try JSONSerialization.jsonObject(with: details.bytes) as? [[String: Any]])
+        XCTAssertEqual(rows.compactMap { $0["format"] as? String }, ["txt", "markdown", "txt"])
+    }
+
+    /// Check all the batch's common arguments before a writer can leave
+    /// a result. A folder name must never be used as an output file.
+    func testBatchConvertRequiresAnExistingOutputFolder() throws {
+        let file = try TextPipelineFixtures.writeText("# Hours", named: "Hours.md", for: self)
+        let root = try TextPipelineFixtures.temporaryFolder(for: self)
+        let missing = root.appendingPathComponent("Missing.txt")
+        let occupied = root.appendingPathComponent("Occupied.txt")
+        let original = Data("Other notes".utf8)
+        try original.write(to: occupied)
+        let args = ["convert", file.path, file.path, "-fttxt", "--out"]
+        for target in [missing, occupied] {
+            let result = call(args + [target.path])
+            refused(result)
+            XCTAssertEqual(result.status, 1)
+            XCTAssertEqual(result.error, TMouthWording.outputFolder + "\n")
+        }
+        XCTAssertEqual(call(["convert", file.path, "", "-ttxt", "-o", root.path]).status, 2)
+        XCTAssertEqual(call(["convert", file.path, file.path, "-tunknown", "-o", root.path]).status, 2)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), ["Occupied.txt"])
+        XCTAssertEqual(try Data(contentsOf: occupied), original)
+    }
+
+    /// Without --out each book gets a sibling, even when the names in
+    /// separate folders are identical. One bad input still leaves both.
+    func testBatchWithoutOutWritesBesideEachOriginal() throws {
+        let first = try TextPipelineFixtures.writeText("First.", named: "Entry.md", for: self)
+        let second = try TextPipelineFixtures.writeText("Second.", named: "Entry.md", for: self)
+        let result = call(["convert", first.path, first.path + ".missing", second.path, "-t", "txt"])
+        XCTAssertEqual(result.status, 1)
+        XCTAssertTrue(result.error.contains("Entry.md.missing"))
+        for (source, word) in [(first, "First."), (second, "Second.")] {
+            let output = source.deletingPathExtension().appendingPathExtension("txt")
+            XCTAssertTrue(try String(contentsOf: output, encoding: .utf8).contains(word))
+            XCTAssertEqual(try String(contentsOf: source, encoding: .utf8), word)
+        }
+    }
+
+    /// A batch never consumes another input, even one named by a hard
+    /// link, or replaces an earlier result with the same stem under -f.
+    func testForcedBatchProtectsAllInputsAndItsEarlierOutputs() throws {
+        let first = try TextPipelineFixtures.writeText("First statement.", named: "Bills.md", for: self)
+        let second = try TextPipelineFixtures.writeText("Second statement.", named: "Bills.md", for: self)
+        let folder = try TextPipelineFixtures.temporaryFolder(for: self)
+        let result = folder.appendingPathComponent("Bills.txt")
+        let convert = ["convert", "-fttxt", "-o", folder.path, first.path]
+        let sameStem = call(convert + [second.path])
+        XCTAssertEqual(sameStem.status, 1, sameStem.error)
+        XCTAssertEqual(sameStem.text.split(separator: "\n").count, 1)
+        XCTAssertTrue(try String(contentsOf: result, encoding: .utf8).contains("First statement."))
+        let before = try Data(contentsOf: result)
+        let clash = call(["convert", second.path, result.path, "-ft", "txt", "-o", folder.path])
+        XCTAssertEqual(clash.status, 1)
+        XCTAssertTrue(clash.bytes.isEmpty)
+        XCTAssertEqual(try Data(contentsOf: result), before)
+        let link = try TextPipelineFixtures.temporaryFolder(for: self).appendingPathComponent("Linked.md")
+        try FileManager.default.linkItem(at: result, to: link)
+        let hard = call(["convert", second.path, link.path, "-fttxt", "-o", folder.path])
+        XCTAssertEqual(hard.status, 1)
+        XCTAssertTrue(hard.error.contains("Bills.md"))
+        XCTAssertTrue(hard.text.hasSuffix("/Linked.txt\n"))
+        XCTAssertEqual(try Data(contentsOf: result), before)
+    }
+
     /// A force request never replaces the source through another name,
     /// follows a link, or touches a package. A separate output is replaceable.
     func testConvertNeedsForceAndNeverReplacesItsInputOrALink() throws {

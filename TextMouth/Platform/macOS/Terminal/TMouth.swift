@@ -10,6 +10,7 @@ struct TMouth {
     var diagnostic: (String) -> Void = { try? FileHandle.standardError.write(contentsOf: Data($0.utf8)) }
     var password: () -> Secret? = { terminalPassword() }
     var input: FileHandle? = .standardInput
+    var jsonElement: ((Data) throws -> Void)?
 
     /// Keep every command read-only towards preferences, the saved
     /// library and import caches, including calls made by file readers.
@@ -29,34 +30,64 @@ struct TMouth {
                 try help(request)
                 return 0
             }
-            switch request.command {
-            case "read":
-                try read(request)
-            case "info":
-                let name = try request.single()
-                let file = URL(fileURLWithPath: name)
-                // An explicit path still means a file after it disappears.
-                // Bare names may be titles, including titles with a slash.
-                if request.pipeIndex != nil || name.hasPrefix("/") || name.hasPrefix("./") || name.hasPrefix("../")
-                    || FileIdentity(itemAt: file) != nil {
-                    try show(try book(at: file, pipedAs: request.pipedFormat).details(), json: request.json)
-                } else {
-                    try library(request, name: name)
-                }
-            case "convert":
-                try convert(request)
-            case "list", "search":
+            if request.command == "list" || request.command == "search" {
                 try library(request)
-            case "archive":
-                try archive(request)
-            case "feed":
-                try feed(request)
+                return 0
+            }
+            let files = try request.files()
+            switch request.command {
+            case "read": return try each(files) { try $0.read(request, $1) }
+            case "info": return try each(files, json: request.json) { try $0.info(request, $1) }
+            case "convert": return try convert(request, files)
+            case "archive": return try each(files, json: request.json) { try $0.archive(request, at: $1.url) }
+            case "feed": return try each(files, json: request.json) { try $0.feed(request, $1) }
             default: throw Failure.usage
             }
-            return 0
         } catch {
             return report(error)
         }
+    }
+
+    /// Only a single bare argument can stand for a library title or ID.
+    /// An explicit path still means a file after it disappears.
+    private func info(_ request: Request, _ file: Input) throws {
+        let name = file.name
+        if request.words.count > 1 || file.pipedAs != nil || name.hasPrefix("/") || name.hasPrefix("./")
+            || name.hasPrefix("../") || FileIdentity(itemAt: file.url) != nil {
+            try show(try book(at: file.url, pipedAs: file.pipedAs).details(), json: request.json)
+        } else {
+            try library(request, name: name)
+        }
+    }
+
+    /// Only batches name failed files. Write each complete JSON value as
+    /// it becomes available, keeping at most one book's results in memory.
+    @MainActor func each(_ files: [Input], json: Bool = false, run: (TMouth, Input) throws -> Void) throws -> Int32 {
+        guard let first = files.first else { throw Failure.usage }
+        if files.count == 1 {
+            try run(self, first)
+            return 0
+        }
+        var command = self
+        if json {
+            try output(Data("[".utf8))
+            var started = false
+            command.jsonElement = { bytes in
+                if started { try output(Data(",".utf8)) }
+                try output(bytes)
+                started = true
+            }
+        }
+        var status: Int32 = 0
+        for file in files {
+            do { try autoreleasepool { try run(command, file) } }
+            catch {
+                _ = report(error, file: file.pipedAs == nil ? file.url.lastPathComponent : "-")
+                status = 1
+            }
+        }
+        if json { try line("]") }
+        return status
     }
 
     /// Keep the original overview for scripts. The shorter, per-command
@@ -74,16 +105,19 @@ struct TMouth {
             try line(description())
             try line("tmouth " + command + " " + syntax) // l10n: no (shell syntax)
         }
-        let file = all ? "FILE" : "FILE|-" // l10n: no (shell syntax)
+        let file = all ? "FILE" : "FILE|- ..." // l10n: no (shell syntax)
         try entry("read", TMouthWording.read, "\(file) [--chapter N] [--headings]") // l10n: no (shell syntax)
-        try entry("info", TMouthWording.info, "\(file)|BOOK [--json] [--data-dir DIR]") // l10n: no (shell syntax)
-        try entry("convert", TMouthWording.convert, "\(file) --to FORMAT [--out FILE] [--force]") // l10n: no (shell syntax)
+        let book = all ? "FILE|BOOK" : "FILE|- ... | BOOK" // l10n: no (shell syntax)
+        try entry("info", TMouthWording.info, "\(book) [--json] [--data-dir DIR]") // l10n: no (shell syntax)
+        let out = all ? "FILE" : "FILE|DIR" // l10n: no (shell syntax)
+        try entry("convert", TMouthWording.convert, "\(file) --to FORMAT [--out \(out)] [--force]") // l10n: no (shell syntax)
         if all || request.command == "convert" { try line(Self.formats.joined(separator: ", ")) }
         try entry("list", TMouthWording.list, "[--json] [--data-dir DIR]") // l10n: no (shell syntax)
         try entry("search", TMouthWording.search, "WORDS [--json] [--data-dir DIR]") // l10n: no (shell syntax)
         if all || request.command == "archive" {
             try line(TMouthWording.archive)
-            if request.words.first != "extract" { try line("tmouth archive list FILE [--json]") } // l10n: no (shell syntax)
+            let paths = all ? "FILE" : "FILE ..." // l10n: no (shell syntax)
+            if request.words.first != "extract" { try line("tmouth archive list \(paths) [--json]") } // l10n: no (shell syntax)
             if request.words.first != "list" { try line("tmouth archive extract FILE [--out DIR]") } // l10n: no (shell syntax)
         }
         try entry("feed", TMouthWording.feed, "\(file) [--json]") // l10n: no (shell syntax)
@@ -91,9 +125,9 @@ struct TMouth {
         if !all { try line(request.flagNames) }
     }
 
-    /// Keep errors to one sentence. Never echo arbitrary arguments (which
-    /// might include a password), parser diagnostics or system error details.
-    func report(_ error: Error) -> Int32 {
+    /// Keep errors to one line. Only a checked batch gets a file label.
+    /// Never echo an option value, a password or raw system diagnostics.
+    func report(_ error: Error, file: String? = nil) -> Int32 {
         let failure: Failure
         switch error {
         case let known as Failure: failure = known
@@ -107,7 +141,8 @@ struct TMouth {
         case FileImportError.noTextToRead: failure = Failure(message: error.localizedDescription)
         default: failure = .failed
         }
-        diagnostic(Self.field(failure.message) + "\n")
+        let message = file.map { Self.labelled($0, failure.message) } ?? failure.message
+        diagnostic(Self.field(message) + "\n")
         return failure.status
     }
 
@@ -117,6 +152,14 @@ struct TMouth {
         var status: Int32 = 1
         static var usage: Self { Self(message: TMouthWording.usage, status: 2) }
         static var failed: Self { Self(message: TMouthWording.failed) }
+    }
+
+    /// The path the listener gave, with a synthetic name for stdin so
+    /// conversion has a suggested file name even without a source file.
+    struct Input {
+        let name: String
+        let url: URL
+        let pipedAs: BookFormat?
     }
 
     /// A positional argument after -- may start with a hyphen. Reject
@@ -230,11 +273,22 @@ struct TMouth {
             guard words.count == count, words.allSatisfy({ !$0.isEmpty }) else { throw Failure.usage }
         }
 
-        /// Most commands need exactly one file name or book identifier.
-        func single() throws -> String {
-            try check(1)
-            guard let name = words.first else { throw Failure.usage }
-            return pipeIndex == nil ? name : "stdin"
+        /// Validate every operand before the first output, especially for
+        /// archive extract which still accepts exactly one archive.
+        func files() throws -> [Input] {
+            guard Self.commands[command] != nil else { throw Failure.usage }
+            let archive = command == "archive"
+            if archive {
+                guard words.first == "list" || words.first == "extract" else { throw Failure.usage }
+                if words.first == "extract" { try check(2) }
+            }
+            let names = words.dropFirst(archive ? 1 : 0)
+            guard !names.isEmpty, !names.contains("") else { throw Failure.usage }
+            return names.enumerated().map { index, name in
+                let pipe = index == pipeIndex
+                let url = pipe ? URL(fileURLWithPath: "stdin", isDirectory: false) : URL(fileURLWithPath: name)
+                return Input(name: name, url: url, pipedAs: pipe ? pipedFormat : nil)
+            }
         }
     }
 
@@ -289,6 +343,7 @@ struct TMouth {
     /// One well-formed UTF-8 document per invocation, even for many rows.
     func json(_ object: Any) throws {
         var bytes = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])
+        if let jsonElement { return try jsonElement(bytes) }
         bytes.append(10)
         try output(bytes)
     }

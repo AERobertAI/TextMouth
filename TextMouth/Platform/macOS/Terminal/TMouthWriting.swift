@@ -17,8 +17,9 @@ extension TMouth.Request {
 
     /// Resolve the parent even if the leaf does not exist. Never write
     /// through a link into a library or a standalone book package.
-    func destination(default name: URL, protecting source: URL? = nil) throws -> URL {
-        let named = options["--out"].map { URL(fileURLWithPath: $0) } ?? name
+    func destination(default name: URL, in folder: URL? = nil, protecting source: URL? = nil) throws -> URL {
+        let named = folder?.appendingPathComponent(name.lastPathComponent, isDirectory: false)
+            ?? options["--out"].map { URL(fileURLWithPath: $0) } ?? name
         let parent = named.deletingLastPathComponent().resolvingSymlinksInPath()
         let target = parent.appendingPathComponent(named.lastPathComponent, isDirectory: false)
         var roots = [TextMouthPaths.root(for: .current), TextMouthPaths.defaultRoot]
@@ -86,28 +87,61 @@ extension TMouth {
         }
     }
 
-    /// Convert the same in-memory book as read, never adding it to the
-    /// library. Binary output belongs in a file, never on the braille display.
-    @MainActor func convert(_ request: Request) throws {
-        let file = try request.single()
+    /// Choose a writer and check the destination folder before opening
+    /// any book. A batch must never turn a missing folder into a file.
+    @MainActor func convert(_ request: Request, _ files: [Input]) throws -> Int32 {
         guard let format = request.options["--to"] else { throw Failure.usage }
         let writer = try Self.conversion(format.lowercased())
-        let source = URL(fileURLWithPath: file)
-        let sibling = source.deletingPathExtension().appendingPathExtension(writer?.fileExtension ?? "txt")
-        let target = try request.destination(default: sibling, protecting: request.pipeIndex == nil ? source : nil)
+        var folder: URL?
+        var reserved = Set<String>()
+        var inputs = Set<FileIdentity>()
+        if files.count > 1 {
+            if let path = request.options["--out"] {
+                let directory = URL(fileURLWithPath: path, isDirectory: true)
+                guard directory.isFolder else { throw Failure(message: TMouthWording.outputFolder) }
+                folder = directory
+            }
+            // Protect every input, including hard links, the inside of
+            // unpacked books and names that are missing at the outset.
+            for file in files where file.pipedAs == nil {
+                reserved.insert(file.url.resolvingSymlinksInPath().path.lowercased())
+                if let id = FileIdentity(of: file.url) { inputs.insert(id) }
+            }
+        }
         // With shell redirection the input can be the output itself or
         // another link to it, even though its only name here is a dash.
-        var inputs = Set<FileIdentity>()
         if request.pipeIndex != nil, let input {
             var status = stat()
             guard fstat(input.fileDescriptor, &status) == 0 else { throw Failure(message: TMouthWording.noInput) }
             inputs.insert(FileIdentity(status))
         }
+        return try each(files) { command, file in
+            let sibling = file.url.deletingPathExtension().appendingPathExtension(writer?.fileExtension ?? "txt")
+            let target = try request.destination(default: sibling, in: folder, protecting: file.pipedAs == nil ? file.url : nil)
+            if files.count > 1 {
+                // Walk ancestors once per output instead of comparing
+                // every destination with every book in a large batch.
+                var path = ""
+                for component in target.pathComponents.dropFirst() {
+                    path += "/" + component.lowercased()
+                    guard !reserved.contains(path) else { throw Failure(message: TMouthWording.destination) }
+                }
+            }
+            try command.write(file, to: target, writer: writer, force: request.options["--force"] != nil, inputs: inputs)
+            // Two originals can have the same stem. Even --force must
+            // not discard a result just written by this command.
+            if files.count > 1 { reserved.insert(target.path.lowercased()) }
+        }
+    }
+
+    /// Convert the same in-memory book as read, never adding it to the
+    /// library. Binary output belongs in a file, never on the braille display.
+    @MainActor private func write(_ file: Input, to target: URL, writer: TextExportConversion?,
+                                  force: Bool, inputs: Set<FileIdentity>) throws {
         // Capture the folder and file before a potentially long read or
         // password prompt. A save during either belongs to the listener.
-        let force = request.options["--force"] != nil
-        try publish(target, replacing: force, source: source, alsoProtecting: inputs) { scratch, token in
-            let reading = try book(at: source, pipedAs: request.pipedFormat)
+        try publish(target, replacing: force, source: file.url, alsoProtecting: inputs) { scratch, token in
+            let reading = try book(at: file.url, pipedAs: file.pipedAs)
             guard let markdown = reading.markdown else { throw FileImportError.noTextToRead }
             guard let writer else {
                 let text = BookExportService.plainText(of: reading.chapters)
@@ -118,7 +152,7 @@ extension TMouth {
             var details = ExportBookDetails(title: info.title, author: Book.isUnknownAuthor(info.author) ? nil : info.author,
                                             language: info.language.flatMap(ExportBookDetails.languageTag))
             details.isMadeFromBraille = info.format == .braille
-            let document = try ExportDocumentWalker.document(fromContentBytes: Data(markdown.utf8), at: source,
+            let document = try ExportDocumentWalker.document(fromContentBytes: Data(markdown.utf8), at: file.url,
                                                              book: details, options: writer.walkOptions, cancellation: token)
             try writer.write(document, to: scratch, cancellation: token)
         }
@@ -126,6 +160,11 @@ extension TMouth {
 }
 
 extension TMouthWording {
+    static var outputFolder: String {
+        // Translators: Terminal batch conversion error. Keep --out.
+        InterfaceText.line("tmouth.outputFolder", "For several files, give --out an existing folder.")
+    }
+
     static var convert: String {
         // Translators: Terminal help for convert. Keep --force.
         InterfaceText.line("tmouth.convert", "Convert a file, replacing an existing output only with --force.")

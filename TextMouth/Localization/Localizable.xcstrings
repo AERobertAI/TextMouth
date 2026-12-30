@@ -900937,6 +900937,162 @@
         }
       }
     },
+    "tmouth.outputFolder" : {
+      "comment" : "Terminal batch conversion error. Keep --out.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لعدة ملفات، حدِّد مجلدًا موجودًا مع --out."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "একাধিক ফাইলের জন্য --out দিয়ে বিদ্যমান একটি ফোল্ডার বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Geben Sie bei mehreren Dateien mit --out einen vorhandenen Ordner an."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For several files, give --out an existing folder."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Para varios archivos, indica una carpeta existente con --out."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "برای چند فایل، با --out پوشه‌ای موجود را مشخص کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pour plusieurs fichiers, indiquez un dossier existant avec --out."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לקבצים מרובים, יש לציין תיקייה קיימת עם --out."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "कई फ़ाइलों के लिए --out के साथ कोई मौजूदा फ़ोल्डर दें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Untuk beberapa file, tentukan folder yang sudah ada dengan --out."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Per più file, indica una cartella esistente con --out."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "複数のファイルを変換するには、--out で既存のフォルダを指定してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "파일이 여러 개이면 --out으로 기존 폴더를 지정하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Geef bij meerdere bestanden met --out een bestaande map op."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dla wielu plików podaj istniejący folder po --out."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Para vários arquivos, indique uma pasta existente com --out."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Для нескольких файлов укажите существующую папку после --out."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ange en befintlig mapp med --out för flera filer."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หากแปลงหลายไฟล์ ให้ระบุโฟลเดอร์ที่มีอยู่แล้วด้วย --out"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Birden fazla dosya için --out ile mevcut bir klasör belirtin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Для кількох файлів укажіть наявну папку після --out."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ایک سے زیادہ فائلوں کے لیے --out کے ساتھ موجودہ فولڈر بتائیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Với nhiều tệp, hãy dùng --out để chỉ định thư mục có sẵn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "转换多个文件时，请用 --out 指定已有的文件夹。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "轉換多個檔案時，請用 --out 指定現有的檔案夾。"
+          }
+        }
+      }
+    },
     "tmouth.password" : {
       "comment" : "No terminal for a password prompt.",
       "extractionState" : "manual",

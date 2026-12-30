@@ -7,10 +7,9 @@ import TextMouthParsers
 extension TMouth {
     /// Inspect saved bytes only. With no base URL a relative link cannot
     /// resolve to a file on this Mac. Never start a fetch or a subscription.
-    func feed(_ request: Request) throws {
-        let path = try request.single()
-        let file = URL(fileURLWithPath: path)
-        let piped = request.pipeIndex != nil
+    func feed(_ request: Request, _ source: Input) throws {
+        let file = source.url
+        let piped = source.pipedAs != nil
         if !piped { try Self.regularFile(file) }
         let isOutline = !piped && file.pathExtension.lowercased() == "opml"
         let limit = Int64(isOutline ? FeedOPML.maximumBytes : FeedParser.maximumBytes)
