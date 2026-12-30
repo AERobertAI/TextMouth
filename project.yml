@@ -1740,6 +1740,7 @@ targets:
       - TextMouthModuleTests/OldOfficePasswordTests.swift
       - TextMouthModuleTests/SealedFileTests.swift
       - TextMouthProductionTests/SealedTextTests.swift
+      - TextMouthProductionTests/ProtectedPackageImportTests.swift
       - TextMouthProductionTests/SealedBookTests.swift
       - TextMouthProductionTests/FolderDuplicateRepairTests.swift
       - TextMouthProductionTests/FolderPathEquivalenceTests.swift
