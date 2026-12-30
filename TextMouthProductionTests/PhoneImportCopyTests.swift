@@ -616,16 +616,24 @@ final class PhoneImportCopyTests: XCTestCase {
         let inbox = try makeSandboxDirectory("PhonePartialInbox")
         let a = inbox.appendingPathComponent("A/Book.txt")
         let b = inbox.appendingPathComponent("B/Book.txt")
-        let unreadable = inbox.appendingPathComponent("Locked.txt")
+        let unreadable = inbox.appendingPathComponent("Moved.txt")
+        let elsewhere = inbox.appendingPathComponent("Elsewhere.txt")
         let gone = inbox.appendingPathComponent("Gone.txt")
         for file in [a, b] {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data(file.deletingLastPathComponent().lastPathComponent.utf8).write(to: file)
         }
-        try Data("private".utf8).write(to: unreadable)
-        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: unreadable.path) }
-        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: unreadable.path)
-        let run = PhoneImportCopyRun(sources: [a, unreadable, gone, b], temporaryDirectory: inbox, availableBytes: { _ in .max })
+        let original = Data("kept".utf8)
+        try original.write(to: unreadable)
+        let run = PhoneImportCopyRun(
+            sources: [a, unreadable, gone, b], temporaryDirectory: inbox, availableBytes: { _ in .max },
+            statusChanged: { status in
+                // The listing succeeded. Make the coordinated read fail
+                // without depending on the test host's permission checks.
+                guard status?.name == ImportProgressWording.displayName(ofFileNamed: unreadable.lastPathComponent) else { return }
+                do { try FileManager.default.moveItem(at: unreadable, to: elsewhere) }
+                catch { XCTFail("Could not move the fixture \(error)") }
+            })
         guard case .copied(let books) = waitForOutcome(of: run) else { return XCTFail("Both books should have arrived") }
         XCTAssertEqual(try books.map { try Data(contentsOf: $0) }, [Data("A".utf8), Data("B".utf8)])
         XCTAssertEqual(run.copiedSources, [a, b])
@@ -635,6 +643,7 @@ final class PhoneImportCopyTests: XCTestCase {
         sent.handOver(run.copiedSources, copiedTo: run.copies, books: books, cancellation: ImportCancellation())
         XCTAssertEqual(sent.underWay, [a, b])
         XCTAssertEqual(sent.ended(try XCTUnwrap(books.last), wholeIn: [UUID()]), b)
+        XCTAssertEqual(try Data(contentsOf: elsewhere), original)
         XCTAssertEqual(try Data(contentsOf: a), Data("A".utf8))
         XCTAssertEqual(try Data(contentsOf: b), Data("B".utf8))
     }
