@@ -290,8 +290,9 @@ final class AppRequestTests: XCTestCase {
         )
     }
 
-    /// Nothing is removed while the library is moved or repaired, nor when
+    /// Nothing is removed while the library is moved or repaired, nor while
     /// its list can't be saved: the book would come back without its files.
+    /// None is asked about then either.
     func testNothingGoesWhileTheLibraryCanNotChange() throws {
         let book = try packagedBook("Crates")
         let agreed = try offered(book, .deletePermanently)
@@ -314,13 +315,21 @@ final class AppRequestTests: XCTestCase {
         model.indexRecovery = nil
         assertStays(book)
 
+        // A change of the list couldn't be saved, and still can't.
         let obstruction = try WriteObstruction.place(at: TextMouthPaths.libraryIndexFile)
         defer { obstruction.clear() }
-        guard case .refused(let refusal) = reply(to: .removeBook(agreed)) else { return XCTFail("removed without a list") }
-        XCTAssertEqual(refusal.code, .unavailable)
-        XCTAssertEqual(refusal.words, model.reasonIndexWasNotSaved)
+        model.library.books.append(self.book("Barrels"))
+        XCTAssertFalse(LibraryPersistenceService.saveAndWait(model.library))
+        for request in [AppRequest.offerRemoval(of: agreed.book, agreed.way), .removeBook(agreed)] {
+            XCTAssertEqual(reply(to: request), .refused(AppRefusal(code: .unavailable, words: model.reasonIndexWasNotSaved)))
+        }
         XCTAssertEqual(model.bookByID(book.id), book)
         XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
+
+        // As soon as it can, the book goes.
+        obstruction.clear()
+        XCTAssertEqual(reply(to: .removeBook(agreed)), .removed(.deletePermanently, report: "Deleted “Crates” permanently."))
+        XCTAssertFalse(isInSavedIndex(book))
     }
 
     /// The disk can fail between the files' going and the list's saving.

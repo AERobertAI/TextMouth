@@ -149,6 +149,13 @@ extension LibraryViewModel {
 
     // MARK: - Before the Books Go
 
+    /// Whether the removal of the books `bookIDs` has something to ask or to
+    /// stop first: unsaved edits of their audio, or a conversion. A command
+    /// in Terminal, which does neither, is refused then (FR132).
+    func removalWaits(for bookIDs: Set<UUID>) -> Bool {
+        unsavedEditsReview(bookIDs) != nil || bookIDs.contains { oggConversion.holds($0) }
+    }
+
     /// Runs `remove`, the listener's removal of `books`, once it can go ahead
     /// (`readyForRemoval(_:)`): at once when nothing has to be asked or
     /// stopped first, and never when the listener keeps the books.
@@ -160,7 +167,7 @@ extension LibraryViewModel {
         of books: some Collection<Book> & Sendable, checking: @escaping @MainActor () -> Bool = { true },
         _ remove: @escaping @MainActor () -> Void
     ) {
-        guard unsavedEditsReview(Set(books.map(\.id))) != nil || books.contains(where: { oggConversion.holds($0.id) }) else {
+        guard removalWaits(for: Set(books.map(\.id))) else {
             if checking() { remove() }
             return
         }

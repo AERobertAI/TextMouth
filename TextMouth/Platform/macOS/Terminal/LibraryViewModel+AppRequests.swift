@@ -1,5 +1,4 @@
 import Foundation
-import os
 import TextMouthBase
 
 /// How the app answers commands in Terminal (FR132). Each answer is one
@@ -35,9 +34,6 @@ extension LibraryViewModel {
             case .removeBook(let agreed):
                 let (row, offer) = try offerRemoval(of: agreed.book, agreed.way)
                 guard offer == agreed else { throw Self.changed(agreed.book) }
-                // A list that can't be saved now would bring the book back
-                // later, without its files.
-                guard LibraryPersistenceService.saveAndWait(library) else { throw notSavable }
                 return try isWanted() ? remove(row, agreed.way, trash: trash) : .notYet
             }
         } catch {
@@ -61,7 +57,11 @@ extension LibraryViewModel {
         if let reason = StorageBoundary.shared.heldFor {
             throw AppRefusal(code: .unavailable, words: StorageBusyError(reason: reason).localizedDescription)
         }
-        guard maySyncNow else { throw notSavable }
+        // A list whose last save failed is saved again first: the old one
+        // would bring the book back later, without its files.
+        guard maySyncNow, !syncUnsavedRecords.index || LibraryPersistenceService.saveAndWait(library) else {
+            throw AppRefusal(code: .unavailable, words: reasonIndexWasNotSaved)
+        }
         // A removal takes every row with the ID, so there may be no other.
         let rows = library.books.filter { $0.id == book.id }
         guard rows.count == 1, let row = rows.first, row.belongsToSharedLibrary, FoundBook(row) == book else {
@@ -97,15 +97,10 @@ extension LibraryViewModel {
         if PictureDescriptionJobs.shared.isRunning(id) { return Self.refusal(.busy, row.title, PictureWording.waitForDescriptions) }
         if oggConversion.pendingBookIDs.contains(id) { return Self.refusal(.busy, row.title, ReaderOggWording.beingConverted) }
         guard !isBookBusyForSync(id), !reloadingWebBooks.contains(id), !BookManifestEditSessions.shared.isEditing(id),
-              unsavedEditsReview([id]) == nil else {
+              !removalWaits(for: [id]) else {
             return Self.refusal(.busy, row.title, RecentlyDeletedWording.busy)
         }
         return nil
-    }
-
-    /// The refusal of any change while the library's list can't be saved.
-    private var notSavable: AppRefusal {
-        AppRefusal(code: .unavailable, words: reasonIndexWasNotSaved)
     }
 
     /// A refusal about the book titled `title`.
@@ -124,13 +119,6 @@ extension LibraryViewModel {
     /// files are where they should be and the library's list is saved
     /// without it.
     private func remove(_ row: Book, _ asked: RemovalMode, trash: (URL) throws -> URL?) throws -> AppAnswer {
-        // All that Remove would wait for was refused, so this comes back at
-        // once. Should it ever wait for more, the book stays, and a turn
-        // that comes later does nothing.
-        let isReady = OSAllocatedUnfairLock(initialState: false)
-        whenReadyForRemoval(of: [row]) { isReady.withLock { $0 = true } }
-        guard isReady.withLock({ $0 }) else { throw Self.refusal(.busy, row.title, RecentlyDeletedWording.busy) }
-
         let files = MaintenanceFileAccess.live
         let package = row.tmbDirectory
         let hadFiles = !files.isGone(package)
