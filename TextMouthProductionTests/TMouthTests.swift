@@ -949,7 +949,24 @@ final class TMouthTests: XCTestCase {
         let directory = folder.appendingPathComponent("Exports.txt", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         XCTAssertEqual(call(["convert", file.path, file.path, "-o", directory.path]).status, 2)
+        XCTAssertEqual(call(["convert", file.path, "-o", directory.path]).status, 2)
         XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
+    }
+
+    /// A wildcard that matches a single book gives one file and a folder.
+    /// The folder takes the new file, as it does for several, and a folder
+    /// that is missing never becomes a file of its name.
+    func testConvertPutsASingleFileIntoAnExistingFolder() throws {
+        let file = try TextPipelineFixtures.writeText("Pier four is closed.", named: "Notice.md", for: self)
+        let folder = try TextPipelineFixtures.temporaryFolder(for: self).resolvingSymlinksInPath()
+        let result = folder.appendingPathComponent("Notice.txt")
+        for out in [folder.path, folder.path + "/"] {
+            assertOutput(["convert", file.path, "-fttxt", "-o", out], result.path + "\n")
+            XCTAssertTrue(try String(contentsOf: result, encoding: .utf8).contains("Pier four is closed."))
+        }
+        let missing = folder.appendingPathComponent("Missing").path
+        refused(call(["convert", file.path, "-ttxt", "-o", missing + "/"]))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: missing))
     }
 
     /// A force request never replaces the source through another name,

@@ -125,23 +125,24 @@ extension TMouth {
     /// Choose a writer and check the destination folder before opening
     /// any book. A batch must never turn a missing folder into a file.
     @MainActor func convert(_ request: Request, _ files: [Input]) throws -> Int32 {
-        // An explicit format still wins over any filename. A directory's
-        // extension can never choose a format for a batch.
+        // An existing folder takes the new files under their originals'
+        // names, as cp has it, so that a wildcard may also match one book.
+        let out = request.options["--out"]
+        let folder = out.map { URL(fileURLWithPath: $0, isDirectory: true) }.flatMap { $0.isFolder ? $0 : nil }
+        // An explicit format still wins over any filename. A folder's
+        // extension can never choose a format.
         let format: String
         if let chosen = request.options["--to"] { format = chosen }
-        else if files.count == 1, let path = request.options["--out"], !path.hasSuffix("/") {
-            format = (path as NSString).pathExtension
-        } else { throw Failure.usage }
+        else if files.count == 1, folder == nil, let out { format = (out as NSString).pathExtension }
+        else { throw Failure.usage }
         let writer = try Self.conversion(format.lowercased())
-        var folder: URL?
+        // A slash at its end names a folder too, even one that is missing.
+        if folder == nil, let out, files.count > 1 || out.hasSuffix("/") {
+            throw Failure(message: files.count > 1 ? TMouthWording.outputFolder : TMouthWording.destination)
+        }
         var reserved = Set<String>()
         var inputs = Set<FileIdentity>()
         if files.count > 1 {
-            if let path = request.options["--out"] {
-                let directory = URL(fileURLWithPath: path, isDirectory: true)
-                guard directory.isFolder else { throw Failure(message: TMouthWording.outputFolder) }
-                folder = directory
-            }
             // Protect every input, including hard links, the inside of
             // unpacked books and names that are missing at the outset.
             for file in files where file.pipedAs == nil {
