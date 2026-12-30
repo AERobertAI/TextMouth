@@ -94,13 +94,14 @@ final class DeletionSafetyTests: XCTestCase {
         }
     }
 
-    /// Ordinary managed packages retain their existing deletion path.
+    /// Ordinary managed packages retain their existing deletion path, which
+    /// is all that a deletion reads of the URL.
     func testDeletionAcceptsManagedPackage() throws {
         var book = makeBook(title: "Managed")
         book.filePath = book.tmbDirectory.appendingPathComponent("book.txt").path
         XCTAssertEqual(
-            try FileImportService.managedPackageURLForDeletion(book),
-            book.tmbDirectory.standardizedFileURL.resolvingSymlinksInPath()
+            try FileImportService.managedPackageURLForDeletion(book).path,
+            DataDirectoryLocation(book.tmbDirectory).real.path
         )
     }
 
