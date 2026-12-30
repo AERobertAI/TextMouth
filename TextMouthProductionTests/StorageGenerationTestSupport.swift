@@ -78,10 +78,10 @@ func restoreDataDirectory(_ root: URL) {
 /// `finish` is signalled. Work that begins meanwhile waits for the move.
 @MainActor
 func beginMove(of book: Book, toFolder folder: String, in library: LibraryViewModel, waitingFor finish: DispatchSemaphore) async {
-    await withCheckedContinuation { (begun: CheckedContinuation<Void, Never>) in
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
         DispatchQueue.global().async {
             StorageBoundary.shared.perform(.importing) { _ in
-                begun.resume()
+                continuation.resume()
                 _ = finish.wait(timeout: .now() + 60)
             }
         }

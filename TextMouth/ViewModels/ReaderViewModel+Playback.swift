@@ -3080,6 +3080,9 @@ extension ReaderViewModel {
         let newSpeed = AudioSpeed.normalized(requestedSpeed)
         audioSpeed = newSpeed
         audioPlaybackService.setSpeed(newSpeed)
+        // The iPhone's lock screen counts on from the time and at the speed
+        // it was last given (`PhoneNowPlayingInfo`).
+        showSavedMetadataInNowPlaying()
         // The persisted schema stores an audio book's multiplier in the
         // `localWPM` slot; it is never interpreted as words per minute.
         keepPlaybackChoice(newSpeed, as: \.speed, saying: AudioSpeed.spokenLabel(for: newSpeed))

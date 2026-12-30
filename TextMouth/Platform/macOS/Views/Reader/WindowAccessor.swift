@@ -5,6 +5,8 @@ import SwiftUI
 /// Used so the ReaderViewModel can check whether its window is focused before responding
 /// to keyboard shortcut notifications, and so a view can tell when its
 /// window closes and when it comes on screen again.
+///
+/// The Library's windows and the readers' each have one, so it also keeps macOS from opening them again at a launch (B384).
 struct WindowAccessor: NSViewRepresentable {
     let onWindowFound: (NSWindow) -> Void
     let onWindowBecameKey: () -> Void
@@ -64,6 +66,8 @@ private class WindowAccessorView: NSView {
         super.viewDidMoveToWindow()
         windowObservations = []
         guard let window else { return }
+        // After TextMouth was ended by force, macOS opens its windows again whatever `AppDelegate.disableWindowRestoration` set.
+        window.isRestorable = false
         onWindowFound?(window)
         if window.isKeyWindow {
             onWindowBecameKey?()

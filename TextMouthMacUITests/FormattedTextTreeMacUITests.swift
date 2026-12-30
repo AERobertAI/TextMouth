@@ -56,6 +56,24 @@ final class FormattedTextTreeMacUITests: XCTestCase {
         XCTAssertTrue(windowless.isEmpty, "No window for \(windowless.count) of 5 launches:\n\(windowless.joined(separator: "\n"))")
     }
 
+    /// After TextMouth was ended by force, the next launch shows no reader but that of the book it was opened for. macOS opens
+    /// an app's windows again then, and until 0.6.21 each reader came up as "Book: Unknown", with nothing to read (B384).
+    func testNoReaderComesBackAfterTextMouthWasEndedByForce() throws {
+        let samples = URL(fileURLWithPath: FormattedTreeSample.path).deletingLastPathComponent().appendingPathComponent("format-samples/fb2")
+        for (file, title) in [("harbour-utf8.fb2", "Harbour Notes"), ("tariff-office.fb2", "The Tariff Office")] {
+            let app = try launch(opening: samples.appendingPathComponent(file))
+            let reader = app.windows.matching(NSPredicate(format: "title BEGINSWITH %@", "Book: \(title)")).firstMatch
+            XCTAssertTrue(reader.waitForExistence(timeout: Self.patience), "No reader:\n\(app.debugDescription)")
+            let readers = app.windows.matching(NSPredicate(format: "title BEGINSWITH 'Book: '")).allElementsBoundByIndex
+            // Each reader leaves its title and its words in the log.
+            let described = readers.map { "\($0.title): \($0.staticTexts.allElementsBoundByIndex.map { "\($0.value ?? "")" })" }
+            print("READERS with \(title) opened: \(described)")
+            XCTAssertEqual(readers.count, 1, "Readers beside that of \(title): \(described)")
+            // XCTest ends the app by force. An ordinary quit would have macOS forget its windows.
+            app.terminate()
+        }
+    }
+
     /// View > Show Text As chooses how the text shows, by the menu's own keys, as a VoiceOver user goes through it, and by the
     /// pointer. Each way chooses Formatted Text from Plain Text. One that fails doesn't stop the other, and its line in the log
     /// says what came of it.
@@ -83,8 +101,8 @@ final class FormattedTextTreeMacUITests: XCTestCase {
     /// the Sleep Timer; its own key then closes it, and none of the others comes up. Until 0.6.20 the second waited, unseen and
     /// unsaid, for the first to be closed. Each press leaves its line in the log.
     func testAnotherPanelsKeyTakesTheFirstPanelsPlace() throws {
-        let title = "The Lighthouse Operator's Handbook"
-        // A book of its own, as above.
+        // A book of its own, as above; a reader's title names the author too.
+        let title = "The Lighthouse Operator's Handbook by Harriet Pemberton"
         let book = URL(fileURLWithPath: FormattedTreeSample.path).deletingLastPathComponent().appendingPathComponent("test_book.docx")
         let app = try launch(opening: book)
         waitForReader(of: title, in: app)
@@ -119,7 +137,7 @@ final class FormattedTextTreeMacUITests: XCTestCase {
         XCTAssertTrue(page.waitForNonExistence(timeout: 20), "The page stays after \(way) and Option-Command-R:\n\(app.debugDescription)")
     }
 
-    /// Waits until the reader of the book called `title` shows.
+    /// Waits until the reader whose window is called "Book: " and `title` shows.
     private func waitForReader(of title: String, in app: XCUIApplication) {
         XCTAssertTrue(app.windows["Book: \(title)"].waitForExistence(timeout: Self.patience), "No reader:\n\(app.debugDescription)")
     }
@@ -130,7 +148,7 @@ final class FormattedTextTreeMacUITests: XCTestCase {
         app.typeKey("r", modifierFlags: [.option, .command])
     }
 
-    /// Launches the app the script names by opening `file`, tracing its debug log, without what was open last time.
+    /// Launches the app the script names by opening `file`, tracing its debug log.
     /// Skips unless the script's variables are set.
     private func launch(opening file: URL) throws -> XCUIApplication {
         let environment = ProcessInfo.processInfo.environment
@@ -138,7 +156,6 @@ final class FormattedTextTreeMacUITests: XCTestCase {
         let path = try XCTUnwrap(environment[Self.appVariable], "The script names the app in \(Self.appVariable)")
         let app = XCUIApplication(url: URL(fileURLWithPath: path))
         app.launchEnvironment = ["TEXTMOUTH_TRACE_LOG": "1"]
-        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"]
         app.open(file)
         return app
     }
