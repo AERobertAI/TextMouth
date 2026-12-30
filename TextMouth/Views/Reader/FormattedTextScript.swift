@@ -686,16 +686,21 @@ enum FormattedTextScript {
         // be pressed and gone to. With the shared one for them all, a press
         // on any of them played from the first, and VoiceOver, which doesn't
         // move to an element that holds the one it is on, stayed where it was.
-        // By its role it is to VoiceOver what a `p` is.
+        // By its role it is to VoiceOver what a `p` is. Marks right beside
+        // its words, as a full stop after a link, stand in it too.
+        const isMarks = (node) => node && node.nodeType !== 8 && /\S/.test(node.textContent) && !wordy.test(node.textContent);
         blockElements.forEach((element, number) => {
           if (!shared.has(element)) { return; }
           const {first, last} = ends[number];
           let around = first.parentElement;
           while (!around.contains(last) || around.namespaceURI !== XHTML || around.closest('a[href]')) { around = around.parentElement; }
-          const end = childHolding(around, last);
+          let start = childHolding(around, first);
+          let end = childHolding(around, last);
+          while (isMarks(start.previousSibling)) { start = start.previousSibling; }
+          while (isMarks(end.nextSibling)) { end = end.nextSibling; }
           const paragraph = document.createElementNS(XHTML, 'span');
           paragraph.setAttribute('role', 'paragraph');
-          childHolding(around, first).before(paragraph);
+          start.before(paragraph);
           while (paragraph.lastChild !== end) { paragraph.append(paragraph.nextSibling); }
           blockElements[number] = paragraph;
         });

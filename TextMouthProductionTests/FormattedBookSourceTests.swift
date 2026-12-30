@@ -393,8 +393,8 @@ final class FormattedBookSourceTests: XCTestCase {
     @MainActor
     func testParagraphsRightInOneElementAreBlocksOfTheirOwn() async throws {
         let pages = [
-            ("<div>One <i>oar</i>.<br><br><a href='#x'>Two</a> oars.<br>\n<br>Three<br>oars.</div>",
-             ["span One oar.", "span Two oars.", "span Three oars."]),
+            ("<div>One <i>oar</i>.<br><br>[<a href='#x'>Two</a>] oars.<br>\n<br>Three<br>oars.</div>",
+             ["span One oar.", "span [Two] oars.", "span Three oars."]),
             ("One oar.<h2>Two</h2>Three oars.<hr>Four oars.<p>Five.</p>",
              ["span One oar.", "h2 Two", "span Three oars.", "span Four oars.", "p Five."]),
             ("<ul><li>One<ul><li>Two</li></ul></li></ul><h1>Three<br><br>oars</h1>", ["span One", "li Two", "h1 Three oars"]),
