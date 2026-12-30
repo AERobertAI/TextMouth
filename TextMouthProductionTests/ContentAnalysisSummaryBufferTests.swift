@@ -20,10 +20,10 @@ final class ContentAnalysisSummaryBufferTests: XCTestCase {
         addTeardownBlock { sandbox.restore() }
         let model = makeModel(bookCount: 4)
         var libraryChanges = 0
-        let counter = model.$library.dropFirst().sink { _ in libraryChanges += 1 }
+        let counter = model.libraryPublisher.dropFirst().sink { _ in libraryChanges += 1 }
         defer { counter.cancel() }
         let reached = expectation(description: "The summaries reached the library")
-        let watcher = model.$library.dropFirst().prefix(1).sink { _ in reached.fulfill() }
+        let watcher = model.libraryPublisher.dropFirst().prefix(1).sink { _ in reached.fulfill() }
         defer { watcher.cancel() }
 
         for book in model.library.books.prefix(3) {
@@ -116,7 +116,7 @@ final class ContentAnalysisSummaryBufferTests: XCTestCase {
         model.library.books[0] = row
         let departed = Self.books(count: 1)[0]
         var libraryChanges = 0
-        let counter = model.$library.dropFirst().sink { _ in libraryChanges += 1 }
+        let counter = model.libraryPublisher.dropFirst().sink { _ in libraryChanges += 1 }
         defer { counter.cancel() }
 
         model.applyAnalysisSummaries([
@@ -137,7 +137,7 @@ final class ContentAnalysisSummaryBufferTests: XCTestCase {
     func testApplyingOnlyDepartedBooksChangesNothing() {
         let model = makeModel(bookCount: 1)
         var libraryChanges = 0
-        let counter = model.$library.dropFirst().sink { _ in libraryChanges += 1 }
+        let counter = model.libraryPublisher.dropFirst().sink { _ in libraryChanges += 1 }
         defer { counter.cancel() }
 
         model.applyAnalysisSummaries([Self.summary(of: Self.books(count: 1)[0], words: 9)])

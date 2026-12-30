@@ -1072,7 +1072,8 @@ final class TMouthTests: XCTestCase {
     }
 
     /// One conversion can name a copy while the listener keeps another
-    /// library elsewhere. None of the three locations is an output folder.
+    /// library elsewhere. None of the three locations is an output folder,
+    /// nor is a book that is open without being in a library.
     func testConversionProtectsTheConfiguredDefaultAndSelectedLibrariesTogether() throws {
         let home = try makeSandboxDirectory("Terminal locations")
         let preferences = makeSandboxedPreferences("Terminal output folders")
@@ -1080,8 +1081,10 @@ final class TMouthTests: XCTestCase {
         let standard = TextMouthPaths.defaultRoot(in: home)
         let custom = home.appendingPathComponent("Moved", isDirectory: true)
         let selected = home.appendingPathComponent("Copy", isDirectory: true)
-        let folders = [standard, custom, selected]
-        for folder in folders { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false) }
+        let open = MachineLocalPaths.temporaryBooks.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: open) }
+        let folders = [standard, custom, selected, open]
+        for folder in folders { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
         TextMouthPaths.setCustomRoot(custom, in: preferences)
         let request = try TMouth.Request(["convert", "First.md", "Next.md", "-ttxt", "--data-dir", selected.path])
         let libraries = TextMouthRuntime.$isTerminalCommand.withValue(true) { request.protectedLibraries(in: runtime) }

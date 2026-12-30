@@ -108,6 +108,25 @@ extension EditedText {
 /// plain struct of the same fields wrote (`OnDiskContractTests`).
 /// `Hashable` reads the id alone (R07, `hash(into:)`).
 struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
+    /// The path's owner travels with every copy. Only the path goes in the index.
+    private struct Source: Equatable {
+        let path: String
+        let home: LibraryHome
+        let belongsToSharedLibrary: Bool
+
+        /// Check the reserved path only when it changes, outside the writer's
+        /// walk of all the rows at each checkpoint. A data directory chosen
+        /// inside the reserved folder is still the listener's: refusing its
+        /// books would lose each save unheard. No private home is made beside
+        /// one (`LibraryHome.temporary(exclude:)`).
+        init(_ path: String = "", home: LibraryHome = .shared) {
+            self.path = home.sourcePath(path)
+            self.home = home
+            belongsToSharedLibrary = home == .shared
+                && (!MachineLocalPaths.isTemporarySource(path) || path.hasPrefix(TextMouthPaths.root.path + "/"))
+        }
+    }
+
     /// Every stored field of a book, held once and shared by every copy of
     /// the struct until one is written.
     ///
@@ -125,7 +144,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         var title: String = ""
         var author: String = ""
         var format: BookFormat
-        var filePath: String = ""
+        var filePath = Source()
         var md5Hash: String = ""
         var audioImportHash: String?
         var folderPath: String = ""
@@ -279,10 +298,11 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         set { makeUnique(); storage.format = newValue }
         _modify { makeUnique(); yield &storage.format }
     }
+    var home: LibraryHome { storage.filePath.home }
+    var belongsToSharedLibrary: Bool { storage.filePath.belongsToSharedLibrary }
     var filePath: String {
-        get { storage.filePath }
-        set { makeUnique(); storage.filePath = newValue }
-        _modify { makeUnique(); yield &storage.filePath }
+        get { storage.filePath.path }
+        set { makeUnique(); storage.filePath = Source(newValue, home: home) }
     }
     var md5Hash: String {
         get { storage.md5Hash }
@@ -841,6 +861,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         ]
     )
     func encode(to encoder: Encoder) throws {
+        guard LibraryHome.acceptsSharedWrite(belongsToSharedLibrary) else { throw CocoaError(.fileWriteNoPermission) }
         // The row's unknown keys first, so a field always wins (V04);
         // nothing at all for a row without any.
         try storage.unknownKeys.write(to: encoder)
@@ -849,7 +870,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         try container.encode(storage.title, forKey: .title)
         try container.encode(storage.author, forKey: .author)
         try container.encode(storage.format, forKey: .format)
-        try container.encode(storage.filePath, forKey: .filePath)
+        try container.encode(filePath, forKey: .filePath)
         try container.encode(storage.md5Hash, forKey: .md5Hash)
         try storage.unknownKeys.writeKeepingUnreadable(storage.audioImportHash, .audioImportHash, to: &container)
         try container.encode(storage.folderPath, forKey: .folderPath)
@@ -1066,7 +1087,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         htmlReading: HTMLReading? = nil,
         tableReading: TableReading? = nil,
         marginReading: MarginReading? = nil,
-        webSource: WebSource? = nil
+        webSource: WebSource? = nil,
+        home: LibraryHome = .shared
     ) {
         storage = Storage(id: id, format: format, dateAdded: dateAdded)
         // The assignments below write this new, unshared box directly, so
@@ -1074,7 +1096,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         storage.title = title
         storage.author = author
         storage.format = format
-        storage.filePath = filePath
+        storage.filePath = Source(filePath, home: home)
         storage.md5Hash = md5Hash
         storage.audioImportHash = audioImportHash
         storage.folderPath = folderPath
@@ -1084,7 +1106,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         storage.bookmarks = bookmarks
         storage.totalWordCount = totalWordCount
         storage.totalCharacterCount = totalCharacterCount
-        storage.tmbDirectoryName = tmbDirectoryName
+        storage.tmbDirectoryName = home.package?.lastPathComponent ?? tmbDirectoryName
         storage.sourceFilePath = sourceFilePath
         storage.lastPlaybackStarted = lastPlaybackStarted
         storage.lastPlaybackStopped = lastPlaybackStopped
@@ -1156,7 +1178,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         storage.title = try container.decode(String.self, forKey: .title)
         storage.author = try container.decode(String.self, forKey: .author)
         storage.format = try container.decode(BookFormat.self, forKey: .format)
-        storage.filePath = try container.decode(String.self, forKey: .filePath)
+        storage.filePath = Source(try container.decode(String.self, forKey: .filePath))
         storage.md5Hash = try container.decode(String.self, forKey: .md5Hash)
         storage.audioImportHash = fields.optionalValue(.audioImportHash) { $0.isEmpty ? nil : $0 }
         storage.folderPath = try container.decode(String.self, forKey: .folderPath)
@@ -1281,6 +1303,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// rule: record saves, package deletion, cloud state, transcripts, the
     /// reader's working copy, and Show in Finder.
     var tmbDirectory: URL {
+        if let package = home.package { return package }
         if let staged = ImportStaging.directory(ofStagedPackage: tmbDirectoryName) {
             return staged
         }
@@ -1515,6 +1538,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         /// package in its feed's folder (`Book.tmbDirectory`); nil for every
         /// other book.
         var feedLink: FeedBookLink? = nil
+        var home: LibraryHome = .shared
 
         /// Where the package this location names is in the data directory
         /// at `root`: in its feed's folder for a feed item (FR11), and
@@ -1523,6 +1547,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         /// data directory in use. The one rule `Book.tmbDirectory` and every
         /// other user of a package's place follow.
         func packageDirectory(inDataDirectory root: URL) -> URL {
+            if let package = home.package { return package }
             if let feedLink {
                 return FeedPaths.packageDirectory(named: tmbDirectoryName, of: feedLink.feedID, in: root)
             }
@@ -1536,9 +1561,10 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// package wherever the library now places it, a feed's folder included.
     var fileLocation: FileLocation {
         get {
-            FileLocation(folderPath: folderPath, filePath: filePath, tmbDirectoryName: tmbDirectoryName, feedLink: feedLink)
+            FileLocation(folderPath: folderPath, filePath: filePath, tmbDirectoryName: tmbDirectoryName, feedLink: feedLink, home: home)
         }
         set {
+            guard newValue.home == home else { return }
             folderPath = newValue.folderPath
             filePath = newValue.filePath
             tmbDirectoryName = newValue.tmbDirectoryName
@@ -1833,7 +1859,21 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         inPackageAt tmbDir: URL,
         notingMoveToLibraryAt movedToLibrary: Date? = nil
     ) throws -> Data {
+        guard belongsToSharedLibrary || tmbDir == home.package else { throw CocoaError(.fileWriteNoPermission) }
         let stored = try StoredBookRecord.toReplace(in: tmbDir)
+        if home != .shared {
+            // A single serial writer owns the latest places. A protected book
+            // keeps its words inside the wrapper and its notes sealed (FR41).
+            let protected = isPasswordProtected || isProtectedForDisplay
+            if protected && bookmarks.contains(where: \.needsSealing) { throw CocoaError(.fileWriteNoPermission) }
+            let row = protected ? withoutPrivateDetails() : self
+            var record = row.bookInfo(
+                replacing: protected ? nil : stored, contentIndex: protected ? nil : contentIndex,
+                revisionFloor: stored?.info.state.revision ?? 0, takingStandingReadingState: false
+            )
+            if !protected { record.noteKeys = stored?.info.noteKeys }
+            return try record.saveRecord(to: tmbDir)
+        }
         return try bookInfo(replacing: stored, contentIndex: contentIndex, notingMoveToLibraryAt: movedToLibrary)
             .saveRecord(to: tmbDir)
     }
@@ -2233,7 +2273,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// places and the other records nested in it (the reading position, the
     /// bookmarks, the fingerprints) keep theirs, since they are the same
     /// objects in a row and in a record.
-    init(record: BookInfo, filePath: String, folderPath: String, tmbDirectoryName: String) {
+    init(record: BookInfo, filePath: String, folderPath: String, tmbDirectoryName: String, home: LibraryHome) {
         let metadata = record.metadata
         let state = record.state
         self.init(
@@ -2295,7 +2335,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             htmlReading: metadata.htmlReading,
             tableReading: metadata.tableReading,
             marginReading: metadata.marginReading,
-            webSource: metadata.webSource
+            webSource: metadata.webSource,
+            home: home
         )
     }
 

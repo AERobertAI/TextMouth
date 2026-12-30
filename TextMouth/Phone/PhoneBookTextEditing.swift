@@ -145,6 +145,7 @@ final class PhoneBookTextEditing {
         edits[bookID] = OpenEdit(library: library, sessions: sessions, title: book.title, takenBytes: bytes)
         return .success(PhoneFileEditorDocument(
             kind: .bookText(bookID),
+            home: book.home,
             title: PhoneFileEditorWording.textTitle(bookTitle: book.title),
             text: text,
             notice: explanationTheFirstTime(),

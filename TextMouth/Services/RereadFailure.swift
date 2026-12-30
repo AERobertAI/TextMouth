@@ -134,7 +134,7 @@ enum AudioAnalysisFailures {
     /// Whether `book`'s analysis on this device failed often enough to be
     /// left alone, and all it was a failure of is as it was then.
     static func stillStands(for book: Book, in folder: URL = MachineLocalPaths.audioAnalysisFailures) -> Bool {
-        (kept(of: book, in: folder)?.launches ?? 0) >= launchesBeforeItStands
+        (kept(of: book, in: book.home.localFolder(folder))?.launches ?? 0) >= launchesBeforeItStands
     }
 
     /// What is remembered of `book`, while its files, TextMouth, and the
@@ -152,6 +152,7 @@ enum AudioAnalysisFailures {
         _ error: any Error, of book: Book, access: MaintenanceFileAccess,
         in folder: URL = MachineLocalPaths.audioAnalysisFailures
     ) {
+        let folder = book.home.localFolder(folder)
         // The analyzer's own errors name a file by its path inside the book;
         // any other error could name one by its absolute path.
         let failure = error as NSError
@@ -245,6 +246,8 @@ enum ReadingNotes {
     /// Does `work`, which reads `book`'s file, with a note of it on the disk meanwhile. A note that can't be written costs only
     /// the protection.
     static func whileReading<Value>(_ book: Book, _ work: () throws -> Value) rethrows -> Value {
+        // Only the listener's library runs the next launch's recovery pass.
+        guard book.belongsToSharedLibrary else { return try work() }
         let id = book.id
         guard let files = AudioAnalysisFailures.signature(of: book) else { return try work() }
         let isNoted = run.withLock { run in
@@ -336,6 +339,7 @@ enum ReadingNotes {
 
     /// The note an earlier run left of `book`, while its files, TextMouth, and the system are as they were then.
     private static func standing(of book: Book) -> Note? {
+        guard book.belongsToSharedLibrary else { return nil }
         let id = book.id
         guard let data = run.withLock({ $0.reading.contains(id) ? nil : (try? Data(contentsOf: url(of: id))) }),
               let note = try? JSONDecoder().decode(Note.self, from: data), note.reader == AudioAnalysisFailures.analyzer,

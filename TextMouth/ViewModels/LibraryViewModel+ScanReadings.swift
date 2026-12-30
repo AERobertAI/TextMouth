@@ -101,7 +101,7 @@ extension LibraryViewModel {
             // It may have been closed while other work ended, and Redo Text Extraction may have read it.
             guard !stop.isCancelled, PageReaderVersions.offersBetterReading(of: book) else { return .stopped }
             if report.pdf?.leavesTextsToChoose == true {
-                try await OffMainWork.runThrowing { try HeldTextReadings.keep(reading) }
+                try await OffMainWork.runThrowing { try HeldTextReadings.keep(reading, home: book.home) }
                 // None is asked when the text was edited meanwhile.
                 if let question = await poorerPagesQuestion(about: bookID, access: access) { return .lessText(question) }
             } else if await write(.betterPages, of: reading, report: report, into: book, access: access).isEmpty {
@@ -153,20 +153,20 @@ extension LibraryViewModel {
         var rewritten = 0
         var left = TextCachesLeft()
         for scan in question.scans {
-            guard let book = await beginReadingScan(scan.bookID) else { continue }
+            guard scan.home == home, let book = await beginReadingScan(scan.bookID) else { continue }
             defer { textRereads.end(scan.bookID) }
             // Wait for any newer redo first, even for Change Nothing. The ID alone names both readings.
             guard let text else {
                 let discarded = await OffMainWork.run {
                     guard scan.stillWaits else { return false }
-                    HeldTextReadings.remove(scan.bookID)
+                    HeldTextReadings.remove(scan.bookID, home: book.home)
                     return true
                 }
                 if discarded { await markScanLeft(book, access: access) }
                 continue
             }
             let reading = await OffMainWork.run {
-                scan.stillWaits ? HeldTextReadings.reading(of: book.id) : nil
+                scan.stillWaits ? HeldTextReadings.reading(of: book.id, home: book.home) : nil
             }
             guard let reading else { continue }
             let written = await write(text, of: reading, report: ExtractionReport(), into: book, access: access)

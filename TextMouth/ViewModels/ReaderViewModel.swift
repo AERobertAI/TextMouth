@@ -1207,7 +1207,7 @@ final class ReaderViewModel: ObservableObject {
             .sink { [weak self] _ in self?.claimReadingListRequest() }
             .store(in: &cancellables)
         // Published as each change is made, with the library as it will be.
-        libraryViewModel.$library
+        libraryViewModel.libraryPublisher
             .sink { [weak self] library in self?.followReadingList(in: library) }
             .store(in: &cancellables)
         // The book marked played by hand (a feed item) while it is read from
@@ -1936,12 +1936,15 @@ final class ReaderViewModel: ObservableObject {
         // the copy stays and the next launch finishes the move. The reader
         // takes them into its own copy back on the main actor.
         if let moved = analysis.movedPlaces {
-            _ = try? LibraryPersistenceService.saveContentAnalysis(
-                for: book,
-                index: analysis.index,
-                cacheFormatVersion: analysis.cacheFormatVersion,
-                movedPlaces: moved
-            )
+            // A private book's one record is saved with its row, as the reader takes the moves.
+            if book.home == .shared {
+                _ = try? LibraryPersistenceService.saveContentAnalysis(
+                    for: book,
+                    index: analysis.index,
+                    cacheFormatVersion: analysis.cacheFormatVersion,
+                    movedPlaces: moved
+                )
+            }
             movedPlaces.append(moved)
         }
         // The backstop for every path a rebuild did not take (a feed article

@@ -44,6 +44,8 @@ final class AudioEditSession: ObservableObject {
     private weak var library: LibraryViewModel?
     /// Where the book's package is.
     private let place: AudioBookPlace
+    /// Scratch clips belong beside this session's book even after the reader closes.
+    var home: LibraryHome { place.location.home }
     /// The audio the edits start from.
     private var base: AudioEditBase
     /// The checksum of the book's file when the edits start from it, no
@@ -160,7 +162,7 @@ final class AudioEditSession: ObservableObject {
             }
             let base = try await Self.loadEditorBase(of: list, place: place)
             let baseChecksum = try await Self.checksumOfBase(of: list, place: place)
-            let scratch = try AudioEditScratch.folder(for: bookID)
+            let scratch = try AudioEditScratch.folder(for: bookID, home: book.home)
             let makeProcessor = library.audioEditProcessorFactory()
             let processor = makeProcessor(AudioEditComposition.Sources(base: base, package: place.package, scratch: scratch))
             let (timeline, route) = try await Self.timelineAndRoute(of: list, over: base, processor: processor)
@@ -603,7 +605,7 @@ final class AudioEditSession: ObservableObject {
     /// removed.
     func close() {
         lease.end()
-        AudioEditScratch.remove(for: bookID)
+        AudioEditScratch.remove(for: bookID, home: home)
     }
 
     // MARK: Keeping the Timeline
@@ -939,7 +941,7 @@ extension AudioEditSession {
         try await OffMainWork.runThrowing { try requireCopy() }
         let audio = try await audioNow(for: list, in: book)
         // A separate editor may still have files in the book's scratch folder.
-        let scratch = AudioEditCaches.newClipFolder()
+        let scratch = AudioEditCaches.newClipFolder(home: book.home)
         defer { AudioEditCaches.endClipFolder(scratch) }
         _ = try await preview(of: audio.forPreview(list), in: book, scratch: scratch, makeProcessor: makeProcessor)
         let place = AudioBookPlace(book: book)

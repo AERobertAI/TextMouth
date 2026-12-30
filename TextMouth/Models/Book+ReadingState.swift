@@ -35,10 +35,10 @@ extension Book {
         var formattedTextScope: String?
 
         /// The reading state `record` keeps, read through the book it
-        /// describes (`Book(record:filePath:folderPath:tmbDirectoryName:)`),
+        /// describes (`Book(record:filePath:folderPath:tmbDirectoryName:home:)`),
         /// so a record's fields are mapped in one place.
         init(record: BookInfo) {
-            self = Book(record: record, filePath: "", folderPath: "", tmbDirectoryName: "").readingState
+            self = Book(record: record, filePath: "", folderPath: "", tmbDirectoryName: "", home: .shared).readingState
         }
 
         /// Each field given, as `Book.readingState` reads them.

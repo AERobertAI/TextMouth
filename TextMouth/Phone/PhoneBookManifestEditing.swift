@@ -139,6 +139,7 @@ final class PhoneBookManifestEditing {
         edits[bookID] = OpenEdit(library: library, lease: lease, takenBytes: bytes, heldDigest: FingerprintHasher.md5.digestOfData(bytes))
         return .success(PhoneFileEditorDocument(
             kind: .manifest(bookID),
+            home: book.home,
             title: PhoneFileEditorWording.manifestTitle(bookTitle: book.title),
             text: text,
             notice: explanationTheFirstTime(),

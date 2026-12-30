@@ -226,7 +226,8 @@ extension LibraryViewModel {
         guard !adopted.isEmpty else { return adopted }
         library.books = books
         save()
-        for book in books where adopted[book.id] != nil {
+        // A private library has no index: its save has written the one record.
+        for book in books where home == .shared && adopted[book.id] != nil {
             LibraryPersistenceService.saveBookInfo(for: book)
         }
         return adopted

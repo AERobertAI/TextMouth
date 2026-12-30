@@ -387,7 +387,7 @@ final class BookTextEditSessions: Sendable {
                     let copy = try PlaceSnapshot.keep(
                         textAt: cacheURL,
                         record: Self.record(of: current),
-                        in: MachineLocalPaths.editTextSnapshots
+                        in: current.home.localFolder(MachineLocalPaths.editTextSnapshots)
                     )
                     // Discards the copy at once when the session ended meanwhile.
                     putOldText(copy, on: current.id)
@@ -414,7 +414,7 @@ final class BookTextEditSessions: Sendable {
     /// device made keeps the text it replaces the same way (`EditedTextTravel`).
     static func keepOldText(_ bytes: Data, of book: Book) -> PlaceSnapshot? {
         do {
-            return try PlaceSnapshot.keep(text: bytes, record: record(of: book), in: MachineLocalPaths.editTextSnapshots)
+            return try PlaceSnapshot.keep(text: bytes, record: record(of: book), in: book.home.localFolder(MachineLocalPaths.editTextSnapshots))
         } catch {
             logLine("PLACES_NOT_KEPT", about: book, error.localizedDescription)
             return nil
@@ -659,7 +659,7 @@ final class BookTextEditSessions: Sendable {
             guard let recorded = Self.recordedTextCacheFingerprint(of: current, access: access) else { return nil }
             let baseline = BookTextBaseline(source: recorded.source, cache: recorded.cache)
             // Oldest first, so the last is the newest copy of the book.
-            let copies = PlaceSnapshot.leftovers(in: MachineLocalPaths.editTextSnapshots)
+            let copies = PlaceSnapshot.leftovers(in: current.home.localFolder(MachineLocalPaths.editTextSnapshots))
                 .filter { $0.record.bookID == current.id }
             let found = Self.check(
                 current,
@@ -1216,7 +1216,7 @@ final class BookTextEditSessions: Sendable {
             )
         }
         // The kept reading text was read from the content.md just replaced.
-        readingTexts.remove(bookID: book.id)
+        book.home.readingTexts(readingTexts).remove(bookID: book.id)
         // A picture description the user changed is theirs from now on, in
         // the book's descriptions as in its text.
         PictureDescriptionStore.takeEdit(of: parsed.chapters, in: book.tmbDirectory)
@@ -1362,7 +1362,7 @@ final class BookTextEditSessions: Sendable {
             return refuse(.failed(BookTextEditWording.recordUnavailable), "TEXT_EDIT_FAILED", "the book's record could not take the edit now") // l10n: no (debug-log reason)
         }
         // The kept reading text was read from the content.md just replaced.
-        readingTexts.remove(bookID: book.id)
+        book.home.readingTexts(readingTexts).remove(bookID: book.id)
         let chapterCount = taken.text.chapters.count
         let wordCount = taken.text.index.totalWordCount
         logLine("TEXT_EDIT_ADOPTED", about: book, "the transcript took it: \(chapterCount) chapter(s), \(wordCount) word(s)")

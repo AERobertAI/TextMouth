@@ -24,9 +24,12 @@ extension TMouth.Request {
     }
 
     /// Resolve the configured folder and its bookmark once per writing
-    /// command. A selected copy adds to the locations we must leave alone.
+    /// command. A selected copy adds to the locations we must leave alone,
+    /// and so do the books that are open without being in a library.
     func protectedLibraries(in runtime: TextMouthRuntime = .current) -> Set<URL> {
-        var roots: Set<URL> = [TextMouthPaths.root(for: runtime), TextMouthPaths.defaultRoot(in: runtime.homeDirectory)]
+        var roots: Set<URL> = [
+            TextMouthPaths.root(for: runtime), TextMouthPaths.defaultRoot(in: runtime.homeDirectory), MachineLocalPaths.temporaryBooks,
+        ]
         if let selectedRoot { roots.insert(selectedRoot) }
         return roots
     }

@@ -361,7 +361,8 @@ enum FeedIndexFiles {
                 record: record,
                 filePath: package.appendingPathComponent(record.metadata.originalFileName).path,
                 folderPath: "",
-                tmbDirectoryName: name
+                tmbDirectoryName: name,
+                home: .shared
             ))
         }
         // A download whose entire package went away still has a place on

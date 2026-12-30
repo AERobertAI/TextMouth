@@ -94,7 +94,7 @@ final class PhoneFolderHistory: FolderNavigationHistory {
     /// Ignore reading-position checkpoints and other book-only changes.
     @MainActor
     func observeFolders(in library: LibraryViewModel) {
-        library.$library.map(\.folders).removeDuplicates().assign(to: &$folders)
+        library.libraryPublisher.map(\.folders).removeDuplicates().assign(to: &$folders)
     }
 
     /// Follow the stack itself. A back swipe, the Back menu jumping several

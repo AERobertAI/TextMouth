@@ -130,13 +130,14 @@ final class ReaderWorkingCopies: @unchecked Sendable {
     /// so cloning never waits on the network.
     func makeCopy(of package: BookPackage, isDataless: (URL) -> Bool) -> ReaderWorkingCopyResult {
         lock.withLock {
+            let folder = package.home.localFolder(self.folder)
             let fileManager = FileManager.default
             do {
                 try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
             } catch {
                 return .skipped("the Working Copies folder could not be made (\(error.logSummary))") // l10n: no (debug-log reason)
             }
-            if !hasSwept {
+            if package.home == .shared && !hasSwept {
                 hasSwept = true
                 sweepLeftovers()
             }

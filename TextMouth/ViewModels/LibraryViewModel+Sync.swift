@@ -301,7 +301,7 @@ extension LibraryViewModel: SyncLibraryHost {
     /// holds the storage work, the library is unavailable, its index is
     /// being recovered, or its data directory is moving.
     var maySyncNow: Bool {
-        StorageBoundary.shared.heldFor == nil
+        home == .shared && StorageBoundary.shared.heldFor == nil
             && dataDirectoryUnavailability == nil
             && indexRecovery == nil
             && dataDirectoryMove == nil
@@ -778,7 +778,7 @@ extension LibraryViewModel: SyncLibraryHost {
         if outcome.changedContent, content.format == book.format {
             for row in rowsSharingContent(of: book) where library.books[row].format == book.format {
                 takeUpdate(&library.books[row])
-                ReadingTextCache.shared.remove(bookID: library.books[row].id)
+                library.books[row].home.readingTexts().remove(bookID: library.books[row].id)
             }
         }
         updateBook(id: bookID, takeUpdate)

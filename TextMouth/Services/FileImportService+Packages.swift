@@ -167,7 +167,8 @@ extension FileImportService {
                 copied.info,
                 packageURL: staging.directory,
                 folderPath: "",
-                tmbName: staging.name
+                tmbName: staging.name,
+                home: .shared
             )
         } else {
             staged = try reconstructedBook(
@@ -413,7 +414,7 @@ extension FileImportService {
         // checked against its whole content as it was identified, so that
         // check is taken rather than made a second time.
         if let own = isSource ? source.inspection : try inspectionUnlessCancelled({ try inspectTMBPackage(at: location) }) {
-            return bookFromPackageInfo(own.info, packageURL: location, folderPath: folderPath, tmbName: tmbName)
+            return bookFromPackageInfo(own.info, packageURL: location, folderPath: folderPath, tmbName: tmbName, home: .shared)
         }
         // The record of another package of the book, which serves only if
         // it describes exactly the content this package holds.
@@ -421,7 +422,7 @@ extension FileImportService {
             guard try inspectionUnlessCancelled({ try inspectContent(of: location, describedBy: info) }) != nil else {
                 return nil
             }
-            return bookFromPackageInfo(info, packageURL: location, folderPath: folderPath, tmbName: tmbName)
+            return bookFromPackageInfo(info, packageURL: location, folderPath: folderPath, tmbName: tmbName, home: .shared)
         }
         // Rebuilt from the removal marker.
         guard let marker = try? RemovedFromLibraryMarker.read(in: location) else {

@@ -144,6 +144,12 @@ struct DataDirectoryLocation {
 }
 
 extension DataDirectoryLocation {
+    /// A directory walk given just a URL must neither start inside the
+    /// private store nor pick it up as a child. Check through aliases too.
+    var overlapsTemporaryBooks: Bool {
+        DataDirectoryOverlap(source: self, destination: DataDirectoryLocation(MachineLocalPaths.temporaryBooks)) != nil
+    }
+
     /// `url` as the file system resolves it now. Declared in an extension
     /// so the memberwise initializer stays available.
     init(_ url: URL, fileManager: FileManager = .default) {
@@ -398,6 +404,8 @@ enum DataDirectoryMigrator {
         }
         let source = DataDirectoryLocation(oldRoot, fileManager: fileManager)
         let destination = DataDirectoryLocation(newRoot, fileManager: fileManager)
+        guard library.belongsToSharedLibrary, !source.overlapsTemporaryBooks, !destination.overlapsTemporaryBooks
+        else { throw DataDirectoryMigrationError.invalidLibrary }
         try refuseUnsafeLocations(source: source, destination: destination, fileManager: fileManager)
 
         // The copy is staged and published in the folder that holds the

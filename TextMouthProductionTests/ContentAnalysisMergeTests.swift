@@ -372,7 +372,7 @@ final class ContentAnalysisMergeTests: XCTestCase {
         let model = makeModel(with: [original])
         XCTAssertTrue(LibraryViewModel.needsContentAnalysis(original))
         let counted = expectation(description: "The row received its statistics")
-        let subscription = model.$library
+        let subscription = model.libraryPublisher
             .first { $0.books.first?.totalWordCount != nil }
             .sink { _ in counted.fulfill() }
         defer { subscription.cancel() }

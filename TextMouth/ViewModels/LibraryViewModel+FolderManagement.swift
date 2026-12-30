@@ -82,10 +82,12 @@ extension LibraryViewModel {
 
     /// Publish a new folder and any new parents together, only after its
     /// directory exists. An OPML subscription can add several levels at
-    /// once. A disk error must leave the library as it was.
+    /// once. A disk error must leave the library as it was. A private library
+    /// has no folders: this one would appear in the listener's.
     func publishFolder(
         _ folder: BookFolder, in proposed: Library, followingLinks: Bool = true
     ) throws(FolderCreationFailure) {
+        guard home == .shared else { throw .directory(MoveToLibraryError.libraryUnavailable) }
         do {
             try TextMouthPaths.ensureLibrarySubfolder(folder.fullPath, followingLinks: followingLinks)
         } catch {

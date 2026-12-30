@@ -228,7 +228,7 @@ final class LostPackageTests: XCTestCase {
         world.nameFilesInAnEarlierFolder()
         XCTAssertNotEqual(world.model.library.books.map(\.filePath), paths)
         var following: [Int] = []
-        let changes = world.model.$library.map { $0.books.count(where: { paths.contains($0.filePath) }) }
+        let changes = world.model.libraryPublisher.map { $0.books.count(where: { paths.contains($0.filePath) }) }
             .removeDuplicates().sink { following.append($0) }
         defer { changes.cancel() }
 
@@ -250,7 +250,7 @@ final class LostPackageTests: XCTestCase {
         let books = world.model.library.books
         var changes = 0, changesAtNextTurn: [Int] = [], inCloud: [Int] = []
         let subscriptions = [
-            world.model.$library.dropFirst().sink { _ in
+            world.model.libraryPublisher.dropFirst().sink { _ in
                 changes += 1
                 Task { changesAtNextTurn.append(changes) }
             },

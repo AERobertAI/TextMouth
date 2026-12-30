@@ -469,7 +469,7 @@ extension LibraryViewModel {
     func removePassword(of bookID: UUID, then finished: @escaping @MainActor (OperationOutcome) -> Void) {
         // A book without a package, of an old library that could not be
         // moved yet, is read from the listener's own file: never rewritten.
-        guard let book = bookByID(bookID), !book.tmbDirectoryName.isEmpty, library.booksInPackage(of: bookID).count == 1 else {
+        guard home == .shared, let book = bookByID(bookID), !book.tmbDirectoryName.isEmpty, library.booksInPackage(of: bookID).count == 1 else {
             return finished(.failure(ProtectionWording.removeFailed))
         }
         if let refusal = textRewriteRefusal(of: bookID) { return finished(.failure(refusal)) }
@@ -531,6 +531,7 @@ extension LibraryViewModel {
     /// Refuse unavailable books before the password field appears. The
     /// final exchange repeats the ownership and editing checks.
     func protectionRefusal(for book: Book, changing: Bool, access: MaintenanceFileAccess = .live) async -> String? {
+        guard home == .shared else { return ProtectionWording.unavailable }
         let jobs = PictureDescriptionJobs.shared
         if jobs.isRunning(book.id) { return PictureWording.waitForDescriptions }
         if book.format.isAudio { return ProtectionWording.audioRefusal }
@@ -541,7 +542,7 @@ extension LibraryViewModel {
         if let refusal = textEncodingChangeRefusal(of: book) { return refusal }
         let refusal: String? = await OffMainWork.run {
             DatalessFiles.withoutDownloading {
-                if FileManager.default.fileExists(atPath: HeldTextReadings.file(of: book.id).path) {
+                if FileManager.default.fileExists(atPath: HeldTextReadings.file(of: book.id, home: book.home).path) {
                     return ProtectionWording.pendingScan
                 }
                 if access.fileInCloud(of: book, reading: .all) != nil ||
@@ -672,6 +673,7 @@ extension LibraryViewModel {
     /// model, the iPhone's by `lockedNotesChanged`, row by row.
     /// - Parameter changedBooks: Files sync has replaced, or nil at launch.
     func lookForProtectedBooks(among changedBooks: [Book]? = nil) {
+        guard home == .shared else { return }
         let books = changedBooks ?? library.books
         // What the rows say now, asked before another pass, such as a reader that opens, can look at a file first.
         let shown = books.map(\.isProtectedForDisplay)
@@ -698,7 +700,7 @@ extension LibraryViewModel {
                 }
             }
             let protected = protectedIDs
-            BookProtection.discardPlainCopies(of: protected)
+            BookProtection.discardPlainCopies(of: protected, home: .shared)
             let staleRows = books.filter { book in
                 protected.contains(book.id) && ProtectionDetector.keptScheme(ofFileAt: book.bookFileURL) == .sealed
                     && book.withoutPrivateDetails(keepingUnknownKeys: changedBooks == nil) != book

@@ -80,7 +80,7 @@ final class StorageGenerationMoveTests: XCTestCase {
         // the old data directory.
         model.save()
         var observed: (oldIndexRewritten: Bool, newIndexNamesOldRoot: [String])?
-        let subscription = model.$library.dropFirst().first().sink { _ in
+        let subscription = model.libraryPublisher.dropFirst().first().sink { _ in
             // The move has published the copy and is handing the library its
             // new rows: the pending save's timer fires now.
             let before = try? Data(contentsOf: oldIndex)
@@ -218,7 +218,7 @@ final class StorageGenerationMoveTests: XCTestCase {
         }
 
         XCTAssertTrue(outcome.succeeded, outcome.failureMessage ?? "")
-        await waitFor(model.$library, "the held import added its book") { library in
+        await waitFor(model.libraryPublisher, "the held import added its book") { library in
             library.books.contains { $0.sourceFilePath == second.path }
         }
         let book = try XCTUnwrap(model.library.books.first { $0.sourceFilePath == second.path })

@@ -40,6 +40,7 @@ struct FormattedBookSource: Equatable, Sendable {
     var fileURL: URL
     /// The book, which names its map in the Caches folder.
     var bookID: UUID
+    private(set) var home: LibraryHome = .shared
     /// How an HTML book's bytes are read aloud, so that its page shows the
     /// same letters.
     var encoding: TextFileDecoder.EncodingPolicy
@@ -55,6 +56,7 @@ struct FormattedBookSource: Equatable, Sendable {
         self.kind = kind
         fileURL = book.bookFileURL
         bookID = book.id
+        home = book.home
         encoding = book.textEncodingRecord.policy
     }
 
@@ -290,7 +292,7 @@ actor FormattedBookFiles {
     /// The files of the book at `source`, with its map kept in `maps`.
     init(source: FormattedBookSource, maps: FormattedDocumentMapCache = .shared) {
         self.source = source
-        self.maps = maps
+        self.maps = source.home.documentMaps(maps)
     }
 
     // MARK: The Map

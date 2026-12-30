@@ -47,6 +47,7 @@ struct PhoneFileEditorDocument {
 
     /// What is edited.
     let kind: Kind
+    var home: LibraryHome = .shared
     /// The screen's title, which names what is edited.
     let title: String
     /// The text as the editor opens.
@@ -234,7 +235,7 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
         finished: @escaping @MainActor (PhoneFileEditorModel, String?) -> Void
     ) {
         self.document = document
-        self.drafts = drafts
+        self.drafts = drafts?.forHome(document.home)
         self.waitToKeepDraft = waitToKeepDraft
         self.announce = announce
         self.finished = finished
@@ -541,7 +542,7 @@ final class PhoneFileEditorHub: ObservableObject {
     /// the new editor to open on. A draft that holds what is saved is
     /// nothing unsaved: it is removed, and nil is the answer.
     private func unsavedChanges(to document: PhoneFileEditorDocument) async -> PhoneFileEditorDraft? {
-        guard let drafts, let draft = await drafts.draft(for: document.kind) else { return nil }
+        guard let drafts = drafts?.forHome(document.home), let draft = await drafts.draft(for: document.kind) else { return nil }
         guard !draft.text.utf8.elementsEqual(document.text.utf8) else {
             drafts.remove(document.kind)
             return nil
@@ -563,7 +564,7 @@ final class PhoneFileEditorHub: ObservableObject {
             await open(from: origin) {
                 // Unsaved changes were typed into the text as it was
                 // spelled then. Shortened, it would be called changed.
-                let hasDraft = await drafts?.draft(for: .bookText(book.id)) != nil
+                let hasDraft = await drafts?.forHome(book.home).draft(for: .bookText(book.id)) != nil
                 return await PhoneBookTextEditing.shared.open(book, in: library, shortening: !hasDraft)
             }
         case .editManifest:
