@@ -1847,6 +1847,19 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     ) throws -> Data {
         if let package = home.package, tmbDir != package { throw CocoaError(.fileWriteNoPermission) }
         let stored = try StoredBookRecord.toReplace(in: tmbDir)
+        if home != .shared {
+            // A single serial writer owns the latest places. A protected book
+            // keeps its words inside the wrapper and its notes sealed (FR41).
+            let protected = isPasswordProtected || isProtectedForDisplay
+            if protected && bookmarks.contains(where: \.needsSealing) { throw CocoaError(.fileWriteNoPermission) }
+            let row = protected ? withoutPrivateDetails() : self
+            var record = row.bookInfo(
+                replacing: protected ? nil : stored, contentIndex: protected ? nil : contentIndex,
+                revisionFloor: stored?.info.state.revision ?? 0, takingStandingReadingState: false
+            )
+            if !protected { record.noteKeys = stored?.info.noteKeys }
+            return try record.saveRecord(to: tmbDir)
+        }
         return try bookInfo(replacing: stored, contentIndex: contentIndex, notingMoveToLibraryAt: movedToLibrary)
             .saveRecord(to: tmbDir)
     }

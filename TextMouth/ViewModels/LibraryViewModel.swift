@@ -137,8 +137,10 @@ enum LibraryCategory: String, CaseIterable, Codable {
 /// Per-window navigation state (folder path, category, search) lives in the views.
 @MainActor
 final class LibraryViewModel: ObservableObject {
+    /// Survives replacing the entire library, including a reset to an empty one.
+    let home: LibraryHome
     /// The Mac uses the system Trash and never scans the phone's store.
-    var recentlyDeleted: RecentlyDeletedBooks? = ThisDevice.isPhone ? RecentlyDeletedBooks() : nil
+    var recentlyDeleted: RecentlyDeletedBooks?
     /// Every change is offered first to `listCache`, so no Library window
     /// reads a list derived from the library before it (TODO PERF10), then
     /// to `bookUpdates`, which keeps the readers with a book open up to date
@@ -149,14 +151,15 @@ final class LibraryViewModel: ObservableObject {
     /// With several Library windows open it is the one that moved last.
     var shownLocation: LibraryLocation?
 
-    @Published var library = Library() {
+    @Published var library: Library {
         didSet {
+            if home != .shared && library.home != home { library.keepPrivateHome(home) }
             listCache.libraryDidChange(from: oldValue, to: library)
             bookUpdates.libraryDidChange(library)
             // The sync's recorder compares the library with what it last
             // recorded, a moment after the last change; inert until a sync
             // folder is set up (FR43).
-            SyncCenter.shared.libraryDidChange()
+            if home == .shared { SyncCenter.shared.libraryDidChange() }
         }
     }
     /// The lists Library windows show, each derived once and kept until a
@@ -741,12 +744,16 @@ final class LibraryViewModel: ObservableObject {
     init(
         initializeServices: Bool = true,
         dataDirectoryEnvironment: DataDirectoryEnvironment = .app,
-        importProgress: ImportProgress = ImportProgress()
+        importProgress: ImportProgress = ImportProgress(),
+        home: LibraryHome = .shared
     ) {
+        self.home = home
+        library = Library(home: home)
+        recentlyDeleted = home == .shared && ThisDevice.isPhone ? RecentlyDeletedBooks() : nil
         self.importProgress = importProgress
-        runsBackgroundWork = initializeServices
+        runsBackgroundWork = initializeServices && home == .shared
         self.dataDirectoryEnvironment = dataDirectoryEnvironment
-        guard initializeServices else { return }
+        guard runsBackgroundWork else { return }
         // Migrate from old sandbox container if needed (before loading library)
         migrateFromSandboxContainer()
 
@@ -1263,8 +1270,7 @@ final class LibraryViewModel: ObservableObject {
     /// Saves the library, and then the record of the row at `index`.
     @inline(never)
     private func saveBookUpdate(at index: Int) {
-        save()
-        LibraryPersistenceService.saveBookInfo(for: library.books[index])
+        home.save(library, updating: library.books[index])
     }
 
     // MARK: - Persistence
@@ -1272,7 +1278,7 @@ final class LibraryViewModel: ObservableObject {
     /// Save the library index, debounced to avoid rapid repeated writes.
     /// Position updates happen very frequently; this coalesces them.
     func save() {
-        LibraryPersistenceService.save(library)
+        home.save(library)
     }
 
     /// Route externally edited config paths through the same validated migration

@@ -112,6 +112,13 @@ package enum ProtectionDetector {
 
     /// Whether a save of the answers is already waiting.
     private static let saveWaiting = OSAllocatedUnfairLock(initialState: false)
+    private static let temporaryPrefix = MachineLocalPaths.temporaryBooks.standardizedFileURL.path + "/"
+
+    /// Readers need the answer in memory. A shared cache must not retain
+    /// the name of a temporary source when another book triggers a save.
+    package static func canRememberOnDisk(_ path: String) -> Bool {
+        !path.hasPrefix(temporaryPrefix)
+    }
 
     /// Saves the answers a few seconds from now, once for every look made
     /// meanwhile. A cache that cannot be written is only slower next launch.
@@ -123,7 +130,7 @@ package enum ProtectionDetector {
         }) else { return }
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 3) {
             saveWaiting.withLock { $0 = false }
-            let snapshot = remembered.withLock { $0 }
+            let snapshot = remembered.withLock { $0 }.filter { canRememberOnDisk($0.key) }
             guard let data = try? JSONEncoder().encode(snapshot) else { return }
             try? FileManager.default.createDirectory(at: MachineLocalPaths.caches, withIntermediateDirectories: true)
             try? SavedFile.write(data, to: rememberedFile)
@@ -218,7 +225,7 @@ package enum ProtectionDetector {
             checkedManifest: needsManifest ? true : nil, sealed: recorded == .zip ? found == .sealed : nil
         )
         remembered.withLock { $0[path] = answer }
-        saveSoon()
+        if canRememberOnDisk(path) { saveSoon() }
         return found
     }
 
@@ -270,8 +277,9 @@ package enum ProtectionDetector {
 
     /// Forgets what was found about the file at `url`, after it was rewritten.
     package static func forget(_ url: URL) {
-        remembered.withLock { _ = $0.removeValue(forKey: url.standardizedFileURL.path) }
-        saveSoon()
+        let path = url.standardizedFileURL.path
+        remembered.withLock { _ = $0.removeValue(forKey: path) }
+        if canRememberOnDisk(path) { saveSoon() }
     }
 }
 

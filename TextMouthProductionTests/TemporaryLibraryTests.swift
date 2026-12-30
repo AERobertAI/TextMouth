@@ -1,6 +1,8 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Use the host's test sandbox on both platforms. Even a failed test must put
 /// back the old index and journal and remove only its own packages.
@@ -119,6 +121,124 @@ final class TemporaryLibraryTests: XCTestCase {
         XCTAssertThrowsError(try copy.saveBookInfoThrowing(inPackageAt: real.tmbDirectory))
         try original.saveBookInfoThrowing()
         XCTAssertEqual(try BookInfo.load(from: package).metadata.title, original.title)
+        XCTAssertEqual(try snapshot(), before)
+    }
+
+    /// A second model gets ordinary reading, editing and close calls, with a
+    /// listener's model holding the very same ID throughout.
+    @MainActor
+    func testReadingAndClosingOnlyChangeThePrivateRecord() throws {
+        let real = LibraryViewModel(initializeServices: false)
+        real.library = listener
+        let book = try privateBook()
+        let before = try snapshot()
+        let model = LibraryViewModel(home: book.home)
+        XCTAssertFalse(model.runsBackgroundWork)
+        XCTAssertNil(model.recentlyDeleted)
+        model.library.books.append(book)
+        let config = makeConfigService(fileURL: try XCTUnwrap(book.home.directory).appendingPathComponent("test.json"))
+        let last = config.config.lastOpenedBookID
+        model.registerOpenBook(book.id, config: config)
+        model.save()
+        try book.home.waitForSaves()
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.title, book.title)
+        model.persistReadingPosition(bookID: book.id, position: ReadingPosition(characterOffset: 47))
+        try book.home.waitForSaves()
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).state.readingPosition?.characterOffset, 47)
+        XCTAssertTrue(model.addBookmark(bookID: book.id, chapterIndex: 0, characterOffset: 47, label: "Return"))
+        model.updateBook(id: book.id) { $0.title = "Changed" }
+        model.unregisterOpenBook(book.id)
+        try book.home.waitForSaves()
+        Writer.flushPendingSave()
+        let stored = try BookInfo.load(from: book.tmbDirectory)
+        XCTAssertEqual(stored.metadata.title, "Changed")
+        XCTAssertEqual(stored.bookmarks.map(\.label), ["Return"])
+        XCTAssertEqual(stored.state.readingPosition?.characterOffset, 47)
+        XCTAssertEqual(config.config.lastOpenedBookID, last)
+        XCTAssertEqual(real.library, listener)
+        XCTAssertEqual(try snapshot(), before)
+    }
+
+    /// The private writer follows the same rule for a password wrapper as the
+    /// shared writer. The reader can recover the words but the record cannot.
+    @MainActor
+    func testProtectedRecordOmitsWordsAndKeepsTheNoteSealed() throws {
+        let before = try snapshot()
+        let home = try LibraryHome.temporary()
+        folders.append(try XCTUnwrap(home.directory))
+        let id = UUID()
+        let book = Book(
+            id: id, title: "Wrapped", format: .comic, filePath: SealedFile.libraryName(for: id, format: .txt),
+            md5Hash: "private", home: home
+        )
+        let file = book.bookFileURL
+        let password = Secret("test")
+        _ = try SealedFile.create(at: file, password: password) { append in try append(Data("Body".utf8)) }
+        try UnlockedSources.unlock(fileAt: file, format: .comic, password: password)
+        defer {
+            UnlockedSources.release(file)
+            ProtectionDetector.forget(file)
+        }
+        XCTAssertTrue(book.isKnownWrapper)
+        XCTAssertEqual(SealedText.package(of: book), book.tmbDirectory)
+        XCTAssertFalse(ProtectionDetector.canRememberOnDisk(file.standardizedFileURL.path))
+        XCTAssertTrue(ProtectionDetector.canRememberOnDisk(try XCTUnwrap(listener.books.first).filePath))
+        let model = LibraryViewModel(home: home)
+        model.library.books = [book]
+        model.updateBook(id: id) { $0.sourceFilePath = "Name inside the wrapper" }
+        let words = "Note for this reading"
+        XCTAssertTrue(model.addBookmark(bookID: id, chapterIndex: 0, characterOffset: 2, label: words))
+        try home.waitForSaves()
+        let record = try BookInfo.load(from: book.tmbDirectory)
+        XCTAssertNil(record.metadata.sourceFilePath)
+        XCTAssertTrue(try XCTUnwrap(record.bookmarks.first).hasSealedWords)
+        XCTAssertEqual(model.bookmarksForBook(id).first?.label, words)
+        XCTAssertNil(try Data(contentsOf: TextMouthPaths.bookInfoPath(in: book.tmbDirectory)).range(of: Data(words.utf8)))
+        XCTAssertEqual(try snapshot(), before)
+    }
+
+    /// Both the initial value and a reset to a new Library must retain the home.
+    @MainActor
+    func testAnEmptyPrivateModelCannotSaveOverTheListener() throws {
+        let before = try snapshot()
+        let home = try LibraryHome.temporary()
+        folders.append(try XCTUnwrap(home.directory))
+        let model = LibraryViewModel(home: home)
+        model.save()
+        model.library = Library()
+        XCTAssertEqual(model.library.home, home)
+        XCTAssertFalse(Writer.saveAndWait(model.library))
+        model.save()
+        model.persistReadingPosition(bookID: UUID(), position: ReadingPosition(characterOffset: 1))
+        model.unregisterOpenBook(UUID())
+        try home.waitForSaves()
+        Writer.flushPendingSave()
+        XCTAssertEqual(try snapshot(), before)
+    }
+
+    /// Hold the queue until the model is gone. The captured row still owns its
+    /// home and must not ask which directory the app uses at execution time.
+    @MainActor
+    func testQueuedWritesOutliveTheModelAndKeepTheirOrder() throws {
+        let before = try snapshot()
+        let book = try privateBook()
+        do {
+            book.home.writes.suspend()
+            defer { book.home.writes.resume() }
+            var model: LibraryViewModel? = LibraryViewModel(home: book.home)
+            weak var released = model
+            model?.library.books.append(book)
+            model?.save()
+            model?.persistReadingPosition(bookID: book.id, position: ReadingPosition(characterOffset: 15))
+            model?.persistReadingPosition(bookID: book.id, position: ReadingPosition(characterOffset: 9))
+            model = nil
+            XCTAssertNil(released)
+            XCTAssertNil(book.storedBookInfo())
+        }
+        try book.home.waitForSaves()
+        Writer.flushPendingSave()
+        let record = try BookInfo.load(from: book.tmbDirectory)
+        XCTAssertEqual(record.state.readingPosition?.characterOffset, 9)
         XCTAssertEqual(try snapshot(), before)
     }
 

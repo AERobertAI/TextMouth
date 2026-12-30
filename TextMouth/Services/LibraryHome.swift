@@ -1,4 +1,5 @@
 import Foundation
+import os
 import TextMouthBase
 
 /// A library and its rows keep this identity even in a copy waiting on a queue.
@@ -7,6 +8,8 @@ final class LibraryHome: Sendable, Equatable {
     static let shared = LibraryHome()
     let directory: URL?
     let package: URL?
+    let writes = DispatchQueue(label: "com.textmouth.privateBook", qos: .utility)
+    private let lastSave = OSAllocatedUnfairLock(initialState: Result<Void, Error>.success(()))
 
     /// Only temporary() may supply a directory.
     private init(directory: URL? = nil) {
@@ -16,6 +19,39 @@ final class LibraryHome: Sendable, Equatable {
 
     /// Two private readers never share a writer.
     static func == (lhs: LibraryHome, rhs: LibraryHome) -> Bool { lhs === rhs }
+
+    /// In the listener's home keep the existing index and checkpoint schedule.
+    /// A private book needs just its record. Queue the value, never its model.
+    func save(_ library: Library, updating book: Book? = nil, checkpoint: Bool = false, index: BookContentIndex? = nil) {
+        if self == .shared {
+            if checkpoint, let book {
+                LibraryPersistenceService.saveReadingCheckpoint(library, of: book.id)
+            } else {
+                LibraryPersistenceService.save(library)
+            }
+            guard let book else { return }
+            if let index { LibraryPersistenceService.saveBookInfo(for: book, contentIndex: index) }
+            else { LibraryPersistenceService.saveBookInfo(for: book) }
+            return
+        }
+        guard let row = library.books.first else { return }
+        guard library.home == self, library.books.count == 1, row.home == self else {
+            DiagnosticLog.event(.storage, "Refused a record from another library") // l10n: no (a log line)
+            return
+        }
+        writes.async { [self] in
+            let result = Result { try row.saveBookInfoThrowing(contentIndex: index) }
+            if case .failure = result {
+                DiagnosticLog.event(.storage, "Could not save a private book") // l10n: no (a log line)
+            }
+            lastSave.withLock { $0 = result }
+        }
+    }
+
+    /// Wait before taking the package away, and surface any outstanding failure.
+    func waitForSaves() throws {
+        try writes.sync { try lastSave.withLock { try $0.get() } }
+    }
 
     /// Reject the call before it can displace a pending save. Log no titles or paths.
     static func acceptsSharedWrite(_ allowed: Bool, from caller: StaticString = #function) -> Bool {

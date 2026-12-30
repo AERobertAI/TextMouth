@@ -855,8 +855,7 @@ extension LibraryViewModel {
             save()
             return
         }
-        LibraryPersistenceService.saveReadingCheckpoint(library, of: bookID)
-        LibraryPersistenceService.saveBookInfo(for: book)
+        home.save(library, updating: book, checkpoint: true)
     }
 
     /// Gives the row of the book `bookID` the reading state that stands
@@ -1114,8 +1113,7 @@ extension LibraryViewModel {
         guard !library.books[bookIndex].isPasswordProtected else { return }
         library.books[bookIndex].applyContentAnalysis(index, cacheFormatVersion: cacheFormatVersion)
         let updatedBook = library.books[bookIndex]
-        save()
-        LibraryPersistenceService.saveBookInfo(for: updatedBook, contentIndex: index)
+        home.save(library, updating: updatedBook, index: index)
     }
 
     // MARK: - Queries
@@ -1136,6 +1134,7 @@ extension LibraryViewModel {
     func registerOpenBook(_ id: UUID, config: ConfigService = .shared) {
         openReaderCounts[id, default: 0] += 1
         noteOpenBookChanged(id)
+        guard home == .shared else { return }
         // Track last opened book for quick-resume. config.json takes it once
         // changes pause (PERF17), not as the reader window opens. Opening a
         // book changes no setting the listener chose, so its save never makes
@@ -1162,7 +1161,7 @@ extension LibraryViewModel {
             openReaderCounts[id] = nil
             noteOpenBookChanged(id)
         }
-        LibraryPersistenceService.writePendingIndexSoon()
+        if home == .shared { LibraryPersistenceService.writePendingIndexSoon() }
     }
 
     /// Whether a reader has the book `id` open, true from the moment its
