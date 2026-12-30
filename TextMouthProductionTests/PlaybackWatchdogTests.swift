@@ -65,6 +65,31 @@ final class PlaybackWatchdogTests: XCTestCase {
         }
     }
 
+    /// A player that runs on past its file's end, as one does with a pitch
+    /// tap and a file to follow (FU47), gets nowhere there: should the notice
+    /// of that end be lost, the play stops at it as `.stoppedResponding`, and
+    /// the log says where.
+    func testAPlayWhoseEndIsNeverReportedStopsAsStoppedResponding() throws {
+        try TextMouthPaths.ensureDirectoryStructure()
+        try withPlayingService(seconds: 2) { playback, events, url in
+            let next = url.deletingLastPathComponent().appendingPathComponent("next.wav")
+            try AudioTestFixtures.writeSilence(to: next, duration: 1)
+            playback._endNoticesAreLostForTesting = true
+            playback.setPitch(1.5)
+            playback.setFileAfterCurrent(next)
+            XCTAssertEqual(try XCTUnwrap(playback._playerForTesting).actionAtItemEnd, .none)
+            let failed = expectation(description: "Stop reported")
+            events.failureExpectation = failed
+
+            let lines = logLines(in: .debug) { wait(for: [failed], timeout: 10) }
+
+            XCTAssertEqual(events.failures, [AudioPlaybackFailure(reason: .stoppedResponding, url: url.standardizedFileURL)])
+            XCTAssertEqual(try XCTUnwrap(events.currentTimesAtFailures.first), 2, accuracy: 0.01)
+            XCTAssertEqual(events.finishedCount, 0)
+            XCTAssertEqual(lines.filter { $0.contains("AUDIO_PLAYBACK_STALLED: ") && $0.contains("time=2.00 ") }.count, 1, "\(lines)")
+        }
+    }
+
     /// The player that may be stuck is let go of on a queue of its own,
     /// never the main thread, and playing again builds a fresh player,
     /// which plays on.

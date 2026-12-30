@@ -1863,6 +1863,10 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// listener could just after the file's end was reached.
     var _endNoticeArrivedForTesting: (() -> Void)?
 
+    /// While true, AVFoundation's notices of the loaded file's end are
+    /// passed over, as if it had never posted them.
+    var _endNoticesAreLostForTesting = false
+
     /// Pause the player without the service knowing, exactly as AVFoundation
     /// pauses it when a stall empties its buffer. Hosted tests use it to
     /// stall playback of a local file, which never stalls by itself.
@@ -2293,7 +2297,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
             object: playerItem,
             queue: nil
         ) { [weak self] notification in
-            guard let self else { return }
+            guard let self, !self._endNoticesAreLostForTesting else { return }
             let notice = EndNotice(
                 generation: self.playGeneration.current,
                 playhead: (notification.object as? AVPlayerItem).map { CMTimeGetSeconds($0.currentTime()) }
@@ -2589,9 +2593,10 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     }
 
     /// Note the loaded file's player at `fileTime`: a time other than the
-    /// one last seen is a move, made now.
+    /// one last seen is a move, made now. A player that runs on past the
+    /// file's end (`settleActionAtFileEnd()`) counts as standing at that end.
     private func noteProgress(atFileTime fileTime: TimeInterval) {
-        let time = _frozenPlayerTimeForTesting ?? fileTime
+        let time = _frozenPlayerTimeForTesting ?? min(fileTime, loadedFileDuration ?? .infinity)
         guard time.isFinite else { return }
         // A stopped clock reads the same time again; a millisecond's
         // difference is a move.
@@ -2619,7 +2624,9 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     ///
     /// Paused or finished playback is not checked: a pause cancels the
     /// check, and a resume, seek, or play starts it again. Neither is a play
-    /// at the end of its file, whose end is normally on its way.
+    /// at the end of its file, whose end is normally on its way, unless its
+    /// player runs on past it: were the notice of that end lost, it would
+    /// play silence for good (FU47).
     private func checkProgress(of item: AVPlayerItem, judgingStart: Bool) {
         guard item === playerItem, let player, let url = loadedURL else { return }
         // Only the newest check runs; scheduling another cancelled this one.
@@ -2656,7 +2663,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
             rate: rate,
             secondsWithoutProgress: secondsWithoutProgress,
             limit: stallLimit,
-            reachedEndOfFile: reachedEndOfFile
+            reachedEndOfFile: reachedEndOfFile && player.actionAtItemEnd != .none
         ) else {
             armProgressCheck(of: item, after: progressCheckInterval, judgingStart: false)
             return
