@@ -753,8 +753,8 @@ package enum PDFTextParser {
     }
 
     /// In papers the size of a section title can be within a point of
-    /// that of the prose. Look for extra space before a full line of text,
-    /// with the title centred over it or numbered and aligned to its left.
+    /// that of the prose. Look for a word centred over a full line of
+    /// text or a numbered title aligned to the left of what follows.
     /// When the PDF has an outline, supplement it only for a centred
     /// heading below the title on the opening page, such as an abstract.
     private static func findSectionTitles(in lines: inout [TextLine], layout: inout Layout, opening: Bool = false) {
@@ -767,17 +767,15 @@ package enum PDFTextParser {
             let title = line.text.trimmingCharacters(in: CharacterSet(charactersIn: "*"))
             let parts = title.split(separator: " ", maxSplits: 1)
             guard let first = parts.first, let words = parts.last, words.first?.isUppercase == true,
-                  words.allSatisfy({ $0.isLetter || $0 == " " || $0 == "-" }) else { continue }
+                  words.allSatisfy({ $0.isLetter || $0 == " " }) else { continue }
             let number = first.split(separator: ".", omittingEmptySubsequences: false)
             let numbered = parts.count > 1 && number.count <= 3 && number.allSatisfy {
                 (1...2).contains($0.count) && $0.allSatisfy(\.isNumber)
             }
-            let subsection = numbered && next.text.hasPrefix("**" + first + ".")
-            guard numbered || parts.count == 1,
-                  next.text.count >= 32 || subsection,
+            guard numbered || (parts.count == 1 && next.text.count >= 32),
                   let a = layout.box(index), let b = layout.box(index + 1),
                   (1.4...2.4).contains((a.midY - b.midY) / line.fontSize),
-                  b.width > a.width * 1.25 || subsection else { continue }
+                  numbered || b.width > a.width * 1.25 else { continue }
             if opening {
                 // A short heading may be in the same size as the body.
                 // Require open space above and a full column below.

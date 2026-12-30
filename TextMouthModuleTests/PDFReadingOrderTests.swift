@@ -463,6 +463,26 @@ final class PDFReadingOrderTests: XCTestCase {
         return try PDFTextParser.extract(from: url, recognizer: nil).markdown
     }
 
+    /// A short calculation can occupy the same place on a page as
+    /// a centred section title. Keep the expression in the prose.
+    func testAFormulaBetweenParagraphsDoesNotMakeAHeading() throws {
+        var pdf = RawPDF()
+        let font = pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+        let bold = pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>")
+        pdf.addPage(
+            """
+            BT /F 11 Tf 72 730 Td (Subtract the doors from the windows.) Tj ET
+            BT /B 11 Tf 163 692 Td (A-B) Tj ET
+            BT /F 11 Tf 72 671 Td (We inspect the room on the first Monday.) Tj ET
+            """,
+            entries: "/Resources << /Font << /F \(font) 0 R /B \(bold) 0 R >> >>"
+        )
+        let url = try PDFFixtures.write(pdf, for: self)
+        let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+        XCTAssertTrue(text.contains("A-B"), text)
+        XCTAssertFalse(text.contains("# A-B"), text)
+    }
+
     /// The centred and numbered titles are only one point larger than the
     /// text. The subsection is distinguished by weight, the quantity by neither.
     func testSmallSectionTitlesUseColumnAlignmentAndSpacing() throws {
