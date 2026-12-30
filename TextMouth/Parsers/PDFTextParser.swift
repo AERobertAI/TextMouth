@@ -1026,6 +1026,13 @@ package enum PDFTextParser {
             } else {
                 let words = text.split(separator: " ")
                 if bottom < top, let marker = words.firstIndex(of: Substring(String(number))) {
+                    // A form can end each page with a numbered instruction.
+                    // A footer containing words must stand apart from the
+                    // paragraph, even when its number matches the page.
+                    if text.contains(where: \.isLetter) {
+                        guard let adjacent = layout.box(index == 0 ? 1 : index - 1),
+                              adjacent.midY - rect.midY > 1.5 * rect.height else { continue }
+                    }
                     var parts = words
                     parts[marker] = "#"
                     pattern = parts.joined(separator: " ")

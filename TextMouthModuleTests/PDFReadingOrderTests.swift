@@ -377,6 +377,20 @@ final class PDFReadingOrderTests: XCTestCase {
         XCTAssertEqual(lines.filter { Int($0) != nil }, ["1", "2", "3", "4"])
     }
 
+    /// At the foot of a form, one numbered instruction belongs to each
+    /// page. Repetition and a number alone do not make the line a folio.
+    func testNumberedStepsInTheBottomParagraphStayInTheText() throws {
+        let url = try PDFFixtures.makePDF(for: self, pages: 3) { context, index in
+            PDFFixtures.drawText("Test the valves.", size: 12, at: CGPoint(x: 70, y: 710), in: context)
+            PDFFixtures.drawText("Check the pressure.", size: 12, at: CGPoint(x: 70, y: 104), in: context)
+            PDFFixtures.drawText("Close valve \(index + 1)", size: 12, at: CGPoint(x: 70, y: 88), in: context)
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil).markdown
+        for number in 1...3 {
+            XCTAssertTrue(text.contains("Close valve \(number)"), text)
+        }
+    }
+
     /// Repeated column labels and the qualification below a table are
     /// inside the text area even when every page uses the same layout.
     func testTableLabelsAndConditionsAreNotRunningHeads() throws {
