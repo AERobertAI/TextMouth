@@ -2708,14 +2708,29 @@ final class TranscriptTextTests: XCTestCase {
         let reader = world.openReader(for: book)
         waitForReaderToLoad(reader)
         defer { reader.stop() }
-        reader.navigateTo(chapterIndex: 0, characterOffset: 0, passage: .init(entry: 0, offset: 4))
-        XCTAssertEqual(reader.narrationSpeech?.offset, 4)
-        reader.play()
-        XCTAssertFalse(reader.speechService.isSpeaking)
-        XCTAssertTrue(reader.isPlaybackUnderWay)
+
+        /// Start at the saved mark, before the queued finish can run.
+        func playFromMark() {
+            reader.navigateTo(chapterIndex: 0, characterOffset: 0, passage: .init(entry: 0, offset: 4))
+            XCTAssertEqual(reader.narrationSpeech?.offset, 4)
+            reader.play()
+            XCTAssertFalse(reader.speechService.isSpeaking)
+            XCTAssertTrue(reader.isPlaybackUnderWay)
+        }
+
+        /// Wait for the recording itself, since the silent turn also counts as playing.
+        func checkRecording() {
+            XCTAssertTrue(eventually { reader.usesAudioPlayer && reader.isPlaybackUnderWay && reader.audioPlaybackService.isPlaying })
+            XCTAssertEqual(turn(of: reader), "0.0 to the end")
+        }
+
+        playFromMark()
+        checkRecording()
+        reader.stop()
 
         // Pause before the queued finish. Even a finish already in flight
         // cannot start the recording until the listener presses Play again.
+        playFromMark()
         let oldEnd = try XCTUnwrap(reader.speechService.onUtteranceFinished)
         reader.togglePlayPause()
         oldEnd()
@@ -2735,8 +2750,7 @@ final class TranscriptTextTests: XCTestCase {
         reader.whereAmIAnnouncementFinished()
         XCTAssertFalse(reader.audioPlaybackService.isPlaying)
         sound.passEndSound()
-        XCTAssertTrue(eventually { reader.audioPlaybackService.isPlaying })
-        XCTAssertEqual(turn(of: reader), "0.0 to the end")
+        checkRecording()
     }
 
     /// After a pause in a passage, and a choice of Text and of Narrator
