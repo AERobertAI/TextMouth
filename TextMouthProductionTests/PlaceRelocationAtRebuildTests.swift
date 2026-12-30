@@ -749,6 +749,51 @@ final class PlaceRelocationAtRebuildTests: CloudMaintenanceTestCase {
         XCTAssertFalse(snapshotsHoldACopy(of: fixture.book))
     }
 
+    /// A private copy of a listener's book, with the same ID, whose text is
+    /// made again as it opens: its reader, its row and its own record take
+    /// the moved places. The listener's package keeps every byte, no copy of
+    /// a text comes into their folder, and nothing asks the shared writer,
+    /// which would refuse, and stop a debug build (FR131).
+    @MainActor
+    func testAPrivateCopyIsReadAgainWithoutTouchingTheBookOfItsID() throws {
+        let fixture = try makeBookInAnOlderText(title: "Twin \(UUID().uuidString)")
+        let theirs = fixture.book.tmbDirectory
+        let names = try FileManager.default.subpathsOfDirectory(atPath: theirs.path).sorted()
+        let before = names.map { contents(of: theirs.appendingPathComponent($0)) }
+        let home = try LibraryHome.temporary()
+        let directory = try XCTUnwrap(home.directory), package = try XCTUnwrap(home.package)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.removeItem(at: package)
+        try FileManager.default.copyItem(at: theirs, to: package)
+        /// The private book, as its own record holds it.
+        func recorded() throws -> Book {
+            Book(
+                record: try BookInfo.load(from: package), filePath: fixture.book.filePath, folderPath: fixture.book.folderPath,
+                tmbDirectoryName: fixture.book.tmbDirectoryName, home: home
+            )
+        }
+        let twin = try recorded()
+        XCTAssertEqual(twin.id, fixture.book.id)
+        let refusal = "Refused private data", refused = logLineCount(refusal)
+        let model = LibraryViewModel(home: home)
+        model.library.books.append(twin)
+
+        let reader = openReader(on: twin, in: model)
+        waitForReaderToLoad(reader)
+        assertPlaces(of: reader.book, areThoseOf: fixture)
+        assertPlaces(of: try XCTUnwrap(model.bookByID(twin.id)), areThoseOf: fixture)
+        reader.close()
+        try home.waitForSaves()
+        assertPlaces(of: try recorded(), areThoseOf: fixture)
+        XCTAssertEqual(try MarkdownCacheService.loadFromCache(for: twin).chapters.map(\.text), fixture.newText.chapters.map(\.text))
+
+        LibraryPersistenceService.flushPendingSave()
+        XCTAssertEqual(try FileManager.default.subpathsOfDirectory(atPath: theirs.path).sorted(), names)
+        XCTAssertEqual(names.map { contents(of: theirs.appendingPathComponent($0)) }, before)
+        XCTAssertFalse(snapshotsHoldACopy(of: fixture.book))
+        XCTAssertEqual(logLineCount(refusal), refused)
+    }
+
     /// Places moved for a cursor that is not at the place they were saved at
     /// change nothing: the cursor, the reader's copy, and the library's row
     /// stay as they are, and the row is not saved again.

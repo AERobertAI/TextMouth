@@ -324,13 +324,14 @@ final class TemporaryLibraryTests: XCTestCase {
     #endif
 
     /// A second model gets ordinary reading, editing and close calls, with a
-    /// listener's model holding the very same ID throughout.
+    /// listener's model holding the very same ID throughout. None of them asks
+    /// the shared writer, which would refuse, and stop a debug build.
     @MainActor
     func testReadingAndClosingOnlyChangeThePrivateRecord() throws {
         let real = LibraryViewModel(initializeServices: false)
         real.library = listener
         let book = try privateBook()
-        let before = try snapshot()
+        let before = try snapshot(), refusal = "Refused private data", refused = debugLogLines(containing: refusal).count
         let model = LibraryViewModel(home: book.home)
         XCTAssertFalse(model.runsBackgroundWork)
         XCTAssertNil(model.recentlyDeleted)
@@ -346,6 +347,11 @@ final class TemporaryLibraryTests: XCTestCase {
         model.persistReadingPosition(bookID: book.id, position: ReadingPosition(characterOffset: 47))
         try book.home.waitForSaves()
         XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).state.readingPosition?.characterOffset, 47)
+        // The reader finds the words of a place saved without them as it opens the book.
+        var found = CapturedPlaceAnchors()
+        let words = TextAnchor(before: "Some ", after: "text", fraction: 0.5)
+        found.position = CapturedPlaceAnchors.Placed(place: TextPlace(chapter: 0, offset: 47), anchor: words)
+        XCTAssertEqual(model.adoptCapturedAnchors([book.id: found]), [book.id: found])
         XCTAssertTrue(model.addBookmark(bookID: book.id, chapterIndex: 0, characterOffset: 47, label: "Return"))
         model.updateBook(id: book.id) { $0.title = "Changed" }
         model.unregisterOpenBook(book.id)
@@ -356,6 +362,8 @@ final class TemporaryLibraryTests: XCTestCase {
         XCTAssertEqual(stored.contentIndex, index)
         XCTAssertEqual(stored.bookmarks.map(\.label), ["Return"])
         XCTAssertEqual(stored.state.readingPosition?.characterOffset, 47)
+        XCTAssertEqual(stored.state.readingPosition?.anchor, words)
+        XCTAssertEqual(debugLogLines(containing: refusal).count, refused)
         XCTAssertEqual(config.config.lastOpenedBookID, last)
         XCTAssertEqual(real.library, listener)
         XCTAssertEqual(try snapshot(), before)
