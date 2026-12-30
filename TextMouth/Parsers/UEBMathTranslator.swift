@@ -384,11 +384,14 @@ package struct UEBMathTranslator {
         if let i = first, i == last, parts[i].kind.letters {
             let letters = parts[i].value, lower = letters.lowercased()
             if lower.count == 1 { return "aio".contains(lower) ? nil : .symbol(i) }
-            // A capital indicator within a shortform interrupts it.
-            guard letters.dropFirst().allSatisfy(\.isLowercase) || letters.allSatisfy(\.isUppercase) else { return nil }
-            if Self.internalShortforms.contains(lower) || lower.dropFirst().contains("brl") || lower.dropFirst().contains("grt") { return .word }
-            if Self.shortforms.contains(lower) || lower.hasPrefix("brl") || lower.hasPrefix("grt") { return .symbol(i) }
-            if ["bl", "fr", "gd", "lr", "ll", "qk"].contains(lower.prefix(2)),
+            // A capital inside a shortform interrupts it. One beside it
+            // can leave it intact (RUEB 10.9.3–4).
+            let code = letters.allSatisfy(\.isUppercase) ? lower : letters
+            let whole = code.dropFirst().allSatisfy(\.isLowercase)
+            let anywhere = ["brl", "Brl", "grt", "Grt"]
+            if whole && Self.internalShortforms.contains(lower) || anywhere.contains(where: code.dropFirst().contains) { return .word }
+            if whole && Self.shortforms.contains(lower) || anywhere.contains(where: code.hasPrefix) { return .symbol(i) }
+            if code.dropFirst().first?.isLowercase == true, ["bl", "fr", "gd", "lr", "ll", "qk"].contains(lower.prefix(2)),
                let third = lower.dropFirst(2).first, !"aeiouy".contains(third) { return .symbol(i) }
             return nil
         }
@@ -469,12 +472,10 @@ package struct UEBMathTranslator {
     /// GTM 1.6, 9.3 and 16.2. Contract functions only outside grade 1.
     private func letters(_ part: Part, grade1: Bool) -> String {
         let word = part.value, lower = word.lowercased()
-        let capitals = word.count > 1 && word.allSatisfy(\.isUppercase)
-        if part.kind == .function, !grade1, let short = Self.functionContracted[lower],
-           capitals || word.dropFirst().allSatisfy(\.isLowercase) {
-            return (capitals ? "⠠⠠" : word.first?.isUppercase == true ? "⠠" : "") + short
+        if word.count > 1 && word.allSatisfy(\.isUppercase) { return "⠠⠠" + lower.compactMap { Self.letterCells[$0] }.joined() }
+        if part.kind == .function, !grade1, let short = Self.functionContracted[lower], word.dropFirst().allSatisfy(\.isLowercase) {
+            return (word.first?.isUppercase == true ? "⠠" : "") + short
         }
-        if capitals { return "⠠⠠" + lower.compactMap { Self.letterCells[$0] }.joined() }
         return word.map { ($0.isUppercase ? "⠠" : "") + (Self.letterCells[Character($0.lowercased())] ?? "") }.joined()
     }
 }

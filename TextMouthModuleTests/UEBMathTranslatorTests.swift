@@ -364,7 +364,14 @@ final class UEBMathTranslatorTests: XCTestCase {
             ("<mi>ozbrl</mi>", "⠕⠵⠃⠗⠇", "⠰⠰⠕⠵⠃⠗⠇"),
             ("<mi>UNSD</mi>", "⠠⠠⠥⠝⠎⠙", "⠰⠰⠠⠠⠥⠝⠎⠙"),
             ("<mi>cda</mi>", "⠉⠙⠁", "⠰⠉⠙⠁"),
+            // An internal capital may interrupt the shortform itself, or
+            // leave it intact in a longer name (RUEB 10.9.4).
             ("<mi>x</mi><mi>S</mi>", "⠭⠠⠎", "⠭⠠⠎"),
+            ("<mi>ozBrl</mi>", "⠕⠵⠠⠃⠗⠇", "⠰⠰⠕⠵⠠⠃⠗⠇"),
+            ("<mi>GrtX</mi>", "⠠⠛⠗⠞⠠⠭", "⠰⠠⠛⠗⠞⠠⠭"),
+            ("<mi>QkT</mi>", "⠠⠟⠅⠠⠞", "⠰⠠⠟⠅⠠⠞"),
+            // GTM 1.6. A string of capitals remains uncontracted.
+            ("<mi>SIN</mi><mi>θ</mi>", "⠠⠠⠎⠊⠝⠨⠹", "⠠⠠⠎⠊⠝⠨⠹"),
             // The lower wordsign for inches cannot touch a full stop (RUEB 10.5).
             ("<mn>12</mn><mspace/><mi>in.</mi>", "⠼⠁⠃⠀⠊⠝⠲", "⠼⠁⠃⠀⠊⠝⠲"),
             ("<mn>12</mn><mspace/><mi>in</mi>", "⠼⠁⠃⠀⠊⠝", "⠼⠁⠃⠀⠔"),
