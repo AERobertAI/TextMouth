@@ -6,6 +6,7 @@ import Combine
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
@@ -113,6 +114,27 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         }
     }
 
+    /// Touch the file as extraction begins, keeping even a second read
+    /// valid. Only the stamp reveals the change.
+    private func assertChangeRefused(
+        at archive: URL, importing: (@escaping (ZipImportProgress) -> Void) throws -> ZipImportResult
+    ) throws {
+        let bytes = try Data(contentsOf: archive)
+        var changed = false
+        XCTAssertThrowsError(try importing { progress in
+            guard case .extracting = progress, !changed else { return }
+            do {
+                try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000)], ofItemAtPath: archive.path)
+                changed = true
+            } catch { XCTFail("Could not update the fixture \(error)") }
+        }) { error in
+            XCTAssertTrue((error as? ImportFailure)?.underlying is OriginalFileChanged, "\(error)")
+        }
+        XCTAssertTrue(changed)
+        XCTAssertEqual(try Data(contentsOf: archive), bytes)
+        try assertNoStagedBook(archive.lastPathComponent)
+    }
+
     /// A ZIP changed after the directory was read could publish its
     /// earlier contents as a complete batch. The source must survive.
     func testAnArchiveChangedDuringExtractionPublishesNoBook() throws {
@@ -120,22 +142,26 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             "One.txt": Data("one".utf8), "Two.txt": Data("two".utf8)
         ])
         defer { try? FileManager.default.removeItem(at: archive) }
-        let bytes = try Data(contentsOf: archive)
-        var changed = false
-        XCTAssertThrowsError(try FileImportService.importZip(from: archive, toFolder: folderPath, progress: { progress in
-            guard case .extracting = progress, !changed else { return }
-            // Change only the date so even a reader that opens the file
-            // again has a valid central directory and valid entries.
-            do {
-                try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000)], ofItemAtPath: archive.path)
-                changed = true
-            } catch { XCTFail("Could not update the fixture \(error)") }
-        })) { error in
-            XCTAssertTrue((error as? ImportFailure)?.underlying is OriginalFileChanged, "\(error)")
+        try assertChangeRefused(at: archive) { progress in
+            try FileImportService.importZip(from: archive, toFolder: folderPath, progress: progress)
         }
-        XCTAssertTrue(changed)
-        XCTAssertEqual(try Data(contentsOf: archive), bytes)
-        try assertNoStagedBook(archive.lastPathComponent)
+    }
+
+    /// A large RAR is read straight from its volumes after the question
+    /// about how to import it. Any one of them can still be changing.
+    func testALaterVolumeChangedDuringExtractionPublishesNoBook() throws {
+        let root = try makeSandboxDirectory("ChangingVolume")
+        for part in 1...3 {
+            let name = "multivol.part\(part).rar"
+            try FileManager.default.copyItem(at: RARSamples.url(name), to: root.appendingPathComponent(name))
+        }
+        let first = root.appendingPathComponent("multivol.part1.rar")
+        let second = root.appendingPathComponent("multivol.part2.rar")
+        let archive = try RARArchive(volumes: RARFileVolumes(first: first))
+        XCTAssertNotNil(archive.laterFileStamps[second])
+        try assertChangeRefused(at: second) { progress in
+            try FileImportService.importLargeArchive(archive, from: first, toFolder: folderPath, progress: progress)
+        }
     }
 
     /// An archive can wait at a question between its listing and import.
