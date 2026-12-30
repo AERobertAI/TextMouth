@@ -172,9 +172,10 @@ final class TemporaryBookImportTests: TemporaryBookTestCase {
             try model.home.waitForSaves()
             LibraryPersistenceService.flushPendingSave()
             XCTAssertEqual(try watched.map { try ItemOnDisk.all(in: $0) }, before, name)
+            // Nothing of this device's own that goes by an ID knows the book, outside its home.
             let shared = [MachineLocalPaths.root, MachineLocalPaths.caches].flatMap {
                 (try? FileManager.default.subpathsOfDirectory(atPath: $0.path)) ?? []
-            }
+            }.filter { !$0.hasPrefix(MachineLocalPaths.temporaryBooks.lastPathComponent + "/") }
             XCTAssertEqual(shared.filter { $0.contains(book.id.uuidString) }, [], name)
             owner.end()
             TemporaryBook.waitForRemovals()
@@ -372,8 +373,7 @@ final class TemporaryBookImportTests: TemporaryBookTestCase {
             try rewriteRecord(of: book) { $0.metadata.originalFileName = "../Elsewhere/Outside.txt" }
         }
         // As an audiobook, the folder around this one would be the book, with a track in it.
-        let around = sources.appendingPathComponent("Around", isDirectory: true)
-        try AudioTestFixtures.writeSilence(to: around.appendingPathComponent("Outside.wav"), duration: 0.5)
+        let around = try track("Around/Outside.wav", seconds: 0.5).deletingLastPathComponent()
         let climbing = around.appendingPathComponent("A Folder Outside.tmb", isDirectory: true)
         try FileManager.default.createDirectory(at: climbing, withIntermediateDirectories: false)
         try BookInfo(metadata: BookMetadata(title: "Outside", format: .audio, md5Hash: "outside", originalFileName: ".."))
@@ -397,8 +397,7 @@ final class TemporaryBookImportTests: TemporaryBookTestCase {
     /// A link among a folder's tracks and a playlist's entry for a file elsewhere give the book no track.
     func testNoTrackComesFromElsewhere() throws {
         let folder = try tracks()
-        let outside = sources.appendingPathComponent("Elsewhere.wav")
-        try AudioTestFixtures.writeSilence(to: outside, duration: 0.5)
+        let outside = try track("Elsewhere.wav", seconds: 0.5)
         try FileManager.default.createSymbolicLink(
             at: folder.appendingPathComponent("03 Third Evening.wav"), withDestinationURL: outside
         )
@@ -412,7 +411,9 @@ final class TemporaryBookImportTests: TemporaryBookTestCase {
         ] {
             let owner = try TemporaryBook.make(from: source)
             let files = try FileManager.default.subpathsOfDirectory(atPath: owner.imported.book.tmbDirectory.path)
-            let recordings = files.map { ($0 as NSString).lastPathComponent }.filter { $0.hasSuffix(".wav") }
+            let recordings = files.map { ($0 as NSString).lastPathComponent }.filter {
+                BookFormat.format(forExtension: ($0 as NSString).pathExtension) == .audio
+            }
             XCTAssertEqual(recordings.sorted(), tracks, source.lastPathComponent)
             owner.end()
             TemporaryBook.waitForRemovals()
@@ -540,18 +541,16 @@ final class TemporaryBookImportTests: TemporaryBookTestCase {
             try FileManager.default.copyItem(at: requireFile(name), to: copy)
             return copy
         }
-        let track = sources.appendingPathComponent("One Evening.wav")
-        try AudioTestFixtures.writeSilence(to: track, duration: 1)
         let talking = try DAISYPackageFixtures.writeFolder(
             DAISYPackageFixtures.navigationBook.filter { !$0.key.hasPrefix("audio/") }
                 .mapValues { $0.replacingOccurrences(of: ".mp3", with: ".wav") },
             named: "Splicing Read Aloud", in: sources
         )
-        try AudioTestFixtures.writeSilence(to: talking.appendingPathComponent("audio/part1.wav"), duration: 10)
-        try AudioTestFixtures.writeSilence(to: talking.appendingPathComponent("audio/part2.wav"), duration: 11.5)
+        try track("\(talking.lastPathComponent)/audio/part1.wav", seconds: 10)
+        try track("\(talking.lastPathComponent)/audio/part2.wav", seconds: 11.5)
         return books + [
             try note(), try write("# Locks\n\nNine gates.\n\n## Keepers\n\nOne at *each* gate.\n", to: "Locks.md"),
-            try copyOfFormatSample("brf/grade2-short.brf"), track, try tracks(), talking,
+            try copyOfFormatSample("brf/grade2-short.brf"), try track("One Evening.wav", seconds: 1), try tracks(), talking,
             try DAISYPackageFixtures.writeFolder(DAISYPackageFixtures.silentNavigationBook, named: "Rope Splicing", in: sources),
             try DAISYPackageFixtures.writeFolder(PublicationFolderFixtures.epub(), named: "Almanac", in: sources),
         ]

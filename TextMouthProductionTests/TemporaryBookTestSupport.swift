@@ -74,12 +74,18 @@ class TemporaryBookTestCase: XCTestCase {
         try write("The tide turns at nine.\n\nThe second ferry waits for the mail, and the third one does not.", to: path)
     }
 
-    /// A folder of two tracks of silence, the second one longer.
-    func tracks(_ name: String = "Three Evenings") throws -> URL {
-        let folder = sources.appendingPathComponent(name, isDirectory: true)
-        try AudioTestFixtures.writeSilence(to: folder.appendingPathComponent("01 First Evening.wav"), duration: 0.5)
-        try AudioTestFixtures.writeSilence(to: folder.appendingPathComponent("02 Second Evening.wav"), duration: 1)
-        return folder
+    /// A track of silence at `path` among the sources, `seconds` long, with the folders it is in.
+    @discardableResult
+    func track(_ path: String, seconds: Double) throws -> URL {
+        let file = sources.appendingPathComponent(path)
+        try ToneWriting.writeWAVE([.silence(seconds)], to: file, sampleRate: 8_000)
+        return file
+    }
+
+    /// A folder of two tracks, the second one longer.
+    func tracks() throws -> URL {
+        try track("Three Evenings/01 First Evening.wav", seconds: 0.5)
+        return try track("Three Evenings/02 Second Evening.wav", seconds: 1).deletingLastPathComponent()
     }
 
     /// A ZIP archive of `entries` among the sources.
