@@ -184,6 +184,16 @@ struct Call {
     /// Where the call's audio stands in the tap's stores of what went in and came out.
     var into = 0, out = 0
     var wasReset = false
+    /// The gap in listening seconds at the faster of the two calls,
+    /// retaining the reader's 50 ms minimum in recording time.
+    var listeningGap = Double.nan
+
+    /// The source range is in recording time, the samples in listening
+    /// time. A rate above the reader's maximum cannot excuse a jump.
+    func speed(at rate: Double) -> Double {
+        guard got > 0, duration.isFinite else { return 1 }
+        return min(4, duration * rate / Double(got))
+    }
 }
 
 /// What a tap of the probe does.
@@ -195,10 +205,13 @@ struct TapKind {
     var holdsEnd: Int? = 0
     /// Whether each call fetches the most frames it may, not those it wants.
     var fetchesMost = false
+    /// Use the reader's source-time rule instead of the stream flag.
+    var resetsAtJumps = false
 
     static let raw = TapKind()
     static let unit = TapKind(pitch: 1.5)
     static let unitHoldingEnd = TapKind(pitch: 1.5, holdsEnd: -1)
+    static let reader = TapKind(pitch: 1.5, resetsAtJumps: true)
 }
 
 /// The tap's state, in memory of its own. Its callbacks write only here.
@@ -214,6 +227,8 @@ struct TapState {
     let capacity: Int
     let calls: UnsafeMutablePointer<Call>
     var callCount = 0, stored = 0, returned = 0
+    /// The last fetch covering audio, skipping a stop's empty calls.
+    var previous: Call?
     /// Where the unit pulls next, and up to where it may.
     var pullFrom = 0, pullEnd = 0
     /// Frames of silence fed since the source ended, or nil before.
@@ -275,6 +290,7 @@ func stateOf(_ tap: MTAudioProcessingTap) -> UnsafeMutablePointer<TapState> {
 func prepareTap(_ tap: MTAudioProcessingTap, _ maxFrames: CMItemCount, _ format: UnsafePointer<AudioStreamBasicDescription>) {
     let state = stateOf(tap)
     state.pointee.prepares += 1
+    state.pointee.previous = nil
     state.pointee.maxFrames = maxFrames
     state.pointee.channels = Int(format.pointee.mChannelsPerFrame)
     state.pointee.rate = format.pointee.mSampleRate
@@ -345,11 +361,23 @@ func processTap(_ tap: MTAudioProcessingTap, _ frames: CMItemCount, _ flags: MTA
     call.duration = range.duration.isNumeric ? range.duration.seconds : .nan
     state.pointee.stored += asked
 
-    if given & kMTAudioProcessingTapFlag_StartOfStream != 0 {
-        state.pointee.fedAfterEnd = nil
-        call.wasReset = state.pointee.callCount > 0
-        if call.wasReset, let unit = state.pointee.unit { AudioUnitReset(unit, kAudioUnitScope_Global, 0) }
+    let starts = given & kMTAudioProcessingTapFlag_StartOfStream != 0
+    if starts { state.pointee.fedAfterEnd = nil }
+    // Log what the reader would reset in the control cases too. A
+    // delayed callback alone never counts as a gap in the recording.
+    var jumped = false
+    if !(call.duration <= 0) {
+        if let last = state.pointee.previous, last.start.isFinite, last.duration.isFinite,
+           call.start.isFinite, call.duration.isFinite {
+            let rate = state.pointee.rate
+            let gap = call.start - (last.start + last.duration)
+            call.listeningGap = gap / max(1, last.speed(at: rate), call.speed(at: rate))
+            jumped = call.start < last.start || call.listeningGap > 0.05
+        }
+        state.pointee.previous = call
     }
+    call.wasReset = state.pointee.kind.resetsAtJumps ? jumped : starts && state.pointee.callCount > 0
+    if call.wasReset, let unit = state.pointee.unit { AudioUnitReset(unit, kAudioUnitScope_Global, 0) }
     if let fed = state.pointee.fedAfterEnd {
         state.pointee.fedAfterEnd = fed + asked
     } else if given & kMTAudioProcessingTapFlag_EndOfStream != 0 {
@@ -619,12 +647,22 @@ func beside<Value>(_ limit: Double, _ work: @escaping () async -> Value) -> Valu
     return lock.withLock { result }
 }
 
+/// The clocks at a pause in the middle of the signal. The two reads of
+/// the host clock bound the pause independently of the player's seek.
+struct PauseTrial {
+    let paused: Double, resumed: Double
+    let target: Double, speed: Double
+}
+
 /// Everything a running case can reach.
 @MainActor
 final class Stage {
     let player: AVQueuePlayer
     let items: [AVPlayerItem]
     var events = [(host: Double, what: String)]()
+    var pauseTrial: PauseTrial?
+    private var latestSeek = 0
+    private(set) var seeking = false
 
     init(player: AVQueuePlayer, items: [AVPlayerItem]) {
         self.player = player
@@ -640,10 +678,16 @@ final class Stage {
     }
 
     /// Seeks to `time` exactly, as the app does, without waiting for it.
-    func seek(to time: Double) {
+    func seek(to time: Double, scale: CMTimeScale = 48_000) {
+        latestSeek += 1
+        let token = latestSeek
+        seeking = true
         note("seek to \(s3(time)) from \(s3(player.currentTime().seconds))")
-        player.seek(to: CMTime(seconds: time, preferredTimescale: 48_000), toleranceBefore: .zero, toleranceAfter: .zero) { [self] done in
-            DispatchQueue.main.async { self.note("seek done \(done)") }
+        player.seek(to: CMTime(seconds: time, preferredTimescale: scale), toleranceBefore: .zero, toleranceAfter: .zero) { [self] done in
+            DispatchQueue.main.async {
+                if token == self.latestSeek { self.seeking = false }
+                self.note("seek done \(done)")
+            }
         }
     }
 }
@@ -741,6 +785,7 @@ func play(_ name: String, _ urls: [URL], tap kind: TapKind?, joinsAt: Double? = 
     print("  events: " + stage.events.sorted { $0.host < $1.host }.map { "+\(s3($0.host - began)) \($0.what)" }.joined(separator: "; "))
     for (index, tap) in taps.enumerated() { report(tap, item: index, looks: looks, since: began) }
     reportHeard(from: began - 0.05, to: over, looks: looks, items: items.count, pitch: kind?.pitch ?? 1)
+    if let trial = stage.pauseTrial, let tap = taps.first { reportPause(trial, tap: tap) }
     if looks.allSatisfy({ $0.rate == 0 }) {
         failed += 1
         print("  FAILED: the clock never ran")
@@ -761,6 +806,7 @@ func report(_ tap: ProbeTap, item: Int, looks: [ClockLog.Look], since start: Dou
         expected = call.duration > 0 ? call.start + call.duration : expected
         var line = "    \(index) +\(s3(host - start)) clock \(s3(clock(looks, of: item, at: host))) wants \(call.wanted) got \(call.got) of \(s3(call.start))+\(String(format: "%.4f", call.duration))"
         if abs(jump) > 0.0005 { line += " JUMP \(ms(jump))" }
+        if abs(call.listeningGap) > 0.0005 { line += " after speed \(ms(call.listeningGap)) ms" }
         if call.flags != 0 { line += " flags \(call.flags)" }
         if call.passed != call.flags { line += " passed \(call.passed)" }
         if call.wasReset { line += " RESET" }
@@ -810,6 +856,34 @@ func reportHeard(from: Double, to: Double, looks: [ClockLog.Look], items: Int, p
         return "+\(s3(one - from - 0.05)) (clock \(s3(clock(looks, of: item(at: one), at: one)))) to +\(s3(two - from - 0.05)) (clock \(s3(clock(looks, of: item(at: two), at: two))))"
     }
     print("  heard sound: " + sound.joined(separator: ", "))
+}
+
+/// Compare the first recording sample after the pause's seek with the
+/// target, then allow for what output capture actually heard after Pause.
+/// Positive means omitted recording, negative means possible repetition.
+/// This is an estimate from the tap's ranges and the signal's quiet tone.
+func reportPause(_ trial: PauseTrial, tap: ProbeTap) {
+    let state = tap.state.pointee
+    let calls = UnsafeBufferPointer(start: state.calls, count: state.callCount)
+    guard let reset = calls.lastIndex(where: { $0.wasReset && Double($0.host) * secondsPerTick >= trial.paused }) else {
+        return print("  pause: no reset after pause, cannot identify the restart")
+    }
+    for call in calls[reset...] where call.start.isFinite && call.duration > 0 && call.got > 0 {
+        let count = min(call.got, call.asked)
+        let input = UnsafeBufferPointer(start: state.input + call.into, count: count)
+        guard let frame = input.firstIndex(where: { abs($0) > 0.002 }) else { continue }
+        let first = call.start + call.duration * Double(frame) / Double(call.got)
+        let skipped = first - trial.target
+        print("  pause: first input \(s3(first)), without run-on \(ms(skipped)) ms of recording")
+        guard let audio = listener.stretch(from: trial.paused - 0.25, to: trial.resumed - 0.05), !audio.frames.isEmpty,
+              let sound = findSound(in: listener.samples + audio.frames.lowerBound, count: audio.frames.count, rate: listener.rate).last
+        else { return print("  pause: no output measurement") }
+        let end = audio.frames.lowerBound + Int(sound.upperBound * listener.rate)
+        let runOn = audio.host(end) - trial.paused
+        print("  pause: output continued \(ms(runOn)) ms, with run-on \(ms(skipped - runOn * trial.speed)) ms of recording")
+        return
+    }
+    print("  pause: no recording after the reset")
 }
 
 // MARK: - The cases
@@ -950,6 +1024,8 @@ func playAll(in folder: URL, listening way: String) throws {
         }
     }
 
+    tryReaderChanges(one, two, delay: tail)
+
     // Fetching the most frames a call may, and other sample rates.
     play("raw tap that fetches the most, speed 1", [one], tap: TapKind(fetchesMost: true), from: 2.6)
     play("raw tap that fetches the most, speed 2", [one], tap: TapKind(fetchesMost: true), speed: 2, from: 2.1)
@@ -962,6 +1038,71 @@ func playAll(in folder: URL, listening way: String) throws {
         play("unit, end held, clock runs on, an AAC file", [aac], tap: .unitHoldingEnd, from: 2.6, ending: .pauseLater(tail))
     }
     print("\nChecks: \(ran), failed: \(failed)")
+}
+
+/// FU47 review. The reader passes the source flags and the actual frame
+/// count through and resets on a change of source time. Keep the original
+/// flag-based cases above for comparison on the same device.
+@MainActor
+func tryReaderChanges(_ one: URL, _ two: URL, delay: Double) {
+    // A unit at zero cents should still put each mark one delay late.
+    play("reader at zero cents, expect the same delay", [one], tap: TapKind(pitch: 1, resetsAtJumps: true), from: 2.5)
+    // Even at 3x, no RESET without a seek. The second case supplies
+    // a real forward seek to distinguish it from a gap between calls.
+    play("reader at speed 3, expect no reset", [one], tap: .reader, speed: 3, from: 0)
+    play("reader at speed 3, expect one reset", [one], tap: .reader, speed: 3, from: 0) { stage in
+        stage.waitForClock(1)
+        stage.seek(to: 2.8, scale: 600)
+    }
+    // Ignore the notice. The first item's last mark should survive
+    // and the second item should start exactly once.
+    play("reader queue, move on by clock alone", [one, two], tap: .reader, speed: 2, from: 2.8, ending: .nothing) { stage in
+        let heardEnd = Signal.seconds + 2 * delay
+        guard wait(4, until: { stage.player.currentTime().seconds >= heardEnd }) else {
+            return stage.note("clock stopped before the tail played")
+        }
+        stage.note("next by clock at \(s3(stage.player.currentTime().seconds))")
+        stage.player.advanceToNextItem()
+    }
+    // A 30 ms mark begins just beyond the heard place. A single seek
+    // may lose its start on a device with no run-on. Seeking again as
+    // playback starts should recover it at the cost of a longer pause.
+    for speed in [1.0, 2, 3] {
+        for again in [false, true] {
+            play("reader pause before 1.25, speed \(speed), seek again \(again)", [one], tap: .reader, speed: Float(speed), from: 0) { stage in
+                stage.waitForClock(1.24 + delay * speed)
+                let paused = hostNow()
+                stage.player.pause()
+                let target = stage.player.currentTime().seconds - delay * speed
+                stage.seek(to: target, scale: 600)
+                wait(0.6)
+                let resumed = hostNow()
+                if again { stage.seek(to: target, scale: 600) }
+                stage.pauseTrial = PauseTrial(paused: paused, resumed: resumed, target: target, speed: speed)
+                stage.note("resume from \(s3(target))")
+                stage.player.rate = Float(speed)
+            }
+        }
+    }
+    // Compare one key with a burst. The fast burst should usually cost
+    // one seek and one start, with all five rates reaching the player.
+    for spacing in [0.0, 0.06, 0.15] {
+        play("reader speed keys \(ms(spacing)) ms apart (zero means one key)", [one], tap: .reader, from: 0.6) { stage in
+            stage.waitForClock(1.4)
+            var start = 0.6, speed = 1.0
+            for next in spacing == 0 ? [1.5] : [1.1, 1.2, 1.3, 1.4, 1.5] {
+                let clock = stage.player.currentTime().seconds
+                if !stage.seeking, clock > start + 0.001 {
+                    start = max(start, clock - delay * speed)
+                    stage.seek(to: start, scale: 600)
+                }
+                stage.player.rate = Float(next)
+                stage.note("speed \(next) at \(s3(clock))")
+                speed = next
+                if next < 1.5 { wait(spacing) }
+            }
+        }
+    }
 }
 
 let mode = CommandLine.arguments.count > 2 ? CommandLine.arguments[1] : ""
