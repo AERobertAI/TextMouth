@@ -50,7 +50,7 @@ What each format keeps and leaves out is in [Exporting books](../../user/exporti
 - HTMLExportWriter with XMLEscaping, RTFExportWriter, and WordDocExportWriter.
   HTML and EPUB share `XHTMLMarkup` for blocks.
   It writes `ExportRun.equation` as MathML while the run holds the whole [reading](page-markers.md#the-comment-after-an-equation).
-  Text and braille writers take the run's words.
+  Text and non-UEB braille take the words; UEB braille writes UEB math ([below](#braille-writers)).
   They write their contents lists through ExportContentsList (the same file): one list for each item, a heading that rises out of a skipped level joining its sibling's list and an entry above the outermost level lowering it.
   Both write a page's start through XHTMLMarkup.pageBreakMarkup(_:): an empty `span` with the role `doc-pagebreak`, named by the page's label, and in an EPUB its `epub:type` too.
   ExportBookDetails.languageTag accepts a language only if it is a well-formed BCP 47 tag, for HTML, PEF, and EPUB; knownLanguage leaves out "und" too, for Word and OpenDocument.
@@ -164,7 +164,7 @@ Those words stand alone if the picture is missing.
   Scripts/agents/briefs/2026-10-19/export/interface-for-braille.md describes the interface.
 
 ### Braille writers
-<!-- id: braille-writers; keys: BRF, PEF, braille export, BANA, six-dot cells, liblouis, embosser, braille pages; src: TextMouth/Services/Export/BrailleExportWriters.swift, TextMouth/Services/BrailleDocumentWriter.swift, TextMouth/Services/BrailleLayout.swift, TextMouth/Services/BrailleFileWriter.swift, TextMouth/Parsers/BrailleEmphasis.swift, TextMouth/Parsers/BrailleFileCode.swift, TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/Views/Export/TextExportWriter.swift, TextMouth/Export/BrailleExportBlocks.swift, TextMouth/Export/BraillePrintBlock.swift -->
+<!-- id: braille-writers; keys: BRF, PEF, braille export, BANA, six-dot cells, liblouis, UEBMathTranslator, braille pages; src: TextMouth/Services/Export/BrailleExportWriters.swift, TextMouth/Services/BrailleDocumentWriter.swift, TextMouth/Services/BrailleLayout.swift, TextMouth/Services/BrailleFileWriter.swift, TextMouth/Parsers/BrailleEmphasis.swift, TextMouth/Parsers/BrailleFileCode.swift, TextMouth/Parsers/UEBMathTranslator.swift, TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/Views/Export/TextExportWriter.swift, TextMouth/Export/BrailleExportBlocks.swift, TextMouth/Export/BraillePrintBlock.swift -->
 
 - Braille (FMT22): BRFExportWriter and PEFExportWriter (Services/Export/BrailleExportWriters.swift), last in TextExportWriters.all, write a book as braille.
   What the files hold and the layout's rules are in [Exporting books](../../user/exporting-braille.md); the translator and its helper are under Braille files in [Imports](imports-braille-tables.md).
@@ -201,6 +201,7 @@ Those words stand alone if the picture is missing.
     BrailleExportWriting turns it into a TextExportError.
     No table writes an emphasis indicator in eight dots (all 328 of macOS 26's were measured), so emphasis adds no such failure.
     Before translating, BrailleDocumentWriter.printForBraille(_:) writes an eight-dot braille pattern already in the print as its six-dot part and removes Unicode's noncharacters.
+    For UEB tables, `BrailleDocumentWriter` transcribes intact `BrailleMathSpan` equations (including table cells) via `UEBMathTranslator` (nil keeps plain reading), shields cells across liblouis with eight-dot sentinels (`U+28C0`...`U+28FF`), and restores them before the eight-dot check.
     The PEF escapes its head's text with an escaped(_:) of its own (see [Known duplication](../known-duplication.md)).
 
 ### American emphasis in braille
@@ -268,7 +269,7 @@ Other languages have [rules and signs of our own](#braille-rules-of-our-own).
 ### Braille layout and options
 <!-- id: braille-layout-options; keys: BrailleLayout, BraillePageFormat, BraillePrintPageNumber, showsPrintPages, stanza, BrailleFileCode, replacedTable, BrailleTablePicker; src: TextMouth/Services/BrailleLayout.swift, TextMouth/Export/BraillePrintBlock.swift, TextMouth/Services/BraillePrintPageNumber.swift, TextMouth/Services/BrailleDocumentWriter.swift, TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Views/Export/BookExportSheet.swift -->
 
-- Layout: BrailleLayout is pure Swift over translated cells: BANA's margins, each list set apart by blank lines (setListsApart), pagination (Paginator), and the cuts of a word too long for a line (cutLength(of:room:)).
+- Layout: BrailleLayout is pure Swift over translated cells: BANA's margins, each list set apart by blank lines (setListsApart), pagination (Paginator), and the cuts of a word or UEB equation too long for a line (`cutLength`, `mathCutLength`).
 - Line breaks: a block's print keeps them as line feeds, and BrailleDocumentWriter makes a block of each line before it translates (BraillePrintBlock.linesApart(in:)).
   A paragraph's lines are list items of depth 1 with the number of their stanza, by which setListsApart parts one stanza from the next (Braille Formats 2016, §13.3.1 and §13.4.1a).
   A list item's later lines go on with it (isContinuation).

@@ -95,7 +95,7 @@ package struct EmphasizedText: Equatable, Sendable {
     package private(set) var emphasis: [BrailleEmphasis]
     /// How many Unicode scalars `text` has, kept so that appending never
     /// counts them again.
-    private var scalarCount: Int
+    package private(set) var scalarCount: Int
 
     /// `text` with no emphasis.
     package init(_ text: String = "") {
