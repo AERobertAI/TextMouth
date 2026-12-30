@@ -220,6 +220,17 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertTrue(watch.hasStalled(at: start.addingTimeInterval(220)))
     }
 
+    /// Nobody looks at a download while iOS has TextMouth suspended. Of that hour 20 seconds count, beside the
+    /// minute before it, so 40 are left once the listener is back.
+    func testTheTimeTextMouthWasSuspendedIsNoStall() {
+        let start = Date(timeIntervalSinceReferenceDate: 0)
+        var watch = PhoneImportStallWatch(startingAt: start)
+        for second in stride(from: 5.0, through: 60, by: 5) { watch.look(at: start.addingTimeInterval(second)) }
+        watch.look(at: start.addingTimeInterval(3_660))
+        XCTAssertFalse(watch.hasStalled(at: start.addingTimeInterval(3_699)))
+        XCTAssertTrue(watch.hasStalled(at: start.addingTimeInterval(3_700)))
+    }
+
     /// B138: iCloud may show no bytes until a file is whole. While it says it
     /// is fetching, the wait goes on past the limit; once it stops saying so,
     /// the two minutes count from the last time it did.
@@ -282,6 +293,16 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertGreaterThan(waited.count, 1)
         guard case .copied(let copies) = outcome else { return XCTFail("Not copied: \(String(describing: outcome))") }
         XCTAssertEqual(copies.map(\.lastPathComponent), ["The Long Crossing.epub"])
+    }
+
+    /// A run that finds half an hour gone at its next look goes on waiting, and copies the file that arrives then.
+    /// A cloud drive other than iCloud says nothing of what it fetches, so only the time speaks.
+    func testARunOutlastsASuspension() throws {
+        let looks = OSAllocatedUnfairLock(initialState: 0)
+        let outcome = try outcomeOfASlowDownload(
+            cloud: cloudSaying(isDownloading: false, counting: looks), minute: { looks.withLock { $0 > 2 ? 30 : 0 } }, arrivingAt: 30
+        )
+        guard case .copied = outcome else { return XCTFail("Given up: \(String(describing: outcome))") }
     }
 
     /// A file that shows nothing and that iCloud isn't fetching is still
