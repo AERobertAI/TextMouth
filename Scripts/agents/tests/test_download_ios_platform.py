@@ -2,8 +2,8 @@
 
 Run with: python3 -I -B -m unittest discover -s Scripts/agents/tests -p test_download_ios_platform.py
 
-The script runs for real, with stand-ins for `xcrun`, `xcodebuild` and `sudo` first on the PATH, and with a limit of less
-than a second for one that hangs. A stand-in writes what it was asked to a file, and hangs, fails or ends well as the test says.
+The script runs for real, with stand-ins for `xcrun`, `xcodebuild` and `sudo` first on the PATH, and with a limit of a few
+seconds for one that hangs. A stand-in writes what it was asked to a file, and hangs, fails or ends well as the test says.
 """
 import os
 import signal
@@ -43,8 +43,9 @@ class DownloadTests(unittest.TestCase):
 
     @staticmethod
     def limit(body):
-        """The seconds a stand-in gets: few if it hangs at every call, many if it has to answer, however busy the Mac is."""
-        return "0.4" if body.endswith(HANG) else "4" if HANG in body else "20"
+        """The seconds a stand-in gets: many if it has to answer. One that hangs at every call still has to start and note
+        what it was asked, which took longer than 0.4 seconds beside a compile."""
+        return "3" if body.endswith(HANG) else "4" if HANG in body else "20"
 
     def run_script(self, xcrun="exit 0", xcodebuild="exit 0"):
         """Runs the script with these stand-ins; returns the finished process and the commands the stand-ins were asked."""
