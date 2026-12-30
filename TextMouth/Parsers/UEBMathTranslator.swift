@@ -1,69 +1,66 @@
 import Foundation
 
-/// Translates stored Presentation MathML (`EquationXML`) into six-dot Unicode
-/// Unified English Braille (UEB) cells, or returns `nil` for any structure or
-/// symbol it cannot transcribe surely.
-///
-/// Every rule cites its ICEB source:
-/// - GTM: *Guidelines for Technical Material* (August 2014), with revised
-///   Section 1.7 (July 2025) and revised Section 3 (October 2018);
-/// - RUEB: *Rules of Unified English Braille* (Third Edition, 2024).
-package enum UEBMathTranslator {
-    /// Translates `mathML` to six-dot Unicode UEB cells (`U+2800`...`U+283F`),
-    /// or `nil` on an unsupported structure or symbol so the caller keeps the
-    /// plain reading. `contracted` is `true` for Grade 2 UEB and `false` for
-    /// Grade 1 UEB (RUEB 5.11.1).
+/// Stored Presentation MathML to six-dot Unified English Braille. GTM refers
+/// to ICEB's Guidelines for Technical Material (2014, §3 revised October 2018,
+/// §1.7 July 2025) and RUEB to The Rules of Unified English Braille (2024).
+package struct UEBMathTranslator {
+    private typealias Frame = EquationReader.Frame
+    private struct Unsupported: Error {}
+
+    /// Keep the ordinary reading if any part cannot be transcribed.
     package static func braille(_ mathML: Data, contracted: Bool) -> String? {
         guard let root = EquationXML.parsed(mathML, forSpeech: true)?.reader.root else { return nil }
-        var atoms: [Atom] = []
-        guard (try? Emitter().emit(root, into: &atoms, inScript: false)) != nil, !atoms.isEmpty else { return nil }
-        return render(atoms, contracted: contracted)
+        var writer = Self()
+        guard (try? writer.emit(root)) != nil else { return nil }
+        return writer.render(contracted: contracted)
     }
 
-    /// Whether a braille sign needs a Grade 1 indicator in Grade 2 UEB (GTM 1.7, 11.3; RUEB 5.1).
-    private enum G1Need { case never, always, colonBetweenLetters, whenStandalone }
+    /// Keep the print letters until we know if contractions are allowed.
+    private enum Kind {
+        case blank, latin, function, text, number, sign, punctuation
+        case open, close, group, end, operation, comparison, line, script
+        var letters: Bool { self == .latin || self == .function || self == .text }
+    }
+    private struct Part {
+        var value: String
+        let kind: Kind
+        let needsGrade1: Bool
+    }
+    private var parts: [Part] = []
 
-    /// A semantic token before function spacing, capitalisation and Grade 1 placement.
-    private enum Atom {
-        case space, number(String), latin(String, isFunction: Bool, mergeable: Bool), greek(String, upper: Bool)
-        case symbol(String, G1Need), openFence(String), closeFence(String), punct(String, G1Need)
+    /// A trailing ! in the tables flags a sign with a contracted meaning (GTM 11.3).
+    private mutating func add(_ value: String, _ kind: Kind = .sign) {
+        if kind == .blank && parts.last?.kind == .blank { return }
+        let marked = value.last == "!"
+        parts.append(Part(value: marked ? String(value.dropLast()) : value, kind: kind, needsGrade1: marked))
     }
 
-    // MARK: - ICEB Tables
-
-    /// Parses alternating `"key cells"` tokens; trailing `!` marks `.always` and `:` marks `.colonBetweenLetters`.
-    private static func signTable(_ spec: String) -> [String: (String, G1Need)] {
-        let parts = spec.split(separator: " ")
-        var map: [String: (String, G1Need)] = [:]
-        for i in stride(from: 0, to: parts.count - 1, by: 2) {
-            var val = String(parts[i + 1])
-            let need: G1Need = val.last == "!" ? (val.removeLast(), .always).1
-                : val.last == ":" ? (val.removeLast(), .colonBetweenLetters).1 : .never
-            map[String(parts[i])] = (val, need)
-        }
-        return map
+    /// Read alternating print signs and their braille.
+    private static func signTable(_ text: String) -> [String: String] {
+        let fields = text.unicodeScalars.split(separator: " ")
+        var table: [String: String] = [:]
+        for i in stride(from: 0, to: fields.count - 1, by: 2) { table[String(fields[i])] = String(fields[i + 1]) }
+        return table
     }
 
     /// ASCII letters a-z -> UEB cells (RUEB 1.1) and digits 0-9 (RUEB 6.1).
     private static let letterCells = Dictionary(uniqueKeysWithValues: zip("abcdefghijklmnopqrstuvwxyz", "⠁⠃⠉⠙⠑⠋⠛⠓⠊⠚⠅⠇⠍⠝⠕⠏⠟⠗⠎⠞⠥⠧⠺⠭⠽⠵".map(String.init)))
-    private static let digitCells = Dictionary(uniqueKeysWithValues: zip("1234567890", "⠁⠃⠉⠙⠑⠋⠛⠓⠊⠚".map(String.init)))
+    private static let digitCells = Dictionary(uniqueKeysWithValues: zip("1234567890.,/", "⠁⠃⠉⠙⠑⠋⠛⠓⠊⠚⠲⠂⠌".map(String.init)))
 
-    /// Greek letters -> (letter cell after dots 46, isUppercase) (GTM 11.7).
-    private static let greekLetters: [Character: (String, Bool)] = {
-        let lower = "α β γ δ εϵ ζ η θϑ ι κ λ μµ ν ξ ο πϖ ρϱ σς τ υ φϕ χ ψ ω".split(separator: " ") // l10n: no (Greek table)
-        let cells = Array("⠁⠃⠛⠙⠑⠵⠱⠹⠊⠅⠇⠍⠝⠭⠕⠏⠗⠎⠞⠥⠋⠯⠽⠺"), upper = Array("ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ") // l10n: no (Greek table)
-        var map: [Character: (String, Bool)] = [:]
-        for i in lower.indices {
-            let cell = String(cells[i])
-            for ch in lower[i] { map[ch] = (cell, false) }
-            map[upper[i]] = (cell, true)
+    // GTM 11.7. The variants share their ordinary Greek letter's cell.
+    private static let greekLetters: [Character: String] = {
+        let groups = "α β γ δ εϵ ζ η θϑ ι κ λ μµ ν ξ ο πϖ ρϱ σς τ υ φϕ χ ψ ω".split(separator: " ") // l10n: no (Greek table)
+        var letters: [Character: String] = [:]
+        for (group, cell) in zip(groups, "⠁⠃⠛⠙⠑⠵⠱⠹⠊⠅⠇⠍⠝⠭⠕⠏⠗⠎⠞⠥⠋⠯⠽⠺") {
+            for letter in group { letters[letter] = "⠨" + String(cell) }
+            letters[Character(group.prefix(1).uppercased())] = "⠠⠨" + String(cell)
         }
-        return map
+        return letters
     }()
 
     /// Signs of operation, unspaced by default (GTM 3 [2018], GTM 6.3, 10, 11).
     private static let operationSigns = signTable(
-        "+ ⠐⠖ - ⠐⠤ − ⠐⠤ × ⠐⠦ ⋅ ⠐⠲ · ⠐⠲ ∙ ⠐⠲ ÷ ⠐⠌ ± ⠸⠖ ∓ ⠸⠤ : ⠒: ∶ ⠒: ∘ ⠐⠴ ∗ ⠐⠔ * ⠐⠔ / ⠸⠌ ∪ ⠨⠖ ∩ ⠨⠦ ∨ ⠈⠖ ∧ ⠈⠦"
+        "+ ⠐⠖ - ⠐⠤ − ⠐⠤ × ⠐⠦ ⋅ ⠐⠲ · ⠐⠲ ∙ ⠐⠲ ÷ ⠐⠌ ± ⠸⠖ ∓ ⠸⠤ : ⠒ ∶ ⠒ ∘ ⠐⠴ ∗ ⠐⠔ * ⠐⠔ / ⠸⠌ ∪ ⠨⠖ ∩ ⠨⠦ ∨ ⠈⠖ ∧ ⠈⠦"
     )
 
     /// Signs of comparison and arrows, spaced on baseline and unspaced in scripts (GTM 3 [2018], 10, 13, 16).
@@ -72,14 +69,14 @@ package enum UEBMathTranslator {
         + "∼ ⠈⠔ ~ ⠈⠔ ≃ ⠸⠔ ≈ ⠘⠔ ≅ ⠐⠸⠔ ≑ ⠨⠐⠶ ≏ ⠘⠐⠶ ∝ ⠸⠐⠶ ∷ ⠒⠒ ∥ ⠼⠇ ⊥ ⠼⠤ ⟂ ⠼⠤ "
         + "∈ ⠘⠑ ∉ ⠘⠑⠈⠱ ∋ ⠈⠘⠑ ⊂ ⠘⠣ ⊃ ⠘⠜ ⊆ ⠸⠘⠣ ⊇ ⠸⠘⠜ ⊊ ⠨⠘⠣ ⊋ ⠨⠘⠜ ⊲ ⠈⠸⠣ ⊳ ⠈⠸⠜ ⊴ ⠸⠸⠣ ⊵ ⠸⠸⠜ "
         + "⊢ ⠸⠒ ⊣ ⠈⠸⠒ ⊨ ⠘⠸⠒ ⫤ ⠨⠸⠒ "
-        + "→ ⠳⠕! ← ⠳⠪! ↑ ⠳⠬! ↓ ⠳⠩! ↗ ⠳⠎! ↘ ⠳⠣! ↖ ⠳⠱! ↙ ⠳⠜! ⇒ ⠳⠶⠶⠕! ⟹ ⠳⠶⠶⠕! ⇐ ⠳⠶⠶⠪! "
+        + "⇀ ⠳⠈⠗⠕! → ⠳⠕! ← ⠳⠪! ↑ ⠳⠬! ↓ ⠳⠩! ↗ ⠳⠎! ↘ ⠳⠣! ↖ ⠳⠱! ↙ ⠳⠜! ⇒ ⠳⠶⠶⠕! ⟹ ⠳⠶⠶⠕! ⇐ ⠳⠶⠶⠪! "
         + "↔ ⠳⠺⠗⠕! ⇔ ⠳⠺⠶⠶⠗⠕! ↦ ⠳⠳⠗⠕! ⇄ ⠳⠕⠻⠳⠪! ⇋ ⠳⠈⠗⠪⠻⠳⠠⠗⠕! ⇌ ⠘⠸⠶ ⥂ ⠐⠸⠶ ⥄ ⠈⠸⠶"
     )
 
     /// Standalone, prefix, and postfix symbols (GTM 2.10, 10, 11; RUEB 3.11, 3.15).
     private static let miscSymbols = signTable(
         "∞ ⠼⠿ ∅ ⠈⠚ ¬ ⠈⠹ ∀ ⠘⠁ ∃ ⠘⠢ ∂ ⠈⠙ ∇ ⠘⠙ ∫ ⠮! ∮ ⠈⠮ ∑ ⠠⠨⠎ ∏ ⠠⠨⠏ ∴ ⠠⠡! ∵ ⠈⠌ "
-        + "∠ ⠸⠪ ∡ ⠨⠸⠪ ⦜ ⠼⠸⠪ ⊾ ⠼⠸⠪ ! ⠖ % ⠨⠴ ° ⠘⠚ ′ ⠶! ″ ⠶⠶! ‴ ⠶⠶⠶! ¢ ⠈⠉ $ ⠈⠎ £ ⠈⠇ € ⠈⠑ ¥ ⠈⠽ Å ⠠⠘⠫⠁ \\ ⠸⠡ & ⠈⠯ @ ⠈⠁ # ⠸⠹"
+        + "… ⠲⠲⠲ ∠ ⠸⠪ ∡ ⠨⠸⠪ ⦜ ⠼⠸⠪ ⊾ ⠼⠸⠪ ! ⠖ % ⠨⠴ ° ⠘⠚ ′ ⠶! ″ ⠶⠶! ‴ ⠶⠶⠶! ¢ ⠈⠉ $ ⠈⠎ £ ⠈⠇ € ⠈⠑ ¥ ⠈⠽ Å ⠠⠘⠫⠁ \\ ⠸⠡ & ⠈⠯ @ ⠈⠁ # ⠸⠹"
     )
 
     /// Grouping fences (GTM 5).
@@ -87,10 +84,9 @@ package enum UEBMathTranslator {
     private static let closeFences = [")": "⠐⠜", "]": "⠨⠜", "}": "⠸⠜", "⟩": "⠈⠜", "〉": "⠈⠜"]
 
     /// Function names and Grade 2 contracted forms outside Grade 1 mode (GTM 9.3–9.8).
-    private static let functionContracted: [String: String] = {
-        let p = "sin ⠎⠔ sinh ⠎⠔⠓ cosh ⠉⠕⠩ sech ⠎⠑⠡ cosech ⠉⠕⠎⠑⠡ coth ⠉⠕⠹ arcsin ⠜⠉⠎⠔ arccos ⠜⠉⠉⠕⠎ arctan ⠜⠉⠞⠁⠝ arcsec ⠜⠉⠎⠑⠉ arccosec ⠜⠉⠉⠕⠎⠑⠉ arccot ⠜⠉⠉⠕⠞ min ⠍⠔ inf ⠔⠋ arg ⠜⠛ ker ⠅⠻".split(separator: " ") // l10n: no (UEB function contractions)
-        return Dictionary(uniqueKeysWithValues: stride(from: 0, to: p.count - 1, by: 2).map { (String(p[$0]), String(p[$0 + 1])) })
-    }()
+    private static let functionContracted = signTable(
+        "sin ⠎⠔ sinh ⠎⠔⠓ cosh ⠉⠕⠩ sech ⠎⠑⠡ cosech ⠉⠕⠎⠑⠡ coth ⠉⠕⠹ arcsin ⠜⠉⠎⠔ arccos ⠜⠉⠉⠕⠎ arctan ⠜⠉⠞⠁⠝ arcsec ⠜⠉⠎⠑⠉ arccosec ⠜⠉⠉⠕⠎⠑⠉ arccot ⠜⠉⠉⠕⠞ min ⠍⠔ inf ⠔⠋ arg ⠜⠛ ker ⠅⠻" // l10n: no (UEB function contractions)
+    )
     private static let functionNames = Set(functionContracted.keys).union(
         "cos tan cot sec csc cosec tanh csch log ln lg exp lim limit lm lt max sup det dim mod gcd cis re im pr prob".split(separator: " ").map(String.init) // l10n: no (math function names)
     )
@@ -99,360 +95,310 @@ package enum UEBMathTranslator {
     private static let shortforms = Set("ab abv ac acr af afn afw ag agst al alm alr alt alth alw bl brl cd dcl dclg ei fr fst gd grt hm hmf hself imm ll lr mch mst myf nec nei pd percv perh qk rcv rjc sd shd sch td tgr tm tn wd xf yr yrf yrs yrvs".split(separator: " ").map(String.init)) // l10n: no (UEB shortforms)
     private static let proseGroupsigns = "ch gh sh th wh ed er ou ow st ar ing en in of the and for with ea bb cc dd ff gg be con dis".split(separator: " ").map(String.init) // l10n: no (UEB groupsigns)
 
-    /// Modifiers directly over/under an item (GTM 12; RUEB 10.7: `⠐⠱`="where", `⠘⠱`="whose").
-    private static func accentIndicator(_ mark: String, below: Bool) -> (String, G1Need)? {
-        switch mark {
-        case "¯", "‾", "_", "\u{305}", "\u{332}": return below ? ("⠠⠱", .never) : ("⠱", .always)
-        case "→", "\u{20D7}": return (below ? "⠠⠘⠱" : "⠘⠱", .always)
-        case "˙", ".", "·", "⋅", "\u{307}": return (below ? "⠠⠘⠲" : "⠘⠲", .never)
-        case "~", "˜", "\u{303}": return (below ? "⠠⠸⠱" : "⠸⠱", .never)
-        case "^", "ˆ", "\u{302}": return (below ? "⠠⠐⠱" : "⠐⠱", .always)
-        case "⌢", "⌒", "\u{361}": return below ? nil : ("⠨⠸⠱", .never)
-        default: return nil
+    // MARK: Reading the tree
+
+    /// Flatten rows without disturbing the arguments of fractions and scripts.
+    private func flattened(_ nodes: [Frame]) -> [Frame] {
+        nodes.flatMap { $0.name == "mrow" ? flattened($0.children) : [$0] }
+    }
+
+    /// GTM 6.1. Only unsigned decimals can share a numeric fraction line.
+    private func decimal(_ node: Frame) -> String? {
+        if node.name == "mrow", node.children.count == 1 { return decimal(node.children[0]) }
+        let s = node.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard node.name == "mn" || node.name == "mi", s.contains(where: \.isNumber),
+              s.allSatisfy({ $0.isASCII && ($0.isNumber || ".,".contains($0)) }) else { return nil }
+        return s
+    }
+
+    /// Roots have their own terminators. Fractions with a line take either
+    /// one numeric indicator or general fraction indicators (GTM 6, 8, 11.5.3).
+    private mutating func emit(_ node: Frame, script: Bool = false) throws {
+        let children = node.children
+        switch node.name {
+        case "math", "mrow": try row(children, script: script)
+        case "mfrac" where children.count == 2:
+            if node.options["type"] == "noBar" {
+                try item(children[0], script: script)
+                add("⠻!", .line)
+                try item(children[1], script: script)
+            } else if let top = decimal(children[0]), let bottom = decimal(children[1]) {
+                add(top + "/" + bottom, .number)
+            } else {
+                add("⠷!", .group)
+                try emit(children[0], script: script)
+                add("⠨⠌", .line)
+                try emit(children[1], script: script)
+                add("⠾!", .end)
+            }
+        case "msqrt" where !children.isEmpty, "mroot" where children.count == 2:
+            add("⠩!", .group)
+            if node.name == "mroot" {
+                add("⠔!", .script)
+                try item(children[1])
+                try emit(children[0], script: script)
+            } else { try row(children, script: script) }
+            add("⠬!", .end)
+        case "msub", "msup", "msubsup", "munder", "mover", "munderover", "mmultiscripts":
+            try scripts(node, script: script)
+        case "mspace": if node.options["width"]?.hasPrefix("-") != true { add("", .blank) }
+        case "mi", "mn", "mo", "mtext": try token(node, script: script)
+        default: throw Unsupported() // In particular, spatial matrices and systems (GTM 15).
         }
     }
 
-    // MARK: - Stage 1: MathML Tree -> Semantic Atoms
+    /// A positive mspace becomes blank mtext in the saved equation.
+    private func unitSpace(_ part: Frame) -> Bool {
+        part.name == "mspace" && part.options["width"]?.hasPrefix("-") != true
+            || part.name == "mtext" && part.text.allSatisfy(\.isWhitespace)
+    }
 
-    /// Walks an `EquationReader.Frame` tree and emits semantic atoms, throwing
-    /// `Unsupported` on any construct it cannot transcribe surely.
-    private struct Emitter {
-        private struct Unsupported: Error {}
-
-        /// Emits `frame` into `out`; `mergeable` allows sibling `<mi>` letters to share capital word mode.
-        func emit(_ frame: EquationReader.Frame, into out: inout [Atom], inScript: Bool, mergeable: Bool = false) throws {
-            switch frame.name {
-            case "math", "mrow": try emitRow(frame.children, into: &out, inScript: inScript)
-            case "mspace": if frame.options["width"]?.hasPrefix("-") != true { out.append(.space) }
-            case "mn": try emitNumber(frame.text, into: &out)
-            case "mi": try emitIdentifier(frame.text, into: &out, mergeable: mergeable)
-            case "mtext": try emitText(frame.text, into: &out)
-            case "mo": try emitOperator(frame.text, into: &out, inScript: inScript, spacedOp: false, isSetBar: false)
-            case "mfrac":
-                guard frame.children.count == 2 else { throw Unsupported() }
-                try emitFraction(frame.children[0], frame.children[1], noBar: frame.options["type"] == "noBar", into: &out, inScript: inScript)
-            case "msqrt": // GTM 8.1, RUEB 11.5.1
-                guard !frame.children.isEmpty else { throw Unsupported() }
-                out.append(.symbol("⠩", .always)); try emitRow(frame.children, into: &out, inScript: inScript); out.append(.symbol("⠬", .always))
-            case "mroot": // GTM 8.2, RUEB 11.5.2
-                guard frame.children.count == 2 else { throw Unsupported() }
-                out.append(contentsOf: [.symbol("⠩", .always), .symbol("⠔", .always)])
-                try emitItem(frame.children[1], into: &out, inScript: true); try emit(frame.children[0], into: &out, inScript: inScript)
-                out.append(.symbol("⠬", .always))
-            case "msub", "msup", "msubsup": try emitScripts(frame, into: &out, inScript: inScript)
-            case "mmultiscripts": try emitMultiscripts(frame, into: &out, inScript: inScript)
-            case "munder", "mover", "munderover": try emitOverUnder(frame, into: &out, inScript: inScript)
-            default: throw Unsupported() // Including `<mtable>` (spatial matrices/systems, GTM 15).
-            }
-        }
-
-        /// Flattens nested `mrow`s and handles spacing around comparisons, bars, units, and sibling `<mi>` runs.
-        private func emitRow(_ children: [EquationReader.Frame], into out: inout [Atom], inScript: Bool) throws {
-            let flat = children.flatMap { $0.name == "mrow" ? $0.children : [$0] }
-            // The stored tree has a blank mtext for a positive mspace.
-            func unitSpace(_ part: EquationReader.Frame) -> Bool {
-                part.name == "mspace" && part.options["width"]?.hasPrefix("-") != true
-                    || part.name == "mtext" && part.text.allSatisfy(\.isWhitespace)
-            }
-            var openBarDepth = 0, openBraceDepth = 0
-            for (index, child) in flat.enumerated() {
-                if child.name == "mo", ["\u{2061}", "\u{2062}", "\u{2064}"].contains(child.text) { continue }
-                if child.name == "mo", child.text == "{" { openBraceDepth += 1 }
-                if child.name == "mo", child.text == "}" { openBraceDepth = max(openBraceDepth - 1, 0) }
-                // GTM 3.1.5: space operation signs when adjacent to a spaced quantity+unit.
-                let spacedOp = !inScript && index > 0 && (
-                    (index >= 3 && flat[index - 3].name == "mn" && unitSpace(flat[index - 2]) && flat[index - 1].name == "mtext")
-                    || (index + 3 < flat.count && flat[index + 1].name == "mn" && unitSpace(flat[index + 2]) && flat[index + 3].name == "mtext")
+    /// Spacing depends on neighbours. Only sibling identifiers can share
+    /// capital word mode (GTM 1.6), never the base of an adjacent modifier.
+    private mutating func row(_ children: [Frame], script: Bool) throws {
+        let flat = flattened(children)
+        var braces = 0, inBars = false
+        for (i, child) in flat.enumerated() {
+            if child.name == "mo" {
+                if child.text == "{" { braces += 1; inBars = false }
+                if child.text == "}" { braces -= 1 }
+                // GTM 10. Space the bar in a set definition, not absolute values.
+                if ["|", "∣"].contains(child.text) {
+                    let divides = braces > 0 && !inBars && flat[(i + 1)...].first { ["|", "∣", "}"].contains($0.text) }?.text == "}"
+                    if !divides { inBars.toggle() }
+                    sign("⠸⠳", kind: divides ? .comparison : .sign, spaced: divides)
+                    continue
+                }
+                // GTM 3.1.5 allows spaces either side of a spaced quantity and unit.
+                let spaced = !script && i > 0 && (
+                    (i >= 3 && flat[i - 3].name == "mn" && unitSpace(flat[i - 2]) && flat[i - 1].name == "mtext")
+                    || (i + 3 < flat.count && flat[i + 1].name == "mn" && unitSpace(flat[i + 2]) && flat[i + 3].name == "mtext")
                 )
-                if child.name == "mo", child.text == "|" || child.text == "∣" {
-                    let isSetBar = openBraceDepth > 0 && openBarDepth == 0
-                        && flat[(index + 1)...].first { $0.name == "mo" && ["|", "∣", "}"].contains($0.text) }?.text == "}"
-                    if !isSetBar { openBarDepth = openBarDepth == 0 ? 1 : 0 }
-                    try emitOperator(child.text, into: &out, inScript: inScript, spacedOp: false, isSetBar: isSetBar)
-                } else if child.name == "mo" {
-                    try emitOperator(child.text, into: &out, inScript: inScript, spacedOp: spacedOp, isSetBar: false)
-                } else {
-                    try emit(child, into: &out, inScript: inScript, mergeable: child.name == "mi")
-                }
-            }
-        }
-
-        /// Emits `<mn>` including an optional leading sign (RUEB 6.1–6.2).
-        private func emitNumber(_ raw: String, into out: inout [Atom]) throws {
-            var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            if text.first == "-" || text.first == "−" { out.append(.symbol("⠐⠤", .never)); text.removeFirst() }
-            else if text.first == "+" { out.append(.symbol("⠐⠖", .never)); text.removeFirst() }
-            guard !text.isEmpty, text.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == "." || $0 == ",") }),
-                  text.contains(where: \.isNumber) else { throw Unsupported() }
-            out.append(.number(text))
-        }
-
-        /// Emits `<mi>`: ASCII Latin identifier, function name, Greek letter, or known symbol.
-        private func emitIdentifier(_ raw: String, into out: inout [Atom], mergeable: Bool) throws {
-            let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !text.isEmpty else { throw Unsupported() }
-            if text == "ⅆ" { out.append(.latin("d", isFunction: false, mergeable: mergeable)); return }
-            if text.count == 1, let ch = text.first, let (cell, upper) = greekLetters[ch] { out.append(.greek(cell, upper: upper)); return }
-            if let (cells, g1) = miscSymbols[text] { out.append(.symbol(cells, g1)); return }
-            guard text.allSatisfy({ $0.isASCII && $0.isLetter }) else { throw Unsupported() }
-            out.append(.latin(text, isFunction: functionNames.contains(text.lowercased()), mergeable: mergeable))
-        }
-
-        /// Emits `<mtext>`: whitespace or uncontractible ASCII unit/word (throws on contractable prose).
-        private func emitText(_ raw: String, into out: inout [Atom]) throws {
-            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed.isEmpty { out.append(.space); return }
-            guard trimmed.allSatisfy({ $0.isASCII && $0.isLetter }) else { throw Unsupported() }
-            let lower = trimmed.lowercased()
-            if functionNames.contains(lower) { out.append(.latin(trimmed, isFunction: true, mergeable: false)); return }
-            if lower.count > 1, shortforms.contains(lower) || proseGroupsigns.contains(where: lower.contains) { throw Unsupported() }
-            out.append(.latin(trimmed, isFunction: false, mergeable: false))
-        }
-
-        /// Emits `<mo>`: fences, punctuation, comparisons, operations, vertical bars, or misc symbols.
-        private func emitOperator(_ raw: String, into out: inout [Atom], inScript: Bool, spacedOp: Bool, isSetBar: Bool) throws {
-            let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !text.isEmpty, !["\u{2061}", "\u{2062}", "\u{2064}"].contains(text) else { return }
-            if text == "," || text == "\u{2063}" { out.append(contentsOf: [.punct("⠂", .never), .space]); return }
-            if text == ";" { out.append(contentsOf: [.punct("⠆", .never), .space]); return }
-            if text == "?" { out.append(.punct("⠦", .whenStandalone)); return }
-            if text == "|" || text == "∣" {
-                out.append(contentsOf: isSetBar ? [.space, .symbol("⠸⠳", .never), .space] : [.symbol("⠸⠳", .never)]); return
-            }
-            if let open = openFences[text] { out.append(.openFence(open)); return }
-            if let close = closeFences[text] { if case .space = out.last { out.removeLast() }; out.append(.closeFence(close)); return }
-            if let (cells, g1) = comparisonSigns[text] { // GTM 3.1.1, 3.1.3
-                out.append(contentsOf: inScript ? [.symbol(cells, g1)] : [.space, .symbol(cells, g1), .space]); return
-            }
-            if let (cells, g1) = operationSigns[text] {
-                out.append(contentsOf: spacedOp ? [.space, .symbol(cells, g1), .space] : [.symbol(cells, g1)]); return
-            }
-            if let (cells, g1) = miscSymbols[text] { out.append(.symbol(cells, g1)); return }
-            throw Unsupported()
-        }
-
-        /// Emits `<mfrac>`: binomial (GTM 11.5.3), simple numeric (GTM 6.1), or general fraction (GTM 6.4).
-        private func emitFraction(_ num: EquationReader.Frame, _ den: EquationReader.Frame, noBar: Bool, into out: inout [Atom], inScript: Bool) throws {
-            if noBar { try emitItem(num, into: &out, inScript: inScript); out.append(.symbol("⠻", .always)); try emitItem(den, into: &out, inScript: inScript); return }
-            if let top = plainNumber(num), let bottom = plainNumber(den) { out.append(.number("\(top)/\(bottom)")); return }
-            out.append(.symbol("⠷", .always)); try emit(num, into: &out, inScript: inScript)
-            out.append(.symbol("⠨⠌", .never)); try emit(den, into: &out, inScript: inScript); out.append(.symbol("⠾", .always))
-        }
-
-        /// Emits `<msub>`, `<msup>`, `<msubsup>` (GTM 7.1–7.7, RUEB 11.4).
-        private func emitScripts(_ frame: EquationReader.Frame, into out: inout [Atom], inScript: Bool) throws {
-            guard frame.children.count == (frame.name == "msubsup" ? 3 : 2) else { throw Unsupported() }
-            let base = frame.children[0]
-            let sub = frame.name != "msup" ? frame.children[1] : nil
-            let sup = frame.name == "msup" ? frame.children[1] : frame.name == "msubsup" ? frame.children[2] : nil
-            if sub == nil, let sup, let direct = directSuperscriptSign(sup, baseIsNumber: plainNumber(base) != nil) {
-                try emit(base, into: &out, inScript: inScript); out.append(.symbol(direct.0, direct.1)); return
-            }
-            if !isEmptyBase(base) { try emit(base, into: &out, inScript: inScript) }
-            if let sub { out.append(.symbol("⠢", .always)); try emitItem(sub, into: &out, inScript: true) }
-            if let sup { out.append(.symbol("⠔", .always)); try emitItem(sup, into: &out, inScript: true) }
-        }
-
-        /// Emits `<mmultiscripts>`: left prescripts, base, then right postscripts (GTM 7.8, 16.3).
-        private func emitMultiscripts(_ frame: EquationReader.Frame, into out: inout [Atom], inScript: Bool) throws {
-            let split = frame.prescripts ?? frame.children.count
-            guard let base = frame.children.first, split > 0, split % 2 == 1,
-                  (frame.children.count - split).isMultiple(of: 2) else { throw Unsupported() }
-            func emitPair(_ sub: EquationReader.Frame, _ sup: EquationReader.Frame) throws {
-                if sub.name != "none" && !isEmptyBase(sub) { out.append(.symbol("⠢", .always)); try emitItem(sub, into: &out, inScript: true) }
-                if sup.name != "none" && !isEmptyBase(sup) { out.append(.symbol("⠔", .always)); try emitItem(sup, into: &out, inScript: true) }
-            }
-            for i in stride(from: split, to: frame.children.count, by: 2) { try emitPair(frame.children[i], frame.children[i + 1]) }
-            try emit(base, into: &out, inScript: inScript)
-            for i in stride(from: 1, to: split, by: 2) { try emitPair(frame.children[i], frame.children[i + 1]) }
-        }
-
-        /// Emits `<munder>`, `<mover>`, `<munderover>` (GTM 7.9, 11.5.2, 12.1–12.2).
-        private func emitOverUnder(_ frame: EquationReader.Frame, into out: inout [Atom], inScript: Bool) throws {
-            guard frame.children.count == (frame.name == "munderover" ? 3 : 2) else { throw Unsupported() }
-            let base = frame.children[0]
-            let below = frame.name != "mover" ? frame.children[1] : nil
-            let above = frame.name == "mover" ? frame.children[1] : frame.name == "munderover" ? frame.children[2] : nil
-            if frame.name != "munderover", let mark = (above ?? below)?.text.trimmingCharacters(in: .whitespacesAndNewlines) {
-                if frame.name == "mover", mark == "¨" || mark == "\u{308}" { // GTM 12.1 double dot over
-                    try emitItem(base, into: &out, inScript: inScript)
-                    out.append(contentsOf: [.symbol("⠨⠔", .never), .symbol("⠣", .always), .symbol("⠲⠲", .never), .symbol("⠜", .always)]); return
-                }
-                if let (cells, g1) = accentIndicator(mark, below: frame.name == "munder") {
-                    // GTM 12.1: a dot or bar may cover just the repeating
-                    // part of a decimal. Otherwise it governs the whole number.
-                    if case .number = out.last, let digits = plainNumber(base) {
-                        out += [.symbol("⠣", .always), .number(digits), .symbol("⠜", .always)]
-                    } else { try emitItem(base, into: &out, inScript: inScript) }
-                    out.append(.symbol(cells, g1))
-                    return
-                }
-            }
-            let isIntegral = base.text == "∫" || base.text == "∮"
-            let isLimitOp = isIntegral || base.text == "∑" || base.text == "∏" || ["lim", "limit", "lm", "lt"].contains(base.text.lowercased())
-            if isLimitOp { try emit(base, into: &out, inScript: inScript) } else { try emitItem(base, into: &out, inScript: inScript) }
-            if let below { out.append(.symbol(isIntegral ? "⠢" : "⠨⠢", isIntegral ? .always : .never)); try emitItem(below, into: &out, inScript: true) }
-            if let above { out.append(.symbol(isIntegral ? "⠔" : "⠨⠔", isIntegral ? .always : .never)); try emitItem(above, into: &out, inScript: true) }
-        }
-
-        /// Emits `frame` as a UEB item, wrapping in `⠣...⠜` when required (GTM 7.1, 12.1; RUEB 11.4.1).
-        private func emitItem(_ frame: EquationReader.Frame, into out: inout [Atom], inScript: Bool) throws {
-            if isSingleItem(frame) { try emit(frame, into: &out, inScript: inScript) }
-            else { out.append(.symbol("⠣", .always)); try emit(frame, into: &out, inScript: inScript); out.append(.symbol("⠜", .always)) }
-        }
-
-        /// Whether `frame` is a single UEB item (GTM 7.1 / RUEB 11.4.1).
-        private func isSingleItem(_ frame: EquationReader.Frame) -> Bool {
-            switch frame.name {
-            case "mn": return plainNumber(frame) != nil
-            case "mi": return frame.text.trimmingCharacters(in: .whitespacesAndNewlines).count == 1
-            case "mo":
-                let t = frame.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                return operationSigns[t] != nil || comparisonSigns[t] != nil || miscSymbols[t] != nil
-            case "mfrac": return frame.options["type"] != "noBar"
-            case "msqrt", "mroot": return true
-            case "mrow":
-                let flat = frame.children.flatMap { $0.name == "mrow" ? $0.children : [$0] }
-                if flat.count == 1, let only = flat.first { return isSingleItem(only) }
-                guard flat.count >= 2, let open = flat.first?.text, let close = ["(": ")", "[": "]", "{": "}"][open],
-                      flat.last?.text == close else { return false }
-                var depth = 0
-                for (i, part) in flat.enumerated() {
-                    if part.name == "mo", part.text == open { depth += 1 }
-                    else if part.name == "mo", part.text == close { depth -= 1 }
-                    if depth == 0 && i < flat.count - 1 { return false }
-                }
-                return depth == 0
-            default: return false
-            }
-        }
-
-        /// Unsigned digits/decimal/comma literal of `frame`, or `nil` (GTM 6.1).
-        private func plainNumber(_ frame: EquationReader.Frame) -> String? {
-            if frame.name == "mrow", frame.children.count == 1, let only = frame.children.first { return plainNumber(only) }
-            guard frame.name == "mn" else { return nil }
-            let t = frame.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            return !t.isEmpty && t.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == "." || $0 == ",") }) && t.contains(where: \.isNumber) ? t : nil
-        }
-
-        /// Whether `frame` is an empty `<mrow/>` placeholder base.
-        private func isEmptyBase(_ frame: EquationReader.Frame) -> Bool {
-            frame.name == "mrow" && frame.children.isEmpty && frame.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }
-
-        /// Prime or degree in `<msup>` mapping directly to a UEB postfix sign (GTM 10, 11.5.1; RUEB 3.11, 3.15).
-        private func directSuperscriptSign(_ sup: EquationReader.Frame, baseIsNumber: Bool) -> (String, G1Need)? {
-            switch sup.text.trimmingCharacters(in: .whitespacesAndNewlines) {
-            case "′", "'": return ("⠶", .always)
-            case "″", "′′", "''": return ("⠶⠶", .always)
-            case "‴", "′′′", "'''": return ("⠶⠶⠶", .always)
-            case "°": return ("⠘⠚", .never)
-            case "∘" where baseIsNumber: return ("⠘⠚", .never)
-            default: return nil
-            }
+                try token(child, script: script, spaced: spaced)
+            } else if child.name == "mi" {
+                try token(child, script: script, joins: i > 0 && flat[i - 1].name == "mi")
+            } else { try emit(child, script: script) }
         }
     }
 
-    // MARK: - Stage 2: Function Spacing, Capitals, Numeric Mode & Grade 1 (GTM 1.7, 2025)
-
-    /// Normalizes function spacing, merges sibling Latin runs, and renders UEB cells with GTM 1.7.3 Grade 1 indicators.
-    private static func render(_ raw: [Atom], contracted: Bool) -> String? {
-        var atoms: [Atom] = []
-        for atom in raw {
-            if case .space = atom { if case .space = atoms.last { continue }; if !atoms.isEmpty { atoms.append(.space) }; continue }
-            // GTM 9.3.3: space before lowercase function after Latin letter; GTM 9.3.2: space after function before lowercase letter.
-            if case let .latin(word, true, _) = atom, word.first?.isLowercase == true, case .latin = atoms.last { atoms.append(.space) }
-            if case let .latin(word, false, _) = atom, word.first?.isLowercase == true, case .latin(_, true, _) = atoms.last { atoms.append(.space) }
-            if case let .latin(word, false, true) = atom, case let .latin(prev, false, true) = atoms.last {
-                atoms[atoms.count - 1] = .latin(prev + word, isFunction: false, mergeable: true)
-            } else { atoms.append(atom) }
-        }
-        while case .space = atoms.last { atoms.removeLast() }
-        guard !atoms.isEmpty else { return nil }
-
-        // Split into symbols-sequences separated by blank cells (RUEB 2.1, GTM 1.7.3).
-        var sequences: [[Atom]] = [[]]
-        for atom in atoms { if case .space = atom { sequences.append([]) } else { sequences[sequences.count - 1].append(atom) } }
-        sequences.removeAll(where: \.isEmpty)
-
-        // Apply GTM 1.7.3(a)-(b): 1 need -> ⠰, >=2 needs -> ⠰⠰, >=3 needing sequences -> ⠰⠰⠰...⠰⠄.
-        let needsPerSeq = sequences.map { contracted ? grade1NeedIndices(in: $0) : [] }
-        let usePassage = contracted && needsPerSeq.filter { !$0.isEmpty }.count >= 3
-        let body = zip(sequences, needsPerSeq).map { seq, needs -> String in
-            let wordMode = !usePassage && needs.count >= 2
-            let singleAt = (!usePassage && needs.count == 1) ? needs[0] : nil
-            return (wordMode ? "⠰⠰" : "") + renderSequence(seq, inGrade1: !contracted || usePassage || wordMode, singleG1At: singleAt)
-        }.joined(separator: "⠀")
-        return usePassage ? "⠰⠰⠰" + body + "⠰⠄" : body
+    /// GTM 3.1.1–3.1.3. The spaces separate grade 1 sequences.
+    private mutating func sign(_ cells: String, kind: Kind, spaced: Bool) {
+        if spaced { add("", .blank) }
+        add(cells, kind)
+        if spaced { add("", .blank) }
     }
 
-    /// Indices in `seq` needing a Grade 1 indicator in Grade 2 mode, excluding mandatory a-j after digits (GTM 1.7.3 Note).
-    private static func grade1NeedIndices(in seq: [Atom]) -> [Int] {
-        var needs: [Int] = [], numericG1 = false
-        for (i, atom) in seq.enumerated() {
-            switch atom {
-            case .number: numericG1 = true // RUEB 6.5.1
-            case let .latin(word, isFunction, _):
-                guard !numericG1, !isFunction, isStandingAlone(i, in: seq) else { continue }
-                let lower = word.lowercased()
-                if (lower.count == 1 && !"aio".contains(lower)) || (lower.count > 1 && shortforms.contains(lower)) { needs.append(i) }
-            case let .symbol(cells, g1), let .punct(cells, g1):
-                if cells == "⠤" || cells == "⠠⠤" || cells == "⠐⠠⠤" { numericG1 = false; continue } // RUEB 6.5.1
-                guard !numericG1 else { continue }
-                if g1 == .always || (g1 == .whenStandalone && isStandingAlone(i, in: seq))
-                    || (g1 == .colonBetweenLetters && i > 0 && i + 1 < seq.count && isLatin(seq[i - 1]) && isLatin(seq[i + 1])) { needs.append(i) }
+    /// A limit may be tagged as an operator, infinity as a number. Preserve
+    /// meaningful blanks around text and leave contractible prose to liblouis.
+    private mutating func token(_ node: Frame, script: Bool, spaced: Bool = false, joins: Bool = false) throws {
+        guard node.children.isEmpty else { throw Unsupported() }
+        let raw = node.text, text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if node.name == "mtext", raw.first?.isWhitespace == true { add("", .blank) }
+        defer { if node.name == "mtext", raw.last?.isWhitespace == true { add("", .blank) } }
+        let op = node.name == "mo"
+        if text.isEmpty || ["\u{2061}", "\u{2062}", "\u{2064}"].contains(text) { return }
+        if let number = decimal(node) { add(number, .number); return }
+        if node.name == "mn", let first = text.first, "+-−".contains(first) {
+            let digits = text.dropFirst()
+            guard digits.contains(where: \.isNumber), digits.allSatisfy({ Self.digitCells[$0] != nil && $0 != "/" }) else { throw Unsupported() }
+            add(first == "+" ? "⠐⠖" : "⠐⠤", .operation)
+            add(String(digits), .number)
+            return
+        }
+        if let cells = Self.miscSymbols[text] { add(cells); return }
+        if op {
+            if ["|", "∣"].contains(text) { add("⠸⠳"); return }
+            if let cells = Self.openFences[text] { add(cells, cells == "⠈⠣" ? .group : .open); return }
+            if let cells = Self.closeFences[text] {
+                if parts.last?.kind == .blank { parts.removeLast() }
+                add(cells, cells == "⠈⠜" ? .end : .close)
+                return
+            }
+            if [",", ";", "\u{2063}"].contains(text) {
+                add(text == ";" ? "⠆" : "⠂", .punctuation)
+                add("", .blank)
+                return
+            }
+            if text == "." || text == "?" { add(text == "." ? "⠲" : "⠦", .punctuation); return }
+            if let cells = Self.comparisonSigns[text] {
+                // A leading tilde negates its operand (GTM 11.1).
+                let prefix = ["~", "∼"].contains(text) && [.operation, .comparison, .open, .group, .script, .blank].contains(parts.last?.kind ?? .blank)
+                sign(cells, kind: prefix ? .sign : .comparison, spaced: !prefix && !script)
+                return
+            }
+            if let cells = Self.operationSigns[text] { sign(cells, kind: .operation, spaced: spaced); return }
+        }
+        if text.count == 1, let ch = text.first, let cells = Self.greekLetters[ch] { add(cells); return }
+        let period = text.last == "."
+        let word = text == "ⅆ" ? "d" : String(text.dropLast(period ? 1 : 0))
+        let lower = word.lowercased(), function = Self.functionNames.contains(lower)
+        guard !word.isEmpty, word.allSatisfy({ $0.isASCII && $0.isLetter }),
+              node.name == "mi" || node.name == "mtext" || (node.name == "mn" && word.count == 1) || function else { throw Unsupported() }
+        if node.name == "mtext", !function, lower.count > 1, lower != "in",
+           Self.shortforms.contains(lower) || Self.proseGroupsigns.contains(where: lower.contains) { throw Unsupported() }
+        // GTM 9.3. Separate function names from lowercase letters.
+        if let last = parts.last?.kind, last.letters, word.first?.isLowercase == true,
+           function || last == .function { add("", .blank) }
+        if joins, !function, parts.last?.kind == .latin { parts[parts.count - 1].value += word }
+        else { add(word, function ? .function : node.name == "mi" ? .latin : .text) }
+        if period { add("⠲", .punctuation) }
+    }
+
+    /// Group exactly one operand of a level change or modifier (GTM 7.1,
+    /// 12.1–12.2). An enclosing pair has to cover the whole expression.
+    private mutating func item(_ node: Frame, script: Bool = true, force: Bool = false) throws {
+        let flat = flattened([node])
+        guard let first = flat.first, let last = flat.last else { throw Unsupported() }
+        var single = false
+        if flat.count == 1 {
+            switch first.name {
+            case "mn", "mi", "mtext": single = decimal(first) != nil || first.text.count == 1
+            case "mo", "msqrt", "mroot": single = true
+            case "mfrac": single = first.options["type"] != "noBar"
             default: break
             }
+        } else if ["(": ")", "[": "]", "{": "}"][first.text] == last.text {
+            var depth = 0
+            single = flat.dropLast().allSatisfy {
+                if $0.text == first.text { depth += 1 }
+                if $0.text == last.text { depth -= 1 }
+                return depth > 0
+            } && depth == 1
         }
-        return needs
+        if !single || force { add("⠣!", .group) }
+        try emit(node, script: script)
+        if !single || force { add("⠜!", .end) }
     }
 
-    /// Whether `atom` is a Latin identifier or function atom.
-    private static func isLatin(_ atom: Atom) -> Bool { if case .latin = atom { return true }; return false }
+    /// Special over- and undersigns (GTM 12). A leading comma in BRF
+    /// distinguishes the undersign, including bar under (RUEB Appendix 3).
+    private static let accents = signTable(
+        "¯ ⠱! ‾ ⠱! _ ⠱! \u{305} ⠱! \u{332} ⠱! → ⠘⠱! \u{20D7} ⠘⠱! ˙ ⠘⠲ . ⠘⠲ · ⠘⠲ ⋅ ⠘⠲ \u{307} ⠘⠲ "
+        + "~ ⠸⠱ ˜ ⠸⠱ \u{303} ⠸⠱ ^ ⠐⠱! ˆ ⠐⠱! \u{302} ⠐⠱!"
+    )
 
-    /// Whether `seq[index]` satisfies RUEB 2.6.1–2.6.3 "standing alone" within its symbols-sequence.
-    private static func isStandingAlone(_ index: Int, in seq: [Atom]) -> Bool {
-        let before = seq[..<index].allSatisfy { if case let .openFence(c) = $0 { return ["⠐⠣", "⠨⠣", "⠸⠣"].contains(c) }; return false }
-        let after = seq[(index + 1)...].allSatisfy {
-            if case let .closeFence(c) = $0 { return ["⠐⠜", "⠨⠜", "⠸⠜"].contains(c) }
-            if case .punct = $0 { return true }; return false
-        }
-        return before && after
-    }
-
-    /// Renders one symbols-sequence to six-dot Unicode braille cells.
-    private static func renderSequence(_ seq: [Atom], inGrade1: Bool, singleG1At: Int?) -> String {
-        var out = "", numericMode = false, localG1 = inGrade1
-        for (i, atom) in seq.enumerated() {
-            if singleG1At == i { out += "⠰" } // RUEB 5.8.1: Grade 1 precedes capital indicator
-            switch atom {
-            case let .number(text):
-                out += "⠼" + text.compactMap { digitCells[$0] ?? ($0 == "." ? "⠲" : $0 == "," ? "⠂" : $0 == "/" ? "⠌" : nil) }.joined()
-                numericMode = true; localG1 = true
-            case let .latin(word, isFunction, _):
-                if numericMode, let first = word.first, first.isLowercase, ("a"..."j").contains(first) { out += "⠰" } // RUEB 6.5.2
-                numericMode = false; out += renderLatin(word, isFunction: isFunction, inGrade1: localG1)
-            case let .greek(cell, upper): numericMode = false; out += (upper ? "⠠⠨" : "⠨") + cell
-            case let .openFence(c), let .closeFence(c): numericMode = false; out += c
-            case let .symbol(c, _), let .punct(c, _):
-                if c == "⠤" || c == "⠠⠤" || c == "⠐⠠⠤" { numericMode = false; localG1 = inGrade1 }
-                else if c != "⠲" && c != "⠂" { numericMode = false }
-                out += c
-            case .space: break
+    /// GTM 7.7–7.9 and 16.3. Left indices precede the base. At each
+    /// position the lower index comes first. Integral limits use side signs.
+    private mutating func scripts(_ node: Frame, script: Bool) throws {
+        let args = node.children, name = node.name
+        guard let base = args.first, args.count >= 2 else { throw Unsupported() }
+        let many = name == "mmultiscripts", split = node.prescripts ?? args.count
+        let stacked = ["mover", "munder", "munderover"].contains(name)
+        let direct = stacked && !["∫", "∮"].contains(base.text)
+        let upper = name == "msup" || name == "mover"
+        if many {
+            guard split > 0, split <= args.count, split % 2 == 1, args.count % 2 == 1 else { throw Unsupported() }
+        } else if args.count != (["msubsup", "munderover"].contains(name) ? 3 : 2) { throw Unsupported() }
+        let symbols = flattened([args[1]])
+        let mark = symbols.count == 1 ? symbols[0].text : ""
+        if stacked && args.count == 2 {
+            let over = Self.accents[mark]
+            let extra = ["⌢": "⠨⠸⠱", "⌒": "⠨⠸⠱", "\u{361}": "⠨⠸⠱"]
+            if upper && ["¨", "\u{308}"].contains(mark) {
+                try item(base, script: script)
+                add("⠨⠔", .script)
+                add("⠣!", .group)
+                add("⠲⠲")
+                add("⠜!", .end)
+                return
+            }
+            if let cells = upper ? (over ?? extra[mark]) : over {
+                // Without grouping a dot refers to the entire decimal (GTM 12.1).
+                try item(base, script: script, force: parts.last?.kind == .number && decimal(base) != nil)
+                // The unprefixed overbar doubles as "wh". See the
+                // underbar on the vector p in GTM 15.6.
+                add(upper ? cells : cells == "⠱!" ? "⠠⠱" : "⠠" + cells)
+                return
             }
         }
-        return out
+        try levels(args[split...], direct: false, upper: false)
+        if direct && !["∑", "∏", "lim", "limit", "lm", "lt"].contains(base.text.lowercased()) {
+            try item(base, script: script)
+        } else { try emit(base, script: script) }
+        // A raised prime or degree is already a postfix sign (GTM 11.5.1, RUEB 3.11).
+        if name == "msup" {
+            if mark == "°" || mark == "∘" && decimal(base) != nil { add("⠘⠚"); return }
+            let prime = mark.replacingOccurrences(of: "'", with: "′")
+            if ["′", "″", "‴", "′′", "′′′"].contains(prime) {
+                add(String(repeating: "⠶", count: prime == "″" ? 2 : prime == "‴" ? 3 : prime.count) + "!")
+                return
+            }
+        }
+        try levels(args[1..<split], direct: direct, upper: upper)
     }
 
-    /// Renders a Latin run with UEB capitalisation (GTM 1.6, RUEB 8.3–8.4) and function contractions (GTM 9.3–9.4).
-    private static func renderLatin(_ word: String, isFunction: Bool, inGrade1: Bool) -> String {
-        let lower = word.lowercased()
-        let allUpper = word.count >= 2 && word.allSatisfy(\.isUppercase)
-        let title = word.count >= 2 && word.first?.isUppercase == true && word.dropFirst().allSatisfy(\.isLowercase)
-        if isFunction, !inGrade1, let contracted = functionContracted[lower], allUpper || title || word.allSatisfy(\.isLowercase) {
-            return (allUpper ? "⠠⠠" : title ? "⠠" : "") + contracted
+    /// A missing index is <none/> on input and an empty row after import.
+    private mutating func levels(_ args: ArraySlice<Frame>, direct: Bool, upper: Bool) throws {
+        for (i, operand) in args.enumerated() {
+            if operand.name == "none" || (operand.name == "mrow" && operand.children.isEmpty) { continue }
+            let up = upper || !i.isMultiple(of: 2)
+            add(direct ? (up ? "⠨⠔" : "⠨⠢") : (up ? "⠔!" : "⠢!"), .script)
+            try item(operand)
         }
-        if allUpper { return "⠠⠠" + lower.compactMap { letterCells[$0] }.joined() }
-        return word.compactMap { ch in (ch.isUppercase ? "⠠" : "") + (letterCells[Character(ch.lowercased())] ?? "") }.joined()
+    }
+
+    // MARK: Numeric and grade 1 modes
+
+    /// Which signs in one symbols-sequence need grade 1 (RUEB 2.6, 5.7,
+    /// 6.5). After a number the rest of this sequence is already in grade 1.
+    private func needs(_ word: ArraySlice<Part>) -> [Int] {
+        let first = word.firstIndex { $0.kind != .open }
+        let last = word.lastIndex { $0.kind != .close && $0.kind != .punctuation }
+        return word.prefix { $0.kind != .number }.indices.filter { i in
+            let part = parts[i]
+            if part.needsGrade1 { return true }
+            if part.value == "⠒", i > word.startIndex, i + 1 < word.endIndex {
+                return parts[i - 1].kind.letters && parts[i + 1].kind.letters
+            }
+            guard i == first, i == last, part.kind.letters else { return false }
+            let lower = part.value.lowercased()
+            return lower.count == 1 ? !"aio".contains(lower) : Self.shortforms.contains(lower)
+        }
+    }
+
+    /// GTM 1.7.3. Choose a passage for three or more sequences needing
+    /// indicators, a word for two or more signs, otherwise a single symbol.
+    private func render(contracted: Bool) -> String? {
+        let words = parts.split { $0.kind == .blank }
+        guard !words.isEmpty else { return nil }
+        let marks = words.map { contracted ? needs($0) : [] }
+        let passage = marks.filter { !$0.isEmpty }.count >= 3
+        var result = passage ? "⠰⠰⠰" : ""
+        for (word, indices) in zip(words, marks) {
+            if word.startIndex != words.first?.startIndex { result += "⠀" }
+            var grade1 = !contracted || passage || indices.count > 1
+            if !passage && indices.count > 1 { result += "⠰⠰" }
+            var numeric = false, beginning = true
+            for i in word.indices {
+                let part = parts[i], value = part.value
+                // An initial question mark needs the indicator even in
+                // uncontracted text (RUEB 5.11, 7.5). It precedes capitals.
+                if (!grade1 && indices.first == i) || (beginning && value == "⠦") { result += "⠰" }
+                if part.kind == .number {
+                    result += "⠼" + value.compactMap { Self.digitCells[$0] }.joined()
+                    grade1 = true
+                } else if part.kind.letters {
+                    // Mandatory a–j after a digit never count towards word mode.
+                    if numeric, let first = value.first, ("a"..."j").contains(first) { result += "⠰" }
+                    if !grade1 && value == "in" && word.count == 1 { result += "⠔" } // RUEB 10.5
+                    else { result += letters(part, grade1: grade1) }
+                } else { result += value }
+                numeric = part.kind == .number || (numeric && value == "⠲")
+                if part.kind != .open { beginning = false }
+            }
+        }
+        return passage ? result + "⠰⠄" : result
+    }
+
+    /// GTM 1.6, 9.3 and 16.2. Contract functions only outside grade 1.
+    private func letters(_ part: Part, grade1: Bool) -> String {
+        let word = part.value, lower = word.lowercased()
+        let capitals = word.count > 1 && word.allSatisfy(\.isUppercase)
+        if part.kind == .function, !grade1, let short = Self.functionContracted[lower],
+           capitals || word.dropFirst().allSatisfy(\.isLowercase) {
+            return (capitals ? "⠠⠠" : word.first?.isUppercase == true ? "⠠" : "") + short
+        }
+        if capitals { return "⠠⠠" + lower.compactMap { Self.letterCells[$0] }.joined() }
+        return word.map { ($0.isUppercase ? "⠠" : "") + (Self.letterCells[Character($0.lowercased())] ?? "") }.joined()
     }
 }

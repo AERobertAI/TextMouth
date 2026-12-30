@@ -330,6 +330,42 @@ final class UEBMathTranslatorTests: XCTestCase {
         }
     }
 
+    /// Different publishers tag the same sign as a number, identifier or operator.
+    /// The actual sign and its place in the expression determine the cells.
+    func testTechnicalSymbolsInContext() {
+        let examples = [
+            // APH 10.1, 7.2 and 9.0. Apply GTM 1.7.3 to each sequence.
+            ("<munder><mo>lim</mo><mrow><mi>n</mi><mo>→</mo><mn>∞</mn></mrow></munder>",
+             "⠇⠊⠍⠨⠢⠣⠝⠳⠕⠼⠿⠜", "⠰⠰⠇⠊⠍⠨⠢⠣⠝⠳⠕⠼⠿⠜"),
+            ("<msub><mi>x</mi><mi>3</mi></msub>", "⠭⠢⠼⠉", "⠭⠰⠢⠼⠉"),
+            // APH 8.2. A unary tilde is not a comparison (GTM 11.1).
+            ("<mi>r</mi><mo>∧</mo><mo>∼</mo><mi>s</mi>", "⠗⠈⠦⠈⠔⠎", "⠗⠈⠦⠈⠔⠎"),
+            // UKAAF B018, U+21C0, and APH 9.2. This arrow has a half barb.
+            // GTM 1.7.3 needs a symbol indicator just for the arrow.
+            ("<mover><mi>c</mi><mo>⇀</mo></mover>", "⠉⠨⠔⠳⠈⠗⠕", "⠉⠨⠔⠰⠳⠈⠗⠕"),
+            // Australian UEB Training Manual, lesson 29. Spacing follows print.
+            ("<mn>9</mn><mtext> to </mtext><mn>10</mn><mspace/><mi>kg</mi>",
+             "⠼⠊⠀⠞⠕⠀⠼⠁⠚⠀⠅⠛", "⠼⠊⠀⠞⠕⠀⠼⠁⠚⠀⠅⠛"),
+            // The lower wordsign for inches cannot touch a full stop (RUEB 10.5).
+            ("<mn>12</mn><mspace/><mi>in.</mi>", "⠼⠁⠃⠀⠊⠝⠲", "⠼⠁⠃⠀⠊⠝⠲"),
+            ("<mn>12</mn><mspace/><mi>in</mi>", "⠼⠁⠃⠀⠊⠝", "⠼⠁⠃⠀⠔"),
+            // Only round, square and curly brackets allow letters to stand alone (RUEB 2.6).
+            ("<mo>⟨</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo>⟩</mo>",
+             "⠈⠣⠭⠂⠀⠽⠈⠜", "⠈⠣⠭⠂⠀⠽⠈⠜"),
+            ("<mo>|</mo><mi>x</mi><msup><mo>|</mo><mi>n</mi></msup>", "⠸⠳⠭⠸⠳⠔⠝", "⠸⠳⠭⠸⠳⠰⠔⠝"),
+            // RUEB 5.11 and 7.5 apply in both grades.
+            ("<mo>[</mo><mo>?</mo><mo>]</mo>", "⠨⠣⠰⠦⠨⠜", "⠨⠣⠰⠦⠨⠜"),
+            ("<mo>?</mo><mi>n</mi>", "⠰⠦⠝", "⠰⠦⠝"),
+            ("<mi>x</mi><mo>?</mo>", "⠭⠦", "⠰⠭⠦"),
+            ("<mi>x</mi><mo>.</mo>", "⠭⠲", "⠰⠭⠲"),
+        ]
+        for (markup, uncontracted, contracted) in examples {
+            let data = Data("<math>\(markup)</math>".utf8)
+            XCTAssertEqual(UEBMathTranslator.braille(data, contracted: false), uncontracted, markup)
+            XCTAssertEqual(UEBMathTranslator.braille(data, contracted: true), contracted, markup)
+        }
+    }
+
     /// Unsupported layouts, unknown symbols, malformed XML, and contractable prose fall back to `nil`.
     func testUnsupportedConstructsReturnNil() {
         let unsupported = [
