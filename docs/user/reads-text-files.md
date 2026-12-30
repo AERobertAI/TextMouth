@@ -5,13 +5,14 @@ Part of [TextMouth's documentation](../../README.md).
 Every format TextMouth reads, with how well each is tested, is in [the list of formats](formats-list.md).
 
 ## PDF files
-<!-- id: pdf-files; keys: scanned image, OCR, Vision, text recognition, image-only page; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/PDFRecognitionPlan.swift, TextMouth/Parsers/PDFPageImageScanner.swift, TextMouth/Parsers/VisionTextRecognition.swift -->
+<!-- id: pdf-files; keys: scanned image, OCR, Vision, text recognition, image-only page; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/ReaderViewModel+EditedText.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/PDFRecognitionPlan.swift, TextMouth/Parsers/PDFPageImageScanner.swift, TextMouth/Parsers/VisionTextRecognition.swift -->
 
 - TextMouth uses the PDF's outline and the size and position of the print to find headings.
   A footnote can interrupt a sentence that runs from one column to the next, and a page number can sound like part of a table.
   On a line that mixes right-to-left and left-to-right text, words can come in the wrong order.
 - When an update checks the order of the print in a PDF already in your library, it leaves edits and text from recognition alone.
   It also checks [your saved places](reader-book-end.md#places-follow-their-words).
+  If the text changes while you listen, speech stops and starts again at your place.
 - A page that holds only a scanned image is read with the Mac's or iPhone's own text recognition, as [a picture of a page](#pictures-of-pages-and-comic-book-archives) is.
   So is a picture on a page with text of its own, unless that text already lies over it.
 - When you open a scanned PDF that an earlier version of TextMouth read, TextMouth asks "Read This Book's Pages Again?"

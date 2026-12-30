@@ -258,9 +258,10 @@ With nil (`ReadingFlow.unknownSource`), every attribute of the element is search
 
 
 ## Printed PDF pages
-<!-- id: printed-pdf-pages; keys: PDF, outline, columns, footnote, folio, word breaks, running head; src: TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/PDFPageTextMerger.swift, TextMouthModuleTests/PDFReadingOrderTests.swift -->
+<!-- id: printed-pdf-pages; keys: PDF, outline, columns, footnote, folio, word breaks, running head; src: TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/PDFPageTextMerger.swift, TextMouthModuleTests/PDFReadingOrderTests.swift, TextMouthModuleTests/PDFPageTextMergerTests.swift, TextMouthProductionTests/LegacyPDFParserTests.swift, TextMouthProductionTests/PDFTestFixtures.swift -->
 
-`PDFTextParser` matches an outline title to complete printed lines before joining paragraphs.
+`PDFTextParser` matches an outline title to as many as four complete printed lines before joining paragraphs.
+The positions of the words distinguish a shadow from a repetition and can put the two halves of a title on one row back in order.
 An entry with no match follows its preceding title or starts the page.
 Without an outline, the size and position of the type help identify headings.
 The first page can have a title missing from the outline.

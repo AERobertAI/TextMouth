@@ -169,7 +169,7 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   WebArchiveReader.MainPage.markdown() asks PlainTextParser for no pages, since a web archive has no page reader version to bring older books up to date.
 
 ### Checking a printed PDF
-<!-- id: checking-printed-pdf; keys: T10, PDF, running heads, 1.1.1, revisedPrint, checksPrintedPDF, scan offer; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouthProductionTests/PagesUpgradeTests.swift -->
+<!-- id: checking-printed-pdf; keys: T10, PDF, running heads, 1.1.1, revisedPrint, checksPrintedPDF, scan offer; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/TextCacheUpdateQueue.swift, TextMouth/Services/RereadJournal.swift, TextMouth/ViewModels/ReaderViewModel+EditedText.swift, TextMouthProductionTests/PagesUpgradeTests.swift -->
 
 PDF reader 1.1.1 changes [the order of the print](../shared-helpers-parsers.md#printed-pdf-pages).
 Only a successful 1.1.0 reading due for this change alone gets the comparison (`PageReaderVersions.checksPrintedPDF`).
@@ -182,6 +182,10 @@ The comparison runs without text recognition.
 Only changed text goes to the writer, which checks both digests again and [moves the saved places](package-records-places-and-files.md#moving-places-when-a-rebuild-writes-the-text) before replacing the file.
 When the batch keeps the old reading, `BookTextEditSessions.settleKeptText` checks the recorded digests before stamping it.
 A save to either file during the comparison leaves the check for a later launch.
+
+The batch gives open books priority (`openBooksFirst`) and `TextCacheUpdateQueue` reads PDFs one at a time.
+An open reader takes the new text and the moves together, after loading if necessary (`showEditedText`).
+If the app stops between the text and the record, [the journal](text-caches-rereads-edits.md#a-quit-while-a-re-read-runs) protects the previous reading.
 
 ### Markdown's first reader stamp
 <!-- id: markdown-first-reader-stamp; keys: FMT66, markdownNoteChange, readMarkdownNotes, editedText, anchors; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+TextAnchors.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Services/PlaceSnapshots.swift, TextMouthProductionTests/TableCellPictureRereadTests.swift -->
