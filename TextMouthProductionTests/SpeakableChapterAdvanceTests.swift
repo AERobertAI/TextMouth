@@ -403,6 +403,35 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
         }
     }
 
+    /// Skip Section and Include Section, chosen for a section ahead in the
+    /// chapter being read, hold for it at once, or, paused, from Resume on:
+    /// the chapter went on as it was when it began. The section under way
+    /// is read on.
+    func testASkipAheadInTheChapterBeingReadHoldsAtOnce() throws {
+        let sections = [("Tides", "High at noon."), ("Notes", "Citations."), ("Winds", "Light airs.")]
+        for paused in [false, true] {
+            try withReader(chapters: [chapter(sections: sections)]) { reader in
+                defer { silence(reader) }
+                let tides = try XCTUnwrap(reader.headings.first)
+                let notes = try XCTUnwrap(reader.headings.first { $0.text == "Notes" })
+                reader.play()
+                for isRead in [false, true] {
+                    if paused { reader.pause() }
+                    reader.toggleHeadingSkip(notes)
+                    if paused { reader.togglePlayPause() }
+
+                    let words = try XCTUnwrap(reader.currentTransformation?.modifiedText)
+                    XCTAssertEqual(words.contains("Citations"), isRead, "paused: \(paused)")
+                    XCTAssertTrue(words.contains("Light airs"), "paused: \(paused)")
+                    XCTAssertTrue(reader.speechService.isSpeaking, "paused: \(paused)")
+                }
+                let play = reader.chapterPlaybackGeneration
+                reader.toggleHeadingSkip(tides)
+                XCTAssertEqual(reader.chapterPlaybackGeneration, play, "the section under way was cut short")
+            }
+        }
+    }
+
     // MARK: - Navigating while playing
 
     /// Navigating while playing onto silent text in another chapter ends the
