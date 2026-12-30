@@ -97,6 +97,19 @@ struct SubstitutionPass: Equatable, Sendable {
         let replacement: String
     }
 
+    /// A text that rules look in, with the folded copy that those of several
+    /// words and those with an apostrophe share: made once, for the first of
+    /// them, since an imported lexicon can hold thousands.
+    struct SearchedText {
+        let text: String
+        /// The text with its apostrophes straight and its spaces plain. The
+        /// fold moves no offset, so a match stands at the same place in `text`.
+        private(set) lazy var folded = text.foldingApostrophesAndSpaces()
+
+        /// `text`, not folded yet.
+        init(_ text: String) { self.text = text }
+    }
+
     /// The rules, in the order they apply; empty while substitutions are off.
     let rules: [CompiledRule]
 
@@ -111,24 +124,25 @@ struct SubstitutionPass: Equatable, Sendable {
 
         // Apply rules sequentially and compose their coordinate maps. Sorting
         // all rules' breakpoints together mixes different intermediate texts.
-        var current = text
+        var current = SearchedText(text)
         var stages: [OffsetMap] = []
 
         for rule in rules {
-            guard let stage = Self.applying(replacements(of: rule, in: current), to: current) else { continue }
-            current = stage.text
+            guard let stage = Self.applying(replacements(of: rule, in: &current), to: current.text) else { continue }
+            current = SearchedText(stage.text)
             stages.append(stage.offsetMap)
         }
 
-        return TextTransformation(modifiedText: current, offsetMaps: stages)
+        return TextTransformation(modifiedText: current.text, offsetMaps: stages)
     }
 
-    /// Every match of `rule` in `text`, in text order.
-    func replacements(of rule: CompiledRule, in text: String) -> [Replacement] {
+    /// Every match of `rule` in `searched`, in text order.
+    func replacements(of rule: CompiledRule, in searched: inout SearchedText) -> [Replacement] {
         switch rule.matcher {
         case .literal:
-            return Self.literalReplacements(of: rule.rule, in: text)
+            return Self.literalReplacements(of: rule.rule, in: &searched)
         case .expression(let regex, let template):
+            let text = searched.text
             let fullRange = NSRange(location: 0, length: (text as NSString).length)
             return regex.matches(in: text, range: fullRange).map { match in
                 Replacement(
@@ -141,16 +155,15 @@ struct SubstitutionPass: Equatable, Sendable {
         }
     }
 
-    /// Every match of a plain rule's literal pattern in `text`, each searched
-    /// for after the one before, ignoring letter case unless the rule is
-    /// case sensitive. An apostrophe or a space in its words is any of its
-    /// kinds: a keyboard types one, and a book can have another.
-    private static func literalReplacements(of rule: SubstitutionRule, in text: String) -> [Replacement] {
+    /// Every match of a plain rule's literal pattern in `searched`, each
+    /// searched for after the one before, ignoring letter case unless the
+    /// rule is case sensitive. An apostrophe or a space in its words is any of
+    /// its kinds: a keyboard types one, and a book can have another.
+    private static func literalReplacements(of rule: SubstitutionRule, in searched: inout SearchedText) -> [Replacement] {
         var results: [Replacement] = []
-        // Folding moves no offset, so a match stands at the same place in `text`.
         let folds = rule.pattern.hasApostropheOrSpaceInWords
         let pattern = folds ? rule.pattern.foldingApostrophesAndSpaces() : rule.pattern
-        let nsText = (folds ? text.foldingApostrophesAndSpaces() : text) as NSString
+        let nsText = (folds ? searched.folded : searched.text) as NSString
         let fullLength = nsText.length
         let options: NSString.CompareOptions = rule.caseSensitive ? [] : [.caseInsensitive]
         var remaining = NSRange(location: 0, length: fullLength)

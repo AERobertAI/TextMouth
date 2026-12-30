@@ -54,6 +54,20 @@ final class SubstitutionCompositionTests: XCTestCase {
         XCTAssertEqual(TextSubstitutionService(rules: asTyped).transform(text).modifiedText, "*, St._John and St.\u{202F}Johns")
     }
 
+    /// Rules of several words share one folded copy of the text, which is made anew once one of them changes it: each looks
+    /// in what those before it made, and the places after them hold.
+    func testRulesOfSeveralWordsLookInWhatTheOnesBeforeThemMade() {
+        let rules = [
+            SubstitutionRule(pattern: "Mr. Darcy", replacement: "Fitzwilliam D\u{2019}Arcy"),
+            SubstitutionRule(pattern: "not here", replacement: "?"),
+            SubstitutionRule(pattern: "william d'arcy", replacement: "\u{A0}Darcy"),
+            SubstitutionRule(pattern: "Fitz Darcy", replacement: "He")
+        ]
+        let result = TextSubstitutionService(rules: rules).transform("Then Mr.\u{A0}Darcy came")
+        XCTAssertEqual(result.modifiedText, "Then He came")
+        XCTAssertEqual(result.toOriginalOffset(8), 15)
+    }
+
     /// Editing an earlier word in a later rule shifts an existing breakpoint.
     func testLaterExpansionPreservesEarlierReplacementCoordinates() {
         let service = TextSubstitutionService(rules: [
