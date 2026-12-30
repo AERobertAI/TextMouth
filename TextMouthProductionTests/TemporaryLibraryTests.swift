@@ -492,6 +492,11 @@ final class TemporaryLibraryTests: XCTestCase {
         XCTAssertThrowsError(try Writer.reinstatePackage(of: book))
         XCTAssertNotNil(Writer.leaveSharedPackage(of: book).recordDeletionError)
         Writer.flushPendingSave()
+        // The log must identify the entry point without identifying the book.
+        let refusals = debugLogLines(containing: "Refused private data in the shared writer at ")
+        XCTAssertTrue(refusals.contains { $0.contains("saveReadingCheckpoint") })
+        XCTAssertTrue(refusals.contains { $0.contains("retirePackage") })
+        XCTAssertFalse(refusals.contains { $0.contains(book.id.uuidString) || $0.contains(book.filePath) || $0.contains(book.title) })
         XCTAssertNil(book.storedBookInfo())
         XCTAssertNotNil(real.storedBookInfo())
         XCTAssertEqual(try snapshot(), before)
