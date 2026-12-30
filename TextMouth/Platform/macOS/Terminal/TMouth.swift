@@ -196,7 +196,7 @@ struct TMouth {
 
         // Parsing a group is independent of dispatch. In particular the
         // future delete command can check --force and --yes separately.
-        private static let short: [Character: String] = [
+        private static let short: [Unicode.Scalar: String] = [
             "h": "--help", "j": "--json", "o": "--out", "t": "--to", "f": "--force", "c": "--chapter", "y": "--yes"
         ]
         private static let takesValue: Set<String> = ["--chapter", "--to", "--out", "--data-dir", "--from", "--folder", "--limit"]
@@ -223,15 +223,15 @@ struct TMouth {
         /// A short option taking a value ends its group. Keep the spelling
         /// apart from the value even for an unrecognized --name=value.
         static func flags(in word: String) -> [Flag] {
+            // A leading combining mark in a value can join either '='
+            // or a short flag's letter. Only the ASCII scalar is syntax.
+            let scalars = word.unicodeScalars
             if word.hasPrefix("--") {
-                // A leading combining mark in the value can join the '='
-                // into one Character. Split at the scalar in either case.
-                let scalars = word.unicodeScalars
                 guard let equal = scalars.firstIndex(of: "=") else { return [(word, word, nil)] }
                 let name = String(scalars[..<equal])
                 return [(name, name, String(scalars[scalars.index(after: equal)...]))]
             }
-            var group = word.dropFirst()
+            var group = scalars.dropFirst()
             var result: [Flag] = []
             while let letter = group.popFirst() {
                 let typed = "-" + String(letter)

@@ -227,6 +227,14 @@ final class TMouthTests: XCTestCase {
         XCTAssertEqual(try TMouth.Request(["convert", "-ofj", "--to=txt"]).options["--out"], "fj")
         XCTAssertEqual(try TMouth.Request(["--data-dir=a=b", "list"]).options["--data-dir"], "a=b")
         XCTAssertEqual(try TMouth.Request(["convert", "--out=\u{301}file.txt"]).options["--out"], "\u{301}file.txt")
+        // A leading accent belongs to the filename even when Swift sees
+        // it and the preceding option letter as one character.
+        let path = "\u{301}file.txt"
+        for flag in ["-o", "-fo"] {
+            let request = try TMouth.Request(["convert", flag + path, "Original.md"])
+            let attached = try XCTUnwrap(request.options["--out"])
+            XCTAssertEqual(Data(attached.utf8), Data(path.utf8), flag)
+        }
         XCTAssertEqual(TMouth.Request.flags(in: "-fy").map(\.name), ["--force", "--yes"])
         XCTAssertThrowsError(try TMouth.Request(["convert", "-fy", "Book", "-ttxt"]))
         for flags in [["-ff"], ["-f", "--force"], ["--to="], ["--force=yes"], ["-t"], ["-o", "--force"]] {
