@@ -1608,6 +1608,7 @@ package enum PDFTextParser {
 
         var pending = Dictionary(grouping: entries.indices.reversed()) { titleKey(entries[$0].title) }
         var placed: [Int: Int] = [:]
+        var layout = Layout(page: page, count: lines.count, known: [])
         var start = 0
         while start < lines.count && !pending.isEmpty {
             // Try a whole line first. A narrow column can wrap a title
@@ -1623,6 +1624,16 @@ package enum PDFTextParser {
                    pending[key] == nil {
                     let closed = keys[start] + keys[(start + 1)...index].joined(separator: " ")
                     if pending[closed] != nil { key = closed }
+                }
+                // Different sizes on one row can come out right half first.
+                // Require the full title and a small gap on that same row.
+                if index == start + 1, pending[key] == nil {
+                    let swapped = keys[index] + " " + keys[start]
+                    if pending[swapped] != nil, let left = layout.box(index), let right = layout.box(start),
+                       max(left.minY, right.minY) < min(left.maxY, right.maxY),
+                       left.maxX <= right.minX, right.minX - left.maxX < min(left.height, right.height) {
+                        key = swapped
+                    }
                 }
                 guard let match = pending[key]?.popLast() else { continue }
                 if pending[key]?.isEmpty == true { pending[key] = nil }

@@ -277,6 +277,19 @@ final class PDFReadingOrderTests: XCTestCase {
         ])
     }
 
+    /// The larger word on the left is drawn last. Use its position only
+    /// where the two pieces of the outline's title share a printed row.
+    func testOutlineTitleDrawnFromTheRightOnOneRow() throws {
+        let outline = PDFFixtures.outline([("Annual checks", 0)])
+        let url = try PDFFixtures.makePDF(for: self, outline: outline) { context, _ in
+            PDFFixtures.drawText("CHECKS", size: 12, at: CGPoint(x: 164, y: 710), in: context)
+            PDFFixtures.drawText("Annual", size: 32, at: CGPoint(x: 60, y: 688), in: context)
+            PDFFixtures.drawText("See the tables for next year.", size: 12, at: CGPoint(x: 60, y: 640), in: context)
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+        XCTAssertEqual(text.split(separator: "\n"), ["# Annual checks", "See the tables for next year."])
+    }
+
     /// Do not turn two numbers into a decimal or move words across rows
     /// to match a bookmark. Both destinations have no printed title.
     func testOutlineDoesNotCombineSeparateNumbersOrReverseRows() throws {
