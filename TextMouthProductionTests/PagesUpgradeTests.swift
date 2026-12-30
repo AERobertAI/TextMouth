@@ -204,7 +204,7 @@ final class PagesUpgradeTests: XCTestCase {
             ("zh-hk.ctb", false), ("mac:zh_HK.tbl", false), ("zh-tw.ctb", false), ("gez.tbl", false), ("fa-ir-g1.utb", false),
         ] as [(String?, Bool)] {
             for (stamp, isDue) in [
-                ("1.5.1", true), ("1.5.0", true), ("1.5.0+failed", true), ("1.5.0+failed-once", true),
+                ("1.6.0", true), ("1.5.1", true), ("1.5.0", true), ("1.5.0+failed", true), ("1.5.0+failed-once", true),
                 ("1.4.0", true), (nil, true), (current, false),
             ] as [(String?, Bool)] {
                 let book = Book(
@@ -214,15 +214,31 @@ final class PagesUpgradeTests: XCTestCase {
                 let context = "stored \"\(stamp ?? "none")\", in \(table ?? "no table")"
                 XCTAssertEqual(PageReaderVersions.isOutdated(book), isDue, context)
                 XCTAssertEqual(PageReaderVersions.isDueForPages(book), isDue, context)
-                let mayCheck = stamp == "1.5.1" || (stamp == "1.5.0" && !isReadBetter)
+                let mayCheck = stamp == "1.6.0" || stamp == "1.5.1" || (stamp == "1.5.0" && !isReadBetter)
                 let check = PageReaderVersions.changeToldByText(of: book)
                 XCTAssertEqual(check != nil, mayCheck, context)
                 if let check {
                     XCTAssertFalse(check("No pages."), context)
-                    XCTAssertTrue(check("<!-- page: 1 -->\n\nText."), context)
+                    // 1.6.0 kept the print names already.
+                    XCTAssertEqual(check("<!-- page: 1 -->\n\nText."), stamp != "1.6.0", context)
                 }
             }
         }
+    }
+
+    /// Reader 1.6.0 cut a sentence in two at a blank row at a page's foot, which its text shows. eBraille's paragraphs come
+    /// from its HTML.
+    func testBrailleFromReader160ShowsWhereAPageCutASentence() throws {
+        /// Whether a book in `file` that holds `text` is read again.
+        func isReadAgain(_ text: String, in file: String = "Novel.brf") throws -> Bool {
+            let book = Book(title: "Novel", format: .braille, filePath: "/Users/reader/\(file)", md5Hash: "m", pageReaderVersion: "1.6.0")
+            return try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))(text)
+        }
+        let cut = "They rowed past the\n\n<!-- page: 2 -->\n\nmill before noon."
+        let whole = "They rowed past the mill.\n\n<!-- page: 2 -->\n\nIt was\n<!-- page: 3 -->\nnoon."
+        XCTAssertTrue(try isReadAgain(cut))
+        XCTAssertFalse(try isReadAgain(whole))
+        XCTAssertFalse(try isReadAgain(cut, in: "Novel.ebrl"))
     }
 
     /// A stamp's failure note is read with its version (PG16): a first

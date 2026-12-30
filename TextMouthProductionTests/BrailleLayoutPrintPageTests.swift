@@ -216,6 +216,20 @@ final class BrailleLayoutPrintPageTests: XCTestCase {
         XCTAssertEqual(read.pages.compactMap(\.braillePageLabel), ["1", "2", "3", "4"])
     }
 
+    /// Where the indicator and a line of text have no room, the line left at the page's foot is blank (§1.11.4). A paragraph
+    /// that the print page cuts there reads back whole, and a list that begins with the page stays apart from the text above.
+    func testAParagraphCutAboveABlankLineReadsBackWhole() throws {
+        let format = BraillePageFormat(cellsPerLine: 20, linesPerPage: 6)
+        let before = [paragraph("NORTH", pages: ["1"]), paragraph("SOUTH"), paragraph("EAST")]
+        let cut = before + [paragraph("ABC DEF"), paragraph("GHI JKL", pages: ["2"], isContinuation: true), paragraph("WEST")]
+        let laidOut = BrailleLayout.pages(of: cut, format: format)
+        XCTAssertEqual(laidOut.map { $0.dropLast().last }, ["", ""])
+        XCTAssertEqual(try readBoth(laidOut, format: format).blocks.map { brailleASCII($0.text) }, ["NORTH", "SOUTH", "EAST", "ABC DEF GHI JKL", "WEST"])
+        let list = before + [paragraph("ABC DEF3"), block(.listItem(depth: 1, text: brailleCells("ITEM")), pages: ["2"])]
+        let apart = try readBoth(BrailleLayout.pages(of: list, format: format), format: format)
+        XCTAssertEqual(apart.blocks.map { brailleASCII($0.text) }, ["NORTH", "SOUTH", "EAST", "ABC DEF3", "ITEM"])
+    }
+
     /// Dots 36 can be text. A row with nothing below it but a footer, a
     /// row on its own and a rule in an unpaginated text must all survive.
     func testHyphensNeedTheContextOfAPrintPageChange() throws {

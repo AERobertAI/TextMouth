@@ -134,6 +134,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A centered line, or a centered run of lines, is a level-1 heading.
 - A line at cell 5 is a level-2 heading, and a line at cell 7 is level 3.
 - Paragraphs and list items are found from their indents (see Lists and divided words, below).
+  A blank line at a page's foot doesn't cut a sentence.
 - Page numbers are left out of the text you hear as the book plays.
   When moving by page you can [hear print numbers instead](settings-braille.md#use-print-page-numbers-in-braille-books).
   A Roman numeral that ends the top line is a page number too, and is left out.

@@ -183,8 +183,9 @@ package enum BraillePageAnalyzer {
     /// Braille's ⠐⠣ and ⠐⠜ (Rules of Unified English Braille 2024, §7), and
     /// ⠶ for both in English Braille American Edition and British braille.
     private static let openingParentheses: [[UInt8]] = [[0x10, 0x23], [0x36]]
-    /// The period, ⠲, in every code.
+    /// The period, ⠲, and the colon, ⠒, in every code.
     private static let period: UInt8 = 0x32
+    private static let colon: UInt8 = 0x12
     /// What ends an item's number: a period, or a closing parenthesis.
     private static let numberEndings: [[UInt8]] = [[period], [0x10, 0x1C], [0x36]]
     /// The last cells of a row that ends in punctuation, in every English
@@ -330,7 +331,8 @@ package enum BraillePageAnalyzer {
                 fromPage: pageIndex, width: width, dropsTopBlankRows: measure.dropsPageTopBlankRows,
                 runningHeads: runningHeads, layout: layout)
             pageNumbers.append(numbers)
-            reader.read(kept, onPage: pageIndex)
+            // A letter stands before the number of a print page that goes on (Braille Formats 2016, §1.11.7).
+            reader.read(kept, onPage: pageIndex, beginsPrintPage: numbers.printPageNumber?.hasPrefix("⠼") == true)
         }
         let (blocks, divisions, firstPlaceOfPage) = reader.finish()
 
@@ -1691,6 +1693,8 @@ package enum BraillePageAnalyzer {
         private var lastCell = BraillePageAnalyzer.blank
         /// Whether that row ends an entry of a contents page (FU88).
         private var lastRowEndsEntry = false
+        /// Whether the last page with text ends in blank rows (`goesOnOverBlankFoot`).
+        private var hasBlankFoot = false
         /// The paragraphs since the last break, which may be a list (DR08).
         private var stretch = ListStretch()
         /// The buffer the text of each block is built in, and handed back to
@@ -1910,8 +1914,29 @@ package enum BraillePageAnalyzer {
             return (1...4).contains { row.indent == paragraph.indent + 2 * $0 }
         }
 
-        /// Reads the rows `kept` of page `page`.
-        mutating func read(_ kept: [Row], onPage page: Int) {
+        /// Whether `row`, the first of its page, goes on the open paragraph
+        /// though the page before ends in blank rows.
+        ///
+        /// A layout leaves such rows in the middle of a paragraph where a
+        /// print page ends there: it begins the new one "on the next braille
+        /// page when there is not enough room for the page change indicator
+        /// and one line of text" (Braille Formats 2016, §1.11.4). Others do
+        /// so that no page begins with the last row of a paragraph.
+        ///
+        /// The blank row can as well be the one before a list. So the
+        /// paragraph has to be BANA's, which begins in cell 3 and runs over
+        /// in cell 1, and to stop within a sentence; and its last row has to
+        /// be full, unless a print page ends with it (`beginsPrintPage`).
+        private func goesOnOverBlankFoot(_ row: Row, beginsPrintPage: Bool) -> Bool {
+            guard let paragraph = open, paragraph.headingLevel == nil, paragraph.indent == 2,
+                  (paragraph.runoverIndent ?? 0) == 0, !row.isBlank, row.indent == 0,
+                  !BraillePageAnalyzer.sentenceEnds.contains(lastCell), lastCell != BraillePageAnalyzer.colon else { return false }
+            return beginsPrintPage || couldNotHaveFitted(row)
+        }
+
+        /// Reads the rows `kept` of page `page`, which a print page begins
+        /// with when `beginsPrintPage`.
+        mutating func read(_ kept: [Row], onPage page: Int, beginsPrintPage: Bool) {
             // The guide dots of the two codes whose rules have them; a Chinese ellipsis is the same cells.
             let rows = code == .unified || code == .american
                 ? kept.map { BraillePageAnalyzer.notingGuideDots(of: $0, in: book.cells) } : kept
@@ -2008,10 +2033,14 @@ package enum BraillePageAnalyzer {
             var index = 0
             while index < rows.count {
                 let row = rows[index]
-                // 1. A blank row ends the current block, and a list unless it
+                if index == 0, hasBlankFoot {
+                    hasBlankFoot = false
+                    if !goesOnOverBlankFoot(row, beginsPrintPage: beginsPrintPage) { closeOpenBlock() }
+                }
+                // 1. A blank row ends the current block and a list, unless it
                 // is at the page's foot: the next page's top then tells.
                 if row.isBlank {
-                    closeOpenBlock()
+                    if index > foot { hasBlankFoot = true } else { closeOpenBlock() }
                     if index < foot { endStretch() }
                     previousWasHeading = false
                     index += 1

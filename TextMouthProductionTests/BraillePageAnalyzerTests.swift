@@ -267,6 +267,37 @@ final class BraillePageAnalyzerTests: XCTestCase {
         XCTAssertEqual(structure.pages.last?.printPageNumber, "⠼⠉")
     }
 
+    /// A blank row at a page's foot cuts no sentence: a paragraph from cell 3 that stops within one, on a full row, goes on in
+    /// cell 1 of the next page. So does one that stops on a short row where a print page ends, since the next begins on
+    /// another braille page when its change line and a line of text have no room (Braille Formats 2016, §1.11.4).
+    func testABlankRowAtAPagesFootCutsNoSentence() {
+        /// The blocks of a page whose text ends in `last` above a blank row, and of a page that begins with `first`, beside
+        /// the print page number `print` when there is one.
+        func blocks(_ last: String, _ first: String, print: String = "") -> [BrailleBlock] {
+            let pages = [
+                [rightAligned(print.isEmpty ? "" : "#D", text: "  ONE"), row(2, last), "", rightAligned("#A")],
+                [rightAligned(print, text: first), row(2, "NEW"), rightAligned("#B")],
+            ]
+            return BraillePageAnalyzer.structure(of: pages, formatted: true).blocks
+        }
+        let full = "A PARAGRAPH THAT FILLS ALL OF ITS ROW", short = "A SHORT END"
+        for (last, print) in [(full, ""), (full, "A#D"), (short, "#E")] {
+            XCTAssertEqual(blocks(last, "GOES ON", print: print), [paragraph("ONE"), paragraph(last + " GOES ON"), paragraph("NEW")], "\(last) \(print)")
+        }
+        // A sentence or an introduction that ends there, and a row with room for more in the middle of a print page.
+        for (last, print) in [(full + "4", ""), (full + "3", ""), (short + "4", "#E"), (short + "3", "#E"), (short, ""), (short, "A#D")] {
+            XCTAssertEqual(
+                blocks(last, "GOES ON", print: print), [paragraph("ONE"), paragraph(last), paragraph("GOES ON"), paragraph("NEW")], "\(last) \(print)"
+            )
+        }
+        // Paragraphs in block style are set apart by such rows.
+        let inBlocks = [[row(0, "ONE4"), "", row(0, full), "", rightAligned("#A")], [row(0, "GOES ON"), "", row(0, "NEW"), rightAligned("#B")]]
+        XCTAssertEqual(
+            BraillePageAnalyzer.structure(of: inBlocks, formatted: true).blocks,
+            [paragraph("ONE4"), paragraph(full), paragraph("GOES ON"), paragraph("NEW")]
+        )
+    }
+
     // MARK: Block-style paragraphs
 
     /// A book of block-style paragraphs (the reviewer's `block-style.brf`):

@@ -20,6 +20,7 @@ A print page change further down the page adds no break.
 Which number is which depends on the book's layout (below).
 The analyzer reads centered runs of rows first, so a title of several lines is one level-1 heading, then rows at cell 5 and cell 7 as level-2 and level-3 headings, and the rest as paragraphs, with the runovers of paragraphs and list items, whose stretches it then judges (Lists, below).
 It drops the blank rows at a page's top, except in a book of block-style paragraphs.
+Blank rows at a page's foot don't end a paragraph that begins in cell 3, stops within a sentence, and goes on in cell 1 of the next page (`goesOnOverBlankFoot`): its last row has to be full, or a print page to end there (BF 2016, §1.11.4).
 It also applies three rules of layout.
 - Running heads (see Running heads, below): extractNumbers(fromPage:width:dropsTopBlankRows:runningHeads:) takes the head's row out of the page's text, and takes its left number word as the braille page number when the page's last row held none.
 - Print-page change lines: a Roman numeral word (isRomanNumeralWord: a letter sign or a capital sign, then one to maxNumberWordLength of i, v, x, l, c, d, and m) ends a change line like a number word, so ------;IX is left out of the text.
