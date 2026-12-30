@@ -26,7 +26,8 @@ Contracted British braille keeps its short forms inside longer words, as in "gre
 It spells out "as" in "as'll", which older exports wrote the same way as "z'll".
 Web addresses and file names are in each code's own computer braille, and "æ" and "œ" are two letters each.
 Raised and lowered figures, as in "m²" and "H₂O", have their signs in Unified English Braille and British braille, and are in parentheses in American braille: "H(2)O".
-With a Unified English Braille table, contracted or uncontracted, mathematical equations are written in UEB technical notation rather than their plain reading, falling back to the plain reading for unsupported symbols or spatial layouts such as matrices.
+In Unified English Braille, contracted or not, an [equation](what-textmouth-reads.md#equations) is written in mathematical braille, with the signs for its fractions, roots and powers.
+A matrix, or an equation with a sign that TextMouth can't write this way, stays on one line as in Plain Text, such as `(1, 0; 0, 1)`.
 A note's number stands after an asterisk in American and British braille, as their rules say.
 Print shows a note and a power alike, so TextMouth goes by what stands before it: "the end²", "1945²", and "£500²" have a note, and "m²" and "12²" a power.
 American braille writes "times", "by", and "minus" for × and −, and British braille has a sign for each sign of arithmetic, with a space before it.
@@ -194,6 +195,7 @@ The cut adds no hyphen or continuation indicator yet.
 
 TextMouth reads its own braille back with fewer heading levels than it wrote: levels 1 and 2 are both centered, so they read back as level 1; level 3, at cell 5, as level 2; and levels 4 to 6, at cell 7, as level 3 (see [What TextMouth reads](reads-daisy-and-braille.md)).
 The lines of a stanza read back as one paragraph unless one of them runs over.
+An equation in mathematical braille may read back wrongly, as the tables know only some of its signs.
 
 ## Stop during a braille translation
 <!-- id: export-braille-stop; keys: translation, Stop; src: TextMouth/Services/Export/BrailleExportWriters.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Services/InProcessEngine.swift -->
