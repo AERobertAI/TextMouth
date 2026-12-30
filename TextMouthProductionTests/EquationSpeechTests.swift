@@ -457,6 +457,33 @@ final class EquationSpeechTests: XCTestCase {
         XCTAssertEqual(inputs(chapter, skipping: [SkippedHeading(hidden)]).prepare().text, "a/b")
     }
 
+    /// A cut joins two runs of soft hyphens. Only the second equation
+    /// survives, and the picture sound belongs at the first surviving letter.
+    func testJoiningWordsAcrossACutKeepsThePictureAndEquationInPlace() {
+        let lead = "📘 pre\u{AD}face \u{AD}"
+        let skipped = "O\u{AD}mit a/b "
+        let description = "\u{AD}\u{AD}dia\u{AD}gram\u{AD}"
+        let picture = PictureLine(characterOffset: (lead + skipped).utf16.count, length: description.utf16.count, source: .author)
+        let before = lead + skipped + description + " \u{AD}"
+        let text = before + "a/b\u{AD}.\u{AD} Next"
+        let marks = [picture.characterOffset - 1, before.utf16.count + 3].map { EquationMark(end: $0, payload: fraction.payload) }
+        let speech = ChapterSpeechInputs(
+            chapterIndex: 0, text: text, equations: marks, language: "en",
+            skippedRanges: [lead.utf16.count..<picture.characterOffset], pictures: [picture], notesPictures: true,
+            repeatedSymbolRule: .standard, punctuationPauseLevel: 1, substitutions: .none
+        ).prepare()
+        let note = "📘 preface "
+        let prefix = note + String(PictureNoteMark.character) + "diagram "
+        XCTAssertEqual(speech.text, prefix + "a over b.. Next")
+        let map = speech.offsetMap
+        XCTAssertEqual(map.toModified(lead.utf16.count + 1), note.utf16.count)
+        XCTAssertEqual(map.toModified(picture.characterOffset), note.utf16.count)
+        XCTAssertEqual(map.toOriginal(note.utf16.count + 1), picture.characterOffset + 2)
+        XCTAssertEqual(map.toModified(before.utf16.count + 2), prefix.utf16.count)
+        XCTAssertEqual(map.toOriginal(prefix.utf16.count + 6), before.utf16.count)
+        XCTAssertEqual(map.toOriginal(speech.text.utf16.count - 4), text.utf16.count - 4)
+    }
+
     /// Punctuation inside the generated fraction and outside it gets the
     /// same pause. A rule can change both the prose and the spoken sign.
     func testPausesAndSubstitutionsStillApply() throws {

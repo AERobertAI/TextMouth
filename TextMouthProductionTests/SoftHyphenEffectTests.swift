@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 @testable import TextMouthSearch
 
 /// What a soft hyphen (U+00AD) left inside a word does to the things that read a book's words, measured on
@@ -18,6 +19,74 @@ final class SoftHyphenEffectTests: XCTestCase {
 
     /// The hyphen-minus cell of Unicode braille: dots 3 and 6.
     private let hyphenCell = "\u{2824}"
+
+    // MARK: - Speech
+
+    /// Prepare exactly the written words, with no rendering or system voice.
+    private func speech(_ text: String, rules: SubstitutionPass = .none) -> ReaderViewModel.ChapterSpeech {
+        ChapterSpeechInputs(
+            chapterIndex: 0, text: text, repeatedSymbolRule: .init(style: .repeatEach, threshold: -1, symbols: ""),
+            punctuationPauseLevel: 0, substitutions: rules
+        ).prepare()
+    }
+
+    /// Speech sees a whole word even across several cuts. The stored chapter
+    /// keeps its spelling, including literal entity names and other invisible characters.
+    func testOnlySoftHyphensAreSilent() {
+        let rest = " a-b &shy; &#173; a\u{200B}b\u{2060}c 👩‍🔧 क्‍ष क्‌ष"
+        let source = "\u{AD}Buch\u{AD}\u{AD}laden\u{AD}" + rest
+        let spoken = speech(source)
+        XCTAssertTrue(spoken.text.utf8.elementsEqual(("Buchladen" + rest).utf8))
+        XCTAssertTrue(spoken.inputs.text.utf8.elementsEqual(source.utf8))
+        XCTAssertEqual(spoken.offsetMap.stages.count, 4)
+        let plain = speech(String(repeating: "a\u{A0}b\u{12D}", count: 250_000))
+        XCTAssertEqual(plain.offsetMap.stages.count, 3)
+        XCTAssertFalse(plain.offsetMap.hasChanges)
+        XCTAssertTrue(plain.text.utf8.elementsEqual(plain.inputs.text.utf8))
+    }
+
+    /// Count every surviving UTF-16 unit by hand, including both halves of
+    /// a surrogate pair. Each cut leads to the next surviving unit or the end.
+    func testEveryOffsetInRandomlyDividedWords() {
+        var random = BenchmarkProse(seed: 0xB382)
+        let pieces = ["a", "ß", "你", "🧵", "\u{301}", "\u{200D}", "\u{200B}", " ", "\r", "\n", "\u{AD}", "\u{AD}\u{AD}"]
+        for trial in 0..<4_096 {
+            var source = ""
+            for _ in 0..<random.roll(65) { source += pieces.randomElement(using: &random) ?? "" }
+            let plain = String(source.unicodeScalars.filter { $0.value != 0xAD })
+            var toSpeech = [0], toBook: [Int] = []
+            for (offset, unit) in source.utf16.enumerated() {
+                if unit != 0xAD { toBook.append(offset) }
+                toSpeech.append(toBook.count)
+            }
+            toBook.append(source.utf16.count)
+
+            let spoken = speech(source)
+            let map = spoken.offsetMap
+            guard spoken.text.utf8.elementsEqual(plain.utf8),
+                  toSpeech.indices.map(map.toModified) == toSpeech,
+                  toBook.indices.map(map.toOriginal) == toBook else {
+                XCTFail("""
+                Trial \(trial), \(source.debugDescription) became \(spoken.text.debugDescription), expected \(plain.debugDescription).
+                Book to speech \(toSpeech.indices.map(map.toModified)) vs \(toSpeech), speech to book \(toBook.indices.map(map.toOriginal)) vs \(toBook)
+                """)
+                return
+            }
+        }
+    }
+
+    /// A picture of one letter still belongs to its word. A sound on
+    /// either side of the letter would interrupt that word in direct speech.
+    func testNoPictureSoundDividesAJoinedWord() {
+        for (before, word, after) in [("mar\u{AD}", "k", ""), ("", "m", "\u{AD}\u{AD}ark")] {
+            let letter = PictureLine(characterOffset: before.utf16.count, length: 1, source: .author)
+            let spoken = ChapterSpeechInputs(
+                chapterIndex: 0, text: before + word + after, pictures: [letter], notesPictures: true,
+                repeatedSymbolRule: .standard, punctuationPauseLevel: 0, substitutions: .none
+            ).prepare()
+            XCTAssertEqual(spoken.text, "mark")
+        }
+    }
 
     // MARK: - Search in Book
 

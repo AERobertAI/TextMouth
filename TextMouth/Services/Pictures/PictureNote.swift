@@ -54,9 +54,10 @@ enum PictureNoteMark {
 
     /// Whether the characters on both sides of `place` belong to one word:
     /// two letters or digits, neither of a script that puts no space between
-    /// words.
+    /// words. Look through discretionary breaks that speech removes.
     private static func isInsideWord(_ place: String.Index, of text: String) -> Bool {
-        guard let before = text[..<place].unicodeScalars.last, let after = text[place...].unicodeScalars.first else { return false }
+        guard let before = text[..<place].unicodeScalars.last(where: { $0 != "\u{AD}" }),
+              let after = text[place...].unicodeScalars.first(where: { $0 != "\u{AD}" }) else { return false }
         return [before, after].allSatisfy { scalar in
             (scalar.properties.isAlphabetic || scalar.properties.numericType != nil) && WordScript.script(ofLetter: scalar) == nil
         }

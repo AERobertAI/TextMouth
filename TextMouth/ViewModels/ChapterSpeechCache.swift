@@ -2,6 +2,31 @@ import Foundation
 import TextMouthBase
 import TextMouthParsers
 
+extension String {
+    /// A discretionary line break is silent in speech. Scan for the exact
+    /// UTF-8 pair first so an unmarked chapter needs no copy or map points.
+    var joiningSoftHyphens: (text: String, map: OffsetMap) {
+        guard containsUTF8Byte(0xC2, followedBy: 0xAD) else { return (self, .identity) }
+        var joined = "", cursor = startIndex, offset = 0
+        joined.reserveCapacity(utf8.count)
+        var map = SpanReplacementMap()
+        map.mapsWholeSpans = true
+        // Both edges of a run have the same spoken offset. Seeking into
+        // it reaches the next letter, which maps back past the whole run.
+        while let first = unicodeScalars[cursor...].firstIndex(of: "\u{AD}") {
+            let kept = self[cursor..<first]
+            joined += kept
+            offset += kept.utf16.count
+            cursor = unicodeScalars[first...].firstIndex { $0 != "\u{AD}" } ?? endIndex
+            let end = offset + utf16.distance(from: first, to: cursor)
+            map.replace(sourceRange: offset..<end, withLength: 0)
+            offset = end
+        }
+        joined += self[cursor...]
+        return (joined, map.offsetMap)
+    }
+}
+
 // MARK: - Inputs
 
 /// Everything one chapter's speech is prepared from, as values: the
@@ -82,9 +107,10 @@ struct ChapterSpeechInputs: Equatable, Sendable {
     }
 
     /// Replace only intact readings. Walk the deletions alongside the
-    /// comments so an omitted reading cannot match an earlier copy.
+    /// comments so an omitted reading cannot match an earlier copy. Both
+    /// the end of a reading and the preceding cut move when words join.
     static func expandingEquations(
-        in text: String, marks: [EquationMark], language: String?, filter: OffsetMap = .identity
+        in text: String, marks: [EquationMark], language: String?, filter: OffsetMap = .identity, hyphens: OffsetMap = .identity
     ) -> (String, OffsetMap) {
         guard let language, !marks.isEmpty else { return (text, .identity) }
         var map = SpanReplacementMap(), cache: [String: (reading: String, words: String)] = [:]
@@ -98,14 +124,19 @@ struct ChapterSpeechInputs: Equatable, Sendable {
                 boundary = cut.targetPos
                 cuts = cuts.dropFirst()
             }
-            guard mark.end > delta + max(boundary, copied), mark.payload.utf8.count <= Equation.maximumPayloadBytes else { continue }
-            let end = mark.end - delta
-            guard end <= length, let stop = text.utf16.index(cursor, offsetBy: end - copied, limitedBy: text.endIndex)?.samePosition(in: text),
-                  let spoken = cache[mark.payload] ?? Data(base64Encoded: mark.payload).flatMap({ EquationSpeech.words($0, language: language) })
+            guard mark.end > delta + boundary, mark.payload.utf8.count <= Equation.maximumPayloadBytes else { continue }
+            let end = hyphens.toTarget(mark.end - delta)
+            guard end > copied, end <= length,
+                  let stop = text.utf16.index(cursor, offsetBy: end - copied, limitedBy: text.endIndex)?.samePosition(in: text)
             else { continue }
-            cache[mark.payload] = spoken
+            // MathML can itself hold a discretionary break in a word.
+            if cache[mark.payload] == nil, let data = Data(base64Encoded: mark.payload),
+               let value = EquationSpeech.words(data, language: language) {
+                cache[mark.payload] = (value.reading.joiningSoftHyphens.text, value.words.joiningSoftHyphens.text)
+            }
+            guard let spoken = cache[mark.payload], !spoken.reading.isEmpty, !spoken.words.isEmpty else { continue }
             let start = end - spoken.reading.utf16.count
-            guard start >= boundary, EquationMark.matches(spoken.reading, before: text[cursor..<stop].utf8),
+            guard start >= hyphens.toTarget(boundary), EquationMark.matches(spoken.reading, before: text[cursor..<stop].utf8),
                   let first = text.utf8.index(stop, offsetBy: -spoken.reading.utf8.count).samePosition(in: text) else { continue }
             output += text[cursor..<first]
             let next = text[stop...].first
@@ -119,9 +150,9 @@ struct ChapterSpeechInputs: Equatable, Sendable {
     }
 
     /// The chapter's speech: skipped sections and unspoken pictures' words
-    /// removed, intact equations spoken in words, runs of a repeated
-    /// symbol rewritten, punctuation pauses
-    /// added, the substitution rules applied, then a mark put before each
+    /// removed, words joined across soft hyphens, intact equations spoken in
+    /// words, runs of a repeated symbol rewritten, punctuation pauses added,
+    /// the substitution rules applied, then a mark put before each
     /// description that a sound comes before, with the map through every
     /// stage.
     ///
@@ -138,12 +169,16 @@ struct ChapterSpeechInputs: Equatable, Sendable {
         // picture that stands inside a skipped section.
         let excluded = skippedRanges + silentPictureRanges
         let (filteredText, filterMap) = SkippedSectionFilter.removing(excluded, from: text)
-        let (words, equationMap) = Self.expandingEquations(in: filteredText, marks: equations, language: language, filter: filterMap)
+        let (joined, hyphens) = filteredText.joiningSoftHyphens
+        let (words, equationMap) = Self.expandingEquations(
+            in: joined, marks: equations, language: language, filter: filterMap, hyphens: hyphens
+        )
         let (symbolText, symbolMap) = repeatedSymbolRule.apply(to: words)
         let (pausedText, pauseMap) = ReaderViewModel.applyPunctuationPauses(symbolText, level: punctuationPauseLevel)
         let substituted = substitutions.transform(pausedText)
         var stages = [filterMap, symbolMap, pauseMap]
         if equationMap.hasChanges { stages.insert(equationMap, at: 1) }
+        if hyphens.hasChanges { stages.insert(hyphens, at: 1) }
         let earlierStages = ComposedOffsetMap(stages: stages)
         // An omitted picture's place maps back to the end of the cut,
         // while a surviving one maps back to itself. Use the two binary

@@ -40,9 +40,9 @@ extension String {
 
     /// Whether two adjacent bytes occur in this order, even inside a
     /// Character. Resume at the second byte so "!![" still contains "![".
-    func containsUTF8Byte(_ byte: UInt8, followedBy next: UInt8) -> Bool {
-        var text = self
-        return text.withUTF8 { bytes in
+    /// Search bridged strings in place too, without making a UTF-8 copy.
+    package func containsUTF8Byte(_ byte: UInt8, followedBy next: UInt8) -> Bool {
+        let found = utf8.withContiguousStorageIfAvailable { bytes in
             var start = 0
             while let index = ByteSearch.firstIndex(of: byte, in: bytes, from: start) {
                 start = index + 1
@@ -50,6 +50,7 @@ extension String {
             }
             return false
         }
+        return found ?? (utf8.firstRange(of: [byte, next]) != nil)
     }
 
     /// The lines of this string, split at each line feed Character and keeping
