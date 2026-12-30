@@ -1054,9 +1054,11 @@ final class SealedBookTests: XCTestCase {
     func testASaveAtTheExchangeSurvivesEveryPasswordOperation() throws {
         let plain = try makeBook()
         let note = plain.tmbDirectory.appendingPathComponent("note from another window")
-        let arriving = Data("Keep the two longer screws.".utf8)
-        // The write is made on the old side immediately before the swap.
+        var arriving = Data()
+        // The write is made on the old side immediately before the swap, and
+        // is a new one at each attempt, so no attempt finds the book at rest.
         func lateSave(_ stage: URL, _ package: URL) -> Int32? {
+            arriving = Data("Keep the longer screws, \(UUID().uuidString).".utf8)
             do { try SavedFile.write(arriving, to: note) } catch { return EIO }
             return SavedFile.swapItems(stage, package)
         }
@@ -1070,6 +1072,62 @@ final class SealedBookTests: XCTestCase {
             XCTAssertEqual(try Data(contentsOf: note), arriving)
             XCTAssertNoThrow(try held.read(wrapped.book.bookFileURL))
             try FileManager.default.removeItem(at: note)
+        }
+    }
+
+    /// A save during one attempt is taken along by the next: the listener is
+    /// not refused because the launch wrote the book's record meanwhile. A
+    /// save that goes on ends the attempts with the book as it was.
+    func testOneSaveMeanwhileOnlyBeginsTheExchangeAgain() throws {
+        let plain = try makeBook()
+        let note = plain.tmbDirectory.appendingPathComponent("note from another window")
+        let arriving = Data("Keep the two longer screws.".utf8)
+        var swaps = 0
+        func saveOnce(_ stage: URL, _ package: URL) -> Int32? {
+            swaps += 1
+            if swaps == 1 { do { try SavedFile.write(arriving, to: note) } catch { return EIO } }
+            return SavedFile.swapItems(stage, package)
+        }
+        let wrapped = try BookProtection.apply(.protect(password), to: plain, swap: saveOnce)
+        XCTAssertEqual(swaps, 2)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: note.path), "the note went into the protected file")
+        swaps = 0
+        let held = try XCTUnwrap(wrapped.file)
+        let late = Data("And the washers.".utf8)
+        let restored = try BookProtection.apply(.remove(held), to: wrapped.book, swap: { stage, package in
+            swaps += 1
+            if swaps == 1 { do { try SavedFile.write(late, to: note.appendingPathExtension("2")) } catch { return EIO } }
+            return SavedFile.swapItems(stage, package)
+        })
+        XCTAssertEqual(swaps, 2)
+        XCTAssertEqual(try Data(contentsOf: note), arriving)
+        XCTAssertEqual(try Data(contentsOf: note.appendingPathExtension("2")), late)
+        XCTAssertEqual(try Data(contentsOf: restored.book.bookFileURL), words)
+
+        // One attempt alone refuses, in no words about a damaged file.
+        try FileManager.default.removeItem(at: note)
+        swaps = 0
+        XCTAssertThrowsError(try BookProtection.apply(.protect(password), to: restored.book, attempts: 1, swap: saveOnce)) {
+            XCTAssertEqual($0 as? ProtectionRemoval.Failure, .couldNotWrite)
+        }
+        XCTAssertEqual(swaps, 1)
+    }
+
+    /// The record is written while the new file is being made, before any
+    /// swap: that is a save, not a damaged book.
+    func testARecordSavedWhileTheBookIsSealedIsNoDamage() throws {
+        let book = try makeBook()
+        let stale = try SealedBook(book, inventory: SealedBook.inventory(in: book.tmbDirectory))
+        for longer in [true, false] {
+            let record = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)
+            let saved = try Data(contentsOf: record)
+            try SavedFile.write(longer ? saved + Data(" ".utf8) : saved.dropLast(), to: record)
+            let target = try makeSandboxDirectory("Sealing").appendingPathComponent("Desk.sealed")
+            XCTAssertThrowsError(try stale.seal(book.tmbDirectory, to: target, password: password)) {
+                XCTAssertEqual($0 as? ProtectionRemoval.Failure, .couldNotWrite)
+            }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
+            try SavedFile.write(saved, to: record)
         }
     }
 
