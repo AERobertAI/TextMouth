@@ -237,7 +237,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             books: [sameID, first, sameFile, repeatedID, second, Self.bareBook("Tables")], failures: []
         )
         var sizes: [Int] = []
-        let updates = model.$library.dropFirst().sink { sizes.append($0.books.count) }
+        let updates = model.libraryPublisher.dropFirst().sink { sizes.append($0.books.count) }
         defer { updates.cancel() }
 
         model.completeZIPImport(result, originalURL: archive, folderPath: "")

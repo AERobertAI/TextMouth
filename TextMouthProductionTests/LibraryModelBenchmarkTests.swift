@@ -189,7 +189,7 @@ final class LibraryModelBenchmarkTests: XCTestCase {
         var modelPublishes = 0
         var progressPublishes = 0
         let watchers = [
-            model.$library.dropFirst().sink { _ in libraryUpdates += 1 },
+            model.libraryPublisher.dropFirst().sink { _ in libraryUpdates += 1 },
             model.objectWillChange.sink { modelPublishes += 1 },
             model.textExtraction.objectWillChange.sink { progressPublishes += 1 }
         ]

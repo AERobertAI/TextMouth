@@ -1194,7 +1194,7 @@ final class ReaderViewModel: ObservableObject {
             .sink { [weak self] _ in self?.claimReadingListRequest() }
             .store(in: &cancellables)
         // Published as each change is made, with the library as it will be.
-        libraryViewModel.$library
+        libraryViewModel.libraryPublisher
             .sink { [weak self] library in self?.followReadingList(in: library) }
             .store(in: &cancellables)
         // The book marked played by hand (a feed item) while it is read from

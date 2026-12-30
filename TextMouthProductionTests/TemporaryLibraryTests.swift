@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import TextMouth
 @testable import TextMouthArchives
@@ -339,7 +340,12 @@ final class TemporaryLibraryTests: XCTestCase {
         folders.append(try XCTUnwrap(home.directory))
         let model = LibraryViewModel(home: home)
         model.save()
+        var seen: [Library] = []
+        let observation = model.libraryPublisher.sink { seen.append($0) }
         model.library = Library()
+        observation.cancel()
+        XCTAssertEqual(seen.map(\.home), [home, home])
+        for value in seen { XCTAssertFalse(Writer.saveAndWait(value)) }
         XCTAssertEqual(model.library.home, home)
         XCTAssertFalse(Writer.saveAndWait(model.library))
         model.save()

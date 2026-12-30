@@ -50,6 +50,7 @@ Beside it, contentIndex.json holds the content index alone, compact with sorted 
 On Mac and iPhone, a `LibraryHome` tells the model and its books where their changes belong.
 The default, `LibraryHome.shared`, follows the listener's data folder when it moves.
 The home travels with a copy of a book or library in memory.
+The model puts its home on an empty replacement before `libraryPublisher` sends it to readers.
 It adds no field to the listener's index or package records.
 
 For a temporary book, pass the same result of `try LibraryHome.temporary()` to `LibraryViewModel(home:)` and the book's initializer.

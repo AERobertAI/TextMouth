@@ -141,21 +141,30 @@ final class LibraryViewModel: ObservableObject {
     let home: LibraryHome
     /// The Mac uses the system Trash and never scans the phone's store.
     var recentlyDeleted: RecentlyDeletedBooks?
-    /// Every change is offered first to `listCache`, so no Library window
-    /// reads a list derived from the library before it (TODO PERF10), then
-    /// to `bookUpdates`, which keeps the readers with a book open up to date
-    /// with its row (TODO P10).
     /// Where the Library window, on the iPhone the Library screen, is now:
     /// the view and folder it shows, which it sets as it moves and Search
     /// Library's "Search in" reads (DR02); nil until a Library has shown.
     /// With several Library windows open it is the one that moved last.
     var shownLocation: LibraryLocation?
 
-    @Published var library: Library {
+    /// Published sends the new value before didSet. Even the first subscriber
+    /// to see a reset must receive a library that still owns its home.
+    var library: Library {
+        get { libraryValue }
+        set {
+            var value = newValue
+            value.keepPrivateHome(home)
+            libraryValue = value
+        }
+    }
+    /// Each change, including the initial value, as the reader sees it.
+    var libraryPublisher: Published<Library>.Publisher { $libraryValue }
+
+    /// Offer the change to the list cache before updating the open readers.
+    @Published private var libraryValue: Library {
         didSet {
-            if home != .shared && library.home != home { library.keepPrivateHome(home) }
-            listCache.libraryDidChange(from: oldValue, to: library)
-            bookUpdates.libraryDidChange(library)
+            listCache.libraryDidChange(from: oldValue, to: libraryValue)
+            bookUpdates.libraryDidChange(libraryValue)
             // The sync's recorder compares the library with what it last
             // recorded, a moment after the last change; inert until a sync
             // folder is set up (FR43).
@@ -748,7 +757,7 @@ final class LibraryViewModel: ObservableObject {
         home: LibraryHome = .shared
     ) {
         self.home = home
-        library = Library(home: home)
+        libraryValue = Library(home: home)
         recentlyDeleted = home == .shared && ThisDevice.isPhone ? RecentlyDeletedBooks() : nil
         self.importProgress = importProgress
         runsBackgroundWork = initializeServices && home == .shared

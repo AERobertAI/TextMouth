@@ -263,7 +263,7 @@ final class LibraryCloudRefresher {
         // such as a new reading position, that leaves every package where
         // it was. The library publishes its new value before storing it; the
         // refresh reads the library later, once it is stored.
-        library.$library
+        library.libraryPublisher
             .map { $0.books.map(BookPackagePlace.init) }
             .removeDuplicates()
             .dropFirst()
