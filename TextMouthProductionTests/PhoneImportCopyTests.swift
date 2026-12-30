@@ -640,18 +640,27 @@ final class PhoneImportCopyTests: XCTestCase {
     }
 
     /// A list with a missing selected member stays out as a unit. Its other
-    /// track cannot become a separate book. The unrelated text can come in.
+    /// track cannot become a separate book. The unrelated audio beside
+    /// the list and the text can both come in, in their original order.
     func testAnIncompleteSelectionDoesNotSplitTheListIntoTracks() throws {
         let folder = try makeSandboxDirectory("PhonePartialList")
         let list = folder.appendingPathComponent("Talk.m3u")
         let track = folder.appendingPathComponent("First.mp3")
+        let extra = folder.appendingPathComponent("Other.mp3")
         let text = folder.appendingPathComponent("Notes.txt")
         let missing = folder.appendingPathComponent("Second.mp3")
         try Data("First.mp3\nSecond.mp3".utf8).write(to: list)
         try Data([1]).write(to: track)
+        try Data([2]).write(to: extra)
         try Data("Notes".utf8).write(to: text)
-        let copies = try scratchCopies([track, list, text, missing], in: folder)
-        XCTAssertEqual(copies.map(\.lastPathComponent), ["Notes.txt"])
+        let sources = [track, list, text, missing, extra]
+        let copies = try scratchCopies(sources, in: folder)
+        XCTAssertEqual(copies.map(\.lastPathComponent), ["Notes.txt", "Other.mp3"])
+
+        // The missing selection need not belong to the list at all.
+        try Data("First.mp3".utf8).write(to: list)
+        let complete = try scratchCopies(sources, in: folder)
+        XCTAssertEqual(complete.map(\.lastPathComponent), ["Talk.m3u", "Notes.txt", "Other.mp3"])
     }
 
     /// Cancelling between files must not turn previous copies or pending

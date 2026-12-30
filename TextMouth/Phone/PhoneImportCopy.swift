@@ -756,15 +756,37 @@ final class PhoneImportCopyRun {
         guard !cancellation.isCancelled else { return finish(.cancelled) }
         var index = start
         while index < items.count, failures[index] != nil { index += 1 }
-        coordinate(at: index)
+        guard index == items.count, !failures.isEmpty else { return coordinate(at: index) }
+        // A playlist shares its scratch tree with unrelated audio. Where
+        // its members are known, leave out only the incomplete book.
+        let items = items, staged = staged, folders = folders, cancellation = cancellation
+        workQueue.async {
+            var omit = Set<Int>()
+            let groups = items.indices.grouped { folders[$0].root }
+            for group in groups.values where group.contains(where: { staged[$0] == nil }) {
+                if cancellation.isCancelled { break }
+                guard let place = group.first(where: { staged[$0].map(M3UPlaylist.isPlaylist) == true }),
+                      let url = staged[place], let list = try? M3UPlaylist.read(at: url),
+                      group.allSatisfy({ $0 == place || BookFormat.audio.fileExtensions.contains((items[$0].name as NSString).pathExtension.lowercased()) })
+                else { omit.formUnion(group); continue }
+                let resolved = list.resolve(inFolder: url.deletingLastPathComponent())
+                let paths = Set(resolved.tracks.map { $0.url.path })
+                let members = group.filter { staged[$0].map { paths.contains($0.resolvingSymlinksInPath().path) } == true }
+                if resolved.skipped.contains(where: { $0.reason == .missing }) || paths.count != members.count {
+                    omit.insert(place)
+                    omit.formUnion(members)
+                }
+            }
+            DispatchQueue.main.async { [omit] in self.coordinate(at: items.count, omitting: omit) }
+        }
     }
 
     /// Coordinate one item, or resolve the complete books after the final copy.
-    private func coordinate(at index: Int) {
+    private func coordinate(at index: Int, omitting incomplete: Set<Int> = []) {
+        guard !cancellation.isCancelled else { return finish(.cancelled) }
         guard index < items.count else {
-            let incomplete = Set(failures.keys.map { folders[$0].root })
             for (place, item) in items.enumerated() {
-                if let copy = staged[place], !incomplete.contains(folders[place].root) {
+                if let copy = staged[place], !incomplete.contains(place) {
                     copies.append(copy)
                     copiedSources.append(item.source)
                 } else {
