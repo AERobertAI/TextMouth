@@ -542,7 +542,8 @@ enum FormattedTextScript {
         }
         // A web page saved with a dialog open shuts off the text behind it,
         // or holds VoiceOver in the dialog, which nothing here could close.
-        for (const name of ['inert', 'aria-modal']) {
+        // One that could be edited would take what is typed for its text.
+        for (const name of ['inert', 'aria-modal', 'contenteditable']) {
           document.querySelectorAll('[' + name + ']').forEach((element) => element.removeAttribute(name));
         }
 

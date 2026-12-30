@@ -134,6 +134,7 @@ The book's style never hides a word that is read aloud.
   A press on the summary plays from there and closes nothing (`listen`).
 - The changes are made before the page's changes are counted (`state`'s `otherChanges`).
 - `prepare` takes `inert` and `aria-modal` out of the page: a web page saved with a dialog open would keep VoiceOver from the text behind it.
+  It takes out `contenteditable` too, so nobody types into a book's page.
 - Before removing `aria-hidden` from an element around a spoken word, the script passes it to the element's children.
   This exposes every part of the word to VoiceOver while keeping pictures, labels and links in neighboring elements hidden.
 

@@ -305,6 +305,16 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertEqual(languages, "en,en,de,en")
     }
 
+    /// A page saved out of an editor (`contenteditable`) could be typed into, which changed the words shown.
+    @MainActor
+    func testNobodyTypesIntoABooksPage() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        try await load("<html><body contenteditable><p>One.</p></body></html>", reading: "One.", in: page)
+        let found = await page.script("return [textmouth.focusBlock(0), document.querySelector('p').isContentEditable]") as? [Bool]
+        XCTAssertEqual(found, [true, false])
+    }
+
     /// A web page saved with a dialog open kept VoiceOver and the keyboard from the text behind it, which is read aloud.
     @MainActor
     func testADialogInASavedPageShutsNothingOff() async throws {
