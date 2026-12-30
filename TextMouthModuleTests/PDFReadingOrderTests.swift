@@ -255,6 +255,42 @@ final class PDFReadingOrderTests: XCTestCase {
         XCTAssertEqual(text.split(separator: "\n"), ["C", "# C++ en français", "Keep the manual."])
     }
 
+    /// A section number can occupy its own line. Match the whole title
+    /// despite the missing space, a typeset apostrophe or a fourth line.
+    func testPrintedOutlineTitlesAcrossSeveralLines() throws {
+        let outline = PDFFixtures.outline([
+            ("IV.Die Prüfung", 0), ("Reader's guide", 0), ("Using the index at the back of a book", 0)
+        ])
+        let url = try PDFFixtures.makePDF(for: self, outline: outline) { context, _ in
+            let lines = [
+                "Begin here.", "IV.", "Die Prüfung", "Start with a number.",
+                "READER’S GUIDE", "Use the menus.", "Using the", "index at the", "back of", "a book", "End here."
+            ]
+            for (index, line) in lines.enumerated() {
+                PDFFixtures.drawText(line, size: 12, at: CGPoint(x: 60, y: 720 - 20 * index), in: context)
+            }
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+        XCTAssertEqual(text.split(separator: "\n"), [
+            "Begin here.", "# IV.Die Prüfung", "Start with a number.", "# Reader's guide", "Use the menus.",
+            "# Using the index at the back of a book", "End here."
+        ])
+    }
+
+    /// Do not turn two numbers into a decimal or move words across rows
+    /// to match a bookmark. Both destinations have no printed title.
+    func testOutlineDoesNotCombineSeparateNumbersOrReverseRows() throws {
+        let outline = PDFFixtures.outline([("1.25", 0), ("Last name", 0)])
+        let url = try PDFFixtures.makePDF(for: self, outline: outline) { context, _ in
+            PDFFixtures.drawText("1.", size: 16, at: CGPoint(x: 60, y: 710), in: context)
+            PDFFixtures.drawText("25", size: 12, at: CGPoint(x: 60, y: 675), in: context)
+            PDFFixtures.drawText("Name", size: 16, at: CGPoint(x: 60, y: 630), in: context)
+            PDFFixtures.drawText("Last", size: 12, at: CGPoint(x: 60, y: 595), in: context)
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+        XCTAssertEqual(text.split(whereSeparator: \.isWhitespace).joined(separator: " "), "# 1.25 # Last name 1. 25 Name Last")
+    }
+
     /// The outline starts on page two. A cover printed across two lines
     /// is a single stop. A pair of labels set well apart is not a title.
     func testOutlinedPDFCanHaveACoverBeforeItsFirstBookmark() throws {

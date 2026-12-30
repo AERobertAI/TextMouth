@@ -1596,22 +1596,34 @@ package enum PDFTextParser {
         _ entries: [OutlineEntry], on page: PDFPage, in lines: inout [TextLine]
     ) -> [OutlineEntry] {
         guard !entries.isEmpty, let text = page.string else { return entries }
-        // Match the plain print, without Markdown emphasis. Only the
-        // geometry checks need UTF-16 ranges. Split once here, preserving
-        // punctuation and word boundaries so that C and C++ differ.
-        let keys = text.components(separatedBy: "\n").map { $0.whitespaceCollapsed.lowercased() }.filter { !$0.isEmpty }
+
+        /// The outline can use straight apostrophes and the page curly
+        /// ones. Keep other punctuation so that C and C++ differ.
+        func titleKey(_ text: String) -> String {
+            text.whitespaceCollapsed.lowercased().foldingApostrophes()
+        }
+        // Use the plain print, without Markdown emphasis.
+        let keys = text.components(separatedBy: "\n").map(titleKey).filter { !$0.isEmpty }
         guard keys.count == lines.count else { return entries }
 
-        var pending = Dictionary(grouping: entries.indices.reversed()) { entries[$0].title.whitespaceCollapsed.lowercased() }
+        var pending = Dictionary(grouping: entries.indices.reversed()) { titleKey(entries[$0].title) }
         var placed: [Int: Int] = [:]
         var start = 0
         while start < lines.count && !pending.isEmpty {
-            // Try a whole line first, then a title wrapped onto two or three.
+            // Try a whole line first. A narrow column can wrap a title
+            // over four lines. Bound the work even for a very long outline.
             var key = ""
             var end = start
-            for index in start..<min(lines.count, start + 3) {
+            for index in start..<min(lines.count, start + 4) {
                 if index > start { key += " " }
                 key += keys[index]
+                // The section number can stand on its own line with no
+                // space after its dot in the outline. Never join decimals.
+                if index > start, keys[start].last == ".", keys[start + 1].first?.isLetter == true,
+                   pending[key] == nil {
+                    let closed = keys[start] + keys[(start + 1)...index].joined(separator: " ")
+                    if pending[closed] != nil { key = closed }
+                }
                 guard let match = pending[key]?.popLast() else { continue }
                 if pending[key]?.isEmpty == true { pending[key] = nil }
                 let entry = entries[match]
