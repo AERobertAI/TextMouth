@@ -83,6 +83,22 @@ final class TemporaryBookImportTests: TemporaryBookTestCase {
         }
     }
 
+    /// Whoever names one of an archive's books by its path there, as a reload does, gets that one and is asked nothing.
+    func testTheBookThatIsNamedInItsArchiveIsMade() throws {
+        let archive = try zip("Papers.zip", [
+            TestZIPEntry("Harbour.txt", Data("Nine boats.".utf8)), TestZIPEntry("Old/Moorings.md", Data("Ten buoys.".utf8)),
+        ])
+        var chosen = WebSource(address: try XCTUnwrap(URL(string: "https://example.invalid/papers")))
+        chosen.archiveMember = ["Old/Moorings.md"]
+        let home = try LibraryHome.temporary()
+        defer { home.remove() }
+        let book = try ImportRun.$home.withValue(home) {
+            try FileImportService.reloadArchive(at: archive, web: WebImportOrigin(source: chosen), toFolder: "", observer: nil)
+        }
+        XCTAssertTrue(book.home == home)
+        XCTAssertTrue(try text(of: book).contains("Ten buoys."))
+    }
+
     // MARK: - The listener's item
 
     /// Whatever "After Importing a Book" says, the item is the same to the byte, date and link once it has become a

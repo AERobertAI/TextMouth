@@ -3214,10 +3214,6 @@ enum FileImportService {
         case .cancelled:
             result = ZipImportResult(books: [], failures: [], cancellation: .whileExtracting)
         case .found(let candidates, let root):
-            // A private home takes one book, and which one is not for the import to say.
-            if ImportRun.home != .shared, candidates.books.count > 1 {
-                throw SeveralBooksFound(names: candidates.books.map(\.lastPathComponent))
-            }
             // A reload imports just the requested book, never a namesake,
             // a package with its own ID and notes, or a whole second batch.
             // Compare only with paths found by the ordinary, bounded search.
@@ -3236,6 +3232,10 @@ enum FileImportService {
                 }
                 let copy = try importFileWithReport(from: file, checksum: checksum, toFolder: folderPath, web: web)
                 return ZipImportResult(books: [copy.book], failures: [])
+            }
+            // A private home takes one book, and which of several is not for the import to say.
+            if ImportRun.home != .shared, candidates.books.count > 1 {
+                throw SeveralBooksFound(names: candidates.books.map(\.lastPathComponent))
             }
             let imported = importSupportedFiles(
                 candidates.books,
