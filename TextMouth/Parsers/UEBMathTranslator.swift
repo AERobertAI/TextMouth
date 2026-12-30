@@ -95,12 +95,12 @@ package struct UEBMathTranslator {
     private static let openFences = ["(": "⠐⠣", "[": "⠨⠣", "{": "⠸⠣", "⟨": "⠈⠣", "〈": "⠈⠣"]
     private static let closeFences = [")": "⠐⠜", "]": "⠨⠜", "}": "⠸⠜", "⟩": "⠈⠜", "〉": "⠈⠜"]
 
-    /// Function names and Grade 2 contracted forms outside Grade 1 mode (GTM 9.3–9.8).
+    /// Function names and Grade 2 contracted forms outside Grade 1 mode (GTM 9.3–9.8, RUEB 10.6.5, 10.12).
     private static let functionContracted = signTable(
-        "sin ⠎⠔ sinh ⠎⠔⠓ cosh ⠉⠕⠩ sech ⠎⠑⠡ cosech ⠉⠕⠎⠑⠡ coth ⠉⠕⠹ arcsin ⠜⠉⠎⠔ arccos ⠜⠉⠉⠕⠎ arctan ⠜⠉⠞⠁⠝ arcsec ⠜⠉⠎⠑⠉ arccosec ⠜⠉⠉⠕⠎⠑⠉ arccot ⠜⠉⠉⠕⠞ min ⠍⠔ inf ⠔⠋ arg ⠜⠛ ker ⠅⠻" // l10n: no (UEB function contractions)
+        "sin ⠎⠔ sinh ⠎⠔⠓ cosh ⠉⠕⠩ sech ⠎⠑⠡ cosech ⠉⠕⠎⠑⠡ csch ⠉⠎⠡ coth ⠉⠕⠹ arcsin ⠜⠉⠎⠔ arccos ⠜⠉⠉⠕⠎ arctan ⠜⠉⠞⠁⠝ arcsec ⠜⠉⠎⠑⠉ arccosec ⠜⠉⠉⠕⠎⠑⠉ arccot ⠜⠉⠉⠕⠞ min ⠍⠔ inf ⠔⠋ arg ⠜⠛ ker ⠅⠻" // l10n: no (UEB function contractions)
     )
     private static let functionNames = Set(functionContracted.keys).union(
-        "cos tan cot sec csc cosec tanh csch log ln lg exp lim limit lm lt max sup det dim mod gcd cis re im pr prob".split(separator: " ").map(String.init) // l10n: no (math function names)
+        "cos tan cot sec csc cosec tanh log ln lg exp lim limit lm lt max sup det dim mod gcd cis re im pr prob".split(separator: " ").map(String.init) // l10n: no (math function names)
     )
 
     /// RUEB 10.9 and Appendix 1. The 49 all-letter shortforms and the
@@ -120,7 +120,7 @@ package struct UEBMathTranslator {
     )
     /// GTM 1.7.5. A word can change the indicators for its whole expression.
     /// Admit short labels and known units. Leave longer prose to liblouis.
-    private static let units = Set("mph kph rpm lbs tsp tbsp mol mmol kcal khz mhz kpa mpa hpa mmhg".split(separator: " ").map(String.init)) // l10n: no (unit abbreviations)
+    private static let units = Set("mph kph rpm lbs tsp tbsp mol mmol kcal kwh khz mhz kpa mpa hpa mmhg".split(separator: " ").map(String.init)) // l10n: no (unit abbreviations, RUEB 10.12.1)
     private static let contractedPairs = Set("as be do go it of so us ch gh sh th wh ed er ou ow st ar en in".split(separator: " ").map(String.init)) // l10n: no (RUEB 10.1–6)
 
     // MARK: Reading the tree

@@ -372,6 +372,12 @@ final class UEBMathTranslatorTests: XCTestCase {
             ("<mi>ozBrl</mi>", "⠕⠵⠠⠃⠗⠇", "⠰⠰⠕⠵⠠⠃⠗⠇"),
             ("<mi>GrtX</mi>", "⠠⠛⠗⠞⠠⠭", "⠰⠠⠛⠗⠞⠠⠭"),
             ("<mi>QkT</mi>", "⠠⠟⠅⠠⠞", "⠰⠠⠟⠅⠠⠞"),
+            // RUEB 10.12.1–2. Use ch in the hyperbolic function, but keep
+            // the letters in kilowatt hours. As in arccosine (10.6.5),
+            // the prefix arc and the following function keep both c's.
+            ("<mi>csch</mi>", "⠉⠎⠉⠓", "⠉⠎⠡"),
+            ("<mi>arccos</mi>", "⠁⠗⠉⠉⠕⠎", "⠜⠉⠉⠕⠎"),
+            ("<mtext>kWh</mtext>", "⠅⠠⠺⠓", "⠅⠠⠺⠓"),
             // GTM 1.6. A string of capitals remains uncontracted.
             ("<mi>SIN</mi><mi>θ</mi>", "⠠⠠⠎⠊⠝⠨⠹", "⠠⠠⠎⠊⠝⠨⠹"),
             // The lower wordsign for inches cannot touch a full stop (RUEB 10.5).
