@@ -752,6 +752,16 @@ package enum PDFTextParser {
         }
     }
 
+    /// Short section numbers, from a chapter to a label such as 2.3.14.
+    /// A year or an empty component is not a section number.
+    private static func sectionDepth(_ label: Substring) -> Int? {
+        let parts = label.split(separator: ".", maxSplits: 3, omittingEmptySubsequences: false)
+        guard (1...3).contains(parts.count), parts.allSatisfy({
+            (1...2).contains($0.count) && $0.allSatisfy(\.isWholeNumber)
+        }) else { return nil }
+        return parts.count
+    }
+
     /// In papers the size of a section title can be within a point of
     /// that of the prose. Look for a word centred over a full line of
     /// text or a numbered title aligned to the left of what follows.
@@ -768,10 +778,8 @@ package enum PDFTextParser {
             let parts = title.split(separator: " ", maxSplits: 1)
             guard let first = parts.first, let words = parts.last, words.first?.isUppercase == true,
                   words.allSatisfy({ $0.isLetter || $0 == " " }) else { continue }
-            let number = first.split(separator: ".", omittingEmptySubsequences: false)
-            let numbered = parts.count > 1 && number.count <= 3 && number.allSatisfy {
-                (1...2).contains($0.count) && $0.allSatisfy(\.isNumber)
-            }
+            let depth = parts.count > 1 ? sectionDepth(first) : nil
+            let numbered = depth != nil
             guard numbered || (parts.count == 1 && next.text.count >= 32),
                   let a = layout.box(index), let b = layout.box(index + 1),
                   (1.4...2.4).contains((a.midY - b.midY) / line.fontSize),
@@ -789,7 +797,7 @@ package enum PDFTextParser {
 
             lines[index].text = title
             lines[index].isHeading = true
-            lines[index].headingLevel = opening ? 1 : min(6, 3 + number.count)
+            lines[index].headingLevel = opening ? 1 : 3 + (depth ?? 1)
             if opening { return }
         }
     }
@@ -1608,6 +1616,7 @@ package enum PDFTextParser {
         guard keys.count == lines.count else { return entries }
 
         var pending = Dictionary(grouping: entries.indices.reversed()) { outlineKey(entries[$0].title) }
+        lazy var exact = Set(keys)
         var placed: [Int: Int] = [:]
         var layout = Layout(page: page, count: lines.count, known: [])
         /// A shadow repeats a line almost exactly on top of itself. The
@@ -1647,10 +1656,25 @@ package enum PDFTextParser {
                         key = swapped
                     }
                 }
+                // The outline may omit a section number printed with the
+                // title. A number on its own line could be a page number.
+                var prefix = ""
+                if index == start, key.first?.isNumber == true, pending[key] == nil,
+                   let space = key.firstIndex(of: " ") {
+                    let number = key[..<space]
+                    let title = String(key[key.index(after: space)...])
+                    // Prefer an exact line elsewhere on the page. A
+                    // quantity such as "4 Orders" can precede "Orders".
+                    if pending[title] != nil, !exact.contains(title),
+                       sectionDepth(number.last == "." ? number.dropLast() : number) != nil {
+                        prefix = String(key[...space])
+                        key = title
+                    }
+                }
                 guard let match = pending[key]?.popLast() else { continue }
                 if pending[key]?.isEmpty == true { pending[key] = nil }
                 let entry = entries[match]
-                lines[start].text = entry.title
+                lines[start].text = prefix + entry.title
                 lines[start].isHeading = true
                 lines[start].headingLevel = min(6, entry.level + 1)
                 end = index

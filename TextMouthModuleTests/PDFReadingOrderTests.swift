@@ -289,6 +289,54 @@ final class PDFReadingOrderTests: XCTestCase {
         XCTAssertEqual(text.split(separator: "\n"), ["# Editor's choice"])
     }
 
+    /// In papers and manuals the printed section number is often
+    /// missing from the bookmark. Keep the number in its heading, once.
+    func testPrintedSectionNumbersBelongToTheirOutlineTitles() throws {
+        let outline = PDFFixtures.outline([("Overview", 0), ("By bus", 0), ("Fares", 0)])
+        let url = try PDFFixtures.makePDF(for: self, outline: outline) { context, _ in
+            let lines = [
+                "Start here.", "1. OVERVIEW", "Two routes cross the city.",
+                "2 By bus", "Bring a ticket.", "2.1 Fares", "See section 2.1.", "2.1 Fares"
+            ]
+            for (index, line) in lines.enumerated() {
+                PDFFixtures.drawText(line, size: 12, at: CGPoint(x: 60, y: 720 - 22 * index), in: context)
+            }
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+        XCTAssertEqual(text.split(whereSeparator: \.isWhitespace).joined(separator: " "),
+                       "Start here. # 1. Overview Two routes cross the city. # 2 By bus Bring a ticket. "
+                       + "# 2.1 Fares See section 2.1. 2.1 Fares")
+    }
+
+    /// A date, fraction or the beginning of a sentence should stay
+    /// in the body even when the next word matches the bookmark.
+    func testOutlineTitleDoesNotConsumeANumberedBodyLine() throws {
+        let outline = PDFFixtures.outline([("Orders", 0)])
+        let url = try PDFFixtures.makePDF(for: self, outline: outline) { context, _ in
+            let lines = ["2026 Orders", "1..2 Orders", "½ Orders", "3 Orders were late.", "4 Orders", "Send a copy."]
+            for (index, line) in lines.enumerated() {
+                PDFFixtures.drawText(line, size: 12, at: CGPoint(x: 60, y: 720 - 22 * index), in: context)
+            }
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+        XCTAssertEqual(text.split(whereSeparator: \.isWhitespace).joined(separator: " "),
+                       "2026 Orders 1..2 Orders ½ Orders 3 Orders were late. # 4 Orders Send a copy.")
+    }
+
+    /// A quantity may look like a section number. The full title on
+    /// another line is stronger evidence of where the heading goes.
+    func testExactOutlineTitleTakesPrecedenceOverAQuantity() throws {
+        let outline = PDFFixtures.outline([("Orders", 0)])
+        let url = try PDFFixtures.makePDF(for: self, outline: outline) { context, _ in
+            for (index, line) in ["4 Orders", "2 Returns", "Orders", "Send payment."].enumerated() {
+                PDFFixtures.drawText(line, size: 12, at: CGPoint(x: 60, y: 720 - 22 * index), in: context)
+            }
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+        XCTAssertEqual(text.split(whereSeparator: \.isWhitespace).joined(separator: " "),
+                       "4 Orders 2 Returns # Orders Send payment.")
+    }
+
     /// The larger word on the left is drawn last. Use its position only
     /// where the two pieces of the outline's title share a printed row.
     func testOutlineTitleDrawnFromTheRightOnOneRow() throws {
