@@ -160,6 +160,8 @@ The same map keeps the bar in [a selection exported as speech](state/exports.md#
 - A link has no menu.
   The script cancels a link's `contextmenu` on the Mac, and the style sheet gives `a` `-webkit-touch-callout:none` for the iPhone, so no menu offers Open Link or Download Linked File without the question, and there is no Copy Link.
   The Mac's half is the check's reading of WebKit, not run (FU46).
+- The Mac's context menu has none of WebKit's commands that go somewhere, Reload, Back, and Forward, which `allowsNavigation` refuses.
+  `FormattedTextWebView.willOpenMenu(_:with:)` takes them out, and where WebKit had no others, beside the words, no menu opens.
 - Closed on failure: if the rules don't compile, no page loads, the view says "Formatted text can't be shown.", and the log says `FORMATTED_RULES_FAILED`.
   The rules are fixed text, so a failure is a bug, which a page loaded without them would hide.
 
