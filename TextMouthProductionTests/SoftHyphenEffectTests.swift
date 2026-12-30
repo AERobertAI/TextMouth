@@ -177,6 +177,102 @@ final class SoftHyphenEffectTests: XCTestCase {
         XCTAssertEqual(reader.book.title, "Time\u{AD}table")
     }
 
+    /// A pressed word, the sentence commands, Search in Book and a bookmark
+    /// all ask for places in the displayed chapter, including its marks.
+    @MainActor
+    func testReaderMovesAndTheHighlightStayInTheBook() throws {
+        let prefix = "Lo\u{AD}ok here. ", word = "\u{AD}Time\u{AD}\u{AD}table\u{AD}"
+        let source = prefix + word + " due. End."
+        let first = prefix.utf16.count, spoken = "Look here. ".utf16.count
+        let middle = first + "\u{AD}Time\u{AD}\u{AD}".utf16.count
+        let capture = AnnouncementCapture()
+        defer { capture.stop() }
+        let reader = makeReader(source)
+        defer { reader.close() }
+
+        reader.nextSentence()
+        XCTAssertEqual(reader.currentCharacterOffset, first)
+        let start = try XCTUnwrap(reader.speechStartFromCursor())
+        XCTAssertEqual(start.speech.text, "Look here. Timetable due. End.")
+        XCTAssertEqual(start.offset, spoken)
+        XCTAssertEqual(reader.playbackStartPlace(of: start).characterOffset, first + 1)
+        let map = start.speech.offsetMap
+        let wordPlace = SpeechService.wordStart(around: map.toModified(middle + 2), in: start.speech.text)
+        XCTAssertEqual(wordPlace, spoken)
+        let highlight = FormattedTextFollowPolicy.ranges(in: source, at: map.toOriginal(wordPlace), cached: nil)
+        XCTAssertEqual(highlight.word, first..<(first + word.utf16.count))
+        XCTAssertEqual(highlight.sentence, first..<(prefix + word + " due. ").utf16.count)
+        reader.nextSentence()
+        XCTAssertEqual(reader.currentCharacterOffset, (prefix + word + " due. ").utf16.count)
+        reader.previousSentence()
+        XCTAssertEqual(reader.currentCharacterOffset, first)
+
+        // Listen from Here uses the displayed word's start. Search lands
+        // on its first actual letter. Both begin on the same spoken word.
+        let pressed = ReaderViewModel.snappedWordStart(in: source, at: middle + 2)
+        XCTAssertEqual(pressed, first)
+        reader.navigatePreservingReturnPosition(chapterIndex: 0, characterOffset: pressed)
+        XCTAssertEqual(reader.speechStartFromCursor()?.offset, spoken)
+        let match = try XCTUnwrap(BookTextSearch.ranges(in: source, query: "Timetable", useRegex: false).first)
+        XCTAssertEqual(match, NSRange(location: first + 1, length: word.utf16.count - 2))
+        reader.goToSearchResult(chapterIndex: 0, characterOffset: match.location, inTranscript: false)
+        XCTAssertEqual(reader.currentCharacterOffset, first + 1)
+        XCTAssertEqual(reader.speechStartFromCursor()?.offset, spoken)
+        reader.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: middle)]
+        reader.goToNextBookmark()
+        XCTAssertEqual(reader.currentCharacterOffset, middle)
+        XCTAssertEqual(reader.bookmarkAtCursor?.characterOffset, middle)
+        XCTAssertEqual(reader.speechStartFromCursor()?.offset, spoken + 4)
+        reader.returnToSavedPosition()
+        XCTAssertEqual(reader.currentCharacterOffset, match.location)
+        XCTAssertEqual(reader.content?.chapters.first?.text, source)
+    }
+
+    /// A report for a word fragment uses spoken offsets. Stop saves the
+    /// corresponding letter in the book and Play returns to that fragment.
+    @MainActor
+    func testStopAndResumeInsideADividedWord() throws {
+        let reader = makeReader("At \u{AD}time\u{AD}\u{AD}table\u{AD} nine.")
+        defer { reader.close() }
+        let start = try XCTUnwrap(reader.speechStartFromCursor())
+        reader.startSpeaking(start)
+        let report = NSRange(location: "At time".utf16.count, length: 5)
+        reader.speechService.onWordSpoken?(report, "table")
+        let middle = "At \u{AD}time\u{AD}\u{AD}".utf16.count
+        XCTAssertEqual(reader.currentCharacterOffset, middle)
+        reader.stop()
+        XCTAssertEqual(reader.libraryViewModel.bookByID(reader.book.id)?.readingPosition?.characterOffset, middle)
+        let resume = try XCTUnwrap(reader.speechStartFromCursor())
+        XCTAssertEqual(resume.offset, SpeechService.resumeOffset(
+            reportedWord: report, usingDirectMode: true, directModeBaseOffset: 0, engineOffset: nil
+        ))
+        XCTAssertEqual(reader.playbackStartPlace(of: resume).characterOffset, middle)
+        let chunk = DirectSpeechChunk.starting(at: resume.offset, in: resume.speech.text, maximumLength: 100)
+        XCTAssertEqual(chunk.words(of: resume.speech.text), "table nine.")
+    }
+
+    /// Both export paths use the playback spelling. Cuts at headings
+    /// must still use the book's offsets even when a rule changes length.
+    @MainActor
+    func testSpokenExportCutsTheJoinedTextAtTheOriginalHeading() throws {
+        let lead = "The time\u{AD}table.\n\n", rest = "\u{AD}Change\u{AD}s\n\nTime\u{AD}table\u{AD} here."
+        let heading = Heading(level: 1, text: "Changes", characterOffset: lead.utf16.count)
+        let chapter = Chapter(text: lead + rest, headings: [heading])
+        let content = DocumentContent(title: "Trains", author: "", chapters: [chapter])
+        let rule = SubstitutionRule(pattern: "timetable", replacement: "schedule", wholeWord: true)
+        let settings = SpeechPreparationSettings(
+            repeatedSymbolRule: .standard, punctuationPauseLevel: 0,
+            substitutions: TextSubstitutionService(rules: [rule]).substitutionPass
+        )
+        let sections = try SpeechExportText.allSections(
+            of: content, range: .wholeBook, skippedHeadings: [], settings: settings, bookTitle: content.title
+        )
+        let selection = SpeechExportText.selectedSection(rest, bookTitle: content.title, settings: settings)
+        XCTAssertEqual(sections.flatMap(\.texts), ["The schedule.\n\n", "Changes\n\nschedule here."])
+        XCTAssertEqual(selection?.texts, sections.last?.texts)
+        XCTAssertNil(SpeechExportText.selectedSection("\u{AD}\u{AD}", bookTitle: content.title, settings: settings))
+    }
+
     // MARK: - Search in Book
 
     /// An EPUB keeps its soft hyphens, and Foundation's literal search and a regular expression both stop at one. The word

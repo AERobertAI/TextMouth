@@ -64,12 +64,11 @@ The export's Markdown (MarkdownExportWriter) writes without it, and a transcript
 MarkdownEmphasis.markdown(_:styles:literal:) takes the writer for each stretch between delimiters, MarkdownLiteral.escaped unless the caller gives its own.
 
 ## Soft hyphens left out of a book's words
-<!-- id: soft-hyphens-left-out-book; keys: shy entity, line break, braille dots 3-6, speech hyphen, discretionary hyphen; src: TextMouth/Parsers/ParserUtilities.swift, TextMouthProductionTests/SoftHyphenEffectTests.swift -->
+<!-- id: soft-hyphens-left-out-book; keys: shy entity, line break, braille dots 3-6, speech hyphen, discretionary hyphen, B382; src: TextMouth/Parsers/ParserUtilities.swift, TextMouth/ViewModels/ChapterSpeechCache.swift, TextMouth/Services/TextSubstitutionService.swift, TextMouthProductionTests/SoftHyphenEffectTests.swift -->
 
-ParserUtilities.removingSoftHyphens(_:) (Parsers/ParserUtilities.swift): the one place a soft hyphen (U+00AD) is left out of a book's words.
-The Kindle readers call it, for a KF8 book's markup and its contents' labels, and for a MOBI 6 book's markup, labels, and plain text (see [Imports: Kindle books](state/imports-kindle.md)).
-The EPUB reader does not call it.
-A publisher puts soft hyphens inside words to say where a line may break.
+A publisher puts soft hyphens (U+00AD) inside words to say where a line may break.
+The Kindle readers call `ParserUtilities.removingSoftHyphens(_:)` for a KF8 book's markup and its contents' labels, and for a MOBI 6 book's markup, labels, and plain text (see [Imports: Kindle books](state/imports-kindle.md)).
+The EPUB reader keeps them in the book.
 
 - The spellings it catches, in the text it is given, which is markup that SwiftSoup decodes afterwards:
   - the character itself, U+00AD;
@@ -85,8 +84,14 @@ A publisher puts soft hyphens inside words to say where a line may break.
     Nothing was played.
 - Known gap: `&shy` directly followed by `=`, `-`, `_`, `#`, or `&` is removed by the helper, while SwiftSoup would keep it as text (`a&shy=b` becomes `a=b`).
   The check found 43 such strings in 60,000 random ones, and no real book writes this.
-- Not decided: the EPUB reader keeps soft hyphens, so speech still takes them for hyphens there.
-  The EPUB samples hold none.
+
+In both apps, speech leaves out U+00AD in every format, including books already in the library (B382).
+`ChapterSpeechInputs.prepare()` joins the words after leaving out skipped sections and silent pictures, before reading equations, repeated symbols, pauses and text rules.
+An unmarked chapter needs one byte scan and no extra copy or map.
+The offset map keeps highlights, jumps, bookmarks and saved places in the book's own text.
+An ordinary text rule sees the joined word, and a rule written with a soft hyphen can still match that spelling.
+Speech exports use the same preparation.
+The voice reading a transcript, the reader's announcements and the iPhone's sentence after a paused move also join the words.
 
 ## SentenceMarks
 <!-- id: sentence-marks; keys: end of a sentence, full stop, 。, closing quotation mark, isSentenceTerminal, isClosingMark, endsSentence, B96; src: TextMouth/Base/SentenceMarks.swift, TextMouthModuleTests/SentenceMarkTests.swift -->
