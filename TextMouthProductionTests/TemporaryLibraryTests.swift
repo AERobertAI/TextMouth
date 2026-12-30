@@ -93,6 +93,9 @@ final class TemporaryLibraryTests: XCTestCase {
         let next = try LibraryHome.temporary()
         folders.append(try XCTUnwrap(next.directory))
         XCTAssertEqual(try files.attributesOfItem(atPath: parent.path)[.posixPermissions] as? NSNumber, 0o700)
+        // Whatever is made there later stays out of backups too, as when a late cache makes a book's folder again.
+        let folder = try URL(fileURLWithPath: parent.path, isDirectory: true).resourceValues(forKeys: [.isExcludedFromBackupKey])
+        XCTAssertEqual(folder.isExcludedFromBackup, true)
         var refused: URL?
         XCTAssertThrowsError(try LibraryHome.temporary { url in
             refused = url

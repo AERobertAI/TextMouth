@@ -1341,10 +1341,7 @@ struct StoreFetch: Sendable {
     /// would hold them twice. Does nothing on the Mac.
     private static func excludeFromBackup(_ package: URL) {
         #if os(iOS)
-        var url = package
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try? url.setResourceValues(values)
+        try? FolderContents.excludeFromBackup(package)
         #endif
     }
 }

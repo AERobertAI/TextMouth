@@ -89,7 +89,7 @@ final class LibraryHome: Sendable, Equatable {
 
     /// Never put temporary text in a moved library, a redirected folder or a backup.
     /// A fresh URL checks the exclusion from disk before we make even the package.
-    static func temporary(exclude: (URL) throws -> Void = excludeFromBackup) throws -> LibraryHome {
+    static func temporary(exclude: (URL) throws -> Void = FolderContents.excludeFromBackup) throws -> LibraryHome {
         let files = FileManager.default
         let parent = MachineLocalPaths.temporaryBooks
         let location = DataDirectoryLocation(parent)
@@ -102,6 +102,8 @@ final class LibraryHome: Sendable, Equatable {
         try files.createDirectory(at: parent, withIntermediateDirectories: true, attributes: mode)
         // One that was there keeps the mode it has, and would refuse every book from now on.
         try files.setAttributes(mode, ofItemAtPath: parent.path)
+        // A cache written late, once its book has gone, makes the book's folder again, without the folder's own exclusion.
+        try FolderContents.excludeFromBackup(parent)
         try checkOwner(of: parent)
         let directory = parent.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try files.createDirectory(at: directory, withIntermediateDirectories: false, attributes: mode)
@@ -119,17 +121,9 @@ final class LibraryHome: Sendable, Equatable {
             return home
         } catch {
             // We own only this newly created, still empty folder.
-            _ = rmdir(directory.path)
+            FolderContents.removeIfEmpty(directory)
             throw error
         }
-    }
-
-    /// Protect all children, including files made later by the reader.
-    private static func excludeFromBackup(_ directory: URL) throws {
-        var url = directory
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try url.setResourceValues(values)
     }
 
     /// Creation attributes do not change an existing folder.
