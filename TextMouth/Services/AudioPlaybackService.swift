@@ -1069,12 +1069,18 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         recordPosition(atFileTime: clampedTime)
     }
 
+    /// Pauses playback. With a pitch tap the player is set back to the place
+    /// heard, for the resume to play on from (`placeToPlayOnFrom`).
     func pause() {
         guard isPlaying, !isPaused else { return }
         player?.pause()
+        let place = placeToPlayOnFrom
         isPaused = true
         // A paused player is not expected to advance.
         cancelProgressCheck()
+        if let place {
+            seekLoadedFile(to: place)
+        }
     }
 
     /// Resumes only when a live AVPlayer item still exists and has not
@@ -1575,9 +1581,16 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// Reader restoration, time estimates, and the player share
     /// `AudioSpeed.normalized(_:)`, so the player always runs at exactly the
     /// speed the reader shows and saves.
+    ///
+    /// With a pitch tap a new speed plays on from the place heard at the old
+    /// one (`placeToPlayOnFrom`).
     func setSpeed(_ speed: Double) {
-        playbackSpeed = AudioSpeed.normalized(speed)
-        if isPlaying && !isPaused {
+        let newSpeed = AudioSpeed.normalized(speed)
+        let place = newSpeed == playbackSpeed ? nil : placeToPlayOnFrom
+        playbackSpeed = newSpeed
+        if let place {
+            seekLoadedFile(to: place)
+        } else if isPlaying && !isPaused {
             runAtPlaybackSpeed()
         }
     }
@@ -1974,6 +1987,18 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         let delay = soundDelay
         guard delay > 0, clock.isFinite else { return clock }
         return max(recordedFileTime, min(clock - delay * playbackSpeed, loadedFileDuration ?? .infinity))
+    }
+
+    /// Where playback must go on from after a pause or a change of speed for
+    /// nothing to be lost: the place heard (FU47). Either cuts the sound off,
+    /// and a player left to run on does so behind all that its tap was given,
+    /// 0.2 seconds of the recording further on at speed 1 (measured December
+    /// 29, 2026). Nil when the player may be left where it stands: without a
+    /// tap, while nothing plays, and while a seek on its way decides the place.
+    private var placeToPlayOnFrom: TimeInterval? {
+        guard isPlaying, !isPaused, soundDelay > 0, !seekGate.isSeeking,
+              let clock = playerItem?.currentTime(), clock.isNumeric else { return nil }
+        return heardTime(atClock: clock.seconds)
     }
 
     // MARK: - Chapter/Marker Extraction

@@ -324,8 +324,9 @@ final class AudioPitchPlaybackTests: XCTestCase {
         assertNothingFailed(counts)
     }
 
-    /// After a pause and a resume the tap renders on past the place paused
-    /// at.
+    /// After a pause the tap renders on from the place heard as it was made
+    /// (FU47). A pause cuts off what the unit holds, and a player left where
+    /// it stood would never give that again, so the pause puts it back.
     func testThePlayAfterAPauseRendersOnThroughTheTap() throws {
         let playback = AudioPlaybackService()
         defer { playback.stop() }
@@ -335,20 +336,27 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertTrue(playback.play())
         spinMainRunLoop(for: 1)
 
+        let clock = try playerClock(of: playback)
         playback.pause()
-        spinMainRunLoop(for: 0.5)
         let pausedAt = playback.currentTime
+        XCTAssertEqual(pausedAt, clock - tap.delay, accuracy: 0.02)
+        spinMainRunLoop(for: 0.5)
+        XCTAssertEqual(try playerClock(of: playback), pausedAt, accuracy: 0.002)
+        XCTAssertEqual(playback.currentTime, pausedAt, "the place moved during the pause")
         XCTAssertTrue(playback.resume())
         spinMainRunLoop(for: 1.2)
 
         let counts = finishedCounts(of: tap, stopping: playback)
+        XCTAssertEqual(try XCTUnwrap(counts.latestJumpTarget, "\(counts)"), pausedAt, accuracy: 0.05, "\(counts)")
         XCTAssertGreaterThan(counts.furthestTime, pausedAt + 0.5, "paused at \(pausedAt): \(counts)")
         assertNothingFailed(counts)
     }
 
     /// A change of speed with a pitch set leaves the pitch to the tap and the
-    /// speed to the player: the tap renders on, at twice the item's time
-    /// once the speed is doubled, and its unit keeps its pitch.
+    /// speed to the player: the tap renders on, at twice the item's time once
+    /// the speed is doubled, and its unit keeps its pitch. It starts from the
+    /// place heard as the speed changed, as the player would leave out the
+    /// next moment (FU47). The speed it has, set again, moves nothing.
     func testASpeedChangeKeepsTheTapRenderingAtItsPitch() throws {
         let playback = AudioPlaybackService()
         defer { playback.stop() }
@@ -356,14 +364,20 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertTrue(playback.load(url: try silentFile(named: "07.wav", lasting: 6)))
         let tap = try XCTUnwrap(playback._playerItemForTesting.flatMap(playback._pitchTapForTesting(of:)))
         XCTAssertTrue(playback.play())
-        spinMainRunLoop(for: 0.8)
+        spinMainRunLoop(for: 0.9)
 
-        let changedAt = playback.currentTime
+        let reported = playback.currentTime
+        playback.setSpeed(1)
+        XCTAssertEqual(playback.currentTime, reported, "the speed it has moved the place")
+        let clock = try playerClock(of: playback)
         playback.setSpeed(2)
-        spinMainRunLoop(for: 1.2)
+        let changedAt = playback.currentTime
+        XCTAssertEqual(changedAt, clock - tap.delay, accuracy: 0.02)
+        spinMainRunLoop(for: 1.5)
 
         XCTAssertEqual(tap.pitchInCents, AudioEngineService.pitchCents(for: 1.5), accuracy: 0.01)
         let counts = finishedCounts(of: tap, stopping: playback)
+        XCTAssertEqual(try XCTUnwrap(counts.latestJumpTarget, "\(counts)"), changedAt, accuracy: 0.1, "\(counts)")
         XCTAssertGreaterThan(counts.furthestTime, changedAt + 1.6, "changed at \(changedAt): \(counts)")
         assertNothingFailed(counts)
     }
