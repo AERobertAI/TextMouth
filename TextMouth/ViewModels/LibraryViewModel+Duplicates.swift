@@ -331,7 +331,8 @@ extension LibraryViewModel {
     /// `request` is for a working copy TextMouth made itself (B43), when
     /// the preference keeps it, or when it deletes it now, which this does.
     func originalFileQuestion(for url: URL?, of bookID: UUID?, request: ImportRequest) -> ImportDecision? {
-        guard let url, request.appliesAfterImportingBehavior else { return nil }
+        guard let url, request.appliesAfterImportingBehavior,
+              !Self.hasCloudOriginal(request.originalStamp, and: request.laterOriginals) else { return nil }
         switch configService.config.importDeleteBehavior {
         case .keepOriginal:
             return nil
@@ -1472,6 +1473,12 @@ extension LibraryViewModel {
     /// it wasn't looked at.
     typealias ImportedOriginal = (url: URL, stamp: OriginalFileStamp?)
 
+    /// The first read of a cloud placeholder can change its size and
+    /// date. Keep the whole set silently, before a question or removal.
+    private static func hasCloudOriginal(_ first: OriginalFileStamp?, and later: [ImportedOriginal]) -> Bool {
+        first?.wasDataless == true || later.contains { $0.stamp?.wasDataless == true }
+    }
+
     /// Deletes `url`, the original file of a book just imported, to the
     /// Trash or permanently as "Move to Trash instead of deleting" chooses
     /// (TODO S09). A deletion that fails is reported to the failure center
@@ -1508,6 +1515,7 @@ extension LibraryViewModel {
             try FileImportService.deleteOriginalFile(at: url)
         }
     ) {
+        guard !Self.hasCloudOriginal(imported, and: later) else { return }
         let originals: [ImportedOriginal] = [(url, imported)] + later
         /// What hasn't gone yet, which a retry removes.
         var left = originals
