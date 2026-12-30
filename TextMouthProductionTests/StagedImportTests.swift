@@ -95,6 +95,34 @@ final class StagedImportTests: XCTestCase {
         )
     }
 
+    /// A file that grows between the reading of its checksum and its copy, as
+    /// one that is still being saved does, is refused. Its book would be cut
+    /// short without a word, and never be known again as that file.
+    func testAFileThatGrowsWhileItIsImportedIsRefused() throws {
+        let source = try makeTextSource()
+        let more = "\n\nOil it once a month."
+        let growing: ImportStepObserver = { step, _ in
+            guard step == .copying else { return }
+            let file = try FileHandle(forWritingTo: source)
+            try file.seekToEnd()
+            try file.write(contentsOf: Data(more.utf8))
+            try file.close()
+        }
+
+        XCTAssertThrowsError(
+            try FileImportService.importFileWithReport(from: source, toFolder: folderPath, observer: growing)
+        ) { error in
+            XCTAssertEqual((error as? ImportFailure)?.step, .copying)
+            XCTAssertTrue((error as? ImportFailure)?.underlying is OriginalFileChanged, "\(error)")
+        }
+
+        XCTAssertEqual(try folderEntries(), [])
+        XCTAssertTrue(try String(contentsOf: source, encoding: .utf8).hasSuffix(more), "the source must be untouched")
+        // Whole now, it imports.
+        let book = try FileImportService.importFileWithReport(from: source, toFolder: folderPath).book
+        XCTAssertEqual(book.md5Hash, try FileImportService.md5Hash(of: book.bookFileURL))
+    }
+
     // MARK: - Writes That Fail
 
     /// A disk that fills up while bookInfo.json is written fails the import

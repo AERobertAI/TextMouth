@@ -1696,10 +1696,12 @@ enum FileImportService {
             try run.begin(.readingSource)
             try checkCaptionSize(at: sourceURL, format: format)
             let package = try daisyPackage(of: sourceURL, format: format)
+            let (hash, sourceStamp) = try OriginalFileStamp.taken(of: sourceURL) {
+                try checksum ?? importHash(of: sourceURL, package: package)
+            }
             // Only a checksum computed here can share the grade walk's
             // check that the source stayed put throughout both reads.
-            let beforeHash = format == .braille && checksum == nil ? FileStamp(of: sourceURL) : nil
-            let hash = try checksum ?? importHash(of: sourceURL, package: package)
+            let beforeHash = format == .braille && checksum == nil ? sourceStamp?.stamp : nil
             // A braille book's table and braille file characters, decided
             // once, here, so the title page below is read with the table the
             // book will be read with, a guessed one included (brfguess).
@@ -1751,6 +1753,9 @@ enum FileImportService {
 
             try run.begin(.copying, in: staging.directory)
             let stagedFile = try stageContent(of: sourceURL, format: format, package: package, in: staging.directory)
+            // Another program can still be writing the file. The copy would
+            // then be cut short, or a later edition than its checksum says.
+            try sourceStamp?.checkUnchanged(at: sourceURL)
             // Only here do the bytes settle the format. If the chosen
             // .azw is KFX, say that its selected page file stayed behind.
             let pageFileNotice = format == .mobi
