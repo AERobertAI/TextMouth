@@ -91,6 +91,8 @@ extension AudioEditorModel {
         playing = .idle
         isPlaying = false
         filterPreview = nil
+        // Its time is one on the audio before the edit.
+        lastLanding = nil
     }
 
     /// Makes the edit `work` makes through the session, as `performEdit`

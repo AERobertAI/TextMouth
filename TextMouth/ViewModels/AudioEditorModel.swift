@@ -160,6 +160,10 @@ final class AudioEditorModel: ObservableObject {
 
     /// What the player is doing for the editor.
     var playing: Playing = .idle
+    /// Where the last jump landed: a move back soon after counts from there
+    /// (`targetOfMoveBack(before:)`). Nil once a small step or an edit
+    /// follows it.
+    var lastLanding: TimeInterval?
 
     // MARK: Collaborators
 
