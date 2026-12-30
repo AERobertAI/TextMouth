@@ -117,6 +117,10 @@ Not checked:
   So both play on from the place heard (`placeToPlayOnFrom`): a pause sets the player back at once, and a change of speed seeks there.
   Both save that place in the same turn, once past a chapter's mark that was heard since the last tick (`returnToHeardPlace(_:)`).
   Until the player's clock has moved on from there, further changes of speed only set the rate, so a key pressed five times in a row adds its silence once.
+- Changes of speed that come closely together can leave `AVPlayer` standing while it says that it plays, until a pause and a play (B386).
+  On GitHub's Mac five changes 30 ms apart did so in 1 of 40 plays at the usual pitch and in 17 of 28 at a pitch of 1.5, and 90 ms apart in none of 80; skips and pauses 30 ms apart never did, in 400 plays.
+  So the player takes the first change at once, and the newest of the later ones as soon as its clock runs at the speed it was given, 0.1 s after that at the earliest and 1 s at the latest (`isTakingSpeed`).
+  A fixed wait of 0.1 s still left 1 of 60 standing; this way none stood still in 965 plays, with a key held down, a slider dragged and five changes in one turn.
   A speed chosen while a file's last moments are heard belongs to the next file: the delay goes by the speed the player runs at (`runningSpeed`).
 - As it plays on after such a pause, the player left out 34 ms of the recording on GitHub's Mac, where the sound had played on for 44 ms after the pause, and about 3 ms over the headphones.
   So `resume()` doesn't seek once more: that left out nothing, and cost 0.05 s more of silence.
