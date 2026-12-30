@@ -166,6 +166,7 @@ The same map keeps the bar in [a selection exported as speech](state/exports.md#
   - Its Download Image needs someone to say where to save the picture, and WebKit drops it without.
 
   `willOpenMenu(_:with:)` takes them out, and where WebKit had no others, beside the words, no menu opens.
+  On the iPhone a picture has no menu, by WebKit's code: `allowsLinkPreview` is off, and that goes for pictures too.
 - Closed on failure: if the rules don't compile, no page loads, the view says "Formatted text can't be shown.", and the log says `FORMATTED_RULES_FAILED`.
   The rules are fixed text, so a failure is a bug, which a page loaded without them would hide.
 
