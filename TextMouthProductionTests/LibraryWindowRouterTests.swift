@@ -765,6 +765,43 @@ final class LibraryWindowRouterTests: XCTestCase {
         XCTAssertEqual(harness.libraryWindowRequests, 1)
     }
 
+    /// A launch that brings no window at all gets a Library window, once,
+    /// which takes what waited for one (B388).
+    func testALaunchWithoutAWindowOpensALibraryWindow() {
+        let harness = RouterHarness()
+        harness.router.expectLibraryWindow()
+        harness.router.openLibraryWindowIfNoneCame()
+        harness.post(.openBookFile)
+        harness.advance(by: LibraryWindowRouter.finderOpenGracePeriod - 0.1)
+        XCTAssertEqual(harness.libraryWindowRequests, 0, "asked before the launch's own window could come")
+        harness.advance(by: 0.1)
+        XCTAssertEqual(harness.libraryWindowRequests, 1)
+        harness.addLibraryWindow(named: "Library 1")
+        harness.runDueWork()
+        XCTAssertEqual(harness.takings, ["Library 1: openBookFile"])
+        harness.advance(by: 60)
+        XCTAssertEqual(harness.libraryWindowRequests, 1)
+    }
+
+    /// A launch that brought a window gets no second one: neither beside the
+    /// Library, nor after the listener closed it at once, nor beside a
+    /// reader that macOS 14 brings back.
+    func testALaunchWithAWindowOpensNoSecondOne() {
+        for window in ["library", "closed library", "reader"] {
+            let harness = RouterHarness()
+            harness.router.expectLibraryWindow()
+            harness.router.openLibraryWindowIfNoneCame()
+            if window == "reader" {
+                harness.addReaderWindow(named: "Reader 1")
+            } else {
+                let library = harness.addLibraryWindow(named: "Library 1")
+                if window == "closed library" { harness.router.unregister(library) }
+            }
+            harness.advance(by: 60)
+            XCTAssertEqual(harness.libraryWindowRequests, 0, window)
+        }
+    }
+
     /// Expecting a Library window changes nothing once one has registered:
     /// after it closes, the next action asks for a window at once.
     func testExpectingALibraryWindowChangesNothingOnceOneIsRegistered() {

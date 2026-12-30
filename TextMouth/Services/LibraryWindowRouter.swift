@@ -334,6 +334,21 @@ final class LibraryWindowRouter: ObservableObject {
         libraryWindowRequestedAt = now()
     }
 
+    /// Opens a Library window if the launch has brought none of its own,
+    /// nor a reader, once the time for it is over. macOS can start TextMouth
+    /// without a window after TextMouth was ended by force with one open
+    /// (B388). It would then run unseen, and hear no command from Terminal,
+    /// which only a Library window listens for.
+    func openLibraryWindowIfNoneCame() {
+        schedule(Self.finderOpenGracePeriod) { [weak self] in
+            // One that came and was closed again is not on its way any more.
+            guard let self, self.libraryWindowRequestedAt != nil, self.registeredReaderWindows.isEmpty else { return }
+            self.libraryWindowRequestedAt = self.now()
+            let opened = self.openLibraryWindow()
+            self.routingLog(.event, "the launch brought no window, so a Library window was asked for: \(opened ? "opened" : "refused")")
+        }
+    }
+
     /// How long items opened from Finder wait for a Library window before
     /// the router asks for one, in seconds. SwiftUI shows a Library window
     /// itself for items opened from Finder, before the app delegate hears of
