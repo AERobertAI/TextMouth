@@ -784,6 +784,8 @@ struct PhoneSettingsVoiceOffer {
 
     /// - Parameters:
     ///   - current: The voice chosen, or nil when it names no voice here.
+    ///   - unoffered: What is said of a voice chosen that isn't here
+    ///     (`SettingsViewModel.unofferedVoiceLabel`).
     ///   - forLanguage: The voices of the language chosen.
     ///   - installed: Every voice, of any language.
     ///   - hasListed: Whether the voices have been listed yet. Before the
@@ -791,6 +793,7 @@ struct PhoneSettingsVoiceOffer {
     ///     opens, and its sheet fills as the list arrives.
     init(
         current: VoiceOption?,
+        unoffered: String? = nil,
         forLanguage: [VoiceOption],
         installed: [VoiceOption],
         hasListed: Bool
@@ -804,7 +807,7 @@ struct PhoneSettingsVoiceOffer {
 
         choices = offered.map { PhoneChoice(id: $0.identifier, label: $0.choiceLabel) }
         canOpen = !hasNothingToOffer
-        rowValue = hasNothingToOffer ? BookSettingsWording.noVoices : current?.choiceLabel ?? ""
+        rowValue = hasNothingToOffer ? BookSettingsWording.noVoices : current?.choiceLabel ?? unoffered ?? ""
     }
 }
 
