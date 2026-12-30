@@ -508,7 +508,8 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
     """
 
     /// VoiceOver stops once at each paragraph, also where a book parts several with line breaks in one `p`, and says that one
-    /// alone. The page makes each an element of its own (`FormattedTextScript`). XCTest asks the page for nothing, as above.
+    /// alone. The page makes each an element of its own (`FormattedTextScript`). The lines inside a paragraph stay stops of
+    /// their own, as a poem's do (`tellOfSwipes`). XCTest asks the page for nothing, as above.
     func testVoiceOverStopsOnceAtParagraphsPartedByLineBreaks() throws {
         guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
         let (service, record) = try voiceOver(place: "formatted-breaks")
@@ -517,13 +518,15 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
         _ = try launch(sendingBookAt: book, arguments: ["-bookContentMode", "formatted"])
         _ = phrases(service, record: record, for: Self.openingSeconds, every: 0.1)
 
-        // Back from Play, over the whole text, and forward again.
-        let back = (1...8).compactMap { step in record.speech("back \(step)") { try service.moveBackward() } }
-        let forth = (1...7).compactMap { step in record.speech("forth \(step)") { try service.moveForward() } }
+        // Back from Play over Skip backward and the whole text, and forward again. The fifth paragraph's lines come last
+        // first on the way back, and only its first one has the number.
+        let stops = [1, 2, 3, 4, 5, nil, nil, 6, 7, 8, nil].map { number in number.map { [$0] } ?? [] }
+        let back = (1...stops.count).compactMap { step in record.speech("back \(step)") { try service.moveBackward() } }
+        let forth = (1..<stops.count).compactMap { step in record.speech("forth \(step)") { try service.moveForward() } }
         let numbers = { (words: String) in words.components(separatedBy: " is paragraph ").dropFirst().compactMap { Int($0.prefix(1)) } }
         let lines = record.lines.joined(separator: "\n")
-        XCTAssertEqual(back.map(numbers), (1...8).reversed().map { [$0] }, "One stop for each paragraph, back:\n\(lines)")
-        XCTAssertEqual(forth.map(numbers), (2...8).map { [$0] }, "One stop for each paragraph, forward:\n\(lines)")
+        XCTAssertEqual(back.map(numbers), stops.reversed(), "One stop for each paragraph and line, back:\n\(lines)")
+        XCTAssertEqual(forth.map(numbers), Array(stops.dropFirst()), "One stop for each paragraph and line, forward:\n\(lines)")
     }
 
     // MARK: - The Book's Structure (FR78's Phase 3)
