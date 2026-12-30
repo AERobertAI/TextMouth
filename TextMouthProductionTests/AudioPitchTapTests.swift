@@ -316,7 +316,9 @@ final class AudioPitchTapTests: XCTestCase {
             // Slowed down, a click is two copies of itself, which a shift can
             // set against each other.
             let leastEnergy = speed < 1 ? 0.2 : 0.6
-            for pitch in [0.5, 0.8, 1.25, 2] {
+            // Returning the slider to 1 leaves the unit in the mix at
+            // zero cents. That unit must still delay the sound as much.
+            for pitch in [0.5, 0.8, 1.0, 1.25, 2] {
                 for (index, (before, after)) in zip(plain, try await heard(at: pitch)).enumerated() {
                     let place = "click \(index) at pitch \(pitch), speed \(speed)"
                     XCTAssertGreaterThan(before.energy, 0, place)

@@ -61,6 +61,42 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertNil(item.audioMix)
     }
 
+    /// A file started at pitch 1 still rolls on by itself. A speed key
+    /// and a pause neither seek nor report a new place between ticks,
+    /// and an ordinary clip still uses its observer to stop.
+    func testTheNormalPitchKeepsThePlayersClockAndAutomaticAdvance() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        let url = try silentFile(named: "plain.wav", lasting: 6)
+        XCTAssertTrue(playback.load(url: url))
+        playback.setFileAfterCurrent(try silentFile(named: "following.wav", lasting: 2))
+        let player = try XCTUnwrap(playback._playerForTesting)
+        var corrected = false
+        playback.onFirstHeardProgress = { corrected = true }
+        XCTAssertTrue(playback.play())
+        XCTAssertTrue(eventually { playback.currentTime > 0.3 })
+        XCTAssertEqual(player.actionAtItemEnd, .advance)
+        var writes = 0
+        let observer = playback.$currentTime.dropFirst().sink { _ in writes += 1 }
+        playback.setSpeed(2)
+        XCTAssertEqual(player.rate, 2)
+        playback.pause()
+        observer.cancel()
+        XCTAssertEqual(writes, 0)
+        XCTAssertFalse(corrected)
+        playback.setFileAfterCurrent(nil)
+        XCTAssertEqual(player.actionAtItemEnd, .pause)
+
+        let chain = try XCTUnwrap(AudioClipChain(clips: [.init(url: url, start: 1, end: 4)]))
+        XCTAssertTrue(playback.loadClip(0, of: chain))
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        XCTAssertFalse(item.forwardPlaybackEndTime.isNumeric)
+        playback.setPitch(1.5)
+        XCTAssertEqual(item.forwardPlaybackEndTime.seconds, 4, accuracy: 0.001)
+        playback.setPitch(1)
+        XCTAssertEqual(item.forwardPlaybackEndTime.seconds, 4, accuracy: 0.001)
+    }
+
     /// The file queued behind the loaded one has a tap of its own, and once
     /// the player rolls on into it, that tap renders it; the first file's tap
     /// rendered it to its end, and on until the last of it had come out of
@@ -1101,21 +1137,41 @@ final class AudioPitchPlaybackTests: XCTestCase {
         let playback = AudioPlaybackService()
         defer { playback.stop() }
         playback.setPitch(1.5)
-        XCTAssertTrue(playback.load(url: try silentFile(named: "09.wav", lasting: 2)))
+        XCTAssertTrue(playback.load(url: try silentFile(named: "09.wav", lasting: 6)))
         playback.setFileAfterCurrent(try silentFile(named: "10.wav", lasting: 2))
         // A file named before the first file's length is known waits for it (B67).
         XCTAssertTrue(eventually { playback.duration > 0 }, "The first file's length was never learned")
-        let items = try XCTUnwrap(playback._playerForTesting as? AVQueuePlayer).items()
+        let player = try XCTUnwrap(playback._playerForTesting as? AVQueuePlayer)
+        let items = player.items()
         XCTAssertEqual(items.count, 2)
         let taps = items.compactMap(playback._pitchTapForTesting(of:))
         XCTAssertEqual(taps.count, 2)
 
+        let item = try XCTUnwrap(items.first)
+        let tap = try XCTUnwrap(taps.first)
+        XCTAssertTrue(playback.play())
+        XCTAssertTrue(eventually { playback.currentTime > 0.3 })
+        let delay = tap.delay
+        XCTAssertGreaterThan(delay, 0)
         playback.setPitch(0.5)
         XCTAssertEqual(taps.map(\.pitchInCents), [-1_200, -1_200])
 
-        playback.setPitch(1)
+        // Ten steps of the slider, without a seek or a replacement mix.
+        for step in 11...20 { playback.setPitch(Double(step) / 20) }
         XCTAssertEqual(taps.map(\.pitchInCents), [0, 0])
-        XCTAssertEqual(items.compactMap(playback._pitchTapForTesting(of:)).count, 2)
+        for (queued, original) in zip(items, taps) {
+            XCTAssertTrue(playback._pitchTapForTesting(of: queued) === original)
+        }
+        XCTAssertEqual(player.actionAtItemEnd, .none)
+        var lag: TimeInterval?
+        playback.onPositionUpdate = { lag = item.currentTime().seconds - $0 }
+        XCTAssertTrue(eventually { lag != nil })
+        XCTAssertEqual(try XCTUnwrap(lag), delay, accuracy: 0.01)
+        XCTAssertEqual(tap.delay, delay)
+
+        // A fresh file at that pitch has nothing to drain.
+        XCTAssertTrue(playback.load(url: try silentFile(named: "fresh.wav", lasting: 2)))
+        XCTAssertNil(playback._playerItemForTesting.flatMap(playback._pitchTapForTesting(of:)))
     }
 
     /// A file named to follow, taken off the queue before its tap has joined
