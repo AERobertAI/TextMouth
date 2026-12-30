@@ -744,6 +744,56 @@ final class PDFReadingOrderTests: XCTestCase {
         }
     }
 
+    /// The angle brackets in a manual are print, even if the line has
+    /// the spelling of a complete HTML tag or comment.
+    func testAngleBracketLabelsAndInstructionsSurviveMarkdown() throws {
+        let title = "The <return> key"
+        let outline = PDFFixtures.outline([(title, 0)])
+        let url = try PDFFixtures.makePDF(for: self, outline: outline) { context, _ in
+            let lines = [title, "Type <name> here.", "<?> means a blank.", "<!-- Keep this line -->"]
+            for (index, line) in lines.enumerated() {
+                PDFFixtures.drawText(line, size: 12, at: CGPoint(x: 60, y: 720 - index * 20), in: context)
+            }
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+        let chapter = try MarkdownDocParser.parseChapter(markdown: text)
+        XCTAssertEqual(chapter.headings.count, 1)
+        XCTAssertTrue(chapter.text.contains(title))
+        XCTAssertTrue(chapter.text.contains("Type <name> here."))
+        XCTAssertTrue(chapter.text.contains("<?> means a blank."))
+        XCTAssertTrue(chapter.text.contains("Keep this line"))
+    }
+
+    /// The script supplies ordinary text. It has no Markdown escapes.
+    /// Its copy of the title must still match the bookmark.
+    func testLiteralOutlineTitleStillMatchesAScriptedScan() throws {
+        let title = "The <return> key"
+        let outline = PDFFixtures.outline([(title, 0)])
+        let url = try PDFFixtures.makePDF(for: self, outline: outline) { _, _ in }
+        let script = ScriptedTextRecognizer { request in
+            [title, "Finish the entry."].map { PDFRecognizedLine(text: $0, bounds: request.region) }
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: script, includesPages: false).markdown
+        let chapter = try MarkdownDocParser.parseChapter(markdown: text)
+        XCTAssertEqual(chapter.text, title + "\n\nFinish the entry.")
+        XCTAssertEqual(chapter.headings.count, 1)
+    }
+
+    /// Even one line with an angle-bracketed name can have a hidden
+    /// word in the old reading. Only the literal line needs replacing.
+    func testOneLineLabelQualifiesForAnUpgrade() throws {
+        let url = try PDFFixtures.makePDF(for: self) { context, _ in
+            PDFFixtures.drawText("Enter <date> now.", size: 12, at: CGPoint(x: 60, y: 700), in: context)
+        }
+        let now = try PDFTextParser.extract(from: url, recognizer: nil).markdown
+        let old = now.replacingOccurrences(of: "\\<", with: "<")
+        let replacement = try PDFTextParser.revisedPrint(at: url, replacing: old)
+        XCTAssertNotEqual(old, now)
+        XCTAssertEqual(replacement?.markdown, now)
+        let chapter = try MarkdownDocParser.parseChapter(markdown: now)
+        XCTAssertEqual(chapter.text, "Enter <date> now.")
+    }
+
     /// A number in a procedure and a number sign on an axis are printed
     /// text. Check what survives the Markdown reader as well as the cache.
     func testPrintedListNumbersAndChartLabelsSurviveMarkdown() throws {

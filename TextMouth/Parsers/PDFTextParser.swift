@@ -396,9 +396,9 @@ package enum PDFTextParser {
                         remaining = remaining[remaining.index(after: found)...]
                     }
                 }
-                // A single unchanged line can still begin with an item
-                // number that the Markdown reader would have dropped.
-                if text.contains("\n") || text != saved[index] || MarkdownLiteral.guardingLineStart(text) != text {
+                // A single unchanged line can still have an item number
+                // or a label that the Markdown reader would have dropped.
+                if text.contains("\n") || text != saved[index] || MarkdownLiteral.guardingLineStart(printedText(text)) != text {
                     mayChange = true
                 }
                 return true
@@ -496,6 +496,12 @@ package enum PDFTextParser {
         }
     }
 
+    /// A label such as <return> is print. Protect the run before adding
+    /// emphasis, or the Markdown reader can hide it as an HTML tag.
+    private static func printedText(_ text: String) -> String {
+        text.utf8.contains(UInt8(ascii: "<")) ? MarkdownLiteral.minimallyEscaped(text) : text
+    }
+
     /// The lines of plain text, each trimmed of spaces and tabs, as body
     /// text in the default body size: how a page is read in the unexpected
     /// case that PDFKit gives its text without attributes.
@@ -503,7 +509,7 @@ package enum PDFTextParser {
         let bodySize = mostCommonFontSize(in: [:])
         return nonBlankLineRanges(in: text as NSString).map { range in
             TextLine(
-                text: (text as NSString).substring(with: range),
+                text: printedText((text as NSString).substring(with: range)),
                 isHeading: false, headingLevel: 0, fontSize: bodySize
             )
         }
@@ -1222,7 +1228,7 @@ package enum PDFTextParser {
                     line.text += mark
                     emphasis = mark
                 }
-                line.text += words
+                line.text += printedText(words)
                 space = part.last?.isWhitespace == true
                 line.fontSize = size
                 if large {
@@ -1453,9 +1459,12 @@ package enum PDFTextParser {
         package var level: Int     // 0-based depth in the outline tree
         package var pageIndex: Int // zero-based page index
 
+        /// The literal words of the bookmark, with or without a match.
+        var printedTitle: String { printedText(title) }
+
         /// An entry with no corresponding printed title.
         var heading: String {
-            String(repeating: "#", count: min(level + 1, 6)) + " " + title
+            String(repeating: "#", count: min(level + 1, 6)) + " " + printedTitle
         }
     }
 
@@ -1682,7 +1691,7 @@ package enum PDFTextParser {
                 guard let match = pending[key]?.popLast() else { continue }
                 if pending[key]?.isEmpty == true { pending[key] = nil }
                 let entry = entries[match]
-                lines[start].text = prefix + entry.title
+                lines[start].text = prefix + entry.printedTitle
                 lines[start].isHeading = true
                 lines[start].headingLevel = min(6, entry.level + 1)
                 end = index
@@ -1731,13 +1740,19 @@ package enum PDFTextParser {
     /// A substring such as "I" or "In" is no evidence of a duplicate.
     package static func removeHeadingDuplicate(_ heading: String, from text: String) -> String {
         let key = outlineKey(heading)
+        // Scans supply plain words. A printed line has already been
+        // protected from the Markdown reader, including its leading sign.
+        let printed = outlineKey(MarkdownLiteral.guardingLineStart(printedText(heading)))
         let label = key.prefix(while: { $0 != ":" })
         let words = label.split(separator: " ")
         let numbered = label.count < key.count && words.count >= 2 && words.last.map {
             Int($0) != nil || MarkdownPageMarker.romanNumeralValue($0.uppercased()) != nil
         } == true
         var lines = text.components(separatedBy: "\n")
-        if let index = lines.firstIndex(where: { outlineKey($0) == key }) {
+        if let index = lines.firstIndex(where: {
+            let line = outlineKey($0)
+            return line == key || line == printed
+        }) {
             lines.remove(at: index)
         } else if numbered, lines.first.map(outlineKey) == String(label) {
             lines.removeFirst()
