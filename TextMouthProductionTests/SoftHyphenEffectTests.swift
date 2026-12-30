@@ -148,6 +148,21 @@ final class SoftHyphenEffectTests: XCTestCase {
         XCTAssertEqual(inputs("page", rules: pass).prepare().text, "paper")
     }
 
+    /// Twelve asterisks and their spoken count occupy the same number
+    /// of units. Restoring a spelling for a rule must keep the new words.
+    @MainActor
+    func testAnExplicitRuleKeepsASymbolCountOfTheSameLength() {
+        let symbols = String(repeating: "*", count: 12)
+        let count = "12 asterisks"
+        XCTAssertEqual(symbols.utf16.count, count.utf16.count)
+        let service = TextSubstitutionService(rules: [SubstitutionRule(pattern: "re\u{AD}ad", replacement: "redd")])
+        let speech = ChapterSpeechInputs(
+            chapterIndex: 0, text: symbols + " re\u{AD}ad", repeatedSymbolRule: .standard,
+            punctuationPauseLevel: 0, substitutions: service.substitutionPass
+        ).prepare()
+        XCTAssertEqual(speech.text, count + " redd")
+    }
+
     /// A listener can give the mark itself a pronunciation. Starting at
     /// that mark must read it, and the neighbouring letter has its own place.
     @MainActor

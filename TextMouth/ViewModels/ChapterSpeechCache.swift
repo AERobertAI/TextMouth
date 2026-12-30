@@ -184,7 +184,8 @@ struct ChapterSpeechInputs: Equatable, Sendable {
         // mark would skip that word. Reuse the book's spelling when able.
         var marked: (text: String, map: OffsetMap)?
         if hyphens.hasChanges, substitutions.readsSoftHyphens {
-            if equationMap.hasChanges || symbolMap.hasChanges || pauseMap.hasChanges {
+            // A count can replace a symbol run without moving any offset.
+            if equationMap.hasChanges || pauseMap.hasChanges || !Self.haveSameBytes(symbolText, words) {
                 hyphens.carryDeletions(through: &equationMap)
                 hyphens.carryDeletions(through: &symbolMap)
                 hyphens.carryDeletions(through: &pauseMap)
