@@ -574,7 +574,7 @@ final class BookExportModel: ObservableObject, Identifiable {
                 fromMarkdown: bytes, at: markdown, title: book.title, tables: book.tableReading
             )
             let measure = try SpeechExportText.measure(
-                content, skipping: Set(book.skippedHeadingIDs ?? []), settings: preparation, bookTitle: book.title,
+                content, skipping: book.skippedHeadings ?? [], settings: preparation, bookTitle: book.title,
                 selectedText: selectedText
             )
             return (content.allHeadings, measure)
@@ -647,7 +647,7 @@ final class BookExportModel: ObservableObject, Identifiable {
                 return
             }
             let options = SpeechExportOptionsState(
-                headings: headings, skippedHeadingIDs: Set(book.skippedHeadingIDs ?? []), voice: voice, settings: settings,
+                headings: headings, skippedHeadingIDs: measure.skippedHeadingIDs, voice: voice, settings: settings,
                 measure: measure
             )
             // Before the options show, so that VoiceOver doesn't pass the line's place before the line is there.
@@ -1210,7 +1210,7 @@ final class BookExportModel: ObservableObject, Identifiable {
                 wordsPerMinute: choices.wordsPerMinute,
                 pitch: choices.pitch
             ),
-            skippedHeadingIDs: Set(book.skippedHeadingIDs ?? []),
+            skippedHeadings: book.skippedHeadings ?? [],
             preparation: SpeechPreparationSettings.current(
                 substitutions: substitutionService, defaults: speechDefaults, book: book, language: options.voice?.language
             )

@@ -390,8 +390,6 @@ final class PerformanceBaselineTests: XCTestCase {
             let inputs = ChapterSpeechInputs(
                 chapterIndex: 0,
                 text: freshCopy(of: chapter),
-                chapterHeadings: [],
-                bookSkippedHeadingIDs: [],
                 repeatedSymbolRule: substitutions.repeatedSymbolRule,
                 punctuationPauseLevel: Self.pauseLevel,
                 substitutions: substitutions.substitutionPass

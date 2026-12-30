@@ -61,26 +61,20 @@ struct SpeechPreparationSettings: Equatable, Sendable {
 
     /// What chapter `index` of `content` is prepared from with these
     /// settings, shared by playback and export. Only a chapter with equations
-    /// keeps the language. Only a skip in the chapter keeps its headings.
+    /// keeps the language. The ranges come from the book's `SkippedSections`.
     /// - Parameters:
     ///   - index: The chapter's index. The caller makes sure the book has it.
     ///   - content: The book.
-    ///   - headings: `content.allHeadings`, which the caller builds once
-    ///     for the book.
-    ///   - skippedHeadingIDs: The IDs of the book's skipped headings.
+    ///   - skippedRanges: The parts of this chapter that speech leaves out.
     func inputs(
         forChapterAt index: Int,
         of content: DocumentContent,
-        headings: [Heading],
-        skippedHeadingIDs: Set<String>
+        skippedRanges: [Range<Int>] = []
     ) -> ChapterSpeechInputs {
-        // Most books skip nothing, and then no heading shapes the speech.
-        let chapterHeadings = skippedHeadingIDs.isEmpty ? [] : headings.filter { $0.chapterIndex == index }
-        return ChapterSpeechInputs(
+        ChapterSpeechInputs(
             chapterIndex: index,
             text: content.chapters[index].text, equations: content.chapters[index].equations, language: language,
-            chapterHeadings: chapterHeadings,
-            bookSkippedHeadingIDs: skippedHeadingIDs,
+            skippedRanges: skippedRanges,
             pictures: content.chapters[index].pictures,
             pictureReading: pictureReading,
             notesPictures: pictureNote != nil,
@@ -205,7 +199,7 @@ enum SpeechExportText {
     /// - Parameters:
     ///   - content: The book, as the reader reads it.
     ///   - range: The headings to read.
-    ///   - skippedHeadingIDs: The IDs of the book's skipped headings.
+    ///   - skippedHeadings: The choices saved in the book.
     ///   - settings: The settings each chapter's speech is prepared with.
     ///   - bookTitle: The book's title, which names the text before the
     ///     first heading, and a heading with blank text.
@@ -216,12 +210,13 @@ enum SpeechExportText {
     static func allSections(
         of content: DocumentContent,
         range: SpeechExportRange,
-        skippedHeadingIDs: Set<String>,
+        skippedHeadings: [SkippedHeading],
         settings: SpeechPreparationSettings,
         bookTitle: String
     ) throws -> [SpeechExportSection] {
         try mapSections(
-            of: content, range: range, skippedHeadingIDs: skippedHeadingIDs, settings: settings, bookTitle: bookTitle
+            of: content, range: range, skipping: SkippedSections(skippedHeadings, in: content.contentIndex),
+            settings: settings, bookTitle: bookTitle
         ) { $0 }
     }
 
@@ -236,6 +231,8 @@ enum SpeechExportText {
         let selectedWords: Int?
         /// A selection is a snapshot. Keep its marks with its count, never in the saved export note.
         var selectedEquations: [EquationMark] = []
+        /// The headings the dialog marks as skipped, including covered rows.
+        var skippedHeadingIDs: Set<String> = []
 
         /// Count only nonempty sections as audio chapters.
         init(wordCounts: [Int], selectedWords: Int? = nil, gaps: [TimeInterval] = []) {
@@ -285,16 +282,18 @@ enum SpeechExportText {
     /// Measure with the reader's substitutions and skipped headings.
     /// Release each prepared section after counting it.
     static func measure(
-        _ content: DocumentContent, skipping skipped: Set<String>, settings: SpeechPreparationSettings, bookTitle: String,
+        _ content: DocumentContent, skipping skipped: [SkippedHeading], settings: SpeechPreparationSettings, bookTitle: String,
         selectedText: String? = nil
     ) throws -> Measure {
+        let reach = SkippedSections(skipped, in: content.contentIndex)
         let counts = try mapSections(
-            of: content, range: .wholeBook, skippedHeadingIDs: skipped, settings: settings, bookTitle: bookTitle
+            of: content, range: .wholeBook, skipping: reach, settings: settings, bookTitle: bookTitle
         ) { ($0.speakable?.wordCount ?? 0, $0.pauseBefore) }
         let marks = selectedText.map { selectionMarks($0, in: content) } ?? []
         let selection = selectedText.flatMap { selectedSection($0, bookTitle: bookTitle, settings: settings, equations: marks) }
         var measure = Measure(wordCounts: counts.map(\.0), selectedWords: selection?.wordCount, gaps: counts.map(\.1))
         measure.selectedEquations = marks
+        measure.skippedHeadingIDs = reach.headingIDs
         return measure
     }
 
@@ -325,7 +324,7 @@ enum SpeechExportText {
     ) -> SpeechExportSection? {
         guard !text.isEmpty else { return nil }
         let passage = DocumentContent(title: bookTitle, author: "", chapters: [Chapter(text: text, equations: equations)])
-        let speech = settings.inputs(forChapterAt: 0, of: passage, headings: [], skippedHeadingIDs: []).prepare()
+        let speech = settings.inputs(forChapterAt: 0, of: passage).prepare()
         return SpeechExportSection(
             title: title(of: nil, bookTitle: bookTitle), headingID: nil, pieces: [.init(chapterIndex: 0, text: speech.text)]
         ).speakable
@@ -336,7 +335,7 @@ enum SpeechExportText {
     private static func mapSections<Value>(
         of content: DocumentContent,
         range: SpeechExportRange,
-        skippedHeadingIDs: Set<String>,
+        skipping skipped: SkippedSections,
         settings: SpeechPreparationSettings,
         bookTitle: String,
         checkCancelled: () throws -> Void = {},
@@ -344,18 +343,13 @@ enum SpeechExportText {
     ) throws -> [Value] {
         guard !content.chapters.isEmpty else { return [] }
         let headings = content.allHeadings
-        var speech = SpeechCutter(
-            content: content,
-            headings: headings,
-            skippedHeadingIDs: skippedHeadingIDs,
-            settings: settings
-        )
+        var speech = SpeechCutter(content: content, skipped: skipped, settings: settings)
         // A rule can silence the group's first title. Only an audible section spends the pause.
         var pendingPause: TimeInterval = 0
         return try spans(of: range, in: content, headings: headings, bookTitle: bookTitle).map { span in
             let pieces = try speech.pieces(from: span.start, to: span.end, checkCancelled: checkCancelled)
             if settings.headingPause > 0, let index = span.headingIndex,
-               ChapterPauses.beginsGroup(at: index, among: headings, in: content, skipping: skippedHeadingIDs) {
+               ChapterPauses.beginsGroup(at: index, among: headings, in: content, skipping: skipped.headingIDs) {
                 pendingPause = settings.headingPause
             }
             let pause = settings.headingPause > 0 ? pendingPause : SpeechExportJob.chapterGap
@@ -373,11 +367,11 @@ enum SpeechExportText {
     /// heading's section is therefore not a chapter of the file.
     ///
     /// The parameters, the result, and the errors are those of
-    /// `allSections(of:range:skippedHeadingIDs:settings:bookTitle:)`.
+    /// `allSections(of:range:skippedHeadings:settings:bookTitle:)`.
     static func sections(
         of content: DocumentContent,
         range: SpeechExportRange,
-        skippedHeadingIDs: Set<String>,
+        skippedHeadings: [SkippedHeading],
         settings: SpeechPreparationSettings,
         bookTitle: String,
         checkCancelled: () throws -> Void = {}
@@ -385,7 +379,7 @@ enum SpeechExportText {
         try mapSections(
             of: content,
             range: range,
-            skippedHeadingIDs: skippedHeadingIDs,
+            skipping: SkippedSections(skippedHeadings, in: content.contentIndex),
             settings: settings,
             bookTitle: bookTitle,
             checkCancelled: checkCancelled
@@ -548,25 +542,17 @@ enum SpeechExportText {
     private struct SpeechCutter {
         /// The book.
         let content: DocumentContent
-        /// `content.allHeadings`.
-        let headings: [Heading]
-        /// The IDs of the book's skipped headings.
-        let skippedHeadingIDs: Set<String>
+        /// The same chapter ranges the reader uses.
+        let skipped: SkippedSections
         /// The settings each chapter is prepared with.
         let settings: SpeechPreparationSettings
         /// The most recently prepared chapter, with its offset map.
         private var prepared: ReaderViewModel.ChapterSpeech?
 
         /// A cutter that has prepared nothing yet.
-        init(
-            content: DocumentContent,
-            headings: [Heading],
-            skippedHeadingIDs: Set<String>,
-            settings: SpeechPreparationSettings
-        ) {
+        init(content: DocumentContent, skipped: SkippedSections, settings: SpeechPreparationSettings) {
             self.content = content
-            self.headings = headings
-            self.skippedHeadingIDs = skippedHeadingIDs
+            self.skipped = skipped
             self.settings = settings
         }
 
@@ -605,8 +591,7 @@ enum SpeechExportText {
             let speech = settings.inputs(
                 forChapterAt: index,
                 of: content,
-                headings: headings,
-                skippedHeadingIDs: skippedHeadingIDs
+                skippedRanges: skipped.ranges[index] ?? []
             ).prepare()
             prepared = speech
             return speech

@@ -461,7 +461,10 @@ final class NarratedPlacesTests: XCTestCase {
         let text = try openedContent(of: book)
         var existing = book
         existing.setSkippedHeadings(text.allHeadings.filter { $0.text != "The Landing" }.map {
-            SkippedHeading($0, anchor: text.anchor(at: TextPlace(chapter: $0.chapterIndex, offset: $0.characterOffset), measuredIn: nil))
+            SkippedHeading(
+                $0, anchor: text.anchor(at: TextPlace(chapter: $0.chapterIndex, offset: $0.characterOffset), measuredIn: nil),
+                includesSubheadings: $0.text == "The Crossing"
+            )
         })
         XCTAssertEqual(existing.skippedHeadings?.map(\.label), ["A Note on Bells", "The Crossing"])
 
@@ -483,6 +486,8 @@ final class NarratedPlacesTests: XCTestCase {
         let recording = try XCTUnwrap(BookInfo.load(from: replaced.tmbDirectory).contentIndex)
         let crossing = try XCTUnwrap(recording.allHeadings.first { $0.text == "The Crossing" })
         XCTAssertEqual(replaced.skippedHeadingIDs, [crossing.id])
+        XCTAssertEqual(replaced.skippedHeadings?.map(\.includesSubheadings), [true])
+        XCTAssertEqual(replaced.waitingSkippedHeadings?.map(\.includesSubheadings), [false])
         XCTAssertEqual(replaced.waitingSkippedHeadings?.map(\.label), ["A Note on Bells"])
         XCTAssertEqual(
             preparation.putNear.sentence,
@@ -798,9 +803,10 @@ final class NarratedPlacesTests: XCTestCase {
         let text = try openedContent(of: copy)
         let textCrossing = try XCTUnwrap(text.allHeadings.first { $0.text == "The Crossing" })
         let unheard = SkippedHeading(level: 1, label: "Recording credits", chapterIndex: 0, characterOffset: 0)
-        existing.setSkippedHeadings([SkippedHeading(crossing, anchor: nil), unheard])
+        existing.setSkippedHeadings([SkippedHeading(crossing, includesSubheadings: true), unheard])
         let preparation = try DuplicateReplacement.prepare(replacing: existing, with: copy)
         XCTAssertEqual(preparation.book.skippedHeadingIDs, [textCrossing.id])
+        XCTAssertEqual(preparation.book.skippedHeadings?.map(\.includesSubheadings), [true])
         XCTAssertNotNil(preparation.book.skippedHeadings?.first?.anchor)
         XCTAssertEqual(preparation.book.waitingSkippedHeadings, [unheard])
         XCTAssertEqual(preparation.putNear.sentence, "TextMouth couldn't find these headings to skip in the text. “Recording credits”.")

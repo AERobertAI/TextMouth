@@ -608,7 +608,7 @@ final class SpeechExportServiceTests: XCTestCase {
             format: format,
             range: .wholeBook,
             voice: SpeechExportVoiceSettings(voiceIdentifier: voiceIdentifier, wordsPerMinute: 200, pitch: 1),
-            skippedHeadingIDs: [],
+            skippedHeadings: [],
             preparation: asWritten
         )
     }

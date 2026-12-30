@@ -289,13 +289,14 @@ Its rotors reach every row.
 ### Show Headings
 <!-- id: reader-show-headings; keys: heading list, Actions menu, Skip Section, Include Section, Show levels, level filter; src: TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift -->
 
-VoiceOver starts on the current heading, or the first.
-Each row offers Go To and [Skip Section](reader-book-end.md#sections-you-skip) or Include Section in its context menu and VoiceOver's Actions menu (VO-Command-Space).
-Its hint says "Goes to this heading and closes the list."
-Show levels appears for two or more levels and offers only those in the book.
-With levels 1, 2 and 3 it offers Level 1, Levels 1 to 2, and All levels.
-Current Heading brings the list and VoiceOver back to the heading being read.
-Its key is Control-C in this list alone.
+VoiceOver starts on the current heading or the first.
+Each row's hint is "Goes to this heading and closes the list."
+Its context menu and VoiceOver's Actions menu (VO-Command-Space) offer Go To and [Skip Section](reader-book-end.md#sections-you-skip) or Include Section.
+VoiceOver says "Skipped" on that heading and each subheading.
+Include Section on any restores and names the whole section.
+Show levels offers the book's levels if it has at least two.
+For 1, 2 and 3 it offers Level 1, Levels 1 to 2, and All levels.
+Current Heading (Control-C here only) returns the list and VoiceOver to the heading being read.
 The list stays open and playback is unchanged.
 
 ### Show Bookmarks

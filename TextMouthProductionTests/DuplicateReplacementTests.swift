@@ -1757,7 +1757,7 @@ final class DuplicateReplacementTests: XCTestCase {
         PlaceRelocator.Places(
             position: ReadingPosition(chapterIndex: 0, characterOffset: 64),
             bookmarks: [Bookmark(number: 1, chapterIndex: 0, characterOffset: 36, label: "Pilot", dateCreated: date)],
-            skippedHeadings: [SkippedHeading(level: 1, label: "Notes", chapterIndex: 0, characterOffset: 20)],
+            skippedHeadings: [SkippedHeading(level: 1, label: "Notes", chapterIndex: 0, characterOffset: 20, includesSubheadings: true)],
             waitingSkippedHeadings: [SkippedHeading(level: 2, label: "Errata", chapterIndex: 0, characterOffset: 90)]
         )
     }

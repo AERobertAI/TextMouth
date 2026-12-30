@@ -941,6 +941,7 @@ final class UnknownKeysTests: XCTestCase {
         let new = [MillBook.granary] + MillBook.chapters
         var skip = try SavedPlace.skip(of: try MillBook.heading(ofChapter: 1, in: old), in: old)
         skip.length = 300
+        skip.includesSubheadings = true
         skip.unknownKeys = UnknownKeys(["reason": .string("spoilers")])
 
         let outcome = PlaceRelocator(
@@ -952,6 +953,7 @@ final class UnknownKeysTests: XCTestCase {
         XCTAssertEqual(moved.chapterIndex, 2)
         XCTAssertEqual(moved.label, skip.label)
         XCTAssertEqual(moved.length, skip.length)
+        XCTAssertTrue(moved.includesSubheadings)
         XCTAssertEqual(moved.unknownKeys, skip.unknownKeys)
     }
 
