@@ -52,6 +52,47 @@ final class AppRequestTests: XCTestCase {
         XCTAssertEqual(reply(to: .findBooks(["Crates"])), .refused(AppRefusal(code: .unavailable, words: away.explanation)))
     }
 
+    /// A private book is read outside the library. No command finds it, by
+    /// its title or its ID, and none removes it, should it know the ID all
+    /// the same: neither one that strayed into the library's list nor one in
+    /// the private list of its reader.
+    func testAPrivateBookIsOutOfACommandsReach() throws {
+        let home = try LibraryHome.temporary()
+        let folder = try XCTUnwrap(home.directory)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let hidden = Book(title: "Diary", format: .txt, filePath: "/tmp/diary.txt", md5Hash: "diary", home: home)
+        model.library.books = [book("Crates"), hidden]
+        let reader = LibraryViewModel(home: home)
+        reader.library.books = [hidden]
+
+        for asked in [model, reader] {
+            model = asked
+            let books = asked.library.books
+            XCTAssertTrue(books.contains(hidden))
+            XCTAssertEqual(reply(to: .findBooks(["Diary", hidden.id.uuidString])), .found([[], []]))
+            for way in RemovalMode.allCases {
+                let offer = RemovalOffer(book: FoundBook(hidden), way: way, question: "Remove it?")
+                for request in [AppRequest.offerRemoval(of: offer.book, way), .removeBook(offer)] {
+                    guard case .refused = reply(to: request) else { return XCTFail("\(request)") }
+                }
+            }
+            XCTAssertEqual(asked.library.books, books)
+        }
+    }
+
+    /// An ID that two rows of a damaged list hold would take both along.
+    func testAnIDOfTwoRowsRemovesNeither() throws {
+        let first = try packagedBook("Crates"), second = try packagedBook("Barrels").withID(first.id)
+        model.library.books = [first, second]
+        XCTAssertEqual(reply(to: .findBooks([first.id.uuidString])), .found([[FoundBook(first), FoundBook(second)]]))
+        for row in [first, second] {
+            XCTAssertEqual(
+                reply(to: .offerRemoval(of: FoundBook(row), .moveToTrash)),
+                .refused(AppRefusal(code: .changed, words: row.title + ": " + RemovalText.libraryChanged))
+            )
+        }
+    }
+
     // MARK: - The Question
 
     /// The question is the app's own, naming the title and the author, and

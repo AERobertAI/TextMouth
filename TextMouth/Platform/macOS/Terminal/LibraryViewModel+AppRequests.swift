@@ -28,7 +28,8 @@ extension LibraryViewModel {
             }
             switch request {
             case .findBooks(let names):
-                return .found(names.map { TMouth.books(named: $0, in: library.books).map(FoundBook.init) })
+                let books = library.books.filter(\.belongsToSharedLibrary)
+                return .found(names.map { TMouth.books(named: $0, in: books).map(FoundBook.init) })
             case .offerRemoval(let book, let way):
                 return .offered(try offerRemoval(of: book, way).offer)
             case .removeBook(let agreed):
@@ -61,7 +62,11 @@ extension LibraryViewModel {
             throw AppRefusal(code: .unavailable, words: StorageBusyError(reason: reason).localizedDescription)
         }
         guard maySyncNow else { throw notSavable }
-        guard let row = bookByID(book.id), FoundBook(row) == book else { throw Self.changed(book) }
+        // A removal takes every row with the ID, so there may be no other.
+        let rows = library.books.filter { $0.id == book.id }
+        guard rows.count == 1, let row = rows.first, row.belongsToSharedLibrary, FoundBook(row) == book else {
+            throw Self.changed(book)
+        }
         if let refusal = refusal(of: row) { throw refusal }
 
         let sharing = removalSharing([row])
