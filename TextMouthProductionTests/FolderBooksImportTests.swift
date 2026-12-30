@@ -158,7 +158,8 @@ final class FolderBooksImportTests: XCTestCase {
         let result = FileImportService.importSupportedFiles([tagged, moved], toFolder: folderPath, progress: { event in
             switch event {
             case .importingBook(_, _, "1.txt", .copying): XCTAssertEqual(chmod(tagged.path, 0o600), 0)
-            case .importingBook(_, _, "2.txt", .publishing): XCTAssertNoThrow(try FileManager.default.removeItem(at: moved))
+            case .importingBook(_, _, "2.txt", .publishing):
+                do { try FileManager.default.removeItem(at: moved) } catch { XCTFail(error.localizedDescription) }
             default: break
             }
         })
