@@ -1869,8 +1869,8 @@ extension ReaderViewModel {
     }
 
     /// Run one chapter through the playback text pipeline: remove skipped
-    /// sections and silent pictures, expand equations, rewrite runs of a
-    /// repeated symbol, add punctuation pauses,
+    /// sections and silent pictures, join words across soft hyphens,
+    /// expand equations, rewrite runs of a repeated symbol, add punctuation pauses,
     /// then apply text substitutions (`ChapterSpeechInputs.prepare()`).
     /// Speaking a chapter and pre-rendering the next one both use this, so
     /// look-ahead audio always matches what playback would speak. Every
@@ -2602,10 +2602,18 @@ extension ReaderViewModel {
             applyNarrationVoiceSettings()
             let marks = speech.equations
             let language = marks.isEmpty ? nil : equationLanguage
-            let (words, map) = ChapterSpeechInputs.expandingEquations(in: speech.text, marks: marks, language: language)
+            let (words, hyphens, equations) = ChapterSpeechInputs.spokenWords(in: speech.text, marks: marks, language: language)
+            let map = ComposedOffsetMap(stages: [hyphens, equations].filter(\.hasChanges))
             spokenEquations = (!marks.isEmpty, language)
-            currentOffsetMap = map.hasChanges ? ComposedOffsetMap(stages: [map]) : nil
-            speechService.speak(words, fromCharOffset: map.toTarget(speech.offset), duringFade: narrationFade)
+            currentOffsetMap = map.hasChanges ? map : nil
+            let offset = map.toModified(speech.offset)
+            guard Self.hasSpeakableText(in: words, fromSpokenOffset: offset) else {
+                // Finish this play on the next turn so consecutive empty
+                // passages cannot recurse. Its callback checks it is still live.
+                Task { @MainActor [finish = speechService.onUtteranceFinished] in finish?() }
+                return
+            }
+            speechService.speak(words, fromCharOffset: offset, duringFade: narrationFade)
             guard transcriptPlay == play, speechService.isSpeaking else { return }
             isCurrentlyPlaying = true
             isCurrentlyPaused = false

@@ -2672,6 +2672,50 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(volumes.last), 1)
     }
 
+    /// The voice counts from the start of this passage, then from the
+    /// chapter's start under Text. Both point back into the original words.
+    func testSoftHyphensInAnUnrecordedPassageKeepTheirTranscriptPlace() throws {
+        let world = try makeIntegrationWorld("Divided passage")
+        let passage = "Move\u{AD}\u{AD}ment by train."
+        let (book, transcript) = try makeNarratedBookWithPassages(
+            in: world, passages: [TranscriptFixtures.passage(passage, at: 0)]
+        )
+        let text = try XCTUnwrap(try TranscriptStore.install(transcript, for: book).text.chapterText(0))
+        let train = try start(of: "train", in: text)
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.stop() }
+        reader.play()
+        XCTAssertEqual(turn(of: reader), "Movement by train.")
+        reader.speechService.onWordSpoken?(NSRange(location: "Movement by ".utf16.count, length: 5), "train")
+        XCTAssertEqual(reader.cursorInShownText, train)
+        XCTAssertEqual(reader.currentCharacterOffset, 0)
+        reader.chooseNarrationText(true)
+        XCTAssertEqual(turn(of: reader), text.replacingOccurrences(of: "\u{AD}", with: ""))
+        XCTAssertEqual(reader.currentOffsetMap?.toModified(train), train - 2)
+        reader.speechService.onWordSpoken?(NSRange(location: train - 2, length: 5), "train")
+        XCTAssertEqual(reader.cursorInShownText, train)
+    }
+
+    /// A saved place on the final mark leaves the voice no words. The
+    /// recording must still take its turn at the passage's original time.
+    func testResumeAtASilentPassageEndHandsBackToTheRecording() throws {
+        let world = try makeIntegrationWorld("Passage ending in a mark")
+        let (book, transcript) = try makeNarratedBookWithPassages(
+            in: world, passages: [TranscriptFixtures.passage("Word\u{AD}", at: 0)]
+        )
+        try TranscriptStore.install(transcript, for: book)
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.stop() }
+        reader.navigateTo(chapterIndex: 0, characterOffset: 0, passage: .init(entry: 0, offset: 4))
+        XCTAssertEqual(reader.narrationSpeech?.offset, 4)
+        reader.play()
+        XCTAssertFalse(reader.speechService.isSpeaking)
+        XCTAssertTrue(eventually { reader.usesAudioPlayer && reader.isPlaybackUnderWay })
+        XCTAssertEqual(turn(of: reader), "0.0 to the end")
+    }
+
     /// After a pause in a passage, and a choice of Text and of Narrator
     /// again, the voice goes on at the word reached. A jump back within the
     /// chapter has the passages after it read again, and one past them

@@ -387,7 +387,7 @@ final class EquationSpeechTests: XCTestCase {
             XCTAssertFalse(speech.offsetMap.hasChanges)
         }
         let damaged = [Int.min, 1, 5, Int.max].map { EquationMark(end: $0, payload: fraction.payload) }
-        let (spoken, _) = ChapterSpeechInputs.expandingEquations(in: "📝a/b", marks: damaged, language: "en")
+        let (spoken, _, _) = ChapterSpeechInputs.spokenWords(in: "📝a/b", marks: damaged, language: "en")
         XCTAssertEqual(spoken, "📝 a over b")
     }
 
@@ -400,7 +400,7 @@ final class EquationSpeechTests: XCTestCase {
         XCTAssertNotEqual(saved.reading.utf16.count, edited.utf16.count)
         let text = edited + " " + saved.reading
         let marks = [edited.utf16.count, text.utf16.count].map { EquationMark(end: $0, payload: saved.payload) }
-        let (spoken, map) = ChapterSpeechInputs.expandingEquations(in: text, marks: marks, language: "en")
+        let (spoken, _, map) = ChapterSpeechInputs.spokenWords(in: text, marks: marks, language: "en")
         XCTAssertTrue(spoken.utf8.elementsEqual((edited + " é over x").utf8))
         XCTAssertEqual(map.toTarget(edited.utf16.count), edited.utf16.count)
         XCTAssertEqual(map.toSource(spoken.utf16.count - 1), edited.utf16.count + 1)
@@ -660,14 +660,14 @@ final class EquationSpeechTests: XCTestCase {
     func testNarratorGapKeepsThePrintedSignsAndTheSpokenEquation() throws {
         let html = """
         <p id="first">Recorded.</p>
-        <p>See <span aria-hidden="true">ignore</span>  \(fraction.mathML) here.</p>
+        <p>Se\u{AD}e <span aria-hidden="true">ignore</span>  \(fraction.mathML) here.</p>
         <p id="last">Recorded again.</p>
         """
         let document = try EPUBNarratedDocument(html: html, narrated: ["first", "last"])
         let gap = try XCTUnwrap(document.unreadParagraphs.first)
         let text = gap.text.whitespaceCollapsed
-        XCTAssertEqual(text, "See a/b here.")
-        XCTAssertEqual(gap.equations?.first?.end, "See a/b".utf16.count)
+        XCTAssertEqual(text, "Se\u{AD}e a/b here.")
+        XCTAssertEqual(gap.equations?.first?.end, "Se\u{AD}e a/b".utf16.count)
         let first = TranscriptTextBuilder.ChapterSentence(text: "Recorded.", startMilliseconds: 0, endMilliseconds: 200)
         var second = TranscriptTextBuilder.ChapterSentence(
             text: text, startMilliseconds: 200, endMilliseconds: 200, unrecorded: .text, equations: gap.equations
@@ -685,14 +685,15 @@ final class EquationSpeechTests: XCTestCase {
         for whole in [false, true] {
             let start = whole ? 0 : entry.characterOffset
             let speech = NarrationSpeech(
-                text: whole ? chapter.text : text, start: start, offset: entry.characterOffset - start + 5,
+                text: whole ? chapter.text : text, start: start, offset: entry.characterOffset - start + 6,
                 lastPassage: whole ? nil : entries.indices.last, entries: whole ? entries[...] : entries.suffix(1)
             )
-            let (words, map) = ChapterSpeechInputs.expandingEquations(in: speech.text, marks: speech.equations, language: "fr")
+            let (words, hyphens, equations) = ChapterSpeechInputs.spokenWords(in: speech.text, marks: speech.equations, language: "fr")
+            let map = ComposedOffsetMap(stages: [hyphens, equations])
             XCTAssertTrue(words.hasSuffix("See a sur b here."))
             let equation = entry.characterOffset - start + 4
-            XCTAssertEqual(map.toTarget(speech.offset), equation)
-            XCTAssertEqual(map.toSource(equation + 4), equation)
+            XCTAssertEqual(map.toModified(speech.offset), equation)
+            XCTAssertEqual(map.toOriginal(equation + 4), equation + 1)
         }
     }
 

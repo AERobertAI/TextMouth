@@ -109,13 +109,15 @@ struct ChapterSpeechInputs: Equatable, Sendable {
         text.utf16Length > SpeechRenderCoordinator.maximumTextLength
     }
 
-    /// Replace only intact readings. Walk the deletions alongside the
-    /// comments so an omitted reading cannot match an earlier copy. Both
-    /// the end of a reading and the preceding cut move when words join.
-    static func expandingEquations(
-        in text: String, marks: [EquationMark], language: String?, filter: OffsetMap = .identity, hyphens: OffsetMap = .identity
-    ) -> (String, OffsetMap) {
-        guard let language, !marks.isEmpty else { return (text, .identity) }
+    /// Chapters and timed passages both join words and expand intact
+    /// equations. Walk the cuts alongside the comments so an omitted
+    /// reading cannot match an earlier copy. Joining words moves both
+    /// the end of the reading and the preceding cut.
+    static func spokenWords(
+        in filtered: String, marks: [EquationMark], language: String?, filter: OffsetMap = .identity
+    ) -> (text: String, hyphens: OffsetMap, equations: OffsetMap) {
+        let (text, hyphens) = filtered.joiningSoftHyphens
+        guard let language, !marks.isEmpty else { return (text, hyphens, .identity) }
         var map = SpanReplacementMap(), cache: [String: (reading: String, words: String)] = [:]
         map.mapsWholeSpans = true
         var cuts = filter.points[...], delta = 0, boundary = 0
@@ -149,7 +151,7 @@ struct ChapterSpeechInputs: Equatable, Sendable {
             cursor = stop
             copied = end
         }
-        return copied == 0 ? (text, .identity) : (output + text[cursor...], map.offsetMap)
+        return copied == 0 ? (text, hyphens, .identity) : (output + text[cursor...], hyphens, map.offsetMap)
     }
 
     /// The chapter's speech: skipped sections and unspoken pictures' words
@@ -172,9 +174,8 @@ struct ChapterSpeechInputs: Equatable, Sendable {
         // picture that stands inside a skipped section.
         let excluded = skippedRanges + silentPictureRanges
         let (filteredText, filterMap) = SkippedSectionFilter.removing(excluded, from: text)
-        let (joined, hyphens) = filteredText.joiningSoftHyphens
-        let (words, equationMap) = Self.expandingEquations(
-            in: joined, marks: equations, language: language, filter: filterMap, hyphens: hyphens
+        let (words, hyphens, equationMap) = Self.spokenWords(
+            in: filteredText, marks: equations, language: language, filter: filterMap
         )
         let (symbolText, symbolMap) = repeatedSymbolRule.apply(to: words)
         let (pausedText, pauseMap) = ReaderViewModel.applyPunctuationPauses(symbolText, level: punctuationPauseLevel)
