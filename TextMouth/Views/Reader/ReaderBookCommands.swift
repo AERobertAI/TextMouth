@@ -128,6 +128,9 @@ struct ReaderBookCommandsSupport: ViewModifier {
     /// The reader's transcription dialogs (FR05), which the reader view
     /// keeps, so that the report of a speech refusal waits while one shows.
     @ObservedObject var transcription: TranscriptionPresenter
+    /// Closes a list that is over the reader, such as Headings, and says
+    /// whether a dialog may open now (`openDialog(_:)`).
+    private let makesRoom: @MainActor () -> Bool
     /// Which audiobooks are transcribed (FR05), observed so Edit Text and
     /// Delete Transcript… follow the reader's book.
     @ObservedObject private var transcribedBooks = TranscribedBooks.shared
@@ -143,18 +146,20 @@ struct ReaderBookCommandsSupport: ViewModifier {
     /// The commands of `viewModel`'s book, opening the Export dialog through
     /// `exportModel`, Move to Library…'s sheet through `moveToLibrary`
     /// (FR11, branch D), and the transcription dialogs through
-    /// `transcription`.
+    /// `transcription`, each once `makesRoom` has said that it may.
     init(
         viewModel: ReaderViewModel,
         exportModel: Binding<BookExportModel?>,
         moveToLibrary: Binding<MoveToLibraryRequest?> = .constant(nil),
-        transcription: TranscriptionPresenter
+        transcription: TranscriptionPresenter,
+        makesRoom: @escaping @MainActor () -> Bool = { true }
     ) {
         self.viewModel = viewModel
         _settings = ObservedObject(wrappedValue: viewModel.settingsViewModel)
         _exportModel = exportModel
         _moveToLibrary = moveToLibrary
         _transcription = ObservedObject(wrappedValue: transcription)
+        self.makesRoom = makesRoom
     }
 
     func body(content: Content) -> some View {
@@ -186,16 +191,16 @@ struct ReaderBookCommandsSupport: ViewModifier {
     /// of the body, so the body stays well clear of its limit (board #829).
     private func takingCommands(_ view: some View) -> some View {
         view
-            .onWindowCommand(.exportBooks, hostWindow: viewModel.hostWindow) { openExport() }
+            .onWindowCommand(.exportBooks, hostWindow: viewModel.hostWindow) { openDialog(openExport) }
             .onWindowCommand(.editBookText, hostWindow: viewModel.hostWindow) { editText(choosingApp: false) }
             .onWindowCommand(.editBookTextWith, hostWindow: viewModel.hostWindow) { editText(choosingApp: true) }
             .onWindowCommand(.editBookManifest, hostWindow: viewModel.hostWindow) { editManifest(choosingApp: false) }
             .onWindowCommand(.editBookManifestWith, hostWindow: viewModel.hostWindow) { editManifest(choosingApp: true) }
-            .onWindowCommand(.transcribeBookAudio, hostWindow: viewModel.hostWindow) { transcribe() }
-            .onWindowCommand(.attachBookTranscript, hostWindow: viewModel.hostWindow) { attachTranscript() }
+            .onWindowCommand(.transcribeBookAudio, hostWindow: viewModel.hostWindow) { openDialog(transcribe) }
+            .onWindowCommand(.attachBookTranscript, hostWindow: viewModel.hostWindow) { openDialog(attachTranscript) }
             .onWindowCommand(.describeBookPictures, hostWindow: viewModel.hostWindow) { describePictures() }
-            .onWindowCommand(.cleanUpBookTranscript, hostWindow: viewModel.hostWindow) { cleanUpTranscript() }
-            .onWindowCommand(.deleteBookTranscript, hostWindow: viewModel.hostWindow) { deleteTranscript() }
+            .onWindowCommand(.cleanUpBookTranscript, hostWindow: viewModel.hostWindow) { openDialog(cleanUpTranscript) }
+            .onWindowCommand(.deleteBookTranscript, hostWindow: viewModel.hostWindow) { openDialog(deleteTranscript) }
             .onWindowCommand(.editBookAudio, hostWindow: viewModel.hostWindow) { editAudio() }
             .onWindowCommand(.moveToLibrary, hostWindow: viewModel.hostWindow) { requestMoveToLibrary() }
             .onWindowCommand(.reloadFromWeb, hostWindow: viewModel.hostWindow) { reloadFromWeb() }
@@ -243,6 +248,18 @@ struct ReaderBookCommandsSupport: ViewModifier {
             .focusedSceneValue(\.canMoveBookToLibrary, viewModel.book.isFeedItem)
             // A book added from a web address reloads from it, here in place (FR69).
             .focusedSceneValue(\.canReloadBookFromWeb, viewModel.book.offersWebReload)
+    }
+
+    /// Opens a dialog over the reader by `open`. A window shows one at a
+    /// time: a list, such as Headings, gives way to it, and while Book
+    /// Settings or another dialog shows, which may hold what isn't
+    /// finished, VoiceOver hears to close that first. Until 0.6.21 it came
+    /// up unasked once the other had closed (FU145).
+    private func openDialog(_ open: @MainActor () -> Void) {
+        guard makesRoom() else {
+            return VoiceOverAnnouncer.announce(ReaderViewWording.closeThisFirst, from: viewModel.hostWindow)
+        }
+        open()
     }
 
     /// Reloads the reader's book from the web address it was added from
@@ -302,7 +319,7 @@ struct ReaderBookCommandsSupport: ViewModifier {
             VoiceOverAnnouncer.announce(FeedWording.nothingToMoveToLibrary, from: viewModel.hostWindow)
             return
         }
-        moveToLibrary = request
+        openDialog { moveToLibrary = request }
     }
 
     /// Opens the reader's audiobook, as the library holds it now, in the
