@@ -263,8 +263,7 @@ struct ImportRun {
     /// All other books are read from the staged file itself.
     var cacheSource: MarkdownCacheService.TextSource = .file
 
-    /// Only the files read for this book, in reading order. Nothing is
-    /// added to a book's record or to the decision about deleting a source.
+    /// Files in reading order, kept only until this import ends.
     private(set) var sources: [(URL, OriginalFileStamp)] = []
 
     /// Remember what was read, after the download for a cloud-only file.

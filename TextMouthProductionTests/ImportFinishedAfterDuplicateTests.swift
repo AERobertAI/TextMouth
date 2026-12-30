@@ -92,6 +92,36 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(imported.book.format, .audio)
     }
 
+    /// A reload has no warning to accept. Never replace the complete
+    /// recording with the one track that survived extraction.
+    func testAReloadCannotPublishAnArchiveMissingATrackByName() throws {
+        let name = String(repeating: "a", count: 252) + ".wav"
+        let track = ToneWriting.wave([.silence(1)], sampleRate: 8_000)
+        let archive = try makeTemporaryZip(prefix: "ReloadTracks", entries: ["First.wav": track, name: track])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let address = try XCTUnwrap(URL(string: "https://example.org/recording.zip"))
+        let origin = try WebImportOrigin(source: WebSource(address: address)).inArchive(at: [])
+        XCTAssertThrowsError(try FileImportService.reloadArchive(
+            at: archive, web: origin, toFolder: folderPath, observer: nil
+        )) { error in
+            XCTAssertTrue(error.localizedDescription.contains(name), error.localizedDescription)
+        }
+        try assertNoStagedBook(archive.lastPathComponent)
+    }
+
+    /// With no track left there is no book to carry the notice. The
+    /// failure itself must name the entry that couldn't be unpacked.
+    func testAnArchiveWithNoFittingTrackNamesExplainsTheOmission() throws {
+        let name = String(repeating: "b", count: 252) + ".wav"
+        let track = ToneWriting.wave([.silence(1)], sampleRate: 8_000)
+        let archive = try makeTemporaryZip(prefix: "OnlyTrack", entries: [name: track])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        XCTAssertThrowsError(try FileImportService.importAudioZipWithReport(from: archive, toFolder: folderPath)) { error in
+            XCTAssertTrue(error.localizedDescription.contains(name), error.localizedDescription)
+        }
+        try assertNoStagedBook(archive.lastPathComponent)
+    }
+
     /// A writer can replace a perfectly readable file after the import
     /// computed its checksum. A cut-short book then looks like a duplicate
     /// of a file it never held. Exercise each route through track staging.

@@ -3192,8 +3192,7 @@ enum FileImportService {
                         remembersMembers: web != nil
                     )
                 )
-                // Count these as failures so neither preference nor Inbox
-                // cleanup can dispose of the only complete archive.
+                // A failure keeps the complete archive, including in the iPhone Inbox.
                 for name in budget.leftOutNames ?? [] {
                     found.failures.append(ZipImportFailure(fileName: name, message: ArchiveStandInWording.unusableName))
                 }
@@ -4459,6 +4458,17 @@ enum FileImportService {
             try extract(audioDirectory, budget)
             // List the archive before a conversion gives tracks other names
             // or a cue sheet supplies a manifest of our own.
+            let files = try FolderContents.allRegularFilePaths(in: audioDirectory)
+            let omitted = budget.leftOutNames ?? []
+            if !omitted.isEmpty {
+                // Keep the old book on Reload. Name the omissions even if no track is left.
+                let notice = SentenceWording.joined([ArchiveStandInWording.unusableName, ArchiveLeftoversWording.notImported(omitted)])
+                guard web?.reloadingArchive != true, files.contains(where: { formatByName(of: $0) == .audio }) else {
+                    throw LibraryEditFailure(message: notice)
+                }
+                run.audioNotice = notice
+                run.lacksSound = omitted.contains { formatByName(of: $0) == .audio }
+            }
             var imported = try publishTracks(
                 titled: zipName,
                 in: audioDirectory,
@@ -4469,19 +4479,13 @@ enum FileImportService {
                 dateAdded: dateAdded,
                 source: shown,
                 pairingIn: audioDirectory,
-                archiveFiles: try FolderContents.allRegularFilePaths(in: audioDirectory),
+                archiveFiles: files,
                 web: web,
                 run: &run
             )
-            // Name omissions even when the preference already keeps
-            // originals. An omitted track means the recording is incomplete.
-            if let names = budget.leftOutNames, !names.isEmpty {
+            if !omitted.isEmpty {
                 imported.tookOnlyPartOfOriginal = true
-                if names.contains(where: { formatByName(of: $0) == .audio }) { imported.lacksSound = true }
-                else { imported.leftOutCompanion = true }
-                imported.notice = joinedNotices(imported.notice, SentenceWording.joined([
-                    ArchiveStandInWording.unusableName, ArchiveLeftoversWording.notImported(names)
-                ]))
+                if omitted.contains(where: { formatByName(of: $0) != .audio }) { imported.leftOutCompanion = true }
             }
             return imported
         }

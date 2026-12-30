@@ -166,13 +166,10 @@ enum ArchiveExtractor {
         try checkLaterVolumes(archive.laterFileStamps)
     }
 
-    /// The import checks the chosen file itself. Check the others both
-    /// after planning and after reading straight from the volumes. Opening
-    /// a placeholder can itself change its stamp.
+    /// Check the other volumes after planning and extraction, except
+    /// placeholders whose stamps can change when downloaded.
     static func checkLaterVolumes(_ stamps: [URL: OriginalFileStamp]) throws {
-        for (part, stamp) in stamps where !stamp.wasDataless {
-            try stamp.checkUnchanged(at: part)
-        }
+        for (part, stamp) in stamps where !stamp.wasDataless { try stamp.checkUnchanged(at: part) }
     }
 
     /// Writes the RAR member at `index` of `archive` to `destination`, piece

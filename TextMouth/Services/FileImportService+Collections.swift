@@ -175,8 +175,7 @@ extension FileImportService {
         chapterNames: (any ChapterNameTranscriber)? = nil,
         web: WebImportOrigin? = nil
     ) throws -> CollectionImport {
-        // The listing and a possible stand-in must still describe the
-        // chosen files when the import resumes after any questions.
+        // Check that the listing or stand-in still describes the files after any questions.
         try collection.sourceStamp?.checkUnchanged(at: url)
         try ArchiveExtractor.checkLaterVolumes(collection.laterFileStamps)
         switch collection.form {
