@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -48,6 +49,94 @@ final class LibraryWindowRouterTests: XCTestCase {
         )
 
         XCTAssertTrue(selected === existingLibrary)
+    }
+
+    /// The library's alert comes up in the Library window in front, or in the first one while the listener is elsewhere, and
+    /// what came up in a window shows in that one alone (FU145). Once it is closed, the first one left shows it.
+    func testWhatComesUpInALibraryWindowShowsInThatOneAlone() {
+        let harness = RouterHarness()
+        let first = harness.addLibraryWindow(named: "first"), second = harness.addLibraryWindow(named: "second")
+        let reader = harness.addReaderWindow(named: "reader")
+        let router: LibraryWindowRouter = harness.router
+        let places: [(name: String, key: NSWindow?, front: NSWindow)] = [
+            ("the first", first, first), ("the second", second, second), ("a reader", reader, first), ("no window", nil, first),
+        ]
+        for place in places {
+            harness.keyWindow = place.key
+            XCTAssertIdentical(router.libraryWindowInFront, place.front, "With \(place.name) in front")
+        }
+
+        XCTAssertTrue(router.shows(second, whatCameUpIn: second))
+        XCTAssertFalse(router.shows(first, whatCameUpIn: second), "The other window shows it too")
+        XCTAssertFalse(router.shows(nil, whatCameUpIn: second), "A view without its window yet shows it too")
+        XCTAssertTrue(router.shows(first, whatCameUpIn: nil))
+        XCTAssertFalse(router.shows(second, whatCameUpIn: nil))
+
+        router.unregister(second)
+        XCTAssertTrue(router.shows(first, whatCameUpIn: second), "Nobody shows what came up in a window that closed")
+        router.unregister(first)
+        XCTAssertNil(router.libraryWindowInFront)
+        XCTAssertTrue(router.shows(first, whatCameUpIn: nil), "With no window registered none shows it")
+    }
+
+    /// Two windows of one library, on screen: an alert comes up in the window in front, and the question of Remove in the
+    /// window it was chosen in, not in both (FU145). Asked anew from the other window, the question moves there and stays up.
+    func testTheAlertAndTheQuestionOfRemoveComeUpInOneOfTwoWindows() throws {
+        try TestMachine.skipUnlessGitHubRunner("Its windows and alerts open on screen")
+        let config = ConfigService.shared, asksFirst = config.config.confirmBeforeDelete
+        config.config.confirmBeforeDelete = true
+        defer { config.config.confirmBeforeDelete = asksFirst }
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: ["Sluice Notes", "Weir Log"].map { title in
+            Book(title: title, format: .epub, filePath: "/nonexistent/\(title).epub", md5Hash: title)
+        }, folders: [])
+        let router = LibraryWindowRouter()
+        /// Shows a Library window of `library` while `body` runs, the `count`th of them.
+        func withLibraryWindow(_ count: Int, _ body: (NSWindow) throws -> Void) throws {
+            let view = LibraryWindowView()
+                .environmentObject(library)
+                .environmentObject(SettingsViewModel(notificationCenter: NotificationCenter(), initializeServices: false))
+                .environmentObject(router)
+            let size = NSSize(width: 900, height: 700)
+            try withHostedView(view, size: size, until: { _ in router.registeredLibraryWindows.count == count }) { hosting in
+                let window = try XCTUnwrap(hosting.window)
+                window.orderFrontRegardless()
+                try body(window)
+            }
+        }
+        try withLibraryWindow(1) { first in
+            try withLibraryWindow(2) { second in
+                XCTAssertEqual(router.registeredLibraryWindows, [first, second])
+                /// Checks that an alert comes up over `window`, and none over `other` within a second.
+                func expectAlert(over window: NSWindow, notOver other: NSWindow, _ what: String) {
+                    XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet != nil && other.attachedSheet == nil }, what)
+                    XCTAssertFalse(waitUntil(timeout: 1) { window.attachedSheet == nil || other.attachedSheet != nil }, "\(what), for a second")
+                }
+                /// Presses the button of the alert over `window` that changes nothing, and waits until it is gone.
+                func leave(_ window: NSWindow) throws {
+                    let alert = try XCTUnwrap(window.attachedSheet?.contentView)
+                    let leaving = descendants(of: alert, as: NSButton.self).first { ["OK", "Cancel"].contains($0.title) }
+                    try XCTUnwrap(leaving, "No button that changes nothing").performClick(nil)
+                    XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "The alert stayed up")
+                    XCTAssertFalse(library.showError || library.showRemoveBookDialog, "The alert's end never reached the library")
+                }
+                for (window, other) in [(first, second), (second, first)] {
+                    library.libraryWindowInFront = { window }
+                    library.presentAlert("Nothing was moved.")
+                    expectAlert(over: window, notOver: other, "An alert")
+                    try leave(window)
+                    library.removeBooks(library.library.books, in: window)
+                    expectAlert(over: window, notOver: other, "The question of Remove")
+                    try leave(window)
+                }
+                library.removeBooks(library.library.books, in: first)
+                expectAlert(over: first, notOver: second, "The first question")
+                library.removeBooks(Array(library.library.books.prefix(1)), in: second)
+                expectAlert(over: second, notOver: first, "The question asked anew")
+                try leave(second)
+                XCTAssertEqual(library.library.books.count, 2)
+            }
+        }
     }
 
     func testAppDelegateAllowsInitialUntitledLibrary() {

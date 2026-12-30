@@ -183,7 +183,10 @@ struct LibraryWindowView: View {
                 libraryViewModel.presentAlert(error.localizedDescription)
             }
         }
-        .alert(libraryViewModel.errorTitle ?? LibraryWindowWording.errorTitle, isPresented: $libraryViewModel.showError) {
+        .alert(
+            libraryViewModel.errorTitle ?? LibraryWindowWording.errorTitle,
+            isPresented: shown(\.showError, cameUpIn: \.alertWindow)
+        ) {
             Button(CommonWording.ok, role: .cancel) {}
         } message: {
             Text(libraryViewModel.errorMessage ?? LibraryWindowWording.unknownError)
@@ -193,7 +196,7 @@ struct LibraryWindowView: View {
         // permanently, or stay, as the Trash preference chooses (TODO A08).
         .alert(
             removalChoice.title,
-            isPresented: $libraryViewModel.showRemoveBookDialog
+            isPresented: shown(\.showRemoveBookDialog, cameUpIn: \.removalWindow)
         ) {
             if removalChoice.offersDeletion {
                 Button(removalChoice.deleteButtonTitle, role: .destructive) {
@@ -257,6 +260,19 @@ struct LibraryWindowView: View {
             folderNav.recordVisit(to: newPath)
             announceFolderChange(newPath)
         }
+    }
+
+    /// Whether this window shows the library's alert or question that `flag` stands for and that came up in `origin`: with
+    /// several Library windows open, one does, and the others close nothing. `origin` is read as the binding is, since a
+    /// question asked anew in another window takes the first one's away, whose closing must not close the new one.
+    private func shown(
+        _ flag: ReferenceWritableKeyPath<LibraryViewModel, Bool>, cameUpIn origin: KeyPath<LibraryViewModel, PlatformWindow?>
+    ) -> Binding<Bool> {
+        let library = libraryViewModel, router = libraryWindowRouter, window = hostWindow
+        return .droppingRepeats(
+            get: { library[keyPath: flag] && router.shows(window, whatCameUpIn: library[keyPath: origin]) },
+            set: { library[keyPath: flag] = $0 }
+        )
     }
 
     /// The window title: the location and the sort it shows, restored from

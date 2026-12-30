@@ -241,6 +241,12 @@ final class LibraryViewModel: ObservableObject {
             }
         }
     }
+    /// The Library window the alert came up in, and the one whose Remove asks its question. With two windows open, only that
+    /// one shows it (`LibraryWindowRouter.shows(_:whatCameUpIn:)`): both did until 0.6.21 (FU145).
+    private(set) weak var alertWindow: PlatformWindow?
+    weak var removalWindow: PlatformWindow?
+    /// The Library window in front, where an alert comes up. A test says which.
+    var libraryWindowInFront: @MainActor () -> PlatformWindow? = { LibraryWindowRouter.shared.libraryWindowInFront }
     /// Runs work once the alert, or a question's sheet, has closed: a moment
     /// after its binding fell. A test of the order things come in gives a
     /// shorter wait.
@@ -1096,6 +1102,7 @@ final class LibraryViewModel: ObservableObject {
         errorTitle = notices.count > 1 ? ImportProgressWording.booksImportedTitle : oldest.title
         errorMessage = lines.joined(separator: "\n")
         errorFiles = together.flatMap(\.keeping)
+        alertWindow = libraryWindowInFront()
         showError = true
         for alert in together { alert.shown?() }
     }

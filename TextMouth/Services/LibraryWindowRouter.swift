@@ -133,6 +133,19 @@ final class LibraryWindowRouter: ObservableObject {
         return libraryWindows.first
     }
 
+    /// The Library window the listener is in, itself or under its sheets, or else the first open one: where the library's
+    /// alert comes up.
+    var libraryWindowInFront: PlatformWindow? {
+        Self.selectedWindow(from: registeredLibraryWindows, keyWindow: currentKeyWindow().map { WindowCommandRouting.rootWindow(for: $0) })
+    }
+
+    /// Whether `window` shows what came up in the Library window `origin`, such as the library's alert: `origin` alone does
+    /// while it is open, or else the first open one. With none open, any window SwiftUI still keeps may show it.
+    func shows(_ window: PlatformWindow?, whatCameUpIn origin: PlatformWindow?) -> Bool {
+        let shown = Self.selectedWindow(from: registeredLibraryWindows, keyWindow: origin)
+        return shown == nil || shown === window
+    }
+
     /// Drops Library and reader windows that SwiftUI has already released.
     private func pruneClosedWindows() {
         libraryWindowEntries.removeAll { $0.window == nil }

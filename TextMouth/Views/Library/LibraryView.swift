@@ -1872,7 +1872,7 @@ struct LibraryView: View {
     private func remove(_ books: [Book]) {
         guard !books.isEmpty else { return announceToVoiceOver(LibraryCloudWording.noBooksSelected) }
         booksAskedToRemove = Set(books.map(\.id))
-        libraryViewModel.removeBooks(books)
+        libraryViewModel.removeBooks(books, in: hostWindow)
     }
 
     /// Ends the selection and Edit Mode once the books this window asked to

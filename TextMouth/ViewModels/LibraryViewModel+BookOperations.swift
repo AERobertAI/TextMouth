@@ -18,13 +18,15 @@ extension LibraryViewModel {
     }
 
     /// Request removal of one or more books — shows confirmation if enabled,
-    /// or if it closes an open download (`asksBeforeRemoving(_:)`).
+    /// or if it closes an open download (`asksBeforeRemoving(_:)`), in
+    /// `window`, the Library window whose command it is.
     /// Without one, a removal of feed items alone says at once what it did
     /// and kept, no dialog closing over the words.
-    func removeBooks(_ books: [Book]) {
+    func removeBooks(_ books: [Book], in window: PlatformWindow? = nil) {
         guard !books.isEmpty, !refusesRemoval(of: books) else { return }
         if asksBeforeRemoving(books) {
             pendingRemoveBooks = books
+            removalWindow = window
             showRemoveBookDialog = true
         } else {
             // Even without a question, a conversion can delay the command.
