@@ -446,6 +446,9 @@ final class LogContentPolicyTests: XCTestCase {
         // A package left unadopted because its record names a book the library lists in another package, or can't
         // be read, and one found in another folder than its row named, which the row then follows.
         "ORPHAN_ID_LISTED", "ORPHAN_COPY_LISTED", "ORPHAN_RECORD_UNREADABLE", "PACKAGE_FOLLOWED",
+        // Books imported into a folder that was renamed, moved or deleted meanwhile, and couldn't be moved after
+        // it: how many, and the failure's domain and code.
+        "ASTRAY_BOOKS_STAY",
         // Repairs count the changes and give only the domain and code on failure.
         "SHARED_PACKAGE_SEPARATE_FAILED", "SHARED_PACKAGE_INVALIDATE_FAILED", "SHARED_PACKAGE_SEPARATED",
         "PACKAGE_RELOCATE_FAILED", "PACKAGES_RELOCATED", "ORPHANS_ADOPTED", "LEGACY_MIGRATION_FAILED",

@@ -514,7 +514,7 @@ extension LibraryViewModel {
         do {
             try await performLibraryTransition(proposed, affectedBookIDs: astray, announcesWait: false, announceCompletion: false)
         } catch {
-            DiagnosticLog.event(.storage, "ASTRAY_BOOKS_STAY: \(astray.count): \(ErrorLogDescription.logDescription(of: error))")
+            DiagnosticLog.event(.storage, "ASTRAY_BOOKS_STAY: \(astray.count): \(error.logSummary)")
         }
     }
 
