@@ -409,6 +409,43 @@ final class TemporaryLibraryTests: XCTestCase {
         XCTAssertEqual(try snapshot(), before)
     }
 
+    /// Two private books with one ID are saved apart, also while the first has to wait. A save that comes once a book's
+    /// folder has gone fails, doesn't make the folder again, and takes nothing from the other book.
+    @MainActor
+    func testTwoPrivateBooksAreSavedAndClosedApart() throws {
+        let before = try snapshot()
+        let first = try privateBook(), second = try privateBook()
+        XCTAssertEqual(first.id, second.id)
+        XCTAssertNotEqual(first.home, second.home)
+        let models = [first, second].map { book in
+            let model = LibraryViewModel(home: book.home)
+            model.library.books.append(book)
+            return model
+        }
+        do {
+            first.home.writes.suspend()
+            defer { first.home.writes.resume() }
+            for (offset, model) in models.enumerated() {
+                model.persistReadingPosition(bookID: first.id, position: ReadingPosition(characterOffset: offset + 1))
+            }
+            try second.home.waitForSaves()
+            XCTAssertNil(first.storedBookInfo())
+        }
+        try first.home.waitForSaves()
+        for (offset, book) in [first, second].enumerated() {
+            XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).state.readingPosition?.characterOffset, offset + 1)
+        }
+        let closed = try XCTUnwrap(first.home.directory)
+        try FileManager.default.removeItem(at: closed)
+        for model in models { model.save() }
+        XCTAssertThrowsError(try first.home.waitForSaves())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: closed.path))
+        try second.home.waitForSaves()
+        XCTAssertNotNil(second.storedBookInfo())
+        Writer.flushPendingSave()
+        XCTAssertEqual(try snapshot(), before)
+    }
+
     /// The shared walk starts elsewhere. Even a caller that passes the private
     /// directory itself or an alias for it cannot adopt or move it.
     @MainActor
