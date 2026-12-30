@@ -1225,6 +1225,22 @@ extension LibraryViewModel {
         }
     }
 
+    /// Imports `url`, a file or a folder, as a book that isn't added to the library (FR131): the one way in, on the Mac and the
+    /// iPhone, for every command that opens something so. It runs on the import queue, after whatever waits there, with the
+    /// import's progress and its Cancel. `url` is only read, "After Importing a Book" isn't asked, and nothing is announced.
+    /// - Returns: The owner of the finished book, whose home goes with it unless somebody claims the book, or why there is none
+    ///   (`TemporaryBook.make(from:observers:chapterNames:)`).
+    func importTemporaryBook(from url: URL) async -> Result<TemporaryBook, Error> {
+        // Read here, on the main actor, for the import queue.
+        let chapterNames = self.chapterNames
+        let progress = importProgress
+        return await importApart(named: url.lastPathComponent) { observer in
+            let didAccess = url.startAccessingSecurityScopedResource()
+            defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+            return try TemporaryBook.make(from: url, observers: progress.observeCollection { observer }, chapterNames: chapterNames)
+        }
+    }
+
     /// Runs `work`, an import whose result the caller takes and the library doesn't, on the import queue, after whatever waits
     /// there. Its progress is shown under `name`, and a Cancel while it waited ends it before it begins. `cleanUp` runs at its
     /// end, however it ends.

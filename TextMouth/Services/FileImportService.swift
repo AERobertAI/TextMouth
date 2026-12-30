@@ -2515,7 +2515,7 @@ enum FileImportService {
     /// free once `bytes` more are written on it, with the current limits, as
     /// `requireRoom(forCopying:onVolumeOf:)` asks for a copy; a disk whose
     /// free space the system cannot tell is not checked.
-    private static func requireRoom(forWriting bytes: Int64, onVolumeOf destination: URL) throws {
+    static func requireRoom(forWriting bytes: Int64, onVolumeOf destination: URL) throws {
         let limits = ArchiveLimits.current
         guard let available = limits.freeSpace(destination) else { return }
         guard available - limits.freeSpaceReserve >= bytes else {
@@ -2950,6 +2950,12 @@ enum FileImportService {
                 throw FileImportError.importFailed(InterfaceText.line("fileImportService.bookNoPackage", "The book has no package to hold its text."))
             }
             generated = written
+            // A library's next launch finishes this move, for the places of a package whose text was read anew. A private
+            // book has no next launch. Its record, written next, holds them.
+            if book.home != .shared, let moved = generated.movedPlaces {
+                book.takeMovedPlaces(original: moved.original, moved: moved.moved)
+                moved.discardSnapshot()
+            }
         } catch let kept where kept is EditedTextKept || kept is MarkdownCacheService.PagesNotReadAgain {
             // The text there stands, and nothing was written: content.md is
             // indexed as it is, as the reader indexes it, checked against the
@@ -3208,6 +3214,10 @@ enum FileImportService {
         case .cancelled:
             result = ZipImportResult(books: [], failures: [], cancellation: .whileExtracting)
         case .found(let candidates, let root):
+            // A private home takes one book, and which one is not for the import to say.
+            if ImportRun.home != .shared, candidates.books.count > 1 {
+                throw SeveralBooksFound(names: candidates.books.map(\.lastPathComponent))
+            }
             // A reload imports just the requested book, never a namesake,
             // a package with its own ID and notes, or a whole second batch.
             // Compare only with paths found by the ordinary, bounded search.
@@ -3879,9 +3889,10 @@ enum FileImportService {
     }
 
     /// Import Folder leaves the chosen folder alone. A library on the same
-    /// disk can be in it, even through a link to an existing library folder.
+    /// disk can be in it, even through a link to an existing library folder,
+    /// and so can a private book's home.
     static func requireSeparateDestination(for chosen: URL, toFolder path: String) throws {
-        let library = TextMouthPaths.libraryDir
+        let library = ImportRun.home.directory ?? TextMouthPaths.libraryDir
         let destination = path.isEmpty ? library : library.appendingPathComponent(path, isDirectory: true)
         // Resolve the nearest existing parent, since the import may still
         // have to make the last few folders.
