@@ -130,6 +130,15 @@ enum LibrarySelectionPolicy {
         return [clickedID]
     }
 
+    /// Whether a removal ends the selection, and Edit Mode with it: once every
+    /// book `asked` about has left the library's `books`, unless the window
+    /// lists other books that are `selected`. So Cancel, a refusal, and a book
+    /// whose files couldn't be deleted keep the checks, as on the iPhone, and
+    /// so does removing a book from a row that isn't one of those checked.
+    static func removalEndsSelection(asked: Set<UUID>, selected: [Book], in books: [Book]) -> Bool {
+        !asked.isEmpty && selected.isEmpty && !books.contains { asked.contains($0.id) }
+    }
+
     static func clear(
         native: inout Set<UUID>,
         edit: inout Set<UUID>,
@@ -291,6 +300,8 @@ struct LibraryView: View {
     @State private var isEditMode = false
     /// Books selected via edit mode (persists through VoiceOver navigation)
     @State private var editSelection: Set<UUID> = []
+    /// The books whose removal this window asked for last (`remove(_:)`).
+    @State private var booksAskedToRemove: Set<UUID> = []
     /// The book whose Book Settings show.
     @State private var bookSettingsTarget: Book?
     /// What Book Settings show of `bookSettingsTarget`'s file: read off the
@@ -479,11 +490,7 @@ struct LibraryView: View {
                         moveToFolder(selectedBooks)
                     },
                     onRemove: {
-                        let books = selectedBooks
-                        if !books.isEmpty {
-                            libraryViewModel.removeBooks(books)
-                            clearAllSelections()
-                        }
+                        remove(selectedBooks)
                     },
                     // Add to and Remove from Reading List beside Move (FR09).
                     readingListCommands: editBarReadingListCommands,
@@ -559,13 +566,12 @@ struct LibraryView: View {
             #if os(macOS)
             .onDeleteCommand {
                 // Delete key removes all selected books (either selection mechanism)
-                let books = selectedBooks
-                if !books.isEmpty {
-                    libraryViewModel.removeBooks(books)
-                    clearAllSelections()
-                }
+                remove(selectedBooks)
             }
             #endif
+            .onChange(of: libraryViewModel.library.books.count) { _, _ in
+                endSelectionAfterRemoval()
+            }
             .onChange(of: currentFolderPath) { _, _ in
                 // Clear selections when navigating to a different folder
                 editSelection = []
@@ -836,11 +842,7 @@ struct LibraryView: View {
         .onReceive(NotificationCenter.default.publisher(for: .removeFromLibrary)) { notification in
             // Cmd+Delete: remove selected books from library
             guard takesCommand(notification) else { return }
-            let books = selectedBooks
-            if !books.isEmpty {
-                libraryViewModel.removeBooks(books)
-                clearAllSelections()
-            }
+            remove(selectedBooks)
         }
         .onReceive(NotificationCenter.default.publisher(for: .newFolder)) { notification in
             // Cmd+Shift+N: create new folder
@@ -1646,10 +1648,7 @@ struct LibraryView: View {
             },
             moveSayingPlace: moveSayingPlace,
             performCloudCommand: performCloudCommand,
-            remove: { books in
-                libraryViewModel.removeBooks(books)
-                clearAllSelections()
-            },
+            remove: remove,
             export: { books in
                 if exportModel == nil {
                     exportModel = LibraryExportSupport.model(for: books, in: libraryViewModel, fromReadingList: showsReadingList)
@@ -1863,6 +1862,26 @@ struct LibraryView: View {
         isEditMode
             ? LibraryListWording.exitsEditMode(selectedCount: selectedCount)
             : LibraryListWording.entersEditMode
+    }
+
+    /// Asks to remove `books`, or removes them at once where no question is
+    /// asked. The selection and Edit Mode wait for what becomes of it
+    /// (`endSelectionAfterRemoval`): they ended here at once until December
+    /// 29, 2026, so Cancel in the question lost every check.
+    private func remove(_ books: [Book]) {
+        guard !books.isEmpty else { return }
+        booksAskedToRemove = Set(books.map(\.id))
+        libraryViewModel.removeBooks(books)
+    }
+
+    /// Ends the selection and Edit Mode once the books this window asked to
+    /// remove have left the library (`LibrarySelectionPolicy.removalEndsSelection`).
+    private func endSelectionAfterRemoval() {
+        guard LibrarySelectionPolicy.removalEndsSelection(
+            asked: booksAskedToRemove, selected: selectedBooks, in: libraryViewModel.library.books
+        ) else { return }
+        booksAskedToRemove = []
+        clearAllSelections()
     }
 
     /// Clear all selections (both native and edit mode) and exit edit mode

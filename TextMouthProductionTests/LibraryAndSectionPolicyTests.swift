@@ -53,6 +53,32 @@ final class LibraryAndSectionPolicyTests: XCTestCase {
         XCTAssertEqual(LibrarySelectionPolicy.selected(in: [], native: [folderRow], edit: [unlisted]), [])
     }
 
+    /// Remove's question can be canceled, the removal refused, and a book's
+    /// files may not go: the checks and Edit Mode stay until every book asked
+    /// about has left the library. Until December 29, 2026 the Mac's Library
+    /// let go of them as it asked, so Cancel lost every check.
+    func testARemovalEndsTheSelectionOnlyOnceItsBooksAreGone() {
+        let books = ["Atlas", "Bridges", "Canals"].map {
+            Book(title: $0, format: .txt, filePath: "/nowhere/\($0).txt", md5Hash: $0)
+        }
+        let asked: Set<UUID> = [books[0].id, books[1].id]
+        /// Whether the selection ends while the library holds `left`, with `checked` checked in Edit Mode.
+        func ends(checked: Set<UUID>, left: [Book]) -> Bool {
+            LibrarySelectionPolicy.removalEndsSelection(
+                asked: asked, selected: LibrarySelectionPolicy.selected(in: left, native: [], edit: checked), in: left
+            )
+        }
+
+        XCTAssertFalse(ends(checked: asked, left: books), "Canceled, or refused: both books are still there.")
+        XCTAssertFalse(ends(checked: asked, left: Array(books[1...])), "One book's files couldn't be deleted.")
+        XCTAssertTrue(ends(checked: asked, left: [books[2]]), "Both books are gone.")
+        XCTAssertFalse(ends(checked: [books[2].id], left: [books[2]]), "Another book is checked, and stays so.")
+        XCTAssertFalse(
+            LibrarySelectionPolicy.removalEndsSelection(asked: [], selected: [], in: books),
+            "Books that come or go by themselves end no selection."
+        )
+    }
+
     /// The edit bar offers Deselect All only once every listed book is
     /// selected, and never while no book is listed, when it offers Select
     /// All, dimmed, where it offered Deselect All (REV13).
